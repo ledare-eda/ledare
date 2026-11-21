@@ -14,6 +14,34 @@
 //! layer, or between its middle two, landed on between their vias, as a
 //! collector's spine (`Design.collect`); between two terminals on the run's
 //! own metal, which no via stands on, by a via of the run between them.
+//!
+//! A run lands on what it takes by a via up from that thing's metal to the
+//! run's layer, or on it where it is on the run's own layer, never by a via
+//! down to it: the front end relies on it, as it doesn't know on which
+//! layers a cell's pins stand, to read a landing on them as metal on the
+//! run's layer for certain and on those below it maybe (frontend/checks.rs,
+//! `Index::pinned`), and a landing from above would leave a net's and its
+//! partner's widths on the pins' layers checked by nothing.
+//!
+//! A cell's rail pin that lies across, on the run's own layer, which no via
+//! stands on, is continued (decisions/routing.md, "A wire that continues a
+//! rail continues a tap row's rail or a row of cells' rail pin, ..."), as a
+//! rail's metal is taken on beyond its ends (`super::joins`): each piece of
+//! the run left of it continues it from a pin at its left end, leftward,
+//! and each right of it from one at its right end, rightward, so that the
+//! run is as wide as the rail is across and lies on its middle line, as far
+//! as the run's end, the next rail pin that it takes, a piece between two
+//! rail pins continuing the left one up to a pin of the right one, or a pin
+//! on its own metal that it doesn't continue, a terminal's or an upright
+//! rail pin's, which the lowering would take for the rail's at the start of
+//! a piece that continues one: the pieces beyond such a pin are no
+//! continuation, up to the next rail pin. The run's straight runs are the
+//! lowering's, found by its own rule on the pieces as it sizes them
+//! (`straight`): the rail parts the run, one run each side, and so does a
+//! continuation's end at a pin that it doesn't continue, where the run goes
+//! on at its own width; a column landed among the sets in its brackets
+//! between two nodes that two of them hold is refused, as the lowering finds
+//! a landing's run by its two nodes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,13 +49,13 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Landing, NativeAccess, Via, Within, native_access, node, segment,
+    Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
 };
 use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side,
+    Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side, StatementKind,
 };
 
 use super::stations::node_junction;
@@ -60,6 +88,8 @@ pub(super) struct Run {
     /// Its name, which its pieces' names start with.
     pub name: String,
     pub layer: String,
+    /// Its net, which a `width` statement may size it by.
+    pub net: String,
     /// A wire's track, which its transistors' contacts and gate straps
     /// escape to; `None` for a strap.
     pub track: Option<Id>,
@@ -87,14 +117,81 @@ struct Stop {
     x: Option<i64>,
     /// The place of what makes it.
     range: Span,
+    /// Of a cell's rail pin that the run continues, its index among what
+    /// the run takes: its node is a pin at its left end or its right end,
+    /// as the piece beside it continues it, not its own (`node` is a
+    /// placeholder until the pieces are made).
+    rail: Option<usize>,
+    /// Of a contact on the run's own layer, its band: the run lands on the
+    /// row's pin there, on the pin's own metal, by its pin or by a via at
+    /// it whose bottom is the run's layer (`Via.at`), which holds the run
+    /// to the pin; `None` for a stop that lands on no pin of the run's
+    /// layer.
+    lands: Option<Id>,
+    /// Whether its node is the contact's pin itself, on the run's own
+    /// metal, which no continuation passes, as the lowering takes a pin at
+    /// a continued piece's start for the rail's.
+    pin: bool,
 }
 
-/// What a run made: its stops' nodes left to right, its pieces, and the
-/// nodes on its metal, its stops and its landings.
+/// What a run made: its stops' nodes left to right, a continued rail pin's
+/// by the pin at its left end, or at its right end where it has none; its
+/// pieces left to right, each with its left node and its right node,
+/// whatever its direction; the nodes on its metal, its stops, its landings
+/// and its continued rails' end pins; and of those, the pins of a row's
+/// contacts on its own metal, each with its band, which a piece of it
+/// lands on, on a pin's metal, as no via does.
 pub(super) struct Made {
     pub stops: Vec<String>,
     pub pieces: Vec<(String, String, String)>,
+    /// Its straight runs, left to right, each its pieces' indices, as the
+    /// lowering finds them ([`straight`]).
+    pub runs: Vec<Vec<usize>>,
     pub metal: BTreeSet<String>,
+    pub pins: BTreeMap<String, Id>,
+}
+
+/// The straight runs of a run's pieces, `sized`, as the lowering sizes
+/// them, each its pieces' indices, left to right: by the lowering's own
+/// rule (the crate `straight_runs`), each piece chained to the next on its
+/// layer, of its width and its direction, at the node where one ends and
+/// the other starts. So a continued rail pin parts its run, its two sides
+/// continuing it from two pins, and a continuation's end parts it too,
+/// where the run goes on at its own width past a pin that it doesn't
+/// continue, as the lowering sizes a continuation as wide as its rail.
+fn straight(sized: &[Segment]) -> Vec<Vec<usize>> {
+    let nodes: BTreeSet<String> = sized
+        .iter()
+        .flat_map(|s| [s.start.clone(), s.end.clone()])
+        .collect();
+    let mut found = straight_runs::runs(sized, |node| nodes.get(node).map(String::as_str))
+        .expect("a run's pieces chain left to right, never in a cycle, between nodes of theirs");
+    for run in &mut found {
+        run.sort_unstable();
+    }
+    found.sort();
+    found
+}
+
+impl Made {
+    /// Whether a piece of run `run` (its pieces' indices) lands on a pin of
+    /// band `band`'s contacts on the run's own metal ([`Made::pins`]); of no
+    /// piece, the run of its one stop, whether that stop does, as a via at
+    /// a pin that a column rises from may be a wire's only stop.
+    pub fn lands_on(&self, run: &[usize], band: Id) -> bool {
+        if run.is_empty() {
+            return self
+                .stops
+                .iter()
+                .any(|n| self.pins.get(n.as_str()) == Some(&band));
+        }
+        run.iter().any(|&k| {
+            let (_, left, right) = &self.pieces[k];
+            [left, right]
+                .iter()
+                .any(|n| self.pins.get(n.as_str()) == Some(&band))
+        })
+    }
 }
 
 /// A column over a set of the run: its via, and its middle contact, or its
@@ -102,6 +199,13 @@ pub(super) struct Made {
 enum Spine {
     Contact(Id, usize),
     Gap(Id, usize, usize),
+}
+
+/// The rail pin that `stop`, a continued rail's stop, continues, in the
+/// diagram's words: "one of `stages`'s pins of \"vss\"".
+fn rail_words(taken: &[Taken], stop: &Stop) -> String {
+    stop.rail
+        .map_or_else(String::new, |k| format!("one of {}", taken[k].set))
 }
 
 fn middle(contact: &Contact) -> i64 {
@@ -355,11 +459,23 @@ impl<'a> Expander<'a> {
             .collect();
         for k in order {
             let t = &taken[k];
-            self.pin(t);
             let contact = &t.contact.name;
             let base = format!("{name}/{contact}");
             let layer = layer_of(t.contact).to_string();
             let x = Some(middle(t.contact));
+            // A cell's rail pin that lies across, on the run's own metal,
+            // with no column rising from it: the run continues it from
+            // pins at its ends, made with the pieces, and its own pin
+            // would be one that nothing meets.
+            let continued = t.side.is_none()
+                && t.contact.kind.as_known() == Some(Kind::RAIL)
+                && !t.contact.upright
+                && !rises.contains_key(&k)
+                && top.is_some()
+                && top == self.metal(&layer);
+            if !continued {
+                self.pin(t);
+            }
             // The column that rises from it, and the layer it rises to.
             let rise = match rises.get(&k) {
                 Some(&via) => {
@@ -435,6 +551,9 @@ impl<'a> Expander<'a> {
                     key: contact.clone(),
                     x,
                     range: t.range,
+                    rail: None,
+                    lands: None,
+                    pin: false,
                 });
                 vias[k] = Some(via);
             } else {
@@ -468,6 +587,8 @@ impl<'a> Expander<'a> {
                     );
                     continue;
                 }
+                // Up from the pin's metal, never down to it (the module's
+                // documentation): the front end reads a landing so.
                 if top < bottom {
                     refused.insert(t.range.start);
                     stop_of[k] = None;
@@ -487,6 +608,9 @@ impl<'a> Expander<'a> {
                         key: contact.clone(),
                         x,
                         range: t.range,
+                        rail: continued.then_some(k),
+                        lands: Some(t.band),
+                        pin: true,
                     });
                     continue;
                 }
@@ -517,6 +641,9 @@ impl<'a> Expander<'a> {
                     key: contact.clone(),
                     x,
                     range: t.range,
+                    rail: None,
+                    lands: (top == bottom).then_some(t.band),
+                    pin: false,
                 });
             }
         }
@@ -618,6 +745,9 @@ impl<'a> Expander<'a> {
                                     key: column_label,
                                     x: Some(x),
                                     range: self.variant.thing(*via).range,
+                                    rail: None,
+                                    lands: None,
+                                    pin: false,
                                 });
                             }
                             continue;
@@ -644,6 +774,9 @@ impl<'a> Expander<'a> {
                             key: column_label,
                             x: None,
                             range: self.variant.thing(*via).range,
+                            rail: None,
+                            lands: None,
+                            pin: false,
                         }));
                     }
                     Part::End(range) => {
@@ -670,6 +803,9 @@ impl<'a> Expander<'a> {
                             key: side.to_string(),
                             x: None,
                             range: *range,
+                            rail: None,
+                            lands: None,
+                            pin: false,
                         }));
                     }
                     Part::Rail(rail, end, join) => {
@@ -752,6 +888,9 @@ impl<'a> Expander<'a> {
                 key: edge.as_str().to_string(),
                 x: None,
                 range: run.range,
+                rail: None,
+                lands: None,
+                pin: false,
             };
             match edge {
                 Edge::Left => stops.insert(0, stop),
@@ -760,31 +899,43 @@ impl<'a> Expander<'a> {
         }
         // A wire that takes one terminal alone, on the terminal's own
         // metal, would be its pin and nothing else: no via, escape or run,
-        // which the lowering refuses as a terminal that nothing meets.
+        // which the lowering refuses as a terminal that nothing meets; and
+        // one that takes a cell's rail pin alone so continues it nowhere.
         if let [stop] = &stops[..]
             && stop.node == stop.key
             && taken.len() == 1
         {
-            self.fail(
-                taken[0].range,
-                format!(
+            let message = match stop.rail {
+                None => format!(
                     "{words} takes one of {} alone, on its own metal, {wire_layer}, so it draws \
                      nothing beyond the terminal",
                     taken[0].set
                 ),
-            );
+                Some(_) => format!(
+                    "{words} takes one of {}, a cell's rail pin, alone, on its own metal, \
+                     {wire_layer}, so it continues the rail nowhere: a wire that continues a \
+                     rail runs on from it to a column or to an edge in its `to`",
+                    taken[0].set
+                ),
+            };
+            self.fail(taken[0].range, message);
             return None;
         }
         // The landings among the sets in brackets.
-        let mut on_metal: BTreeSet<String> = stops.iter().map(|s| s.node.clone()).collect();
+        let mut on_metal: BTreeSet<String> = stops
+            .iter()
+            .filter(|s| s.rail.is_none())
+            .map(|s| s.node.clone())
+            .collect();
+        let mut landed: Vec<(Id, String, String)> = Vec::new();
         for (via, first, last) in landings {
             let (Some(a), Some(b)) = (node_of(first), node_of(last)) else {
                 continue;
             };
             let column = self.variant.via(via).column;
-            on_metal.extend(self.landing(run, via, column, Some((a, b))));
+            on_metal.extend(self.landing(run, via, column, Some((a.clone(), b.clone()))));
+            landed.push((via, a, b));
         }
-        self.on_metal.push((wire_layer.clone(), on_metal.clone()));
         // The escapes, then the run.
         for (t, via) in taken.iter().zip(&vias) {
             let (Some(side), Some(via)) = (t.side, via) else {
@@ -810,22 +961,207 @@ impl<'a> Expander<'a> {
             );
         }
         let mut pieces = Vec::new();
-        for pair in stops.windows(2) {
-            let piece = format!("{name}/{}-{}", pair[0].key, pair[1].key);
+        // The continued rail pins among the stops, by their places, and the
+        // pins at their ends, each made once.
+        let rails: Vec<usize> = (0..stops.len())
+            .filter(|&i| stops[i].rail.is_some())
+            .collect();
+        // A pin on the run's own metal that no continuation passes: a
+        // terminal's, or a rail pin that the run doesn't continue, as one
+        // that stands upright, which the lowering would take for the rail's
+        // own at the start of a piece that continues one.
+        let blocks = |j: usize| stops[j].pin && stops[j].rail.is_none();
+        let mut ends: BTreeMap<(usize, Edge), String> = BTreeMap::new();
+        // Each piece's segment as the lowering sizes it: a continued
+        // piece as wide as its rail is across, which parts its run from
+        // the run's own width (`straight`), and every piece as wide as a
+        // `width` statement of its net makes it on its layer, by the
+        // lowering's own rule (`straight_runs::stated_width`).
+        let stated = self
+            .variant
+            .statements
+            .iter()
+            .find_map(|statement| match &statement.kind {
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } if nets.contains(&run.net) => Some(Width {
+                    nets: nets.clone(),
+                    nm: *value,
+                    layers: layers.clone().unwrap_or_default(),
+                    ..Default::default()
+                }),
+                _ => None,
+            })
+            .and_then(|width| straight_runs::stated_width(&width, &wire_layer, self.metals));
+        let mut sized: Vec<Segment> = Vec::new();
+        for i in 0..stops.len().saturating_sub(1) {
+            let (a, b) = (&stops[i], &stops[i + 1]);
+            // The rail that the piece continues: the nearest at or left of
+            // its left stop, rightward, where no pin stands between; else
+            // the nearest right of it, leftward, where none stands between.
+            let rightward = rails
+                .iter()
+                .rev()
+                .copied()
+                .find(|&r| r <= i)
+                .filter(|&r| (r + 1..=i).all(|j| !blocks(j)));
+            let leftward = rails
+                .iter()
+                .copied()
+                .find(|&r| r > i)
+                .filter(|&r| (i + 1..r).all(|j| !blocks(j)));
+            let (left, right) = match (rightward, leftward) {
+                (Some(_), _) => (
+                    self.continued_end(run, &taken, a, i, Edge::Right, &mut ends),
+                    self.continued_end(run, &taken, b, i + 1, Edge::Left, &mut ends),
+                ),
+                (None, Some(_)) => (
+                    (a.node.clone(), a.key.clone()),
+                    self.continued_end(run, &taken, b, i + 1, Edge::Left, &mut ends),
+                ),
+                (None, None) => (
+                    (a.node.clone(), a.key.clone()),
+                    (b.node.clone(), b.key.clone()),
+                ),
+            };
+            let (left_node, left_key) = left;
+            let (right_node, right_key) = right;
+            // A piece that continues a rail runs from the rail's end, or
+            // from the end of the piece before it that continues it.
+            let (start, end, keys, direction, continued, what) = match (rightward, leftward) {
+                (Some(r), _) => (
+                    &left_node,
+                    &right_node,
+                    (&left_key, &right_key),
+                    segment::Direction::RIGHT,
+                    true,
+                    format!(
+                        "a piece of {words}, which continues {} rightward",
+                        rail_words(&taken, &stops[r])
+                    ),
+                ),
+                (None, Some(r)) => (
+                    &right_node,
+                    &left_node,
+                    (&right_key, &left_key),
+                    segment::Direction::LEFT,
+                    true,
+                    format!(
+                        "a piece of {words}, which continues {} leftward",
+                        rail_words(&taken, &stops[r])
+                    ),
+                ),
+                (None, None) => (
+                    &left_node,
+                    &right_node,
+                    (&left_key, &right_key),
+                    segment::Direction::RIGHT,
+                    false,
+                    format!("a piece of {words}"),
+                ),
+            };
+            let piece = format!("{name}/{}-{}", keys.0, keys.1);
             if !self.claim(&piece, run.range) {
                 continue;
             }
             self.segment(
                 &piece,
                 &wire_layer,
-                &pair[0].node,
-                &pair[1].node,
-                segment::Direction::RIGHT,
-                false,
+                start,
+                end,
+                direction,
+                continued,
                 run.range,
-                format!("a piece of {words}"),
+                what,
             );
-            pieces.push((piece, pair[0].node.clone(), pair[1].node.clone()));
+            let across = match rightward.or(leftward) {
+                Some(r) if continued => stops[r].rail.map_or(0, |k| {
+                    let w = window(taken[k].contact);
+                    w.y1 - w.y0
+                }),
+                _ => 0,
+            };
+            // The net's width overrides the rail's, as the lowering sizes
+            // the segments by the width statements after the
+            // continuations (`widths`), and refuses a continuation that it
+            // would size otherwise than its rail.
+            let across = stated.unwrap_or(across);
+            sized.push(Segment {
+                name: piece.clone(),
+                layer: wire_layer.clone(),
+                start: start.clone(),
+                end: end.clone(),
+                direction: EnumValue::from(direction),
+                width: across,
+                continues: continued,
+                ..Default::default()
+            });
+            pieces.push((piece, left_node.clone(), right_node.clone()));
+        }
+        on_metal.extend(ends.values().cloned());
+        self.on_metal.push((wire_layer.clone(), on_metal.clone()));
+        // The pins on its own metal that its pieces land on: its stops' on
+        // a contact's pin, and its continued rails' end pins.
+        let mut pins: BTreeMap<String, Id> = stops
+            .iter()
+            .filter(|s| s.rail.is_none())
+            .filter_map(|s| Some((s.node.clone(), s.lands?)))
+            .collect();
+        for &(at, _) in ends.keys() {
+            if let (Some(band), Some(pin)) = (stops[at].lands, ends.get(&(at, Edge::Left))) {
+                pins.insert(pin.clone(), band);
+            }
+            if let (Some(band), Some(pin)) = (stops[at].lands, ends.get(&(at, Edge::Right))) {
+                pins.insert(pin.clone(), band);
+            }
+        }
+        let made = Made {
+            stops: Vec::new(),
+            runs: straight(&sized),
+            pieces,
+            metal: on_metal,
+            pins,
+        };
+        // Each landing among the sets in brackets stands on one straight
+        // run of the run as made, which holds both nodes that it lands
+        // between (`Via.on`): a continued rail pin between them parts the
+        // run, and the lowering would find no run that holds both.
+        let runs = &made.runs;
+        let run_of = |node: &str| {
+            runs.iter().position(|r| {
+                r.iter().any(|&k| {
+                    let (_, left, right) = &made.pieces[k];
+                    left == node || right == node
+                })
+            })
+        };
+        for (via, a, b) in &landed {
+            if a == b || run_of(a).is_some_and(|r| run_of(b) == Some(r)) {
+                continue;
+            }
+            let column = self.variant.via(*via).column;
+            let message = format!(
+                "{} lands on {words} among the sets in its brackets, between {a} and {b}, but no \
+                 straight run of it holds both, as the lowering finds them: a cell's rail pin \
+                 that it continues parts it between them, or its continuation of one ends \
+                 between them, where the run goes on at its own width: bracket the column with \
+                 sets that one run holds",
+                self.variant.name(column)
+            );
+            self.fail(self.variant.thing(*via).range, message);
+        }
+        // A continued rail's stop by its end pin, the left one where it
+        // has one.
+        for (i, stop) in stops.iter_mut().enumerate() {
+            if stop.rail.is_some()
+                && let Some(end) = ends
+                    .get(&(i, Edge::Left))
+                    .or_else(|| ends.get(&(i, Edge::Right)))
+            {
+                stop.node = end.clone();
+            }
         }
         // The accesses: a contact's envelope the vias of every contact
         // that the wire takes, a gate strap's none.
@@ -864,8 +1200,7 @@ impl<'a> Expander<'a> {
         }
         Some(Made {
             stops: stops.into_iter().map(|s| s.node).collect(),
-            pieces,
-            metal: on_metal,
+            ..made
         })
     }
 
@@ -878,19 +1213,17 @@ impl<'a> Expander<'a> {
             return vec![(track, t.of)];
         }
         let variant = self.variant;
-        let halves = match &variant.thing(t.of.band).def {
+        let def = &variant.thing(t.of.band).def;
+        let halves = match def {
             Def::Row(row) => row.pattern.right.is_some(),
             Def::Resistors(row) => row.pattern.right.is_some(),
+            Def::Cells(row) => row.pattern.right.is_some(),
             _ => false,
         };
         if t.of.half.is_some() || !halves {
             return vec![(t.of.band, t.of)];
         }
-        let kind = match (t.transistor, t.gate) {
-            (false, _) => Kind::TERMINAL,
-            (true, false) => Kind::SD,
-            (true, true) => Kind::GATE,
-        };
+        let (kinds, _) = super::kinds(def, t.gate);
         let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
         let Some(row) = self.placed.row(&name) else {
             return Vec::new();
@@ -899,7 +1232,7 @@ impl<'a> Expander<'a> {
             .into_iter()
             .filter(|&half| {
                 self.placed
-                    .select(row, kind, &t.net, Some(half))
+                    .select(row, kinds, &t.net, Some(half))
                     .iter()
                     .any(|c| c.name == t.contact.name)
             })
@@ -913,6 +1246,41 @@ impl<'a> Expander<'a> {
                 )
             })
             .collect()
+    }
+
+    /// The node and the key of `stop`, the run's stop at place `at`, on
+    /// the side `edge` of it: where it is a cell's rail pin that the run
+    /// continues, the pin at that end of the rail, its source the rail's
+    /// contact, made once (`ends`), named after the run, the contact and
+    /// the end, as a rail's metal taken on beyond its ends starts at a pin
+    /// at that end (`super::joins`); else its own node and key.
+    fn continued_end(
+        &mut self,
+        run: &Run,
+        taken: &[Taken],
+        stop: &Stop,
+        at: usize,
+        edge: Edge,
+        ends: &mut BTreeMap<(usize, Edge), String>,
+    ) -> (String, String) {
+        let Some(k) = stop.rail else {
+            return (stop.node.clone(), stop.key.clone());
+        };
+        let t = &taken[k];
+        let key = format!("{}.{edge}_end", t.contact.name);
+        if let Some(pin) = ends.get(&(at, edge)) {
+            return (pin.clone(), key);
+        }
+        let pin = format!("{}/{key}", run.name);
+        let what = format!(
+            "the pin at the {edge} end of one of {}, a cell's rail pin, which {} continues",
+            t.set, run.words
+        );
+        // A name that another thing has is refused at both places, and the
+        // pieces from it would name no node: refused with them.
+        self.rail_pin(&pin, &t.contact.name, t.range, what);
+        ends.insert((at, edge), pin.clone());
+        (pin, key)
     }
 
     /// The name of the station where `column` joins `line`.
@@ -994,6 +1362,9 @@ impl<'a> Expander<'a> {
             key: rail_label,
             x: None,
             range,
+            rail: None,
+            lands: None,
+            pin: false,
         })
     }
 

@@ -149,9 +149,9 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         | StatementKind::ExactGap { .. } => return None,
         // A row of cells' statements: the rows' declarations place a
         // meet, and the expansion's own fields will carry the pins passed
-        // through and the fill's exclusions, once it takes a row of cells
-        // (proposals/stick_hierarchy.md, "Steps", step 4); until then it
-        // refuses the rows that they name.
+        // through and the fill's exclusions (proposals/stick_hierarchy.md,
+        // "Steps", step 4); until then the expansion refuses each at its
+        // place (`expand_freeing`).
         StatementKind::Meet { .. }
         | StatementKind::PassThrough { .. }
         | StatementKind::ExcludeFill { .. } => return None,

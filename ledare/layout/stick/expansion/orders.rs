@@ -31,21 +31,33 @@
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
-//!   `above` or `below`, which may lie over its own row, against the nearest
-//!   band beyond that row on each side; of each of its wires, its first piece, or its one
-//!   stop where it has no piece. And against each strap between things side by side on that
-//!   band's line, a rail that it lands on or a row whose terminals it
-//!   takes, which stands at the band's height (stick_format.md, "Straps"),
-//!   in the same order: of the strap, its first piece, or its one stop. A
-//!   strap that joins two rails end to end is on both rails' lines.
+//!   `above` or `below`, or a row of cells', which may lie over its own
+//!   row, against the nearest band beyond that row on each side; of each
+//!   straight run of each of its wires, its first piece, or its one stop
+//!   where it has no piece, as a continued rail pin parts a wire into runs
+//!   that each stand where their rail does. And against each strap between
+//!   things side by side on that band's line, a rail that it lands on or a
+//!   row whose terminals it takes, which stands at the band's height
+//!   (stick_format.md, "Straps"), in the same order: of each straight run
+//!   of the strap, its first piece, or its one stop. A strap that joins two
+//!   rails end to end is on both rails' lines.
+//! - **A track of a row of cells** against the row's own bound too, above
+//!   it for a track of its `above` and below it for one of its `below`, on
+//!   the wire's layer where the bound stands for it, a layer that a cell of
+//!   the row fills, so that the lowering keeps it off the metal that a
+//!   child reserves; on a layer that every cell leaves open, none, as the
+//!   track passes over the row there and the cells' shapes are objects of
+//!   their own (decisions/routing.md, "A row of cells places the
+//!   schematic's instances ..."). A straight run that lands on a pin of the
+//!   row's on its own layer takes none, as the pin holds it there.
 //! - **Two tracks** of a frame, a row's own among them, on each layer
 //!   where both have wires ([`Bound::Tracks`]), every two whether or not
 //!   their wires pass each other: of each two wires on the layer, the first
-//!   piece of each, or its one stop, the upper's above the lower's, on that
-//!   layer. Every pair is stated, whether or not a track stands between them
-//!   on the layer: the clearance that a pair needs, as a `spacing` asks it,
-//!   can exceed what the orders through a track between them keep, which
-//!   only the lowering judges.
+//!   piece of each straight run of each, or its one stop, the upper's above
+//!   the lower's, on that layer. Every pair is stated, whether or not a
+//!   track stands between them on the layer: the clearance that a pair
+//!   needs, as a `spacing` asks it, can exceed what the orders through a
+//!   track between them keep, which only the lowering judges.
 //!
 //! These keep the two things' own runs apart (`own`), as the orders that
 //! the lowering completes do: a run is straight, its pieces of one place
@@ -92,11 +104,11 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
+    Against, Bound, ContactSet, Def, Edge, Id, Side as RowSide, Statement, StatementKind,
 };
 
 use super::stations::line_of_via;
-use super::{Expander, origin};
+use super::{Expander, origin, run};
 
 /// A piece or a join of a thing, which an order may name: its name and the
 /// layers that it has metal on.
@@ -171,25 +183,29 @@ impl<'a> Expander<'a> {
                     let label = format!("above({}, {})", self.label(*upper), self.label(*lower));
                     let range = variant.thing(*lower).range;
                     for (high, low, layer) in wires {
-                        let (Some(a), Some(b)) = (self.wire_item(*high), self.wire_item(*low))
-                        else {
-                            continue;
-                        };
-                        let what = format!(
-                            "the order of {} above {}, as the frame's lines write them and both \
-                             have wires on {layer}",
-                            variant.name(*upper),
-                            variant.name(*lower)
-                        );
-                        self.order(
-                            Direction::TOP_TO_BOTTOM,
-                            &label,
-                            [a.name, b.name],
-                            std::slice::from_ref(layer),
-                            true,
-                            range,
-                            what,
-                        );
+                        // Each straight run of each, as a continued rail
+                        // pin parts a wire into runs that each stand
+                        // where their rail does.
+                        let lows = self.wire_items(*low);
+                        for (a, _) in self.wire_items(*high) {
+                            for (b, _) in &lows {
+                                let what = format!(
+                                    "the order of {} above {}, as the frame's lines write them \
+                                     and both have wires on {layer}",
+                                    variant.name(*upper),
+                                    variant.name(*lower)
+                                );
+                                self.order(
+                                    Direction::TOP_TO_BOTTOM,
+                                    &label,
+                                    [a.name.clone(), b.name.clone()],
+                                    std::slice::from_ref(layer),
+                                    true,
+                                    range,
+                                    what,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -820,25 +836,47 @@ impl<'a> Expander<'a> {
         self.withins.push(origin(&name, range, what));
     }
 
-    /// What stands for wire `wire` in an order: its first piece, of one
-    /// place across its run, or its one stop where it has no piece.
-    fn wire_item(&self, wire: Id) -> Option<Metal> {
-        let made = self.wires_made.get(&wire)?;
-        match (made.pieces.first(), made.stops.as_slice()) {
-            (Some((piece, ..)), _) => Some(Metal {
-                name: piece.clone(),
-                layers: [self.variant.wire(wire).layer.clone()].into(),
-            }),
-            (None, [stop]) => Some(self.node_metal(stop)),
-            _ => None,
+    /// What stands for wire `wire` in an order: of each of its straight
+    /// runs, its first piece, of one place across the run, with the run's
+    /// pieces ([`run_items`]).
+    fn wire_items(&self, wire: Id) -> Vec<(Metal, Vec<usize>)> {
+        match self.wires_made.get(&wire) {
+            Some(made) => self.run_items(made, &self.variant.wire(wire).layer),
+            None => Vec::new(),
         }
+    }
+
+    /// What stands for a run on `layer`, `made`, in an order: of each of
+    /// its straight runs, its first piece, of one place across the run,
+    /// with the run's pieces' indices, as the lowering finds its runs, which
+    /// a continued rail pin parts into runs that each stand where their rail
+    /// does (`Made.runs`); or its one stop where it has no piece, with none.
+    fn run_items(&self, made: &run::Made, layer: &str) -> Vec<(Metal, Vec<usize>)> {
+        if made.pieces.is_empty() {
+            return match made.stops.as_slice() {
+                [stop] => vec![(self.node_metal(stop), Vec::new())],
+                _ => Vec::new(),
+            };
+        }
+        made.runs
+            .iter()
+            .cloned()
+            .map(|run| {
+                let item = Metal {
+                    name: made.pieces[run[0]].0.clone(),
+                    layers: [layer.to_string()].into(),
+                };
+                (item, run)
+            })
+            .collect()
     }
 
     /// Each track of a frame against the nearest band above it and below
     /// it, and the straps on their lines: a track in `rows` against its
-    /// neighbours there, and a track of a row's `above` or `below`, which
-    /// may lie over its own row, against the nearest band beyond that row on
-    /// each side. Of each of its wires, its first piece, or its one stop.
+    /// neighbours there, and a track of a row's `above` or `below`, or a row
+    /// of cells', which may lie over its own row, against the nearest band
+    /// beyond that row on each side. Of each of its wires, its first piece,
+    /// or its one stop.
     fn tracks_in_rows(&mut self) {
         let variant = self.variant;
         for &frame in &variant.frames {
@@ -854,6 +892,11 @@ impl<'a> Expander<'a> {
                             self.track_against(track, above, below, Some(line));
                         }
                     }
+                    Def::Cells(row) => {
+                        for &track in row.above.iter().chain(&row.below) {
+                            self.track_against(track, above, below, Some(line));
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -861,8 +904,11 @@ impl<'a> Expander<'a> {
     }
 
     /// Track `track` below band `above` and above band `below`, and the
-    /// straps on their lines; `row` is the row whose `above` or `below`
-    /// holds it, beyond which the bands stand.
+    /// straps on their lines, each straight run of each of its wires
+    /// ([`Expander::beyond_row`]); `row` is the row whose `above` or `below`
+    /// holds it, beyond which the bands stand, and where it is a row of
+    /// cells, against the row itself on the layers that its cells fill
+    /// ([`Expander::own_row_order`]).
     fn track_against(&mut self, track: Id, above: Option<Id>, below: Option<Id>, row: Option<Id>) {
         let variant = self.variant;
         let range = variant.thing(track).range;
@@ -870,74 +916,168 @@ impl<'a> Expander<'a> {
             return;
         };
         for &wire in &t.wires {
-            let Some(item) = self.wire_item(wire) else {
-                continue;
-            };
-            for (band, upper) in [(above, true), (below, false)] {
-                let Some(band) = band else { continue };
-                let side = if upper { "above" } else { "below" };
-                let nearest = match row {
-                    Some(row) => format!("the nearest band {side} its row {}", variant.name(row)),
-                    None => format!("the nearest band {side} it in `rows`"),
-                };
-                self.strap_orders(track, &item, band, upper, &nearest);
-                let Some(object) = self.obstacle(band, &item, range, "an order") else {
-                    continue;
-                };
-                let (items, label, how) = if upper {
-                    (
-                        [object, item.name.clone()],
-                        format!("above({}, {})", self.label(band), self.label(track)),
-                        "below",
-                    )
-                } else {
-                    (
-                        [item.name.clone(), object],
-                        format!("above({}, {})", self.label(track), self.label(band)),
-                        "above",
-                    )
-                };
-                let what = format!(
-                    "the order of {} {how} {}, {nearest}",
-                    variant.name(track),
-                    variant.name(band),
-                );
-                self.order(
-                    Direction::TOP_TO_BOTTOM,
-                    &label,
-                    items,
-                    &[],
-                    true,
-                    range,
-                    what,
-                );
+            for (item, run) in self.wire_items(wire) {
+                if let (Some(row), Some((_, side))) = (row, t.row)
+                    && matches!(variant.thing(row).def, Def::Cells(_))
+                {
+                    self.own_row_order(track, wire, &item, &run, row, side);
+                }
+                self.beyond_row(track, &item, above, below, row, range);
             }
         }
+    }
+
+    /// Track `track`'s item `item` below band `above` and above band
+    /// `below`, and the straps on their lines; `row` is the row whose
+    /// `above` or `below` holds it, beyond which the bands stand.
+    fn beyond_row(
+        &mut self,
+        track: Id,
+        item: &Metal,
+        above: Option<Id>,
+        below: Option<Id>,
+        row: Option<Id>,
+        range: Span,
+    ) {
+        let variant = self.variant;
+        for (band, upper) in [(above, true), (below, false)] {
+            let Some(band) = band else { continue };
+            let side = if upper { "above" } else { "below" };
+            let nearest = match row {
+                Some(row) => format!("the nearest band {side} its row {}", variant.name(row)),
+                None => format!("the nearest band {side} it in `rows`"),
+            };
+            self.strap_orders(track, item, band, upper, &nearest);
+            let Some(object) = self.obstacle(band, item, range, "an order") else {
+                continue;
+            };
+            let (items, label, how) = if upper {
+                (
+                    [object, item.name.clone()],
+                    format!("above({}, {})", self.label(band), self.label(track)),
+                    "below",
+                )
+            } else {
+                (
+                    [item.name.clone(), object],
+                    format!("above({}, {})", self.label(track), self.label(band)),
+                    "above",
+                )
+            };
+            let what = format!(
+                "the order of {} {how} {}, {nearest}",
+                variant.name(track),
+                variant.name(band),
+            );
+            self.order(
+                Direction::TOP_TO_BOTTOM,
+                &label,
+                items,
+                &[],
+                true,
+                range,
+                what,
+            );
+        }
+    }
+
+    /// A straight run, `run`, of wire `wire` of track `track`, a track of
+    /// row of cells `row`'s `above` (`RowSide::Up`) or `below`, against the
+    /// row's bound: above it or below it, on the wire's layer where the
+    /// bound stands for it, a layer that a cell of the row fills, so that
+    /// the lowering keeps the run off metal that a child reserves, which
+    /// `finish` refuses the parent's metal over (fill_exclusion.py's
+    /// `over_reserved`); on a layer that every cell leaves open, none, as
+    /// the run passes over the row there. A run that lands on a pin of the
+    /// row's on its own layer takes none: the pin, the child's own metal,
+    /// holds it there, as a continued rail's does, and the order would keep
+    /// it off its own pin. Its item `item`, of one place across the run.
+    fn own_row_order(
+        &mut self,
+        track: Id,
+        wire: Id,
+        item: &Metal,
+        run: &[usize],
+        row: Id,
+        side: RowSide,
+    ) {
+        let variant = self.variant;
+        let layer = variant.wire(wire).layer.clone();
+        let name = variant.thing(row).label.clone().unwrap_or_default();
+        let fills = self
+            .placed
+            .object(&name, Role::BOUND)
+            .is_some_and(|b| !b.no_layers && (b.layers.is_empty() || b.layers.contains(&layer)));
+        let lands = self
+            .wires_made
+            .get(&wire)
+            .is_some_and(|made| made.lands_on(run, row));
+        if !fills || lands {
+            return;
+        }
+        let range = variant.thing(track).range;
+        let Some(object) = self.row_object(row, Role::BOUND, range, "an order") else {
+            return;
+        };
+        let (items, label, how) = match side {
+            RowSide::Up => (
+                [item.name.clone(), object],
+                format!("above({}, {})", self.label(track), self.label(row)),
+                "above",
+            ),
+            RowSide::Down => (
+                [object, item.name.clone()],
+                format!("above({}, {})", self.label(row), self.label(track)),
+                "below",
+            ),
+        };
+        let what = format!(
+            "the order of {} {how} its own row {} on {layer}, which a cell of the row fills",
+            variant.name(track),
+            variant.name(row),
+        );
+        self.order(
+            Direction::TOP_TO_BOTTOM,
+            &label,
+            items,
+            std::slice::from_ref(&layer),
+            true,
+            range,
+            what,
+        );
     }
 
     /// Track `track`'s item `item` against each strap between things side
     /// by side on `band`'s line, which stands at the band's height, in the
     /// order that the track keeps against the band: below it where `upper`,
-    /// the band above the track. Of the strap, its first piece, or its one
-    /// stop, as a run is straight; `nearest` says which band it is to the
-    /// track. A strap on a row of resistors' body is on
+    /// the band above the track. Of each straight run of the strap, its
+    /// first piece, or its one stop, as a run is straight; `nearest` says
+    /// which band it is to the track. A strap on a row of resistors' body is on
     /// its row's band, which `rows` names, and its order names the body.
     fn strap_orders(&mut self, track: Id, item: &Metal, band: Id, upper: bool, nearest: &str) {
         let variant = self.variant;
         let band = self.lines.band(band);
         let range = variant.thing(track).range;
+        // Each straight run of each strap, as a continued rail pin parts
+        // one into runs that each stand where their rail does.
         let straps: Vec<(String, Id, String)> = self
             .straps_made
             .iter()
             .filter_map(|s| {
                 let on = *s.bands.iter().find(|&&b| self.lines.band(b) == band)?;
-                let at = match (s.made.pieces.first(), s.made.stops.as_slice()) {
-                    (Some((piece, ..)), _) => piece.clone(),
-                    (None, [stop]) => stop.clone(),
+                let items = match s.made.stops.as_slice() {
+                    _ if !s.made.pieces.is_empty() => s
+                        .made
+                        .runs
+                        .iter()
+                        .map(|run| s.made.pieces[run[0]].0.clone())
+                        .collect(),
+                    [stop] => vec![stop.clone()],
                     _ => return None,
                 };
-                Some((s.name.clone(), on, at))
+                Some(items.into_iter().map(move |at| (s.name.clone(), on, at)))
             })
+            .flatten()
             .collect();
         for (strap, on, at) in straps {
             let (items, label, how) = if upper {

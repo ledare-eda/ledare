@@ -1,10 +1,12 @@
 //! Tests of the placed rows' reading, on rows written by hand: a row's
 //! contacts selected by kind, net and half, left to right, about its
-//! frame's axis.
+//! frame's axis, and a contact's support by its name.
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{Rect, Shape};
-use placed_rust_proto::ledare::rows::{Contact, Frame, Row, Rows, contact::Kind};
+use placed_rust_proto::ledare::rows::{
+    Contact, Frame, Object, Row, Rows, contact::Kind, object::Role,
+};
 use stick_frontend::variant::Half;
 
 use super::Placed;
@@ -65,11 +67,14 @@ fn selects_by_kind_and_net_left_to_right() {
     let placed = Placed::new(&rows);
     let row = placed.row("pair").unwrap();
     assert_eq!(
-        names(&placed.select(row, Kind::SD, "tail", None)),
+        names(&placed.select(row, &[Kind::SD], "tail", None)),
         ["a", "b", "c"]
     );
-    assert_eq!(names(&placed.select(row, Kind::GATE, "tail", None)), ["g"]);
-    assert!(placed.select(row, Kind::GATE, "out", None).is_empty());
+    assert_eq!(
+        names(&placed.select(row, &[Kind::GATE], "tail", None)),
+        ["g"]
+    );
+    assert!(placed.select(row, &[Kind::GATE], "out", None).is_empty());
     assert!(placed.row("tail").is_none());
 }
 
@@ -80,8 +85,8 @@ fn a_half_is_its_side_of_the_frames_axis_and_both_hold_one_on_it() {
         let placed = Placed::new(&rows);
         let row = placed.row("pair").unwrap();
         assert_eq!(placed.axis(row), offset);
-        let left = placed.select(row, Kind::SD, "tail", Some(Half::Left));
-        let right = placed.select(row, Kind::SD, "tail", Some(Half::Right));
+        let left = placed.select(row, &[Kind::SD], "tail", Some(Half::Left));
+        let right = placed.select(row, &[Kind::SD], "tail", Some(Half::Right));
         assert_eq!(names(&left), ["a", "b"]);
         assert_eq!(names(&right), ["b", "c"]);
     }
@@ -94,4 +99,86 @@ fn one_frame_stands_about_x_0() {
     rows.rows[0].frame.clear();
     let placed = Placed::new(&rows);
     assert_eq!(placed.axis(placed.row("pair").unwrap()), 0);
+}
+
+#[test]
+fn a_row_of_cells_pins_are_its_terminals_and_rails_together() {
+    let rows = Rows {
+        rows: vec![Row {
+            name: "stages".to_string(),
+            contacts: vec![
+                contact("stages.X2.vdd", Kind::RAIL, "vdd", 2500, 4500),
+                contact("stages.X1.vdd", Kind::RAIL, "vdd", 0, 2000),
+                contact("stages.X1.y", Kind::TERMINAL, "vdd", 1500, 1800),
+                contact("stages.X1.a", Kind::TERMINAL, "in", 0, 300),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let placed = Placed::new(&rows);
+    let row = placed.row("stages").unwrap();
+    assert_eq!(
+        names(&placed.select(row, &[Kind::TERMINAL, Kind::RAIL], "vdd", None)),
+        ["stages.X1.vdd", "stages.X1.y", "stages.X2.vdd"]
+    );
+    assert_eq!(
+        names(&placed.select(row, &[Kind::TERMINAL], "vdd", None)),
+        ["stages.X1.y"]
+    );
+}
+
+/// A support object of `row` named `name`, on `net`, at the rectangle of
+/// [`contact`]'s window from `x0` to `x1`.
+fn support(name: &str, row: &str, net: &str, x0: i64, x1: i64) -> Object {
+    Object {
+        name: name.to_string(),
+        rect: MessageField::some(Rect {
+            x0,
+            y0: 0,
+            x1,
+            y1: 100,
+            ..Default::default()
+        }),
+        row: row.to_string(),
+        role: EnumValue::from(Role::SUPPORT),
+        net: net.to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_contacts_support_is_the_one_named_after_it_though_another_shares_its_place() {
+    // Two pins of one port at one place, on two metals and one net, whose
+    // supports differ in their names alone, as a cell's may
+    // (rows/testdata/cells.txtpb's `wide`).
+    let mut low = contact("stages.X4.a.0", Kind::TERMINAL, "in", 0, 600);
+    let mut high = contact("stages.X4.a.1", Kind::TERMINAL, "in", 0, 600);
+    low.shape.as_option_mut().unwrap().layer = "m2".to_string();
+    high.shape.as_option_mut().unwrap().layer = "m3".to_string();
+    let rows = Rows {
+        rows: vec![Row {
+            name: "stages".to_string(),
+            contacts: vec![low.clone(), high.clone()],
+            ..Default::default()
+        }],
+        objects: vec![
+            support("native.stages.X4.a.0", "stages", "in", 0, 600),
+            support("native.stages.X4.a.1", "stages", "in", 0, 600),
+        ],
+        ..Default::default()
+    };
+    let placed = Placed::new(&rows);
+    assert_eq!(
+        placed.support("stages", &low).map(|o| o.name.as_str()),
+        Some("native.stages.X4.a.0")
+    );
+    assert_eq!(
+        placed.support("stages", &high).map(|o| o.name.as_str()),
+        Some("native.stages.X4.a.1")
+    );
+    // Of another row, or of none, it is no support of this row's contact.
+    assert!(placed.support("other", &low).is_none());
+    let lone = contact("stages.X4.y", Kind::TERMINAL, "out", 0, 600);
+    assert!(placed.support("stages", &lone).is_none());
 }

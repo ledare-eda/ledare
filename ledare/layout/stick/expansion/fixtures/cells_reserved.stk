@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(wide),
+                right_end(wide),
+            ],
+            rows = [
+                wide := cells(
+                    "X5",
+                    above = [t_bias := track(wire("bias", contacts(wide, "bias"), layer = "m3"))],
+                ),
+            ],
+        ),
+    ],
+)

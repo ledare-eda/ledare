@@ -8,9 +8,10 @@
 //! beside the declarations. A fixture's variant is
 //! its parameters, `<name>.txtpb` beside it, an `ExpansionTestParameters`,
 //! and the block that its diagram is of, the same for every fixture:
-//! fixtures/circuit.txtpb, a `ledare.Package`, and the images of its nets
-//! under its pairs, fixtures/net_images.txtpb, which the build encodes in
-//! binary.
+//! fixtures/circuit.txtpb, a `ledare.Package`, the images of its nets
+//! under its pairs, fixtures/net_images.txtpb, and the cell of its child
+//! block, which its rows of cells place, fixtures/library.txtpb, a
+//! `ledare.Library`, which the build encodes in binary.
 //!
 //! `bazel run //ledare/layout/stick/expansion:fixtures_test -- --update`
 //! writes the golden file into the source tree.
@@ -22,6 +23,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use buffa::Message;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
 use stick_frontend::{
@@ -39,10 +41,11 @@ fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
 }
 
-/// What the fixture's block is, and the PDK's rules.
+/// What the fixture's block is, its child's cell, and the PDK's rules.
 struct Block {
     facts: Facts,
     circuit: Package,
+    cells: Library,
     pdk: PdkDescriptor,
 }
 
@@ -75,7 +78,12 @@ fn outcome(
         Ok(declarations) => declarations,
         Err(diagnostics) => return render("declarations refused", diagnostics),
     };
-    let rows = match stick_expansion_testing::placed(declarations, &block.circuit, &block.pdk) {
+    let rows = match stick_expansion_testing::placed(
+        declarations,
+        &block.circuit,
+        &block.pdk,
+        &block.cells,
+    ) {
         Ok(rows) => rows,
         Err(problems) => return format!("rows don't place: {problems}\n"),
     };
@@ -112,6 +120,7 @@ fn main() -> ExitCode {
         "--pdk-descriptors",
         "--pdk",
         "--circuit",
+        "--cells",
         "--images",
         "--golden",
     ];
@@ -132,6 +141,7 @@ fn main() -> ExitCode {
         facts: Facts::decode(&bytes("--circuit"), &bytes("--images"), layers)
             .expect("the fixtures' block"),
         circuit: Package::decode_from_slice(&bytes("--circuit")).expect("the fixtures' circuit"),
+        cells: Library::decode_from_slice(&bytes("--cells")).expect("the child's cell"),
         pdk: PdkDescriptor::decode_from_slice(&bytes("--pdk")).expect("the PDK's descriptor"),
     };
     let schema =

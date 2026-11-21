@@ -1,0 +1,202 @@
+# proto-file: ledare/layout/cell.proto
+# proto-message: ledare.Library
+#
+# The cells of circuit.txtpb's child modules, which its instances place, as
+# the cells that a child block's own target draws, written by hand on
+# gf180mcuD, for the fixtures' rows of cells (cells_*.stk). The tests split
+# it into a Library of each cell, its top the cell, and place the rows
+# through the rows' crate, which takes them beside the declarations.
+#
+# stage, X1's and X2's, 2400 by 2400 nm: its vss and vdd m1 rails, 400 nm
+# across, along its bottom and its top, from its left edge to its right,
+# each a pin and so a rail; an m2 wire of its own net n, on a layer that it
+# fills; and m3 columns, each a pin from end to end and 400 nm wide, of a,
+# 1000 nm tall, and of y, two of 1200, the port's two pins, `.0` and `.1`,
+# each tall enough for two cuts of a via3 one above the other, on a layer
+# that it leaves open. It leaves m3 and m4 open, so that a parent's tracks
+# on m4 pass over it and land on its pins by via3.
+#
+# plug, X3's, 1600 by 2400 nm: an m1 pin of vss along its bottom, 400 nm
+# across, short of both its edges, so a terminal and no rail.
+#
+# bar, X4's, 1600 by 2400 nm: an m2 rail of vss along its bottom, from its
+# left edge to its right.
+#
+# big, X5's, 30 by 30 um: two m2 pins of p deep inside it, and no m3, which
+# it fills: a parent's m3 over it is refused, though it lands on the pins.
+#
+# tab, X6's, 1600 by 2400 nm: an m2 pin of vss along its bottom, short of
+# both its edges, so a terminal and no rail.
+
+top: "stage"
+pdk: "gf180mcuD"
+cells {
+  name: "stage"
+  geometry {
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 0 y0: 0 x1: 2400 y1: 400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vdd"
+      rect { x0: 0 y0: 2000 x1: 2400 y1: 2400 }
+    }
+    shapes {
+      layer: "m2"
+      net: "n"
+      rect { x0: 900 y0: 1000 x1: 1500 y1: 1300 }
+    }
+    shapes {
+      layer: "m3"
+      net: "a"
+      rect { x0: 200 y0: 700 x1: 600 y1: 1700 }
+    }
+    shapes {
+      layer: "m3"
+      net: "y"
+      rect { x0: 900 y0: 600 x1: 1300 y1: 1800 }
+    }
+    shapes {
+      layer: "m3"
+      net: "y"
+      rect { x0: 1700 y0: 600 x1: 2100 y1: 1800 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: 0 y0: 0 x1: 2400 y1: 400 }
+    }
+    pins {
+      net: "vdd"
+      layer: "m1"
+      rect { x0: 0 y0: 2000 x1: 2400 y1: 2400 }
+    }
+    pins {
+      net: "a"
+      layer: "m3"
+      rect { x0: 200 y0: 700 x1: 600 y1: 1700 }
+    }
+    pins {
+      net: "y"
+      layer: "m3"
+      rect { x0: 900 y0: 600 x1: 1300 y1: 1800 }
+    }
+    pins {
+      net: "y"
+      layer: "m3"
+      rect { x0: 1700 y0: 600 x1: 2100 y1: 1800 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "plug"
+  geometry {
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 400 y0: 0 x1: 1200 y1: 400 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: 400 y0: 0 x1: 1200 y1: 400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "bar"
+  geometry {
+    shapes {
+      layer: "m2"
+      net: "vss"
+      rect { x0: 0 y0: 0 x1: 1600 y1: 400 }
+    }
+    pins {
+      net: "vss"
+      layer: "m2"
+      rect { x0: 0 y0: 0 x1: 1600 y1: 400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "big"
+  geometry {
+    shapes {
+      layer: "m2"
+      net: "p"
+      rect { x0: 10000 y0: 15000 x1: 10400 y1: 15400 }
+    }
+    shapes {
+      layer: "m2"
+      net: "p"
+      rect { x0: 20000 y0: 15000 x1: 20400 y1: 15400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "p"
+      rect { x0: 0 y0: 0 x1: 30000 y1: 30000 }
+    }
+    pins {
+      net: "p"
+      layer: "m2"
+      rect { x0: 10000 y0: 15000 x1: 10400 y1: 15400 }
+    }
+    pins {
+      net: "p"
+      layer: "m2"
+      rect { x0: 20000 y0: 15000 x1: 20400 y1: 15400 }
+    }
+    open_layers {
+      layers: [ "m4" ]
+      why: "a parent's tracks run over it on m4 alone"
+    }
+  }
+}
+cells {
+  name: "tab"
+  geometry {
+    shapes {
+      layer: "m2"
+      net: "vss"
+      rect { x0: 400 y0: 0 x1: 1200 y1: 400 }
+    }
+    pins {
+      net: "vss"
+      layer: "m2"
+      rect { x0: 400 y0: 0 x1: 1200 y1: 400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}

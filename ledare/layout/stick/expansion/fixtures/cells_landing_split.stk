@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                lift := column("vss", to = "top"),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X4 X2",
+                    below = [t_vss := track(wire("vss", [contacts(stages, "vss"), lift]))],
+                ),
+            ],
+        ),
+    ],
+)

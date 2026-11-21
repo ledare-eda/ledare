@@ -117,3 +117,23 @@ fn the_first_end_that_no_alias_names_is_refused() {
 fn no_segments_make_no_runs() {
     assert_eq!(runs(&[], |_| None), Ok(vec![]));
 }
+
+#[test]
+fn a_width_sizes_a_segment_on_a_metal_from_m2_up_among_its_layers() {
+    let metals: Vec<String> = ["m1", "m2", "m3"].map(String::from).to_vec();
+    let every = Width {
+        nets: vec!["vss".into()],
+        nm: 400,
+        ..Default::default()
+    };
+    assert_eq!(stated_width(&every, "m1", &metals), None);
+    assert_eq!(stated_width(&every, "m2", &metals), Some(400));
+    assert_eq!(stated_width(&every, "m3", &metals), Some(400));
+    let named = Width {
+        layers: vec!["m3".into()],
+        ..every
+    };
+    assert_eq!(stated_width(&named, "m2", &metals), None);
+    assert_eq!(stated_width(&named, "m3", &metals), Some(400));
+    assert_eq!(stated_width(&named, "poly", &metals), None);
+}

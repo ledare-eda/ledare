@@ -830,12 +830,69 @@ the via from a pin rises to the route: a `width`'s checks read the route's
 layers, which settle them, and a `spacing` between lists that share a layer only
 maybe isn't refused (see [Each variant checks](#each-variant-checks)).
 
+A wire or a strap lands on each of a row of cells' pins that its join takes,
+where the rows place it, as on a passive row's terminal: by a via up from the
+pin's metal to the route's layer, at the pin, whose metal holds the via's pad,
+or, where the pin is on the route's own layer, on the pin itself, the route
+passing through its metal. A cell's pin takes no escape, which a transistor's
+contact takes: its metal holds the via, and the lowering places the route. A
+route never lands on a pin above its layer, by a via down, which the expansion
+refuses at the join: so a landing gives its net metal on its route's layer and
+maybe on those below it, as the front end reads it (above).
+
+A pin that spans its cell from edge to edge, a rail as the rows read it, the vss
+and vdd rails along a cell's bottom and top, is continued by a wire or a strap
+on its own layer: each piece of the route left of the rail runs on from the
+rail's left end, and each right of it from its right end, as wide as the rail is
+across and on its middle line, as a tap row's rail is taken on beyond its ends
+(see [Rails](#rails)), as far as the route's end, the next rail pin that it
+takes, a piece between two rail pins taking the left one on to the right one, or
+a pin on its own layer that it doesn't continue, a terminal's or an upright rail
+pin's, beyond which it runs on at its own width up to the next rail pin. So
+
+```python
+t_vdd := track(
+    wire(
+        "vdd",
+        contacts(comparator, "vdd"),
+        layer = "m1",
+        to = ["left", "right"],
+        pin = True,
+    ),
+),
+```
+
+takes the comparator's vdd rail on at its own width to the cell's left and right
+edges, and `pin = True` makes each of the two sides a pin, as a rail's pieces to
+its edges are. A wire that takes a rail pin alone, with nothing beyond it,
+continues it nowhere and is refused. A rail pin parts its route into two runs,
+one each side of it, and so does a continuation's end at a pin that it doesn't
+continue, where the route goes on at its own width, narrower than the rail: a
+column in brackets with sets whose first and last contacts two such runs hold
+can't land among them, and is refused. A rail pin that a quarter turn stands
+upright is crossed by a wire, which joins it where it passes, and continued by
+nothing yet: a column, which would continue it, takes no pin.
+
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
 where its cells leave a layer open or a pin stands under them, as in the buffer,
 whose tracks of `vdd`, `y`, `mid`, `a` and `vss` all lie over its two stages. A
 wire names a row of cells' pins as it names a row of transistors' contacts (see
-[Wires and joins](#wires-and-joins)), and a `clear` keeps none.
+[Wires and joins](#wires-and-joins)), and a `clear` keeps none. Such a track is
+held against the bands beyond the row, as a row of transistors' own track is
+(see [What the order binds](#what-the-order-binds)), and against the row itself
+on each layer that a cell of the row fills, above it from `above` and below it
+from `below`, as a child's metal reserves the layers that it fills, over which
+`finish` refuses a parent's: on a layer that every cell leaves open it passes
+over the row, kept its space from the cells' shapes there as from the parent's
+own metal, and on one that a cell fills it stands over the row only where it
+lands on one of the row's pins of that layer, on the pin itself or by a via at
+it, as a rail continued on its own metal does. That exemption is of a whole
+straight run: a run that lands on a pin at a cell's edge, on a layer that the
+cell fills, and goes on over the cell's inside isn't kept off it, as the order
+against the whole row can't spare the pin's part of the row alone, and `finish`
+refuses it; land on such a pin from a layer that the cell leaves open instead,
+by a via up from it.
 
 Three statements of the layout's `statements` speak of rows of cells alone (see
 [Other statements](#other-statements)):
@@ -883,11 +940,14 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
 
-Not placed yet: the expansion takes no row of cells' pins yet, so a diagram with
-a row of cells is checked and declared, and the expansion refuses it at its
-place, and with it the pins that a `pass_through` passes and the cells that an
-`exclude_fill` names
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", step 4).
+Not drawn yet: the expansion doesn't write yet the pins that a `pass_through`
+passes or the cells that an `exclude_fill` names, so it refuses each at its
+place; and the build gives a diagram no children's cells yet (`children` beside
+a diagram is refused), so a diagram with a row of cells is checked, declared,
+placed, expanded and lowered, as `Layout` draws it in a test's process, given
+the children's cells, but no build draws it
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", steps 4
+and 5).
 
 #### Rails
 
@@ -990,7 +1050,7 @@ join to its rightmost. The joins:
 | -- | -- |
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
-| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells (see [Rows of cells](#rows-of-cells)). |
+| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each, a rail pin on the wire's own layer continued (see [Rows of cells](#rows-of-cells)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is what a `net.g` label counts as one gate contact today; neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
@@ -1224,9 +1284,12 @@ Top to bottom, the lowering keeps the written order between
 - every two tracks of a frame, on each layer where both have wires, whether or
   not their wires pass each other: a frame's lines, `rows` with each row's
   `above` and `below` in place, give its tracks' order, strictly;
-- a track and every band, a track in a row's `above` or `below` among them,
-  which may lie over its own row but stands between the bands beyond it, on each
-  side;
+- a track and every band, a track in a row's `above` or `below` among them, or a
+  row of cells', which may lie over its own row but stands between the bands
+  beyond it, on each side;
+- a track in a row of cells' `above` or `below` and that row, above it or below
+  it, on each layer that a cell of the row fills, but where the track lands on
+  one of the row's pins of that layer (see [Rows of cells](#rows-of-cells));
 - a track and a strap between things side by side on a band's line, which stands
   at the band's height (see [Straps](#straps)), as the track and the band.
 
@@ -2063,17 +2126,21 @@ These need the variant's parameters, its PDK and its schematic:
   between two bands' ends that the rows place the other way, contacts between
   two columns that the rows place against the written order, a contact of a
   strap between rows that faces none or two, a landing among terminals on a
-  run's own metal, a wire's pin that is no piece of its run, and a column `over`
-  a transistor's contacts that a strap takes where they are odd in number as
-  placed, as it would rise from a via on the middle one, which its window can't
-  hold; over an even number, it rises from a via of the strap between the middle
-  two. And of the parts of sets, a part that takes more contacts than its set
-  has as placed, or with `n` negative as many, and two columns that a
-  `half_turn` with `about` pairs, one of them over a part, whose `over`s don't
-  name contacts at each other's mirror places; a part's join that takes more
-  contacts or gate straps than its set has as placed, or with `n` negative as
-  many; and an `over` of a part that names contacts that the joins in the
-  column's brackets don't take as placed.
+  run's own metal, a wire's pin that is no piece of its run, a row of cells'
+  pins of a join's net that the rows place none of, a pin above its route's
+  layer, which a via up from it can't reach, a wire that takes a cell's rail pin
+  alone on its own layer, which continues it nowhere, a column in brackets with
+  sets whose first and last contacts a continued rail pin stands between, and a
+  column `over` a transistor's contacts that a strap takes where they are odd in
+  number as placed, as it would rise from a via on the middle one, which its
+  window can't hold; over an even number, it rises from a via of the strap
+  between the middle two. And of the parts of sets, a part that takes more
+  contacts than its set has as placed, or with `n` negative as many, and two
+  columns that a `half_turn` with `about` pairs, one of them over a part, whose
+  `over`s don't name contacts at each other's mirror places; a part's join that
+  takes more contacts or gate straps than its set has as placed, or with `n`
+  negative as many; and an `over` of a part that names contacts that the joins
+  in the column's brackets don't take as placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

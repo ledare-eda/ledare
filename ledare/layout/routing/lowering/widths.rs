@@ -96,7 +96,6 @@ pub fn widths(
     }
     let by_net = widths_by_net(request, graph, nets, pins, drawn, tech)?;
     let metals = &tech.pdk().layout.metals;
-    let upper: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
     let mut segments = Vec::new();
     let mut stated = BTreeSet::new();
     let mut sized = Ordered::new();
@@ -106,9 +105,9 @@ pub fn widths(
             segments.push(s.clone());
             continue;
         };
-        if !upper.contains(s.layer.as_str())
-            || (!w.layers.is_empty() && !w.layers.contains(&s.layer))
-        {
+        // The rule that Stick's expansion sizes a run's pieces by before it
+        // finds their runs, as runs chain segments of one width.
+        if straight_runs::stated_width(w, &s.layer, metals).is_none() {
             segments.push(s.clone());
             continue;
         }

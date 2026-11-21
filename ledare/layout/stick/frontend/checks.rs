@@ -58,7 +58,7 @@ pub(crate) struct Index<'v> {
     /// each landing on a row of cells' pins every layer from m1 to the
     /// wire's or the strap's, as the via from a pin, on a layer that the
     /// front end doesn't know, rises to the route and never falls to it
-    /// (the expansion refuses a pin above its route's layer). A verdict
+    /// (the expansion refuses a pin above its route's layer: `pinned`). A verdict
     /// that these and `layers` settle alike is the front end's; one that
     /// they don't, a pin's layer decides.
     pub maybe: BTreeMap<String, BTreeSet<String>>,
@@ -236,13 +236,15 @@ impl<'v> Index<'v> {
 
     /// Records a landing of `net`'s route on `layer` on a row of cells'
     /// pins: the route's layer for certain, and every layer below it to m1
-    /// maybe, as the via from a pin rises to the route (the expansion's
-    /// `run.rs` refuses a pin above its route's layer). If the expansion
-    /// ever lands a route on a pin above it, by a via down (S4 or later),
-    /// the layers above the route are maybe too, the route's layers no
-    /// longer settle a `width`'s checks ([`Checker::routed`]), and that
-    /// change must add a check of a net's and its partner's widths on the
-    /// placed pins' layers, which no later stage makes today.
+    /// maybe, as the via from a pin rises to the route: the expansion lands
+    /// a wire or a strap on a pin by a via up from it, or on it on the
+    /// route's own layer, and refuses a pin above its route's layer (its
+    /// `run.rs`, and `joins.rs`'s `strap_end`), which this relies on. Were
+    /// the expansion to land a route on a pin above it, by a via down, the
+    /// layers above the route would be maybe too, the route's layers would
+    /// no longer settle a `width`'s checks ([`Checker::routed`]), and that
+    /// change would have to add a check of a net's and its partner's widths
+    /// on the placed pins' layers, which no later stage makes.
     fn pinned(&mut self, net: &str, layer: &str) {
         self.metal(net, layer);
         for below in self.between("m1", layer) {

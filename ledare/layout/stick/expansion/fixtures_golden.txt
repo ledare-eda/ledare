@@ -310,6 +310,379 @@ provenance:
   above(t_outp, pair)/t_outp.outp/pair.outp.sd.3-cc.C1.a/row.pair: capacitor.stk:9:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
   row.pair: capacitor.stk:12:17: the bound of `pair`, as the rows place it
 
+== cells_landing_split.stk
+refused: cells_landing_split.stk:12:83: `lift` lands on the wire of "vss" on `t_vss` among the sets in its brackets, between t_vss.vss/stages.X1.vss.via and t_vss.vss/stages.X2.vss.via, but no straight run of it holds both, as the lowering finds them: a cell's rail pin that it continues parts it between them, or its continuation of one ends between them, where the run goes on at its own width: bracket the column with sets that one run holds
+                    below = [t_vss := track(wire("vss", [contacts(stages, "vss"), lift]))],
+                                                                                  ^^^^
+
+== cells_landing_straddle.stk
+refused: cells_landing_straddle.stk:15:89: `lift` lands on the wire of "vss" on `t_vss` among the sets in its brackets, between t_vss.vss/stages.X1.vss.via and t_vss.vss/stages.X2.vss.via, but no straight run of it holds both, as the lowering finds them: a cell's rail pin that it continues parts it between them, or its continuation of one ends between them, where the run goes on at its own width: bracket the column with sets that one run holds
+                            wire("vss", contacts(top, "vss"), [contacts(stages, "vss"), lift]),
+                                                                                        ^^^^
+
+== cells_landing_straddle_wide.stk
+nodes:
+  boundary lift.bottom on m3 side BOTTOM
+  pin stages.X1.vss source stages.X1.vss native_area off
+  via t_vss.vss/stages.X1.vss.via m1 to m2 at stages.X1.vss
+  pin stages.X6.vss source stages.X6.vss native_area off
+  pin stages.X2.vss source stages.X2.vss native_area off
+  via t_vss.vss/stages.X2.vss.via m1 to m2 at stages.X2.vss
+  via lift@t_vss m2 to m3 on t_vss.vss/stages.X1.vss.via t_vss.vss/stages.X2.vss.via
+  pin t_vss.vss/top.X4.vss.right_end source top.X4.vss native_area off
+segments:
+  lift/bottom-t_vss on m3: lift.bottom up to lift@t_vss
+  t_vss.vss/top.X4.vss.right_end-stages.X1.vss on m2: t_vss.vss/top.X4.vss.right_end right to t_vss.vss/stages.X1.vss.via, continues
+  t_vss.vss/stages.X1.vss-stages.X6.vss on m2: t_vss.vss/stages.X1.vss.via right to stages.X6.vss, continues
+  t_vss.vss/stages.X6.vss-stages.X2.vss on m2: stages.X6.vss right to t_vss.vss/stages.X2.vss.via
+accesses:
+orders:
+  above(top, t_vss)/row.top/t_vss.vss/top.X4.vss.right_end-stages.X1.vss: row.top above t_vss.vss/top.X4.vss.right_end-stages.X1.vss, own, labelled above(top, t_vss)
+widths:
+  width(["vss"], 400, layers = ["m2"]): [vss] 400 nm on m2, labelled width(["vss"], 400, layers = ["m2"])
+withins:
+  left_end(stages), lift, right_end(stages)/lift/bottom-t_vss: lift/bottom-t_vss within row.stages, by its points, labelled left_end(stages), lift, right_end(stages)
+statements:
+  widened [vss] 400 nm on [m2]
+provenance:
+  lift.bottom: cells_landing_straddle_wide.stk:6:17: the end of `lift` at the cell's bottom edge
+  stages.X1.vss: cells_landing_straddle_wide.stk:15:64: one of `stages`'s pins of "vss"
+  t_vss.vss/stages.X1.vss.via: cells_landing_straddle_wide.stk:15:64: the via of the wire of "vss" on `t_vss` on one of `stages`'s pins of "vss"
+  stages.X6.vss: cells_landing_straddle_wide.stk:15:64: one of `stages`'s pins of "vss"
+  stages.X2.vss: cells_landing_straddle_wide.stk:15:64: one of `stages`'s pins of "vss"
+  t_vss.vss/stages.X2.vss.via: cells_landing_straddle_wide.stk:15:64: the via of the wire of "vss" on `t_vss` on one of `stages`'s pins of "vss"
+  lift@t_vss: cells_landing_straddle_wide.stk:15:89: the landing of `lift` on the wire of "vss" on `t_vss` among the sets in its brackets
+  t_vss.vss/top.X4.vss.right_end: cells_landing_straddle_wide.stk:15:41: the pin at the right end of one of `top`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  lift/bottom-t_vss: cells_landing_straddle_wide.stk:6:17: a piece of `lift`
+  t_vss.vss/top.X4.vss.right_end-stages.X1.vss: cells_landing_straddle_wide.stk:15:29: a piece of the wire of "vss" on `t_vss`, which continues one of `top`'s pins of "vss" rightward
+  t_vss.vss/stages.X1.vss-stages.X6.vss: cells_landing_straddle_wide.stk:15:29: a piece of the wire of "vss" on `t_vss`, which continues one of `top`'s pins of "vss" rightward
+  t_vss.vss/stages.X6.vss-stages.X2.vss: cells_landing_straddle_wide.stk:15:29: a piece of the wire of "vss" on `t_vss`
+  above(top, t_vss)/row.top/t_vss.vss/top.X4.vss.right_end-stages.X1.vss: cells_landing_straddle_wide.stk:14:25: the order of `t_vss` below `top`, the nearest band above its row `stages`
+  width(["vss"], 400, layers = ["m2"]): cells_landing_straddle_wide.stk:23:9: the statement width(["vss"], 400, layers = ["m2"])
+  left_end(stages), lift, right_end(stages)/lift/bottom-t_vss: cells_landing_straddle_wide.stk:6:17: the hold of `lift` within the width of `stages`, as `columns` writes it between the band's ends
+  row.stages: cells_landing_straddle_wide.stk:11:17: the bound of `stages`, as the rows place it
+  row.top: cells_landing_straddle_wide.stk:10:17: the bound of `top`, as the rows place it
+
+== cells_lowered.stk
+nodes:
+  boundary t_vdd.vdd.left on m1 side LEFT
+  boundary t_vdd.vdd.right on m1 side RIGHT
+  pin t_vdd.vdd/stages.X1.vdd.left_end source stages.X1.vdd native_area off
+  pin t_vdd.vdd/stages.X1.vdd.right_end source stages.X1.vdd native_area off
+  pin t_vdd.vdd/stages.X2.vdd.left_end source stages.X2.vdd native_area off
+  pin t_vdd.vdd/stages.X2.vdd.right_end source stages.X2.vdd native_area off
+  pin stages.X1.y.0 source stages.X1.y.0 native_area off
+  via t_mid.mid/stages.X1.y.0.via m3 to m4 at stages.X1.y.0
+  pin stages.X1.y.1 source stages.X1.y.1 native_area off
+  via t_mid.mid/stages.X1.y.1.via m3 to m4 at stages.X1.y.1
+  pin stages.X2.a source stages.X2.a native_area off
+  via t_mid.mid/stages.X2.a.via m3 to m4 at stages.X2.a
+  boundary t_vss.vss.left on m1 side LEFT
+  boundary t_vss.vss.right on m1 side RIGHT
+  pin t_vss.vss/stages.X1.vss.left_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X1.vss.right_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X2.vss.left_end source stages.X2.vss native_area off
+  pin t_vss.vss/stages.X2.vss.right_end source stages.X2.vss native_area off
+segments:
+  t_vdd.vdd/stages.X1.vdd.left_end-left on m1: t_vdd.vdd/stages.X1.vdd.left_end left to t_vdd.vdd.left, continues
+  t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end on m1: t_vdd.vdd/stages.X1.vdd.right_end right to t_vdd.vdd/stages.X2.vdd.left_end, continues
+  t_vdd.vdd/stages.X2.vdd.right_end-right on m1: t_vdd.vdd/stages.X2.vdd.right_end right to t_vdd.vdd.right, continues
+  t_mid.mid/stages.X1.y.0-stages.X1.y.1 on m4: t_mid.mid/stages.X1.y.0.via right to t_mid.mid/stages.X1.y.1.via
+  t_mid.mid/stages.X1.y.1-stages.X2.a on m4: t_mid.mid/stages.X1.y.1.via right to t_mid.mid/stages.X2.a.via
+  t_vss.vss/stages.X1.vss.left_end-left on m1: t_vss.vss/stages.X1.vss.left_end left to t_vss.vss.left, continues
+  t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1: t_vss.vss/stages.X1.vss.right_end right to t_vss.vss/stages.X2.vss.left_end, continues
+  t_vss.vss/stages.X2.vss.right_end-right on m1: t_vss.vss/stages.X2.vss.right_end right to t_vss.vss.right, continues
+accesses:
+exports:
+  vdd at t_vdd.vdd/stages.X1.vdd.left_end-left, its whole straight run
+  vdd at t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end, its whole straight run
+  vdd at t_vdd.vdd/stages.X2.vdd.right_end-right, its whole straight run
+  vss at t_vss.vss/stages.X1.vss.left_end-left, its whole straight run
+  vss at t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end, its whole straight run
+  vss at t_vss.vss/stages.X2.vss.right_end-right, its whole straight run
+orders:
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.left_end-left: t_vdd.vdd/stages.X1.vdd.left_end-left above t_vss.vss/stages.X1.vss.left_end-left on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: t_vdd.vdd/stages.X1.vdd.left_end-left above t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X2.vss.right_end-right: t_vdd.vdd/stages.X1.vdd.left_end-left above t_vss.vss/stages.X2.vss.right_end-right on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.left_end-left: t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end above t_vss.vss/stages.X1.vss.left_end-left on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end above t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X2.vss.right_end-right: t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end above t_vss.vss/stages.X2.vss.right_end-right on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.left_end-left: t_vdd.vdd/stages.X2.vdd.right_end-right above t_vss.vss/stages.X1.vss.left_end-left on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: t_vdd.vdd/stages.X2.vdd.right_end-right above t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X2.vss.right_end-right: t_vdd.vdd/stages.X2.vdd.right_end-right above t_vss.vss/stages.X2.vss.right_end-right on m1, own, labelled above(t_vdd, t_vss)
+provenance:
+  t_vdd.vdd.left: cells_lowered.stk:13:29: the end of the wire of "vdd" on `t_vdd` at the cell's left edge
+  t_vdd.vdd.right: cells_lowered.stk:13:29: the end of the wire of "vdd" on `t_vdd` at the cell's right edge
+  t_vdd.vdd/stages.X1.vdd.left_end: cells_lowered.stk:15:33: the pin at the left end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  t_vdd.vdd/stages.X1.vdd.right_end: cells_lowered.stk:15:33: the pin at the right end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  t_vdd.vdd/stages.X2.vdd.left_end: cells_lowered.stk:15:33: the pin at the left end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  t_vdd.vdd/stages.X2.vdd.right_end: cells_lowered.stk:15:33: the pin at the right end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  stages.X1.y.0: cells_lowered.stk:21:52: one of `stages`'s pins of "mid"
+  t_mid.mid/stages.X1.y.0.via: cells_lowered.stk:21:52: the via of the wire of "mid" on `t_mid` on one of `stages`'s pins of "mid"
+  stages.X1.y.1: cells_lowered.stk:21:52: one of `stages`'s pins of "mid"
+  t_mid.mid/stages.X1.y.1.via: cells_lowered.stk:21:52: the via of the wire of "mid" on `t_mid` on one of `stages`'s pins of "mid"
+  stages.X2.a: cells_lowered.stk:21:52: one of `stages`'s pins of "mid"
+  t_mid.mid/stages.X2.a.via: cells_lowered.stk:21:52: the via of the wire of "mid" on `t_mid` on one of `stages`'s pins of "mid"
+  t_vss.vss.left: cells_lowered.stk:25:29: the end of the wire of "vss" on `t_vss` at the cell's left edge
+  t_vss.vss.right: cells_lowered.stk:25:29: the end of the wire of "vss" on `t_vss` at the cell's right edge
+  t_vss.vss/stages.X1.vss.left_end: cells_lowered.stk:27:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X1.vss.right_end: cells_lowered.stk:27:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X2.vss.left_end: cells_lowered.stk:27:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X2.vss.right_end: cells_lowered.stk:27:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vdd.vdd/stages.X1.vdd.left_end-left: cells_lowered.stk:13:29: a piece of the wire of "vdd" on `t_vdd`, which continues one of `stages`'s pins of "vdd" leftward
+  t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end: cells_lowered.stk:13:29: a piece of the wire of "vdd" on `t_vdd`, which continues one of `stages`'s pins of "vdd" rightward
+  t_vdd.vdd/stages.X2.vdd.right_end-right: cells_lowered.stk:13:29: a piece of the wire of "vdd" on `t_vdd`, which continues one of `stages`'s pins of "vdd" rightward
+  t_mid.mid/stages.X1.y.0-stages.X1.y.1: cells_lowered.stk:21:40: a piece of the wire of "mid" on `t_mid`
+  t_mid.mid/stages.X1.y.1-stages.X2.a: cells_lowered.stk:21:40: a piece of the wire of "mid" on `t_mid`
+  t_vss.vss/stages.X1.vss.left_end-left: cells_lowered.stk:25:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" leftward
+  t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_lowered.stk:25:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  t_vss.vss/stages.X2.vss.right_end-right: cells_lowered.stk:25:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.left_end-left: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X2.vss.right_end-right: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.left_end-left: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X2.vss.right_end-right: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.left_end-left: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X2.vss.right_end-right: cells_lowered.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+
+== cells_over_lone.stk
+nodes:
+  boundary up.bottom on m2 side BOTTOM
+  pin stages.X3.vss source stages.X3.vss native_area off
+  via up@t_vss m1 to m2 at stages.X3.vss
+segments:
+  up/bottom-t_vss on m2: up.bottom up to up@t_vss
+accesses:
+provenance:
+  up.bottom: cells_over_lone.stk:6:17: the end of `up` at the cell's bottom edge
+  stages.X3.vss: cells_over_lone.stk:13:53: one of `stages`'s pins of "vss"
+  up@t_vss: cells_over_lone.stk:13:53: the via of the wire of "vss" on `t_vss` on the middle one of `stages`'s pins of "vss", which `up` rises from
+  up/bottom-t_vss: cells_over_lone.stk:6:17: a piece of `up`
+
+== cells_over_terminal.stk
+nodes:
+  boundary up.bottom on m2 side BOTTOM
+  pin stages.X3.vss source stages.X3.vss native_area off
+  via up@t_vss m1 to m2 at stages.X3.vss
+  boundary t_vss.vss.right on m1 side RIGHT
+segments:
+  up/bottom-t_vss on m2: up.bottom up to up@t_vss
+  t_vss.vss/stages.X3.vss-right on m1: up@t_vss right to t_vss.vss.right
+accesses:
+provenance:
+  up.bottom: cells_over_terminal.stk:6:17: the end of `up` at the cell's bottom edge
+  stages.X3.vss: cells_over_terminal.stk:16:34: one of `stages`'s pins of "vss"
+  up@t_vss: cells_over_terminal.stk:16:34: the via of the wire of "vss" on `t_vss` on the middle one of `stages`'s pins of "vss", which `up` rises from
+  t_vss.vss.right: cells_over_terminal.stk:14:29: the end of the wire of "vss" on `t_vss` at the cell's right edge
+  up/bottom-t_vss: cells_over_terminal.stk:6:17: a piece of `up`
+  t_vss.vss/stages.X3.vss-right: cells_over_terminal.stk:14:29: a piece of the wire of "vss" on `t_vss`
+
+== cells_rail_alone.stk
+refused: cells_rail_alone.stk:11:57: the wire of "vss" on `t_vss` takes one of `stages`'s pins of "vss", a cell's rail pin, alone, on its own metal, m1, so it continues the rail nowhere: a wire that continues a rail runs on from it to a column or to an edge in its `to`
+                    below = [t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m1"))],
+                                                        ^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_rails.stk
+nodes:
+  boundary vss_col.bottom on m2 side BOTTOM
+  boundary t_vdd.vdd.left on m1 side LEFT
+  boundary t_vdd.vdd.right on m1 side RIGHT
+  pin t_vdd.vdd/stages.X1.vdd.left_end source stages.X1.vdd native_area off
+  pin t_vdd.vdd/stages.X1.vdd.right_end source stages.X1.vdd native_area off
+  pin t_vdd.vdd/stages.X2.vdd.left_end source stages.X2.vdd native_area off
+  pin t_vdd.vdd/stages.X2.vdd.right_end source stages.X2.vdd native_area off
+  via vss_col@t_vss m1 to m2
+  boundary t_vss.vss.right on m1 side RIGHT
+  pin t_vss.vss/stages.X1.vss.left_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X1.vss.right_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X2.vss.left_end source stages.X2.vss native_area off
+  pin t_vss.vss/stages.X2.vss.right_end source stages.X2.vss native_area off
+segments:
+  vss_col/bottom-t_vss on m2: vss_col.bottom up to vss_col@t_vss
+  t_vdd.vdd/stages.X1.vdd.left_end-left on m1: t_vdd.vdd/stages.X1.vdd.left_end left to t_vdd.vdd.left, continues
+  t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end on m1: t_vdd.vdd/stages.X1.vdd.right_end right to t_vdd.vdd/stages.X2.vdd.left_end, continues
+  t_vdd.vdd/stages.X2.vdd.right_end-right on m1: t_vdd.vdd/stages.X2.vdd.right_end right to t_vdd.vdd.right, continues
+  t_vss.vss/stages.X1.vss.left_end-vss_col on m1: t_vss.vss/stages.X1.vss.left_end left to vss_col@t_vss, continues
+  t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1: t_vss.vss/stages.X1.vss.right_end right to t_vss.vss/stages.X2.vss.left_end, continues
+  t_vss.vss/stages.X2.vss.right_end-right on m1: t_vss.vss/stages.X2.vss.right_end right to t_vss.vss.right, continues
+accesses:
+exports:
+  vss at vss_col/bottom-t_vss, its whole straight run
+  vdd at t_vdd.vdd/stages.X1.vdd.left_end-left, its whole straight run
+  vdd at t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end, its whole straight run
+  vdd at t_vdd.vdd/stages.X2.vdd.right_end-right, its whole straight run
+orders:
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.left_end-vss_col: t_vdd.vdd/stages.X1.vdd.left_end-left above t_vss.vss/stages.X1.vss.left_end-vss_col on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: t_vdd.vdd/stages.X1.vdd.left_end-left above t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X2.vss.right_end-right: t_vdd.vdd/stages.X1.vdd.left_end-left above t_vss.vss/stages.X2.vss.right_end-right on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.left_end-vss_col: t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end above t_vss.vss/stages.X1.vss.left_end-vss_col on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end above t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X2.vss.right_end-right: t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end above t_vss.vss/stages.X2.vss.right_end-right on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.left_end-vss_col: t_vdd.vdd/stages.X2.vdd.right_end-right above t_vss.vss/stages.X1.vss.left_end-vss_col on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: t_vdd.vdd/stages.X2.vdd.right_end-right above t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1, own, labelled above(t_vdd, t_vss)
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X2.vss.right_end-right: t_vdd.vdd/stages.X2.vdd.right_end-right above t_vss.vss/stages.X2.vss.right_end-right on m1, own, labelled above(t_vdd, t_vss)
+provenance:
+  vss_col.bottom: cells_rails.stk:5:17: the end of `vss_col` at the cell's bottom edge
+  t_vdd.vdd.left: cells_rails.stk:14:29: the end of the wire of "vdd" on `t_vdd` at the cell's left edge
+  t_vdd.vdd.right: cells_rails.stk:14:29: the end of the wire of "vdd" on `t_vdd` at the cell's right edge
+  t_vdd.vdd/stages.X1.vdd.left_end: cells_rails.stk:16:33: the pin at the left end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  t_vdd.vdd/stages.X1.vdd.right_end: cells_rails.stk:16:33: the pin at the right end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  t_vdd.vdd/stages.X2.vdd.left_end: cells_rails.stk:16:33: the pin at the left end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  t_vdd.vdd/stages.X2.vdd.right_end: cells_rails.stk:16:33: the pin at the right end of one of `stages`'s pins of "vdd", a cell's rail pin, which the wire of "vdd" on `t_vdd` continues
+  vss_col@t_vss: cells_rails.stk:27:33: the via where `vss_col` joins the wire of "vss" on `t_vss`
+  t_vss.vss.right: cells_rails.stk:25:29: the end of the wire of "vss" on `t_vss` at the cell's right edge
+  t_vss.vss/stages.X1.vss.left_end: cells_rails.stk:28:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X1.vss.right_end: cells_rails.stk:28:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X2.vss.left_end: cells_rails.stk:28:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X2.vss.right_end: cells_rails.stk:28:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  vss_col/bottom-t_vss: cells_rails.stk:5:17: a piece of `vss_col`
+  t_vdd.vdd/stages.X1.vdd.left_end-left: cells_rails.stk:14:29: a piece of the wire of "vdd" on `t_vdd`, which continues one of `stages`'s pins of "vdd" leftward
+  t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end: cells_rails.stk:14:29: a piece of the wire of "vdd" on `t_vdd`, which continues one of `stages`'s pins of "vdd" rightward
+  t_vdd.vdd/stages.X2.vdd.right_end-right: cells_rails.stk:14:29: a piece of the wire of "vdd" on `t_vdd`, which continues one of `stages`'s pins of "vdd" rightward
+  t_vss.vss/stages.X1.vss.left_end-vss_col: cells_rails.stk:25:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" leftward
+  t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_rails.stk:25:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  t_vss.vss/stages.X2.vss.right_end-right: cells_rails.stk:25:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.left_end-vss_col: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.left_end-left/t_vss.vss/stages.X2.vss.right_end-right: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.left_end-vss_col: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X1.vdd.right_end-stages.X2.vdd.left_end/t_vss.vss/stages.X2.vss.right_end-right: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.left_end-vss_col: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+  above(t_vdd, t_vss)/t_vdd.vdd/stages.X2.vdd.right_end-right/t_vss.vss/stages.X2.vss.right_end-right: cells_rails.stk:24:25: the order of `t_vdd` above `t_vss`, as the frame's lines write them and both have wires on m1
+
+== cells_reserved.stk
+nodes:
+  pin wide.X5.p.0 source wide.X5.p.0 native_area off
+  via t_bias.bias/wide.X5.p.0.via m2 to m3 at wide.X5.p.0
+  pin wide.X5.p.1 source wide.X5.p.1 native_area off
+  via t_bias.bias/wide.X5.p.1.via m2 to m3 at wide.X5.p.1
+segments:
+  t_bias.bias/wide.X5.p.0-wide.X5.p.1 on m3: t_bias.bias/wide.X5.p.0.via right to t_bias.bias/wide.X5.p.1.via
+accesses:
+orders:
+  above(t_bias, wide)/t_bias.bias/wide.X5.p.0-wide.X5.p.1/row.wide: t_bias.bias/wide.X5.p.0-wide.X5.p.1 above row.wide on m3, own, labelled above(t_bias, wide)
+provenance:
+  wide.X5.p.0: cells_reserved.stk:11:59: one of `wide`'s pins of "bias"
+  t_bias.bias/wide.X5.p.0.via: cells_reserved.stk:11:59: the via of the wire of "bias" on `t_bias` on one of `wide`'s pins of "bias"
+  wide.X5.p.1: cells_reserved.stk:11:59: one of `wide`'s pins of "bias"
+  t_bias.bias/wide.X5.p.1.via: cells_reserved.stk:11:59: the via of the wire of "bias" on `t_bias` on one of `wide`'s pins of "bias"
+  t_bias.bias/wide.X5.p.0-wide.X5.p.1: cells_reserved.stk:11:46: a piece of the wire of "bias" on `t_bias`
+  above(t_bias, wide)/t_bias.bias/wide.X5.p.0-wide.X5.p.1/row.wide: cells_reserved.stk:11:30: the order of `t_bias` above its own row `wide` on m3, which a cell of the row fills
+  row.wide: cells_reserved.stk:9:17: the bound of `wide`, as the rows place it
+
+== cells_through.stk
+nodes:
+  pin stages.X3.vss source stages.X3.vss native_area off
+  boundary t_vss.vss.left on m1 side LEFT
+  boundary t_vss.vss.right on m1 side RIGHT
+  pin t_vss.vss/stages.X1.vss.left_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X1.vss.right_end source stages.X1.vss native_area off
+segments:
+  t_vss.vss/stages.X1.vss.left_end-left on m1: t_vss.vss/stages.X1.vss.left_end left to t_vss.vss.left, continues
+  t_vss.vss/stages.X1.vss.right_end-stages.X3.vss on m1: t_vss.vss/stages.X1.vss.right_end right to stages.X3.vss, continues
+  t_vss.vss/stages.X3.vss-right on m1: stages.X3.vss right to t_vss.vss.right
+accesses:
+exports:
+  vss at t_vss.vss/stages.X1.vss.left_end-left, its whole straight run
+  vss at t_vss.vss/stages.X1.vss.right_end-stages.X3.vss, its whole straight run
+  vss at t_vss.vss/stages.X3.vss-right, its whole straight run
+provenance:
+  stages.X3.vss: cells_through.stk:15:33: one of `stages`'s pins of "vss"
+  t_vss.vss.left: cells_through.stk:13:29: the end of the wire of "vss" on `t_vss` at the cell's left edge
+  t_vss.vss.right: cells_through.stk:13:29: the end of the wire of "vss" on `t_vss` at the cell's right edge
+  t_vss.vss/stages.X1.vss.left_end: cells_through.stk:15:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X1.vss.right_end: cells_through.stk:15:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X1.vss.left_end-left: cells_through.stk:13:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" leftward
+  t_vss.vss/stages.X1.vss.right_end-stages.X3.vss: cells_through.stk:13:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  t_vss.vss/stages.X3.vss-right: cells_through.stk:13:29: a piece of the wire of "vss" on `t_vss`
+
+== cells_tracks.stk
+nodes:
+  boundary mid_col.top on m3 side TOP
+  pin stages.X1.vdd source stages.X1.vdd native_area off
+  via t_vdd.vdd/stages.X1.vdd.via m1 to m2 at stages.X1.vdd
+  pin stages.X2.vdd source stages.X2.vdd native_area off
+  via t_vdd.vdd/stages.X2.vdd.via m1 to m2 at stages.X2.vdd
+  boundary t_vdd.vdd.left on m2 side LEFT
+  pin stages.X1.y.0 source stages.X1.y.0 native_area off
+  via t_mid.mid/stages.X1.y.0.via m3 to m4 at stages.X1.y.0
+  pin stages.X1.y.1 source stages.X1.y.1 native_area off
+  via t_mid.mid/stages.X1.y.1.via m3 to m4 at stages.X1.y.1
+  pin stages.X2.a source stages.X2.a native_area off
+  via t_mid.mid/stages.X2.a.via m3 to m4 at stages.X2.a
+  via mid_col@t_mid m3 to m4
+  pin stages.X2.y.0 source stages.X2.y.0 native_area off
+  via t_tail.tail/stages.X2.y.0.via m3 to m4 at stages.X2.y.0
+  pin stages.X2.y.1 source stages.X2.y.1 native_area off
+  via t_tail.tail/stages.X2.y.1.via m3 to m4 at stages.X2.y.1
+  boundary t_tail.tail.right on m4 side RIGHT
+segments:
+  mid_col/t_mid-top on m3: mid_col@t_mid up to mid_col.top
+  t_vdd.vdd/left-stages.X1.vdd on m2: t_vdd.vdd.left right to t_vdd.vdd/stages.X1.vdd.via
+  t_vdd.vdd/stages.X1.vdd-stages.X2.vdd on m2: t_vdd.vdd/stages.X1.vdd.via right to t_vdd.vdd/stages.X2.vdd.via
+  t_mid.mid/stages.X1.y.0-stages.X1.y.1 on m4: t_mid.mid/stages.X1.y.0.via right to t_mid.mid/stages.X1.y.1.via
+  t_mid.mid/stages.X1.y.1-stages.X2.a on m4: t_mid.mid/stages.X1.y.1.via right to t_mid.mid/stages.X2.a.via
+  t_mid.mid/stages.X2.a-mid_col on m4: t_mid.mid/stages.X2.a.via right to mid_col@t_mid
+  t_tail.tail/stages.X2.y.0-stages.X2.y.1 on m4: t_tail.tail/stages.X2.y.0.via right to t_tail.tail/stages.X2.y.1.via
+  t_tail.tail/stages.X2.y.1-right on m4: t_tail.tail/stages.X2.y.1.via right to t_tail.tail.right
+accesses:
+exports:
+  mid at mid_col/t_mid-top, its whole straight run
+  tail at t_tail.tail/stages.X2.y.0-stages.X2.y.1, its whole straight run
+orders:
+  above(t_mid, t_tail)/t_mid.mid/stages.X1.y.0-stages.X1.y.1/t_tail.tail/stages.X2.y.0-stages.X2.y.1: t_mid.mid/stages.X1.y.0-stages.X1.y.1 above t_tail.tail/stages.X2.y.0-stages.X2.y.1 on m4, own, labelled above(t_mid, t_tail)
+  left_of(pair, mid_col)/row.pair/mid_col/t_mid-top: row.pair left of mid_col/t_mid-top, own, labelled left_of(pair, mid_col)
+  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: t_vdd.vdd/left-stages.X1.vdd above row.stages on m2, own, labelled above(t_vdd, stages)
+  above(pair, t_vdd)/row.pair/t_vdd.vdd/left-stages.X1.vdd: row.pair above t_vdd.vdd/left-stages.X1.vdd, own, labelled above(pair, t_vdd)
+  above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: t_vdd.vdd/left-stages.X1.vdd above row.ground, own, labelled above(t_vdd, ground)
+  above(pair, t_mid)/row.pair/t_mid.mid/stages.X1.y.0-stages.X1.y.1: row.pair above t_mid.mid/stages.X1.y.0-stages.X1.y.1, own, labelled above(pair, t_mid)
+  above(t_mid, ground)/t_mid.mid/stages.X1.y.0-stages.X1.y.1/row.ground: t_mid.mid/stages.X1.y.0-stages.X1.y.1 above row.ground, own, labelled above(t_mid, ground)
+  above(pair, t_tail)/row.pair/t_tail.tail/stages.X2.y.0-stages.X2.y.1: row.pair above t_tail.tail/stages.X2.y.0-stages.X2.y.1, own, labelled above(pair, t_tail)
+  above(t_tail, ground)/t_tail.tail/stages.X2.y.0-stages.X2.y.1/row.ground: t_tail.tail/stages.X2.y.0-stages.X2.y.1 above row.ground, own, labelled above(t_tail, ground)
+provenance:
+  mid_col.top: cells_tracks.stk:7:17: the end of `mid_col` at the cell's top edge
+  stages.X1.vdd: cells_tracks.stk:14:52: one of `stages`'s pins of "vdd"
+  t_vdd.vdd/stages.X1.vdd.via: cells_tracks.stk:14:52: the via of the wire of "vdd" on `t_vdd` on one of `stages`'s pins of "vdd"
+  stages.X2.vdd: cells_tracks.stk:14:52: one of `stages`'s pins of "vdd"
+  t_vdd.vdd/stages.X2.vdd.via: cells_tracks.stk:14:52: the via of the wire of "vdd" on `t_vdd` on one of `stages`'s pins of "vdd"
+  t_vdd.vdd.left: cells_tracks.stk:14:40: the end of the wire of "vdd" on `t_vdd` at the cell's left edge
+  stages.X1.y.0: cells_tracks.stk:15:52: one of `stages`'s pins of "mid"
+  t_mid.mid/stages.X1.y.0.via: cells_tracks.stk:15:52: the via of the wire of "mid" on `t_mid` on one of `stages`'s pins of "mid"
+  stages.X1.y.1: cells_tracks.stk:15:52: one of `stages`'s pins of "mid"
+  t_mid.mid/stages.X1.y.1.via: cells_tracks.stk:15:52: the via of the wire of "mid" on `t_mid` on one of `stages`'s pins of "mid"
+  stages.X2.a: cells_tracks.stk:15:52: one of `stages`'s pins of "mid"
+  t_mid.mid/stages.X2.a.via: cells_tracks.stk:15:52: the via of the wire of "mid" on `t_mid` on one of `stages`'s pins of "mid"
+  mid_col@t_mid: cells_tracks.stk:15:77: the via where `mid_col` joins the wire of "mid" on `t_mid`
+  stages.X2.y.0: cells_tracks.stk:21:33: one of `stages`'s pins of "tail"
+  t_tail.tail/stages.X2.y.0.via: cells_tracks.stk:21:33: the via of the wire of "tail" on `t_tail` on one of `stages`'s pins of "tail"
+  stages.X2.y.1: cells_tracks.stk:21:33: one of `stages`'s pins of "tail"
+  t_tail.tail/stages.X2.y.1.via: cells_tracks.stk:21:33: the via of the wire of "tail" on `t_tail` on one of `stages`'s pins of "tail"
+  t_tail.tail.right: cells_tracks.stk:19:29: the end of the wire of "tail" on `t_tail` at the cell's right edge
+  mid_col/t_mid-top: cells_tracks.stk:7:17: a piece of `mid_col`
+  t_vdd.vdd/left-stages.X1.vdd: cells_tracks.stk:14:40: a piece of the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/stages.X1.vdd-stages.X2.vdd: cells_tracks.stk:14:40: a piece of the wire of "vdd" on `t_vdd`
+  t_mid.mid/stages.X1.y.0-stages.X1.y.1: cells_tracks.stk:15:40: a piece of the wire of "mid" on `t_mid`
+  t_mid.mid/stages.X1.y.1-stages.X2.a: cells_tracks.stk:15:40: a piece of the wire of "mid" on `t_mid`
+  t_mid.mid/stages.X2.a-mid_col: cells_tracks.stk:15:40: a piece of the wire of "mid" on `t_mid`
+  t_tail.tail/stages.X2.y.0-stages.X2.y.1: cells_tracks.stk:19:29: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/stages.X2.y.1-right: cells_tracks.stk:19:29: a piece of the wire of "tail" on `t_tail`
+  above(t_mid, t_tail)/t_mid.mid/stages.X1.y.0-stages.X1.y.1/t_tail.tail/stages.X2.y.0-stages.X2.y.1: cells_tracks.stk:18:25: the order of `t_mid` above `t_tail`, as the frame's lines write them and both have wires on m4
+  left_of(pair, mid_col)/row.pair/mid_col/t_mid-top: cells_tracks.stk:7:17: the order of `mid_col` right of the right end of `pair`, as `columns` writes them
+  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: cells_tracks.stk:14:25: the order of `t_vdd` above its own row `stages` on m2, which a cell of the row fills
+  above(pair, t_vdd)/row.pair/t_vdd.vdd/left-stages.X1.vdd: cells_tracks.stk:14:25: the order of `t_vdd` below `pair`, the nearest band above its row `stages`
+  above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: cells_tracks.stk:14:25: the order of `t_vdd` above `ground`, the nearest band below its row `stages`
+  above(pair, t_mid)/row.pair/t_mid.mid/stages.X1.y.0-stages.X1.y.1: cells_tracks.stk:15:25: the order of `t_mid` below `pair`, the nearest band above its row `stages`
+  above(t_mid, ground)/t_mid.mid/stages.X1.y.0-stages.X1.y.1/row.ground: cells_tracks.stk:15:25: the order of `t_mid` above `ground`, the nearest band below its row `stages`
+  above(pair, t_tail)/row.pair/t_tail.tail/stages.X2.y.0-stages.X2.y.1: cells_tracks.stk:18:25: the order of `t_tail` below `pair`, the nearest band above its row `stages`
+  above(t_tail, ground)/t_tail.tail/stages.X2.y.0-stages.X2.y.1/row.ground: cells_tracks.stk:18:25: the order of `t_tail` above `ground`, the nearest band below its row `stages`
+  row.pair: cells_tracks.stk:10:17: the bound of `pair`, as the rows place it
+  row.stages: cells_tracks.stk:11:17: the bound of `stages`, as the rows place it
+  row.ground: cells_tracks.stk:29:17: the bound of `ground`, as the rows place it
+
 == centroids_common.stk
 refused: centroids_common.stk:9:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
                 upper := row("MA MB MA", sd = "up"),

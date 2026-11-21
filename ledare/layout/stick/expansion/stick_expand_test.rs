@@ -14,6 +14,7 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 
 use buffa::Message;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
 use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
@@ -66,6 +67,7 @@ fn variant_and_rows(
         declarations,
         &Package::decode_from_slice(&circuit).unwrap(),
         &PdkDescriptor::decode_from_slice(&bytes(runfiles, "--pdk")).unwrap(),
+        &Library::decode_from_slice(&bytes(runfiles, "--cells")).unwrap(),
     )
     .unwrap();
     (variant, rows.encode_to_vec(), facts)

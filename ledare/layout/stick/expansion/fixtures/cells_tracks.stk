@@ -1,0 +1,33 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, stages, ground),
+                right_end(pair, stages, ground),
+                mid_col := column("mid", to = "top", pin = True),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(wire("vdd", contacts(stages, "vdd"), to = ["left"])),
+                        t_mid := track(wire("mid", contacts(stages, "mid"), mid_col, layer = "m4")),
+                    ],
+                    below = [
+                        t_tail := track(
+                            wire(
+                                "tail",
+                                contacts(stages, "tail"),
+                                layer = "m4",
+                                to = ["right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

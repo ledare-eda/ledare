@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, stages),
+                lift := column("vss", to = "bottom"),
+                right_end(top, stages),
+            ],
+            rows = [
+                top := cells("X4 X5"),
+                stages := cells(
+                    "X1 X6 X2",
+                    above = [
+                        t_vss := track(
+                            wire("vss", contacts(top, "vss"), [contacts(stages, "vss"), lift]),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], 400, layers = ["m2"]),
+    ],
+)

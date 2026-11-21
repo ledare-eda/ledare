@@ -110,6 +110,7 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
@@ -156,7 +157,8 @@ rust_test(
     ],
 )
 
-# What the tests share: a variant's rows placed by the rows' crate.
+# What the tests share: a variant's rows placed by the rows' crate, with
+# the children's cells that its rows of cells place.
 rust_library(
     name = "testing",
     testonly = True,
@@ -165,8 +167,10 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -193,8 +197,9 @@ descriptor_set(
 )
 
 # The fixtures' block in binary, as the build writes a block's
-# (name_<pdk>_schematic_circuit.binpb, name_<pdk>_net_images.binpb),
-# encoded by protoc from its textprotos.
+# (name_<pdk>_schematic_circuit.binpb, name_<pdk>_net_images.binpb), and
+# the cell of its child block, as the child's own target writes it
+# (name_<pdk>_cells.binpb), encoded by protoc from their textprotos.
 descriptor_set(
     name = "fixture_block_descriptors",
     testonly = True,
@@ -202,6 +207,7 @@ descriptor_set(
     deps = [
         "//ledare/circuit:circuit_proto",
         "//ledare/circuit:net_images_proto",
+        "//ledare/layout:cell_proto",
     ],
 )
 
@@ -222,14 +228,16 @@ descriptor_set(
     for name, message, proto in [
         ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
+        ("library", "ledare.Library", "ledare/layout/cell.proto"),
     ]
 ]
 
-# What the tests read: the fixtures' block, gf180mcuD's descriptor, whose
-# rules the rows are placed by, and pdk.proto's descriptors, which read its
-# layers.
+# What the tests read: the fixtures' block and its child's cell, which its
+# rows of cells place, gf180mcuD's descriptor, whose rules the rows are
+# placed by, and pdk.proto's descriptors, which read its layers.
 _BLOCK = [
     "fixtures/circuit.binpb",
+    "fixtures/library.binpb",
     "fixtures/net_images.binpb",
     "//ledare/layout/stick/frontend:pdk_descriptors",
     "//ledare/pdk:gf180mcuD_descriptor_binpb",
@@ -239,6 +247,7 @@ _BLOCK_ARGS = [
     "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     "--pdk=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     "--circuit=$(rlocationpath fixtures/circuit.binpb)",
+    "--cells=$(rlocationpath fixtures/library.binpb)",
     "--images=$(rlocationpath fixtures/net_images.binpb)",
 ]
 
@@ -252,6 +261,7 @@ rust_test(
     data = [":expansion_test_descriptors"] + _BLOCK,
     env = {
         "EXPANSION_TEST_DESCRIPTORS": "$(rlocationpath :expansion_test_descriptors)",
+        "FIXTURE_CELLS": "$(rlocationpath fixtures/library.binpb)",
         "FIXTURE_CIRCUIT": "$(rlocationpath fixtures/circuit.binpb)",
         "FIXTURE_IMAGES": "$(rlocationpath fixtures/net_images.binpb)",
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
@@ -261,6 +271,7 @@ rust_test(
         ":expanded_text",
         ":testing",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
@@ -318,6 +329,7 @@ rust_test(
         ":stick_expansion",
         ":testing",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -390,6 +402,7 @@ rust_test(
         ":stick_expansion",
         ":testing",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/stick/frontend:stick_frontend",
         "//ledare/pdk:pdk_rust_proto",
@@ -401,7 +414,8 @@ rust_test(
 # Some fixtures expanded by stick_expand and lowered through
 # routing/lowered.py on rows that `Layout` places, on blocks of the test's
 # own (lowered_test.py), its rows the diagram's declarations, which
-# stick_declarations writes and Layout.place_declarations places: 2a's facing
+# stick_declarations writes and Layout.place_declarations places, a row of
+# cells' cells the child's (fixtures/library.txtpb): 2a's facing
 # contacts on shared vias, and facing gate straps on one, mirrored too, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
 # lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
@@ -414,12 +428,18 @@ rust_test(
 # step 8's straps held at their rails' ends and columns held within their
 # bands' ends; a column over a part of a set and columns ordered against
 # a part's supports; the cuts of a wire's joins on parts of a set; and
-# the cuts of straps' landings on rails. Small: its 45 lowerings of 2d took 5.0 s in all, at a load average
+# the cuts of straps' landings on rails; and step 4's row of cells, a track
+# over it, its rails continued, a continuation stopped at a terminal and a
+# track kept off a child's reserved metal. Small: its 45 lowerings of 2d took 5.0 s in all, at a load average
 # of 19 on 32 cores (2026-11-15), and 2e's 31 took 3.0 s.
 _LOWERED = [
     "abut",
     "above",
     "capacitor",
+    "cells_lowered",
+    "cells_over_terminal",
+    "cells_reserved",
+    "cells_through",
     "clear",
     "column_within",
     "columns",
@@ -537,11 +557,13 @@ py_test(
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--gf180mcuD=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "--sky130A=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--library=$(rlocationpath fixtures/library.txtpb)",
     ] + [
         "--%s=$(rlocationpath fixtures/%s.stk)" % (fixture, fixture)
         for fixture in _LOWERED
     ],
     data = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
+        "fixtures/library.txtpb",
         ":expansion_test_descriptors",
         ":stick_declarations",
         ":stick_expand",
@@ -554,6 +576,7 @@ py_test(
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:abutment",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/routing",

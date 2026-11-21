@@ -1350,6 +1350,7 @@ rust_library(
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
     ],
 )
 

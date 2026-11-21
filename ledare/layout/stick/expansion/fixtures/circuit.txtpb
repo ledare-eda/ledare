@@ -9,7 +9,10 @@
 # which asks for no unrelated conductors over its gates, and the loads,
 # which ask for the same metal over theirs, the statements' fixtures'. A
 # parent joins inp at the left edge and inn at the right, which pins_at.stk
-# places.
+# places. Instances of child blocks, which the rows of cells' fixtures
+# (cells_*.stk) place as library.txtpb's cells: two of stage, of ports a, y,
+# vdd and vss, X1 from bias to mid and X2 from mid to tail; X3 of plug, X4 of
+# bar and X6 of tab, each of a port vss; and X5 of big, of a port p, on bias.
 # net_images.txtpb pairs the pair's and the loads' nets.
 top: "fixture"
 modules {
@@ -239,6 +242,42 @@ modules {
         multiplier: 1
       }
     }
+    instances {
+      name: "X1"
+      module: "stage"
+      connections { port: "a" net: "bias" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "mid" }
+    }
+    instances {
+      name: "X2"
+      module: "stage"
+      connections { port: "a" net: "mid" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+      connections { port: "y" net: "tail" }
+    }
+    instances {
+      name: "X3"
+      module: "plug"
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "X4"
+      module: "bar"
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "X5"
+      module: "big"
+      connections { port: "p" net: "bias" }
+    }
+    instances {
+      name: "X6"
+      module: "tab"
+      connections { port: "vss" net: "vss" }
+    }
     intents {
       match {
         members: [ "MA", "MB" ]
@@ -270,4 +309,37 @@ modules {
       }
     }
   }
+}
+modules {
+  name: "stage"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist { nets: [ "a", "n", "vdd", "vss", "y" ] }
+}
+modules {
+  name: "plug"
+  kind: MANUFACTURABLE
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist { nets: [ "vss" ] }
+}
+modules {
+  name: "bar"
+  kind: MANUFACTURABLE
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist { nets: [ "vss" ] }
+}
+modules {
+  name: "big"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INOUT role: SIGNAL }
+  netlist { nets: [ "p" ] }
+}
+modules {
+  name: "tab"
+  kind: MANUFACTURABLE
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist { nets: [ "vss" ] }
 }

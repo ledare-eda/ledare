@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use stick_frontend::variant::{Def, Id, Symmetry, Variant};
 
 /// The bands of frame `frame` as the rows' declarations declare them, top
-/// to bottom: its rows, passive rows and rails, a row of resistors' body in
-/// its row, and no track.
+/// to bottom: its rows, passive rows, rows of cells and rails, a row of
+/// resistors' body in its row, and no track.
 pub(crate) fn bands(variant: &Variant, frame: Id) -> Vec<Id> {
     let rows = &variant.frame(frame).rows;
     let bodies: Vec<Id> = rows
@@ -35,7 +35,7 @@ pub(crate) fn bands(variant: &Variant, frame: Id) -> Vec<Id> {
         .filter(|&id| {
             matches!(
                 variant.thing(id).def,
-                Def::Row(_) | Def::Rail(_) | Def::Resistors(_) | Def::Capacitors(_)
+                Def::Row(_) | Def::Rail(_) | Def::Resistors(_) | Def::Capacitors(_) | Def::Cells(_)
             )
         })
         .collect()
