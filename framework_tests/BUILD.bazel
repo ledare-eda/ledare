@@ -784,11 +784,11 @@ py_test(
 # from their stick diagrams in the test's process, and the double tail's
 # procedural layout from its script, which its arguments give, drawn, then
 # again with the gaps that its lowerings reported pinned, with its rooms,
-# open orders and sides too, as reported, but six sides of the folded
-# cascode's that don't reproduce pinned (`UNREPRODUCED_SIDES`), and with its
-# rooms alone; and each lowering of the first draw at its decide pass's wire
-# length and bounded edges, but the layouts that `LEVELS_UNLIKE` lists, which
-# reads what the draw lowers and adds no draw. It complements
+# open orders and sides too, as reported, but the sides that don't reproduce
+# pinned (`UNREPRODUCED_SIDES`, none), and with its rooms alone; and each
+# lowering of the first draw at its decide pass's wire length and bounded
+# edges, but the layouts that `LEVELS_UNLIKE` lists (none), which reads what
+# the draw lowers and adds no draw. It complements
 # //ledare/layout/routing/pictures:derived_gaps_test, on Ledare's fixtures,
 # and //ledare/... doesn't run it. Large, in five shards, a group of layouts
 # each, balanced by the draws' times, the folded cascode a group of its own:

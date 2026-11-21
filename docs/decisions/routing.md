@@ -321,37 +321,43 @@ about 9,700 lines, stays the caller's: where the decide pass decides gaps, the
 lowering returns its decision with what its passes found that the drawing reads,
 so that nothing is solved twice (each choice's options and the one taken, the
 gaps, the orders, the arrays' selection, the crossings, the vias that may keep
-one cut and those that statements name), and the decide pass's wire length and
-bounded edges' reach at its point, which the drawing reports beside its own; the
-caller places the rows at those gaps, as `Layout` does, and asks for the
-drawing, a second request that holds the first whole, the decision and the rows
-as placed, and solves the draw pass alone. Where the decide pass leaves every
-row where it stands, the first request draws. The draw pass is the lowering with
-every choice stated on the rows pinned, so pinned equals derived holds across
-the two requests as across the passes ("The lowering's input, the IR and the
-statements, ..."). The transaction is the caller's: it keeps the snapshot that
-it built the requests from (`Layout.snapshot`), places the rows again on it, not
-in the layout, and applies the drawing, the rows and the statements that it
-staged only once both requests succeed, refused where the layout has changed
-since (`Layout.apply`); a drawing that fails leaves the layout as it was, and a
-trial's result is discarded, with nothing to undo. Names are the clients' keys:
-the lowering reports in its result each open choice's value, by the graph's
-names of what it is about, its objective's levels at what it drew, two of them
-at its decide pass's point too, and the CP-SAT work of its passes, and reads
-nothing from a name's spelling; and it states none of them back into a layout
-file: the lowering reports, its clients state, each pinning a choice by the
-statement that lowering.md gives for its kind, in its own form, a block's author
-in Python, Stick's search in a diagram's text, a lockfile's search should
-proposals/lowering.md's step 7 come (its step 6). Protobuf messages are the
-boundary (the proposal's step 11). The program reads the PDK's descriptor, the
-schematic's module and the graph as their messages, and decodes the rest into
-records of its own, refusing what they can't hold (the crate `messages`), so
-that its code reads typed values, not the wire's form; the caller's side keeps
-frozen dataclasses (request.py, results.py), as a message's class isn't hashable
-and the code tells the IR's kinds apart by their types; an order that the
-solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
-repeated field. The program on the messages (`lower`, lower.rs) is the
-lowering's interface for every caller, the layout's own process among them,
+one cut and those that statements name), the decide pass's wire length and
+bounded edges' reach at its point, which the drawing reports beside its own, and
+the bounds that the decide pass read before its solve, at the options that it
+took, which the drawing holds as read (`DecidedBounds`): each access's landing's
+by native metal in its lane, with the offsets of the row and the frame that its
+obstacle moves with there, and each via's rooms of its end pads; the caller
+places the rows at those gaps, as `Layout` does, and asks for the drawing, a
+second request that holds the first whole, the decision and the rows as placed,
+and solves the draw pass alone. Where the decide pass leaves every row where it
+stands, the first request draws, holding the same bounds. The draw pass is the
+lowering with every choice stated on the rows pinned, which holds those bounds
+as the decide pass read them, each landing's moved by as much as its obstacle's
+row and frame moved, rather than reading them again, so pinned equals derived
+holds across the two requests as across the passes ("The lowering's input, the
+IR and the statements, ..."). The transaction is the caller's: it keeps the
+snapshot that it built the requests from (`Layout.snapshot`), places the rows
+again on it, not in the layout, and applies the drawing, the rows and the
+statements that it staged only once both requests succeed, refused where the
+layout has changed since (`Layout.apply`); a drawing that fails leaves the
+layout as it was, and a trial's result is discarded, with nothing to undo. Names
+are the clients' keys: the lowering reports in its result each open choice's
+value, by the graph's names of what it is about, its objective's levels at what
+it drew, two of them at its decide pass's point too, and the CP-SAT work of its
+passes, and reads nothing from a name's spelling; and it states none of them
+back into a layout file: the lowering reports, its clients state, each pinning a
+choice by the statement that lowering.md gives for its kind, in its own form, a
+block's author in Python, Stick's search in a diagram's text, a lockfile's
+search should proposals/lowering.md's step 7 come (its step 6). Protobuf
+messages are the boundary (the proposal's step 11). The program reads the PDK's
+descriptor, the schematic's module and the graph as their messages, and decodes
+the rest into records of its own, refusing what they can't hold (the crate
+`messages`), so that its code reads typed values, not the wire's form; the
+caller's side keeps frozen dataclasses (request.py, results.py), as a message's
+class isn't hashable and the code tells the IR's kinds apart by their types; an
+order that the solve's tie-breaks read, the graph's or the netlist's, a message
+keeps in a repeated field. The program on the messages (`lower`, lower.rs) is
+the lowering's interface for every caller, the layout's own process among them,
 which runs it as a process of its own on each request, the request on its stdin
 and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
 the very program that users run, no extension carries the lowering, so that a
@@ -407,7 +413,20 @@ the lowering that made each value among a layout's several, and keep up with
 pictures that are being removed), and a writer of Stick's text in the lowering
 (each of a join's cuts, `left_of`, `above` and `exact_gap` new edits of the
 text, agreed across a diagram's variants: Stick's own step 6, which reads the
-same report through the expansion's provenance).
+same report through the expansion's provenance); the draw pass reading again
+what the decide pass read before its solve (on the rows as placed, its proofs,
+with the decided orders stated, proved more native metal clear of a landing, and
+its choices, one option each, read a via's rooms with the routing that its wires
+lead to at that option alone, smaller than at every option, so that it drew a
+shorter wire than the decide pass had proved least in four block layouts and
+seven of Ledare's picture fixtures, by 60 nm to 13.1 µm, the landings' bounds
+the current DAC's on gf180mcuD, inverter x3's and the procedural double tail's
+on sky130A and the fixtures', the rooms the folded cascode's, and the folded
+cascode's six sides that didn't reproduce were its own:
+proposals/lowering_objective.md, "What the passes disagree on", step 2); and
+reading them again by the same code from the decide pass's inputs (its rows are
+pinned, which proves more, and a room read in each pass is two derivations that
+a change to one would part).
 
 **Reuse a first request's encoding only within its unhooked caller's
 transaction.** `lower_with` retains a private copy of what the normal `first`
@@ -998,17 +1017,24 @@ rule, "The lowering's objective is lexicographic: ..."), a narrowing rather than
 a value; and the waiver of a group's keep-off (`allow_unrelated_conductors`),
 which drops a constraint. The lowering's decide pass so takes each choice's
 every room, those that a statement or the mode leaves out barred from its solve
-alone (`every_way`). A first form of the one solve bounded a stated room's pads
-by that room alone: the folded cascode then drew 3748.5 rather than 3752.8 µm²
-with its rooms stated as its solve chose them, without 50 of the 94 orders that
-its solve took; one that bounded the pads by all rooms but read a run's least
-length from the stated room took fewer orders at five of Ledare's frames
-fixtures. Where several choices' pads meet, a bound reads the pads that their
-options draw, never one option's or a baseline's, as no way's pads need hold
-another's, where minimum area pads one cut's (gf180mcuD's unlanded m2 pad is 520
-by 280 nm at one cut, 380 by 800 at two along y): a cell's edge or a pin's
-window, a max or a min of the pads, by each choice's pads alone under each of
-its options, a row each that holds where it is taken; a run's two ends, whose
+alone (`every_way`). The draw pass reads none of the bounds again that the
+decide pass read before its solve, a landing's by native metal in its lane and a
+via's rooms of its end pads, which bound the orders' distances: its choices keep
+one option each, as statements of their rooms would, and its proofs read the
+rows pinned with the decided orders stated, so that it would read some looser;
+it holds the decide pass's, at the options that it took ("The lowering is a pure
+function ..."), so that a drawing frees nothing that its decision held, as
+pinning a room frees no order. A first form of the one solve bounded a stated
+room's pads by that room alone: the folded cascode then drew 3748.5 rather than
+3752.8 µm² with its rooms stated as its solve chose them, without 50 of the 94
+orders that its solve took; one that bounded the pads by all rooms but read a
+run's least length from the stated room took fewer orders at five of Ledare's
+frames fixtures. Where several choices' pads meet, a bound reads the pads that
+their options draw, never one option's or a baseline's, as no way's pads need
+hold another's, where minimum area pads one cut's (gf180mcuD's unlanded m2 pad
+is 520 by 280 nm at one cut, 380 by 800 at two along y): a cell's edge or a
+pin's window, a max or a min of the pads, by each choice's pads alone under each
+of its options, a row each that holds where it is taken; a run's two ends, whose
 least length the pads at both set together, an access's envelope, whose lane is
 the union of its pads', and a rail's pin that centres the vias that land on it,
 by each combination of the options of the choices that meet there, a joint
@@ -3890,31 +3916,39 @@ on m2 to m4, 25 nm on m5), so that a line of another net that it widens toward
 the pad leaves the pad its space: without it, the current DAC's diagram kept 25
 of its 27 pads at via2 blocked, each by a neighbouring column widened 15 nm into
 the pad's space. It is known before the solve, from the IR and each option's
-pads, once every via's pads are known. A room is a footprint of the via's own,
-of its net and joins, which the solve keeps apart from other nets' shapes and
-rooms as it keeps any pad, at the drawn space, a spacing's distance, or the
-least where `least_spaces` covers the two: in the orders' differences, the
-completion's candidates, a choice via's at the bound of its options' rooms, so
-that an order keeps whichever the solve takes, the keep-off of matched gates and
-of the same metal, as routing metal, the cell's edges where a boundary reaches
-them, the room less its growth, so that the pad stays inside the box, and the
-proof, so that a room that no relation can keep fails, saying so. Where no
-boundary reaches a side, the cell's box that G13 reads, and the extent of what
-is drawn that a later lowering reads, hold the room less its growth
-(`Layout._held`): the lowering reserved it as it reserves its pads, and G13's
-pad then grows the box no further than the room, where without it G13 left the
-pads of a lone run's ends out for the cell's boundary. An order against a placed
-object keeps a room off the object's box, whose nets it doesn't know, as it
-keeps a pad. But from a shape drawn before the routing that no placed object
-holds, which no order names ("A picture's layout completes its orders in the
-lowering's solve, ..."), a room is kept only as far as the solve happens to
-stand the two apart: a lack there would refuse a layout over a pad that G13
-merely leaves out, which no statement but `no_end_pads` could answer. A shield
-and the net that it shields keep none from each other (`Asked::room_kept`):
-`shield` holds the shield's columns as near the net's as the rules let, which a
-room would push apart. No fill, cut or drawing reads a room; the drawing reports
-it (`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the
-solve's own where they differ (`$room.<via>.<layer>.<edge>`), as its pads' are
+pads, once every via's pads are known. The decide pass reads it, and its
+decision carries each via's at the option that the solve took, which the draw
+pass holds rather than reading it again (`DecidedBounds.rooms`), as its choices,
+one option each, would read the routing that a wire leads to at that option
+alone: so read, the folded cascode's room on m2 at the via of
+`inp_pin@t_inn_inp_quad2` reached 230 nm below its point where every option's
+reached 325 nm or more, and an order kept a wire 95 nm nearer than the decide
+pass's model held it (proposals/lowering_objective.md, step 2). A room is a
+footprint of the via's own, of its net and joins, which the solve keeps apart
+from other nets' shapes and rooms as it keeps any pad, at the drawn space, a
+spacing's distance, or the least where `least_spaces` covers the two: in the
+orders' differences, the completion's candidates, a choice via's at the bound of
+its options' rooms, so that an order keeps whichever the solve takes, the
+keep-off of matched gates and of the same metal, as routing metal, the cell's
+edges where a boundary reaches them, the room less its growth, so that the pad
+stays inside the box, and the proof, so that a room that no relation can keep
+fails, saying so. Where no boundary reaches a side, the cell's box that G13
+reads, and the extent of what is drawn that a later lowering reads, hold the
+room less its growth (`Layout._held`): the lowering reserved it as it reserves
+its pads, and G13's pad then grows the box no further than the room, where
+without it G13 left the pads of a lone run's ends out for the cell's boundary.
+An order against a placed object keeps a room off the object's box, whose nets
+it doesn't know, as it keeps a pad. But from a shape drawn before the routing
+that no placed object holds, which no order names ("A picture's layout completes
+its orders in the lowering's solve, ..."), a room is kept only as far as the
+solve happens to stand the two apart: a lack there would refuse a layout over a
+pad that G13 merely leaves out, which no statement but `no_end_pads` could
+answer. A shield and the net that it shields keep none from each other
+(`Asked::room_kept`): `shield` holds the shield's columns as near the net's as
+the rules let, which a room would push apart. No fill, cut or drawing reads a
+room; the drawing reports it (`Drawn.end_rooms`). A choice via's rooms are its
+options', with edges of the solve's own where they differ
+(`$room.<via>.<layer>.<edge>`), as its pads' are
 (`via_rows::choice_footprints`): no variable or kind of constraint of its own.
 
 `no_end_pads(nets, layers, why)`, which G13 reads, releases the room of its nets
@@ -4082,12 +4116,22 @@ sides, none left out, nor two of one key at odds.
 A side that the draw pass chooses may not reproduce when pinned: the decide pass
 chooses one too, with the gaps, the rooms and the orders, and doesn't keep it,
 and a stated side holds in both passes, but only the draw pass's choice is
-reported, so that pinning it can change the decide pass's decision. The folded
-cascode's six `above` sides of `ibias`'s diode vias over the `fc3` track draw
-another cell pinned, each alone, which framework_tests' derived_gaps_test leaves
-out of the pins that it states (`UNREPRODUCED_SIDES`), pending a design study of
-the lowering's staged solves; carrying the decide pass's sides into the draw
-pass broke the picture fixtures' invariants.
+reported, so that pinning it can change the decide pass's decision. No layout
+shows it since the draw pass holds the bounds that the decide pass read ("The
+lowering is a pure function ..."): the folded cascode's six `above` sides of
+`ibias`'s diode vias over the `fc3` track, which drew another cell pinned, each
+alone, were the draw pass's own, on a model looser than the decide pass's. With
+that held alone, its drawing stood those pads where the decide pass's point did,
+beside the track's wires' ends, and reported the six pairs' sides `left of` and
+`right of`, which reproduced stated back with the rest; there the pads faced the
+crossing's inner track, past the symmetry test's tolerance, and the block now
+holds them above the track's wires by two orders (decisions/blocks.md, "The
+folded cascode draws from its stick diagram, ..."), which hold those pairs, so
+that its drawing reports its four `below` sides alone, which reproduce.
+framework_tests' derived_gaps_test holds every reported side to reproduce, its
+list of those that don't (`UNREPRODUCED_SIDES`) empty, until step 3 of
+proposals/lowering_objective.md decides the sides once; carrying the decide
+pass's sides into the draw pass broke the picture fixtures' invariants.
 
 *Rejected:* a side keyed by its via, layer and item alone (a pad between two
 shapes of one item, above one and below the other, has no side of the item to

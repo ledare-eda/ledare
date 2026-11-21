@@ -40,8 +40,8 @@ use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
 use results::{
-    Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, OrderTaken, Room, RuledOut,
-    Work,
+    Clusters, Crossing, CutChoice, DecidedBounds, Decision, Discovery, Drawn, Found, OrderTaken,
+    Room, RuledOut, Work,
 };
 use shapes::Shape;
 use tech::Tech;
@@ -279,7 +279,8 @@ enum Decided {
 /// `assembly::lower` in two passes: the decide pass, each of `choices`
 /// every way (`every_way`), which decides them and what the discovery
 /// finds; where it leaves every row where it stands, the draw pass on the
-/// rows, each choice, order and finding as decided (`draw_pass`), with what
+/// rows, each choice, order, finding and bound as decided (`draw_pass`),
+/// with what
 /// the decide pass found and its levels of the objective at its point
 /// (`Drawn.decided`), the vias that statements of single cuts name
 /// (`single`) left out of the connections by one cut that it reports; else
@@ -334,6 +335,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         &found.clusters,
         &found.crossings,
         ruled_out(std::slice::from_ref(&found.found)),
+        &found.bounds,
         (&every, single),
         alike,
         tech,
@@ -360,9 +362,11 @@ fn ruled_out(passes: &[Found]) -> &[RuledOut] {
 
 /// The draw pass of `lower_decided` and `drawing`: `assembly::lower` on
 /// `request`'s rows, pinned, with each choice of `every` at its option that
-/// the decide pass `chosen`, the `orders` that it took stated, and what its
+/// the decide pass `chosen`, the `orders` that it took stated, what its
 /// discovery found (`clusters`, `crossings`, and the pairs whose every
-/// relation its differences ruled out, `ruled`, which the proof reads);
+/// relation its differences ruled out, `ruled`, which the proof reads), and
+/// the bounds that it read before its solve, held as it read them
+/// (`bounds`: the accesses' landings' and the rooms of the vias' end pads);
 /// what it drew, with those orders, and its objective's levels, the vias
 /// that statements of single cuts name (`single`) left out of its
 /// connections by one cut.
@@ -377,6 +381,7 @@ fn draw_pass<'e, S: Solver + Clone>(
     clusters: &Clusters,
     crossings: &BTreeSet<Crossing>,
     ruled: &[RuledOut],
+    bounds: &DecidedBounds,
     (every, single): (&[CutChoice], &BTreeSet<String>),
     alike: &[Vec<usize>],
     tech: &Tech,
@@ -407,6 +412,7 @@ fn draw_pass<'e, S: Solver + Clone>(
         drawing: true,
         ruled_out: Some(ruled),
         single_cuts: Some(single),
+        bounds: Some(bounds),
         ..How::default()
     };
     match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
@@ -476,6 +482,7 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
         discovery: found.discovery().then(std::slice::from_ref(&decided.found)),
         work,
         levels: decided.levels,
+        bounds: decided.bounds,
     })
 }
 
@@ -486,8 +493,12 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
 /// orders that the layout states; the pins and the objects moved with the
 /// rows (`row_places::moved_again`), refused where a row stands elsewhere
 /// than the decision put it; a member of the decision's choices that names
-/// no via of the graph refused (`members_checked`); and the draw pass alone
-/// on those rows (`draw_pass`), every choice, order and finding as decided,
+/// no via of the graph refused (`members_checked`), as a room of the
+/// decision's bounds is (`rooms_checked`); and the draw pass alone on those
+/// rows (`draw_pass`), every choice, order, finding and bound as decided,
+/// a bound of an access of none of the graph's or of a row or a frame of
+/// none of the rows' refused where the draw pass holds it
+/// (`graph_rows::held_bounds`),
 /// the pairs ruled out as the decision's discovery reports them of its last
 /// pass, the decide pass (`ruled_out`), each metric held to `limits`, its
 /// events going to `events`; its connections by one cut checked against the
@@ -530,6 +541,7 @@ pub fn drawing(
         row_places::Error::Rules(error) => rules_failed(error),
     })?;
     members_checked(&given.graph, &decision.choices, &given.circuit.name).map_err(refused)?;
+    rooms_checked(&given.graph, &decision.bounds, &given.circuit.name).map_err(refused)?;
     let every: Vec<CutChoice> = decision.choices.iter().map(CutChoice::every_way).collect();
     let alike = least_gaps::stated_alike(given.placed.native_rows.as_ref(), &given.stated)
         .map_err(refused)?;
@@ -545,6 +557,7 @@ pub fn drawing(
         &decision.clusters,
         &decision.crossings,
         ruled_out(&decision.discovery.passes),
+        &decision.bounds,
         (&every, &decision.stated),
         &alike,
         &tech,
@@ -711,6 +724,31 @@ fn members_checked(graph: &Graph, choices: &[CutChoice], name: &str) -> Result<(
                     repr(via)
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a room of the end pads among the decision's `bounds` of a via
+/// that `graph` lacks, for the cell `name` (`rooms_checked`): the draw
+/// pass reads each via's rooms by its name, so that it would pass over such
+/// a room without a word, a decision that no first request of the graph
+/// makes, the request's failure.
+fn rooms_checked(graph: &Graph, bounds: &DecidedBounds, name: &str) -> Result<(), String> {
+    let vias: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    for (via, _) in &bounds.rooms {
+        if !vias.contains(via.as_str()) {
+            return Err(format!(
+                "{name}: the decision's bounds hold a room of {}, which names no via of the graph",
+                repr(via)
+            ));
         }
     }
     Ok(())

@@ -10,16 +10,19 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-_F = "second cuts on f1's and f2's vias on the folding nodes' tracks in the upper sink row, measured on the stick diagram's cell, make it 260 nm taller, 3828.5 um^2 rather than 3818.0 um^2"
+_F = "second cuts on f1's and f2's vias on the folding nodes' tracks in the upper sink row, measured on the stick diagram's cell before the lowering held its decide pass's bounds, make it 260 nm taller, 3828.5 um^2 rather than 3818.0 um^2"
 
-_P = "with second cuts on p1's and p2's vias by the axis, measured on the stick diagram's cell, the solve finds no room for one of p1's, which keeps one cut where its mirror image, p2's, takes two"
+_P = "with second cuts on p1's and p2's vias by the axis, measured on the stick diagram's cell before the lowering held its decide pass's bounds (3818.0 um^2), the solve finds no room for one of p1's, which keeps one cut where its mirror image, p2's, takes two"
 
-_VSS = "with vss's connections left to the lowering, measured on the stick diagram's cell, it draws the cell 60 nm taller, 3820.4 um^2 rather than 3818.0 um^2"
+_VSS = "with vss's connections left to the lowering, measured on the stick diagram's cell before the lowering held its decide pass's bounds, it draws the cell 60 nm taller, 3820.4 um^2 rather than 3818.0 um^2"
 
 # Why the single cuts that the stick diagram states remain (`cuts` and
 # `single_cuts` in folded_cascode.stk), each measured on its cell with its
-# second cuts drawn; the BUILD pins each guideline item and count for
-# sign-off review.
+# second cuts drawn, before the lowering held its decide pass's bounds
+# (docs/proposals/lowering_objective.md, step 2) and the diagram held
+# ibias's diode vias above fc3's wires, which made the cell 3828.5 um^2,
+# not measured again since; the BUILD pins each guideline item and count
+# for sign-off review.
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
         "f1: via1": {
@@ -40,7 +43,7 @@ _REDUNDANT_CUT_DECLINES = {
         },
         "ibias: via2": {
             "at_most": 2,
-            "why": "second cuts on ibias's vias on the bias track, measured on the stick diagram's cell, make it 410 nm taller, 3834.7 um^2 rather than 3818.0 um^2",
+            "why": "second cuts on ibias's vias on the bias track, measured on the stick diagram's cell before the lowering held its decide pass's bounds, make it 410 nm taller, 3834.7 um^2 rather than 3818.0 um^2",
         },
         "nb: contact": {
             "at_most": 2,
@@ -60,7 +63,7 @@ _REDUNDANT_CUT_DECLINES = {
         },
         "tail: via1": {
             "at_most": 2,
-            "why": "second cuts on the tail's two collector vias in the lower input row, measured on the stick diagram's cell, make it 185 nm taller, 3825.5 um^2 rather than 3818.0 um^2",
+            "why": "second cuts on the tail's two collector vias in the lower input row, measured on the stick diagram's cell before the lowering held its decide pass's bounds, make it 185 nm taller, 3825.5 um^2 rather than 3818.0 um^2",
         },
         "vss: contact": {
             "at_most": 2,

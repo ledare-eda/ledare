@@ -68,10 +68,10 @@ use placed_rust_proto::ledare::rows as view;
 use python_format::repr;
 use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
-    Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedLevels, Decision,
-    Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, Objective, OrderTaken,
-    PassWork, Room, RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut, SideTaken, Undetermined,
-    Way, Work, way,
+    Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
+    Decision, Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, LandingBound,
+    Objective, OrderTaken, PassWork, Room, RoomMode, RoomTaken, RoomVia, RowGap, Ruled, RuledOut,
+    SideTaken, Undetermined, Way, Work, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -326,6 +326,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
     let work = required(message.work.as_option(), "work", field)?;
     let levels = required(message.levels.as_option(), "levels", field)?;
+    let bounds = required(message.bounds.as_option(), "bounds", field)?;
     let choices = message
         .choices
         .iter()
@@ -379,6 +380,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     )?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     let work = work_of(work, &format!("{field}.work"))?;
+    let bounds = bounds_of(bounds, &format!("{field}.bounds"))?;
     Ok(Decision {
         chosen,
         row_offsets,
@@ -394,7 +396,44 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         discovery,
         work,
         levels: levels_of(levels),
+        bounds,
     })
+}
+
+/// The bounds that a decide pass read, which its decision carries
+/// (`_bounds_of`): each landing's bound as a drawing's is read
+/// (`graph_messages::access_bound_of_message`), its variables as they are,
+/// which the drawing request checks against what it draws
+/// (`passes::bounds_checked`), and each room's shape.
+fn bounds_of(message: &lowering::DecidedBounds, field: &str) -> Result<DecidedBounds, String> {
+    let landings = message
+        .landings
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let at = format!("{field}.landings[{i}]");
+            let bound = required(b.bound.as_option(), "bound", &at)?;
+            Ok(LandingBound {
+                bound: graph_messages::access_bound_of_message(bound)
+                    .map_err(|e| format!("{at}.bound: {e}"))?,
+                row: b.row.clone(),
+                row_offset: b.row_offset,
+                frame: b.frame.clone(),
+                frame_offset: b.frame_offset,
+            })
+        })
+        .collect::<Result<Vec<LandingBound>, String>>()?;
+    let rooms = message
+        .rooms
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let at = format!("{field}.rooms[{i}]");
+            let shape = required(o.shape.as_option(), "shape", &at)?;
+            Ok((o.owner.clone(), shape_of(shape, &format!("{at}.shape"))?))
+        })
+        .collect::<Result<Vec<(String, Shape)>, String>>()?;
+    Ok(DecidedBounds { landings, rooms })
 }
 
 /// A pass (`_PASSES`): refused where it is UNSPECIFIED or unknown.

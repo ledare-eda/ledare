@@ -5,11 +5,13 @@
 # every field of each message of lowering.proto set, and some left at their
 # defaults or unset, but the decision's frames' offsets, as its rows stand in
 # no frame, which edits of message_edits.py and messages_tests.rs that frame
-# them set. messages_test takes it to the drawing and back to the same
-# message, and lowering_rust_proto_test decodes it and encodes it back to the
-# same bytes. Its PDK's descriptor and its module are small, as the conversion
-# copies them; its statements, graph and rows are each a few of their
-# messages' own (statements.txtpb, graph.txtpb, rows_messages_test).
+# them set; its decision's bound of a landing names an access and a frame
+# that the request lacks, which only the draw pass reads. messages_test takes it
+# to the drawing and back to the same message, and lowering_rust_proto_test
+# decodes it and encodes it back to the same bytes. Its PDK's descriptor and its
+# module are small, as the conversion copies them; its statements, graph and
+# rows are each a few of their messages' own (statements.txtpb, graph.txtpb,
+# rows_messages_test).
 
 first {
   rules { name: "toy" family: "toy" grid_nm: 5 }
@@ -261,6 +263,34 @@ decision {
     units: 2.875
   }
   levels { wire_length: 12345 bounded_edges: -678 }
+  bounds {
+    landings {
+      bound {
+        access: "pa.access"
+        obstacle {
+          layer: "m1"
+          net: "vss"
+          rect { x0: -100 y0: 900 x1: 100 y1: 1000 }
+          source: GENERATED
+        }
+        side: BELOW
+        limit: 640
+      }
+      row: "$row.upper"
+      row_offset: 1500
+      frame: "$frame.left"
+      frame_offset: -250
+    }
+    rooms {
+      owner: "v"
+      shape {
+        layer: "m2"
+        net: "a"
+        rect { x0: -200 y0: -150 x1: 400 y1: 150 }
+        source: GENERATED
+      }
+    }
+  }
 }
 native_rows {
   rows {

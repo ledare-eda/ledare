@@ -15,14 +15,14 @@
 entries {
   name: "folded_cascode gf180mcuD"
   drawn {
-    sha256: "853cd852da3fd0c0c0f497dc3795bdc4ce7c83cf975f2eeb9fd6a6b6cf067b27"
-    shapes: 7610
+    sha256: "48fc6a3afe981587b8160bcf63038d5601cc308a9f554108fec821ff522b52bc"
+    shapes: 7614
     pins: 9
     cells: 1
-    bbox { x0: -20.37 y0: -0.275 x1: 20.37 y1: 93.44 }
-    description_sha256: "f2f7bc9356df013f48a054b7d6dae04957562e807054fa6b1003ceeb431e8a34"
-    pins_sha256: "d026710940788d0a2660a7892b601c19b8d0e2c1df424829f7df2e9c2ecb419e"
-    shapes_sha256: "c0f210b3131f064f45193b50ac0af9d2b1245ac40fa8adb09e3f49c1d5a8a533"
-    other_sha256: "cbc54ce2f730dc8b2518011406552c68495c7c520fe9e6648d2c944d3d244235"
+    bbox { x0: -20.37 y0: -0.275 x1: 20.37 y1: 93.7 }
+    description_sha256: "bcff8014e522d6513f87f865b018b3dda391e21d3e7446d10177315b33c2bc89"
+    pins_sha256: "3e455301c04bd0e7620c8effd2b87f8215bd642e2a984a6d331dcc9ac8cefe30"
+    shapes_sha256: "0c5527a0730f0f13f0157f65af61ca7da54753832ab6fb0ed062732c60be290c"
+    other_sha256: "6e85cb9bb446f7802b9a836bea037c267b3f1c7d7570cfadb7cb1b1e3b980ccb"
   }
 }

@@ -198,20 +198,13 @@ FAMILIES = (
 # The fixtures whose drawings stand at another wire length or bounded
 # edges' reach than their decide passes reached at their own points, by
 # family, fixture and PDK, each lowering's two differences in nm, the drawing's
-# less the decide pass's, in the order lowered (`levels_unlike`). The draw
-# pass assembles its constraints again on the rows as placed, and reads
-# some of them otherwise than the decide pass did
-# (docs/proposals/lowering_objective.md, "What the passes disagree on"),
-# which step 2 of that proposal mends, emptying the list.
-LEVELS_UNLIKE: dict[tuple[str, str, str], tuple[tuple[int, int], ...]] = {
-    ("capacitors", "among", "gf180mcuD"): ((-185, 0),),
-    ("frames", "top gaps=auto", "gf180mcuD"): ((-185, 0),),
-    ("frames", "bottom gaps=at_least_2500_1000", "gf180mcuD"): ((-185, 0),),
-    ("frames", "wide gaps=auto", "gf180mcuD"): ((-185, 0),),
-    ("frames", "level gaps=auto", "gf180mcuD"): ((-185, 0),),
-    ("frames", "top gaps=2000_2500", "gf180mcuD"): ((-185, 0),),
-    ("frames", "bottom gaps=2000_2500", "gf180mcuD"): ((-185, 0),),
-}
+# less the decide pass's, in the order lowered (`levels_unlike`). None is:
+# the draw pass holds the bounds that the decide pass read before its
+# solve, where reading a landing's bound by native metal again on the rows
+# as placed drew seven gf180mcuD fixtures 185 nm shorter
+# (docs/proposals/lowering_objective.md, "What the passes disagree on",
+# step 2).
+LEVELS_UNLIKE: dict[tuple[str, str, str], tuple[tuple[int, int], ...]] = {}
 
 
 class LevelsUnlikeTest(unittest.TestCase):
