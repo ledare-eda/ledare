@@ -10,12 +10,19 @@
 //!   the other subcell's outputs and the block's byte for byte as they were,
 //!   and an edit of the notes alone leaves every output so;
 //! - a subcell whose call a `when` drops has no directory, and a
-//!   `--subcell-depth` above 1 is refused.
+//!   `--subcell-depth` above 1 is refused;
+//! - a subcell of passives that its rows turn, of the front end's check
+//!   block `rc`, writes the part that owns its devices and its rows'
+//!   declarations with both turns, which a parent that places it composes
+//!   (proposals/stick_hierarchy.md, Phase 2).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use buffa::Message;
+use placement_rust_proto::ledare::rows::Declarations;
+use placement_rust_proto::ledare::rows::declared_row::Row;
 use stick_frontend::Part;
 
 const PARAMETERS: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
@@ -95,6 +102,55 @@ layout(
 "
     )
 }
+
+/// A diagram of one subcell, of the front end's check block `rc`, which it
+/// draws whole: `network`, C1 turned a quarter and R1 laid across, which
+/// pins outp and vss, its own mid joined to a column that stands
+/// unordered against R1's row.
+const PASSIVES: &str = "def network():
+    \"\"\"C1 and R1, turned.\"\"\"
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cc, chain, body),
+                    right_end(cc, chain, body),
+                    mid_col := column(\"mid\", unordered = [chain]),
+                ],
+                rows = [
+                    cc := capacitors(\"C1\", contacts = \"left\", turned = {\"C1\": 90}),
+                    chain := resistors(\"R1\", body := rail(\"vss\"), turned = {\"R1\": 270}),
+                ],
+                straps = [
+                    strap(
+                        \"outp\",
+                        contacts(cc, \"outp\"),
+                        contacts(chain, \"outp\"),
+                        layer = \"m5\",
+                        pin = True,
+                    ),
+                    strap(\"mid\", contacts(chain, \"mid\"), mid_col),
+                    strap(\"vss\", contacts(cc, \"vss\"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(net_row),
+                right_end(net_row),
+            ],
+            rows = [
+                net_row := cells(network()),
+            ],
+        ),
+    ],
+)
+";
 
 const LOAD_NOTE: &str = "The load, which pins what crosses its cut.";
 const CALL: &str = "loads := cells(load())";
@@ -220,6 +276,19 @@ fn main() {
         ),
         work: PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")),
     };
+    passives(&Inputs {
+        program: inputs.program.clone(),
+        descriptors: inputs.descriptors.clone(),
+        pdk_descriptors: inputs.pdk_descriptors.clone(),
+        variant: format!(
+            "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+            file("--parameters"),
+            file("--rc_circuit"),
+            file("--empty_images"),
+            file("--pdk")
+        ),
+        work: inputs.work.clone(),
+    });
     let base = diagram("", "", LOAD_NOTE, CALL);
 
     // Without a directory for its subcells, as today's build: refused at
@@ -369,4 +438,54 @@ fn main() {
         "{}",
         deep.printed
     );
+}
+
+/// The subcell of turned passives, `PASSIVES`: its part owns C1 and R1 and
+/// pins outp and vss, the ports that cross its cut; its rows' declarations
+/// turn C1 90 and R1 270, which a parent composes with its own turn of the
+/// subcell's row; and the block's own declarations turn nothing.
+fn passives(inputs: &Inputs) {
+    let ran = inputs.run("passives", PASSIVES, &subcells());
+    assert_eq!(ran.code, Some(0), "{}", ran.printed);
+    let part = Part::decode(&ran.files["subcells/level_1/network/part.binpb"]).unwrap();
+    assert_eq!(
+        (
+            part.devices.clone(),
+            part.ports.clone(),
+            part.instances.is_empty()
+        ),
+        (
+            vec!["C1".to_string(), "R1".to_string()],
+            vec!["outp".to_string(), "vss".to_string()],
+            true
+        ),
+        "{part:?}"
+    );
+    let turns = |path: &str| -> Vec<(String, String, i64)> {
+        let declarations =
+            Declarations::decode_from_slice(&ran.files[path]).expect("the declarations decode");
+        let mut found = Vec::new();
+        for frame in &declarations.frames {
+            for row in &frame.rows {
+                let (kind, turned) = match &row.row {
+                    Some(Row::Resistors(r)) => ("resistors", &r.turned),
+                    Some(Row::Capacitors(c)) => ("capacitors", &c.turned),
+                    Some(Row::Instances(i)) => ("cells", &i.turned),
+                    _ => continue,
+                };
+                for turn in turned {
+                    found.push((kind.to_string(), turn.instance.clone(), turn.degrees));
+                }
+            }
+        }
+        found
+    };
+    assert_eq!(
+        turns("subcells/level_1/network/declarations.binpb"),
+        vec![
+            ("capacitors".to_string(), "C1".to_string(), 90),
+            ("resistors".to_string(), "R1".to_string(), 270),
+        ]
+    );
+    assert_eq!(turns("declarations.binpb"), Vec::new());
 }

@@ -6,6 +6,17 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_testonly = True)
 
+# Its spec declares no DC state and no activity: resistors into an unloaded
+# capacitor, whose current is its driver's signal.
+_UNCHECKED = {
+    "electromigration": "a fixture of turned passives, with no DC current, which no block places",
+    "narrow_poly": "a fixture of turned passives, with no DC state, which no block places",
+    "poly_currents": "a fixture of turned passives, with no DC state, which no block places",
+    "preferred_resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
+    "resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
+    "voltages": "a fixture of turned passives, with no DC state, which no block places",
+}
+
 # Ledare's own fixture of passives turned in their rows (decisions/routing.md,
 # "`turned` turns a row's units counterclockwise ..."): resistors laid
 # across and a MIM capacitor turned a quarter, through DRC, LVS, sign-off
@@ -46,9 +57,11 @@ ledare_block(
         "turned_rc.py",
     ],
     generator = "turned_rc:turned_rc",
-    layout_py = "turned_rc:turned_rc_layout",
+    layout_py = "turned_rc_layout:turned_rc_layout",
+    layout_py_srcs = ["turned_rc_layout.py"],
     parameters = {pdk: {
         "c_length": {"um": 8},
+        "c_turn": 90,
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
@@ -62,36 +75,155 @@ ledare_block(
     ),
     # Its spec declares no DC state and no activity: resistors into an
     # unloaded capacitor, whose current is its driver's signal.
-    unchecked = {
-        "electromigration": "a fixture of turned passives, with no DC current, which no block places",
-        "narrow_poly": "a fixture of turned passives, with no DC state, which no block places",
-        "poly_currents": "a fixture of turned passives, with no DC state, which no block places",
-        "preferred_resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
-        "resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
-        "voltages": "a fixture of turned passives, with no DC state, which no block places",
-    },
+    unchecked = _UNCHECKED,
     deps = [":turned_rc_py_pb2"],
 )
 
-# What LVS and the extraction make of turned_rc's turned passives, on both
-# PDKs (turned_rc_test.py): its cell records the turns, LVS's reference
+# `turned_rc` drawn from its stick diagram, turned_rc_drawn.stk: the
+# resistors' mirrored pair turned 90 and 270 in one row, and the capacitor
+# turned 90 in its row above, as turned_rc's Python layout draws them, their
+# terminals strapped to the ports' columns.
+ledare_block(
+    name = "turned_rc_drawn",
+    srcs = [
+        "turned_rc.py",
+    ],
+    generator = "turned_rc:turned_rc",
+    layout = "turned_rc_drawn.stk",
+    parameters = {pdk: {
+        "c_length": {"um": 8},
+        "c_turn": 90,
+        "c_width": {"um": 5},
+        "r_length": {"um": 4},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "turned_rc.bench",
+        descriptors = ":turned_rc_descriptors",
+        parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "turned_rc.spec",
+        types = ["//ledare/spec/measurements:low_pass_response"],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":turned_rc_py_pb2"],
+)
+
+# `turned_rc` drawn by its procedural layout, turned_rc_script.stk.star:
+# the rows as turned_rc_drawn's, routed in the script's own words.
+ledare_block(
+    name = "turned_rc_script",
+    srcs = [
+        "turned_rc.py",
+    ],
+    generator = "turned_rc:turned_rc",
+    layout = "turned_rc_script.stk.star",
+    parameters = {pdk: {
+        "c_length": {"um": 8},
+        "c_turn": 90,
+        "c_width": {"um": 5},
+        "r_length": {"um": 4},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "turned_rc.bench",
+        descriptors = ":turned_rc_descriptors",
+        parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "turned_rc.spec",
+        types = ["//ledare/spec/measurements:low_pass_response"],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":turned_rc_py_pb2"],
+)
+
+# `turned_rc` drawn by its stick diagram with the capacitor turned 270, its
+# bottom plate's cuts above its top plates: the other quarter turn, through
+# the stick diagram's own row declaration.
+ledare_block(
+    name = "turned_rc_drawn_270",
+    srcs = [
+        "turned_rc.py",
+    ],
+    generator = "turned_rc:turned_rc",
+    layout = "turned_rc_drawn.stk",
+    parameters = {pdk: {
+        "c_length": {"um": 8},
+        "c_turn": 270,
+        "c_width": {"um": 5},
+        "r_length": {"um": 4},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "turned_rc.bench",
+        descriptors = ":turned_rc_descriptors",
+        parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "turned_rc.spec",
+        types = ["//ledare/spec/measurements:low_pass_response"],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":turned_rc_py_pb2"],
+)
+
+# `turned_rc` drawn by its procedural layout with the capacitor turned 270, its
+# bottom plate's cuts above its top plates: the other quarter turn, through
+# the procedural layout's own row declaration.
+ledare_block(
+    name = "turned_rc_script_270",
+    srcs = [
+        "turned_rc.py",
+    ],
+    generator = "turned_rc:turned_rc",
+    layout = "turned_rc_script.stk.star",
+    parameters = {pdk: {
+        "c_length": {"um": 8},
+        "c_turn": 270,
+        "c_width": {"um": 5},
+        "r_length": {"um": 4},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "turned_rc.bench",
+        descriptors = ":turned_rc_descriptors",
+        parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "turned_rc.spec",
+        types = ["//ledare/spec/measurements:low_pass_response"],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":turned_rc_py_pb2"],
+)
+
+# What LVS and the extraction make of turned_rc's turned passives, drawn by
+# its Python layout, its stick diagram and its procedural layout, on both
+# PDKs (turned_rc_test.py): each cell records the turns, LVS's reference
 # states the capacitor swapped and matches, and the extraction that
 # post-layout simulation reads keeps its width and its length.
+_TURNED_RC_BLOCKS = (
+    "turned_rc",
+    "turned_rc_drawn",
+    "turned_rc_drawn_270",
+    "turned_rc_script",
+    "turned_rc_script_270",
+)
+
 py_test(
     name = "turned_rc_test",
     size = "small",
     srcs = ["turned_rc_test.py"],
     args = [
-        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
-            "turned_rc_%s_cells.binpb" % pdk,
-            "turned_rc_%s.spice" % pdk,
-            "turned_rc_%s_lvs_report.binpb" % pdk,
-            "turned_rc_%s_extracted.spice" % pdk,
+        "|".join([
+            block,
+            pdk,
+        ] + ["$(rlocationpath :%s)" % f for f in (
+            "%s_%s_cells.binpb" % (block, pdk),
+            "%s_%s.spice" % (block, pdk),
+            "%s_%s_lvs_report.binpb" % (block, pdk),
+            "%s_%s_extracted.spice" % (block, pdk),
         )])
+        for block in _TURNED_RC_BLOCKS
         for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
-        ":turned_rc_%s%s" % (pdk, output)
+        ":%s_%s%s" % (block, pdk, output)
+        for block in _TURNED_RC_BLOCKS
         for pdk in ("gf180mcuD", "sky130A")
         for output in (
             "_cells.binpb",

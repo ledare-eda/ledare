@@ -15,4 +15,8 @@ message TurnedRcParameters {
   ledare.Length c_width = 2 [features.field_presence = LEGACY_REQUIRED];
   // Its length, along x.
   ledare.Length c_length = 3 [features.field_presence = LEGACY_REQUIRED];
+  // Its counterclockwise turn, 90 or 270: its bottom plate's cuts, on the
+  // left of its top plates as drawn, below them turned 90 and above them
+  // turned 270.
+  int32 c_turn = 4 [features.field_presence = LEGACY_REQUIRED];
 }

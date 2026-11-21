@@ -246,6 +246,8 @@ _SUBCELL_BLOCKS = {
     "subcells_metal_crossing": "pair",
     "subcells_mirror_x": "load",
     "subcells_pair_no_axis": "pair",
+    "subcells_passives_turned": "rc",
+    "subcells_passives_turned_refused": "divider",
     "subcells_pin_internal": "pair",
     "subcells_pin_not_crossing": "divider",
     "subcells_pins_at": "pair",
@@ -292,8 +294,13 @@ _SUBCELL_BLOCK_ARGS = {
         cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :check_fixture_block_descriptors) " +
               "--encode=%s %s < $(execpath check_fixtures/%s.txtpb) > $@" % (message, proto, name),
         tools = ["@protobuf//:protoc"],
-        # The search's tests check their diagrams in this block too.
-        visibility = ["//ledare/layout/stick/search:__pkg__"],
+        # The search's tests check their diagrams in this block too, and
+        # the expansion's writer of a diagram's declarations writes a
+        # subcell of passives of the block `rc`.
+        visibility = [
+            "//ledare/layout/stick/expansion:__pkg__",
+            "//ledare/layout/stick/search:__pkg__",
+        ],
     )
     for name, message, proto in [
         ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),

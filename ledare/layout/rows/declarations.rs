@@ -1011,36 +1011,37 @@ pub fn check_turn(name: &str, angle: i64) -> Result<(), Wrong> {
     ))
 }
 
-/// Why a diagram's row of capacitors takes no `turned`, in any form, as
-/// the rows' own `Capacitors` does: a diagram's `capacitors` and a
-/// procedural script's say it alike, until their front ends read it.
-pub const CAPACITORS_TURNED: &str = "`capacitors` takes no `turned`: a row of capacitors \
-     chooses the side of its bottom plate's cuts by `contacts`, and a diagram doesn't turn its \
-     unit yet";
-
-/// A row of resistors' `turned`, each name and its turn in the order
-/// written, as its `flipped` names: the units that a half turn stands
-/// upside down, which for a resistor's strip is its flip top to bottom, as
-/// a strip is symmetric left to right. A name written twice is wrong, as
-/// is a turn other than [`TURNS`]' and a quarter turn, which lays a unit
-/// across, as the rows' own `Resistors` does, and a diagram doesn't yet.
-pub fn resistors_turned(turned: &[(String, i64)]) -> Result<Vec<String>, Wrong> {
-    let mut flipped: Vec<String> = Vec::new();
+/// A diagram's or a script's row of resistors' `turned`, each name and its
+/// turn in the order written, as the rows' `Resistors` holds it: its
+/// `flipped` names, the units that a half turn stands upside down, which for
+/// a resistor's strip is its flip top to bottom, as a strip is symmetric
+/// left to right; and its `turned`, the units that a quarter turn lays
+/// across, 90 or 270, each in the order written. A name written twice is
+/// wrong, as is a turn other than [`TURNS`]'.
+pub fn resistors_turns(turned: &[(String, i64)]) -> Result<ResistorTurns, Wrong> {
+    let mut found = ResistorTurns::default();
     for (name, angle) in turned {
-        if flipped.contains(name) {
+        if found.flipped.contains(name) || found.turned.iter().any(|(n, _)| n == name) {
             return wrong(format!("turns {name} twice; name each unit once"));
         }
         check_turn(name, *angle)?;
-        if *angle != 180 {
-            return wrong(format!(
-                "turns {name} {angle} degrees, a quarter turn; a row of resistors' unit stands \
-                 upright, its ends at its top and its bottom, so it turns only a half, 180, \
-                 which stands it upside down, and a diagram doesn't lay a unit across yet"
-            ));
+        if *angle == 180 {
+            found.flipped.push(name.clone());
+        } else {
+            found.turned.push((name.clone(), *angle));
         }
-        flipped.push(name.clone());
     }
-    Ok(flipped)
+    Ok(found)
+}
+
+/// A row of resistors' turns as the rows' `Resistors` holds them
+/// ([`resistors_turns`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResistorTurns {
+    /// The units turned a half, its `flipped_names`.
+    pub flipped: Vec<String>,
+    /// The units turned a quarter, 90 or 270, its `turned`.
+    pub turned: Vec<(String, i64)>,
 }
 
 /// What is wrong with a row of resistors' units that stand upside down:

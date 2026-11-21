@@ -139,11 +139,6 @@ const STATEMENTS: &[&str] = &[
     "exclude_fill",
 ];
 
-/// Why `capacitors` takes no `turned`, which `resistors` takes, in any form:
-/// the rows' crate's words, which a procedural script's `capacitors` says
-/// too.
-const CAPACITORS_TURNED: &str = rows::declarations::CAPACITORS_TURNED;
-
 /// A word's signature: its positional parameters (the first `required` of
 /// them required), the one that takes the rest, its keywords (and whether
 /// each must be written), and whether it takes `when` and `why`.
@@ -1917,15 +1912,12 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, "capacitors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`capacitors`' `pattern`");
         let contacts = self.formula(args.required("contacts"), "`capacitors`' `contacts`");
-        // A word that takes no `turned` would say only that it has none:
-        // a reader who writes it, as `resistors` takes it, is told why.
-        if let Some(turned) = args.keyword("turned") {
-            self.error(span(turned.range()), CAPACITORS_TURNED);
-        }
+        let turned = self.turned(&args);
         let entry = self.entry(&args);
         Some(Capacitors {
             pattern: pattern?,
             contacts: contacts?,
+            turned,
             entry,
             range: args.range,
         })

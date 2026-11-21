@@ -285,6 +285,7 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.formula(&row.contacts);
+                        self.turned(&row.turned);
                     }
                 }
                 RowsEntry::Rail(rail) => self.rail(&rail.thing),

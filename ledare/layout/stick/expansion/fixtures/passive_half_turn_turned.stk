@@ -1,0 +1,28 @@
+"""
+    Two rows of a resistor, each laid across, turned 90, under `half_turn`: R1's end on mid at its
+    right, above, and R2's at its left, below, each other's images, as their columns are.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                mid_left := column("mid"),
+                left_end(upper, upper_body, lower, lower_body),
+                right_end(upper, upper_body, lower, lower_body),
+                mid_right := column("mid"),
+            ],
+            rows = [
+                upper := resistors("R1", upper_body := rail("vss"), turned = {"R1": 90}),
+                lower := resistors("R2", lower_body := rail("vss"), turned = {"R2": 90}),
+            ],
+            straps = [
+                strap("mid", contacts(upper, "mid"), mid_right, layer = "m2"),
+                strap("mid", mid_left, contacts(lower, "mid"), layer = "m2"),
+            ],
+            symmetry = [
+                half_turn(columns = {mid_right: mid_left}, within = [upper, lower]),
+            ],
+        ),
+    ],
+)

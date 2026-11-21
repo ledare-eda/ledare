@@ -1,0 +1,31 @@
+"""
+    passive_straps.stk with its capacitor turned 90, its bottom plate's cuts, on the right of its
+    top plates as drawn, above them, and its resistor laid across, turned 90: R1's end on outp at
+    its left, strapped left to its column, and its end on mid at its right, strapped right to its
+    own.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                outp_col := column("outp", to = "top", pin = "top"),
+                left_end(cc, chain, body),
+                right_end(cc, chain, body),
+                mid_col := column("mid", to = "bottom", pin = "bottom"),
+                vss_col := column("vss", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                cc := capacitors("C1", contacts = "right", turned = {"C1": 90}),
+                chain := resistors("R1", body := rail("vss"), turned = {"R1": 90}),
+            ],
+            straps = [
+                strap("outp", contacts(cc, "outp"), contacts(chain, "outp"), layer = "m5"),
+                strap("outp", outp_col, contacts(chain, "outp"), layer = "m2"),
+                strap("mid", contacts(chain, "mid"), mid_col, layer = "m2"),
+                strap("vss", body, vss_col, layer = "m2"),
+                strap("vss", contacts(cc, "vss"), vss_col, layer = "m5"),
+            ],
+        ),
+    ],
+)

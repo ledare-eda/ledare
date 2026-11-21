@@ -1344,6 +1344,18 @@ subcells_pair_no_axis.stk:7:5: the subcell `pair` draws the pair "M1" and "M2", 
 def pair():
     ^^^^
 
+== subcells_passives_turned.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_passives_turned_refused.stk
+passes on: 
+subcells_passives_turned_refused.stk:20:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+                        turned = {"R1": 90, "R2": 45},
+                                 ^^^^^^^^^^^^^^^^^^^^
+subcells_passives_turned_refused.stk:20:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+                        turned = {"R1": 90, "R2": 45},
+                                                  ^^
+
 == subcells_pin_internal.stk
 passes on: gf180mcuD, sky130A
 
@@ -1424,24 +1436,33 @@ passes on: gf180mcuD, sky130A
 
 == turned_refused.stk
 passes on: 
-turned_refused.stk:9:82: `resistors`' `turned` turns R1 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a diagram doesn't lay a unit across yet (in gf180mcuD, sky130A)
-                quarter := resistors("R1", body1 := rail("vss"), turned = {"R1": 90}),
-                                                                                 ^^
-turned_refused.stk:13:37: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
-                    turned = {"R2": 45 if p().doubled else 360, "R9": 270},
-                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:13:65: "R9" is no device of the schematic (in gf180mcuD, sky130A)
-                    turned = {"R2": 45 if p().doubled else 360, "R9": 270},
-                                                                ^^^^
-turned_refused.stk:13:71: `resistors`' `turned` turns R9 270 degrees, a quarter turn; a row of resistors' unit stands upright, its ends at its top and its bottom, so it turns only a half, 180, which stands it upside down, and a diagram doesn't lay a unit across yet (in gf180mcuD, sky130A)
-                    turned = {"R2": 45 if p().doubled else 360, "R9": 270},
-                                                                      ^^^
+turned_refused.stk:12:30: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+                    turned = {"R1": 90, "R2": 45 if p().doubled else 360},
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+turned_refused.stk:12:47: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+                    turned = {"R1": 90, "R2": 45 if p().doubled else 360},
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+turned_refused.stk:14:69: `capacitors`' `turned` turns C9, which it doesn't name (in gf180mcuD, sky130A)
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
+                                                                    ^^^^^^^^^^^^^^^^^^^^
+turned_refused.stk:14:76: `capacitors`' `turned` turns C1 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
+                                                                           ^^
+turned_refused.stk:14:80: "C9" is no device of the schematic (in gf180mcuD, sky130A)
+                cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
+                                                                               ^^^^
 
 == turned_twice.stk
 passes on: 
 turned_twice.stk:12:30: `resistors`' `turned` names "R2" twice: it turns each name once (in gf180mcuD, sky130A)
                     turned = ["R1"] if p().doubled else ["R2", "R1", "R2"],
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== turned_wrong_row.stk
+passes on: 
+turned_wrong_row.stk:11:73: `resistors`' `turned` turns R2, which it doesn't name (in gf180mcuD, sky130A)
+                first := resistors("R1", body1 := rail("vss"), turned = {"R2": 90}),
+                                                                        ^^^^^^^^^^
 
 == unordered.stk
 passes on: gf180mcuD, sky130A

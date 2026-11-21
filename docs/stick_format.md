@@ -881,34 +881,51 @@ rail and a strap take a set whole and take no part.
 
 ```
 resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
-capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>) -> Capacitors
+capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Capacitors
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
 capacitors one capacitor, as today's rows do. `turned` turns the row's units,
-each counterclockwise about its own centre: a literal dict gives each unit's
-turn, 90, 180 or 270 degrees, `turned = {"R1": 180}`, its keys string literals,
-each once, and its values formulas; a list, a formula, turns each unit that it
-names a half, so `turned = ["R1"]` is `{"R1": 180}`, and names each unit once,
-too: a name written twice is refused, never merged. The formatter keeps either
-as written. A row of resistors takes half turns only, a list or a dict whose
-turns are all 180, which stand a unit upside down (today's `flipped`), and each
-variant refuses a quarter turn: a resistor's unit stands upright, its ends at
-its top and its bottom, and a diagram doesn't lay a unit across yet, as the
-rows' own declaration does. A resistor's half turn is the same geometry as its
-flip top to bottom only because its strip is symmetric left to right; `turned`
-means the turn, which for another kind of unit differs from the flip
+each counterclockwise: a literal dict gives each unit's turn, 90, 180 or 270
+degrees, `turned = {"R1": 180}`, its keys string literals, each once, and its
+values formulas; a list, a formula, turns each unit that it names a half, so
+`turned = ["R1"]` is `{"R1": 180}`, and names each unit once, too: a name
+written twice is refused, never merged. The formatter keeps either as written.
+Each variant refuses a turn other than 90, 180 and 270 at its place, and a name
+that isn't the row's at the `turned`.
+
+A resistor turned a half stands upside down, terminal b at the top (today's
+`flipped`); turned a quarter, it lies across, its strips along x and its ends at
+its left and its right, terminal a at its left end turned 90 and at its right
+end turned 270, and the row is as high as the unit is wide. A resistor's half
+turn is the same geometry as its flip top to bottom only because its strip is
+symmetric left to right; `turned` means the turn, which for another kind of unit
+differs from the flip
 ([decisions/routing.md, "`turned` turns a row's units counterclockwise, ..."](decisions/routing.md#stick-diagrams)).
+A mirrored row's pair is turned a quarter both or neither, which each variant
+refuses at the `turned` otherwise, as each lies as its image does:
+`turned = {"R1": 90, "R2": 270}` in `resistors("R1 | R2", ...)` lays the pair
+across with each one's a at the row's outer end, mirror images. Which way each
+turns is the nets', as a half turn's is: the placement checks that a turned
+pair's left end and its image's right end are on nets that are each other's
+mirror images, and says which to turn the other way.
+
 `contacts` is the side of the capacitor's top plates on which its bottom plate's
-cuts stand, `"left"` or `"right"`, today's `capacitors(..., contacts=)`
-unchanged. It must be written, as a row's `sd` must: neither side is the natural
-one, as the side that terminal b leaves from is the routing's choice, and the
-diagram's straps and columns are written on that side. It is the orientation
-that a row of capacitors supports: a row of capacitors takes no `turned`, which
-reading refuses where it is written, `turned = None`, `[]` and a dict too: a row
-of capacitors chooses the side of its bottom plate's cuts by `contacts`, and a
-diagram doesn't turn its unit yet, as the rows' own declaration does
-([decisions/routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
+cuts stand, `"left"` or `"right"`, as drawn before any turn, today's
+`capacitors(..., contacts=)` unchanged. It must be written, as a row's `sd`
+must: neither side is the natural one, as the side that terminal b leaves from
+is the routing's choice, and the diagram's straps and columns are written on
+that side. `turned` turns the capacitor, 90, 180 or 270, its drawing turned
+about its origin before the row centres it, so the side of its cuts turns with
+it: with `contacts = "left"`, below the top plates turned 90, at their right
+turned 180, above them turned 270, and terminal b with them. A row of a
+capacitor turns its capacitor once, all of its units alike, and its `turned`
+names its own capacitor, which each variant refuses at the `turned` otherwise.
+Turned a quarter, its width runs along y, and Magic reads its width and its
+length swapped: the cell records the turn, LVS compares the capacitor with its
+width and length swapped, as Magic reads them, and the extraction that
+post-layout simulation reads gives it back the schematic's
+([layout_library.md, "A cell records each MIM capacitor and resistor that it turns a quarter, ..."](decisions/layout_library.md#resistors-capacitors-and-diodes)).
 A terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.
 
@@ -927,10 +944,11 @@ A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
 beside the row or within it (the order of the strap's joins says between which
 terminals), or to a terminal of the row above or below; no wire of the row's own
-frame names them. The diagram does not say whether a terminal is at the top or
-the bottom of its unit; `turned` decides that. A wire of a neighbouring frame
-may list a passive row's terminal; its track then stands at the terminal's
-height.
+frame names them. The diagram does not say whether a terminal is at the top, the
+bottom or an end of its unit; `turned` decides that, and a strap lands on it
+where the placed row has it, at its left or its right end where a unit lies
+across. A wire of a neighbouring frame may list a passive row's terminal; its
+track then stands at the terminal's height.
 
 #### Rows of cells
 
@@ -2450,11 +2468,10 @@ those checks in some variants.
   its label; a label on what makes no thing (a strap, a statement, a rail's
   `contacts`, `left_end`, ...); `end()` inside brackets; brackets inside
   brackets, or among a rail's joins; `pin = [...]` of other than two names; a
-  positional parameter written as a keyword; `turned` on a row of capacitors,
-  which says why (see [Passive rows](#passive-rows)); a `turned` dict whose key
-  isn't a string literal, or that names a unit twice, and a literal `turned`
-  list, or a row of cells' literal `mirrored` list, that names a unit twice (a
-  computed one, each variant refuses);
+  positional parameter written as a keyword; a `turned` dict whose key isn't a
+  string literal, or that names a unit twice, and a literal `turned` list, or a
+  row of cells' literal `mirrored` list, that names a unit twice (a computed
+  one, each variant refuses);
 - a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
   with `nets`;
 - a column's `unordered` that isn't a list of bands' labels, or is empty, or
@@ -2492,8 +2509,9 @@ schematic; a row of cells that calls a subcell places no instance, and its
   apart from the names, one axis at most, marks between two names, halves of one
   length, the right half's marks the left's mirrored) and its `dummies`; a
   `resistors`' pattern (an axis apart from the names, one at most, halves of one
-  length, no unit twice) and its `turned` units, the row's own, each turned a
-  half; a `capacitors`' one capacitor, without an axis; a `cells`' pattern (an
+  length, no unit twice) and its `turned` units, the row's own, a mirrored row's
+  pair turned a quarter both or neither; a `capacitors`' one capacitor, without
+  an axis, and its `turned`, of that capacitor, once; a `cells`' pattern (an
   axis apart from the names, one at most, halves of one length, no instance
   twice) and its `mirrored` and `turned` instances, the row's own, each once;
   and a rail's `contact_rows` and `width`, `rail_width` of today, which a row of
