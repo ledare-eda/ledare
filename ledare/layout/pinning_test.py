@@ -1,12 +1,13 @@
 """Tests the checks of a cell's pins (`pinning`) against the edges where a
 schematic says that a parent joins its ports: on layouts drawn from
-routing pictures and on pins drawn to break them; and that `finish` runs
+graphs kept as text and on pins drawn to break them; and that `finish` runs
 them on every cell, whoever drew its pins."""
 
 from __future__ import annotations
 
 import re
 import unittest
+from pathlib import Path
 
 from ledare import units, units_pb2
 from ledare.layout import pinning
@@ -19,7 +20,8 @@ from ledare.layout.inverter_case import (
     place_inverter,
 )
 from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.routing.pictures import draw, expand, parse
+from ledare.layout.routing import graph_texts
+from ledare.layout.routing.graph import Export
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
     Edge,
@@ -105,22 +107,19 @@ class EdgesTest(unittest.TestCase):
                 )
 
     def test_a_stages_output_is_its_whole_column(self) -> None:
-        """The stage's output's pin, which its picture marks ↕, is the whole
+        """The stage's output's pin, which its graph exports as the whole
         of its column, from the NMOS's drain, below the gates, through the
         PMOS's drain to the top edge, so that it reaches below its input's,
         which rises from the bottom edge to the gates."""
         for name in _PDKS:
             with self.subTest(name):
                 layout = _layout(pdk_lib.load(name))
-                native = place_inverter(layout)
-                expansion = expand(parse(STAGE), native, name="stage")
+                place_inverter(layout)
                 self.assertIn(
-                    "@y: port y, exporting the whole column through "
-                    "wire.Y.top-pmos+1, from nmos.y.sd.access.via to the cell's "
-                    "top edge",
-                    expansion.explain(),
+                    Export("y", "wire.Y.top-pmos+1", run=True),
+                    graph_texts.read(STAGE).exports,
                 )
-                draw(layout, expansion, native)
+                graph_texts.drawn(layout, STAGE)
                 cell = layout.finish()
                 box = cell.bbox
                 (a,) = [pin.rect for pin in cell.pins if pin.net == "a"]
@@ -168,7 +167,7 @@ class EdgesTest(unittest.TestCase):
         )
         self.assertEqual(pinning.unreached(pins, box, {"a": "right", "y": "left"}), [])
 
-    def test_finish_checks_the_edges_of_a_pictures_pins(self) -> None:
+    def test_finish_checks_the_edges_of_a_graphs_pins(self) -> None:
         """The stage's pins reach the edges where its schematic says that a
         parent joins them: a's the bottom, and y's, its whole column, the
         top. Metal drawn above them makes the cell taller than y's pin
@@ -190,17 +189,16 @@ class EdgesTest(unittest.TestCase):
 
     def test_finish_checks_the_edges_of_a_pin_drawn_by_hand(self) -> None:
         """A block that draws a port's pin itself (`Layout.pin`), its
-        picture leaving the port out, is checked alike: y's pin over its
+        graph leaving the port out, is checked alike: y's pin over its
         column, from the NMOS's drain up to the top edge, as `draw_stage`
-        drew it before the picture could, passes, and one that stops short
+        drew it before its routing could, passes, and one that stops short
         of the edge doesn't."""
-        unexported = STAGE.replace("║@y↕ @vss↕║", "║    @vss↕║")
-        self.assertNotEqual(unexported, STAGE)
+        unexported = Path(__file__).parent / "testdata" / "stage_unexported.txtpb"
         for short in (0, 500):
             with self.subTest(short=short):
                 layout = _layout(pdk_lib.load("gf180mcuD"))
-                native = place_inverter(layout)
-                draw(layout, expand(parse(unexported), native, name="stage"), native)
+                place_inverter(layout)
+                graph_texts.drawn(layout, unexported)
                 box = layout.cell.bbox
                 self.assertEqual([p for p in layout.cell.pins if p.net == "y"], [])
                 (column,) = [

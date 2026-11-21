@@ -139,11 +139,12 @@ py_library(
     ],
 )
 
-# Each rule of matching, on a picture that passes it and one that fails it.
+# Each rule of matching, on a layout that passes it and one that fails it.
 py_test(
     name = "matching_test",
     size = "small",
     srcs = ["matching_test.py"],
+    data = ["testdata/routed.txtpb"],
     deps = [
         ":matching",
         ":matching_measures",
@@ -157,7 +158,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

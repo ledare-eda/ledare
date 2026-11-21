@@ -38,7 +38,7 @@ from ledare.layout.layout import (
     row,
     tap,
 )
-from ledare.layout.routing.pictures import draw, expand, parse
+from ledare.layout.routing import graph_texts
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
@@ -77,23 +77,17 @@ def pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 
 # The gates' and the drains' pins on m2 to the left and right edges, and
-# the sources strapped to the tap's rail, the first strap vss's pin.
-PAIR = """
-        ←━@inp━━━• inp.g↑    inn.g↑ •━━━@inn━━→
-pair     [  vss.sd↓ @vss                    ]  # M1 M2
-        ←━@outn━━• outn.sd↓ outp.sd↓ •━━@outp━→
-ground   [────────────── vss ───────────────]
-"""
+# the sources strapped to the tap's rail, the first strap vss's pin
+# (testdata/generate_pair.txtpb).
+PAIR = Path(__file__).parent / "testdata" / "generate_pair.txtpb"
 
 
 @layout(schematic=pair)
 def pair_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The pair side by side in one row, above its tap, routed from
     `PAIR`."""
-    native = layout.place_rows(
-        row("M1 M2", name="pair", sd="down"), tap("vss", name="ground")
-    )
-    draw(layout, expand(parse(PAIR), native, name="pair"), native)
+    layout.place_rows(row("M1 M2", name="pair", sd="down"), tap("vss", name="ground"))
+    graph_texts.drawn(layout, PAIR)
 
 
 @generator(parameters=units_pb2.Length, ports=_PORTS)

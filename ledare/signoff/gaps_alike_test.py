@@ -12,7 +12,7 @@ import unittest
 from ledare import units, units_pb2
 from ledare.layout import child_cells, inverter_case
 from ledare.layout.layout import Layout, alike, layout
-from ledare.layout.routing.pictures import draw, expand, parse
+from ledare.layout.routing import graph_texts
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
     Netlist,
@@ -41,10 +41,10 @@ def held(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def held_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The inverter of inverter_case.py, its taps' gaps to its transistor
     rows held equal."""
-    native = inverter_case.place_inverter(layout)
+    inverter_case.place_inverter(layout)
     layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=WHY))
     layout.leave_open("m3", "m4", why="a parent's connect joins its pins from m4")
-    draw(layout, expand(parse(inverter_case.ROUTING), native, name="held"), native)
+    graph_texts.drawn(layout, inverter_case.ROUTING)
 
 
 @generator(parameters=units_pb2.Length, ports=PORTS)

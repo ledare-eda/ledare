@@ -62,10 +62,11 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter routed from a picture (`inverter_case`): each signal's
-    pin an m3 wire of m3's least width, the output's from the via on the
-    PMOS's drain, whose m3 pad is wider than the wire, up to the top edge,
-    and each supply's a strap from the bottom edge to the top."""
+    """The inverter routed from its graph kept as text (`inverter_case`):
+    each signal's pin an m3 wire of m3's least width, the output's from
+    the via on the PMOS's drain, whose m3 pad is wider than the wire, up
+    to the top edge, and each supply's a strap from the bottom edge to the
+    top."""
     draw_inverter(layout)
 
 

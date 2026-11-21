@@ -12,11 +12,10 @@ The routing pictures' check tests (routing/pictures) and the blocks' own
 check routed rows with LVS. The other cases, an inverter with via stacks
 and two chains of two inverters joined by `Layout.connect`, one with its
 pins at the top edge, the other with an output's pin over its whole
-column, are finished layouts, each inverter routed from a picture
-(`inverter_case`), checked with the DRC
-decks and with LVS against their schematics. The cases run in parallel;
-their GDS files are in the test's outputs, and the tools' reports too for
-a case that fails.
+column, are finished layouts, each inverter routed from a graph kept as
+text (`inverter_case`), checked with the DRC decks and with LVS against
+their schematics. The cases run in parallel; their GDS files are in the
+test's outputs, and the tools' reports too for a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 """
@@ -1072,9 +1071,9 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter, routed from its picture (`inverter_case.draw_inverter`):
-    its input's and output's pins at the top edge, and its supplies' from
-    the bottom edge to the top."""
+    """The inverter, routed from its graph kept as text
+    (`inverter_case.draw_inverter`): its input's and output's pins at the
+    top edge, and its supplies' from the bottom edge to the top."""
     inverter_case.draw_inverter(layout)
 
 
