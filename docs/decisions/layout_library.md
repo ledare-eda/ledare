@@ -1245,10 +1245,15 @@ across them (`Layout.connect`), which is in turn a pin of its own cell; it joins
 a pin of another shape where its via's pad fits within it, and a parent draws
 its own route to one that `connect` can't join. (The rows engine put every
 port's pin on an `m3` column over the cell's height.) `finish` checks that every
-pin is on a shape of its net. *Rejected:* pins at points (a parent's wire must
-then go to that point, around whatever is in the way); a general router for
-blocks of blocks (not needed by side-by-side blocks, and hard to keep
-predictable).
+pin is on its net's metal: its net's shapes on its layer cover it, one or
+several, as a stick diagram's tap rail exported to both edges is one pin over
+its pieces to the edges and the rows' rail between (routing.md, "A tap rail's
+`pin = True` with both edges in its `to` is one pin ..."). *Rejected:* pins at
+points (a parent's wire must then go to that point, around whatever is in the
+way); a general router for blocks of blocks (not needed by side-by-side blocks,
+and hard to keep predictable); a pin within one shape (a pin over a rail and the
+wires that take it on would need a shape drawn again over them, metal that
+merges with theirs).
 
 **Blocks side by side are as close as the rules between their shapes allow.**
 `Layout.side_by_side` places blocks from left to right, their bottoms level, and

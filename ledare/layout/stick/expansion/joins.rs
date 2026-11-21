@@ -23,8 +23,10 @@
 //!   (`_diode`).
 //! - **A pin**: `pin = True` exports the whole straight run of a column or
 //!   a wire, each of a wire's runs either side of a cell's rail pin that it
-//!   continues, or each of a rail's pieces to an edge, or the rail itself
-//!   where it runs to none; `pin = edge` the piece that ends at that edge;
+//!   continues, a rail to both edges as one pin from edge to edge, its
+//!   pieces beyond its ends and its metal between (`Export.parts`), a
+//!   rail's piece to its one edge, or the rail itself where it runs to
+//!   none; `pin = edge` the piece that ends at that edge;
 //!   and `pin = [a, b]` each piece between the two things
 //!   (`Design.export`, `_exports`, `_rail_exports`).
 
@@ -405,6 +407,7 @@ impl<'a> Expander<'a> {
         // Its metal taken on beyond each end.
         let mut edges: Vec<(Edge, String, bool)> = Vec::new();
         let mut beyond_pieces: BTreeMap<Edge, Vec<(String, Option<Id>)>> = BTreeMap::new();
+        let mut ends: BTreeMap<Edge, String> = BTreeMap::new();
         for edge in [Edge::Left, Edge::Right] {
             let mut beyond: Vec<(crate::lines::X, Id, String)> = self
                 .stations
@@ -431,6 +434,7 @@ impl<'a> Expander<'a> {
             if !self.rail_pin(&end, &source, range, format!("the pin at {words}")) {
                 continue;
             }
+            ends.insert(edge, end.clone());
             let mut chain: Vec<Link> = vec![(end, format!("{edge}_end"), None)];
             for (_, column, node) in beyond {
                 chain.push((node, self.label(column), Some(column)));
@@ -488,7 +492,32 @@ impl<'a> Expander<'a> {
             return;
         };
         let mut exported: Vec<(String, bool)> = Vec::new();
+        let both = [Edge::Left, Edge::Right].map(|e| edges.iter().any(|(at, ..)| *at == e));
         match pin {
+            // To both edges, the rail is one pin from edge to edge, at its
+            // height and as wide as it is across: its pieces beyond each
+            // end and the rail's metal between, which a parent's rows read
+            // as a rail and continue at its width.
+            Pin::Whole if both == [true, true] => {
+                let pieces = |edge: Edge| -> Vec<String> {
+                    beyond_pieces
+                        .get(&edge)
+                        .map(|made| made.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default()
+                };
+                let (mut left, right) = (pieces(Edge::Left), pieces(Edge::Right));
+                // The piece at the left edge, which the export names, and
+                // the rest, its parts.
+                left.reverse();
+                let first = left.remove(0);
+                let parts: Vec<String> = left
+                    .into_iter()
+                    .chain(ends.get(&Edge::Left).cloned())
+                    .chain(right)
+                    .collect();
+                self.export_parts(&rail.net, &first, parts);
+                return;
+            }
             Pin::Whole if !edges.is_empty() => {
                 exported = edges.iter().map(|(_, p, run)| (p.clone(), *run)).collect();
             }

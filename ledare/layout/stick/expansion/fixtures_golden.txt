@@ -1091,8 +1091,7 @@ segments:
 accesses:
 exports:
   vdd at t_vdd.vdd/left-stages.X1.vdd, its whole straight run
-  vss at ground/left_end-left
-  vss at ground/right_end-right
+  vss at ground/left_end-left, with ground.left_end, ground/right_end-right
 orders:
   above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: t_vdd.vdd/left-stages.X1.vdd above row.stages on m2, own, labelled above(t_vdd, stages)
   above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: t_vdd.vdd/left-stages.X1.vdd above row.ground, own, labelled above(t_vdd, ground)

@@ -820,6 +820,79 @@ class FinishTest(unittest.TestCase):
             layout.pin(net, "m4", rect)
         layout.finish()
 
+    def test_a_pin_may_span_several_shapes_of_its_net(self) -> None:
+        """A pin is on its net's metal, however its shapes are fractured:
+        vss's pin over two shapes end to end, as a tap row's rail exported
+        to both edges is one pin over its pieces and the rail."""
+        pins = [
+            Pin(net, "m4", Rect(1000 * i, 0, 1000 * i + 500, 500))
+            for i, net in enumerate(("a", "y", "vdd", "vss"))
+        ]
+        drawn = Cell.from_gds(inverter(units.um(1), self.pdk).name, b"GDS", pins)
+        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
+        layout.cell.place("X1", drawn)
+        layout.cell.place("X2", drawn).move(0, 2000)
+        for rect in (
+            Rect(1000, 0, 1500, 1500),
+            Rect(0, 1000, 1500, 1500),
+            Rect(0, 1000, 500, 2500),
+        ):
+            layout.add("m4", rect, "mid")
+        for net, rect in (
+            ("a", Rect(0, 0, 500, 500)),
+            ("y", Rect(1000, 2000, 1500, 2500)),
+            ("vdd", Rect(2000, 0, 2500, 2500)),
+        ):
+            layout.add("m4", rect, net)
+            layout.pin(net, "m4", rect)
+        layout.add("m4", Rect(3000, 0, 3500, 1200), "vss")
+        layout.add("m4", Rect(3000, 1200, 3500, 2500), "vss")
+        layout.pin("vss", "m4", Rect(3000, 0, 3500, 2500))
+        layout.finish()
+
+    def test_a_pin_over_a_gap_in_its_nets_metal_is_refused(self) -> None:
+        """A pin must be covered by its net's metal, not only overlap it:
+        vss's pin spans a 0.5 um gap between two bars of vss, which a
+        bridge above joins, so that its metal is one piece, connected
+        around the gap, and only the pin's cover finds the gap."""
+        pins = [
+            Pin(net, "m4", Rect(1000 * i, 0, 1000 * i + 500, 500))
+            for i, net in enumerate(("a", "y", "vdd", "vss"))
+        ]
+        drawn = Cell.from_gds(inverter(units.um(1), self.pdk).name, b"GDS", pins)
+        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
+        layout.cell.place("X1", drawn)
+        layout.cell.place("X2", drawn).move(0, 2000)
+        for rect in (
+            Rect(1000, 0, 1500, 1500),
+            Rect(0, 1000, 1500, 1500),
+            Rect(0, 1000, 500, 2500),
+        ):
+            layout.add("m4", rect, "mid")
+        for net, rect in (
+            ("a", Rect(0, 0, 500, 500)),
+            ("y", Rect(1000, 2000, 1500, 2500)),
+            ("vdd", Rect(2000, 0, 2500, 2500)),
+        ):
+            layout.add("m4", rect, net)
+            layout.pin(net, "m4", rect)
+        for rect in (
+            Rect(3000, 0, 3500, 2500),
+            Rect(4000, 0, 4500, 2500),
+            Rect(3000, 2000, 4500, 2500),
+        ):
+            layout.add("m4", rect, "vss")
+        over = Rect(3000, 0, 4500, 500)
+        layout.pin("vss", "m4", over)
+        with self.assertRaises(LayoutError) as caught:
+            layout.finish()
+        problems = str(caught.exception)
+        self.assertIn(f"pin vss at m4 {over} is not on a shape of its net", problems)
+        # The gap and the pin's are all that's wrong: the metal is one
+        # piece, at its layer's widths and spaces.
+        self.assertNotIn("floats", problems)
+        self.assertNotIn("space", problems)
+
     def test_pins_are_on_shapes_of_their_net(self) -> None:
         inverter_case.draw_inverter(self.layout)
         (y,) = [pin for pin in self.layout.cell.pins if pin.net == "y"]

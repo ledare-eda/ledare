@@ -3,10 +3,10 @@ the cells that its layout actions drew, the block's, whose outputs cross on
 three levels, and the variant strongarm_four_tracks's, on four tracks, on
 both PDKs: a pin of each port, its inputs' where the parameters state, the
 outputs' and the clock's at the top edge and clkb's two at the PMOS row's
-ends, mirror images, and its rails to its left and right edges; the two
-crossings in cells of one width, whose pins but the outputs' stand alike;
-and a crossing that the diagram doesn't draw refused by its front end,
-before anything is placed.
+ends, mirror images, and each rail one pin from its left edge to its right;
+the two crossings in cells of one width, whose pins but the outputs' stand
+alike; and a crossing that the diagram doesn't draw refused by its front
+end, before anything is placed.
 
 Each target's checks are its own: DRC, LVS, the sign-off checks, the
 matching and parasitic-symmetry tests and its golden
@@ -80,15 +80,11 @@ class StrongArmLayoutTest(unittest.TestCase):
                         (pin,) = [q for q in cell.pins if q.net == port]
                         self.assertEqual(pin.rect.x0 + pin.rect.x1, 2 * stated[port])
                         self.assertEqual(pin.rect.y0, box.y0)
-                    # Each supply's pins are its rail's ends, at the left and
-                    # right edges.
+                    # Each supply's pin is its rail, from the left edge to
+                    # the right, a rail as a parent's rows read it.
                     for net in ("vdd", "vss"):
-                        left, right = sorted(
-                            (q.rect for q in cell.pins if q.net == net),
-                            key=lambda r: r.x0,
-                        )
-                        self.assertEqual((left.x0, right.x1), (box.x0, box.x1))
-                        self.assertEqual((left.y0, left.y1), (right.y0, right.y1))
+                        (rail,) = [q.rect for q in cell.pins if q.net == net]
+                        self.assertEqual((rail.x0, rail.x1), (box.x0, box.x1))
                     # Every port's pins; one a parent joins at an edge has
                     # one, reaching it, but clkb, which has two, its columns
                     # at the ends of the PMOS row, mirror images.

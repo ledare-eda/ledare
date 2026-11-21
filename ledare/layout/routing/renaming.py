@@ -56,7 +56,12 @@ def reversing(
         orders=tuple(
             replace(o, items=tuple(new[i] for i in o.items)) for o in graph.orders
         ),
-        exports=tuple(replace(e, segment=new[e.segment]) for e in graph.exports),
+        exports=tuple(
+            replace(
+                e, segment=new[e.segment], parts=tuple(new[part] for part in e.parts)
+            )
+            for e in graph.exports
+        ),
         correspondences=tuple(
             replace(
                 c,

@@ -7545,6 +7545,129 @@ mod cell_rails {
         assert!(y1 >= 4000, "{y1}");
     }
 
+    /// `bare`'s request of vss and a, vss a port, with the row of cells,
+    /// X1's vss rail pin as r1, and as r3 too where the export names it,
+    /// continued left by c1 to the cell's left edge where `continued`, and
+    /// exporting `first` with `parts` as one pin of vss.
+    fn rail_export(continued: bool, first: &str, parts: &[&str]) -> lowering::Request {
+        use circuit_rust_proto::ledare::{Port, port};
+        let mut m = bare(&["vss", "a"]);
+        with_cells(&mut m);
+        let module = m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default();
+        module.ports.push(Port {
+            name: "vss".into(),
+            direction: buffa::EnumValue::from(port::Direction::INOUT),
+            ..Default::default()
+        });
+        let g = graph(&mut m);
+        g.nodes.push(pin("r1", "cells.X1.vss", NativeArea::OFF));
+        if first == "r3" || parts.contains(&"r3") {
+            g.nodes.push(pin("r3", "cells.X1.vss", NativeArea::OFF));
+        }
+        if continued {
+            g.nodes.push(boundary("w", "m1", Side::LEFT));
+            g.segments
+                .push(segment("c1", "m1", "r1", "w", LEFT, 0, true));
+        }
+        g.exports.push(request_testing::graph::Export {
+            net: "vss".into(),
+            segment: first.into(),
+            parts: parts.iter().map(|p| p.to_string()).collect(),
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn a_cells_rail_pin_and_its_continuation_are_one_pin_whichever_is_named_first() {
+        // X1's vss rail pin, -5000 to -1000 by 0 to 340, and c1, which
+        // continues it from its left end to the cell's left edge: one pin,
+        // their union, from the edge to the rail's right end, 0 to 340,
+        // whether the export names c1 and the rail's pin among its parts or
+        // the pin and c1, and with r3, a second pin of the rail that no
+        // segment meets, among the parts or first, which needs no wire of
+        // its own as a pin that an export names first doesn't.
+        let mut found = Vec::new();
+        for (segment, parts) in [
+            ("c1", vec!["r1"]),
+            ("r1", vec!["c1"]),
+            ("c1", vec!["r1", "r3"]),
+            ("r3", vec!["c1", "r1"]),
+        ] {
+            let d = drawn(&rail_export(true, segment, &parts));
+            let pins: Vec<(String, (i64, i64, i64, i64))> = d
+                .pins
+                .iter()
+                .map(|p| {
+                    let r = &p.shape.rect;
+                    (p.net.clone(), (r.x0, r.y0, r.x1, r.y1))
+                })
+                .collect();
+            let (_, (x0, y0, x1, y1)) = pins[0];
+            assert_eq!(pins.len(), 1, "{segment} {parts:?}");
+            assert_eq!((y0, x1, y1), (0, -1000, 340), "{segment} {parts:?}");
+            assert!(x0 <= -5000, "{x0}");
+            found.push(pins);
+        }
+        assert!(found.windows(2).all(|w| w[0] == w[1]), "{found:?}");
+        // Two pins of the rail alone, neither met by a segment, in either
+        // order: the rail's metal, which each of them is.
+        for (segment, parts) in [("r1", ["r3"]), ("r3", ["r1"])] {
+            let d = drawn(&rail_export(false, segment, &parts));
+            let r = &d.pins[0].shape.rect;
+            assert_eq!(d.pins.len(), 1);
+            assert_eq!((r.x0, r.y0, r.x1, r.y1), (-5000, 0, -1000, 340));
+        }
+    }
+
+    #[test]
+    fn a_pin_first_exports_edge_is_held_by_the_decided_point_that_the_drawing_checks() {
+        // r1 first and c1 among the parts, vss joined at the cell's left
+        // edge, its pin stated at y = 170, the rail's middle (0 to 340): the
+        // decide pass holds c1's boundary there, a row of its model as of
+        // the draw pass's, and the drawing request draws its point, checked
+        // against every row (`Constraints::check`), node by node. Stated at
+        // y = 500, off the rail's line, the row conflicts with the rail's,
+        // and nothing draws: the export's edge is held, not left to
+        // `finish`.
+        use circuit_rust_proto::ledare::port;
+        for (at, draws) in [(170, true), (500, false)] {
+            let mut m = rail_export(true, "r1", &["c1"]);
+            m.circuit
+                .get_or_insert_default()
+                .edges
+                .push(lowering::PortEdge {
+                    port: "vss".into(),
+                    edge: buffa::EnumValue::from(port::Edge::LEFT),
+                    ..Default::default()
+                });
+            m.placed
+                .get_or_insert_default()
+                .pin_positions
+                .push(lowering::PinPosition {
+                    port: "vss".into(),
+                    at,
+                    ..Default::default()
+                });
+            match drawn_where_they_stand(m) {
+                Ok(Lowered::Drawn(found)) => {
+                    assert!(draws, "drawn at y = {at}");
+                    let d = messages::drawn_message(&found);
+                    assert_eq!(d.decided_points, d.points);
+                    let w = d.points.iter().find(|p| p.name == "w").expect("w");
+                    assert_eq!(w.y, 170);
+                    let r = &d.pins[0].shape.rect;
+                    assert_eq!((r.y0, r.y1), (0, 340));
+                }
+                other => assert!(!draws, "{other:?}"),
+            }
+        }
+    }
+
     #[test]
     fn a_via_on_an_upright_rail_pin_stands_centred_across_it_in_x() {
         // X2's vss rail pin, turned a quarter, upright, 4660 to 5000 across

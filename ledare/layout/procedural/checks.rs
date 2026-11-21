@@ -72,6 +72,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     }
     for export in &graph.exports {
         met.insert(&export.segment);
+        met.extend(export.parts.iter().map(String::as_str));
     }
     for thing in &recorder.routing.things {
         if matches!(thing.kind, Kind::Terminal(_))

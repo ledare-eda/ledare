@@ -1075,6 +1075,18 @@ impl<'a> Expander<'a> {
             ..Default::default()
         });
     }
+
+    /// Makes `at`, a segment, and `parts`, segments or pins, together one
+    /// pin of port `net`, the rectangle that they make, as a tap row's rail
+    /// exported to both edges is one pin from edge to edge.
+    fn export_parts(&mut self, net: &str, at: &str, parts: Vec<String>) {
+        self.graph.exports.push(Export {
+            net: net.to_string(),
+            segment: at.to_string(),
+            parts,
+            ..Default::default()
+        });
+    }
 }
 
 #[cfg(test)]

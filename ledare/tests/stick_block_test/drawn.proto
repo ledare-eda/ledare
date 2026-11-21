@@ -2,7 +2,8 @@
 // transistor's width and fingers, which its diagram doesn't read, and which
 // a variant and a sweep vary, so that the diagram draws at sizes that its
 // block doesn't declare; and whether it leaves m4 and m5 open and whether
-// its source's pin spans it as a rail, which its diagram reads.
+// its source's pin spans it as a rail, a wire's or its tap rail's, which
+// its diagram reads.
 
 edition = "2023";
 
@@ -23,4 +24,9 @@ message DrawnParameters {
   // parent continues, as `placing` does, its s column then no pin: as its
   // variant `drawn_railed` does.
   bool rail = 4;
+  // Whether s's tap rail is its pin, to the cell's left and right edges:
+  // one pin from edge to edge, a rail as a parent's rows read it, which the
+  // parent continues on m1 at the rail's width, as `tapping` does, its s
+  // column then no pin: as its variant `drawn_tapped` does.
+  bool tap_pin = 5;
 }

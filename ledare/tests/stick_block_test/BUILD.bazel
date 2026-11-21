@@ -634,6 +634,96 @@ ledare_block(
     deps = [":placing_py_pb2"],
 )
 
+# The block at its own size leaving m4 and m5 open, as `drawn_opened`
+# does, s's pin its tap rail exported to both edges (`tap_pin`), one pin
+# from the cell's left edge to its right at the rail's height, a rail as a
+# parent's rows read it: `tapping`'s child, whose rail pins its wire
+# continues on m1 at their width.
+ledare_variant(
+    name = "drawn_tapped",
+    block = ":drawn",
+    guideline_declines = _GUIDELINE_DECLINES,
+    parameters = {pdk: {
+        "open": True,
+        "tap_pin": True,
+    } for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# `tapping`'s own single cuts, which its diagram states, its ports' tracks
+# landing on its two children's pins by one cut each, and its children's,
+# which their cells state, each of theirs twice.
+_TAPPING_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: via3" % net: {
+            "at_most": 2,
+            "why": "its ports' tracks land on its children's pins by one cut each, as the fixture draws them",
+        }
+        for net in ("d", "g")
+    } | {
+        item: entry | {"at_most": 2 * entry["at_most"]}
+        for item, entry in declines["redundant_cuts"].items()
+    }}
+    for pdk, declines in _GUIDELINE_DECLINES.items()
+}
+
+# A block drawn from its stick diagram that places `drawn_tapped` twice side
+# by side, tapping.stk: its wire on m1 continues its children's tap rails,
+# each one pin from edge to edge, from the left one's to the cell's left
+# edge, between them and on to the right edge, at the rails' width with no
+# statement, as the DAC comparator is to continue the StrongARM's supplies;
+# its ports' m4 tracks land on the children's other pins. Its layout's
+# checks, DRC and LVS among them, and golden read it as any block's, and
+# tapping_test.py the width at which it continues the rails.
+ledare_block(
+    name = "tapping",
+    srcs = [
+        "tapping.py",
+    ],
+    children = {"drawn": ":drawn_tapped"},
+    generator = "tapping:tapping",
+    guideline_declines = _TAPPING_DECLINES,
+    layout = "tapping.stk",
+    # None of its own: its child's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "tapping.bench",
+        descriptors = ":placing_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "tapping.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":placing_py_pb2"],
+)
+
+# `tapping`'s children's s pin, each one rectangle from its cell's left
+# edge to its right, and its own m1 of s, which continues them, as tall as
+# the rails, from its left edge to its right, on both PDKs, as its layout
+# action drew it (tapping_test.py). Small: it reads two cells.
+py_test(
+    name = "tapping_test",
+    size = "small",
+    srcs = ["tapping_test.py"],
+    args = [
+        "%s|$(rlocationpath :tapping_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":tapping_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A lowering that widens the gap between two rows of cells, on `placing`'s
 # rows as `place_rows` placed them and its cell as its layout action drew
 # it, on both PDKs (placing_widened_test.py): the gap wider, each cell

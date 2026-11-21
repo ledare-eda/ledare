@@ -911,15 +911,15 @@ t_vdd := track(
 ```
 
 takes the comparator's vdd rail on at its own width to the cell's left and right
-edges, and `pin = True` makes each of the two sides a pin, as a rail's pieces to
-its edges are. A wire that takes a rail pin alone, with nothing beyond it,
-continues it nowhere and is refused. A rail pin parts its route into two runs,
-one each side of it, and so does a continuation's end at a pin that it doesn't
-continue, where the route goes on at its own width, narrower than the rail: a
-column in brackets with sets whose first and last contacts two such runs hold
-can't land among them, and is refused. A rail pin that a quarter turn stands
-upright is crossed by a wire, which joins it where it passes, and continued by
-nothing yet: a column, which would continue it, takes no pin.
+edges, and `pin = True` makes each of the two sides a pin. A wire that takes a
+rail pin alone, with nothing beyond it, continues it nowhere and is refused. A
+rail pin parts its route into two runs, one each side of it, and so does a
+continuation's end at a pin that it doesn't continue, where the route goes on at
+its own width, narrower than the rail: a column in brackets with sets whose
+first and last contacts two such runs hold can't land among them, and is
+refused. A rail pin that a quarter turn stands upright is crossed by a wire,
+which joins it where it passes, and continued by nothing yet: a column, which
+would continue it, takes no pin.
 
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
@@ -1439,6 +1439,14 @@ column; `"left"`, `"right"` or both on a rail or a wire.
 | `pin = True` | The whole column, wire or rail. |
 | `pin = "top"` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
 | `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire or rail. |
+
+A rail's `pin = True` with both edges in its `to` is one pin from the cell's
+left edge to its right, at the rail's height and as wide as it is across: its
+metal taken on beyond each end and the rail between. A parent's rows read such a
+pin as a rail, which the parent's wire on its layer continues at its width (see
+[Rows of cells](#rows-of-cells)), as the StrongARM's supplies are. With one edge
+in its `to`, its pin is its metal from its end to that edge; with none, the rail
+itself.
 
 ### Free ends
 

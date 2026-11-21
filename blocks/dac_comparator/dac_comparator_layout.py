@@ -89,15 +89,17 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
         ),
     )
 
-    # The comparator's rails, on to this cell's edges, are its supplies'
-    # pins there.
+    # The comparator's rails, each its pin from its left edge to its right,
+    # on to this cell's edges, are its supplies' pins there.
+    edge = comparator.bbox
     for net in ("vdd", "vss"):
         for pin in comparator.pins(net):
             r = pin.rect
-            rail = (
-                Rect(box.x0, r.y0, r.x1, r.y1)
-                if r.x1 <= 0
-                else Rect(r.x0, r.y0, box.x1, r.y1)
+            rail = Rect(
+                box.x0 if r.x0 == edge.x0 else r.x0,
+                r.y0,
+                box.x1 if r.x1 == edge.x1 else r.x1,
+                r.y1,
             )
             _pin(layout, net, rail, pin.layer)
     # The arrays' ground columns, at this cell's outer edges, up to the

@@ -320,6 +320,72 @@ fn a_column_runs_up_from_each_join_to_the_next_and_on_to_its_edge() {
     )));
 }
 
+/// The exports of a tap rail of vss below `M0` with a column beyond its
+/// left end, its `to` and its `pin` as `options` writes them: each export's
+/// segment, whether it is its run and its parts.
+fn rail_exports(options: &str) -> Vec<(String, bool, Vec<String>)> {
+    let found = expanded(
+        &layout(
+            "tail, ground",
+            &format!(
+                "                tail := row(\"M0\", sd = \"down\"),
+                ground := rail(\"vss\", contacts(tail, \"vss\"), far, {options}),
+"
+            ),
+        )
+        .replace(
+            "                left_end(tail, ground),",
+            "                far := column(\"vss\", to = \"bottom\"),
+                left_end(tail, ground),",
+        ),
+    )
+    .unwrap();
+    closed(&found);
+    found
+        .graph
+        .as_option()
+        .unwrap()
+        .exports
+        .iter()
+        .map(|e| (e.segment.clone(), e.run, e.parts.clone()))
+        .collect()
+}
+
+#[test]
+fn a_tap_rail_exported_to_both_edges_is_one_pin_from_edge_to_edge() {
+    // Its piece at the left edge, and as its parts the piece from its left
+    // end to the column beyond it, its pin at that end, which is all of its
+    // metal, and its piece to the right edge: one rectangle, which a
+    // parent's rows read as a rail.
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        rail_exports("to = [\"left\", \"right\"], pin = True"),
+        [(
+            "ground/far-left".to_string(),
+            false,
+            strings(&[
+                "ground/left_end-far",
+                "ground.left_end",
+                "ground/right_end-right"
+            ]),
+        )]
+    );
+    // To one edge, its piece to that edge alone, as before.
+    assert_eq!(
+        rail_exports("to = \"right\", pin = True"),
+        [("ground/right_end-right".to_string(), false, Vec::new())]
+    );
+    assert_eq!(
+        rail_exports("to = \"left\", pin = True"),
+        [("ground/far-left".to_string(), true, Vec::new())]
+    );
+    // `pin = edge` takes the piece at that edge alone, whatever its `to`.
+    assert_eq!(
+        rail_exports("to = [\"left\", \"right\"], pin = \"right\""),
+        [("ground/right_end-right".to_string(), false, Vec::new())]
+    );
+}
+
 #[test]
 fn a_columns_width_is_each_of_its_segments_and_none_leaves_the_least() {
     let found = expanded(

@@ -153,6 +153,13 @@ message Export {
   string segment = 2;
   // Whether the pin is the whole straight run that the segment is in.
   bool run = 3;
+  // The pin's other members, which with the segment make one pin, the
+  // rectangle that their shapes cover: each member a pin of one rail or a
+  // segment that continues that rail, from a pin of it or from the end of
+  // another member, a pin of the rail among them, and no `run`, which the
+  // lowering holds as it reads the graph. A tap row's rail exported to both edges is so one
+  // pin from edge to edge, its pin on the rail and its pieces to the edges.
+  repeated string parts = 4;
 }
 
 // Node counterparts under a transform.

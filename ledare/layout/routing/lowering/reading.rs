@@ -212,6 +212,7 @@ pub fn read<'a>(
         .flat_map(|n| n.rails())
         .map(|(c, upright)| (c.name.as_str(), upright))
         .collect();
+    check_parts(&graph, &nodes, &continued, &rail_names, &nets)?;
     let mut rails = BTreeSet::new();
     let mut upright = BTreeSet::new();
     for (name, n) in nodes.iter() {
@@ -321,6 +322,120 @@ pub fn read<'a>(
         spaced,
         no_end_pads,
     })
+}
+
+/// Refuse, before any solve and in every pass, an export with `parts` whose
+/// members the routing's relations don't hold to one rectangle
+/// (decisions/routing.md, "An export's `parts` are pins of one rail and
+/// segments that continue it, ..."). Its members, its segment and its parts,
+/// are each a pin of one rail, a tap row's or a row of cells' (`Rows::rails`),
+/// or a segment that continues that rail (`continued`) from a pin of it or from
+/// the end of another member; a pin of the rail among them; each on the
+/// export's net and none twice; and no `run`, whose straight run would take in
+/// segments that the parts don't name. A pin of a rail is all of the rail's
+/// metal, and a segment that continues it runs on its own layer along its
+/// middle line, as wide as it is across, from its end or from the end of the
+/// one before (proofs' `continuing`, `graph_rows::anchors`), so such members
+/// cover one rectangle wherever the solve puts the rail, which the realization
+/// checks again on what it draws (`one_rectangle`).
+fn check_parts(
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    continued: &Ordered<String, String>,
+    rails: &HashMap<&str, bool>,
+    nets: &Ordered<String, String>,
+) -> Result<(), Error> {
+    let segments: HashMap<&str, &Segment> = graph
+        .segments
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect();
+    let pin_of = |name: &str| match nodes.get(name).and_then(|n| n.kind.as_ref()) {
+        Some(Kind::Pin(pin)) => Some(pin.source.clone()),
+        _ => None,
+    };
+    for export in graph.exports.iter().filter(|e| !e.parts.is_empty()) {
+        let members: Vec<&str> = std::iter::once(export.segment.as_str())
+            .chain(export.parts.iter().map(String::as_str))
+            .collect();
+        let refused = |why: String| {
+            Err(Error::Layout(format!(
+                "the export of {} at {} with {}: {why}; an export's parts are pins of one rail \
+                 and segments that continue it, each from a pin of the rail or from the end \
+                 of another member, which make one rectangle",
+                export.net,
+                export.segment,
+                export.parts.join(", ")
+            )))
+        };
+        // A run's export takes the segment's whole straight run, whose
+        // other segments its parts don't list and the reading doesn't hold.
+        if export.run {
+            return refused(format!(
+                "it takes {}'s whole straight run too, which its parts don't name",
+                export.segment
+            ));
+        }
+        let mut rail: Option<String> = None;
+        let mut pinned = false;
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for &member in &members {
+            if !seen.insert(member) {
+                return refused(format!("{member} comes twice"));
+            }
+            let (of, net) = if let Some(source) = pin_of(member) {
+                if !rails.contains_key(source.as_str()) {
+                    return refused(format!("{member} is a pin of {source}, which is no rail"));
+                }
+                pinned = true;
+                (source, nets.get(member))
+            } else if let Some(segment) = segments.get(member) {
+                let Some(of) = continued.get(member) else {
+                    return refused(format!("{member} continues no rail"));
+                };
+                (of.clone(), nets.get(&segment.start))
+            } else {
+                return refused(format!("{member} is no pin or segment of the graph"));
+            };
+            if let Some(net) = net
+                && *net != export.net
+            {
+                return refused(format!("{member} is on {net}"));
+            }
+            match &rail {
+                Some(first) if *first != of => {
+                    return refused(format!(
+                        "{member} is of {of}, but {} of {first}",
+                        members[0]
+                    ));
+                }
+                Some(_) => {}
+                None => rail = Some(of),
+            }
+        }
+        if !pinned {
+            return refused("no pin of its rail is among them".to_string());
+        }
+        let rail = rail.expect("a member's rail");
+        let ends: BTreeSet<&str> = members
+            .iter()
+            .filter_map(|m| segments.get(m))
+            .map(|s| s.end.as_str())
+            .collect();
+        for &member in &members {
+            let Some(segment) = segments.get(member) else {
+                continue;
+            };
+            let from_rail = pin_of(&segment.start).is_some_and(|source| source == rail);
+            if !from_rail && !ends.contains(segment.start.as_str()) {
+                return refused(format!(
+                    "{member} runs on from {}, the end of no other member",
+                    segment.start
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A rectangle's area, exact for every rectangle of 64-bit edges, whose

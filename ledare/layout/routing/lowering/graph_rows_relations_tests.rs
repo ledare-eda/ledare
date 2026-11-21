@@ -464,6 +464,49 @@ fn rails_and_exports_anchor_their_ends() {
 }
 
 #[test]
+fn an_exports_parts_anchor_their_boundary_at_the_edge_whatever_its_first_member() {
+    // The rail r continued by d to the cell's left edge, exported as one pin
+    // of a, whose pin the parameters state at y = -0.4 um on the left edge:
+    // d's boundary there is held at it, whether the export names d first
+    // and r among its parts or r, a pin, first and d among them, as d runs
+    // along the rail's middle line, the pin's centre across.
+    for (segment, parts) in [("d", "r"), ("r", "d")] {
+        let mut m = first("sky130A");
+        m.pins.push(request_testing::request_pin(
+            "rail",
+            request_testing::shape("m1", "vss", request_testing::rect(-1001, -571, 1003, -230)),
+        ));
+        let g = cleared(&mut m);
+        g.nodes = vec![pin("r", "rail"), boundary("w", "m1", BoundarySide::LEFT)];
+        g.segments = vec![seg("d", "m1", "r", "w", LEFT, 340)];
+        g.exports = vec![Export {
+            net: "a".into(),
+            segment: segment.into(),
+            parts: vec![parts.into()],
+            ..Default::default()
+        }];
+        let r = request(&m);
+        let nodes = nodes_of(&r);
+        let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
+        let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
+        let continued = ordered(vec![("d".to_string(), "tap.rail".to_string())]);
+        let found: Vec<String> =
+            anchors(&r, &r.graph, &nodes, &terminals_of(&r), &runs, &continued)
+                .into_iter()
+                .filter(|(node, ..)| node == "w")
+                .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
+                .collect();
+        assert_eq!(
+            found,
+            [
+                "w y -400 w: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um"
+            ],
+            "{segment} first"
+        );
+    }
+}
+
+#[test]
 fn a_cells_rail_pin_anchors_its_continuation_at_its_own_end_turned_or_not() {
     // The row of cells (testdata/cells.txtpb): X1's vss rail pin lies
     // across, -5000 to -1000 by 0 to 340; X2's, turned a quarter, stands
