@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(otop, ringtop, m1, bottom, obot),
+                bulk_pin := column("vdd", to = "top", pin = True),
+                g_pin := column("g", to = "top", pin = True),
+                drain_pin := column("vss", to = "top", pin = True),
+                right_end(otop, ringtop, m1, bottom, obot),
+            ],
+            rows = [
+                otop := rail("vss", drain_pin),
+                ringtop := rail("vdd", bulk_pin),
+                m1 := row(
+                    "M1",
+                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
+                    sd = "down",
+                ),
+                t_drain := track(wire("vss", contacts(m1, "vss"), drain_pin)),
+                bottom := rail("vdd", contacts(m1, "vdd"), ring = ringtop),
+                obot := rail("vss", ring = otop),
+            ],
+        ),
+    ],
+)
