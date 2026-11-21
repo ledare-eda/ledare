@@ -258,6 +258,75 @@ clear_free_end_off_axis.stk:15:41: this wire on "bias" has its joins proven clea
                     below = [t := track(wire("bias", a, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
+== clear_free_end_plain_across.stk
+passes on: 
+clear_free_end_plain_across.stk:14:41: this wire on "bias" runs across `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold: its joins stand left of them and its free end right, where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations stand left of `pair`'s ends, so that the free end stands right of them (in gf180mcuD, sky130A)
+                    below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
+                                        ^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_free_end_plain_outside.stk
+passes on: gf180mcuD, sky130A
+listed: clear_free_end_plain_outside.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                a := column("bias", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:5:17: `a`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                a := column("bias", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:7:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                l := column("vss", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:7:17: `l`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                l := column("vss", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:9:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                t_col := column("tail", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:9:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                t_col := column("tail", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:12:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                pair := row(
+                ^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:12:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                pair := row(
+                ^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:12:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                pair := row(
+                ^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:12:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                pair := row(
+                ^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:12:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                pair := row(
+                ^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:12:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                pair := row(
+                ^^^^^^^^^^^^
+
+== clear_free_end_plain_shared_ends.stk
+passes on: 
+clear_free_end_plain_shared_ends.stk:14:29: this wire on "inp" has its free end proven left of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its joins, the gate straps of `gates`, which the bound relations don't stand left of them with it; the free end stands where its image puts it: under `mirror_x(nets = {"inp": "inn"})` it stands at the mirror place of `b`, which the bound relations stand right of `pair`'s ends, so that the free end stands left of them. Bound the joins on that side: a column written before the row's left end and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                            wire("inp", end(), gate(left(gates), "inp")),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_free_end_plain_to_free_end.stk
+passes on: 
+clear_free_end_plain_to_free_end.stk:14:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` its image is the free end at the left of the wire on "tail" on `t`, which places it nowhere (in gf180mcuD, sky130A)
+                    below = [t := track(wire("bias", a, end()), wire("tail", end(), b))],
+                                        ^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_free_end_plain_unbound.stk
+passes on: 
+clear_free_end_plain_unbound.stk:14:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
+                    below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
+                                        ^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_free_end_plain_within.stk
+passes on: 
+clear_free_end_plain_within.stk:14:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
+                    below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
+                                        ^^^^^^^^^^^^^^^^^^^^^^
+
 == clear_free_end_proven.stk
 passes on: gf180mcuD, sky130A
 listed: clear_free_end_proven.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)

@@ -8144,57 +8144,69 @@ nets out of, and which `finish` holds only over a row's diffusion
 (techniques.py), not over its own tracks. What `clear` proves, per cleared row:
 of a column of another net, or a wire or a strap of another net on the row's
 lines, where a place that it compares is involved, a column's or a band's end of
-its joins' or the row's ends, that the bound relations prove it disjoint from
-the row, its rightmost possible extent left of the row's left end or its
-leftmost right of its right end, every link of the proof a bound relation, the
-links between columns included, which are the pairs whose metal overlaps in
-height (`Bound::Columns`), never two columns' places in the list; else it
-refuses, naming the column whose `unordered` leaves the order unknown, a partial
-overlap and a band whose end one entry names with the row's too. A wire's extent
-there is its joins' and its free ends': a free end stands at T(image), a
-symmetry statement's transform of the image that it gives the end, a column of
-the image track that the statement doesn't pair, the wire's own other end or the
-partner wire's. The order knows places as written, so it proves where T(image)
-stands against the row only where T maps the row's bounds onto themselves across
-x: under `mirror_y`, which keeps x, the image column itself must be proven
-outside the row, on the side of the wire's joins; under `mirror_x`, or a
-`half_turn` about the frame's own axis that pairs the row with itself, which
-mirror x about the axis, about which the row's ends are each other's images, the
-image column must be proven outside the row on the opposite side. Anything else
-proves nothing: a `half_turn` about two sets, which may turn off the axis, one
-that pairs the row with another row, whose width may differ, and an image that
-is another free end. A free end is proven clear by any supported statement that
-proves it, and refused, naming each image and its statement, where none does:
-the expansion writes every existing statement's correspondence, the free end's
-pair with its image among its pairs, or refuses the diagram (its `correspond`),
-and the lowering holds every pair of every correspondence as a hard constraint
-in every pass, refusing a layout that can't meet it
-(`graph_rows::correspondences`), so the free end stands at each statement's
-transform of its image at once, and one supported statement's proof places it.
-The image column is a place that the proof compares whatever the statement's
-lines cover, so that it involves the judgement where it is involved. A column,
-wire or strap on another line's height entirely is no concern of it, as before.
-What it doesn't prove: where nothing that it compares is involved, it reads the
-list as before the word, and refuses only what stands within a row for certain,
-so a lone set of a band wider than the row, or of one whose end one entry names
-with the row's, a column that the list stands beside the row but that doesn't
-reach it, and a wire whose free end's image stands within the row, as the list's
-reading takes no free end into a wire's stretch, pass as they did, holes of the
-check before the word, left to a change of its own; requiring the bound order's
-proof there too would refuse such texts in Ledare's own fixtures (`clears.stk`'s
+its joins' or the row's ends, and of a wire with a free end wherever it stands,
+involved or not, that the bound relations prove it disjoint from the row, its
+rightmost possible extent left of the row's left end or its leftmost right of
+its right end, every link of the proof a bound relation, the links between
+columns included, which are the pairs whose metal overlaps in height
+(`Bound::Columns`), never two columns' places in the list; else it refuses,
+naming the column whose `unordered` leaves the order unknown, a partial overlap
+and a band whose end one entry names with the row's too, or, for a wire with a
+free end that nothing involves, what of it the bound relations don't place: its
+free end, by its images, or its joins, where its free end is proven on one side
+and they aren't. A wire's extent there is its joins' and its free ends': a free
+end stands at T(image), a symmetry statement's transform of the image that it
+gives the end, a column of the image track that the statement doesn't pair, the
+wire's own other end or the partner wire's. The order knows places as written,
+so it proves where T(image) stands against the row only where T maps the row's
+bounds onto themselves across x: under `mirror_y`, which keeps x, the image
+column itself must be proven outside the row, on the side of the wire's joins;
+under `mirror_x`, or a `half_turn` about the frame's own axis that pairs the row
+with itself, which mirror x about the axis, about which the row's ends are each
+other's images, the image column must be proven outside the row on the opposite
+side. Anything else proves nothing: a `half_turn` about two sets, which may turn
+off the axis, one that pairs the row with another row, whose width may differ,
+and an image that is another free end. A free end is proven clear by any
+supported statement that proves it, and refused, naming each image and its
+statement, where none does: the expansion writes every existing statement's
+correspondence, the free end's pair with its image among its pairs, or refuses
+the diagram (its `correspond`), and the lowering holds every pair of every
+correspondence as a hard constraint in every pass, refusing a layout that can't
+meet it (`graph_rows::correspondences`), so the free end stands at each
+statement's transform of its image at once, and one supported statement's proof
+places it. The image column is a place that the proof compares whatever the
+statement's lines cover, so that it involves the judgement where it is involved.
+A column, wire or strap on another line's height entirely is no concern of it,
+as before. What it doesn't prove: where nothing that it compares is involved, it
+reads the list as before the word for a column, a strap and a wire with no free
+end, and refuses only what stands within a row for certain, so a lone set of a
+band wider than the row, or of one whose end one entry names with the row's, and
+a column that the list stands beside the row but that doesn't reach it, pass as
+they did, holes of the check before the word; requiring the bound order's proof
+there too would refuse such texts in Ledare's own fixtures (`clears.stk`'s
 `beside` column and its wire, `clear_shared_ends.stk`'s wire), a change to
-`clear` of its own, not `unordered`'s. Nor does it prove anything of the drawn
-cell, which `finish` checks only over the rows' diffusion. A wire's or a strap's
-extent keeps each of its joins' bounds, so that two that the order compares to
-no side are both kept: two stretches overlap where a bound of each forces it,
-and one stands wholly left of another where every pair of their bounds does. It
-names bands of its frame whose height it reaches, `resolve` refusing one of
-another frame and one that it doesn't reach, which would say nothing, and no
-rail that it joins, one that lists it or that a strap joins to it, as its side
-of that rail's end is how the two join, by a landing within the rail's ends or
-by the rail's metal taken on beyond one, which the expansion reads from
-`columns` itself (stations.rs, `beyond`). Three checks keep the text saying no
-less than the lowering holds:
+`clear` of its own, not `unordered`'s. A wire with a free end takes the bound
+order's proof there too, as where a place is involved: the lowering stands the
+end at its image whatever the list says of it, and the list's place of an image
+column proves nothing of where the column stands unless `columns` binds it
+against the row, nor does the free end's side prove anything of its joins', so
+its joins and its free ends are proven on one side of the row together, or it is
+refused; no block's diagram is refused by it (`clear_free_end_plain_*.stk`).
+*Rejected:* reading the free end by the list, each where the list stands its
+image, refused within the row or across it from a join (an image column that
+`columns` doesn't bind may stand within the row, and a join whose side the
+shared ends leave unknown may too, so it accepts what the lowering may draw
+inside the row). Nor does it prove anything of the drawn cell, which `finish`
+checks only over the rows' diffusion. A wire's or a strap's extent keeps each of
+its joins' bounds, so that two that the order compares to no side are both kept:
+two stretches overlap where a bound of each forces it, and one stands wholly
+left of another where every pair of their bounds does. It names bands of its
+frame whose height it reaches, `resolve` refusing one of another frame and one
+that it doesn't reach, which would say nothing, and no rail that it joins, one
+that lists it or that a strap joins to it, as its side of that rail's end is how
+the two join, by a landing within the rail's ends or by the rail's metal taken
+on beyond one, which the expansion reads from `columns` itself (stations.rs,
+`beyond`). Three checks keep the text saying no less than the lowering holds:
 
 - **`clear`** refuses a column of a net that isn't the cleared rows' own,
   unordered against one of their rows: the lowering holds no `clear`, the
