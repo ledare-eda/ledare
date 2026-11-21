@@ -955,10 +955,11 @@ const MOST: i128 = i64::MAX as i128;
 #[test]
 fn a_near_pairs_relaxation_past_64_bits_is_refused_where_its_row_is_made() {
     // A choice of two options with no differences, and a pad near a shape
-    // whose first side the differences leave open, its row relaxed by
-    // `big`, and whose second side already holds, which drops that row:
-    // refused where `big`'s grid steps pass 64 bits, as the row holds them
-    // as a coefficient.
+    // whose one side the differences leave open, a grid step that nothing
+    // bounds, its row relaxed by `big`: refused where `big`'s grid steps
+    // pass 64 bits, as the row holds them as a coefficient; else the
+    // choice's row, the side's and the one that takes a side where the way
+    // is taken.
     let graph = Graph {
         nodes: vec![Node {
             kind: Some(Kind::Via(Box::new(Via {
@@ -983,14 +984,19 @@ fn a_near_pairs_relaxation_past_64_bits_is_refused_where_its_row_is_made() {
     let near = NearPair {
         via: "v".into(),
         ways: BTreeSet::from([Way::X]),
-        sides: vec![
-            d("a", "b", 5, "first", &["v"]),
-            d("$zero", "$zero", 0, "held", &["v"]),
-        ],
+        sides: vec![d("a", "b", 5, "first", &["v"])],
         why: "near".into(),
         layer: String::new(),
         other: None,
         base: None,
+        open: vec![sides::Open {
+            side: 0,
+            before: "a".into(),
+            after: "b".into(),
+            units: 1,
+            least: None,
+        }],
+        stated: false,
     };
     for (big, refused) in [(5 * (MOST + 1), false), (5 * (MOST + 1) + 1, true)] {
         let mut options = OptionRows::default();
@@ -1015,7 +1021,7 @@ fn a_near_pairs_relaxation_past_64_bits_is_refused_where_its_row_is_made() {
                 )))
             );
         } else {
-            assert_eq!(found.map(|d| d.rows.len()), Ok(1));
+            assert_eq!(found.map(|d| d.rows.len()), Ok(3));
         }
     }
 }

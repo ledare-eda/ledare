@@ -567,8 +567,10 @@ fn near_sides_keep_the_held_inactive_singleton_and_second_obstacle_controls() {
                     layer: "m1".into(),
                     other: None,
                     base: None,
+                    open: Vec::new(),
+                    stated: false,
                 };
-                let mut near = vec![pair(match case {
+                let mut found = vec![pair(match case {
                     "held" => vec![d("v.x", "v.x", -5, "already held", &[])],
                     "all impossible" => vec![d("v.x", "v.x", 5, "impossible", &[])],
                     _ => vec![
@@ -577,12 +579,21 @@ fn near_sides_keep_the_held_inactive_singleton_and_second_obstacle_controls() {
                     ],
                 })];
                 if case == "two obstacles" {
-                    near.push(pair(vec![d("$zero", "v.x", 200, "second obstacle", &[])]));
+                    found.push(pair(vec![d("$zero", "v.x", 200, "second obstacle", &[])]));
                 }
                 let mut cs = Constraints::new(5, &[], metric::Native);
                 cs.add("$zero", "v.x", 0, "available interval", &[], "")?;
                 cs.add("v.x", "$zero", -300, "available interval", &[], "")?;
                 cs.objective.insert("v.x".into(), 1);
+                // Each pair with the sides that the differences leave it,
+                // as the discovery problem finds them: none where one holds
+                // wherever v stands.
+                let mut near = Vec::new();
+                for p in found {
+                    if let Some(p) = sides::opened(&mut cs, p).expect("its sides") {
+                        near.push(p);
+                    }
+                }
                 choose_cuts(&mut cs, &graph, &[c], &rows, &Ordered::new(), &near, 10000)?;
                 let solved: std::collections::HashMap<_, _> = cs.solve()?.into_iter().collect();
                 Ok(solved["v.x"])

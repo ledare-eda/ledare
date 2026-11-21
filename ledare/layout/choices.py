@@ -83,7 +83,7 @@ class OrderTaken:
 @dataclass(frozen=True)
 class SideTaken:
     """The side of an item's shapes that a via's pads on a layer stand on,
-    which the draw pass's solve chose among two sides or more, where the
+    which the decide pass's solve chose among two sides or more, where the
     via's room brings a pad near a shape of the item (results.rs's
     `SideTaken`), keyed by the via, the pads' layer and the item: a node or
     a segment of the graph's, a straight run of several segments by its

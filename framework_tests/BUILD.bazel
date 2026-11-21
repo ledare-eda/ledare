@@ -730,8 +730,7 @@ py_binary(
 # from their stick diagrams in the test's process, and the double tail's
 # procedural layout from its script, which its arguments give, drawn, then
 # again with the gaps that its lowerings reported pinned, with its rooms,
-# open orders and sides too, as reported, but the sides that don't reproduce
-# pinned (`UNREPRODUCED_SIDES`, none), and with its rooms alone; and each
+# open orders and sides too, as reported, and with its rooms alone; and each
 # lowering of the first draw at its decide pass's wire length and bounded
 # edges, but the layouts that `LEVELS_UNLIKE` lists (none), which reads what
 # the draw lowers and adds no draw. It complements

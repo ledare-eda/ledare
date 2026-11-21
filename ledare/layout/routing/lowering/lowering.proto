@@ -168,6 +168,10 @@ message Decision {
   // The bounds that the decide pass read before its solve, at the options
   // that it took, which the drawing request holds as it read them.
   DecidedBounds bounds = 16;
+  // The sides that the decide pass's solve took of the pads that their rooms
+  // bring near other shapes, each key once, in the graph's order of the pads
+  // and the shapes, which the drawing request holds, choosing none.
+  repeated SideDecided sides = 17;
 }
 
 message Chosen {
@@ -722,7 +726,7 @@ message OrderTaken {
 }
 
 // The side of an item's shapes that a via's pads on a layer stand on, which
-// the draw pass's solve chose among two sides or more, where the via's room
+// the decide pass's solve chose among two sides or more, where the via's room
 // brings a pad near a shape of the item (results.rs's `SideTaken`), keyed by
 // the via, the pads' layer and the item: a node or a segment of the graph's,
 // a straight run of several segments by its first, or, for shapes drawn
@@ -738,6 +742,16 @@ message SideTaken {
   string other = 3;
   ledare.Ordered.Relation relation = 4;
   optional int64 shape = 5;
+}
+
+// A side that the decide pass's solve took (results.rs's `SideDecided`), keyed
+// and stated as a drawing reports one (`side`), which the drawing request
+// holds as it holds a statement of the side; and whether the solve chose it
+// among two sides or more (`open`), which the drawing reports, rather than
+// the differences leaving it one.
+message SideDecided {
+  SideTaken side = 1;
+  bool open = 2;
 }
 
 // The gap between two neighbouring native rows as a drawing stands them

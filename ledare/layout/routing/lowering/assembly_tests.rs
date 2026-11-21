@@ -1761,18 +1761,18 @@ fn the_objectives_terms_at_a_point_are_exact_and_refused_past_64_bits() {
 #[test]
 fn the_solves_own_choices_are_counted_by_what_each_chooses() {
     // Of the cuts' rows, a pad of three sides that may hold and one of
-    // one, whose side its way decides; of the constraints, a pad's side,
-    // two of the frames', three of the same metal's and four latch-up
-    // steps, `one_of`'s, and two places by gates of their rows' own: 1 + 1
-    // pads' sides, 2 of the frames', 3 + 2 of the same metal's and 4
-    // steps, so that a kind counted as another's, a pad of one side
-    // counted, or the rows' own left out, shows; and nothing else.
+    // one, whose side its way decides; of the constraints, two of the
+    // frames', three of the same metal's and four latch-up steps,
+    // `one_of`'s, and two places by gates of their rows' own: 1 pad's
+    // side, 2 of the frames', 3 + 2 of the same metal's and 4 steps, so
+    // that a kind counted as another's, a pad of one side counted, or the
+    // rows' own left out, shows; and nothing else.
     let choice = |chooses| constraints::Choice {
         chooses,
         options: Vec::new(),
         rows: Vec::new(),
     };
-    let mut choices = vec![choice(constraints::Chooses::PadSide)];
+    let mut choices = Vec::new();
     for (kind, n) in [
         (constraints::Chooses::FrameSide, 2),
         (constraints::Chooses::SameMetal, 3),
@@ -1786,7 +1786,7 @@ fn the_solves_own_choices_are_counted_by_what_each_chooses() {
     assert_eq!(
         solve_choices(&sides, &choices, &rows),
         failures::OpenChoices {
-            pad_sides: 2,
+            pad_sides: 1,
             frame_sides: 2,
             same_metal: 5,
             latch_up_steps: 4,

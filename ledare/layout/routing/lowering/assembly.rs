@@ -41,7 +41,7 @@ use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
     AccessBound, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels, Drawn, FirstPass,
-    Found, LandingBound, Objective, RuledOut, SideTaken, ruled_pair, way,
+    Found, LandingBound, Objective, RuledOut, SideDecided, SideTaken, ruled_pair, way,
 };
 use row_places::InSolve;
 use shapes::Shape;
@@ -266,7 +266,9 @@ impl From<proofs::Failed> for Error {
 /// that a drawing reports leaves out (`single_cuts`, `objective_at`), none
 /// where it names none; and in the draw pass, the bounds that the decide
 /// pass read before its solve, which it holds as read rather than reading
-/// them again (`bounds`, `held`).
+/// them again (`bounds`, `held`), and the sides that the decide pass took,
+/// which it holds as statements of them would (`sides`, `held_sides`), so
+/// that it chooses none.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct How<'a> {
     pub build_only: bool,
@@ -282,6 +284,7 @@ pub struct How<'a> {
     pub ruled_out: Option<&'a [RuledOut]>,
     pub single_cuts: Option<&'a BTreeSet<String>>,
     pub bounds: Option<&'a DecidedBounds>,
+    pub sides: &'a [SideDecided],
 }
 
 impl How<'_> {
@@ -425,7 +428,7 @@ fn discovery<S: Solver + Clone>(
         if stating_sides(read) {
             let base = base_footprints(read, held_rows, assembled);
             let clustered = assembled.order_spaces.clustered.clone();
-            held_sides(read, assembled, &base, &clustered)?;
+            held_sides(read, assembled, &base, &clustered, &[])?;
         }
         return Ok(Discovered::Built(kept.crossed));
     }
@@ -666,9 +669,9 @@ fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<
 /// point, in nm, exact, None where they pass 128 bits (`at_point`); what
 /// the pass left it to choose, which a work limit that the proof meets
 /// names (`open_choices`), counted before `settle` drops its choices; and
-/// in the draw pass, the sides that its solve chose of the pads that their
-/// rooms bring near other shapes (`sides_taken`), which the drawing
-/// reports.
+/// in the draw pass, the sides that the decide pass chose among two or
+/// more of the pads that their rooms bring near other shapes, which the
+/// drawing reports.
 pub struct Solved {
     chosen: Ordered<String, usize>,
     coordinates: Vec<(String, i128)>,
@@ -942,11 +945,11 @@ fn open_pairs(
 
 /// The choices of the solve's own that `OpenChoices` counts, each by what
 /// it chooses: the pads' sides, those of two sides or more that the cuts'
-/// rows choose (`sides`, each pad's binaries by side, `choose_cuts`), and
-/// those that `Constraints` holds, as `one_of`'s (`choices`) or its rows'
-/// own (`row_choices`); the frame clearances; the places by a matched
-/// group's gates; and the latch-up steps, one for each choice, which
-/// several rows may share.
+/// rows choose (`sides`, each pad's binaries by side, `choose_cuts`); and
+/// of those that `Constraints` holds, as `one_of`'s (`choices`) or its
+/// rows' own (`row_choices`), the frame clearances, the places by a
+/// matched group's gates and the latch-up steps, one for each choice,
+/// which several rows may share.
 fn solve_choices(
     sides: &[(usize, Vec<(usize, String)>)],
     choices: &[Choice],
@@ -964,7 +967,7 @@ fn solve_choices(
     };
     let sides = sides.iter().filter(|(_, s)| s.len() > 1).count();
     OpenChoices {
-        pad_sides: count(sides) + chosen(Chooses::PadSide),
+        pad_sides: count(sides),
         frame_sides: chosen(Chooses::FrameSide),
         same_metal: chosen(Chooses::SameMetal),
         latch_up_steps: chosen(Chooses::LatchUpStep),
@@ -1042,6 +1045,14 @@ fn decide<S: Solver + Clone>(
     let mut ties: Vec<String> = decision.ties.clone();
     ties.extend(order_ties.iter().cloned());
     ties.extend(row_ties.iter().cloned());
+    // The pads' sides after the orders' and the gaps', which leaves them
+    // the points that they were broken over: each pad's in the graph's
+    // order, its side the first of left, right, below and above that the
+    // terms and the ties before allow, its binaries but the first, last
+    // first (docs/proposals/lowering_objective.md, Decided, 3).
+    for (_, sides) in &decision.sides {
+        ties.extend(sides.iter().skip(1).rev().map(|(_, b)| b.clone()));
+    }
     let decided: HashMap<String, i128> = constraints
         .decide(&levels, &preference, &ties)?
         .into_iter()
@@ -1061,9 +1072,8 @@ fn decide<S: Solver + Clone>(
         // moved them, each choice as decided, the arrays' rule holding its
         // selection.
         let levels = decided_levels(constraints, &decided)?;
-        return Ok(Chosen::Decided(Box::new(decided_pass(
-            chosen, &decided, levels, opened, held_rows, discovered,
-        )?)));
+        let found = decided_pass(chosen, &decided, levels, opened, held_rows, discovered)?;
+        return Ok(Chosen::Decided(Box::new(found), decided));
     }
     // The single-cut pass solves the rest with the rows fixed where they
     // stand.
@@ -1084,10 +1094,12 @@ fn decide<S: Solver + Clone>(
 }
 
 /// What the solve chose (`decide`'s outcome): each choice's option, or, in
-/// a decide pass, what it decided, which ends it.
+/// a decide pass, what it decided, which ends it, with its point, each
+/// variable's value, of which the sides that it took are read
+/// (`sides_decided`).
 enum Chosen {
     Options(Ordered<String, usize>),
-    Decided(Box<Decided>),
+    Decided(Box<Decided>, HashMap<String, i128>),
 }
 
 /// What a decide pass decided: each choice's option; the offsets that its
@@ -1098,10 +1110,11 @@ enum Chosen {
 /// those that the picture leaves open; its levels of the objective at its
 /// point, the wire length and the reach of the cell's bounded edges; the
 /// bounds that it read before its solve, at the options that it took,
-/// which the draw pass holds (`decided_bounds`); and what it found in the
+/// which the draw pass holds (`decided_bounds`); what it found in the
 /// discovery problem: the vias that the arrays' rule holds apart, its
 /// selection, the shapes that cross a matched band, and what `lower` gives
-/// it.
+/// it; and the sides that its solve took, which the draw pass holds
+/// (`sides_decided`).
 pub struct Decided {
     pub chosen: Ordered<String, usize>,
     pub row_offsets: Ordered<String, i128>,
@@ -1114,6 +1127,7 @@ pub struct Decided {
     pub clusters: Clusters,
     pub crossings: BTreeSet<Crossing>,
     pub found: Found,
+    pub sides: Vec<SideDecided>,
 }
 
 /// What a decide pass decided: `chosen`, each choice's option; the offsets
@@ -1176,22 +1190,28 @@ fn decided_pass(
         clusters: discovered.0.clone(),
         crossings: discovered.1.clone(),
         found: Found::of(Pass::Decide),
+        sides: Vec::new(),
     })
 }
 
-/// The one solve: what joins it after the discovery (`row_places::later`),
-/// the accesses' bounds (`bounds_by_option`), in the draw pass those that
-/// the decide pass read (`held_bounds`), the choices as rows of the
-/// solve (`choose_cuts`), and the solve under the objective (`decide`),
-/// then the coordinates, settled; with the pads that a room brings near
-/// other shapes (`near_pairs`), which the choices state but in the draw
-/// pass, where each takes a side of what it comes near that the graph's
-/// order takes first, reported where the solve chose it (`sides_taken`);
-/// before them, in the decide and the draw passes, the sides that the
-/// layout states (`held_sides`). A decide pass ends at its solve, with what
-/// it decided and the bounds that it read (`decided_bounds`). A work limit or the budget that `decide` or the solve meets
-/// names what the pass left it (`limited`, `open_choices`), and so will the
-/// proof's, which `Solved` carries for it.
+/// The one solve: in the decide pass, the pads that a room brings near
+/// other shapes, with the sides that each may take, found in the discovery
+/// problem, before any bound that a statement gives (`near_pairs`); what
+/// joins it after the discovery (`row_places::later`), the accesses'
+/// bounds (`bounds_by_option`), in the draw pass those that the decide
+/// pass read (`held_bounds`), the sides that the layout states, and in the
+/// draw pass those that the decide pass took (`held_sides`), the choices as
+/// rows of the solve (`choose_cuts`), each near pair's side among them but
+/// where a statement holds it, and the solve under the objective
+/// (`decide`), then the coordinates, settled. A decide pass ends at its
+/// solve, with what it decided, the bounds that it read
+/// (`decided_bounds`) and the sides that it took (`sides_decided`). The
+/// draw pass chooses no side: a pad that its chosen way brings near a shape
+/// that no side holds it apart from is a fault, and it reports the sides
+/// that the decide pass chose among two or more. A work limit or the
+/// budget that `decide` or the solve meets names what the pass left it
+/// (`limited`, `open_choices`), and so will the proof's, which `Solved`
+/// carries for it.
 fn solved<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -1201,6 +1221,27 @@ fn solved<S: Solver + Clone>(
     how: &How<'_>,
 ) -> Result<Result<Solved, Box<Decided>>, Error> {
     let InSolve { spans, ties, own } = &discovery.in_solve;
+    // The shapes drawn before the routing as the sides read them, where a
+    // statement, a decided side or a choice reads them.
+    let stating = !how.dry && (stating_sides(read) || !how.sides.is_empty());
+    let base = if stating || !how.choices.is_empty() {
+        base_footprints(read, held_rows, assembled)
+    } else {
+        Vec::new()
+    };
+    // The decide pass's pads that a room brings near other shapes, each with
+    // the sides that it may take, in the discovery problem: each via's pads
+    // at every room, whatever statements give it, before the bounds that
+    // statements give, of gaps, of sides and, as the choices' rows, of
+    // rooms, so that a statement bars a side in the solve alone and pinning
+    // a choice leaves every pad the sides that it had
+    // (docs/proposals/lowering_objective.md, "One derivation").
+    let deciding = !how.dry && !how.drawing;
+    let mut near = if deciding {
+        near_pairs(read, assembled, &base, how.choices, &orders.clustered)?
+    } else {
+        Vec::new()
+    };
     // The gaps' bounds that statements give, so that a pinned gap proves
     // no pair apart that the solve takes an order for with it open.
     row_places::later(
@@ -1221,27 +1262,29 @@ fn solved<S: Solver + Clone>(
         }
     };
     // The sides that the layout states, in the passes that choose the
-    // vias' rooms, before the pads that a room brings near other shapes
-    // are found, so that a stated side leaves its pairs no side to choose;
-    // the shapes drawn before the routing as the sides read them, where a
-    // statement or a choice reads them.
-    let stating = !how.dry && stating_sides(read);
-    let base = if stating || !how.choices.is_empty() {
-        base_footprints(read, held_rows, assembled)
+    // vias' rooms, and in the draw pass those that the decide pass took,
+    // each in place of the choice of that side.
+    if stating {
+        let held = held_sides(read, assembled, &base, &orders.clustered, how.sides)?;
+        for pair in &mut near {
+            let (place, _) = side_key(read, assembled, &base, pair)?;
+            pair.stated = held.contains(&key_of(pair, place));
+        }
+    }
+    // The draw pass's own pads near other shapes, on the rows as placed and
+    // with every side held, which it chooses no side of.
+    let drawn_near = if how.drawing {
+        near_pairs(read, assembled, &base, how.choices, &orders.clustered)?
     } else {
         Vec::new()
     };
-    if stating {
-        held_sides(read, assembled, &base, &orders.clustered)?;
-    }
-    let near = near_pairs(read, assembled, &base, how.choices, &orders.clustered)?;
     let decision = choose_cuts(
         &mut assembled.constraints,
         &read.graph,
         how.choices,
         &assembled.option_rows,
         &assembled.pad_sets.edge_vars,
-        if how.drawing { &[] } else { &near },
+        &near,
         discovery.big,
     )?;
     // What the pass leaves its solve to choose, which a work limit or the
@@ -1275,47 +1318,46 @@ fn solved<S: Solver + Clone>(
     .map_err(|error| limited(error, || open(&assembled.constraints)))?
     {
         Chosen::Options(chosen) => chosen,
-        Chosen::Decided(mut decided) => {
+        Chosen::Decided(mut decided, point) => {
             if let Some(read) = &read_bounds {
                 decided.bounds = decided_bounds(read, &decided.chosen, &assembled.pad_sets);
             }
+            // The sides that the solve took, which the draw pass holds, so
+            // that each is chosen once.
+            let point: HashMap<&str, i128> = point.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+            decided.sides = sides_decided(
+                read,
+                assembled,
+                &base,
+                &orders.clustered,
+                (&near, &decision.sides),
+                &point,
+            )?;
             return Ok(Err(decided));
         }
     };
-    // The pads whose sides the draw pass takes, each with whether its
-    // solve chooses the side, among two or more.
-    let mut taking: Vec<(&NearPair, bool)> = Vec::new();
-    if how.drawing {
-        // The draw pass: each pad that its chosen way brings near another
-        // shape on the side of it that the graph's order takes first, left,
-        // right, below, above, before the coordinates.
-        let mut side_ties: Vec<String> = Vec::new();
-        // `near` is discovered only for pads of `how.choices`' vias.
-        for (i, pair) in near.iter().enumerate() {
-            // The via's last choice, where more than one names it.
-            let c = how
-                .choices
-                .iter()
-                .rev()
-                .find(|c| c.members.iter().any(|(v, _)| *v == pair.via))
-                .unwrap_or_else(|| panic!("nearby via {} has no cut choice", pair.via));
-            let k = *chosen.get(c.name.as_str()).expect("a chosen option");
-            if pair.ways.contains(&way(&c.options[k])) {
-                let binaries = sides::side_choice(
-                    &mut assembled.constraints,
-                    &format!("side.{i}"),
-                    pair,
-                    discovery.big,
-                )?;
-                // Open where the solve chooses among two sides or more,
-                // each a binary.
-                taking.push((pair, !binaries.is_empty()));
-                // The binaries but the first, last first.
-                side_ties.extend(binaries.iter().skip(1).rev().cloned());
-            }
+    // A pad that the draw pass's chosen way brings near a shape, which no
+    // side that the decision or a statement holds keeps apart from it: the
+    // decide pass, whose discovery problem holds every row of the draw
+    // pass's but those of placing the rows again, found no side of it.
+    for pair in &drawn_near {
+        // The via's last choice, where more than one names it; each near
+        // pair's via is a choice's (`near_sides`).
+        let c = how
+            .choices
+            .iter()
+            .rev()
+            .find(|c| c.members.iter().any(|(v, _)| *v == pair.via))
+            .unwrap_or_else(|| panic!("nearby via {} has no cut choice", pair.via));
+        let k = *chosen.get(c.name.as_str()).expect("a chosen option");
+        if pair.ways.contains(&way(&c.options[k])) {
+            return Err(Error::Metric(metric::Error::Fault(format!(
+                "{}, on the rows as placed, where no side that the decision or a statement \
+                 holds keeps it apart: the draw pass chooses no side, and the decide pass took \
+                 none of it, a fault of the lowering's model, not of the request",
+                pair.why
+            ))));
         }
-        side_ties.extend(std::mem::take(&mut assembled.constraints.ties));
-        assembled.constraints.ties = side_ties;
     }
     let open = open(&assembled.constraints);
     let solution = assembled
@@ -1327,9 +1369,14 @@ fn solved<S: Solver + Clone>(
     let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();
     let wire_length = at_point(&assembled.constraints.objective, &point);
     let bounded_edges = at_point(&assembled.constraints.extent, &point);
-    // The sides that the solve chose, each key once, which the drawing
-    // reports.
-    let sides = sides_taken(read, assembled, &base, &orders.clustered, &taking, &point)?;
+    // The sides that the decide pass chose among two or more, each key
+    // once, which the drawing reports.
+    let sides = how
+        .sides
+        .iter()
+        .filter(|d| d.open)
+        .map(|d| d.side.clone())
+        .collect();
     let coordinates = assembled.constraints.settle(&solution)?;
     Ok(Ok(Solved {
         chosen,
@@ -1514,41 +1561,73 @@ fn stating_sides(read: &Read<'_>) -> bool {
         .any(|s| matches!(s, Stated::Sided(_)))
 }
 
-/// The sides that the layout states of the pads of this graph's vias
-/// (`held_sides`), each held in the solve in place of the choice of that
-/// side, whether the via's room brings a pad near or not
-/// (`sides::stated`), by the space that the choice keeps: each of the
-/// via's pads on the layer apart from the item's shapes there, a routed
-/// item's each, and of an object's, or `UNHELD`'s, shapes drawn before the
-/// routing (`held_shapes`) the one at the statement's place among them,
-/// where it holds several, else its one. A statement whose via the graph
-/// doesn't hold is another lowering's, which `Layout.finish` refuses where
-/// none holds it. Refused, a LayoutError, in the statements' order: a via
-/// that is another node than a via; an item that is no node, segment or
-/// native object of the routing nor `UNHELD`; a segment of a straight run
-/// of several but its first, which names the run's one footprint; a place
-/// of a routed item's shape; a via with no pad on the layer; an item with
-/// no shape there nor on a layer that the rules keep a space from it; of
-/// several shapes, none named, or a place past them; and a side of the
-/// same via, layer and shape stated otherwise, which the way back from a
-/// message doesn't refuse.
+/// A side's key, as a statement and a report name it: its via, its pads'
+/// layer, its item and, of an object's, or `UNHELD`'s, several shapes
+/// drawn before the routing there, the shape's place among them, None
+/// where it holds one or the item is routed.
+type SideKey = (String, String, String, Option<usize>);
+
+/// A key's shapes, each with whether it is drawn before the routing
+/// (`side_key`).
+type KeyShapes<'f> = Vec<(&'f Footprint, bool)>;
+
+/// A near pair's binaries by side, by the pair's place among the pairs
+/// (`via_rows::Decision.sides`).
+type PairSides = (usize, Vec<(usize, String)>);
+
+/// The sides that the layout states of the pads of this graph's vias, and
+/// in the draw pass those that the decision carries (`decided`), which
+/// hold a pad apart where the decide pass took its side (`held_sides`),
+/// each held in the solve in place of the choice of that side, whether the
+/// via's room brings a pad near or not (`sides::stated`), by the space
+/// that the choice keeps: each of the via's pads on the layer apart from
+/// the item's shapes there, a routed item's each, and of an object's, or
+/// `UNHELD`'s, shapes drawn before the routing (`held_shapes`) the one at
+/// the statement's place among them, where it holds several, else its one;
+/// with the keys that they hold (`SideKey`). A statement whose via the
+/// graph doesn't hold is another lowering's, which `Layout.finish` refuses
+/// where none holds it; a decided side's via the drawing request has
+/// checked (`passes::sides_checked`). Refused, a LayoutError, in the
+/// statements' order and then the decision's: a via that is another node
+/// than a via; an item that is no node, segment or native object of the
+/// routing nor `UNHELD`; a segment of a straight run of several but its
+/// first, which names the run's one footprint; a place of a routed item's
+/// shape; a via with no pad on the layer; an item with no shape there nor
+/// on a layer that the rules keep a space from it; of several shapes, none
+/// named, or a place past them; and a side of the same via, layer and
+/// shape stated or decided otherwise, which the way back from a message
+/// doesn't refuse.
 fn held_sides<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
     base: &[(Footprint, Shape)],
     clustered: &Clusters,
-) -> Result<(), Error> {
-    let stated: Vec<&Sided> = read
+    decided: &[SideDecided],
+) -> Result<HashSet<SideKey>, Error> {
+    // Each side with why it is held: a statement's own words, or the
+    // decision's.
+    let mut stated: Vec<(Sided, String)> = read
         .request
         .stated
         .iter()
         .filter_map(|s| match s {
-            Stated::Sided(side) => Some(side),
+            Stated::Sided(side) => Some((side.clone(), side.to_string())),
             _ => None,
         })
         .collect();
+    stated.extend(decided.iter().map(|d| {
+        let side = Sided {
+            via: d.side.via.clone(),
+            other: d.side.other.clone(),
+            relation: d.side.relation,
+            layer: d.side.layer.clone(),
+            shape: d.side.shape,
+        };
+        let why = format!("the decision's side, {side}");
+        (side, why)
+    }));
     if stated.is_empty() {
-        return Ok(());
+        return Ok(HashSet::new());
     }
     let nodes: HashMap<&str, &Node> = read
         .graph
@@ -1577,17 +1656,16 @@ fn held_sides<S: Solver + Clone>(
         spaced: &read.spaced,
         clustered,
     };
-    // Each side by its via, its layer, its item and the item's shape's
-    // place among those that it holds, None of a routed item.
-    let mut seen: HashMap<(&str, &str, &str, Option<usize>), &Sided> = HashMap::new();
+    // Each side by its key, with the words of the first that held it.
+    let mut seen: HashMap<SideKey, (statements::Relation, &str)> = HashMap::new();
     let mut held = Vec::new();
-    for side in stated {
+    for (side, why) in &stated {
         let Some(node) = nodes.get(side.via.as_str()) else {
             continue;
         };
         if !matches!(node.kind, Some(Kind::Via(_))) {
             return Err(Error::Layout(format!(
-                "{side}: {} is no via of the routing",
+                "{why}: {} is no via of the routing",
                 side.via
             )));
         }
@@ -1595,13 +1673,13 @@ fn held_sides<S: Solver + Clone>(
         let routed = nodes.contains_key(other) || segments.contains(other);
         if !routed && read.objects.get(other).is_none() && other != UNHELD {
             return Err(Error::Layout(format!(
-                "{side}: {other} is no node, segment or native object of the routing"
+                "{why}: {other} is no node, segment or native object of the routing"
             )));
         }
         if let Some(run) = later.get(other) {
             let names: Vec<&str> = run.iter().map(|s| s.name.as_str()).collect();
             return Err(Error::Layout(format!(
-                "{side}: {other} is a segment of the straight run of {}, which its \
+                "{why}: {other} is a segment of the straight run of {}, which its \
                  first, {}, names",
                 names.join(", "),
                 names[0]
@@ -1609,7 +1687,7 @@ fn held_sides<S: Solver + Clone>(
         }
         if routed && side.shape.is_some() {
             return Err(Error::Layout(format!(
-                "{side}: {other} is a node or a segment of the routing, whose shapes no \
+                "{why}: {other} is a node or a segment of the routing, whose shapes no \
                  place names; a place names one of the shapes drawn before the routing \
                  that a native object or \"{UNHELD}\" holds"
             )));
@@ -1617,7 +1695,7 @@ fn held_sides<S: Solver + Clone>(
         let pads = pads_of(&assembled.footprints, &side.via, &side.layer);
         if pads.is_empty() {
             return Err(Error::Layout(format!(
-                "{side}: {} has no pad on {}",
+                "{why}: {} has no pad on {}",
                 side.via, side.layer
             )));
         }
@@ -1628,7 +1706,7 @@ fn held_sides<S: Solver + Clone>(
         };
         if found.is_empty() {
             return Err(Error::Layout(format!(
-                "{side}: {other} has no shape on {}, nor on a layer that the rules keep a \
+                "{why}: {other} has no shape on {}, nor on a layer that the rules keep a \
                  space from it",
                 side.layer
             )));
@@ -1639,7 +1717,7 @@ fn held_sides<S: Solver + Clone>(
             let place = match side.shape {
                 None if found.len() > 1 => {
                     return Err(Error::Layout(format!(
-                        "{side}: {other} holds {} shapes on {}, or on a layer that the rules \
+                        "{why}: {other} holds {} shapes on {}, or on a layer that the rules \
                          keep a space from it: name one by its place among them, shape=0 \
                          to {}, row by row, the layout's rows in turn and then the shapes \
                          that no row draws, each by their rectangles' left edges, then their \
@@ -1654,7 +1732,7 @@ fn held_sides<S: Solver + Clone>(
                     Some(k) => k,
                     None => {
                         return Err(Error::Layout(format!(
-                            "{side}: {other} holds {} shape{} on {}, or on a layer that the \
+                            "{why}: {other} holds {} shape{} on {}, or on a layer that the \
                              rules keep a space from it, at places 0 to {}",
                             found.len(),
                             if found.len() == 1 { "" } else { "s" },
@@ -1664,80 +1742,126 @@ fn held_sides<S: Solver + Clone>(
                     }
                 },
             };
-            (Some(place), vec![found[place]])
+            ((found.len() > 1).then_some(place), vec![found[place]])
         };
-        let key = (side.via.as_str(), side.layer.as_str(), other, place);
-        if let Some(first) = seen.get(&key) {
-            if first.relation != side.relation {
+        let key = (
+            side.via.clone(),
+            side.layer.clone(),
+            other.to_string(),
+            place,
+        );
+        if let Some((relation, first)) = seen.get(&key) {
+            if *relation != side.relation {
                 return Err(Error::Layout(format!(
-                    "{side}: the side is stated already, by {first}"
+                    "{why}: the side is stated already, by {first}"
                 )));
             }
             continue;
         }
-        seen.insert(key, side);
+        seen.insert(key, (side.relation, why.as_str()));
         let shapes: Vec<(&Footprint, bool)> = shapes.into_iter().map(|f| (f, !routed)).collect();
-        held.extend(sides::stated(side, &pads, &shapes, &spaces)?);
+        held.extend(sides::stated(side.relation, why, &pads, &shapes, &spaces)?);
     }
     for d in &held {
         add(&mut assembled.constraints, d)?;
     }
-    Ok(())
+    Ok(seen.into_keys().collect())
 }
 
-/// The sides that the draw pass's solve chose, of `taking`'s pads whose
-/// choice holds two sides or more (open), at `point`, the solve's
-/// coordinates (`sides_taken`): each key once, in `taking`'s order, the
-/// pad's via, its layer, the item that owns the shape that it comes near,
-/// and, of an object's, or `UNHELD`'s, several shapes drawn before the
-/// routing there, the shape by its place among them (`held_shapes`), as a
-/// statement of the side names it; with the first side of the four that
-/// every pad of the via on the layer stands on of the key's shapes, the
-/// one shape drawn before the routing or a routed item's each, which a
-/// statement holds apart (`sides::key_relation`): the side that `settle`
-/// holds of that pad and that shape, where the via has one pad there. A
-/// via's several pads on one layer, and a routed item's several shapes,
-/// are a via's cuts, which stand a cut's space apart, closer than a shape
-/// and two spaces, so that no shape stands between two of them and every
-/// pad of a key stands on one side of every shape of it; where none would,
-/// the side that `settle` holds of the first pair that the key holds.
-fn sides_taken<S: Solver + Clone>(
+/// The key of the side of `pair`'s pad, as a statement of the side names
+/// it (`side_key`): of an object's, or `UNHELD`'s, several shapes drawn
+/// before the routing on the pad's layer, the shape's place among them
+/// (`held_shapes`), None where it holds one there or the item is routed;
+/// with the key's shapes, the one shape drawn before the routing or a
+/// routed item's each, each with whether it is drawn before the routing.
+fn side_key<'f, S: Solver + Clone>(
+    read: &Read<'_>,
+    assembled: &'f Assembled<'_, '_, S>,
+    base: &'f [(Footprint, Shape)],
+    pair: &NearPair,
+) -> Result<(Option<usize>, KeyShapes<'f>), Error> {
+    let tech = read.tech;
+    let q = pair
+        .other
+        .as_ref()
+        .expect("the shape that a near pair's pad comes near");
+    if pair.base.is_some() {
+        let rows = read.request.placed.native_rows.as_ref();
+        let held = held_shapes(tech, base, rows, &pair.layer, &q.owner)?;
+        let k = held
+            .iter()
+            .position(|f| *f == q)
+            .expect("a near shape among those that its holder holds");
+        Ok(((held.len() > 1).then_some(k), vec![(held[k], true)]))
+    } else {
+        let routed = routed_shapes(tech, &assembled.footprints, &pair.layer, &q.owner)?;
+        Ok((None, routed.into_iter().map(|f| (f, false)).collect()))
+    }
+}
+
+/// `pair`'s key (`SideKey`), the shape's `place` as `side_key` gives it.
+fn key_of(pair: &NearPair, place: Option<usize>) -> SideKey {
+    let other = pair
+        .other
+        .as_ref()
+        .expect("the shape that a near pair's pad comes near");
+    (
+        pair.via.clone(),
+        pair.layer.clone(),
+        other.owner.clone(),
+        place,
+    )
+}
+
+/// The sides that the decide pass's solve took, at `point`, its
+/// coordinates (`sides_decided`): of each of `near`'s pads whose choice of
+/// its side `binaries` holds (`via_rows::Decision.sides`, each pad by its
+/// place in `near`, with the binaries of the sides that the discovery
+/// problem left it), where the solve took a way that brings it near, so
+/// that one of them is 1, each key once, in `near`'s order, the graph's, as
+/// a statement of the side names it (`side_key`), with the first side of
+/// the four that every pad of the via on the layer stands on of the key's
+/// shapes, the one shape drawn before the routing or a routed item's each,
+/// which a statement holds apart (`sides::key_relation`): the pad's own
+/// binary's side, where the via has one pad there and the key one shape, as
+/// the ties take each pad's first side that the terms before allow. A via's
+/// several pads on one layer, and a routed item's several shapes, are a
+/// via's cuts, which stand a cut's space apart, closer than a shape and two
+/// spaces, so that no shape stands between two of them and every pad of a
+/// key stands on one side of every shape of it; where none would, the side
+/// that the point holds of the first pair that the key holds
+/// (`sides::side_at`). Each is open where the solve chose it among two
+/// sides or more of any pad of its key; the draw pass holds them all, and
+/// the drawing reports those that are open: one that the differences left
+/// one side is no choice, which a decide pass is left again.
+fn sides_decided<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &Assembled<'_, '_, S>,
     base: &[(Footprint, Shape)],
     clustered: &Clusters,
-    taking: &[(&NearPair, bool)],
+    (near, binaries): (&[NearPair], &[PairSides]),
     point: &HashMap<&str, i128>,
-) -> Result<Vec<SideTaken>, Error> {
-    let tech = read.tech;
-    let rows = read.request.placed.native_rows.as_ref();
+) -> Result<Vec<SideDecided>, Error> {
     let spaces = sides::Spaces {
-        tech,
+        tech: read.tech,
         spaced: &read.spaced,
         clustered,
     };
-    let mut keys: HashSet<(&str, &str, &str, Option<usize>)> = HashSet::new();
-    let mut found = Vec::new();
-    for &(pair, open) in taking {
-        if !open {
+    let mut keys: HashMap<SideKey, usize> = HashMap::new();
+    let mut found: Vec<SideDecided> = Vec::new();
+    for (i, sides) in binaries {
+        let taken = sides
+            .iter()
+            .any(|(_, b)| point.get(b.as_str()).is_some_and(|v| *v > 0));
+        if !taken {
             continue;
         }
-        let q = pair
-            .other
-            .as_ref()
-            .expect("the shape that a near pair's pad comes near");
-        let (place, shapes) = if pair.base.is_some() {
-            let held = held_shapes(tech, base, rows, &pair.layer, &q.owner)?;
-            let k = held
-                .iter()
-                .position(|f| *f == q)
-                .expect("a near shape among those that its holder holds");
-            ((held.len() > 1).then_some(k), vec![(held[k], true)])
-        } else {
-            let routed = routed_shapes(tech, &assembled.footprints, &pair.layer, &q.owner)?;
-            (None, routed.into_iter().map(|f| (f, false)).collect())
-        };
-        if !keys.insert((&pair.via, &pair.layer, &q.owner, place)) {
+        let pair = &near[*i];
+        let open = sides.len() > 1;
+        let (place, shapes) = side_key(read, assembled, base, pair)?;
+        let key = key_of(pair, place);
+        if let Some(&k) = keys.get(&key) {
+            found[k].open |= open;
             continue;
         }
         let pads = pads_of(&assembled.footprints, &pair.via, &pair.layer);
@@ -1751,12 +1875,17 @@ fn sides_taken<S: Solver + Clone>(
                 )))
             })?,
         };
-        found.push(SideTaken {
-            via: pair.via.clone(),
-            layer: pair.layer.clone(),
-            other: q.owner.clone(),
-            relation,
-            shape: place.map(|k| i64::try_from(k).expect("a place among a request's shapes")),
+        let (via, layer, other, _) = key.clone();
+        keys.insert(key, found.len());
+        found.push(SideDecided {
+            side: SideTaken {
+                via,
+                layer,
+                other,
+                relation,
+                shape: place.map(|k| i64::try_from(k).expect("a place among a request's shapes")),
+            },
+            open,
         });
     }
     Ok(found)

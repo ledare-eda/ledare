@@ -1,22 +1,25 @@
 //! The pads' sides, an open choice of the solve's: the pads that a way of
 //! their via's cuts brings near another shape (`near_sides`, `NearPair`),
-//! which the choices of the vias' cuts state as rows of the solve
-//! (via_rows' `choose_cuts`), so that the solve keeps each option's pads
-//! apart as it keeps any pad (decisions/routing.md, "The lowering
-//! makes room for a second cut at every via that would make a ..."), and
-//! the side of it that each stands on in the draw pass (`side_choice`),
-//! which a drawing reports where the solve chose it (`key_relation`); and
-//! the differences that a statement of a side holds
-//! in its place (`stated`), by the space that the choice keeps (`gap`). The
-//! width of a shape that the rules take for its wide metal's space is
-//! refused past the 64 bits in which they take it, before they take it, a
-//! restriction of the input (decisions/routing.md, "The lowering's
-//! requests and its results ... are messages ...").
+//! found in the decide pass's discovery problem with the sides of the
+//! shape that each may stand on there (`opened`, `Open`), which the choices
+//! of the vias' cuts state as rows of the solve (via_rows' `choose_cuts`),
+//! so that the solve keeps each option's pads apart as it keeps any pad
+//! (decisions/routing.md, "The lowering makes room for a second cut at
+//! every via that would make a ..."), and whose ties the decide pass breaks
+//! after the gaps'; the side that the pads of a key stand on at the solve's
+//! point, which the decision carries and a drawing reports where the solve
+//! chose it (`key_relation`); and the differences that a statement of a
+//! side, or a side that the decision carries, holds in place of the choice
+//! (`stated`), by the space that the choice keeps (`gap`). The width of a
+//! shape that the rules take for its wide metal's space is refused past the
+//! 64 bits in which they take it, before they take it, a restriction of the
+//! input (decisions/routing.md, "The lowering's requests and its results
+//! ... are messages ...").
 
 use std::collections::{BTreeSet, HashMap};
 
-use constraints::{Chooses, Constraints};
-use exact::Ordered;
+use constraints::Constraints;
+use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use metric::Solver;
 use placing::{Expr, Footprint, Wide};
@@ -30,11 +33,14 @@ use tech::Tech;
 /// one cut's, near a shape of another net's, or of its own that the proof
 /// doesn't take as one conductor with it, which no relation proves it apart
 /// from (`NearPair`): `ways`, those that bring it within the space of the
-/// shape where the single-cut pass placed the two; `sides`, the four sides
-/// of the shape that it may stand on, as differences; why; and the pad's
+/// shape wherever the differences let the two stand; `sides`, the four
+/// sides of the shape that it may stand on, as differences; why; the pad's
 /// layer, the shape that it comes near, and the shape drawn before the
 /// routing that that stands for, where it does, by which the choice of its
-/// side is keyed.
+/// side is keyed; the sides that the differences where it was found leave
+/// it (`open`, `opened`), each a binary of the solve's; and whether a
+/// statement of a side holds its key (`stated`), which leaves the solve
+/// none of its sides to choose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NearPair {
     pub via: String,
@@ -44,6 +50,26 @@ pub struct NearPair {
     pub layer: String,
     pub other: Option<Footprint>,
     pub base: Option<Shape>,
+    pub open: Vec<Open>,
+    pub stated: bool,
+}
+
+/// A side of the shape that a near pair's pad may stand on, as the
+/// differences where the pair was found leave it (`Open`, `opened`): its
+/// place among the four (`NearPair::sides`, in `RELATIONS`' order); its
+/// difference's variables and its distance in grid steps as the edges
+/// state them (`Constraints::unpinned`); and the least that the differences
+/// let its `after` stand above its `before` there, in nm, None where
+/// nothing bounds it, from which its row's relaxation is read
+/// (via_rows' `near_stated`), so that no later bound of the solve's, as a
+/// statement's, changes which sides a pad may take.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Open {
+    pub side: usize,
+    pub before: String,
+    pub after: String,
+    pub units: i128,
+    pub least: Option<i128>,
 }
 
 /// Why the pads' sides can't be found: a width past the 64 bits in which
@@ -238,7 +264,8 @@ pub struct Near<'a> {
 /// and which the pad would come within the space of where the differences
 /// let them stand, each at its largest. Each way that makes the pad larger
 /// and that the proof doesn't take as one conductor with the shape takes a
-/// side of it.
+/// side of it, of those that the differences leave it (`opened`); a pair
+/// with a side that they hold wherever the two stand is none.
 pub fn near_sides<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
@@ -296,6 +323,7 @@ pub fn near_sides<S: Solver + Clone>(
                 };
                 if let Some(near) =
                     near_pair(constraints, p, footprint(q), other, drawn, &pad, given)?
+                    && let Some(near) = opened(constraints, near)?
                 {
                     found.push(near);
                 }
@@ -402,7 +430,53 @@ fn near_pair<S: Solver + Clone>(
         layer: p.layer.clone(),
         other: Some(q.clone()),
         base: drawn.cloned(),
+        open: Vec::new(),
+        stated: false,
     }))
+}
+
+/// `pair` with the sides of its shape that its pad may stand on, as the
+/// differences of `constraints` leave them (`opened`, `Open`): each but
+/// those that they rule out, a side whose difference can't hold wherever
+/// they let the two stand, in their order; None where one of them holds
+/// wherever they let the two stand, which leaves the pad no side to choose.
+/// The decide pass reads them in its discovery problem, before the bounds
+/// that statements give, so that a statement, of a gap, a room, an order
+/// or a side, bars a side in the solve alone (decisions/routing.md, "The
+/// lowering's input, the IR and the statements, ...").
+pub fn opened<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    mut pair: NearPair,
+) -> Result<Option<NearPair>, Error> {
+    let grid = i128::from(constraints.grid);
+    let mut open = Vec::new();
+    for (j, d) in pair.sides.iter().enumerate() {
+        let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+        if a == b {
+            if units > 0 {
+                continue; // the differences rule this side out
+            }
+            return Ok(None);
+        }
+        let back = constraints.distance(&b, &a)?;
+        if back.is_some_and(|back| back + units * grid > 0) {
+            continue; // the differences rule this side out
+        }
+        let least = constraints.distance(&a, &b)?;
+        if least.is_some_and(|low| units - floor_div_wide(low, grid) <= 0) {
+            // It stands on this side wherever the differences let it.
+            return Ok(None);
+        }
+        open.push(Open {
+            side: j,
+            before: a,
+            after: b,
+            units,
+            least,
+        });
+    }
+    pair.open = open;
+    Ok(Some(pair))
 }
 
 /// The space that `p`'s pad keeps from `q` on a side of it, which a choice
@@ -488,28 +562,29 @@ pub fn spaced_from(tech: &Tech, layer: &str, other: &str) -> Result<bool, Error>
     Ok(layer == other || spacing::layer_space(tech, layer, other)? != 0)
 }
 
-/// The differences that `statement`, a side of its item's shapes that its
-/// via's pads stand on, holds (`stated`): each pad of `pads` apart from
-/// each shape of `shapes`, each with whether it is drawn before the
-/// routing, on the stated side, by the space that the choice of that side
-/// keeps between them (`gap`), each naming the statement as its reason, so
-/// that a conflict that it is among names it.
+/// The differences that a side of an item's shapes that a via's pads stand
+/// on holds (`stated`), a statement's or one that the decision carries:
+/// each pad of `pads` apart from each shape of `shapes`, each with whether
+/// it is drawn before the routing, on the side `relation`, by the space
+/// that the choice of that side keeps between them (`gap`), each naming
+/// `why`, the statement or the decision's side, as its reason, so that a
+/// conflict that it is among names it.
 pub fn stated(
-    statement: &statements::Sided,
+    relation: Relation,
+    why: &str,
     pads: &[&Footprint],
     shapes: &[(&Footprint, bool)],
     spaces: &Spaces<'_>,
 ) -> Result<Vec<Wide>, Error> {
     let k = RELATIONS
         .iter()
-        .position(|r| *r == statement.relation)
+        .position(|r| *r == relation)
         .expect("one of the four relations");
-    let why = statement.to_string();
     let mut held = Vec::new();
     for p in pads {
         for &(q, drawn) in shapes {
             let gap = gap(spaces.tech, spaces.spaced, spaces.clustered, p, q, drawn)?;
-            held.push(sides_of(p, q, gap, &why).swap_remove(k));
+            held.push(sides_of(p, q, gap, why).swap_remove(k));
         }
     }
     Ok(held)
@@ -565,47 +640,6 @@ pub fn key_relation(
             .all(|sides| at(&sides[k].after) - at(&sides[k].before) >= sides[k].distance)
             .then_some(relation)
     }))
-}
-
-/// `pair`'s pad on one of its sides of the shape that it comes near, left,
-/// right, below or above, a choice of the solve's (`side_choice`,
-/// `Constraints::one_of`), each option relaxed by as little as the
-/// differences allow; none where a side holds wherever the rows let it.
-/// The binaries of the sides that may hold, in that order.
-pub fn side_choice<S: Solver + Clone>(
-    constraints: &mut Constraints<S>,
-    name: &str,
-    pair: &NearPair,
-    big: i128,
-) -> Result<Vec<String>, Error> {
-    let mut needs: Vec<i128> = Vec::new();
-    for side in &pair.sides {
-        let (ua, ub, units) = constraints.unpinned(&side.before, &side.after, side.distance);
-        let low = if ua == ub {
-            None
-        } else {
-            constraints.distance(&ua, &ub)?
-        };
-        needs.push(match low {
-            None => big,
-            Some(low) => units * i128::from(constraints.grid) - low,
-        });
-    }
-    let least = *needs.iter().min().expect("four sides");
-    if least <= 0 {
-        return Ok(Vec::new());
-    }
-    let most = *needs.iter().max().expect("four sides");
-    let options: Vec<Vec<Wide>> = pair.sides.iter().map(|s| vec![s.clone()]).collect();
-    Ok(constraints.one_of(
-        name,
-        Chooses::PadSide,
-        &options,
-        &pair.why,
-        std::slice::from_ref(&pair.via),
-        big.min(most),
-        None,
-    )?)
 }
 
 /// The relation of a pad to the shape that it comes near on each of its

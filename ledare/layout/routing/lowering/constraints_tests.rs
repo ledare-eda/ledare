@@ -1126,7 +1126,7 @@ fn a_point_of_the_metric_before_a_settle_refutes_nothing_after_it() {
     let mut c = mirrored();
     c.one_of(
         "side",
-        Chooses::PadSide,
+        Chooses::FrameSide,
         &[
             vec![Wide::new("a", "$zero", -100, "a up to 100", &[])],
             vec![Wide::new("$zero", "a", 300, "a from 300", &[])],

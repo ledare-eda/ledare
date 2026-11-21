@@ -2,8 +2,9 @@
 //! that nothing bounds; a shape's width that the pads' sides give the
 //! rules' wide metal on both sides of the 64 bits in which they take it;
 //! a pad under a wire that continues a rail, which the rail holds while it
-//! stays within the wire; the side that a via's pads stand on of an item's
-//! shapes at the solve's point, as a drawing reports it; and the
+//! stays within the wire; the sides that a near pair keeps of those that
+//! the differences leave it; the side that a via's pads stand on of an
+//! item's shapes at the solve's point, as a decision carries it; and the
 //! differences that a statement of a side holds.
 
 #[path = "request_testing.rs"]
@@ -138,39 +139,45 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
 }
 
 #[test]
-fn a_pads_side_is_a_choice_of_a_pads_side() {
-    // A pad of via v, its point free, near a fixed shape from 0 to 100 in
-    // x and y, 50 nm apart on each side: no side holds wherever v stands,
-    // so the solve chooses one of the four, a choice that says it chooses
-    // a pad's side, which a failure at a limit counts among the pads'
-    // sides (failures.rs's `OpenChoices`), and none of the frames', the
-    // latch-up's or the same metal's.
-    let side = |before: &str, after: &str, distance: i128, word: &str| Wide {
+fn a_near_pair_keeps_the_sides_that_the_differences_leave_it() {
+    // `near`'s pair, v's point free: each of the four sides, which nothing
+    // bounds. With v at most 100 nm right of the origin, the pad can't
+    // stand right of the shape, from 150: left of it, which v's 100 bounds
+    // at -100 (`$zero - v.x >= -100`), below and above it. With v at most
+    // 60 nm left of it, it stands left of the shape wherever it stands, 10
+    // nm past its 50: no side to choose, no pair.
+    let open = |side: usize, before: &str, after: &str, units: i128, least: Option<i128>| Open {
+        side,
         before: before.into(),
         after: after.into(),
-        distance,
-        reason: format!("v {word} the shape"),
-        names: Vec::new(),
-    };
-    let pair = NearPair {
-        via: "v".into(),
-        ways: BTreeSet::from([Way::X]),
-        sides: vec![
-            side("v.x", "$zero", 50, "left of"),
-            side("$zero", "v.x", 150, "right of"),
-            side("v.y", "$zero", 50, "below"),
-            side("$zero", "v.y", 150, "above"),
-        ],
-        why: "v's pad near the shape".into(),
-        layer: "m1".into(),
-        other: None,
-        base: None,
+        units,
+        least,
     };
     let mut c = Constraints::new(5, &[], metric::Native);
-    let binaries = side_choice(&mut c, "side.0", &pair, 1_000_000).expect("its sides");
-    assert_eq!(binaries.len(), 4);
-    let kinds: Vec<Chooses> = c.choices.iter().map(|c| c.chooses).collect();
-    assert_eq!(kinds, [Chooses::PadSide]);
+    let found = opened(&mut c, near()).expect("its sides").expect("a pair");
+    assert_eq!(
+        found.open,
+        vec![
+            open(0, "v.x", "$zero", 10, None),
+            open(1, "$zero", "v.x", 30, None),
+            open(2, "v.y", "$zero", 10, None),
+            open(3, "$zero", "v.y", 30, None),
+        ]
+    );
+    c.add("v.x", "$zero", -100, "v at most 100", &[], "")
+        .expect("a difference");
+    let found = opened(&mut c, near()).expect("its sides").expect("a pair");
+    assert_eq!(
+        found.open,
+        vec![
+            open(0, "v.x", "$zero", 10, Some(-100)),
+            open(2, "v.y", "$zero", 10, None),
+            open(3, "$zero", "v.y", 30, None),
+        ]
+    );
+    c.add("v.x", "$zero", 60, "v at most -60", &[], "")
+        .expect("a difference");
+    assert_eq!(opened(&mut c, near()), Ok(None));
 }
 
 /// A footprint of `owner` on m1 of net `net`, about the point (`x`, `y`)
@@ -234,6 +241,8 @@ fn near() -> NearPair {
         layer: "m1".into(),
         other: None,
         base: None,
+        open: Vec::new(),
+        stated: false,
     }
 }
 
@@ -347,7 +356,8 @@ fn a_stated_side_holds_each_pad_apart_from_each_shape_by_the_choices_space() {
     let narrow = shape([0, 0, 100, 100]);
     let broad = shape([0, 0, 4000, 4000]);
     let held = stated(
-        &statement,
+        statement.relation,
+        &statement.to_string(),
         &[&p],
         &[(&narrow, false), (&broad, false)],
         &spaces,
@@ -368,7 +378,14 @@ fn a_stated_side_holds_each_pad_apart_from_each_shape_by_the_choices_space() {
         relation: Relation::LeftOf,
         ..statement
     };
-    let held = stated(&left, &[&p], &[(&narrow, false)], &spaces).expect("its difference");
+    let held = stated(
+        left.relation,
+        &left.to_string(),
+        &[&p],
+        &[(&narrow, false)],
+        &spaces,
+    )
+    .expect("its difference");
     assert_eq!(
         held,
         vec![Wide {
