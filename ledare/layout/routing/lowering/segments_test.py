@@ -12,7 +12,13 @@ from typing import cast
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, union_area
-from ledare.layout.layout import Layout, LayoutError, no_end_pads, single_cuts
+from ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    no_end_pads,
+    single_cuts,
+    two_cuts,
+)
 from ledare.layout.routing import segment_cases as cases
 from ledare.layout.routing.graph import (
     Correspondence,
@@ -783,6 +789,67 @@ class SegmentsTest(unittest.TestCase):
             r"0\.26 um wide, is wider than the window, 0\.23 um\)",
         ):
             apply_lowering(f.layout, graph, pins)
+
+    def test_a_via_pad_lies_along_a_pin_that_holds_it_only_so(self) -> None:
+        """A pin lying across, as a quarter turn lays a child's column: the
+        via's m1 pad as m1 runs, 0.38 um tall, is taller than the pin, 0.3
+        um, but turned along the pin it fits, and the via lands so, its pad
+        within the pin. A pin that holds the pad as its layer runs keeps it
+        so."""
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        original = cases.program("bend")
+        graph = replace(
+            original,
+            nodes=(original.nodes[0], Via("lift", "m1", "m3", at="a")),
+            segments=(),
+            exports=(),
+        )
+        source = cast(Pin, original.nodes[0]).source
+        pin = f.pins[source].rect
+        across = Rect(pin.cx - 1000, pin.cy - 150, pin.cx + 1000, pin.cy + 150)
+        pins = {**f.pins, source: replace(f.pins[source], rect=across)}
+        drawn = apply_lowering(f.layout, graph, pins)
+        (pad,) = [s.rect for o, s in drawn.shapes if o == "lift" and s.layer == "m1"]
+        self.assertGreater(pad.width, pad.height)
+        self.assertTrue(across.contains(pad), (pad, across))
+        # Lying across too, but tall enough for the pad as m1 runs: it keeps
+        # it so, its ends' enclosure along y, 0.38 um tall, however many cuts
+        # the solve gives it, though the pin is longer across, as no pad that
+        # fits its pin turns.
+        wide = Rect(pin.cx - 1000, pin.cy - 200, pin.cx + 1000, pin.cy + 200)
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        pins = {**f.pins, source: replace(f.pins[source], rect=wide)}
+        drawn = apply_lowering(f.layout, graph, pins)
+        (pad,) = [s.rect for o, s in drawn.shapes if o == "lift" and s.layer == "m1"]
+        self.assertEqual(pad.height, 380)
+        self.assertTrue(wide.contains(pad), (pad, wide))
+
+    def test_each_way_of_a_vias_cuts_fits_its_pin_alone(self) -> None:
+        """A gf180mcuD m3 pin 380 nm wide and 800 nm tall holds a via3's one
+        cut as m3 runs, 280 by 380 nm; its two cuts along y as m3 runs, 280
+        by 900 nm, are taller than it, but turned, 380 by 800, fit: stated
+        two along y, the via lands so, within the pin."""
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        original = cases.program("bend")
+        graph = replace(
+            original,
+            nodes=(original.nodes[0], Via("lift", "m3", "m4", at="a")),
+            segments=(),
+            exports=(),
+        )
+        source = cast(Pin, original.nodes[0]).source
+        pin = f.pins[source].rect
+        window = Rect(pin.cx - 190, pin.cy - 400, pin.cx + 190, pin.cy + 400)
+        terminal = replace(f.pins[source], layer="m3", rect=window)
+        pins = {**f.pins, source: terminal}
+        f.layout.state(two_cuts("lift", along="y"))
+        drawn = apply_lowering(f.layout, graph, pins)
+        cuts = [s.rect for o, s in drawn.shapes if o == "lift" and s.layer == "via3"]
+        self.assertEqual(len(cuts), 2, cuts)
+        self.assertEqual(len({c.cx for c in cuts}), 1, cuts)
+        (pad,) = [s.rect for o, s in drawn.shapes if o == "lift" and s.layer == "m3"]
+        self.assertEqual((pad.width, pad.height), (380, 800))
+        self.assertTrue(window.contains(pad), (pad, window))
 
     def test_via_area_is_shared_only_on_incident_segment_layers(self) -> None:
         pdk = pdks.load("gf180mcuD")

@@ -1989,3 +1989,42 @@ fn an_items_kind_is_its_nodes_its_segments_or_its_objects_role() {
         ]
     );
 }
+
+#[test]
+fn a_pin_wider_than_64_bits_holds_its_vias_pads_without_a_fault() {
+    // A pin whose edges stand within the 64 bits of a rectangle, -5e18 to
+    // 5e18 nm, but whose width doesn't: the assembly reads a via's pads at
+    // it against its spans in 128 bits (`fits_pin`), as the window does,
+    // and goes on, never a fault on its width; what it can't hold it
+    // refuses in its own words.
+    let mut m = small_request();
+    let far = 5_000_000_000_000_000_000;
+    small_pin(&mut m, "a", "m1", "x", Rect::new(-far, 0, far, 400));
+    m.graph
+        .get_or_insert_default()
+        .nodes
+        .push(small_via("v", "m1", "m2", Some("a")));
+    let req = request(&m);
+    let tech = Tech::new(req.rules.clone()).unwrap();
+    let mut read = reading::read(&req, &req.graph, &req.pins, req.objects.as_ref(), &tech)
+        .expect("the reading");
+    let held = reading::rows_held(&req, &read.graph, &req.pins, &read.objects, false)
+        .expect("the rows held");
+    let made = assembled(
+        &mut read,
+        &held,
+        &req.pins,
+        &[],
+        None,
+        false,
+        false,
+        None,
+        metric::Native,
+    );
+    if let Err(error) = made {
+        assert!(
+            matches!(error, graph_footprints::Error::Layout(_)),
+            "{error:?}"
+        );
+    }
+}

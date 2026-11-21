@@ -103,12 +103,28 @@ reads the circuit's body connections, wherever a cell stands; the butted taps
 read the parent's own fingers and taps, and the guard rings its own rings, of
 which it has none; and the source taps find no transistor of its own to measure.
 Its child has no matched group either, so the matching test measures nothing of
-a turned cell. A tool that draws such a diagram in its process, as a sweep does,
-draws its children first, by the layouts of the children that its target
-declares, and gives their cells to the parent's drawing (`DiagramLayout`'s
-`children`, as `child_cells.drawn` draws them), which refuses a parent drawn
-without them; `parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden` and
-`placing_drawn_golden` hold such drawings to the cells that the build drew.
+a turned cell. Children turned a quarter have three fixtures of their own.
+`quartered` places `drawn_opened` four times, each alone in a row of cells,
+turned 90, turned 270, and mirrored and turned each, its pins m3 bars across
+after the turn, which its tracks land on from m4, each to the side of the cell
+where its pin stands. `turned_checks` puts the checks that `placing` leaves idle
+under turned children (`turned_checks_test`): `matched`, a symmetric pair in a
+`minimal_match` group, turned 90 alone in its row, stands by its box's middle on
+the axis, not by its own x = 0, and the matching test reads its gates along x
+where the parent places it; on gf180mcuD the source taps measure M5, the
+parent's own transistor whose source is off its body, against its nearest tap,
+the turned pair's, and the guard rings read the turned child right above M6's
+ring, which leaves its top side no room for another row of contacts. `capped`
+places `mim`, a MIM capacitor 5 um wide and 8 um long, turned a quarter, its
+pins passed through: its LVS matches, as netgen compares the child's cell on its
+own, but the flat extraction gives the capacitor 8 um wide and 5 um long, its
+width along the parent's x (`capped_turn_test`). A tool that draws such a
+diagram in its process, as a sweep does, draws its children first, by the
+layouts of the children that its target declares, and gives their cells to the
+parent's drawing (`DiagramLayout`'s `children`, as `child_cells.drawn` draws
+them), which refuses a parent drawn without them; `parent_drawn_drawn_golden`,
+`grandparent_drawn_drawn_golden` and `placing_drawn_golden` hold such drawings
+to the cells that the build drew.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions

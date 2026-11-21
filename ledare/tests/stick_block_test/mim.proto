@@ -1,0 +1,16 @@
+// The parameters of the block of one MIM capacitor drawn from its stick
+// diagram: the capacitor's width and length, which differ, so that a
+// reference with the two swapped is told apart.
+
+edition = "2023";
+
+package ledare.tests.stick_block_test;
+
+import "ledare/units.proto";
+
+message MimParameters {
+  // The capacitor's width, along x as its row draws it.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Its length, along y.
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
+}

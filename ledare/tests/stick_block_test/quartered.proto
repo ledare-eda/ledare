@@ -1,0 +1,14 @@
+// The parameters of the block that places blocks turned a quarter: its
+// children's, which the build fills in from their targets (`children` in
+// BUILD.bazel).
+
+edition = "2023";
+
+package ledare.tests.stick_block_test;
+
+import "ledare/tests/stick_block_test/drawn.proto";
+
+message QuarteredParameters {
+  // The block drawn from its diagram, placed as X1 to X4.
+  DrawnParameters drawn = 1 [features.field_presence = LEGACY_REQUIRED];
+}
