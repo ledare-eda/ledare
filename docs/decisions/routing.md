@@ -7262,32 +7262,35 @@ the input pins' m2 stubs of the OTA, the fast OTA and the double tail, 285 nm
 from the cell's edge to their joins, grew 95 nm, to 380 nm; no column's pin
 piece moved, nor anything on sky130A, where no pin at its layer's least width
 holds a pad across (proposals/stick_column_places.md, step 6). On sky130A
-Ledare's fixture `drawn` takes its `g` pin column across the cell, as its piece
-below its gate's track was 335 nm, shorter than a via3's pad; at its 330 nm the
-rule holds that piece 380 nm long, so the fixture can write it `pin = "bottom"`.
-*Rejected:* a length that the diagram states (each child's tables gain a figure
-of the PDK's via rules, which the lowering knows, and a lack shows only in the
-parent's lowering, as a conflict); every exported pin piece held a pad long,
-whatever its width (it asks 1.18 um of every sky130A m4 pin for a via4 whose pad
-a 300 nm pin can't hold across, and moves the input stubs of the three blocks on
-both PDKs and a fixture's m4 pins, where no parent's via could land on them); a
-parent's pad that overhangs the child's pin, which the lowering proves apart
-from what faces it (the entry on resistors' terminals rejects it for the same
-proof; `connect`'s overhanging pad on the inverter's pin failed met3.2,
-layout_library.md's "Blocks side by side are as close as the rules between their
-shapes allow."; and `over_reserved`, the fill exclusion, refuses a parent's
-metal over a child, on a layer that the child fills, that stands in the fillable
-interior of its box, beyond the ring at its edge that its fill keeps clear and
-beyond its own shapes and pins, so an overhang into that interior fails, as one
-from a pin inside the StrongARM's m3 would); every `pin` column at least a pad
-wide, as Python's are (it would move the sky130A goldens of ten blocks and two
-framework diagrams that no parent lands on); the `width` statement on the pins'
-nets (it sizes all of a net's metal on a layer, and is the lowering's technique,
-where this is a pin's drawn width); a pad always along its pin's longer side
-(resistors' heads and other pins that hold today's pads would turn theirs, and
-their blocks' goldens move); a child's pin drawn a pad's length across too (a
-column then is wider than a parent needs while upright, and every turned child's
-column a parameter of its turn).
+Ledare's fixture `drawn` took its `g` pin column across the cell, beyond the
+row, as its piece below its gate's track was 335 nm, shorter than a via3's pad;
+at its 330 nm the rule holds that piece 380 nm long, so the fixture writes it
+`pin = "bottom"`, within the row's ends as on gf180mcuD, which leaves its cell
+0.63 um narrower and as tall: the parents that place it unturned narrower with
+it, and those that turn it a quarter shorter. *Rejected:* a length that the
+diagram states (each child's tables gain a figure of the PDK's via rules, which
+the lowering knows, and a lack shows only in the parent's lowering, as a
+conflict); every exported pin piece held a pad long, whatever its width (it asks
+1.18 um of every sky130A m4 pin for a via4 whose pad a 300 nm pin can't hold
+across, and moves the input stubs of the three blocks on both PDKs and a
+fixture's m4 pins, where no parent's via could land on them); a parent's pad
+that overhangs the child's pin, which the lowering proves apart from what faces
+it (the entry on resistors' terminals rejects it for the same proof; `connect`'s
+overhanging pad on the inverter's pin failed met3.2, layout_library.md's "Blocks
+side by side are as close as the rules between their shapes allow."; and
+`over_reserved`, the fill exclusion, refuses a parent's metal over a child, on a
+layer that the child fills, that stands in the fillable interior of its box,
+beyond the ring at its edge that its fill keeps clear and beyond its own shapes
+and pins, so an overhang into that interior fails, as one from a pin inside the
+StrongARM's m3 would); every `pin` column at least a pad wide, as Python's are
+(it would move the sky130A goldens of ten blocks and two framework diagrams that
+no parent lands on); the `width` statement on the pins' nets (it sizes all of a
+net's metal on a layer, and is the lowering's technique, where this is a pin's
+drawn width); a pad always along its pin's longer side (resistors' heads and
+other pins that hold today's pads would turn theirs, and their blocks' goldens
+move); a child's pin drawn a pad's length across too (a column then is wider
+than a parent needs while upright, and every turned child's column a parameter
+of its turn).
 
 **A strap's `pin` makes it, or its piece between two columns, a pin, as a wire's
 does; a strap on one terminal alone is the terminal's own metal as its pin, with

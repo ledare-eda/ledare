@@ -2560,14 +2560,16 @@ rules_for_tests.parameters_descriptors(
 # their declarations and rows' statements the harness's genrules', and their
 # expansions golden/stick_expansions/ (stick_chain_test.py). Each step runs
 # in the test's process, as its action runs it, with no block code; Stick's
-# programs and the rows' step, place_rows, as processes. Small: the 20
+# programs and the rows' step, place_rows, as processes. Medium: the 20
 # variants' steps took 2 s in all (2026-11-18), and the 32 with the current
 # mirror's 2.9 s (2026-11-19); with the OTA's four, 24 took 3.2 s, and the
 # 42 with the low-offset OTA's two 23 s beside the other framework tests
-# at a load of 9 (2026-11-20).
+# at a load of 9 (2026-11-20); alone, 29.4 and 31.8 s at a load of 30 to
+# 40 on 32 cores (2026-11-21), half of small's 60 s, past which it ran
+# once under more load, so medium's 300 s.
 py_test(
     name = "stick_chain_test",
-    size = "small",
+    size = "medium",
     srcs = ["stick_chain_test.py"],
     args = [
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
