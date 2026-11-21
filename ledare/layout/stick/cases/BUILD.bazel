@@ -69,6 +69,18 @@ py_library(
     ],
 )
 
+# The dummy switches' schematic, ledare/layout/switch_case.py's switch.
+py_library(
+    name = "dummy_switches",
+    srcs = ["dummy_switches.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare/layout:switch_case",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The cases, with the pictures' fixture_goldens.py's interface, and their
 # finished drawings through the shared golden format.
 py_library(
@@ -77,6 +89,7 @@ py_library(
     deps = [
         ":cases_py_pb2",
         ":dummies",
+        ":dummy_switches",
         "//ledare/layout",
         "//ledare/layout:abutment",
         "//ledare/layout:golden",
@@ -107,7 +120,8 @@ py_test(
 )
 
 # Each family's cases' finished drawings, on their PDKs. Small: the
-# dummies' six draws, each a row and a lowering, took 3 s.
+# dummies' six draws, each a row and a lowering, took 3 s, and the dummy
+# switches' four 3 s at a load near 40 (2026-11-21).
 [
     py_test(
         name = family + "_golden_test",
@@ -131,6 +145,7 @@ py_test(
     )
     for family in [
         "dummies",
+        "dummy_switches",
     ]
 ]
 
@@ -175,9 +190,10 @@ py_test(
 # their derived gaps stated, pinned and at least, a class a family; and
 # every case's first draw at its decide passes' wire length and bounded
 # edges, and its nodes at their points, as the pictures'
-# derived_gaps_test holds the pictures' fixtures. Small: the dummies'
-# 30 draws took 7 s (2026-11-21); each family that its MR adds says what
-# its draws take.
+# derived_gaps_test holds the pictures' fixtures. Small: the dummies' 30
+# draws took 7 s (2026-11-21), and with the dummy switches' 20, 13 s at a
+# load near 40 on 32 cores (2026-11-21); each family that its MR adds says
+# what its draws take.
 py_test(
     name = "derived_gaps_test",
     size = "small",
@@ -213,3 +229,50 @@ py_test(
         "//ledare/pdk:sky130A",
     ],
 )
+
+# The dummy switches' cases on each PDK: `finish`'s checks of dummy switches
+# and the rows' marks, DRC and LVS, their names reversed, and their
+# extraction, each side of the dummy switch a node of its own with its own
+# diffusion, drawn, mirrored and turned, and a transistor whose sides one
+# diffusion joins, or whose gate bends, one terminal, as the pictures'
+# dummy_switches_check_test holds the pictures. Small: the cases' draws,
+# DRC, LVS, names reversed and ten extractions took 15 s on sky130A and 19 s
+# on gf180mcuD at a load near 40 on 32 cores (2026-11-21), where the
+# pictures' took 19 to 22 s, and 7 to 9 s at a low load.
+[
+    py_test(
+        name = "dummy_switches_check_test_" + pdk,
+        size = "small",
+        srcs = ["dummy_switches_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "dummy_switches_check_test.py",
+        deps = [
+            ":fixture_goldens",
+            "//ledare/circuit:circuit_py_pb2",
+            "//ledare/layout",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:extraction",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

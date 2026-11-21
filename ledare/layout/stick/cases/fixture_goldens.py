@@ -5,7 +5,9 @@ format (proposals/stick_blocks.md, "The fixtures that replace the
 pictures'").
 
 A case is a diagram of this package, the schematic generator that its
-picture's `*_cases.py` had, moved here, and its parameters, a
+picture's `*_cases.py` had, moved here, or the schematic that 7c moved to
+ledare/layout and its picture's case reads there, as a generator here
+(dummy_switches.py, switch_case.py), and its parameters, a
 `CaseParameters` (cases.proto), on the PDKs that its picture's case draws
 on (`Fixture.pdks`), which no test draws it beside. The library keeps the
 pictures' fixture_goldens.py's interface, `FAMILIES`, `PDKS`,
@@ -39,7 +41,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
-from ledare.layout.stick.cases import dummies
+from ledare.layout.stick.cases import dummies, dummy_switches
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
@@ -48,7 +50,7 @@ from ledare.schematic.schematic import Block, Generator
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.
-FAMILIES = ("dummies",)
+FAMILIES = ("dummies", "dummy_switches")
 PDKS = ("gf180mcuD", "sky130A")
 
 # The package, which the cases' labels name.
@@ -277,6 +279,19 @@ def fixtures(family: str) -> Iterator[Fixture]:
             "dummies_two.stk",
             dummies.dummies_two,
             CaseParameters(dummies=0, butted=True),
+        )
+    elif family == "dummy_switches":
+        yield Fixture(
+            "switch",
+            "dummy_switches.stk",
+            dummy_switches.dummy_switch,
+            CaseParameters(),
+        )
+        yield Fixture(
+            "stepped",
+            "dummy_switches.stk",
+            dummy_switches.dummy_switch,
+            CaseParameters(stepped=True),
         )
     else:
         raise ValueError(f"unknown stick case family: {family}")

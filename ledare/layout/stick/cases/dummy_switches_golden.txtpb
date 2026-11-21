@@ -1,0 +1,18 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ledare/layout/stick/cases:dummy_switches_golden_test
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries { name: "gf180mcuD switch" drawn { sha256: "b63d189a8003bfbb30ac032eda319df6c88a50bb299e01980cfcf034416d2db1" shapes: 184 pins: 5 cells: 1 bbox { x0: -1.61 y0: -0.16 x1: 2.89 y1: 4.66 } description_sha256: "4e3bc873c2748f37121c028feb2390008fb1182f3b4b60b0c069499bb8fc036b" pins_sha256: "a79746f306156640e9b5a73761659c4bd4104b85c03fcbfb1bd3ed3c35774978" shapes_sha256: "87adc4e493613d979475c1490b286de325f2da767751e64a76e432ac58ed0fa9" other_sha256: "5ee42aee3551e7d03f9cc6460b4e114bf12fa44bc480aa00309b20fd9587b681" } }
+entries { name: "gf180mcuD stepped" drawn { sha256: "0d037862cc91c693e56ea385d369b850d5f7cebec907511e8d86ef98d3aa7a7e" shapes: 170 pins: 5 cells: 1 bbox { x0: -1.245 y0: -0.16 x1: 2.87 y1: 4.675 } description_sha256: "2ada644808aa70f479b27f091bb7ae563203cb5ea84e334fb1f7beb27c93cc27" pins_sha256: "13f73921730c4543463bbdcb99c8de407748613cd50311b6b0bf14a630a2693b" shapes_sha256: "c91dcbbfbabcccf2554fab6bc32b3755dcb8d7e43bd8080b82df4b71963a13b7" other_sha256: "f8ad2ce3c458e25012d1b63f0252fef1c861a4cc077a151c9a87e07ca8bfc469" } }
+entries { name: "sky130A switch" drawn { sha256: "84f527202b39c1ccdf904217ccd06a65062d17461f97be1eb2d4e377b610be00" shapes: 125 pins: 5 cells: 1 bbox { x0: -0.905 y0: -0.125 x1: 2.135 y1: 3.65 } description_sha256: "896aa06d72b828b3c201ca80afb91607507e3a40c5a28d2962fcf1bb4f11c34a" pins_sha256: "dbc762329f3660c6a8c1d710aeddcb926a0b85f1f542729a234c49177ee09004" shapes_sha256: "40cd6106dcfd04433d6a5b19f02b96c72d603de81f88826586f256112267ac27" other_sha256: "7c80c459124bfebce9fa9b060d61fa02ea345afcf9583a5fddfc8ba0e65c8dc1" } }
+entries { name: "sky130A stepped" drawn { sha256: "3bc0c6a3cf0eca8195e02ccdddb8076a936c7bcc7a5eb3b227868747a7867e6f" shapes: 104 pins: 5 cells: 1 bbox { x0: -0.735 y0: -0.125 x1: 1.705 y1: 3.65 } description_sha256: "5ff3de3d4e91840cdf31329dcab25d17e5fe666f1d5046ec44893c5e0ab0e77d" pins_sha256: "86610c392418c001f18315fdb001c0808e7da4b251eb507c71c0bd99fdb784ee" shapes_sha256: "14a11476ad757e02c4c62a33418eb92078a02bd8fe66b849898fc5e17b7e41a7" other_sha256: "10c7098d4c66fa9f9be80943432a53a2379342d54b9d773a79d990d9909c8cf0" } }

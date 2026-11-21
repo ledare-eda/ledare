@@ -22,6 +22,12 @@ class FixtureGoldensTest(unittest.TestCase):
             [(name, PDKS) for name in ("two", "one_finger", "butted")],
         )
 
+    def test_the_dummy_switches_are_their_pictures_cases(self) -> None:
+        self.assertEqual(
+            [(f.name, f.pdks) for f in fixtures("dummy_switches")],
+            [(name, PDKS) for name in ("switch", "stepped")],
+        )
+
     def test_every_family_has_distinct_entries_on_its_cases_pdks(self) -> None:
         for family in FAMILIES:
             with self.subTest(family=family):

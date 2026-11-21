@@ -12,4 +12,8 @@ message CaseParameters {
   int32 dummies = 1;
   // Whether taps butt the dummies' row's end sources (`row(butted =)`).
   bool butted = 2;
+  // Whether the dummy switch is stepped: its switch of one finger, which
+  // the row `MD1 ~ M1` shares a region with (dummy_switches.py), rather
+  // than of two, the row `MD1 M1`.
+  bool stepped = 3;
 }
