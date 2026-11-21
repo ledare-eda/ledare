@@ -17,21 +17,21 @@ folded_cascode.stk:77:17: `mirror`'s gate straps of "x" in its left half has no 
 folded_cascode.stk:77:17: `mirror`'s gate straps of "x" in its right half has no image under the symmetry statement at line 288 that compares it (in folded_cascode on gf180mcuD)
                 mirror := row("M9 M10 M10 M9 | M10 M9 M9 M10", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-folded_cascode.stk:93:75: the free end of a wire on "p2" on `t_p1_p2` is placed by no symmetry statement: the statement at line 310 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in folded_cascode on gf180mcuD)
+folded_cascode.stk:93:75: the free end of a wire on "p2" on `t_p1_p2` is placed by no symmetry statement: the statement at line 310 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in folded_cascode on gf180mcuD)
                 t_p1_p2 := track(wire("p1", p1_left, p1_step), wire("p2", end(), p2_right)),
                                                                           ^^^^^
-folded_cascode.stk:94:56: the free end of a wire on "p1" on `t_p1_p2_2` is placed by no symmetry statement: the statement at line 310 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in folded_cascode on gf180mcuD)
+folded_cascode.stk:94:56: the free end of a wire on "p1" on `t_p1_p2_2` is placed by no symmetry statement: the statement at line 310 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in folded_cascode on gf180mcuD)
                 t_p1_p2_2 := track(wire("p1", p1_left, end()), wire("p2", p2_step, p2_right)),
                                                        ^^^^^
-folded_cascode.stk:216:75: the free end of a wire on "f1" on `t_f2_f1` is placed by no symmetry statement: the statement at line 321 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in folded_cascode on gf180mcuD)
+folded_cascode.stk:216:75: the free end of a wire on "f1" on `t_f2_f1` is placed by no symmetry statement: the statement at line 321 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in folded_cascode on gf180mcuD)
                 t_f2_f1 := track(wire("f2", f2_left, f2_step), wire("f1", end(), f1_right)),
                                                                           ^^^^^
-folded_cascode.stk:217:56: the free end of a wire on "f2" on `t_f2_f1_2` is placed by no symmetry statement: the statement at line 321 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in folded_cascode on gf180mcuD)
+folded_cascode.stk:217:56: the free end of a wire on "f2" on `t_f2_f1_2` is placed by no symmetry statement: the statement at line 321 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in folded_cascode on gf180mcuD)
                 t_f2_f1_2 := track(wire("f2", f2_left, end()), wire("f1", f1_step, f1_right)),
                                                        ^^^^^
-folded_cascode.stk:268:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 326 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in folded_cascode on gf180mcuD)
+folded_cascode.stk:268:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 326 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in folded_cascode on gf180mcuD)
                 t_inp_inn := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
                                                                                 ^^^^^
-folded_cascode.stk:270:43: the free end of a wire on "inp" on `t_inp_inn_2` is placed by no symmetry statement: the statement at line 326 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in folded_cascode on gf180mcuD)
+folded_cascode.stk:270:43: the free end of a wire on "inp" on `t_inp_inn_2` is placed by no symmetry statement: the statement at line 326 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in folded_cascode on gf180mcuD)
                     wire("inp", inp_left, end()),
                                           ^^^^^

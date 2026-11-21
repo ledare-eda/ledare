@@ -1,13 +1,13 @@
 # What preamp.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
-preamp.stk:38:74: the free end of a wire on "inn" on `i2` is placed by no symmetry statement: the statement at line 117 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in preamp on gf180mcuD)
+preamp.stk:38:74: the free end of a wire on "inn" on `i2` is placed by no symmetry statement: the statement at line 117 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in preamp on gf180mcuD)
                 i2 := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
                                                                          ^^^^^
-preamp.stk:39:51: the free end of a wire on "inp" on `i1` is placed by no symmetry statement: the statement at line 117 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in preamp on gf180mcuD)
+preamp.stk:39:51: the free end of a wire on "inp" on `i1` is placed by no symmetry statement: the statement at line 117 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in preamp on gf180mcuD)
                 i1 := track(wire("inp", inp_left, end()), wire("inn", inn_step, inn_right)),
                                                   ^^^^^
-preamp.stk:42:78: the free end of a wire on "outn" on `o2` is placed by no symmetry statement: the statement at line 112 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in preamp on gf180mcuD)
+preamp.stk:42:78: the free end of a wire on "outn" on `o2` is placed by no symmetry statement: the statement at line 112 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in preamp on gf180mcuD)
                 o2 := track(wire("outp", outp_left, outp_step), wire("outn", end(), outn_right)),
                                                                              ^^^^^
-preamp.stk:43:53: the free end of a wire on "outp" on `o1` is placed by no symmetry statement: the statement at line 112 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in preamp on gf180mcuD)
+preamp.stk:43:53: the free end of a wire on "outp" on `o1` is placed by no symmetry statement: the statement at line 112 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in preamp on gf180mcuD)
                 o1 := track(wire("outp", outp_left, end()), wire("outn", outn_step, outn_right)),
                                                     ^^^^^

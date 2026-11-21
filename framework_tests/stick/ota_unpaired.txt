@@ -17,15 +17,15 @@ ota.stk:31:33: "x" at `load`'s gate straps of "x" on `t_drains_pair` has no imag
 ota.stk:35:71: "out" at `out` on `t_drains_pair` has no image under the symmetry statement at line 84 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                                 [inner(contacts(right(pair), "out")), out],
                                                                       ^^^
-ota.stk:55:33: the free end of a wire on "inp" on `t_inputs` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+ota.stk:55:33: the free end of a wire on "inp" on `t_inputs` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                     wire("inp", end(), gate(pair, "inp"), pin = True),
                                 ^^^^^
-ota.stk:56:52: the free end of a wire on "inn" on `t_inputs` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+ota.stk:56:52: the free end of a wire on "inn" on `t_inputs` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                     wire("inn", gate(pair, "inn"), end(), pin = True),
                                                    ^^^^^
-ota.stk:64:33: the free end of a wire on "ibias" on `t_ibias` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+ota.stk:64:33: the free end of a wire on "ibias" on `t_ibias` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                                 end(),
                                 ^^^^^
-ota.stk:66:33: the free end of a wire on "ibias" on `t_ibias` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+ota.stk:66:33: the free end of a wire on "ibias" on `t_ibias` is placed by no symmetry statement: the statement at line 84 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                                 end(),
                                 ^^^^^
