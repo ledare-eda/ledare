@@ -1,18 +1,21 @@
 # Proposal: the lowering decides once, by an objective that trades within bounds
 
-Status: decided by the user on 2026-11-20 ([Decided](#decided)), but for two
-questions of the objective, which stay open until step 6 measures them
-([Open questions](#open-questions)). Steps 1 to 4 are built ([Steps](#steps)):
-step 1 by 010cff90c, step 2 by ccd2bffc9, step 3 by !936 and step 4 by !946,
-whose drawing request checks and draws the decided point, which moved no block's
+Status: decided by the user on 2026-11-20 and, for questions 4 and 5, on
+2026-11-21 ([Decided](#decided)). Steps 1 to 4 are built ([Steps](#steps)): step
+1 by 010cff90c, step 2 by ccd2bffc9, step 3 by !936 and step 4 by !946, whose
+drawing request checks and draws the decided point, which moved no block's
 layout and two of Ledare's fixtures among equal optima, its costliest decide
 pass the folded cascode's, 50.5 units. Of Part 1, the first request whose decide
 pass leaves every row where it stands still assembles its draw pass again on
 those rows, which checks and draws the point as a drawing request's does, rather
-than drawing from the decide pass's own model, whose rows stand free. Steps 5 to
-8 remain, and questions 4 and 5 with them. Written on 2026-11-20 from a study of
-the lowering's code at c5894ed1b and from measurements on the 45 block layouts
-that lower, which [the appendix](#appendix-the-measurements) gives with their
+than drawing from the decide pass's own model, whose rows stand free. Step 6 has
+measured the objective's variants on every block layout
+([Step 6: the objective, measured](#step-6-the-objective-measured)): at K = 100
+the box moves 8 of the 45 layouts, each to a smaller or nearly equal cell, and
+without the line ends the padless ends and DMF.5's findings double, so the line
+ends stay. Steps 5, 7 and 8 remain. Written on 2026-11-20 from a study of the
+lowering's code at c5894ed1b and from measurements on the 45 block layouts that
+lower, which [the appendix](#appendix-the-measurements) gives with their
 commands, and revised after !914's review: the decide pass's one complete solve
 in place of a settled second stage, the guard rings investigated, and the probes
 published. It follows [lowering.md](lowering.md), whose steps made the lowering
@@ -91,28 +94,47 @@ the caller's; and the lockfile of lowering.md's step 7.
 
 ## Decided
 
-The user's decisions of 2026-11-20, each as this proposal recommended it. The
-numbers are the questions', of which 4 and 5 stay [open](#open-questions); what
-each rejects is under [Not chosen](#not-chosen).
+The user's decisions of 2026-11-20, and of 2026-11-21 for questions 4 and 5,
+each as this proposal recommended it. The numbers are the questions'; what each
+rejects is under [Not chosen](#not-chosen).
 
-1. **The decide pass decides everything in its one solve, and the drawing
-   request draws that solve's point** ([Part 1](#part-1-one-decision)). It is
-   the only way found in which each choice is made once, on one model. It takes
-   45 % more solver work over the 45 layouts, 49.6 units on the costliest
-   against a budget of 110, and in 40 of them it draws today's cell.
-2. **Where the decide pass's model and the draw pass's differ, the drawing holds
-   the decide pass's bounds.** It needs no new modelling, and lengthens three
-   layouts' wires by what their draw passes gained, 13.1 µm of the folded
-   cascode's 2.1 mm. Bounds exact for each option come later, and only if step 6
-   shows gaps that they would narrow.
-3. **The sides' ties are broken after the gaps':** the key's kinds are a room,
-   an order, a gap, a side, where the contract's key now says a room, a side, an
-   order. After the orders and the gaps, a side's tie leaves them the points
-   that they were broken over, so today's rooms, orders and gaps stay as they
-   are.
-
-Questions 4 and 5, of the objective's levels, are open.
-
+01. **The decide pass decides everything in its one solve, and the drawing
+    request draws that solve's point** ([Part 1](#part-1-one-decision)). It is
+    the only way found in which each choice is made once, on one model. It takes
+    45 % more solver work over the 45 layouts, 49.6 units on the costliest
+    against a budget of 110, and in 40 of them it draws today's cell.
+02. **Where the decide pass's model and the draw pass's differ, the drawing
+    holds the decide pass's bounds.** It needs no new modelling, and lengthens
+    three layouts' wires by what their draw passes gained, 13.1 µm of the folded
+    cascode's 2.1 mm. Bounds exact for each option come later, and only if step
+    6 shows gaps that they would narrow.
+03. **The sides' ties are broken after the gaps':** the key's kinds are a room,
+    an order, a gap, a side, where the contract's key now says a room, a side,
+    an order. After the orders and the gaps, a side's tie leaves them the points
+    that they were broken over, so today's rooms, orders and gaps stay as they
+    are.
+04. **The lengths are one level at a fixed K = 100: K × (the box's height + its
+    width) + the wire length,** in place of the rows' span's levels before the
+    wire length (decided on 2026-11-21, [Bounded trades](#bounded-trades)). It
+    is better than what it replaces: the trade is bounded both ways, the cell's
+    width counts, and measured on every block layout
+    ([Step 6](#step-6-the-objective-measured)) it moves 8 of the 45, each to a
+    cell of less area but the mirror bank's on sky130A, 0.3 % more, loses no
+    layout and none of the 111 size variants that draw today, and draws the
+    stated cells of the mirror bank, the voltage divider and the resistor preamp
+    without the statements that their ports wrote against strict order. The
+    user's caveat: an objective without a semi-arbitrary number would be nicer,
+    but may be inevitable; none is sought now, and K is revisited only if it
+    proves a problem.
+05. **The line ends stay a level, after the single cuts and before the lengths**
+    (decided on 2026-11-21, [The ends](#the-ends)). They were to be dropped only
+    if no more ends were left padless without them, and step 6 counts twice as
+    many: on the 23 layouts on gf180mcuD, the padless ends go from 421 to 844
+    and DMF.5's findings from 396 to 828. The end pads' room that the lowering
+    keeps since !801 doesn't hold what the level holds. What the level costs,
+    4.0 % of the 45 layouts' area and 14 % of the current DAC's on gf180mcuD, is
+    what the pads that DMF.5 asks for cost; a block that would rather have the
+    area states its rooms or `no_end_pads`.
 06. **The coordinates' ties stay as they are,** each as low as it can be, in the
     graph's order. The low-offset OTA's columns aren't theirs to place, and no
     other case is known of the rule costing a block.
@@ -417,15 +439,15 @@ that holds it.
 
 ### What each level stands for
 
-The lengths' and the line ends' rows are questions 4 and 5, open until step 6
-measures them; the others are decided.
+Each row is decided, from step 6's measurements: the line ends' by question 5
+and the lengths' by question 4.
 
 | Level | Stands for | What becomes of it |
 | -- | -- | -- |
 | Connections by one cut | the redundant cuts' rule, a count that sign-off holds | kept, first, strict |
-| Line ends at the rooms | G13's end pads: a room across its line makes two ends that each ask a pad | open: measured and, where the padless ends don't rise, dropped: since !801 a room keeps its pads' room as a constraint, and the level costs the current DAC 7.7 µm of height (14 %) and the folded cascode 5.4 µm (5.8 %) |
-| The rows' span | the cell's area, by its height alone | open: the cell's box, its height and its width |
-| The wire length | resistance and capacitance, and compactness | kept; open: traded against the box at a bounded rate |
+| Line ends at the rooms | G13's end pads: a room across its line makes two ends that each ask a pad | kept, after the single cuts, strict (question 5): it costs the current DAC 7.7 µm of height (14 %) and the folded cascode 5.4 µm (5.8 %), 4.0 % of the 45 layouts' area, and without it the padless ends and DMF.5's findings double ([The ends](#the-ends)) |
+| The rows' span | the cell's area, by its height alone | the cell's box, its height and its width, in the lengths' level (question 4) |
+| The wire length | resistance and capacitance, and compactness | kept, in one level with the box at K = 100 (question 4) |
 | The bounded edges' reach | the cell's box, where a boundary reaches an edge | part of the box |
 | Choices not preferred | taste among equals | kept |
 | The graph's order | a unique answer | kept |
@@ -436,7 +458,9 @@ measures them; the others are decided.
   its diagram states, draws a box of 4,010 by 24,135 nm where the stated one is
   3,610 by 24,290: 155 nm less wire and 155 nm less height for 400 nm more
   width, 10.4 % more area. The box's half-perimeter prefers the stated one by
-  245 nm.
+  245 nm. With the box at K = 10, 100 or 1,000, the diagram without `two_y`
+  draws the stated cell, node for node
+  ([Step 6](#step-6-the-objective-measured)).
 - **Not a free column's place.** The ports read the low-offset OTA's `x` and
   `out` columns, at ±4.62 µm without the single cuts that its diagram states, as
   placed by no level. They are placed by two: held at the picture's ±0.515 µm,
@@ -453,18 +477,22 @@ measures them; the others are decided.
 
 ### Bounded trades
 
-This is question 4, open until step 6 measures it on every layout. The counts
-stay strictly ordered: a connection by one cut is a rule, not a cost. The
-lengths would become one level, in nm:
+This is question 4, decided on 2026-11-21 at K = 100 ([Decided](#decided), 4)
+from step 6's measurements on every layout
+([Step 6](#step-6-the-objective-measured)). The counts stay strictly ordered: a
+connection by one cut is a rule, not a cost. The lengths become one level, in
+nm:
 
 ```
 K × (the box's height + the box's width) + the wire length
 ```
 
 K says how many nm of wire a nm of the cell's edge is worth. Strict order is K
-at infinity. The span's term and the wire length at the decide pass's point,
-with the span and the wire one level at K (the span's term is the top row's
-offset, which the span that a drawing reports passes by the rows' own heights):
+at infinity. The study measured the span alone at K, before the box with its
+width, which step 6 measured. The span's term and the wire length at the decide
+pass's point, with the span and the wire one level at K (the span's term is the
+top row's offset, which the span that a drawing reports passes by the rows' own
+heights):
 
 | Layout | Strict order | Traded |
 | -- | -- | -- |
@@ -477,13 +505,15 @@ offset, which the span that a drawing reports passes by the rows' own heights):
 
 The trade is bounded both ways. A tolerance on the span is not: with 250 nm of
 slack the current DAC takes 185 nm of height to save 60 nm of wire, and the
-folded cascode 170 nm to save 1.5 µm, which K = 100 refuses. K = 100 is
-recommended: it is near the ratio of a cell's width to a wire's, at which a nm
-of height and K nm of wire cost the same area. At K = 100 every layout measured
-as it stands today keeps its span and its wire, to the nm, so the change is felt
-only where strict order was unreasonable. K = 10 is not so quiet: the folded
-cascode takes 1.07 µm of height for 16.1 µm less wire, and the low-offset OTA 10
-nm for 330 nm.
+folded cascode 170 nm to save 1.5 µm, which K = 100 refuses. K = 100 is chosen:
+it is near the ratio of a cell's width to a wire's, at which a nm of height and
+K nm of wire cost the same area. With the span alone at K = 100, every layout
+measured as it stands today keeps its span and its wire, to the nm. With the
+box's width too, 8 of the 45 layouts move, each by a trade of the box that
+strict order couldn't see, and all but one to less area
+([Step 6](#step-6-the-objective-measured)). K = 10 is not so quiet: the folded
+cascode takes 900 nm of height for 14.6 µm less wire, and five layouts more
+move.
 
 A weighted sum of height and wire length was rejected once, in "A gap between
 native rows is pinned, or at least a value, ...": "a unit to choose, and a gap
@@ -577,13 +607,15 @@ requalified once on a lowering that draws what it decides.
    pass re-solved with the box, K and no line ends, each alone and together, and
    the padless ends and DMF.5 findings counted with and without the line ends.
    *Acceptance:* a table by layout in the MR, from which the user decides
-   questions 4 and 5.
-7. **The objective, changed,** as questions 4 and 5 are then decided, in one MR
-   for the contract and one a block. Each block is requalified against its
-   unchanged spec, and drops the statement that it no longer needs, as the
-   mirror bank's contact orders and the voltage divider's `two_y`. *Acceptance:*
-   every block's suite passes; each MR says what moved of the area and the
-   figures.
+   questions 4 and 5. Measured ([Step 6](#step-6-the-objective-measured)), the
+   box and K together rather than each alone, and both decided from it.
+7. **The objective, changed,** as questions 4 and 5 decided it: the lengths one
+   level at K = 100, the line ends kept. One MR for the contract and one a
+   block. Each block is requalified against its unchanged spec, and drops the
+   statement that it no longer needs, as the mirror bank's contact orders, the
+   voltage divider's `two_y` and the resistor preamp's four `left_of`s.
+   *Acceptance:* every block's suite passes; each MR says what moved of the area
+   and the figures.
 8. **Crossed stacks,** in the end pads' room, released by `no_end_pads`.
 
 ### Step 1 in detail
@@ -652,16 +684,229 @@ makes a list that a test holds, before steps 2 to 4 change what is drawn.
 - **`bazel test //ledare/layout/...` and `bazel test //framework_tests/...`
   pass.**
 
+## Step 6: the objective, measured
+
+Every block layout drawn again under each variant of the objective, at
+8f6af9b67, whose code is step 4's merge, cf0522df1. The probe changes the
+objective of a decide pass's solve in a build of the lowering's program (the
+appendix's [probes](#appendix-the-measurements)), and the layout is then drawn
+as today: the drawing request checks and draws the decided point, `finish` draws
+the end pads, and the gf180mcuD guideline deck counts DMF.5's findings. So each
+figure is a drawn cell's, not a solve's. The probe's program without a variant
+gives main's 92 results byte for byte.
+
+- **The variants:** the box and K,
+  `K × (the box's width + its height) + the wire length` in place of the rows'
+  span's levels, at K = 10, 100 and 1,000; no line ends; and both, at each K.
+  The box is the cell's edges as the lowering holds them where a boundary
+  reaches one: at or beyond every node's pads, by their option, and every shape
+  drawn before the routing. The box and K are measured together, not each alone
+  as step 6 asked: question 4 proposes them as one level, and the box in strict
+  order, or K over the rows' span alone, would each be another objective, which
+  no question asks for; so the tables don't part their effects.
+- **The layouts:** the study's 45, and five copies of diagrams without what
+  their ports stated against strict order: the mirror bank's contact orders on
+  each PDK, the voltage divider's `two_y`, the low-offset OTA's single cuts and
+  the resistor preamp's four `left_of`s. The
+  [appendix](#step-6s-table-by-layout) gives each layout's figures.
+- **Not measured:** Ledare's fixtures, which the probe doesn't draw; the
+  buffer's own cell and the procedural double tail; and the bounds exact for
+  each option of [Decided](#decided), 2, which no measurement here asked for.
+
+### What moves
+
+Over the 45 layouts:
+
+|  | Today | K = 10 | K = 100 | K = 1,000 | No line ends | Both, K = 10 | Both, K = 100 | Both, K = 1,000 |
+| -- | -- | -- | -- | -- | -- | -- | -- | -- |
+| Layouts that draw | 45 | 45 | 45 | 45 | 45 | 44: the folded cascode fails | 45 | 45 |
+| Layouts whose drawing moves |  | 13 | 8 | 9 | 22 | 31 of 44 | 28 | 29 |
+| Area, µm² | 36,160 | 36,139 | 36,096 | 36,095 | 34,699 |  | 34,615 | 34,612 |
+| Wire length, mm | 17.167 | 17.142 | 17.166 | 17.171 | 16.925 |  | 16.910 | 16.931 |
+| Line ends at the decided points | 27 | 27 | 27 | 27 | 676 |  | 697 | 697 |
+| Padless ends, gf180mcuD | 421 | 420 | 422 | 422 | 844 |  | 876 | 874 |
+| DMF.5's findings | 396 | 394 | 396 | 396 | 828 |  | 860 | 858 |
+| Decide passes' work, units | 137.7 | 162.9 | 163.6 | 137.8 | 134.6 |  | 179.2 | 145.8 |
+| The costliest | 50.5 | 57.2 | 51.8 | 52.8 | 48.3 |  | 55.1 | 51.4 |
+
+**At K = 100, 8 layouts move,** each by a trade of the box that strict order
+couldn't see, as it read the rows' span and not the cell's width, nor its height
+beyond the rows. In width, height and wire, nm, and area:
+
+- **the resistor preamp,** −1,200, +200, −3,400, −6.3 %;
+- **the inverter on gf180mcuD,** −335, +70, −555, −7.9 %;
+- **the double tail on sky130A,** −430, +200, +410, −2.8 %;
+- **the StrongARM with four tracks on gf180mcuD,** 0, −540, +3,620, −2.5 %;
+- **the current DAC on sky130A,** −1,000, +400, −1,800, −0.1 %;
+- **the OTA and the fast OTA on sky130A,** −30 in width, their wires the same;
+- **the mirror bank on sky130A,** −400, +180, +600, +0.3 %, the one that grows.
+
+**The sensitivity.** K = 1,000 moves the same 8 and the StrongARM on sky130A (10
+nm of height for 1.5 µm of wire), and gives the mirror bank on sky130A 3.8 µm
+more wire than K = 100. K = 10 moves the same 8 and five more, each taking
+height for wire: the folded cascode 900 nm for 14.6 µm, the StrongARM on sky130A
+230 nm for 5.7 µm, the preamp 110 nm for 3.0 µm, and on sky130A the low-offset
+OTA 10 nm for 330 nm and the StrongARM with four tracks 10 nm for 480 nm.
+
+### The cases that the study named
+
+- **The mirror bank without its contact orders draws the stated cell** at K =
+  10, 100 and 1,000, node for node, on both PDKs. It doesn't keep today's
+  levels, as the study expected with the span alone: with the box's width, the
+  stated cell on sky130A moves too, 400 nm narrower and 180 nm taller for 600 nm
+  more wire, and the free copy with it. The contact orders can go.
+- **The voltage divider without `two_y` draws the stated cell,** 3,610 by 24,290
+  nm, at every K, node for node: its 10.4 % growth stops, and `two_y` can go.
+- **The resistor preamp's steps stand by the axis unstated at K = 10 and 100,**
+  at ±140 and ±170 nm, node for node with the stated cell, which K moves too. At
+  K = 1,000 they stand at ±3.26 and ±3.29 µm again, as without K: their place is
+  260 nm of the span against 47.5 µm of the wire level, which breaks even near K
+  = 180. So at K = 100 stick_column_places.md's `most_gap` is unnecessary for
+  them, and its four `left_of`s can go, with that margin.
+- **The current DAC's span isn't traded for its wire at any K:** on gf180mcuD
+  every K draws today's cell. Its 7.7 µm of height are the line ends': without
+  them it is 7,685 nm lower with 63.0 µm less wire, 14.2 % of its area, at 100
+  line ends, which leave 84 ends padless where today 16 are, and 75 DMF.5
+  findings where today none are. On sky130A, K trades 1 µm of its width for 400
+  nm of height and 1.8 µm of wire.
+- **The low-offset OTA without its single cuts** keeps its columns at ±4.62 µm
+  at every K, as the study found, as their place costs both lengths; at K = 10
+  it takes 10 nm of height for 330 nm of wire, as the stated cell does.
+
+### The ends
+
+On the 23 layouts on gf180mcuD, whose PDK asks for end pads: the line ends at
+the decided point, the ends that `finish` leaves padless (but those that a
+statement excepts, 16 in each variant), and DMF.5's findings on the GDS:
+
+| Layout | Today | K = 100 | No line ends | Both, K = 100 |
+| -- | -- | -- | -- | -- |
+| Voltage divider, gf180mcuD | 0; 0; 0 | 0; 0; 0 | 1; 1; 0 | 2; 4; 3 |
+| Voltage divider, units 2:2, gf180mcuD | 0; 0; 0 | 0; 0; 0 | 1; 1; 0 | 2; 4; 3 |
+| Inverter, gf180mcuD | 2; 10; 10 | 2; 11; 10 | 6; 16; 16 | 6; 16; 16 |
+| Inverter x3, gf180mcuD | 2; 8; 8 | 2; 8; 8 | 6; 15; 15 | 6; 15; 15 |
+| Current mirror, gf180mcuD | 0; 2; 0 | 0; 2; 0 | 3; 0; 0 | 3; 0; 0 |
+| Current mirror, length 0.9, gf180mcuD | 0; 2; 0 | 0; 2; 0 | 3; 0; 0 | 3; 0; 0 |
+| Current mirror, length 1.1, gf180mcuD | 0; 2; 0 | 0; 2; 0 | 3; 0; 0 | 3; 0; 0 |
+| Current mirror, ratio 1, gf180mcuD | 0; 2; 0 | 0; 2; 0 | 3; 0; 0 | 3; 0; 0 |
+| Current mirror, width 3.6, gf180mcuD | 0; 2; 0 | 0; 2; 0 | 3; 4; 4 | 3; 4; 4 |
+| Current mirror, width 4.4, gf180mcuD | 0; 2; 0 | 0; 2; 0 | 3; 4; 4 | 3; 4; 4 |
+| Power switch, gf180mcuD | 0; 14; 14 | 0; 14; 14 | 33; 60; 60 | 33; 60; 60 |
+| Preamp, gf180mcuD | 0; 10; 10 | 0; 10; 10 | 0; 10; 10 | 0; 10; 10 |
+| OTA, gf180mcuD | 0; 8; 8 | 0; 8; 8 | 13; 2; 2 | 13; 2; 2 |
+| OTA, fast, gf180mcuD | 0; 8; 8 | 0; 8; 8 | 14; 6; 6 | 14; 6; 6 |
+| Low-offset OTA, gf180mcuD | 4; 18; 14 | 4; 18; 14 | 11; 24; 24 | 11; 24; 24 |
+| Double tail, gf180mcuD | 2; 30; 28 | 2; 30; 28 | 17; 34; 32 | 21; 42; 40 |
+| StrongARM, gf180mcuD | 3; 22; 26 | 3; 22; 26 | 13; 16; 20 | 13; 16; 20 |
+| StrongARM, four tracks, gf180mcuD | 3; 24; 28 | 3; 24; 28 | 13; 18; 22 | 13; 18; 22 |
+| Mirror bank, gf180mcuD | 0; 110; 110 | 0; 110; 110 | 68; 88; 88 | 68; 90; 90 |
+| Miller OTA, gf180mcuD | 2; 30; 28 | 2; 30; 28 | 50; 74; 70 | 50; 74; 70 |
+| Current DAC, gf180mcuD | 0; 16; 0 | 0; 16; 0 | 100; 84; 75 | 115; 98; 89 |
+| Buck stage, gf180mcuD | 0; 12; 12 | 0; 12; 12 | 134; 236; 236 | 134; 236; 236 |
+| Folded cascode, gf180mcuD | 9; 89; 92 | 9; 89; 92 | 178; 151; 144 | 178; 153; 146 |
+| All | 27; 421; 396 | 27; 422; 396 | 676; 844; 828 | 697; 876; 860 |
+
+At K = 100 nothing changes but one padless end of the inverter's, with no DMF.5
+finding more. Without the line ends, both counts double. Nine layouts have fewer
+padless ends, four of the six current mirrors, the OTA and its fast variant, the
+two StrongARMs and the mirror bank, and the rest more: the buck stage 12 to 236,
+the current DAC 16 to 84, the power switch 14 to 60, the folded cascode 89 to
+151 and the Miller OTA 30 to 74. By G13's reasons, the ends that it can't pad
+for "metal or cut spacing" go from 43 to 355, and for a "same-net corner neck"
+from 92 to 258.
+
+### The work
+
+Each decide pass's CP-SAT work, in units, the ten costliest today:
+
+| Layout | Today | K = 10 | K = 100 | K = 1,000 | No line ends | Both, K = 100 |
+| -- | -- | -- | -- | -- | -- | -- |
+| Folded cascode, gf180mcuD | 50.5 | 57.2 | 51.8 | 52.8 | 48.3 | 55.1 |
+| Current DAC, gf180mcuD | 32.8 | 32.1 | 28.5 | 24.6 | 32.8 | 41.8 |
+| Current DAC, sky130A | 10.8 | 13.9 | 11.1 | 9.6 | 10.8 | 11.1 |
+| Buck stage, sky130A | 8.7 | 10.2 | 10.2 | 11.4 | 8.7 | 10.2 |
+| Mirror bank, gf180mcuD | 5.7 | 5.5 | 10.5 | 5.3 | 5.3 | 10.5 |
+| Resistor preamp, sky130A | 4.7 | 5.9 | 9.0 | 5.1 | 4.7 | 9.0 |
+| Miller OTA, gf180mcuD | 4.1 | 12.0 | 5.2 | 4.9 | 3.8 | 4.9 |
+| Buck stage, gf180mcuD | 2.4 | 2.8 | 2.7 | 2.9 | 2.5 | 2.9 |
+| Low-offset OTA, sky130A | 2.4 | 3.4 | 6.1 | 3.5 | 2.4 | 6.1 |
+| Miller OTA, sky130A | 2.1 | 2.1 | 3.1 | 1.9 | 2.1 | 3.1 |
+| The 45 | 137.7 | 162.9 | 163.6 | 137.8 | 134.6 | 179.2 |
+
+- **Every decide pass at K = 100 fits a build's limits,** the costliest the
+  folded cascode's, 51.8 units against the budget's 110, 2.1 times. The 45 take
+  19 % more than today, and some twice: the mirror bank on gf180mcuD 5.7 to
+  10.5, the resistor preamp 4.7 to 9.0, the low-offset OTA on sky130A 2.4 to
+  6.1.
+- **No solve at K = 100 nears the 10 units a solve.** Re-solved at lower limits
+  a solve, the current DAC's on gf180mcuD all fit 3 units, as today, and the
+  folded cascode's 5, its largest the single cuts' level, as today.
+- **Without the line ends the lengths' level grows hard.** With both at K = 100
+  the folded cascode's lengths' solve takes more than 5 units, and the current
+  DAC's bounded edges' more than 5, with 767 conflicts. With both at K = 10 the
+  folded cascode's lengths' solve takes 13.2 units, past the limit, and its
+  layout fails to draw.
+
+### The size variants
+
+The 225 size variants that framework_tests pins of eleven layouts
+(`<block>_size_variants_golden`, but the procedural double tail's), drawn under
+each variant. Today 111 draw, as their goldens pin. "Moved" counts those that
+draw another box, wire length or count of padless ends, and "to more area" those
+of them whose cell grows at all, by more than 0.1 % in brackets:
+
+|  | Draw | Lost | Moved | Moved to more area |
+| -- | -- | -- | -- | -- |
+| Today | 111 |  |  |  |
+| K = 10 | 111 | 0 | 72 | 36 (22) |
+| K = 100 | 111 | 0 | 43 | 7 (2) |
+| K = 1,000 | 111 | 0 | 49 | 2 (2) |
+| No line ends | 111 | 0 | 43 | 0 |
+| Both, K = 100 | 110 | 1 | 74 | 7 (2) |
+
+- **At K = 100 none is lost,** and seven grow. Two grow by more than 0.1 %, the
+  mirror bank's and the current DAC's on sky130A at twice the unit's length, 0.6
+  % and 0.5 %, by the trade that their blocks' own cells make. Five of the
+  StrongARM's with four tracks on sky130A take 10 nm of height for wire, 0.06 to
+  0.08 % each. K = 10 grows 36, of which 22 by more than 0.1 %, each of those
+  taking height for wire, as the StrongARM's on sky130A, 1 to 2 % each.
+- **Without the line ends too, one is lost:** the current DAC on gf180mcuD at
+  twice the unit's length, whose bounded edges' solve takes 14.8 units, past a
+  solve's 10. Without the line ends alone none is, and the padless ends of the
+  variants on gf180mcuD go from 926 to 1,121.
+
+### What would be requalified
+
+- **At K = 100:** the current DAC, the double tail, the mirror bank, the OTA and
+  its fast variant, each on sky130A; the inverter on gf180mcuD, with the buffer,
+  which places its cell; the resistor preamp; and the StrongARM with four tracks
+  on gf180mcuD; and at least 43 size variants, in the goldens of ten of the
+  eleven layouts, all but the low-offset OTA's. Of the stated workarounds, the
+  mirror bank's contact orders, the voltage divider's `two_y` and the resistor
+  preamp's four `left_of`s draw the same cell without them, and go; the
+  low-offset OTA's single cuts stay.
+- **At K = 10:** those, and the folded cascode, the preamp, the StrongARM on
+  sky130A, the low-offset OTA on sky130A and the StrongARM with four tracks on
+  sky130A. **At K = 1,000:** those of K = 100, and the StrongARM on sky130A.
+- **Without the line ends:** 22 layouts, every one on gf180mcuD but the preamp,
+  the voltage dividers' among them for their cuts alone; with K = 100 too, 28.
+
 ## Risks
 
 - **Step 2 lengthens three layouts' wires.** The folded cascode's 13.1 µm is 0.6
   % of its wire; its requalification says whether it matters.
 - **The objective's steps move goldens,** and each block that moves is
-  requalified. The box's width and the line ends move layouts that K = 100 alone
-  leaves; step 6 measures before any moves, and step 7 changes the contract
-  once.
-- **K is a judgement.** K = 100 moves none of the six layouts measured as they
-  stand; whether it does elsewhere is step 6's to count.
+  requalified. The box at K = 100 moves 8 of the 45 layouts, of seven blocks,
+  and the buffer, which places the inverter's cell
+  ([Step 6](#step-6-the-objective-measured)). Step 7 changes the contract once.
+- **K is a judgement,** and its margin is finite. K = 100 and K = 1,000 differ
+  in two layouts, and K = 10 moves five more. The resistor preamp's steps stand
+  by the axis at K = 100 unstated, but leave it above about 180 nm of wire a nm,
+  as at K = 1,000: a block whose place hangs on K states it. The user's caveat
+  stands: K is revisited only if it proves a problem.
+- **The box costs work.** At K = 100 the 45 decide passes take 19 % more, 163.6
+  units against 137.7, and some layouts twice today's, the costliest still the
+  folded cascode's, 51.8 against 110.
 - **A derivation may still read a statement** somewhere that this study didn't
   find. The fixtures' tests, which caught the first repair, catch it.
 - **The complete solve takes more work,** 45 % more over the 45 layouts and 63 %
@@ -672,7 +917,9 @@ makes a list that a test holds, before steps 2 to 4 change what is drawn.
 - **A layout may yet decide a wire through a ring's opening.** It is refused at
   the drawing request, as it is today, until step 5.
 - **Size variants.** A sweep's variants take their choices again, and a bounded
-  trade may move more of them than strict order does; step 6 counts them.
+  trade may move more of them than strict order does. At K = 100 none of the 111
+  that draw today is lost and 43 move
+  ([Step 6](#step-6-the-objective-measured)).
 
 ## What it changes of the decisions
 
@@ -692,11 +939,11 @@ No entry is edited by this proposal; each step edits those that it changes.
     without an exception (steps 2, 3).
   - "The lowering's objective is lexicographic: ...": the key's order of kinds,
     a room, an order, a gap, a side, and the paragraph on the sides' ties (step
-    3); the levels, K and the box, as questions 4 and 5 are decided (step 7).
+    3); the lengths' level, K and the box, and the line ends kept before it
+    (step 7).
 - [Native rows and frames](../decisions/routing.md#native-rows-and-frames), "A
   gap between native rows is pinned, or at least a value, ...": what an `auto`
-  gap is and the rejected weighted sum, with what changed, if question 4 is
-  decided so (step 7).
+  gap is and the rejected weighted sum, with what question 4 changed (step 7).
 - [The lowering](../decisions/routing.md#the-lowering): "Budget the metric
   solve's work ...", the most that a layout takes (step 4); "A clearance proof
   is sought only where a pass draws ...", which request proves (step 4).
@@ -737,6 +984,25 @@ No entry is edited by this proposal; each step edits those that it changes.
   placement and routing solver:** rejected before, and nothing here needs them.
 - **A tolerance on the span,** or on any level: unbounded the other way, as the
   current DAC shows.
+- **K = 10:** five layouts more take height for wire, the folded cascode 900 nm
+  for 14.6 µm, and without the line ends its lengths' solve passes a solve's
+  limit and it fails to draw ([Step 6](#step-6-the-objective-measured)).
+- **K = 1,000:** nearer strict order, and the resistor preamp's steps leave the
+  axis again, as its place is worth about 180 nm of wire a nm of span.
+- **The line ends dropped,** question 5's alternative: on the 23 layouts on
+  gf180mcuD the padless ends go from 421 to 844 and DMF.5's findings from 396 to
+  828, and with the box at K = 100 too, to 876 and 860; the size variants'
+  padless ends on gf180mcuD go from 926 to 1,121, and with K = 100 too one
+  variant fails its work limit. G13 leaves the new ends padless for want of
+  room: by its reasons, 355 ends for metal or cut spacing where today 43 are,
+  and 258 for a same-net corner neck where today 92 are. Why the end pads' room
+  doesn't hold what the level holds, step 6 didn't study; the level stays until
+  a constraint holds it. It would save 4.0 % of the 45 layouts' area, 14.2 % of
+  the current DAC's on gf180mcuD, and up to 15 % of the mirror bank's and the
+  current mirrors' ([The ends](#the-ends)).
+- **An objective without a number,** which the user would prefer: none was found
+  that bounds the trade both ways, and none is sought now; K is revisited only
+  if it proves a problem.
 - **Goals by block,** a target for the area or the wire: the lowering would
   model specs.
 - **The wire length before the span:** K at 0, and every gap grows for any wire.
@@ -764,19 +1030,23 @@ No entry is edited by this proposal; each step edits those that it changes.
 
 ## Open questions
 
-Two, of the objective's levels, each the user's to decide once step 6 has
-measured it. The others are [decided](#decided).
-
-4. **One level of lengths at K, the box with its width?** It waits for step 6's
-   table of every layout's decide pass with the box, with K and with both.
-   *Recommended,* at K = 100.
-5. **The line ends dropped?** It waits for step 6's count of the padless ends
-   and the DMF.5 findings with and without them. *Recommended* if it counts no
-   more padless ends without them.
+None: each is [decided](#decided), 4 and 5 on 2026-11-21.
 
 ## Appendix: the measurements
 
-**The probes** are published, never to be merged, on the branch
+**Step 6's probes** are published, never to be merged, on the branch
+`t3/lowering-objective-step6-probes` at
+096f078079a42e53a867e1b39e54a2658060781d: main at 8f6af9b67 with
+`scratch/lowering_step6/` added, each target tagged `manual`. Its README gives
+every command of [Step 6](#step-6-the-objective-measured) with its inputs. They
+change no merged code: `objective_probe.patch` is applied to a clean tree to
+build the variants' program, which `LEDARE_PROBE_OBJECTIVE` steers, and the tree
+is reverted; `record.py` draws each layout with it and keeps what each drawing
+reports, `dmf5.py` runs the guideline deck, `compare.py` compares two
+recordings' drawings, and `limits.sh` re-solves a decide pass at lower limits a
+solve.
+
+**The study's probes** are published, never to be merged, on the branch
 `t3/proposal-lowering-objective-probes` at
 44df68012e61a694dcc46dfe40eb373e35986e13: main at c5894ed1b, the commit studied,
 with `scratch/lowering_study/` added, each target tagged `manual`. Its README
@@ -1018,3 +1288,63 @@ its single cuts, with `X@x1`'s x as high as it can be the first tie
 no tie moves it. In the decide pass's model, with `X@x1` held at −515 nm or
 nearer the axis (`variants write --hold`), it stands at −515 nm, the least span
 220 nm more and the wire 2,440 nm longer.
+
+### Step 6's table by layout
+
+Each layout's cell today, its box and its wire length in nm and the line ends at
+its decided point, and each variant's change of the box's width, its height and
+the wire length, in nm, with the area's; "=" where the drawing is the same, "=
+box and wire" where only its cuts differ:
+
+| Layout | Today: W × H | Wire | Line ends | K = 100 | K = 10 | K = 1,000 | No line ends | Both, K = 100 |
+| -- | -- | -- | -- | -- | -- | -- | -- | -- |
+| Voltage divider, gf180mcuD | 5,750 × 8,850 | 15,605 | 0 | = | = | = | = box and wire | −220, +100, +100 (−2.8 %) |
+| Voltage divider, sky130A | 3,610 × 24,290 | 28,285 | 0 | = | = | = | = | = |
+| Voltage divider, units 2:2, gf180mcuD | 7,150 × 8,850 | 17,005 | 0 | = | = | = | = box and wire | −220, +100, +100 (−2.0 %) |
+| Voltage divider, units 2:2, sky130A | 4,440 × 19,290 | 23,935 | 0 | = | = | = | = | = |
+| Inverter, gf180mcuD | 3,845 × 7,440 | 18,915 | 2 | −335, +70, −555 (−7.9 %) | −335, +70, −555 (−7.9 %) | −335, +70, −555 (−7.9 %) | −425, 0, −1,610 (−11.1 %) | −425, 0, −1,610 (−11.1 %) |
+| Inverter, sky130A | 2,720 × 6,800 | 15,995 | 0 | = | = | = | = | = |
+| Inverter x3, gf180mcuD | 3,510 × 14,480 | 25,220 | 2 | = | = | = | −90, 0, −975 (−2.6 %) | −90, 0, −975 (−2.6 %) |
+| Inverter x3, sky130A | 2,615 × 11,930 | 30,410 | 0 | = | = | = | = | = |
+| Current mirror, gf180mcuD | 9,940 × 4,940 | 19,430 | 0 | = | = | = | 0, −740, −2,775 (−15.0 %) | 0, −740, −2,775 (−15.0 %) |
+| Current mirror, sky130A | 8,180 × 3,585 | 13,430 | 0 | = | = | = | = | = |
+| Current mirror, length 0.9, gf180mcuD | 9,340 × 4,940 | 19,030 | 0 | = | = | = | 0, −740, −2,775 (−15.0 %) | 0, −740, −2,775 (−15.0 %) |
+| Current mirror, length 0.9, sky130A | 7,580 × 3,585 | 13,030 | 0 | = | = | = | = | = |
+| Current mirror, length 1.1, gf180mcuD | 10,540 × 4,940 | 19,830 | 0 | = | = | = | 0, −740, −2,775 (−15.0 %) | 0, −740, −2,775 (−15.0 %) |
+| Current mirror, length 1.1, sky130A | 8,780 × 3,585 | 13,830 | 0 | = | = | = | = | = |
+| Current mirror, ratio 1, gf180mcuD | 6,900 × 4,940 | 16,180 | 0 | = | = | = | +200, −740, −2,035 (−12.5 %) | +200, −740, −2,035 (−12.5 %) |
+| Current mirror, ratio 1, sky130A | 8,595 × 4,305 | 24,790 | 0 | = | = | = | = | = |
+| Current mirror, width 3.6, gf180mcuD | 9,940 × 4,740 | 18,530 | 0 | = | = | = | 0, −640, −2,590 (−13.5 %) | 0, −640, −2,590 (−13.5 %) |
+| Current mirror, width 3.6, sky130A | 8,180 × 3,315 | 13,650 | 0 | = | = | = | = | = |
+| Current mirror, width 4.4, gf180mcuD | 9,940 × 5,140 | 20,330 | 0 | = | = | = | 0, −755, −2,790 (−14.7 %) | 0, −755, −2,790 (−14.7 %) |
+| Current mirror, width 4.4, sky130A | 8,180 × 3,715 | 14,190 | 0 | = | = | = | = | = |
+| Power switch, gf180mcuD | 21,360 × 19,510 | 183,350 | 0 | = | = | = | 0, −1,030, −3,060 (−5.3 %) | 0, −1,030, −3,060 (−5.3 %) |
+| Power switch, sky130A | 28,210 × 17,835 | 301,205 | 0 | = | = | = | = | = |
+| Preamp, gf180mcuD | 22,500 × 26,815 | 350,305 | 0 | = | 0, +110, −2,970 (+0.4 %) | = | = | = |
+| OTA, gf180mcuD | 31,460 × 11,455 | 102,750 | 0 | = | = | = | 0, −225, −985 (−2.0 %) | 0, −225, −985 (−2.0 %) |
+| OTA, sky130A | 28,000 × 9,910 | 88,935 | 0 | −30, 0, 0 (−0.1 %) | −30, 0, 0 (−0.1 %) | −30, 0, 0 (−0.1 %) | = | −30, 0, 0 (−0.1 %) |
+| OTA, fast, gf180mcuD | 21,620 × 11,485 | 56,520 | 0 | = | = | = | 0, −470, −1,945 (−4.1 %) | 0, −470, −1,945 (−4.1 %) |
+| OTA, fast, sky130A | 16,240 × 9,120 | 40,375 | 0 | −30, 0, 0 (−0.2 %) | −30, 0, 0 (−0.2 %) | −30, 0, 0 (−0.2 %) | = | −30, 0, 0 (−0.2 %) |
+| Low-offset OTA, gf180mcuD | 28,110 × 37,925 | 507,685 | 4 | = | = | = | 0, −540, −4,415 (−1.4 %) | 0, −540, −4,415 (−1.4 %) |
+| Low-offset OTA, sky130A | 86,650 × 39,430 | 1,258,445 | 0 | = | 0, +10, −330 (+0.0 %) | = | = | = |
+| Double tail, gf180mcuD | 15,310 × 17,980 | 252,560 | 2 | = | = | = | 0, −440, −4,300 (−2.4 %) | −470, −220, −4,300 (−4.3 %) |
+| Double tail, sky130A | 10,820 × 16,365 | 201,040 | 0 | −430, +200, +410 (−2.8 %) | −400, +200, 0 (−2.5 %) | −430, +200, +410 (−2.8 %) | = | −430, +200, +410 (−2.8 %) |
+| StrongARM, gf180mcuD | 15,000 × 20,935 | 267,855 | 3 | = | = | = | −140, −235, −1,250 (−2.0 %) | −140, −235, −1,250 (−2.0 %) |
+| StrongARM, sky130A | 11,160 × 14,325 | 174,290 | 0 | = | 0, +230, −5,680 (+1.6 %) | 0, −10, +1,540 (−0.1 %) | = | = |
+| StrongARM, four tracks, gf180mcuD | 15,000 × 21,615 | 276,585 | 3 | 0, −540, +3,620 (−2.5 %) | 0, −540, +3,620 (−2.5 %) | 0, −540, +3,620 (−2.5 %) | −140, −235, −1,250 (−2.0 %) | −140, −775, +2,370 (−4.5 %) |
+| StrongARM, four tracks, sky130A | 11,160 × 15,075 | 180,750 | 0 | = | 0, +10, −480 (+0.1 %) | = | = | = |
+| Mirror bank, gf180mcuD | 73,955 × 28,760 | 1,177,310 | 0 | = | = | = | −965, −4,000, −44,380 (−15.0 %) | −1,095, −4,000, −42,300 (−15.2 %) |
+| Mirror bank, sky130A | 70,505 × 20,875 | 1,061,535 | 0 | −400, +180, +600 (+0.3 %) | −400, +180, +600 (+0.3 %) | −415, +180, +4,380 (+0.3 %) | = | −400, +180, +600 (+0.3 %) |
+| Miller OTA, gf180mcuD | 70,010 × 35,050 | 645,640 | 2 | = | = | = | 0, −860, −14,875 (−2.5 %) | 0, −860, −14,875 (−2.5 %) |
+| Miller OTA, sky130A | 41,670 × 31,410 | 469,270 | 0 | = | = | = | = | = |
+| Current DAC, gf180mcuD | 80,105 × 55,020 | 1,643,445 | 0 | = | = | = | −190, −7,685, −63,010 (−14.2 %) | −1,400, −7,125, −64,545 (−14.5 %) |
+| Current DAC, sky130A | 76,525 × 33,995 | 1,402,240 | 0 | −1,000, +400, −1,800 (−0.1 %) | −1,000, +400, −1,800 (−0.1 %) | −1,000, +400, −1,800 (−0.1 %) | = | −1,000, +400, −1,800 (−0.1 %) |
+| Buck stage, gf180mcuD | 80,160 × 59,475 | 2,118,695 | 0 | = | = | = | 0, −1,485, −4,295 (−2.5 %) | 0, −1,485, −4,295 (−2.5 %) |
+| Buck stage, sky130A | 127,935 × 24,100 | 1,396,045 | 0 | = | = | = | = | = |
+| Resistor preamp, sky130A | 17,780 × 43,475 | 530,215 | 0 | −1,200, +200, −3,400 (−6.3 %) | −1,200, +200, −3,400 (−6.3 %) | −1,200, +200, −3,400 (−6.3 %) | = | −1,200, +200, −3,400 (−6.3 %) |
+| Folded cascode, gf180mcuD | 40,740 × 93,975 | 2,098,410 | 9 | = | 0, +900, −14,570 (+1.0 %) | = | 0, −5,380, −79,930 (−5.7 %) | 0, −5,320, −95,290 (−5.7 %) |
+| Mirror bank without its contact orders, gf180mcuD | 73,955 × 28,760 | 1,177,310 | 0 | = | = | = | −965, −4,000, −44,380 (−15.0 %) | −1,095, −4,000, −42,300 (−15.2 %) |
+| Mirror bank without its contact orders, sky130A | 70,505 × 20,870 | 1,094,360 | 0 | −400, +185, −32,225 (+0.3 %) | −400, +185, −32,225 (+0.3 %) | −415, +185, −28,445 (+0.3 %) | = | −400, +185, −32,225 (+0.3 %) |
+| Voltage divider without `two_y`, sky130A | 4,010 × 24,135 | 28,130 | 0 | −400, +155, +155 (−9.4 %) | −400, +155, +155 (−9.4 %) | −400, +155, +155 (−9.4 %) | = | −400, +155, +155 (−9.4 %) |
+| Low-offset OTA without its single cuts, sky130A | 86,650 × 39,490 | 1,259,705 | 0 | = | 0, +10, −330 (+0.0 %) | = | = | = |
+| Resistor preamp without its four `left_of`s, sky130A | 17,780 × 43,215 | 577,695 | 0 | −1,200, +460, −50,880 (−5.8 %) | −1,200, +460, −50,880 (−5.8 %) | −1,200, +200, −3,400 (−6.3 %) | = | −1,200, +460, −50,880 (−5.8 %) |
