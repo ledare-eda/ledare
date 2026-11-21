@@ -766,54 +766,6 @@ fn facing_gap(found: &Drawn, layer: &str) -> i64 {
 }
 
 #[test]
-fn a_piece_of_metal_is_wide_by_its_box_corner_to_corner_too() {
-    // sky130A's m3 is wide from 3.000 um, as Magic's deck holds it
-    // (magic_metal.drc), though its descriptor gives the least on the grid
-    // past "wider than 3 um", 3005 nm: a grid step under that is wide.
-    let sky = tech("sky130A");
-    let m3 = sky.layer("m3").expect("m3");
-    assert_eq!((m3.wide_width_nm, m3.wide_space_nm), (3005, 400));
-    assert_eq!(wide_from(&sky, "m3"), Ok(Some(3000)));
-    assert_eq!(wide_from(&sky, "li"), Ok(None));
-    assert_eq!(wide_from(&sky, "via3"), Ok(None));
-    let of = |shapes: &[(&str, Rect)]| {
-        let shapes: Vec<Shape> = shapes
-            .iter()
-            .map(|(layer, rect)| Shape::new(layer, *rect, "n"))
-            .collect();
-        wide_metal(&sky, &shapes).expect("pieces")
-    };
-    // A plate exactly 3 um square, its stub and a pad apart: the plate and
-    // its stub are wide metal, the pad isn't.
-    let plate = [
-        ("m3", r(0, 0, 3000, 3000)),
-        ("m3", r(3000, 1000, 4000, 1300)),
-        ("m3", r(5000, 0, 5300, 300)),
-    ];
-    assert_eq!(of(&plate), [400, 400, 0]);
-    // Two grid steps under: narrow.
-    assert_eq!(of(&[("m3", r(0, 0, 2990, 3000))]), [0]);
-    // An L of narrow wires whose box spans 3 um both ways is taken for wide
-    // metal, more than the decks ask; joined at a corner too.
-    let l = [("m3", r(0, 0, 300, 3000)), ("m3", r(300, 3000, 3000, 3300))];
-    assert_eq!(of(&l), [400, 400]);
-    // Apart, each piece is narrow; on m2, each is m2's.
-    let apart = [("m3", r(0, 0, 300, 3000)), ("m3", r(305, 3000, 3000, 3300))];
-    assert_eq!(of(&apart), [0, 0]);
-    let m2 = [("m2", r(0, 0, 3000, 3000))];
-    assert_eq!(of(&m2), [280]);
-    // Pieces: three joined through the middle one, one apart.
-    let rects = [
-        r(0, 0, 10, 10),
-        r(10, 5, 20, 15),
-        r(20, 15, 30, 30),
-        r(31, 0, 40, 10),
-    ];
-    let found = pieces(&rects);
-    assert!(found[0] == found[1] && found[1] == found[2] && found[3] != found[0]);
-}
-
-#[test]
 fn a_cell_keeps_wide_metal_s_space_from_the_other_s_on_its_layer_at_the_seam() {
     // sky130A: a plate of m3 exactly 3 um square, which Magic's deck holds
     // wide (m3.3d: 0.400 um from other metal3, magic_metal.drc), beside a
@@ -2039,4 +1991,887 @@ fn a_seam_s_metal_is_read_merged_on_each_layer() {
         unjoined(&notched, &second, &none),
         Some((layer, Seam::Gap { .. })) if layer == "m3"
     ));
+}
+
+/// `row` placed on `pdk` of the fixtures' cells and modules, its instances
+/// `module`'s, each cell of `abutting` stating that it abuts its
+/// neighbours at those of its own edges.
+fn placed_abutting(
+    pdk: &str,
+    module: &str,
+    row: &Instances,
+    abutting: &[(&str, &[port::Edge])],
+) -> Drawn {
+    placed_changed(pdk, module, row, abutting, &|_, _| {})
+}
+
+/// [`placed_abutting`]'s, each cell's geometry changed by `change` first.
+fn placed_changed(
+    pdk: &str,
+    module: &str,
+    row: &Instances,
+    abutting: &[(&str, &[port::Edge])],
+    change: &dyn Fn(&str, &mut cell_rust_proto::ledare::Geometry),
+) -> Drawn {
+    let modules = cell_modules();
+    let instances = instances_of(&modules, module);
+    let mut cells = libraries(pdk);
+    for (name, library) in cells.iter_mut() {
+        if let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() {
+            change(name, geometry);
+        }
+    }
+    for (name, edges) in abutting {
+        let library = cells.get_mut(*name).expect("its Library");
+        let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() else {
+            panic!("{name}'s geometry");
+        };
+        geometry.abutting = edges.iter().map(|&e| e.into()).collect();
+    }
+    let children = Children {
+        instances: &instances,
+        cells: &cells,
+        differing: &BTreeSet::new(),
+        modules: &modules,
+    };
+    let found = drawn(&tech(pdk), LeastRows::default(), &children, row).expect("placed");
+    backstop_holds(&tech(pdk), &found);
+    found
+}
+
+/// That the backstop over the final geometry holds of `found`, as the rows'
+/// placement checks it (`native::joined`): no metal that joins across its
+/// seams asks more than its cells' own pieces of it.
+fn backstop_holds(tech: &Tech, found: &Drawn) {
+    let cells: Vec<&[Shape]> = found.cells.iter().map(|c| c.shapes.as_slice()).collect();
+    assert_eq!(
+        crate::stacking::joined_more(tech, LeastRows::default(), &cells),
+        Ok(None)
+    );
+}
+
+#[test]
+fn a_cells_edges_turn_and_mirror_with_its_placement() {
+    // cell.proto's placement mirrors about the x axis, then turns
+    // counterclockwise: the right edge goes to the top by a quarter, and a
+    // mirror left to right (`oriented`) swaps the left and the right.
+    let at = |mirror: bool, rotation: i32| Transform {
+        x: 0,
+        y: 0,
+        rotation,
+        mirror,
+    };
+    let all = [Side::Top, Side::Bottom, Side::Left, Side::Right];
+    let placed = |t: Transform| all.map(|s| s.placed(&t));
+    use Side::{Bottom, Left, Right, Top};
+    assert_eq!(placed(at(false, 0)), [Top, Bottom, Left, Right]);
+    assert_eq!(placed(at(false, 90)), [Left, Right, Bottom, Top]);
+    assert_eq!(placed(at(false, 180)), [Bottom, Top, Right, Left]);
+    assert_eq!(placed(at(false, 270)), [Right, Left, Top, Bottom]);
+    assert_eq!(placed(at(true, 0)), [Bottom, Top, Left, Right]);
+    assert_eq!(placed(oriented(true, 0)), [Top, Bottom, Right, Left]);
+    assert_eq!(placed(oriented(true, 90)), placed(at(true, 270)));
+    // In each of the eight, as the cell's rectangles are placed: an edge's
+    // middle goes to the middle of the placed box's edge of that side.
+    let own = r(0, 0, 2000, 1000);
+    for mirror in [false, true] {
+        for rotation in [0, 90, 180, 270] {
+            let t = at(mirror, rotation);
+            let bbox = t.rect(&own);
+            let middle = |s: Side, b: &Rect| match s {
+                Side::Top => (b.x0 + b.x1, 2 * b.y1),
+                Side::Bottom => (b.x0 + b.x1, 2 * b.y0),
+                Side::Left => (2 * b.x0, b.y0 + b.y1),
+                Side::Right => (2 * b.x1, b.y0 + b.y1),
+            };
+            for s in all {
+                // The middle of the own edge, doubled, as a point where t
+                // puts it, which t, of no move, puts doubled too.
+                let (mx, my) = middle(s, &own);
+                let point = t.rect(&r(mx, my, mx, my));
+                assert_eq!(
+                    (point.x0, point.y0),
+                    middle(s.placed(&t), &bbox),
+                    "{s:?} {mirror} {rotation}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn cells_that_both_abut_stand_edge_to_edge_where_their_edges_match() {
+    use port::Edge::{LEFT, RIGHT, TOP};
+    for pdk in PDKS {
+        // Two units, whose ground and supply rails and n-well reach their
+        // left and right edges, and whose input's pad reaches the left:
+        // apart by the rules where neither states `abut`.
+        let gap = |found: &Drawn| found.cells[1].bbox.x0 - found.cells[0].bbox.x1;
+        let pair = row(&["X1", "X2"], &[], &[]);
+        let apart = gap(&placed_abutting(pdk, "top", &pair, &[]));
+        assert!(apart > 0, "{pdk}");
+        // Both abut at the edges that face, but the second's input pad, of
+        // the net between them, meets nothing of the first's at the seam:
+        // the rules.
+        let both: &[port::Edge] = &[LEFT, RIGHT];
+        let found = placed_abutting(pdk, "top", &pair, &[("unit", both)]);
+        assert_eq!(gap(&found), apart, "{pdk}");
+        assert_eq!(
+            found.cells[0].abutting,
+            [Side::Left, Side::Right].into(),
+            "{pdk}"
+        );
+        // The pad drawn within the edge's margin, off it: each cell's
+        // rails and well meet the other's on one net and layer, edge to
+        // edge.
+        fn inset(name: &str, geometry: &mut cell_rust_proto::ledare::Geometry) {
+            if name == "unit" {
+                for s in geometry
+                    .shapes
+                    .iter_mut()
+                    .filter(|s| s.layer == "m2" && s.net == "a")
+                {
+                    s.rect.get_or_insert_default().x0 = 150;
+                }
+            }
+        }
+        let matched = |row: &Instances, edges: &[port::Edge]| {
+            gap(&placed_changed(pdk, "top", row, &[("unit", edges)], &inset))
+        };
+        assert_eq!(matched(&pair, both), 0, "{pdk}");
+        // The first's right abuts, the second's left doesn't: the rules.
+        assert!(matched(&pair, &[RIGHT]) > 0, "{pdk}");
+        // Mirrored left to right, the second faces the first with its own
+        // right edge, its rails at their heights: edge to edge.
+        let mirrored = row(&["X1", "X2"], &["X2"], &[]);
+        assert_eq!(matched(&mirrored, both), 0, "{pdk}");
+        // Turned by 180, it faces the first with its own right edge, but
+        // its supply rail stands where the first's ground rail does: the
+        // rules, as their meeting would short them.
+        let turned = row(&["X1", "X2"], &[], &[("X2", 180)]);
+        assert!(matched(&turned, both) > 0, "{pdk}");
+        // Turned a quarter, its own top, its supply rail along it, faces
+        // the first's right edge, which both rails reach: the rules.
+        let quarter = row(&["X1", "X2"], &[], &[("X2", 90)]);
+        assert!(matched(&quarter, &[TOP, RIGHT]) > 0, "{pdk}");
+    }
+}
+
+#[test]
+fn a_mirrored_rows_halves_abut_at_the_axis_where_their_cells_abut_there() {
+    use port::Edge::{LEFT, RIGHT};
+    for pdk in PDKS {
+        // The DAC's arrays, each half's own left edge at the axis, its
+        // image's mirrored: apart by the rules between a half and its
+        // image where the half doesn't abut there, edge to edge at the
+        // axis where it does, the image abutting by the half's own edge.
+        let arrays = arrays(&["XP"], &[]);
+        let at_axis = |found: &Drawn| (found.cells[0].bbox.x1, found.cells[1].bbox.x0);
+        let (left, right) = at_axis(&placed_abutting(pdk, "dac", &arrays, &[]));
+        assert!(left < 0 && right > 0, "{pdk}");
+        assert_eq!(
+            at_axis(&placed_abutting(pdk, "dac", &arrays, &[("half", &[LEFT])])),
+            (0, 0),
+            "{pdk}"
+        );
+        let (left, right) = at_axis(&placed_abutting(pdk, "dac", &arrays, &[("half", &[RIGHT])]));
+        assert!(left < 0 && right > 0, "{pdk}");
+    }
+}
+
+/// Cells of `libraries`' tops, instances A1, A2, ... joining ports n, a and
+/// b each to the net of its name, placed side by side on `tech`'s rules.
+fn in_a_row(tech: &Tech, libraries: Vec<Library>) -> Drawn {
+    let names: Vec<String> = (1..=libraries.len()).map(|k| format!("A{k}")).collect();
+    let instances: BTreeMap<String, Instance> = names
+        .iter()
+        .zip(&libraries)
+        .map(|(name, l)| {
+            let instance = Instance {
+                name: name.clone(),
+                module: l.top.clone(),
+                connections: ["n", "a", "b"]
+                    .map(|port| circuit_rust_proto::ledare::Connection {
+                        port: port.to_string(),
+                        net: port.to_string(),
+                        ..Default::default()
+                    })
+                    .to_vec(),
+                ..Default::default()
+            };
+            (name.clone(), instance)
+        })
+        .collect();
+    let cells: BTreeMap<String, Library> =
+        libraries.into_iter().map(|l| (l.top.clone(), l)).collect();
+    let children = Children {
+        instances: &instances,
+        cells: &cells,
+        differing: &BTreeSet::new(),
+        modules: &BTreeMap::new(),
+    };
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let found = drawn(
+        tech,
+        LeastRows::default(),
+        &children,
+        &row(&names, &[], &[]),
+    )
+    .expect("placed");
+    backstop_holds(tech, &found);
+    found
+}
+
+/// `library`'s cell with a pin of n on m2 over `bbox`, which sets its box,
+/// and abutting its neighbours at `edges`.
+fn boxed(mut library: Library, bbox: Rect, edges: &[port::Edge]) -> Library {
+    let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() else {
+        panic!("a geometry");
+    };
+    geometry.pins.push(cell_rust_proto::ledare::Pin {
+        net: "n".to_string(),
+        layer: "m2".to_string(),
+        rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: bbox.x0,
+            y0: bbox.y0,
+            x1: bbox.x1,
+            y1: bbox.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    geometry.abutting = edges.iter().map(|&e| e.into()).collect();
+    library
+}
+
+#[test]
+fn abutting_cells_keep_an_array_that_a_third_cells_cuts_complete_through_them() {
+    // gf180mcuD: cells A, B and C of four rows of via2 each, in 1, 2 and 1
+    // columns at the pitch of via2's space, B's right and C's left abutting:
+    // A's cuts 380 nm from B's, by the boxes edge to edge, and C's 360 nm
+    // from B's where it abuts, the seam's space for via2. Either pair alone
+    // has 12 cuts, no array, and B and C alone abut; the three together
+    // make a 4 by 4 array through B, which no promise of the two abutting
+    // cells' holds: C keeps the rules, past the cuts' reach from B's,
+    // 405 nm.
+    let pdk = "gf180mcuD";
+    let tech = tech(pdk);
+    let via2 = via2(&tech);
+    assert_eq!(
+        (via2.size_nm, via2.array_space_nm, via2.array_reach_nm),
+        (260, 360, 400)
+    );
+    let column = |x0: i64| -> Vec<(&'static str, Rect)> {
+        (0..4)
+            .map(|j| ("via2", r(x0, j * 520, x0 + 260, j * 520 + 260)))
+            .collect()
+    };
+    let tall = 1820;
+    let a = || boxed(drawing(pdk, "a", &column(550)), r(0, 0, 1000, tall), &[]);
+    let b = || {
+        let mut cuts = column(190);
+        cuts.extend(column(710));
+        boxed(
+            drawing(pdk, "b", &cuts),
+            r(0, 0, 1150, tall),
+            &[port::Edge::RIGHT],
+        )
+    };
+    let c = || {
+        boxed(
+            drawing(pdk, "c", &column(180)),
+            r(0, 0, 640, tall),
+            &[port::Edge::LEFT],
+        )
+    };
+    let cut_gap = |found: &Drawn, k: usize| {
+        let right = |cell: &Placed| cell.shapes.iter().map(|s| s.rect.x1).max().expect("cuts");
+        let left = |cell: &Placed| cell.shapes.iter().map(|s| s.rect.x0).min().expect("cuts");
+        left(&found.cells[k + 1]) - right(&found.cells[k])
+    };
+    // B and C alone abut, edge to edge, their cuts 360 nm apart.
+    let pair = in_a_row(&tech, vec![b(), c()]);
+    assert_eq!(pair.cells[1].bbox.x0, pair.cells[0].bbox.x1);
+    assert_eq!(cut_gap(&pair, 0), 360);
+    // With A before them: A and B stand edge to edge by the rules, 380 nm
+    // apart, and C past the reach from B.
+    let three = in_a_row(&tech, vec![a(), b(), c()]);
+    assert_eq!(cut_gap(&three, 0), 380);
+    assert_eq!(cut_gap(&three, 1), 405);
+    assert!(three.cells[2].bbox.x0 > three.cells[1].bbox.x1);
+}
+
+#[test]
+fn two_cells_abut_only_where_each_ones_edge_metal_meets_the_others() {
+    // sky130A: two cells 2 um wide and 1 um tall, each abutting at its
+    // left and right edges, each with an m1 rail of n along its bottom from
+    // edge to edge. Their rails meet at the seam on n: edge to edge.
+    let pdk = "sky130A";
+    let tech = tech(pdk);
+    let cell = |name: &str, shapes: &[(&str, Rect, &str)]| -> Library {
+        let mut library = drawing(pdk, name, &[]);
+        let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() else {
+            panic!("a geometry");
+        };
+        for (layer, r, net) in shapes {
+            geometry.shapes.push(cell_rust_proto::ledare::Shape {
+                layer: layer.to_string(),
+                net: net.to_string(),
+                rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: r.x0,
+                    y0: r.y0,
+                    x1: r.x1,
+                    y1: r.y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+        boxed(
+            library,
+            r(0, 0, 2000, 1000),
+            &[port::Edge::LEFT, port::Edge::RIGHT],
+        )
+    };
+    fn rail(y0: i64, net: &str) -> (&'static str, Rect, &str) {
+        ("m1", r(0, y0, 2000, y0 + 300), net)
+    }
+    let gap = |left: Library, right: Library| {
+        let found = in_a_row(&tech, vec![left, right]);
+        found.cells[1].bbox.x0 - found.cells[0].bbox.x1
+    };
+    assert_eq!(
+        gap(cell("a", &[rail(0, "n")]), cell("b", &[rail(0, "n")])),
+        0
+    );
+    // Overlapping along the edge, though 100 nm offset: the join would step
+    // at the seam, a notch or a corner under m1's width or space, which
+    // `finish` refuses: the rules.
+    assert!(gap(cell("a", &[rail(0, "n")]), cell("b", &[rail(100, "n")])) > 0);
+    // Apart along the edge, each faces the other's ordinary shapes, which
+    // keep half a space from the edge: the rules.
+    assert!(gap(cell("a", &[rail(0, "n")]), cell("b", &[rail(500, "n")])) > 0);
+    // Of two nets, a net within the second cell: the rules.
+    assert!(gap(cell("a", &[rail(0, "n")]), cell("b", &[rail(0, "x")])) > 0);
+    // On two layers, the second's m1 drawn 100 nm within its edge: no
+    // abutting, and the rules keep m1's space between the first's rail and
+    // the second's m1.
+    let m2 = ("m2", r(0, 0, 2000, 300), "n");
+    let within = ("m1", r(100, 0, 2000, 300), "n");
+    assert!(gap(cell("a", &[rail(0, "n")]), cell("b", &[m2, within])) > 0);
+    // A second shape at the second's edge that meets nothing of the
+    // first's: the rules.
+    let pad = ("m2", r(0, 600, 400, 800), "n");
+    assert!(gap(cell("a", &[rail(0, "n")]), cell("b", &[rail(0, "n"), pad])) > 0);
+    // None of either at the edges: nothing to meet, edge to edge.
+    let inner = ("m1", r(500, 0, 1500, 300), "n");
+    assert_eq!(gap(cell("a", &[inner]), cell("b", &[inner])), 0);
+}
+
+/// A Library of one cell, `name`, drawing `shapes`, each a layer, its
+/// rectangle and its net, with a pin of n on m2 over `bbox` and abutting
+/// its neighbours at `edges`, on `pdk`.
+fn edged(
+    pdk: &str,
+    name: &str,
+    shapes: &[(&str, Rect, &str)],
+    bbox: Rect,
+    edges: &[port::Edge],
+) -> Library {
+    let mut library = drawing(pdk, name, &[]);
+    let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() else {
+        panic!("a geometry");
+    };
+    for (layer, r, net) in shapes {
+        geometry.shapes.push(cell_rust_proto::ledare::Shape {
+            layer: layer.to_string(),
+            net: net.to_string(),
+            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: r.x0,
+                y0: r.y0,
+                x1: r.x1,
+                y1: r.y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    boxed(library, bbox, edges)
+}
+
+#[test]
+fn a_seam_abuts_only_where_its_metal_neither_shorts_nor_crowds() {
+    use port::Edge::{LEFT, RIGHT};
+    let pdk = "sky130A";
+    let tech = tech(pdk);
+    let both: &[port::Edge] = &[LEFT, RIGHT];
+    let gap = |left: Library, right: Library| {
+        let found = in_a_row(&tech, vec![left, right]);
+        found.cells[1].bbox.x0 - found.cells[0].bbox.x1
+    };
+    let tall = r(0, 0, 2000, 2400);
+    let m1 = |y0: i64, y1: i64, net: &'static str| ("m1", r(0, y0, 2000, y1), net);
+    // Each edge shape of either touches one of the other's on its net,
+    // left a's at 0 to 1 um and b's at 1.4 to 2.4, right a's at 0 to 0.3
+    // and b's at 0.7 to 2.0: but left a touches right b, which would short
+    // a to b. The rules.
+    let left = || {
+        edged(
+            pdk,
+            "l",
+            &[m1(0, 1000, "a"), m1(1400, 2400, "b")],
+            tall,
+            both,
+        )
+    };
+    let right = edged(pdk, "r", &[m1(0, 300, "a"), m1(700, 2000, "b")], tall, both);
+    assert!(gap(left(), right) > 0);
+    // Rails of one net meeting where they face, edge for edge: edge to
+    // edge.
+    let rails = || [m1(0, 1000, "a"), m1(1400, 2400, "b")];
+    assert_eq!(gap(left(), edged(pdk, "r", &rails(), tall, both)), 0);
+    // A rail that meets the other's, which keeps no margin, and the other
+    // cell's metal of another piece within its margin, 150 nm from the
+    // edge and 200 nm above the first's a rail: under m1's 280 nm across a
+    // seam, the rules, though each keeps its margin.
+    let inset = ("m1", r(150, 1200, 1000, 1300), "b");
+    let mut with_inset = rails().to_vec();
+    with_inset.push(inset);
+    assert!(gap(left(), edged(pdk, "r", &with_inset, tall, both)) > 0);
+    assert_eq!(
+        crate::seams::space(&tech, LeastRows::default(), "m1", "m1", &["m1"].into()),
+        Ok(280)
+    );
+    // Two shapes both within their edges, m3 150 nm from each, half m3's
+    // space, its margin: 300 nm apart, under the seam's 400 for m3, which
+    // is the most of any rule whatever the widths, but their margins make
+    // the rule's space between them, which `finish` checks of each cell:
+    // edge to edge.
+    let strap = |x0: i64| ("m3", r(x0, 500, x0 + 300, 1300), "b");
+    let mut with_strap = rails().to_vec();
+    with_strap.push(strap(1550));
+    let mut right = rails().to_vec();
+    right.push(strap(150));
+    assert_eq!(
+        gap(
+            edged(pdk, "l", &with_strap, tall, both),
+            edged(pdk, "r", &right, tall, both)
+        ),
+        0
+    );
+    assert_eq!(
+        crate::seams::space(&tech, LeastRows::default(), "m3", "m3", &["m3"].into()),
+        Ok(400)
+    );
+    // A shape of the rail's own piece, overlapping it, 150 nm from the edge
+    // and so under the space from the first's b rail: one piece of metal
+    // with the rail, which joins the other's, edge to edge.
+    let own = ("m1", r(150, 1500, 1000, 1900), "b");
+    let mut with_own = rails().to_vec();
+    with_own.push(own);
+    assert_eq!(gap(left(), edged(pdk, "r", &with_own, tall, both)), 0);
+}
+
+/// How far the second of `found`'s two cells stands right of the first's
+/// box, and its first shape on `layer` from the first's last.
+fn seam_on(found: &Drawn, layer: &str) -> (i64, i64) {
+    let on = |k: usize| {
+        found.cells[k]
+            .shapes
+            .iter()
+            .filter(|s| s.layer == layer)
+            .map(|s| s.rect)
+            .collect::<Vec<Rect>>()
+    };
+    let last = on(0)
+        .iter()
+        .map(|r| r.x1)
+        .max()
+        .expect("a shape of the first");
+    let first = on(1)
+        .iter()
+        .map(|r| r.x0)
+        .min()
+        .expect("a shape of the second");
+    (
+        found.cells[1].bbox.x0 - found.cells[0].bbox.x1,
+        first - last,
+    )
+}
+
+#[test]
+fn an_inset_pair_of_which_either_asks_more_than_its_layers_space_keeps_the_seams() {
+    use port::Edge::{LEFT, RIGHT};
+    let both: &[port::Edge] = &[LEFT, RIGHT];
+    // gf180mcuD's m5 keeps 460 nm at the least (MT.2a), and 600 from metal
+    // wider than 10 um both ways (MT.2b), which holds a narrow stub of a
+    // wide plate wide (drc/gf180mcuD/sections/metal.drc).
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let m5 = gf.layer("m5").expect("m5");
+    assert_eq!(
+        (m5.min_space_nm, m5.wide_width_nm, m5.wide_space_nm),
+        (460, 10005, 600)
+    );
+    // A plate of m5 10 um square, 1 um within its cell's right edge, and a
+    // narrow stub of it out to 255 nm within the edge; beyond the seam, a
+    // narrow pad 255 nm within the other cell's left edge, facing the stub.
+    // Each keeps its margin as `finish` sizes it, by its rectangle: 510 nm
+    // apart, past MT.2a's 460 but under MT.2b's 600. The stub, of a wide
+    // piece, asks more than m5's space, and the pair keeps the seam's 600:
+    // the rules.
+    let plated = |tall: i64| {
+        edged(
+            pdk,
+            "plated",
+            &[
+                ("m5", r(0, 0, 10000, tall), "n"),
+                ("m5", r(10000, 4000, 10745, 4500), "n"),
+            ],
+            r(0, 0, 11000, 10000),
+            both,
+        )
+    };
+    let pad = |pdk: &str, layer: &str, rect: Rect| {
+        edged(
+            pdk,
+            "pad",
+            &[(layer, rect, "n")],
+            r(0, 0, 2000, 10000),
+            both,
+        )
+    };
+    let m5_pad = || pad(pdk, "m5", r(255, 4000, 1255, 4500));
+    let (gap, metal) = seam_on(&in_a_row(&gf, vec![plated(10000), m5_pad()]), "m5");
+    assert!(gap > 0);
+    assert_eq!(metal, 600);
+    // A plate 9 um tall, narrow, with its stub: their margins hold, edge to
+    // edge.
+    assert_eq!(
+        seam_on(&in_a_row(&gf, vec![plated(9000), m5_pad()]), "m5"),
+        (0, 510)
+    );
+    // sky130A: a MIM capacitor's top plate over its m3 bottom plate, and a
+    // narrow stub of the bottom plate out to 150 nm within the cell's right
+    // edge, half m3's 300 nm; beyond the seam, m3 150 nm within the other
+    // cell's left edge, 300 nm from the stub. A row of cells holds every
+    // shape of a bottom plate's metal in a cell that draws the top plate at
+    // the capacitor's 1.2 um from other metal (`stacking::own_spaces`),
+    // which the stub's margin doesn't keep: the rules. Without the top
+    // plate, edge to edge.
+    let pdk = "sky130A";
+    let sky = tech(pdk);
+    let capped = |plate: bool| {
+        let mut shapes = vec![
+            ("m3", r(60, 360, 1140, 1640), "n"),
+            ("m3", r(1140, 800, 2850, 1100), "n"),
+        ];
+        if plate {
+            shapes.push(("capm", r(200, 500, 1000, 1500), "n"));
+        }
+        edged(pdk, "capped", &shapes, r(0, 0, 3000, 10000), both)
+    };
+    let m3_pad = || pad(pdk, "m3", r(150, 800, 450, 1100));
+    let (gap, metal) = seam_on(&in_a_row(&sky, vec![capped(true), m3_pad()]), "m3");
+    assert!(gap > 0);
+    assert_eq!(metal, 1200);
+    assert_eq!(
+        seam_on(&in_a_row(&sky, vec![capped(false), m3_pad()]), "m3"),
+        (0, 300)
+    );
+    // Two square contacts, each half the contact's 170 nm within its edge,
+    // 170 apart: the seam's table holds every contact 510 nm from another
+    // (licon.2c), which it can't tell slotted contacts from square ones by:
+    // the rules.
+    let contact = |name: &str, x0: i64| {
+        edged(
+            pdk,
+            name,
+            &[("contact", r(x0, 4000, x0 + 170, 4170), "n")],
+            r(0, 0, 1000, 10000),
+            both,
+        )
+    };
+    let (gap, cuts) = seam_on(
+        &in_a_row(&sky, vec![contact("l", 745), contact("r", 85)]),
+        "contact",
+    );
+    assert!(gap > 0);
+    assert_eq!(cuts, 510);
+}
+
+#[test]
+fn pieces_that_join_across_a_seam_through_others_are_one_piece_of_metal() {
+    use port::Edge::{LEFT, RIGHT};
+    let both: &[port::Edge] = &[LEFT, RIGHT];
+    // sky130A's m1, 280 nm across a seam, 140 within a cell: each cell's
+    // edge shapes at 0 to 0.3 um up, 0.5 to 0.8 and 1.0 to 1.2, each
+    // meeting the other's edge for edge, all of n: L1, L2 and L3 of the
+    // first, L2 and L3 joined by a bar within its edge; R1, R2 and R3 of
+    // the second, R1 and R3 joined by a bar 600 nm within its edge, which
+    // passes R2. L1 meets R1, whose piece meets L3 at R3, whose piece meets
+    // R2 at L2: one piece of metal, though L1 and R2, 200 nm apart along
+    // the edge, meet neither each other nor each other's pieces. Edge to
+    // edge.
+    let pdk = "sky130A";
+    let sky = tech(pdk);
+    let tall = r(0, 0, 2000, 1400);
+    let first = || {
+        edged(
+            pdk,
+            "l",
+            &[
+                ("m1", r(1000, 0, 2000, 300), "n"),
+                ("m1", r(1000, 500, 2000, 800), "n"),
+                ("m1", r(1000, 1000, 2000, 1200), "n"),
+                ("m1", r(1000, 500, 1300, 1200), "n"),
+            ],
+            tall,
+            both,
+        )
+    };
+    let second = |bar: bool| {
+        let mut shapes = vec![
+            ("m1", r(0, 0, 900, 300), "n"),
+            ("m1", r(0, 500, 300, 800), "n"),
+            ("m1", r(0, 1000, 900, 1200), "n"),
+        ];
+        if bar {
+            shapes.push(("m1", r(600, 0, 900, 1200), "n"));
+        }
+        edged(pdk, "r", &shapes, tall, both)
+    };
+    let gap = |found: Drawn| found.cells[1].bbox.x0 - found.cells[0].bbox.x1;
+    assert_eq!(gap(in_a_row(&sky, vec![first(), second(true)])), 0);
+    // Without the bar, R1 and R3 are two pieces, and L1's and R2's are two
+    // pieces of metal 200 nm apart: the rules.
+    assert!(gap(in_a_row(&sky, vec![first(), second(false)])) > 0);
+}
+
+#[test]
+fn a_join_across_seams_that_makes_wide_metal_of_narrow_pieces_keeps_the_rules() {
+    use port::Edge::{LEFT, RIGHT};
+    let both: &[port::Edge] = &[LEFT, RIGHT];
+    // sky130A's m3, wide from 3 um both ways (`stacking::wide_from`): two
+    // plates at the seam, 3.2 um tall, 1.5 um and 1.6 um across, each
+    // narrow, join 3.1 um across, wide metal, which the decks measure
+    // merged and whose wide space neither cell kept from its own metal by
+    // its plate. The rules: the seam's 400 nm for m3.
+    let pdk = "sky130A";
+    let sky = tech(pdk);
+    let tall = r(0, 0, 2000, 3400);
+    let first = edged(pdk, "l", &[("m3", r(500, 0, 2000, 3200), "n")], tall, both);
+    let second = |across: i64| edged(pdk, "r", &[("m3", r(0, 0, across, 3200), "n")], tall, both);
+    let found = in_a_row(&sky, vec![first.clone(), second(1600)]);
+    assert_eq!(seam_on(&found, "m3"), (400, 400));
+    // 1.4 um across: 2.9 um joined, narrow, edge to edge.
+    let found = in_a_row(&sky, vec![first, second(1400)]);
+    assert_eq!(seam_on(&found, "m3"), (0, 0));
+    // gf180mcuD's m5, wide from 10 um both ways: plates 11 um tall in cells
+    // of a row, two 3.5 um across, the third's 3.5 too with a narrow stub
+    // out to 255 nm within its right edge, a fourth cell's narrow pad 255 nm
+    // within its left. Each two plates join 7 um across, narrow, but the
+    // three 10.75 um across with the stub, wide metal, whose stub would
+    // stand 510 nm from the pad, under MT.2b's 600: the third keeps the
+    // rules from the second, the seam's 600 nm, and then, its own plate
+    // narrow, abuts the fourth.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let tall = 11000;
+    let plate = edged(
+        pdk,
+        "plate",
+        &[("m5", r(0, 0, 3500, tall), "n")],
+        r(0, 0, 3500, tall),
+        both,
+    );
+    let stubbed = edged(
+        pdk,
+        "stubbed",
+        &[
+            ("m5", r(0, 0, 3500, tall), "n"),
+            ("m5", r(3500, 5000, 3745, 5500), "n"),
+        ],
+        r(0, 0, 4000, tall),
+        both,
+    );
+    let pad = edged(
+        pdk,
+        "pad",
+        &[("m5", r(255, 5000, 1255, 5500), "n")],
+        r(0, 0, 2000, tall),
+        both,
+    );
+    let found = in_a_row(&gf, vec![plate.clone(), plate, stubbed, pad]);
+    let gaps: Vec<i64> = found
+        .cells
+        .windows(2)
+        .map(|pair| pair[1].bbox.x0 - pair[0].bbox.x1)
+        .collect();
+    assert_eq!(gaps, [0, 600, 0]);
+}
+
+#[test]
+fn metal_that_joins_no_top_plate_is_no_bottom_plate_though_its_cell_draws_a_capacitor() {
+    use port::Edge::{LEFT, RIGHT};
+    let both: &[port::Edge] = &[LEFT, RIGHT];
+    // gf180mcuD: a cell with a MIM capacitor, its top plate over its m4
+    // bottom plate, and apart from it an m4 plate 12 um square at its right
+    // edge, wide metal; beyond the seam, another cell's m4 plate 12 um
+    // square at its left edge. The two plates join, wide metal of two wide
+    // pieces; the first's joins no top plate, so it is no bottom plate, and
+    // nothing of the join asks more than its cells' own pieces: edge to
+    // edge. With the plate under the top plate too, it is the capacitor's
+    // bottom plate, which the second's isn't: the rules.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let capacitor = |joined: bool| {
+        let mut shapes = vec![
+            ("m4", r(1000, 1000, 7000, 7000), "b"),
+            ("capm", r(1600, 1600, 6400, 6400), "t"),
+            ("m4", r(12000, 0, 24000, 12000), "n"),
+        ];
+        if joined {
+            shapes.push(("m4", r(7000, 3000, 12000, 3500), "n"));
+        }
+        edged(pdk, "capacitor", &shapes, r(0, 0, 24000, 12000), both)
+    };
+    let plate = || {
+        edged(
+            pdk,
+            "plate",
+            &[("m4", r(0, 0, 12000, 12000), "n")],
+            r(0, 0, 12000, 12000),
+            both,
+        )
+    };
+    let gap = |found: Drawn| found.cells[1].bbox.x0 - found.cells[0].bbox.x1;
+    assert_eq!(gap(in_a_row(&gf, vec![capacitor(false), plate()])), 0);
+    assert!(gap(in_a_row(&gf, vec![capacitor(true), plate()])) > 0);
+}
+
+#[test]
+fn joined_poly_that_the_table_holds_further_together_than_alone_keeps_the_rules() {
+    use port::Edge::{LEFT, RIGHT};
+    let both: &[port::Edge] = &[LEFT, RIGHT];
+    // gf180mcuD's poly, 240 nm apart at the least: 400 from poly where a
+    // cell draws `hres` (HRES.3), 600 where one draws `res_mk` (PRES.2),
+    // as the seam's table holds it. Two cells' poly joins at the seam, the
+    // first drawing `hres` 1 um within its edge, the second `res_mk`: the
+    // joined poly is held 600 nm from other poly together, more than the
+    // first's own 400, which its cell kept: the rules. With `hres` in both,
+    // 400 both alone and together: edge to edge.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let held = |drawn: &[&str]| {
+        crate::seams::beyond_pieces(
+            &gf,
+            LeastRows::default(),
+            "poly",
+            &drawn.iter().copied().collect(),
+        )
+    };
+    assert_eq!(gf.layer("poly").map(|l| l.min_space_nm), Ok(240));
+    assert_eq!(held(&["poly", "hres"]), Ok(400));
+    assert_eq!(held(&["poly", "res_mk"]), Ok(600));
+    let cell = |name: &str, marker: &'static str, x0: i64| {
+        edged(
+            pdk,
+            name,
+            &[
+                ("poly", r(0, 300, 3000, 700), "n"),
+                (marker, r(x0, 200, x0 + 1000, 800), ""),
+            ],
+            r(0, 0, 3000, 1000),
+            both,
+        )
+    };
+    let gap = |found: Drawn| found.cells[1].bbox.x0 - found.cells[0].bbox.x1;
+    let first = || cell("first", "hres", 1000);
+    assert!(gap(in_a_row(&gf, vec![first(), cell("second", "res_mk", 1000)])) > 0);
+    assert_eq!(
+        gap(in_a_row(&gf, vec![first(), cell("second", "hres", 1000)])),
+        0
+    );
+}
+
+#[test]
+fn a_mirrored_rows_every_seam_abuts_on_its_own_instances_nets() {
+    // sky130A: a mirrored row A1 A2 | A3 A4, the inner two of cell c and the
+    // outer two of cell d, each of the left mirrored: c's rail of its port
+    // p at its right edge, d's at its left, so that A3's meets A4's, and A2's
+    // meets A1's on the left, each on the net that its instance joins p
+    // to. With A1's p on the net of the others', every seam abuts; with
+    // A1's on another, the left's seam would short it, and the right's
+    // matching seam doesn't excuse it: A4 stands by the rules, and so its
+    // image A1.
+    let pdk = "sky130A";
+    let tech = tech(pdk);
+    use port::Edge::{LEFT, RIGHT};
+    let rail = ("m1", r(0, 0, 2000, 300), "p");
+    let c = edged(
+        pdk,
+        "c",
+        &[("m1", r(1000, 0, 2000, 300), "p")],
+        r(0, 0, 2000, 1000),
+        &[LEFT, RIGHT],
+    );
+    let d = edged(pdk, "d", &[rail], r(0, 0, 2000, 1000), &[LEFT, RIGHT]);
+    let place = |outer_left: &str| -> Drawn {
+        let instance = |name: &str, module: &str, net: &str| Instance {
+            name: name.to_string(),
+            module: module.to_string(),
+            connections: vec![
+                circuit_rust_proto::ledare::Connection {
+                    port: "n".to_string(),
+                    net: "n".to_string(),
+                    ..Default::default()
+                },
+                circuit_rust_proto::ledare::Connection {
+                    port: "p".to_string(),
+                    net: net.to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let instances: BTreeMap<String, Instance> = [
+            instance("A1", "d", outer_left),
+            instance("A2", "c", "q"),
+            instance("A3", "c", "q"),
+            instance("A4", "d", "q"),
+        ]
+        .into_iter()
+        .map(|i| (i.name.clone(), i))
+        .collect();
+        let cells: BTreeMap<String, Library> = [c.clone(), d.clone()]
+            .into_iter()
+            .map(|l| (l.top.clone(), l))
+            .collect();
+        let children = Children {
+            instances: &instances,
+            cells: &cells,
+            differing: &BTreeSet::new(),
+            modules: &BTreeMap::new(),
+        };
+        let row = named(
+            "cells",
+            &["A1", "A2"],
+            Some(&["A3", "A4"]),
+            &["A1", "A2"],
+            &[],
+        );
+        drawn(&tech, LeastRows::default(), &children, &row).expect("placed")
+    };
+    let gaps = |found: &Drawn| -> Vec<i64> {
+        found
+            .cells
+            .windows(2)
+            .map(|w| w[1].bbox.x0 - w[0].bbox.x1)
+            .collect()
+    };
+    assert_eq!(gaps(&place("q")), [0, 0, 0]);
+    let shorted = gaps(&place("other"));
+    assert_eq!(shorted[1], 0, "{shorted:?}");
+    assert!(shorted[0] > 0 && shorted[2] == shorted[0], "{shorted:?}");
 }

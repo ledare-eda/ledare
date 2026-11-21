@@ -1462,7 +1462,19 @@ keeps the margins where it places the edges that its boundaries reach, and
 sides in the cell (`Geometry.abutting`), so that a parent that places it reads
 from the child's library, as it reads its pins, which edges it may place a
 neighbour against, rather than from the child's generator, which a cell drawn
-from a stick diagram doesn't have. Rules between two layers are left to DRC:
+from a stick diagram doesn't have. A cell's `abut` is its author's promise of
+that edge, as this entry defines it: its shapes keep their margins from the edge
+but the metal that it exports there, so that the rows' placement stands two
+cells that both abut at facing edges edge to edge where the metal that each
+exports there touches the other's, only of one parent net, and every other two
+of their shapes stand the seam's space apart, but two both within their edges,
+which their margins hold unless either asks more than its layer's ordinary
+space, keeping no rule between their touching metal, side by side and, across a
+gap pinned at 0, one above the other (routing.md, "Two cells of a row of cells
+stand edge to edge where both abut there, ..."); where two cells' exported metal
+meets at the seam, it must be of one parent net and aligned, which the rows'
+placement checks before it abuts them and `finish`'s checks of shorts, opens and
+notches hold of the composed cell. Rules between two layers are left to DRC:
 half of each layer's own spacing covers an n-well against diffusion on both
 PDKs. The rule holds only for cells that state it: measured on every block's
 default layout (31 on the two PDKs; the table is in !138's description), every

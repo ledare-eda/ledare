@@ -181,6 +181,149 @@ mod rows_of_cells {
     }
 
     #[test]
+    fn rows_of_cells_abut_edge_to_edge_across_a_gap_pinned_at_0() {
+        // Two rows of a unit each, its cell stating that it abuts at its
+        // top and bottom, the upper turned by 180, so that its supply rail
+        // and n-well, at its own top, meet the lower's at the seam: edge to
+        // edge across a gap pinned at 0, its least as placed; across a free
+        // gap, which a lowering may widen, apart by the rules between their
+        // shapes.
+        let row = |name: &str, instance: &str| {
+            Native::Instances(Instances {
+                left: vec![instance.to_string()],
+                right: None,
+                name: Value::from(name),
+                mirrored: Vec::new(),
+                turned: if name == "uppers" {
+                    vec![(instance.to_string(), 180)]
+                } else {
+                    Vec::new()
+                },
+                source: Some("cells.stk:4".into()),
+            })
+        };
+        let rows = [row("uppers", "X1"), row("floors", "X2")];
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let place = |gap: StatedGap| {
+                given_changed(
+                    pdk,
+                    "top",
+                    |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                        let unit = libraries.get_mut("unit").expect("unit's Library");
+                        let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) =
+                            unit.cells[0].body.as_mut()
+                        else {
+                            panic!("unit's geometry");
+                        };
+                        geometry.abutting = [
+                            circuit_rust_proto::ledare::port::Edge::TOP,
+                            circuit_rust_proto::ledare::port::Edge::BOTTOM,
+                        ]
+                        .map(Into::into)
+                        .to_vec();
+                    },
+                    |given| super::place(given, &rows, &[gap], None, &[], &[]),
+                )
+                .expect("placed")
+            };
+            let apart = |found: &Placement| found.rows[0].envelope.y0 - found.rows[1].envelope.y1;
+            let pinned = place(StatedGap::Nm(0));
+            assert_eq!(apart(&pinned), 0, "{pdk}");
+            assert_eq!(
+                pinned.least,
+                [pinned.rows[0].offset - pinned.rows[1].offset],
+                "{pdk}"
+            );
+            let free = place(StatedGap::AtLeast(0));
+            assert!(apart(&free) > 0, "{pdk}");
+        }
+        // Unturned, the upper's ground rail would meet the lower's supply
+        // rail at the seam: no abutting, and the rows stand apart by the
+        // rules between their shapes, past the gap stated.
+        let unturned = [
+            Native::Instances(Instances {
+                turned: Vec::new(),
+                ..match &rows[0] {
+                    Native::Instances(i) => i.clone(),
+                    _ => unreachable!(),
+                }
+            }),
+            rows[1].clone(),
+        ];
+        let found = given_changed(
+            "sky130A",
+            "top",
+            |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                geometry_of(libraries, "unit").abutting = [
+                    circuit_rust_proto::ledare::port::Edge::TOP,
+                    circuit_rust_proto::ledare::port::Edge::BOTTOM,
+                ]
+                .map(Into::into)
+                .to_vec();
+            },
+            |given| super::place(given, &unturned, &[StatedGap::Nm(0)], None, &[], &[]),
+        );
+        let found = found.expect("placed");
+        assert!(found.rows[0].envelope.y0 > found.rows[1].envelope.y1);
+    }
+
+    #[test]
+    fn rows_placed_again_at_a_wider_free_gap_keep_an_abutting_seam_closed() {
+        // Two rows of units that abut, the upper turned by 180 so that their
+        // supply rails meet, across a gap pinned at 0, and a row of a double
+        // below them across a free gap, which the
+        // lowering widens: placed again at the lowering's gaps, as its
+        // drawing places them, the pinned gap still abuts, edge to edge,
+        // and the free one stands as wide as the lowering made it.
+        let row = |name: &str, instance: &str| {
+            Native::Instances(Instances {
+                left: vec![instance.to_string()],
+                right: None,
+                name: Value::from(name),
+                mirrored: Vec::new(),
+                turned: if name == "uppers" {
+                    vec![(instance.to_string(), 180)]
+                } else {
+                    Vec::new()
+                },
+                source: Some("cells.stk:4".into()),
+            })
+        };
+        let rows = [
+            row("uppers", "X1"),
+            row("floors", "X2"),
+            row("doubles", "X3"),
+        ];
+        let stated = [StatedGap::Nm(0), StatedGap::AtLeast(0)];
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let place = |gaps: &[StatedGap], stated: Option<&[StatedGap]>| {
+                given_changed(
+                    pdk,
+                    "top",
+                    |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                        geometry_of(libraries, "unit").abutting = [
+                            circuit_rust_proto::ledare::port::Edge::TOP,
+                            circuit_rust_proto::ledare::port::Edge::BOTTOM,
+                        ]
+                        .map(Into::into)
+                        .to_vec();
+                    },
+                    |given| super::place(given, &rows, gaps, stated, &[], &[]),
+                )
+                .expect("placed")
+            };
+            let apart = |found: &Placement, k: usize| {
+                found.rows[k].envelope.y0 - found.rows[k + 1].envelope.y1
+            };
+            let first = place(&stated, None);
+            assert_eq!(apart(&first, 0), 0, "{pdk}");
+            let wider = apart(&first, 1) + 500;
+            let again = place(&[StatedGap::Nm(0), StatedGap::Nm(wider)], Some(&stated));
+            assert_eq!((apart(&again, 0), apart(&again, 1)), (0, wider), "{pdk}");
+        }
+    }
+
+    #[test]
     fn a_row_of_cells_alone_names_its_pins_and_draws_nothing_of_the_rows() {
         for pdk in ["gf180mcuD", "sky130A"] {
             let found = placed(pdk, &[cells_row(&["X1", "X2"])]).expect("placed");
@@ -582,6 +725,238 @@ mod rows_of_cells {
         given_in(pdk, "dac", |given| {
             super::place(given, rows, gaps, None, &[], meets)
         })
+    }
+
+    #[test]
+    fn a_meet_that_moves_abutting_halves_by_nothing_keeps_them_edge_to_edge() {
+        // The arrays' halves abut at their own left edges, which stand at
+        // the axis, their vss rails meeting there; the comparator's inputs
+        // stand over the halves' columns, 350 nm either side of the axis,
+        // so that the meets move the halves by 0 nm. Moved so, the halves
+        // stand where they abut, edge to edge, as the first placement put
+        // them, and keep no rule between them there.
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let found = given_changed(
+                pdk,
+                "dac",
+                |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                    geometry_of(libraries, "half").abutting =
+                        vec![circuit_rust_proto::ledare::port::Edge::LEFT.into()];
+                    let latch = geometry_of(libraries, "latch");
+                    for (net, by) in [("inp", 200), ("inn", -200)] {
+                        let at = latch
+                            .shapes
+                            .iter_mut()
+                            .filter(|s| s.net == net)
+                            .map(|s| s.rect.get_or_insert_default())
+                            .chain(
+                                latch
+                                    .pins
+                                    .iter_mut()
+                                    .filter(|p| p.net == net)
+                                    .map(|p| p.rect.get_or_insert_default()),
+                            );
+                        for rect in at {
+                            rect.x0 += by;
+                            rect.x1 += by;
+                        }
+                    }
+                },
+                |given| {
+                    super::place(
+                        given,
+                        &dac_rows(),
+                        &[StatedGap::Nm(0)],
+                        None,
+                        &[],
+                        &dac_meets(),
+                    )
+                },
+            )
+            .expect("placed");
+            // Each half's box from its own x = 0 out, the left mirrored:
+            // both placed at x = 0, their boxes meeting at the axis.
+            let at: Vec<(i64, bool)> = found.rows[1]
+                .placements
+                .iter()
+                .map(|p| (p.transform.x, p.transform.mirror))
+                .collect();
+            assert_eq!(at, [(0, true), (0, false)], "{pdk}");
+        }
+    }
+
+    #[test]
+    fn a_meet_that_joins_its_cells_metal_into_wide_metal_is_refused() {
+        // gf180mcuD's m5, wide from 10 um both ways: the comparator's inputs
+        // each an m5 plate 11 um across and 5.5 tall at its bottom, a pin,
+        // inp's with a narrow stub up and a pad of x 510 nm above it, past
+        // MT.2a's 460 from a narrow plate; each array's top an m5 plate 11 um
+        // across and 5.5 tall at its top, a pin. The meets join each input's
+        // plate to its array's along their long edges, 11 by 11.5 um, wide
+        // metal, which neither plate is alone: the stub would stand 510 nm
+        // from the pad, under MT.2b's 600, which the comparator's cell never
+        // kept. The meet is refused, at its source.
+        let shape = |layer: &str, net: &str, r: cell_rust_proto::ledare::Rect| {
+            cell_rust_proto::ledare::Shape {
+                layer: layer.to_string(),
+                net: net.to_string(),
+                rect: buffa::MessageField::some(r),
+                ..Default::default()
+            }
+        };
+        let pin = |layer: &str, net: &str, r: cell_rust_proto::ledare::Rect| {
+            cell_rust_proto::ledare::Pin {
+                layer: layer.to_string(),
+                net: net.to_string(),
+                rect: buffa::MessageField::some(r),
+                ..Default::default()
+            }
+        };
+        // The inputs' plates `inp` and `inn` tall, the arrays' `top`.
+        let plated = |inp: i64, inn: i64, top: i64| {
+            move |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                let latch = geometry_of(libraries, "latch");
+                latch.shapes.retain(|s| s.layer != "m3");
+                latch.pins.retain(|p| p.layer != "m3");
+                for (net, x0, x1, tall) in [("inp", -11500, -500, inp), ("inn", 500, 11500, inn)] {
+                    latch.shapes.push(shape("m5", net, rect(x0, 0, x1, tall)));
+                    latch.pins.push(pin("m5", net, rect(x0, 0, x1, tall)));
+                }
+                latch
+                    .shapes
+                    .push(shape("m5", "inp", rect(-6250, inp, -5750, inp + 500)));
+                latch
+                    .shapes
+                    .push(shape("m5", "x", rect(-6250, inp + 1010, -5750, inp + 1500)));
+                let half = geometry_of(libraries, "half");
+                half.shapes.retain(|s| s.layer != "m3");
+                half.pins.retain(|p| p.layer != "m3");
+                half.shapes
+                    .push(shape("m5", "top", rect(0, 300, 11000, 300 + top)));
+                half.pins
+                    .push(pin("m5", "top", rect(0, 300, 11000, 300 + top)));
+            }
+        };
+        let place = |inp: i64, inn: i64, top: i64| {
+            given_changed("gf180mcuD", "dac", plated(inp, inn, top), |given| {
+                super::place(
+                    given,
+                    &dac_rows(),
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &dac_meets(),
+                )
+            })
+        };
+        let refused = |net: &str, half: &str, array: &str| {
+            Err(Failure::Error(Error::Rows(format!(
+                "dac.stk:9: meet(contact_set(comparator, \"{net}\"), contact_set({half}(arrays), \
+                 \"{net}\")): where rows comparator and arrays meet, the metal of XC and {array} \
+                 on m5 joins into wide metal, which the pieces of XC and {array} alone aren't: \
+                 each cell keeps from its other metal only what its own pieces ask, and its \
+                 margins by its own shapes"
+            ))))
+        };
+        assert_eq!(place(5500, 5500, 5500), refused("topp", "left", "XP"));
+        // Only the right-hand input's plate tall enough that its join is
+        // wide: the right-hand meet is refused, whose pins are of it, not
+        // the left-hand one, which the rows' first meet is.
+        assert_eq!(place(3500, 5500, 5500), refused("topn", "right", "XN"));
+        // Plates 4.5 um tall join 9.5 um up with the stub, narrow: they meet.
+        let found = place(4500, 4500, 4500).expect("placed");
+        assert_eq!(found.rows[1].envelope.y1, found.rows[0].envelope.y0);
+    }
+
+    #[test]
+    fn rows_that_meets_join_into_wide_metal_together_are_refused_by_the_final_check() {
+        // gf180mcuD's m5, wide from 10 um both ways: three rows of a cell
+        // each, X1, X2 and X3, each an m5 plate of vss 11 um across and
+        // 3.5 tall, its pin, and two meets, of the top row's to the middle
+        // one's and of the middle's to the bottom's. Each meet joins two
+        // plates 7 um tall, narrow, which its own check passes; the three
+        // join 10.5 um tall, wide metal, which none of their cells held its
+        // plate to. The check of the final geometry refuses it, at the first
+        // meet whose pins are of it.
+        let plate = |name: &str| cell_rust_proto::ledare::Library {
+            cells: vec![cell_rust_proto::ledare::Cell {
+                name: name.to_string(),
+                body: Some(cell_rust_proto::ledare::cell::Body::from(
+                    cell_rust_proto::ledare::Geometry {
+                        shapes: vec![cell_rust_proto::ledare::Shape {
+                            layer: "m5".to_string(),
+                            net: "vss".to_string(),
+                            rect: buffa::MessageField::some(rect(0, 0, 11000, 3500)),
+                            ..Default::default()
+                        }],
+                        pins: vec![cell_rust_proto::ledare::Pin {
+                            layer: "m5".to_string(),
+                            net: "vss".to_string(),
+                            rect: buffa::MessageField::some(rect(0, 0, 11000, 3500)),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                )),
+                ..Default::default()
+            }],
+            top: name.to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        };
+        let row = |name: &str, instance: &str| {
+            Native::Instances(Instances {
+                left: vec![instance.to_string()],
+                right: None,
+                name: Value::from(name),
+                mirrored: Vec::new(),
+                turned: Vec::new(),
+                source: Some("plates.stk:2".into()),
+            })
+        };
+        let meet = |a: &str, b: &str, line: usize| Meet {
+            a: Pins {
+                row: a.to_string(),
+                half: Half::Whole,
+                net: "vss".to_string(),
+            },
+            b: Pins {
+                row: b.to_string(),
+                half: Half::Whole,
+                net: "vss".to_string(),
+            },
+            source: Some(format!("plates.stk:{line}")),
+        };
+        let place = |rows: &[Native], meets: &[Meet]| {
+            given_changed(
+                "gf180mcuD",
+                "top",
+                |libraries: &mut BTreeMap<String, cell_rust_proto::ledare::Library>| {
+                    libraries.insert("unit".to_string(), plate("unit"));
+                    libraries.insert("double".to_string(), plate("double"));
+                },
+                |given| {
+                    let gaps = vec![StatedGap::Nm(0); rows.len() - 1];
+                    super::place(given, rows, &gaps, None, &[], meets)
+                },
+            )
+        };
+        let three = [row("upper", "X1"), row("middle", "X2"), row("lower", "X3")];
+        let meets = [meet("upper", "middle", 5), meet("middle", "lower", 6)];
+        assert_eq!(
+            place(&three, &meets),
+            Err(Failure::Error(Error::Rows(
+                "plates.stk:5: meet(contact_set(upper, \"vss\"), contact_set(middle, \"vss\")): \
+                 where rows upper and middle meet, the metal of X1, X2 and X3 on m5 joins into \
+                 wide metal, which the pieces of X1, X2 and X3 alone aren't: each cell keeps \
+                 from its other metal only what its own pieces ask, and its margins by its own \
+                 shapes"
+                    .to_string()
+            )))
+        );
+        // Two of the rows, one meet: 7 um tall, narrow, edge to edge.
+        let found = place(&three[..2], &meets[..1]).expect("placed");
+        assert_eq!(found.rows[0].envelope.y0, found.rows[1].envelope.y1);
     }
 
     #[test]

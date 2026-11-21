@@ -214,24 +214,38 @@ fn aliases<'a>(tech: &'a Tech, layer: &'a str) -> Vec<&'a str> {
 /// space, its wide metal's, the relaxed space at which the layout draws it
 /// as metal, a cut's and its arrays' space, and, as a MIM capacitor's
 /// bottom plate metal, the capacitor's space from it where a side draws
-/// the capacitor's top plate (one of `present`).
-fn own(tech: &Tech, least: LeastRows, layer: &str, present: &BTreeSet<&str>) -> Result<i64> {
+/// the capacitor's top plate (one of `present`). Where `by_pieces`, not the
+/// wide metal's, the arrays' or the bottom plate's, which a shape's piece
+/// or its cuts' arrays decide ([`beyond_pieces`]).
+fn own(
+    tech: &Tech,
+    least: LeastRows,
+    layer: &str,
+    present: &BTreeSet<&str>,
+    by_pieces: bool,
+) -> Result<i64> {
     let mut best = 0;
     if let Ok(rule) = tech.layer(layer) {
-        best = best.max(rule.min_space_nm).max(rule.wide_space_nm);
+        best = best.max(rule.min_space_nm);
+        if !by_pieces {
+            best = best.max(rule.wide_space_nm);
+        }
         if tech.is_metal(layer) {
             best = best.max(tech.drawn_space(layer, None, least)?);
         }
     }
     if tech.is_cut(layer) {
         let cut = tech.cut(layer)?;
-        best = best.max(cut.space_nm).max(cut.array_space_nm);
+        best = best.max(cut.space_nm);
+        if !by_pieces {
+            best = best.max(cut.array_space_nm);
+        }
     }
     for c in &tech.pdk().layout.capacitors {
         if c.plate == layer {
             best = best.max(c.plate_space_nm);
         }
-        if c.bottom == layer && present.contains(c.plate.as_str()) {
+        if !by_pieces && c.bottom == layer && present.contains(c.plate.as_str()) {
             best = best.max(c.space_nm);
         }
     }
@@ -253,12 +267,42 @@ pub fn space(
     other: &str,
     present: &BTreeSet<&str>,
 ) -> Result<i64> {
+    space_of(tech, least, layer, other, present, false)
+}
+
+/// The [`space`] that the seam's table holds between shapes on `layer`
+/// itself, but for what a shape's piece of metal or its cuts' arrays
+/// decide: the wide metal's space, a cut's arrays', and a MIM capacitor's
+/// bottom plate's, which the table holds of every shape of their layers,
+/// whatever its width, its cuts' arrays or its plate. So what it holds
+/// beyond the layer's least is what every shape of the layer asks, as
+/// sky130A's slotted contacts' 510 nm (licon.2c), which the table can't
+/// tell from square ones, or a resistor's marked poly's, where either side
+/// draws the marker (`stacking::asking_more`).
+pub(crate) fn beyond_pieces(
+    tech: &Tech,
+    least: LeastRows,
+    layer: &str,
+    present: &BTreeSet<&str>,
+) -> Result<i64> {
+    space_of(tech, least, layer, layer, present, true)
+}
+
+/// [`space`], or where `by_pieces`, [`beyond_pieces`]'s.
+fn space_of(
+    tech: &Tech,
+    least: LeastRows,
+    layer: &str,
+    other: &str,
+    present: &BTreeSet<&str>,
+    by_pieces: bool,
+) -> Result<i64> {
     let (here, there) = (aliases(tech, layer), aliases(tech, other));
     let one = here.iter().any(|l| there.contains(l));
     let mut best = 0;
     if one {
         for l in &here {
-            best = best.max(own(tech, least, l, present)?);
+            best = best.max(own(tech, least, l, present, by_pieces)?);
         }
     }
     for a in &here {
@@ -316,6 +360,40 @@ pub fn clearance_above(
     apart(tech, least, below, above, true, joined)
 }
 
+/// The [`space`] between each layer of `first` and each of `second`, the
+/// layers that either draws present.
+fn spaces<'a>(
+    tech: &Tech,
+    least: LeastRows,
+    first: &'a [Shape],
+    second: &'a [Shape],
+) -> Result<BTreeMap<(&'a str, &'a str), i64>> {
+    let present: BTreeSet<&str> = first
+        .iter()
+        .chain(second)
+        .map(|s| s.layer.as_str())
+        .collect();
+    let before: BTreeSet<&str> = first.iter().map(|s| s.layer.as_str()).collect();
+    let after: BTreeSet<&str> = second.iter().map(|s| s.layer.as_str()).collect();
+    let mut found = BTreeMap::new();
+    for a in &before {
+        for b in &after {
+            found.insert((*a, *b), space(tech, least, a, b, &present)?);
+        }
+    }
+    Ok(found)
+}
+
+/// The largest [`space`] between a layer of `first` and one of `second`:
+/// two of their shapes that stand that far apart or more keep every rule
+/// between them. 0 where either draws nothing.
+pub fn reach(tech: &Tech, least: LeastRows, first: &[Shape], second: &[Shape]) -> Result<i64> {
+    Ok(spaces(tech, least, first, second)?
+        .into_values()
+        .max()
+        .unwrap_or(0))
+}
+
 /// How far `second` must move right, or where `up`, up, from where it
 /// stands, for each of its shapes to stand the [`space`] between their
 /// layers from each of `first`'s that it faces, nearer across the way that
@@ -323,7 +401,7 @@ pub fn clearance_above(
 /// conductor ([`clearance`], [`clearance_above`]). Only the shapes within
 /// the largest such space of the seam's two sides can ask for anything,
 /// which the search keeps to.
-fn apart(
+pub(crate) fn apart(
     tech: &Tech,
     least: LeastRows,
     first: &[Shape],
@@ -331,19 +409,7 @@ fn apart(
     up: bool,
     joined: &dyn Fn(usize, usize) -> bool,
 ) -> Result<i64> {
-    let present: BTreeSet<&str> = first
-        .iter()
-        .chain(second)
-        .map(|s| s.layer.as_str())
-        .collect();
-    let mut spaces: BTreeMap<(&str, &str), i64> = BTreeMap::new();
-    let before: BTreeSet<&str> = first.iter().map(|s| s.layer.as_str()).collect();
-    let after: BTreeSet<&str> = second.iter().map(|s| s.layer.as_str()).collect();
-    for a in &before {
-        for b in &after {
-            spaces.insert((a, b), space(tech, least, a, b, &present)?);
-        }
-    }
+    let spaces = spaces(tech, least, first, second)?;
     let w = i128::from;
     // A rectangle's ends along the way that `second` moves, and across it.
     let along = |r: &Rect| {

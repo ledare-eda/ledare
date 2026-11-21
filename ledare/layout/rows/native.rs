@@ -2289,7 +2289,11 @@ fn place_frame(
         }
     }
     let reversed: Vec<i64> = actual.iter().rev().copied().collect();
-    let offsets = stacking::native_offsets(tech, given.least, &built, &reversed)?;
+    // Two rows of cells abut, edge to edge, only across a gap that a
+    // statement pins at 0, which no lowering widens.
+    let pinned: Vec<bool> = stated.iter().rev().map(|g| *g == Gap::Pinned(0)).collect();
+    let (offsets, abutted) =
+        stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned)?;
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&offsets)
@@ -2304,6 +2308,7 @@ fn place_frame(
         &met_pins,
         &offsets,
     )?;
+    joined(given, rows, meets, &pairs, &instance_rows, &offsets)?;
     let (placed_cells, _, _) = cells_of(&placed, &offsets);
     let drawing = row_taps::drawing(tech, &placed)?;
     let held = row_taps::check_distances(tech, &planned, &placed_cells, &drawing, &rising)?;
@@ -2610,7 +2615,7 @@ fn place_frame(
             );
         }
     }
-    let least = stacking::least_apart(tech, given.least, &built, &offsets)?;
+    let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted)?;
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);
@@ -2865,6 +2870,38 @@ fn touching(
             .flat_map(|(x, y)| [a.pin(*x).shape.layer.clone(), b.pin(*y).shape.layer.clone()])
             .collect();
         let Some((layer, seam)) = cells::unjoined(&ours, &theirs, &layers) else {
+            // What the meet joins, the metal of its pins, asks no more than
+            // its cells drew for; a piece that another meet of the rows
+            // joins is that meet's.
+            let shapes: Vec<&[Shape]> = a
+                .cells
+                .iter()
+                .chain(&b.cells)
+                .map(|c| c.shapes.as_slice())
+                .collect();
+            let pin_shapes: Vec<Shape> = found
+                .iter()
+                .flat_map(|(x, y)| [a.pin(*x).shape.clone(), b.pin(*y).shape.clone()])
+                .collect();
+            let pins: Vec<(&str, Rect)> = pin_shapes
+                .iter()
+                .map(|s| (s.layer.as_str(), s.rect))
+                .collect();
+            let ours = stacking::joined_pieces(given.tech, given.least, &shapes)?
+                .into_iter()
+                .find(|j| j.holds_any(&pins));
+            if let Some(found) = ours {
+                let name = |k: usize| match a.cells.get(k) {
+                    Some(c) => c.instance.clone(),
+                    None => b.cells[k - a.cells.len()].instance.clone(),
+                };
+                return refused(format!(
+                    "{code}: where rows {} and {} meet, {}",
+                    meet.a.row,
+                    meet.b.row,
+                    joined_words(&found, &name)
+                ));
+            }
             continue;
         };
         let opening = format!(
@@ -2909,6 +2946,99 @@ fn touching(
         });
     }
     Ok(())
+}
+
+/// The words that refuse metal joined across seams that stand closed,
+/// `found` (`stacking::joined_more`), of the cells that `name` names by
+/// their indices.
+fn joined_words(found: &stacking::Joined, name: &dyn Fn(usize) -> String) -> String {
+    let list = |cells: &[usize]| -> String {
+        let names: Vec<String> = cells.iter().map(|&k| name(k)).collect();
+        match names.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        }
+    };
+    format!(
+        "the metal of {} on {} joins into {}, which the pieces of {} alone aren't: each cell \
+         keeps from its other metal only what its own pieces ask, and its margins by its own \
+         shapes",
+        list(&found.cells),
+        found.layer,
+        found.what,
+        list(&found.short)
+    )
+}
+
+/// Refuse a placement where metal that joins across the seams that stand
+/// closed between its rows of cells' cells, abutting or met, as the rows
+/// stand at `offsets` (bottom up), asks more than a piece of one of its
+/// cells' within it (`stacking::joined_pieces`): a backstop over the final
+/// geometry, every row of cells' cells together, so that no join that a
+/// path of the placement missed stands, as three rows that two meets join,
+/// each two of whose plates join narrow and all three wide. A meet's join,
+/// which its author asks for, is refused at the first meet whose pins'
+/// metal, `pairs`' pins where the rows stand, is of the piece; an
+/// abutment's, which the rows' placement falls back from wherever its
+/// gates find one, at the row of its first cell.
+fn joined(
+    given: &Given<'_>,
+    rows: &[Native],
+    meets: &[Meet],
+    pairs: &[Pairs],
+    instance_rows: &[Named<'_>],
+    offsets: &[i64],
+) -> Placing<()> {
+    // Each row of cells where it stands, by its name.
+    let mut standing: BTreeMap<&str, cells::Drawn> = BTreeMap::new();
+    for r in instance_rows {
+        let k = rows
+            .iter()
+            .position(|x| x.name() == r.name)
+            .expect("a row of cells");
+        standing.insert(&r.name, r.drawn.moved(0, offsets[rows.len() - 1 - k]));
+    }
+    // Each cell where it stands, its row's index among `instance_rows` and
+    // its instance.
+    let mut names: Vec<(usize, String)> = Vec::new();
+    let mut shapes: Vec<&[Shape]> = Vec::new();
+    for (at, r) in instance_rows.iter().enumerate() {
+        for c in &standing[r.name.as_str()].cells {
+            names.push((at, c.instance.clone()));
+            shapes.push(&c.shapes);
+        }
+    }
+    let Some(found) = stacking::joined_more(given.tech, given.least, &shapes)? else {
+        return Ok(());
+    };
+    let name = |k: usize| names[k].1.clone();
+    let words = joined_words(&found, &name);
+    for (meet, at) in meets.iter().zip(pairs) {
+        let (a, b) = (
+            &standing[meet.a.row.as_str()],
+            &standing[meet.b.row.as_str()],
+        );
+        let pins: Vec<(&str, Rect)> = at
+            .iter()
+            .flat_map(|(x, y)| [&a.pin(*x).shape, &b.pin(*y).shape])
+            .map(|s| (s.layer.as_str(), s.rect))
+            .collect();
+        if found.holds_any(&pins) {
+            let code = located(&meet.source, &meet_repr(meet));
+            return refused(format!(
+                "{code}: where rows {} and {} meet, {words}",
+                meet.a.row, meet.b.row
+            ));
+        }
+    }
+    let row = instance_rows[names[found.cells[0]].0].declared;
+    let code = located(&row.source, &instances_repr(row));
+    let cells: Vec<String> = found.cells.iter().map(|&k| name(k)).collect();
+    refused(format!(
+        "{code}: {} abut where their merged metal needs more space: {words}",
+        cells.join(", ")
+    ))
 }
 
 /// The nets of a row of cells' instances' connections, sorted.
