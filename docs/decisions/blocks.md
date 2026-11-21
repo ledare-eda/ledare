@@ -1698,9 +1698,15 @@ NMOS latch (the cells 4.6 % and 8.7 % smaller, but `clk`'s couplings to the
 outputs, and on gf180mcuD `vss`'s, then failed the symmetry test); the direct
 crossing, each output on one line only (on GF180MCU its offset without mismatch
 was 1.186 mV, past the 1 mV limit, and on SKY130 two pairs failed the symmetry
-test, !143); excluding the clock's couplings from the intent, or a larger
-tolerance (the intent is the circuit's requirement, which a layout must meet
-rather than choose).
+test, !143); the free ends placed as the crossings cases place theirs, by a
+`mirror_x` of each end line's own that leaves the steps N and P unpaired, so
+that each end stands at the other output's step's mirror place (here each step
+stands on the other output's side, N carrying outn left of the axis and P outp
+right of it, so that place lies within the other output's own `m4` run on the
+same line, and the lowering refuses the diagram, 1.375 µm lacking on gf180mcuD
+and 1.125 µm on sky130A); excluding the clock's couplings from the intent, or a
+larger tolerance (the intent is the circuit's requirement, which a layout must
+meet rather than choose).
 
 **The double tail's procedural layout is a block of its own,
 `double_tail_procedural`, the example of routes that depend on the parameters,
