@@ -2248,12 +2248,17 @@ bazel run //ledare/layout:golden_update
 (`bazel run //ledare/layout:golden_update -- //blocks/ota/...` updates those
 under a pattern, and `bazel run //blocks/ota:ota_layout_golden -- --update`
 one.) Each writes a golden file that a merge left conflicts in anew, from what
-the merged code draws. A block's own golden test reads what its layout action
-drew, so a layout that can't be drawn fails it to build: `golden_update` updates
-the others, then names it with the layout's error, and fails. To see which
-shapes changed, write each entry's Drawing as a textproto without the change and
-with it, and diff them; a dump has a shape, pin or placement per line, so the
-diff shows each one that changed whole, with its layer and net:
+the merged code draws. `golden_update` ends by formatting exactly the files that
+its tests wrote (`bazel run //:format -- <paths>`), into the form they are
+checked in, so a file whose entries didn't change shows no diff; a test run on
+its own with `--update` writes its entries one a line, so format its file after
+it with `bazel run //:format -- <file>`. A block's own golden test reads what
+its layout action drew, so a layout that can't be drawn fails it to build:
+`golden_update` updates the others, then names it with the layout's error, and
+fails. To see which shapes changed, write each entry's Drawing as a textproto
+without the change and with it, and diff them; a dump has a shape, pin or
+placement per line, so the diff shows each one that changed whole, with its
+layer and net:
 
 ```sh
 bazel run //blocks/ota:ota_layout_golden -- --dump=scratch/before

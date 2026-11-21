@@ -5,8 +5,18 @@ them all at once, and runs each
 with `bazel run <test> -- --update`, which writes its golden file into the
 source tree (see "Changing what layout code draws" in
 docs/layout.md). `bazel run` refuses a sharded test, and an
-update needs every entry, so both commands run with
+update needs every entry, so its commands run with
 --test_sharding_strategy=disabled.
+
+Each update appends the path of the file it wrote to a file of the
+tool's (`--written`), and the tool ends by formatting exactly those
+files, with `bazel run //:format -- <paths>`, into the form they are
+checked in, so that a file whose entries didn't change shows no diff. An
+update that fails, or that records no file in `--written`, stops the
+tool, naming its test, and the tool still formats those written before
+it. So a runner of a test tagged "layout_golden" takes golden.py's flags
+(`golden.parser()`), `--written` among them, or records the files it
+writes as they do.
 
 The build goes on past a test that fails to build (`--keep_going`), as a
 block's own golden test does when its layout action can't draw the layout
@@ -34,7 +44,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -179,8 +189,30 @@ def main(argv: Sequence[str]) -> int:
                 print(f"  {target}: {'; '.join(why)}")
             return status
         updated = [t for t in targets if t in result.built]
-        for target in updated:
-            run("run", _UNSHARDED, *options, target, "--", "--update")
+        with tempfile.TemporaryDirectory() as directory:
+            written = Path(directory, "written")
+            try:
+                for target in updated:
+                    recorded = len(_lines(written))
+                    try:
+                        run(
+                            "run",
+                            _UNSHARDED,
+                            *options,
+                            target,
+                            "--",
+                            "--update",
+                            f"--written={written}",
+                        )
+                    except subprocess.CalledProcessError:
+                        print(_REFUSED.format(target))
+                        raise
+                    if len(_lines(written)) == recorded:
+                        print(f"{target} recorded no file it wrote in --written:")
+                        print(_RUNNER)
+                        return 1
+            finally:
+                _format(run, _UNSHARDED, *options, paths=_written(written))
     except subprocess.CalledProcessError as error:
         print(f"{' '.join(error.cmd)} failed")
         return error.returncode
@@ -198,6 +230,51 @@ def main(argv: Sequence[str]) -> int:
         for line in why:
             print(f"    {line}")
     return status or 1
+
+
+# What a test's runner needs, for golden_update to know what it wrote.
+_RUNNER = (
+    "  a golden test's runner takes golden.py's flags (golden.parser()),\n"
+    "  and with --update --written=<file> appends each path it writes to it"
+)
+
+# Said of a test whose update failed, which may be its runner refusing
+# --written ("unrecognized arguments").
+_REFUSED = (
+    "{} failed to update. If it refused --written (unrecognized arguments):\n" + _RUNNER
+)
+
+
+def _lines(path: Path) -> list[str]:
+    """The lines of the file at `path` that aren't blank; none if there is
+    no file."""
+    if not path.exists():
+        return []
+    return [line for line in path.read_text().splitlines() if line]
+
+
+def _written(path: Path) -> list[str]:
+    """The paths, a line each, that the updates appended to the file at
+    `path`, once each, in order."""
+    return list(dict.fromkeys(_lines(path)))
+
+
+def _format(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    *options: str,
+    paths: Sequence[str],
+) -> None:
+    """Formats `paths`, the files that the updates wrote, and says so."""
+    if not paths:
+        return
+    run("run", *options, "//:format", "--", *paths)
+    print(f"Formatted {_files(len(paths))}:")
+    for path in paths:
+        print(f"  {path}")
+
+
+def _files(count: int) -> str:
+    return f"{count} file{'' if count == 1 else 's'}"
 
 
 def _tests(count: int) -> str:
