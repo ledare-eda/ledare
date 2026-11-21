@@ -1,0 +1,391 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# The inverter's graph (inverter.txtpb) on rows of the devices dummy1 and
+# dummy3, with the gate of the NMOS row's dummy at its drain's end, which is on
+# vss, the NMOS's bulk, routed on m2 to vss's strap (W), for layout_test's
+# dummies: the picture below, expanded, on gf180mcuD.
+#
+#                   A     V            Y            W
+#   top             ↑     ↑            ↑            ↑
+#                   ║@a   ║@vdd↕       ║@y     @vss↕║
+#   vdd             ║     •─[─ vdd ────║────────────║─]
+#   pmos          [ ║     ║ vdd.sd↑    ║            ║ ]
+#                 [ ║     ║      y.sd↓ •            ║ ]
+#                 [ ║     ║  a.g       ║            ║ ]
+#                   ║     ║   │        ║            ║
+#                   •━━━━━║━━━•        ║            ║
+#                         ║   │        ║ vss.g↑ •━━━•
+#   nmos          [       ║  a.g       ║            ║ ]
+#                 [       ║      y.sd↓ •            ║ ]
+#                 [       ║ vss.sd↓                 ║ ]
+#   vss           [───────║── vss ────────────────]─•
+#                         ║                         ║
+#   bottom                ↓                         ↓
+nodes { pin { name: "pmos.y.sd.2" source: "pmos.y.sd.2" native_area: AUTO } }
+nodes { via { name: "pmos.y.sd.access.via" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "pmos.a.gate.0" source: "pmos.a.gate.0" native_area: AUTO }
+}
+nodes { via { name: "pmos.a.gate.access.via" bottom: "m1" top: "m2" } }
+nodes {
+  pin { name: "nmos.vss.gate.1" source: "nmos.vss.gate.1" native_area: AUTO }
+}
+nodes { via { name: "nmos.vss.gate.access.via" bottom: "m1" top: "m2" } }
+nodes { pin { name: "nmos.y.sd.3" source: "nmos.y.sd.3" native_area: AUTO } }
+nodes { via { name: "nmos.y.sd.access.via" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "pmos.vdd.sd.1" source: "pmos.vdd.sd.1" native_area: AUTO }
+}
+nodes { pin { name: "vdd.rail.0" source: "vdd.rail" native_area: OFF } }
+nodes {
+  pin { name: "nmos.vss.sd.2" source: "nmos.vss.sd.2" native_area: AUTO }
+}
+nodes { pin { name: "vss.rail.1" source: "vss.rail" native_area: OFF } }
+nodes { pin { name: "vdd.rail.left.end" source: "vdd.rail" native_area: OFF } }
+nodes { via { name: "vdd.landing" bottom: "m1" top: "m3" } }
+nodes { pin { name: "vss.rail.right.end" source: "vss.rail" native_area: OFF } }
+nodes { via { name: "vss.landing" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "nmos.a.gate.0" source: "nmos.a.gate.0" native_area: AUTO }
+}
+nodes { via { name: "via.A.pmos+4" bottom: "m2" top: "m3" } }
+nodes { via { name: "via.W.pmos+5" bottom: "m2" top: "m3" } }
+nodes { boundary { name: "edge.A.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.V.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.Y.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.W.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.V.bottom" layer: "m3" side: BOTTOM } }
+nodes { boundary { name: "edge.W.bottom" layer: "m3" side: BOTTOM } }
+segments {
+  name: "pmos.y.sd.access.escape"
+  layer: "m1"
+  start: "pmos.y.sd.2"
+  end: "pmos.y.sd.access.via"
+  direction: DOWN
+}
+segments {
+  name: "pmos.a.gate.access.escape"
+  layer: "m1"
+  start: "pmos.a.gate.0"
+  end: "pmos.a.gate.access.via"
+  direction: DOWN
+}
+segments {
+  name: "nmos.vss.gate.access.escape"
+  layer: "m1"
+  start: "nmos.vss.gate.1"
+  end: "nmos.vss.gate.access.via"
+  direction: UP
+}
+segments {
+  name: "nmos.y.sd.access.escape"
+  layer: "m1"
+  start: "nmos.y.sd.3"
+  end: "nmos.y.sd.access.via"
+  direction: DOWN
+}
+segments {
+  name: "pmos.vdd.sd.strap"
+  layer: "m1"
+  start: "pmos.vdd.sd.1"
+  end: "vdd.rail.0"
+  direction: UP
+}
+segments {
+  name: "nmos.vss.sd.strap"
+  layer: "m1"
+  start: "nmos.vss.sd.2"
+  end: "vss.rail.1"
+  direction: DOWN
+}
+segments {
+  name: "rail.vdd.left"
+  layer: "m1"
+  start: "vdd.rail.left.end"
+  end: "vdd.landing"
+  direction: LEFT
+  continues: true
+}
+segments {
+  name: "rail.vss.right"
+  layer: "m1"
+  start: "vss.rail.right.end"
+  end: "vss.landing"
+  direction: RIGHT
+  continues: true
+}
+segments {
+  name: "nmos.a.gate.stub"
+  layer: "m1"
+  start: "nmos.a.gate.0"
+  end: "pmos.a.gate.access.via"
+  direction: UP
+}
+segments {
+  name: "wire.pmos+4.A-V+4"
+  layer: "m2"
+  start: "via.A.pmos+4"
+  end: "pmos.a.gate.access.via"
+  direction: RIGHT
+}
+segments {
+  name: "wire.pmos+5.Y+9-W"
+  layer: "m2"
+  start: "nmos.vss.gate.access.via"
+  end: "via.W.pmos+5"
+  direction: RIGHT
+}
+segments {
+  name: "wire.A.top-pmos+4"
+  layer: "m3"
+  start: "via.A.pmos+4"
+  end: "edge.A.top"
+  direction: UP
+}
+segments {
+  name: "wire.V.top-vdd"
+  layer: "m3"
+  start: "vdd.landing"
+  end: "edge.V.top"
+  direction: UP
+}
+segments {
+  name: "wire.Y.top-pmos+1"
+  layer: "m3"
+  start: "pmos.y.sd.access.via"
+  end: "edge.Y.top"
+  direction: UP
+}
+segments {
+  name: "wire.W.top-pmos+5"
+  layer: "m3"
+  start: "via.W.pmos+5"
+  end: "edge.W.top"
+  direction: UP
+}
+segments {
+  name: "wire.V.vdd-bottom"
+  layer: "m3"
+  start: "edge.V.bottom"
+  end: "vdd.landing"
+  direction: UP
+}
+segments {
+  name: "wire.Y.pmos+1-nmos+1"
+  layer: "m3"
+  start: "nmos.y.sd.access.via"
+  end: "pmos.y.sd.access.via"
+  direction: UP
+}
+segments {
+  name: "wire.W.pmos+5-vss"
+  layer: "m3"
+  start: "vss.landing"
+  end: "via.W.pmos+5"
+  direction: UP
+}
+segments {
+  name: "wire.W.vss-bottom"
+  layer: "m3"
+  start: "edge.W.bottom"
+  end: "vss.landing"
+  direction: UP
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "nmos.y.sd.access.via"
+  items: "row.pmos"
+  name: "order.nmos.y.sd.access.via.row.pmos"
+  label: "order.nmos.y.sd.access.via.row.pmos"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "pmos.y.sd.access.via"
+  items: "native.vdd.rail"
+  name: "order.pmos.y.sd.access.via.native.vdd.rail"
+  label: "order.pmos.y.sd.access.via.native.vdd.rail"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.nmos"
+  items: "via.W.pmos+5"
+  name: "order.row.nmos.via.W.pmos+5"
+  label: "order.row.nmos.via.W.pmos+5"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pmos"
+  items: "vdd.landing"
+  name: "order.row.pmos.vdd.landing"
+  label: "order.row.pmos.vdd.landing"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "via.A.pmos+4"
+  items: "row.pmos"
+  name: "order.via.A.pmos+4.row.pmos"
+  label: "order.via.A.pmos+4.row.pmos"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "via.W.pmos+5"
+  items: "row.pmos"
+  name: "order.via.W.pmos+5.row.pmos"
+  label: "order.via.W.pmos+5.row.pmos"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "vss.landing"
+  items: "row.nmos"
+  name: "order.vss.landing.row.nmos"
+  label: "order.vss.landing.row.nmos"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.top-pmos+4"
+  items: "vdd.landing"
+  name: "order.wire.A.top-pmos+4.vdd.landing"
+  layers: "m3"
+  label: "order.wire.A.top-pmos+4.vdd.landing"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.top-pmos+4"
+  items: "wire.V.top-vdd"
+  name: "order.wire.A.top-pmos+4.wire.V.top-vdd"
+  layers: "m3"
+  label: "order.wire.A.top-pmos+4.wire.V.top-vdd"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.top-pmos+4"
+  items: "wire.V.vdd-bottom"
+  name: "order.wire.A.top-pmos+4.wire.V.vdd-bottom"
+  layers: "m3"
+  label: "order.wire.A.top-pmos+4.wire.V.vdd-bottom"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.top-vdd"
+  items: "wire.Y.top-pmos+1"
+  name: "order.wire.V.top-vdd.wire.Y.top-pmos+1"
+  layers: "m3"
+  label: "order.wire.V.top-vdd.wire.Y.top-pmos+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "nmos.y.sd.access.via"
+  name: "order.wire.V.vdd-bottom.nmos.y.sd.access.via"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.nmos.y.sd.access.via"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "pmos.y.sd.access.via"
+  name: "order.wire.V.vdd-bottom.pmos.y.sd.access.via"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.pmos.y.sd.access.via"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "vss.landing"
+  name: "order.wire.V.vdd-bottom.vss.landing"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.vss.landing"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "wire.W.pmos+5-vss"
+  name: "order.wire.V.vdd-bottom.wire.W.pmos+5-vss"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.wire.W.pmos+5-vss"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "wire.W.vss-bottom"
+  name: "order.wire.V.vdd-bottom.wire.W.vss-bottom"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.wire.W.vss-bottom"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "wire.Y.pmos+1-nmos+1"
+  name: "order.wire.V.vdd-bottom.wire.Y.pmos+1-nmos+1"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.wire.Y.pmos+1-nmos+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.V.vdd-bottom"
+  items: "wire.Y.top-pmos+1"
+  name: "order.wire.V.vdd-bottom.wire.Y.top-pmos+1"
+  layers: "m3"
+  label: "order.wire.V.vdd-bottom.wire.Y.top-pmos+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.Y.pmos+1-nmos+1"
+  items: "via.W.pmos+5"
+  name: "order.wire.Y.pmos+1-nmos+1.via.W.pmos+5"
+  layers: "m3"
+  label: "order.wire.Y.pmos+1-nmos+1.via.W.pmos+5"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.Y.pmos+1-nmos+1"
+  items: "wire.W.pmos+5-vss"
+  name: "order.wire.Y.pmos+1-nmos+1.wire.W.pmos+5-vss"
+  layers: "m3"
+  label: "order.wire.Y.pmos+1-nmos+1.wire.W.pmos+5-vss"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.Y.pmos+1-nmos+1"
+  items: "wire.W.top-pmos+5"
+  name: "order.wire.Y.pmos+1-nmos+1.wire.W.top-pmos+5"
+  layers: "m3"
+  label: "order.wire.Y.pmos+1-nmos+1.wire.W.top-pmos+5"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.Y.top-pmos+1"
+  items: "wire.W.top-pmos+5"
+  name: "order.wire.Y.top-pmos+1.wire.W.top-pmos+5"
+  layers: "m3"
+  label: "order.wire.Y.top-pmos+1.wire.W.top-pmos+5"
+}
+exports { net: "a" segment: "wire.A.top-pmos+4" }
+exports { net: "vdd" segment: "wire.V.top-vdd" run: true }
+exports { net: "y" segment: "wire.Y.top-pmos+1" }
+exports { net: "vss" segment: "wire.W.top-pmos+5" run: true }
+accesses {
+  name: "pmos.y.sd.access"
+  pin: "pmos.y.sd.2"
+  landing: "pmos.y.sd.access.via"
+  side: DOWN
+}
+accesses {
+  name: "pmos.a.gate.access"
+  pin: "pmos.a.gate.0"
+  landing: "pmos.a.gate.access.via"
+  side: DOWN
+}
+accesses {
+  name: "nmos.vss.gate.access"
+  pin: "nmos.vss.gate.1"
+  landing: "nmos.vss.gate.access.via"
+  side: UP
+}
+accesses {
+  name: "nmos.y.sd.access"
+  pin: "nmos.y.sd.3"
+  landing: "nmos.y.sd.access.via"
+  side: DOWN
+}

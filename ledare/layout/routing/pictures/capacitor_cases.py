@@ -26,7 +26,8 @@ A capacitor's terminals are on the metal above its bottom plate, m5 on
 GF180MCU and m4 on SKY130, so each case has a picture per PDK, which draw
 the runs from the terminals on that metal: a via that lands on one from
 below would stand on the plate. The blocks are their own, not a block's of
-blocks, as routing and its tests don't depend on blocks.
+blocks, as routing and its tests don't depend on blocks; OVER's, with its
+rows, is ledare/layout/capacitor_case.py's.
 """
 
 from __future__ import annotations
@@ -35,11 +36,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from ledare import units, units_pb2
+from ledare.layout.capacitor_case import over
+from ledare.layout.capacitor_case import place as place_over
 from ledare.layout.layout import (
     Layout,
     NativeRows,
     capacitors,
-    resistors,
     row,
     tap,
 )
@@ -50,22 +52,10 @@ from ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
-    inout,
     inp,
     out,
     supply,
 )
-
-
-def over(pdk: pdk_lib.Pdk) -> Block:
-    """A MIM capacitor 6 by 5 um from z to out, its bottom plate out's, in
-    series with a unit resistor 4 um long from x to z, its body vss."""
-    cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(4))
-    netlist = Netlist()
-    netlist.add("CC", cap, a="z", b="out")
-    netlist.add("RZ", unit, a="x", b="z", body="vss")
-    return netlist.build("capacitor_over", [inout("out"), inout("x"), ground("vss")])
 
 
 def among(pdk: pdk_lib.Pdk) -> Block:
@@ -105,13 +95,6 @@ def guarded_input(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> No
 def guarded(pdk: pdk_lib.Pdk) -> Block:
     """`guarded_input`, its capacitor 85 um square."""
     return guarded_input(units.um(85), pdk)
-
-
-def _over_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        capacitors("CC", name="cc", contacts="left"),
-        resistors("RZ", name="rz", flipped=("RZ",)),
-    )
 
 
 def _among_rows(layout: Layout) -> NativeRows:
@@ -219,7 +202,7 @@ class Case:
 CASES: dict[str, Case] = {
     "over": Case(
         over,
-        _over_rows,
+        place_over,
         {"gf180mcuD": OVER_GF180MCUD, "sky130A": OVER_SKY130A},
     ),
     "among": Case(

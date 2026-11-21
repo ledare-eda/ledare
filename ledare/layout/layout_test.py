@@ -2,7 +2,7 @@
 schematic's pairs checked against the rows that `place_rows` places, what
 `finish` checks, shapes, passive devices, blocks of blocks, layout
 generators, and the native rows themselves. A finished cell of transistors
-is an inverter routed from a picture (`inverter_case`)."""
+is an inverter routed from a graph kept as text (`inverter_case`)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import inspect
 import itertools
 import re
 import unittest
+from pathlib import Path
 from typing import Any, cast
 
 from google.protobuf.message import Message
@@ -74,7 +75,7 @@ from ledare.layout.layout_test_pb2 import (
     TwiceStated,
     Unstated,
 )
-from ledare.layout.routing.pictures import draw, expand, parse
+from ledare.layout.routing import graph_texts
 from ledare.layout.rows import inputs, testing
 from ledare.layout.rows.declarations import RowsError
 from ledare.layout.taps import tap_distance_testing
@@ -125,27 +126,10 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     _inverter(p, pdk, netlist)
 
 
-# The inverter's picture (`inverter_case.ROUTING`), with the gate of the
+# The inverter's graph (`inverter_case.ROUTING`), with the gate of the
 # NMOS's dummy at its drain's end, which is on vss, the NMOS's bulk, routed
-# on m2 to vss's strap (W).
-_DUMMY_GATE = """
-                A     V            Y            W
-top             ↑     ↑            ↑            ↑
-                ║@a   ║@vdd↕       ║@y     @vss↕║
-vdd             ║     •─[─ vdd ────║────────────║─]
-pmos          [ ║     ║ vdd.sd↑    ║            ║ ]
-              [ ║     ║      y.sd↓ •            ║ ]
-              [ ║     ║  a.g       ║            ║ ]
-                ║     ║   │        ║            ║
-                •━━━━━║━━━•        ║            ║
-                      ║   │        ║ vss.g↑ •━━━•
-nmos          [       ║  a.g       ║            ║ ]
-              [       ║      y.sd↓ •            ║ ]
-              [       ║ vss.sd↓                 ║ ]
-vss           [───────║── vss ────────────────]─•
-                      ║                         ║
-bottom                ↓                         ↓
-"""
+# on m2 to vss's strap (testdata/inverter_dummy_gate.txtpb).
+_DUMMY_GATE = Path(__file__).parent / "testdata" / "inverter_dummy_gate.txtpb"
 
 
 def _routed(
@@ -154,19 +138,19 @@ def _routed(
     nmos: Transistors,
     *,
     top: Gap = auto,
-    picture: str = inverter_case.ROUTING,
+    graph: Path = inverter_case.ROUTING,
 ) -> None:
     """The inverter's rows, `pmos` above `nmos` between the taps of their
-    bulks, the PMOS at least `top` below vdd's tap, routed from `picture`,
-    which names the rows and not their devices."""
-    native = layout.place_rows(
+    bulks, the PMOS at least `top` below vdd's tap, routed from `graph`, a
+    graph kept as text, which names the rows and not their devices."""
+    layout.place_rows(
         tap("vdd", name="vdd"),
         pmos,
         nmos,
         tap("vss", name="vss"),
         gaps=[top, auto, auto],
     )
-    draw(layout, expand(parse(picture), native, name="inverter"), native)
+    graph_texts.drawn(layout, graph)
 
 
 @layout(schematic=inverter)
@@ -717,7 +701,7 @@ class FinishTest(unittest.TestCase):
             layout,
             row("dummy1", name="pmos", sd="up"),
             row("dummy3", name="nmos", sd="down", dummies=1),
-            picture=_DUMMY_GATE,
+            graph=_DUMMY_GATE,
         )
         self.assertEqual(
             sorted((m.d, m.g, m.s, m.fingers) for m in layout.dummies),
@@ -1362,10 +1346,10 @@ class AlikeTest(unittest.TestCase):
         # the rows finally stand, placed again where the lowering put them.
         pdk = pdk_lib.load("gf180mcuD")
         layout = Layout(inverter(units.um(1), pdk), pdk)
-        native = inverter_case.place_inverter(layout)
+        inverter_case.place_inverter(layout)
         layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=self.WHY))
         layout.leave_open("m3", "m4", why="the test draws no parent over it")
-        draw(layout, expand(parse(inverter_case.ROUTING), native, name="inv"), native)
+        graph_texts.drawn(layout, inverter_case.ROUTING)
         cell = layout.finish()
         placed = layout.native_rows
         assert placed is not None

@@ -8,9 +8,10 @@ that it leaves open."""
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from ledare import units, units_pb2
-from ledare.layout import child_cells
+from ledare.layout import capacitor_case, child_cells
 from ledare.layout.cell import Cell, OpenLayersStatement, Shape
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.fill.fill_exclusion import FillExclusion
@@ -22,8 +23,7 @@ from ledare.layout.layout import (
     LayoutGenerator,
     layout,
 )
-from ledare.layout.routing.pictures import draw, expand
-from ledare.layout.routing.pictures.capacitor_cases import CASES
+from ledare.layout.routing import graph_texts
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -219,12 +219,14 @@ class DrawnTest(unittest.TestCase):
 
     def test_passive_rows(self) -> None:
         """A device of a passive row is stated by its row's shapes, among
-        native rows routed from a picture."""
-        case = CASES["over"]
-        layout = Layout(case.block(GF), GF)
-        native = case.place(layout)
+        native rows routed from a graph kept as text
+        (testdata/capacitor_over.txtpb)."""
+        layout = Layout(capacitor_case.over(GF), GF)
+        native = capacitor_case.place(layout)
         layout.exclude_fill("RZ", why=WHY)
-        draw(layout, expand(case.routing("gf180mcuD"), native, name="over"), native)
+        graph_texts.drawn(
+            layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
+        )
         cell = layout.finish()
         owned = [s.rect for s, row in native.owners.items() if row == "rz"]
         self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding(owned)])

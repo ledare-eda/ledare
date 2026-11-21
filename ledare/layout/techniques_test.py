@@ -16,7 +16,7 @@ import unittest
 from collections.abc import Callable
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import fingers, statements, techniques
+from ledare.layout import fingers, statements, switch_case, techniques
 from ledare.layout.cell import Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect
@@ -30,7 +30,6 @@ from ledare.layout.layout import (
     row,
     tap,
 )
-from ledare.layout.routing.pictures import dummy_switch_cases
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
@@ -353,7 +352,7 @@ def _part(pdk: Pdk, m: circuit_pb2.Mosfet) -> Part:
 
 class DummySwitchesTest(unittest.TestCase):
     """A dummy switch stands beside its switch, sharing the diffusion of
-    its node (`stray_dummy_switches`), on dummy_switch_cases.py's switch:
+    its node (`stray_dummy_switches`), on switch_case.py's switch:
     M1 from a to y, and MD1, its dummy switch on y."""
 
     def statements(self, layout: Layout) -> list[circuit_pb2.DummySwitch]:
@@ -374,8 +373,8 @@ class DummySwitchesTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(pdk=name):
                 pdk = _tech(name).pdk
-                layout = Layout(dummy_switch_cases.switch(pdk), pdk)
-                dummy_switch_cases.place(layout)
+                layout = Layout(switch_case.switch(pdk), pdk)
+                switch_case.place(layout)
                 self.assertEqual(self.stray(layout), [])
 
     def test_a_dummy_switch_of_two_fingers_beside_its_switch(self) -> None:
@@ -384,15 +383,15 @@ class DummySwitchesTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(pdk=name):
                 pdk = _tech(name).pdk
-                layout = Layout(dummy_switch_cases.switch(pdk, fingers=4), pdk)
-                dummy_switch_cases.place(layout)
+                layout = Layout(switch_case.switch(pdk, fingers=4), pdk)
+                switch_case.place(layout)
                 self.assertEqual(self.stray(layout), [])
 
     def test_a_dummy_switch_in_a_row_of_its_own(self) -> None:
         """MD1 in a row of its own, M1 in another: finish refuses it, the
         rows unrouted, for that as for the pins."""
         pdk = _tech("sky130A").pdk
-        layout = Layout(dummy_switch_cases.switch(pdk), pdk)
+        layout = Layout(switch_case.switch(pdk), pdk)
         layout.place_rows(
             row("MD1", name="dummy", sd="down"),
             tap("vss", name="vss"),
@@ -412,7 +411,7 @@ class DummySwitchesTest(unittest.TestCase):
         """MD1 of two fingers, one in each of two rows: beside M1 in both,
         or in one, where the other finger stands apart."""
         pdk = _tech("gf180mcuD").pdk
-        block = dummy_switch_cases.switch(pdk, fingers=4)
+        block = switch_case.switch(pdk, fingers=4)
         layout = Layout(block, pdk)
         layout.place_rows(
             row("MD1 M1", name="upper", sd="down"),
@@ -434,8 +433,8 @@ class DummySwitchesTest(unittest.TestCase):
         finger is beside none of M1's; without its finger, MD1 has none in
         the cell."""
         pdk = _tech("gf180mcuD").pdk
-        layout = Layout(dummy_switch_cases.switch(pdk), pdk)
-        dummy_switch_cases.place(layout)
+        layout = Layout(switch_case.switch(pdk), pdk)
+        switch_case.place(layout)
         found = fingers.channels(layout.cell.shapes, layout._mosfets())
         (dummy,) = [c for d, c in found if d == "MD1"]
         switch = [c for d, c in found if d == "M1"]
@@ -472,7 +471,7 @@ class DummySwitchesTest(unittest.TestCase):
         """Gates along x, as a block may draw them: MD1's finger below M1's,
         the region on y between them, or apart, with none."""
         pdk = _tech("gf180mcuD").pdk
-        layout = Layout(dummy_switch_cases.switch(pdk), pdk)
+        layout = Layout(switch_case.switch(pdk), pdk)
 
         def finger(y: int, gate: str, below: str, above: str) -> list[Shape]:
             return [
@@ -490,7 +489,7 @@ class DummySwitchesTest(unittest.TestCase):
 
 class MarksTest(unittest.TestCase):
     """The diffusion between a row's neighbours is as the marks between
-    them state (`unmarked_sharing`): on dummy_switch_cases.py's rows, its
+    them state (`unmarked_sharing`): on switch_case.py's rows, its
     switch M1 and dummy MD1 placed with one mark and checked against
     another, and on shapes changed to break the step's distances."""
 
@@ -506,8 +505,8 @@ class MarksTest(unittest.TestCase):
         placed as the row `placed` and checked as the row `declared`, its
         shapes changed by `change`."""
         pdk = _tech(pdk_name).pdk
-        layout = Layout(dummy_switch_cases.switch(pdk, fingers=fingers), pdk)
-        native = dummy_switch_cases.place(layout, placed)
+        layout = Layout(switch_case.switch(pdk, fingers=fingers), pdk)
+        native = switch_case.place(layout, placed)
         cells = [
             dataclasses.replace(c, marks=row(declared, sd="down").marks)
             if isinstance(c, Transistors)
@@ -716,8 +715,8 @@ class MarksTest(unittest.TestCase):
         """Placed with "~" and stated without it, `finish` refuses the step,
         though the rows are routed nowhere."""
         pdk = _tech("sky130A").pdk
-        layout = Layout(dummy_switch_cases.switch(pdk, fingers=1), pdk)
-        native = dummy_switch_cases.place(layout, "MD1 ~ M1")
+        layout = Layout(switch_case.switch(pdk, fingers=1), pdk)
+        native = switch_case.place(layout, "MD1 ~ M1")
         rows = list(native.rows)
         declaration = rows[0].declaration
         assert isinstance(declaration, Transistors)

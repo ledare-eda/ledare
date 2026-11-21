@@ -166,15 +166,60 @@ py_library(
     ]
 ]
 
-# An inverter on native rows, routed from a picture: a finished cell of
-# transistors for Ledare's tests (see inverter_case.py).
+# An inverter on native rows, routed from a graph kept as text: a finished
+# cell of transistors for Ledare's tests (see inverter_case.py).
 py_library(
     name = "inverter_case",
     testonly = True,
     srcs = ["inverter_case.py"],
+    data = [
+        "testdata/inverter.txtpb",
+        "testdata/stage.txtpb",
+    ],
     deps = [
         ":layout",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:graph_texts",
+    ],
+)
+
+# Blocks and rows of the tests' own, which the layout's tests read and the
+# routing pictures' cases route: a switch and its dummy switch
+# (switch_case.py), a transistor in guard rings (ring_case.py), and a MIM
+# capacitor over a resistor (capacitor_case.py).
+py_library(
+    name = "switch_case",
+    testonly = True,
+    srcs = ["switch_case.py"],
+    deps = [
+        ":layout",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+py_library(
+    name = "ring_case",
+    testonly = True,
+    srcs = ["ring_case.py"],
+    deps = [
+        ":layout",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+py_library(
+    name = "capacitor_case",
+    testonly = True,
+    srcs = ["capacitor_case.py"],
+    deps = [
+        ":layout",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
     ],
 )
 
@@ -1369,6 +1414,7 @@ py_test(
     name = "generate_test",
     size = "small",
     srcs = ["generate_test.py"],
+    data = ["testdata/generate_pair.txtpb"],
     deps = [
         ":block_golden",
         ":cell_py_pb2",
@@ -1381,7 +1427,7 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
@@ -1885,15 +1931,19 @@ py_test(
     name = "latchup_test",
     size = "small",
     srcs = ["latchup_test.py"],
+    data = [
+        "testdata/latchup_double.txtpb",
+        "testdata/latchup_unringed.txtpb",
+    ],
     deps = [
         ":inverter_case",
         ":latchup",
         ":layout",
+        ":ring_case",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:ring_cases",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
         "//ledare/pdk",
@@ -2067,6 +2117,7 @@ py_test(
     name = "layout_test",
     size = "small",
     srcs = ["layout_test.py"],
+    data = ["testdata/inverter_dummy_gate.txtpb"],
     deps = [
         ":cells",
         ":choices",
@@ -2078,7 +2129,7 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:inputs",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
@@ -2115,6 +2166,7 @@ py_test(
     name = "pinning_test",
     size = "small",
     srcs = ["pinning_test.py"],
+    data = ["testdata/stage_unexported.txtpb"],
     deps = [
         ":cells",
         ":inverter_case",
@@ -2122,7 +2174,8 @@ py_test(
         ":pinning",
         "//ledare:units",
         "//ledare:units_py_pb2",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/routing:ir",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -2139,10 +2192,10 @@ py_test(
         ":fingers",
         ":layout",
         ":statements",
+        ":switch_case",
         ":techniques",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
-        "//ledare/layout/routing/pictures:dummy_switch_cases",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
         "//ledare/layout/taps:tap_distance_testing",
@@ -2368,6 +2421,13 @@ _EXTRACTION_RULE_SOURCES = {
             "$(rlocationpath //tools/netgen)",
         ],
         data = [
+            "testdata/check_grouped.txtpb",
+            "testdata/check_mirror.txtpb",
+            "testdata/check_one.txtpb",
+            "testdata/check_one_finger.txtpb",
+            "testdata/check_pair.txtpb",
+            "testdata/check_stage.txtpb",
+            "testdata/check_transistors.txtpb",
             "//tools/magic",
             "//tools/netgen",
         ],
@@ -2392,7 +2452,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/circuit:circuit_py_pb2",
             "//ledare/circuit:external_spice",
             "//ledare/layout",
-            "//ledare/layout/routing/pictures",
+            "//ledare/layout/routing:graph_texts",
             "//ledare/pdk",
             "//ledare/signoff:answers_reading",
             "//ledare/signoff:fixtures",

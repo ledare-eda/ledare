@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -41,7 +41,7 @@ from ledare.layout import (
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, Native, layout, row, tap
-from ledare.layout.routing.pictures import Symmetry, draw, expand, mirror_x, parse
+from ledare.layout.routing import graph_texts
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
@@ -86,110 +86,50 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
     return netlist.build("nfet", [inout("d"), inp("g"), ground("s")])
 
 
-# M1 over a tap of its source: each port's pin a strap from the cell's
-# bottom edge to its top, so that a parent's `connect` joins it at any
-# height; the gate's and the drain's fed on m2 from their contacts to
-# columns beside them, as a transistor of one finger has too little room
-# between its contacts for a column on each.
-ONE = """
-                G              D     S
-top             ↑              ↑     ↑
-                ║@g↕           ║@d↕  ║@s↕
-                •━━━━• g.g↑    ║     ║
-nmos          [ ║  s.sd↓    ]  ║     ║  # M1
-                ║  d.sd↓ •━━━━━•     ║
-ground        [─║── s ──────]──║─────•
-                ║              ║     ║
-bottom          ↓              ↓     ↓
-"""
+# The tests' cells' graphs, kept as text, each with the picture that it
+# was written from as its comment.
+_TESTDATA = Path(__file__).parent / "testdata"
+
+# M1, of two fingers, over a tap of its source: each port's pin a strap
+# from the cell's bottom edge to its top, so that a parent's `connect` joins
+# it at any height; the gate's and the drain's fed on m2 from their
+# contacts to columns beside them. ONE_FINGER routes M1 of one finger so.
+ONE = _TESTDATA / "check_one.txtpb"
+ONE_FINGER = _TESTDATA / "check_one_finger.txtpb"
 
 # M1 and M2 over a tap, M1's drain x on M2's gate, by X over the row: as
 # ONE, but for x, which is no port.
-STAGE = """
-                G               X           Y     S
-top             ↑                           ↑     ↑
-                ║@g↕                        ║@y↕  ║@s↕
-                •━━━━• g.g↑     • x.g↑      ║     ║
-                ║               ║           ║     ║
-nmos          [ ║     s.sd↓     ║        ]  ║     ║  # M1 M2
-                ║  x.sd↓ •━━━━━━•           ║     ║
-                ║                 y.sd↓ •━━━•     ║
-ground        [─║─── s ──────────────────]──║─────•
-                ║                           ║     ║
-bottom          ↓                           ↓     ↓
-"""
+STAGE = _TESTDATA / "check_stage.txtpb"
 
 # A mirror's M1 and M2 over a tap: M1's drain x on the gates, which no
 # port's pin joins.
-MIRROR = """
-nmos    [  x.sd+g  s.sd↓ @s  ]  # M1 M2
-               y.sd↓ •━━━━━━━@y
-ground  [───── s ─────]
-"""
+MIRROR = _TESTDATA / "check_mirror.txtpb"
 
 # A 1 : 2 mirror as M2 M1 M2 over a tap: M2's drains on one track, the
 # diode M1 joined to the gates.
-GROUPED = """
-mirror [  vss.sd↓ @vss             iin.sd+g @iin             ]  # M2 M1 M2
-            iout.sd↓ ━━━━━━━━━━━━@iout━━━━━━━━━━━━ iout.sd↓
-ground [───────────────────────── vss ─────────────────────────]
-"""
+GROUPED = _TESTDATA / "check_grouped.txtpb"
 
 # A pair, M1 | M2, mirror images over a tap of their bulk b: the sources
 # on one track, each gate's and each drain's pin a column from its feed to
-# the cell's top edge.
-PAIR = """
-          D    G                                       H    E
-          ↑    ↑                                       ↑    ↑
-          ║@d1 ║@g1                                 @g2║ @d2║
-          ║    •━━━━━━━━• g1.g↑         g2.g↑ •━━━━━━━━•    ║
-pair      ║  [                                           ]  ║  # M1 | M2
-          ║     s.sd↓ ━━━━━━━━━━━━@s━━━━━━━━━━━━━ s.sd↓     ║
-          •━━━━━━━━━━━━━• d1.sd↓       d2.sd↓ •━━━━━━━━━━━━━•
-b            [─────────────────── @b ────────────────────]
-"""
-
-PAIR_SYMMETRY = mirror_x(d1="d2", g1="g2", D="E", G="H")
+# the cell's top edge, the graph's correspondence holding each net's
+# routing the mirror image of its partner's.
+PAIR = _TESTDATA / "check_pair.txtpb"
 
 # `_transistors`, each in a row of its own, three taps between them, which
 # S joins: M1's, M2's and M4's sources strapped to the tap beside them, and
 # M3's, turned down, collected and fed to S.
-TRANSISTORS = """
-                                       S
-top        [─────────── s ────────]────•
-             d1.sd↑ •━━━@d1            ║
-m1         [  s.sd↑               ]    ║  # M1
-             g1.g↓ •━━━@g1             ║
-                     g2.g↑ •━━━@g2     ║
-m2         [  s.sd↓               ]    ║  # M2
-             d2.sd↓ •━━━@d2            ║
-mid        [─────────── s ────────]────•
-             g3.g↑ •━━━@g3             ║
-m3         [                      ]    ║  # M3
-             s.sd↓ ━━━━━━━━━━━•━━━━━━━━•
-             d3.sd↓ ━━━━━━━@d3         ║
-             g4.g↑ •━━━@g4             ║
-m4         [  s.sd↓               ]    ║  # M4
-             d4.sd↓ ━━━━━━━@d4         ║
-bottom     [────────── @s ────────]────•
-"""
+TRANSISTORS = _TESTDATA / "check_transistors.txtpb"
 
 
-def _draw(
-    layout: Layout,
-    picture: str,
-    *rows: Native,
-    symmetry: Sequence[Symmetry] = (),
-) -> None:
-    """`rows`, placed and routed from `picture`."""
-    native = layout.place_rows(*rows)
-    expansion = expand(parse(picture), native, name="check", symmetry=symmetry)
-    draw(layout, expansion, native)
+def _draw(layout: Layout, graph: Path, *rows: Native) -> None:
+    """`rows`, placed and routed from `graph`."""
+    layout.place_rows(*rows)
+    graph_texts.drawn(layout, graph)
 
 
-def _one(layout: Layout) -> None:
-    """M1 over its tap, routed from `ONE`."""
-    _draw(layout, ONE, row("M1", name="nmos", sd="down"), tap("s", name="ground"))
+def _one(layout: Layout, graph: Path = ONE) -> None:
+    """M1 over its tap, routed from `graph`, `ONE` or `ONE_FINGER`."""
+    _draw(layout, graph, row("M1", name="nmos", sd="down"), tap("s", name="ground"))
 
 
 def _stage(layout: Layout) -> None:
@@ -272,7 +212,7 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
     of M1's drain's metal on m2, which spoils the symmetry."""
     layout = Layout(block, pdk)
     rows = (row("M1 | M2", name="pair", sd="down"), tap("b", name="b"))
-    _draw(layout, PAIR, *rows, symmetry=[PAIR_SYMMETRY])
+    _draw(layout, PAIR, *rows)
     if stub_nm:
         track = min(
             (s.rect for s in layout.cell.shapes if s.net == "d1" and s.layer == "m2"),
@@ -293,7 +233,7 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=transistor)
 def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The transistor, leaving m3 and m4 open to its parent's connect."""
-    _one(layout)
+    _one(layout, ONE_FINGER)
     layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
 
 

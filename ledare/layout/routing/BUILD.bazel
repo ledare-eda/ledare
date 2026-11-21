@@ -302,7 +302,7 @@ py_test(
 )
 
 # Graphs that tests keep in textproto (testdata/*.txtpb), read through
-# graph_messages.py.
+# graph_messages.py, and lowered on the rows that a test's layout placed.
 py_library(
     name = "graph_texts",
     testonly = True,
@@ -310,7 +310,30 @@ py_library(
     deps = [
         ":graph_py_pb2",
         ":ir",
+        ":routing",
+        "//ledare/layout",
+        "//ledare/layout:errors",
         "//tools/python:protobuf",
+    ],
+)
+
+# A graph kept as text lowered on a layout's rows (graph_texts.py's
+# `drawn`): the inverter's, which draws what `apply_lowering` draws of it
+# on the same rows; and a layout without rows refused.
+py_test(
+    name = "graph_texts_test",
+    size = "small",
+    srcs = ["graph_texts_test.py"],
+    deps = [
+        ":graph_texts",
+        ":routing",
+        "//ledare/layout",
+        "//ledare/layout:errors",
+        "//ledare/layout:inverter_case",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
     ],
 )
 

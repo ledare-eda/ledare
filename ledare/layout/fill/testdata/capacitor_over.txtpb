@@ -1,0 +1,136 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# fill_exclusion_test's MIM capacitor over a resistor, in series: a run on the
+# capacitor's terminals' metal, m5, from its terminal a straight down out of its
+# row to a via that lands on the resistor's upper terminal, which stands under
+# the capacitor; the capacitor's terminal b runs out of its row to out's column,
+# which rises to its pin; the resistor's lower terminal runs out to x's column,
+# which rises beside both rows to its pin; the resistor's tap's rail is vss's.
+# The picture below, capacitor_cases.py's OVER, expanded on gf180mcuD.
+#
+#               O                                     X
+#   top         ↑                                     ↑
+#               ║@out                                 ║@x
+#   cc          ║       [               CC.a    ]     ║
+#               •┄┄┄┄┄┄┄[┄CC.b             ┆    ]     ║
+#                                          ┆          ║
+#   rz                          [      RZ.b•   ]      ║
+#                               [ RZ.a ────────]──────•
+#                               [─ @vss ───────]
+nodes { pin { name: "cc.CC.a.pin" source: "cc.CC.a" native_area: OFF } }
+nodes { pin { name: "cc.CC.b.pin" source: "cc.CC.b" native_area: OFF } }
+nodes { pin { name: "rz.RZ.b.pin" source: "rz.RZ.b" native_area: OFF } }
+nodes {
+  via { name: "rz.RZ.b.landing" bottom: "m1" top: "m5" at: "rz.RZ.b.pin" }
+}
+nodes { pin { name: "rz.RZ.a.pin" source: "rz.RZ.a" native_area: OFF } }
+nodes { via { name: "via.O.cc+1" bottom: "m3" top: "m5" } }
+nodes { via { name: "via.X.rz+1" bottom: "m1" top: "m3" } }
+nodes { boundary { name: "edge.O.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.X.top" layer: "m3" side: TOP } }
+nodes { pin { name: "rz.rail.pin" source: "rz.rail" native_area: OFF } }
+segments {
+  name: "wire.cc+1.O-O+9"
+  layer: "m5"
+  start: "via.O.cc+1"
+  end: "cc.CC.b.pin"
+  direction: RIGHT
+}
+segments {
+  name: "wire.rz+1.O+23-X"
+  layer: "m1"
+  start: "rz.RZ.a.pin"
+  end: "via.X.rz+1"
+  direction: RIGHT
+}
+segments {
+  name: "wire.O.top-cc+1"
+  layer: "m3"
+  start: "via.O.cc+1"
+  end: "edge.O.top"
+  direction: UP
+}
+segments {
+  name: "wire.X.top-rz+1"
+  layer: "m3"
+  start: "via.X.rz+1"
+  end: "edge.X.top"
+  direction: UP
+}
+segments {
+  name: "wire.O+27.cc+1-rz"
+  layer: "m5"
+  start: "rz.RZ.b.landing"
+  end: "cc.CC.a.pin"
+  direction: UP
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "rz.RZ.b.landing"
+  items: "row.cc"
+  name: "order.rz.RZ.b.landing.row.cc"
+  label: "order.rz.RZ.b.landing.row.cc"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "wire.rz+1.O+23-X"
+  items: "rz.RZ.b.landing"
+  name: "order.wire.rz+1.O+23-X.rz.RZ.b.landing"
+  layers: "m1"
+  label: "order.wire.rz+1.O+23-X.rz.RZ.b.landing"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "row.cc"
+  items: "wire.X.top-rz+1"
+  name: "order.row.cc.wire.X.top-rz+1"
+  label: "order.row.cc.wire.X.top-rz+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "row.rz"
+  items: "via.X.rz+1"
+  name: "order.row.rz.via.X.rz+1"
+  label: "order.row.rz.via.X.rz+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "row.rz"
+  items: "wire.X.top-rz+1"
+  name: "order.row.rz.wire.X.top-rz+1"
+  label: "order.row.rz.wire.X.top-rz+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "rz.RZ.b.landing"
+  items: "wire.X.top-rz+1"
+  name: "order.rz.RZ.b.landing.wire.X.top-rz+1"
+  layers: "m3"
+  label: "order.rz.RZ.b.landing.wire.X.top-rz+1"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "via.O.cc+1"
+  items: "row.cc"
+  name: "order.via.O.cc+1.row.cc"
+  label: "order.via.O.cc+1.row.cc"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.O.top-cc+1"
+  items: "row.cc"
+  name: "order.wire.O.top-cc+1.row.cc"
+  label: "order.wire.O.top-cc+1.row.cc"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.O.top-cc+1"
+  items: "wire.X.top-rz+1"
+  name: "order.wire.O.top-cc+1.wire.X.top-rz+1"
+  layers: "m3"
+  label: "order.wire.O.top-cc+1.wire.X.top-rz+1"
+}
+exports { net: "out" segment: "wire.O.top-cc+1" }
+exports { net: "x" segment: "wire.X.top-rz+1" }
+exports { net: "vss" segment: "rz.rail.pin" }

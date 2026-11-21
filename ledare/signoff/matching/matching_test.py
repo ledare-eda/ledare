@@ -28,11 +28,12 @@ from ledare.layout.layout import (
     Layout,
     Native,
     auto,
+    clear,
     layout,
     row,
     tap,
 )
-from ledare.layout.routing.pictures import clear, draw, expand, parse
+from ledare.layout.routing import graph_texts
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -1936,32 +1937,19 @@ def routed(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 # PLAIN's rows routed: each port's pin a column to the top edge, beside the
 # pair's row but for the outputs', which rise from their tracks above it,
 # and vss's the rail; the pair's tails and the tail's joined by a column
-# beside the rows (T), and the row of the pair kept clear of other nets'
-# metal (`clear`), which `finish` checks.
-ROUTING = """
-            I       X                               O        T   N   B
-top         ↑       ↑                               ↑            ↑   ↑
-            ║@inp   ║@outn                     @outp║        @inn║   ║@bias
-pair        ║  [    •━━ outn.sd↑         outp.sd↑ ━━•    ]       ║   ║    # M1 | M2
-            ║  [  tail.sd↑ ━━━━━━━━━━━━━━━━━━━ tail.sd↑ •]━━━•   ║   ║
-            ║  [      inp.g                   inn.g      ]   ║   ║   ║
-            ║           │                       │            ║   ║   ║
-            •━━━━━━━━━━━•                       •━━━━━━━━━━━━║━━━•   ║
-                            bias.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━•
-tail           [    vss.sd↓                              ]   ║            # M0 | M0
-               [  tail.sd↓ ━━━━━━━━━━━━━━━━━━━ tail.sd↓ •]━━━•
-vss            [─────────────── @vss ────────────────────]
-"""
+# beside the rows; a graph kept as text, with the picture that it was
+# written from as its comment.
+ROUTING = Path(__file__).parent / "testdata" / "routed.txtpb"
 
 
 @layout(schematic=routed)
 def routed_layout(p: NoParameters, layout: Layout) -> None:
-    """The pair's rows as PLAIN places them, routed from `ROUTING`."""
-    native = layout.place_rows(*PLAIN)
-    expansion = expand(
-        parse(ROUTING), native, name="routed", techniques=(clear("pair"),)
-    )
-    draw(layout, expansion, native)
+    """The pair's rows as PLAIN places them, routed from `ROUTING`, the
+    row of the pair kept clear of other nets' metal (`clear`), which
+    `finish` checks."""
+    layout.place_rows(*PLAIN)
+    layout.state(clear("pair"))
+    graph_texts.drawn(layout, ROUTING)
 
 
 def _export(layout: Layout, placed: Instance, *nets: str) -> None:

@@ -417,6 +417,7 @@ py_library(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:capacitor_case",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -690,8 +691,8 @@ py_library(
     srcs = ["ring_cases.py"],
     deps = [
         ":pictures",
-        "//ledare:units",
         "//ledare/layout",
+        "//ledare/layout:ring_case",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -739,9 +740,8 @@ py_library(
     srcs = ["dummy_switch_cases.py"],
     deps = [
         ":pictures",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
         "//ledare/layout",
+        "//ledare/layout:switch_case",
         "//ledare/pdk",
         "//ledare/schematic",
     ],

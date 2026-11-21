@@ -628,7 +628,7 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout",
         "//ledare/layout:inverter_case",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",

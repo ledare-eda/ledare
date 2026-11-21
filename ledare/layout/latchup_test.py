@@ -10,14 +10,15 @@ fixtures."""
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, latchup
 from ledare.layout.inverter_case import draw_inverter
 from ledare.layout.layout import Layout, LayoutError, layout, ring, row, tap
-from ledare.layout.routing.pictures import draw, expand
-from ledare.layout.routing.pictures.ring_cases import CASES, nmos
+from ledare.layout.ring_case import nmos, place
+from ledare.layout.routing import graph_texts
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, RowsError
 from ledare.layout.rows.native import NativeRows
@@ -33,6 +34,12 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+
+# The rows' graphs, kept as text, each with the picture that it was
+# written from as its comment: ring_case.py's NMOS between its tap rows,
+# and in its two rings.
+_UNRINGED = Path(__file__).parent / "testdata" / "latchup_unringed.txtpb"
+_DOUBLE = Path(__file__).parent / "testdata" / "latchup_double.txtpb"
 
 
 def _devices(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -99,20 +106,19 @@ class MarksTest(unittest.TestCase):
 class FinishTest(unittest.TestCase):
     def test_finish_refuses_a_stated_device_without_a_ring(self) -> None:
         """The ring case's NMOS, its drain stated forward-biased, drawn from
-        its picture with its tap rows unjoined: `finish` refuses it. On
-        gf180mcuD, where the picture draws the rows without their ring too
+        its ring's graph with its tap rows unjoined: `finish` refuses it. On
+        gf180mcuD, where the graph draws the rows without their ring too
         (on sky130A its columns need the ring's width)."""
-        case = CASES["nmos_marked"]
         for name in ("gf180mcuD",):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 layout = Layout(nmos(pdk, stated=True), pdk)
-                native = layout.place_rows(
+                layout.place_rows(
                     tap("vss", name="ringtop"),
                     row("M1", name="row", sd="down"),
                     tap("vss", name="bottom"),
                 )
-                draw(layout, expand(case.routing(), native, name="unringed"), native)
+                graph_texts.drawn(layout, _UNRINGED)
                 with self.assertRaises(LayoutError) as raised:
                     layout.finish()
                 self.assertIn("'row' stands in no guard ring", str(raised.exception))
@@ -301,8 +307,8 @@ _RINGED = [supply("vdd"), inout("g"), ground("vss")]
 
 @generator(parameters=units_pb2.Length, ports=_RINGED)
 def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """ring_cases' NMOS_DOUBLE: an NMOS of two fingers 1 um wide, its drain
-    on vdd stated forward-biased."""
+    """ring_case.py's NMOS, doubly ringed: an NMOS of two fingers 1 um
+    wide, its drain on vdd stated forward-biased."""
     core = pdk.device_class("core")
     m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
     netlist.add("M1", m1, d="vdd", g="g", s="vss", b="vss")
@@ -311,10 +317,9 @@ def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=marked)
 def marked_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """In its two rings, drawn from ring_cases' DOUBLE picture."""
-    case = CASES["nmos_double"]
-    native = case.place(layout)
-    draw(layout, expand(case.routing(), native, name="double"), native)
+    """In its two rings, routed from `_DOUBLE`."""
+    place(layout, "vss", outer="vdd")
+    graph_texts.drawn(layout, _DOUBLE)
 
 
 _INVERTER = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -361,11 +366,10 @@ def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=beside)
 def beside_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The parent's rows, drawn from ring_cases' DOUBLE picture, and the
-    inverter beside them, unrouted between them."""
-    case = CASES["nmos_double"]
-    native = case.place(layout)
-    draw(layout, expand(case.routing(), native, name="double"), native)
+    """The parent's rows, in their two rings, routed from `_DOUBLE`, and
+    the inverter beside them, unrouted between them."""
+    place(layout, "vss", outer="vdd")
+    graph_texts.drawn(layout, _DOUBLE)
     child = layout.instance("X2")
     right = max(s.rect.x1 for s in layout.cell.shapes)
     child.move(right + 2000, 0)
