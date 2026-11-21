@@ -302,12 +302,20 @@ py_test(
 # The buck stage, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (buck_stage_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in
-# memory. Medium: its four lowerings took 106 s at a load average of 13
-# (2026-11-19), past small's 60 s. See decisions/netlists_and_simulation.md,
-# "A test's size is the least whose timeout ...".
+# memory, compared through the cells that the block's layout action drew.
+# Four shards, one draw each. Large: alone, its sky130A shards took 62 to
+# 81 s and its gf180mcuD shards 24 to 32 s, at 1-minute loads of 26 to 36
+# (2026-11-21). The load never fell below 12, so by the rule for a run
+# alone, a half to two thirds of a full run's time, the longest shard's
+# full run is at most 162 s, four times which is 648 s, past medium's
+# 300 s. The time is mostly the
+# lowering's discovery on sky130A, which the buck stage's MP at 2200 um
+# (aa758a18a) and lowering step 4 (1ca0ea8e6) made slower. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "buck_stage_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["buck_stage_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/buck_stage:buck_stage_diagram)",
@@ -315,19 +323,26 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--built-cells",
+        "$(rlocationpaths //blocks/buck_stage:buck_stage_cells_for_framework_tests)",
     ],
     data = [
         ":buck_stage_code_descriptors",
+        "//blocks/buck_stage:buck_stage_cells_for_framework_tests",
         "//blocks/buck_stage:buck_stage_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    shard_count = 4,
     deps = [
         "//blocks/buck_stage",
         "//blocks/buck_stage:buck_stage_parameters",
         "//blocks/buck_stage:buck_stage_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:golden",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
