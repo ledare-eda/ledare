@@ -88,6 +88,29 @@ ledare_block(
     deps = [":chain_fixture_py_pb2"],
 )
 
+# The stage under a parent's via stacks up to m5, from its ground rail's
+# m1 continued out beside it and from its output's m3 pin continued up
+# above it, which its own DRC and LVS check (rows_check_test's case of
+# via stacks before it).
+ledare_block(
+    name = "vias",
+    srcs = ["vias.py"],
+    children = {"stage": ":stage"},
+    generator = "vias:vias",
+    layout = "vias.stk",
+    parameters = {pdk: {} for pdk in _PDKS},
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":fixture_descriptors",
+        parameters_type = "ledare.tests.chain_fixture.ViasParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "vias.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":chain_fixture_py_pb2"],
+)
+
 # What the build wrote of the fixture's blocks on each process, which
 # testing.py reads: each layout action's cells, circuit and Drawing, the
 # filled GDS and the schematic's circuit.

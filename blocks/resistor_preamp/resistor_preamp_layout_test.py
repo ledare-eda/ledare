@@ -5,7 +5,8 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 `DiagramLayout`), each of the loads' terminals is left on m2 by one
 landing of two cuts, vdd's strap spans strap to strap as wide as the
 parameters state and the outputs' as wide as the diagram states, a parent
-joins every port from m4 where the block leaves m3 and m4 open to it, its
+reaches every pin from outside the cell that the build drew (a diagram
+parent each net's only pin, a Python parent both of each supply's), its
 `require`s refuse the tail ratio and finger counts that it isn't written
 for and parameters without a vdd width, it draws other sizes, and the rows
 refuse longer bias devices, as the written order or the tap distance does.
@@ -14,7 +15,7 @@ What the layout draws is pinned by the block's layout golden. The tests
 of Ledare that use the diagram are in framework_tests.
 
     resistor_preamp_layout_test --cells=<rlocation> --diagram=<rlocation>
-        --descriptors=<rlocation> --stick-declarations=<rlocation>
+        --parent=<rlocation> --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
 """
 
@@ -24,10 +25,7 @@ import argparse
 import functools
 import sys
 import unittest
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
-from unittest import mock
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
@@ -36,8 +34,9 @@ from blocks.resistor_preamp import resistor_preamp_parameters
 from blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import units
-from ledare.layout import cell_pb2, child_cells
+from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
@@ -66,10 +65,12 @@ def _runfile(rlocation: str) -> Path:
 
 class _Files:
     """The test's files, from its arguments: the cells that the layout
-    action drew, and what draws the diagram in the test's process."""
+    action drew, and what draws the diagram and its test's parent's
+    (resistor_preamp_parent.stk) in the test's process."""
 
     cells: Path
     diagram: diagram.Diagram
+    parent: diagram.Diagram
     programs: diagram.Programs
 
 
@@ -92,22 +93,6 @@ def _draw(p: ResistorPreampParameters) -> Layout:
 def _drawn() -> Layout:
     """The block drawn from its diagram at its parameters."""
     return _draw(params())
-
-
-@contextmanager
-def _open_to_parent() -> Iterator[None]:
-    """The diagram drawn leaving m3 and m4 open, as a block that a parent's
-    connect routes over does: the parent's wires on m4, their vias' pads on
-    m3 (Layout.leave_open), which the diagram doesn't state, so the test
-    states it once the graph is lowered, before the layout finishes."""
-    mark = diagram.mark
-
-    def marked(layout: Layout, expanded: diagram.expansion_pb2.Expanded) -> None:
-        mark(layout, expanded)
-        layout.leave_open("m3", "m4", why="the test's parent joins its ports from m4")
-
-    with mock.patch.object(diagram, "mark", marked):
-        yield
 
 
 @generator(
@@ -327,25 +312,101 @@ class ResistorPreampLayoutTest(unittest.TestCase):
                 self.assertEqual(raised.exception.stage, stage)
                 self.assertRegex(str(raised.exception), refusal)
 
-    def test_a_parent_joins_every_port(self) -> None:
-        # A parent's connect finds a height that every pin of a net reaches:
-        # the outputs' near the top, the inputs' at the bottom, and ibias's,
-        # the shortest, above them.
+    def test_a_diagram_parent_reaches_its_single_pins(self) -> None:
+        # A diagram parent, resistor_preamp_parent.stk, places the
+        # preamplifier as a row of one cell, as its build drew it, which
+        # leaves no layer open: it reaches each pin that is its net's only
+        # one from outside the cell, an m3 column standing on the pin, out
+        # of the edge that the pin reaches, to an m4 track beyond it, the
+        # parent's port. vdd's and vss's two pins each, of which a diagram
+        # can't pick one, are passed through (`pass_through`).
+        pdk = pdks.load(_PDK)
+        built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
+        children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+        drawn = diagram.DiagramLayout(parent, _Files.parent, _Files.programs).draw(
+            params(), pdk, children
+        )
+        joined = ("inp", "inn", "outp", "outn", "ibias")
+        own = {s.net for s in drawn.cell.shapes if s.layer == "m4"}
+        self.assertEqual(own, set(joined))
+        self.assertEqual(
+            sorted(pin.net for pin in drawn.cell.pins),
+            sorted([*joined, "vdd", "vdd", "vss", "vss"]),
+        )
+
+    def test_a_parent_joins_both_pins_of_each_supply(self) -> None:
+        # vdd's and vss's two pins each, of which a diagram parent can't pick
+        # one (test_a_diagram_parent_reaches_its_single_pins), reach both of
+        # the cell's edges: a parent in Python places the cell that the
+        # build drew (`Cell.place`), runs each pin on in m3 past an edge,
+        # vdd's past the top and vss's past the bottom, and joins the two by
+        # m4 beyond the box, a via on each, the others' pins its own. The
+        # child joins each pair inside it, so `finish` would pass with one of
+        # them taken: each pin's run and via are asserted.
         pdk = pdks.load(_PDK)
         block = parent(params(), pdk)
-        with _open_to_parent():
-            cells = child_cells.drawn(block, pdk, [_layout()])
-        enclosing = Layout(block, pdk, cells)
-        enclosing.instance("X")
-        for net in ("inp", "inn", "outp", "outn", "ibias", "vdd", "vss"):
-            enclosing.connect(net)
-        enclosing.finish()
+        built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
+        given = ChildCell(resistor_preamp, params(), built, "the preamplifier's build")
+        enclosing = Layout(block, pdk, ChildCells([given]))
+        placed = enclosing.cell.place(
+            "X", enclosing.children.cell("X", block.instance("X"), pdk)
+        )
+        for pin in placed.pins():
+            if pin.net not in ("vdd", "vss"):
+                enclosing.add(pin.layer, pin.rect, pin.net)
+                enclosing.pin(pin.net, pin.layer, pin.rect)
+        tech = enclosing.tech
+        box = placed.bbox
+        half = tech.width("m4") // 2
+        for net, edge, y in (
+            ("vdd", box.y1, tech.snap_up(box.y1 + 1000)),
+            ("vss", box.y0, tech.snap_down(box.y0 - 1000)),
+        ):
+            xs = [tech.snap_down(pin.rect.cx) for pin in placed.pins(net)]
+            for x, pin in zip(xs, placed.pins(net), strict=True):
+                enclosing.wire(net, "m3", (x, edge), (x, y), width=pin.rect.width)
+                enclosing.via(net, x, y, "m3", "m4")
+            enclosing.wire(net, "m4", (min(xs), y), (max(xs), y))
+            enclosing.pin(
+                net, "m4", Rect(min(xs) - half, y - half, max(xs) + half, y + half)
+            )
+        cell = enclosing.finish()
+        cut = tech.cut_between("m3", "m4").name
+        for net in ("vdd", "vss"):
+            pins = placed.pins(net)
+            self.assertEqual(len(pins), 2, net)
+            for pin in pins:
+                with self.subTest(net=net, pin=str(pin.rect)):
+                    own = [
+                        s
+                        for s in cell.shapes
+                        if s.net == net
+                        and pin.rect.x0 <= s.rect.x0
+                        and s.rect.x1 <= pin.rect.x1
+                    ]
+                    # The pin's run on m3, from on it out of the box.
+                    self.assertTrue(
+                        [
+                            s
+                            for s in own
+                            if s.layer == "m3"
+                            and s.rect.overlaps(pin.rect)
+                            and not box.contains(s.rect)
+                        ],
+                        own,
+                    )
+                    # A via on the run, beyond the box.
+                    self.assertTrue(
+                        [s for s in own if s.layer == cut and not box.overlaps(s.rect)],
+                        own,
+                    )
 
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--cells", required=True)
     p.add_argument("--diagram", required=True)
+    p.add_argument("--parent", required=True)
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
@@ -354,6 +415,12 @@ def main(argv: list[str]) -> None:
     _Files.cells = _runfile(args.cells)
     _Files.diagram = diagram.Diagram(
         _runfile(args.diagram), _runfile(args.descriptors), (_PDK,), _BLOCK
+    )
+    _Files.parent = diagram.Diagram(
+        _runfile(args.parent),
+        _runfile(args.descriptors),
+        (_PDK,),
+        "//blocks/resistor_preamp:resistor_preamp_layout_test's parent",
     )
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),

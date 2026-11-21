@@ -161,6 +161,8 @@ py_test(
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/sim:netlister",
+            "//ledare/tests/passives_fixture:testing",
+            "//ledare/tests/passives_fixture:two_diodes",
             "@rules_python//python/runfiles",
         ],
     )

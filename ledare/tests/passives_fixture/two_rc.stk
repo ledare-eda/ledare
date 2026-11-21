@@ -1,0 +1,47 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_n := track(wire("n", contacts(stages, "n"), layer = "m4")),
+                        t_a := track(
+                            wire("a", contacts(stages, "a"), layer = "m4", to = "left", pin = True),
+                        ),
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(stages, "y"),
+                                layer = "m4",
+                                to = "right",
+                                pin = True,
+                            ),
+                        ),
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(stages, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                            why = """
+                                the lowest track, pressed against the capacitors below it, and of
+                                another net than either's top plate on sky130A, n's and y's, whose
+                                m4 runs on above capm as wide metal (rc.py): so it stands at
+                                met4.5b's space from it, 0.4 um, which the ordinary space, 0.3 um,
+                                would break; on gf180mcuD, at MIMTM.1's from its own net's bottom
+                                plates, which it can't join
+                            """,
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

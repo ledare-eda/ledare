@@ -189,8 +189,9 @@ filegroup(
 
 # The layout drawn from its diagram at the sizes that its targets declare,
 # in the test's process as a tool draws it, each draw a fraction of a
-# second: where its pins stand, a parent's connect of each, the widths
-# that its parameters state, and the chains that it refuses
+# second: where its pins stand, a diagram parent's join of each over the
+# cells that the build drew (voltage_divider_parent.stk), the widths that
+# its parameters state, and the chains that it refuses
 # (voltage_divider_layout_test.py). The tests of Ledare on its diagram are
 # //framework_tests:voltage_divider_stick_test.
 py_test(
@@ -199,17 +200,27 @@ py_test(
     srcs = ["voltage_divider_layout_test.py"],
     args = [
         "--diagram=$(rlocationpath voltage_divider.stk)",
+        "--parent=$(rlocationpath voltage_divider_parent.stk)",
         "--descriptors=$(rlocationpath :voltage_divider_parameters_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--cells=%s|%s|$(rlocationpath :%s_%s_cells.binpb)" % (target, pdk, target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
         "voltage_divider.stk",
+        "voltage_divider_parent.stk",
         ":voltage_divider_parameters_descriptors",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
+    ] + [
+        ":%s_%s_cells.binpb" % (target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
         ":voltage_divider",
@@ -217,6 +228,7 @@ py_test(
         ":voltage_divider_py_pb2",
         ":voltage_divider_units2_2_parameters",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",

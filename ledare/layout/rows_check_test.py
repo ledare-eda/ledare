@@ -1,6 +1,5 @@
 """Tests that rows of transistors, as native placement places them, pass
-DRC on a PDK, over the range of devices that blocks use, and that via
-stacks pass DRC and LVS.
+DRC on a PDK, over the range of devices that blocks use.
 
 Each case of rows (`_Rows`) is a block's picture of rows placed in a
 layout of the block as `Layout.place_rows` places them (`_placed`), with
@@ -9,16 +8,13 @@ transistor's terminals apart, so that it can't match its schematic: it is
 checked with the PDK's DRC decks alone, against every rule but the least
 area of "m1", which a contact's "m1" has only once routing lands on it.
 The routing pictures' check tests (routing/pictures) and the blocks' own
-check routed rows with LVS. The case of an inverter with via stacks is a
-finished layout, the inverter routed from a graph kept as text
-(`inverter_case`), checked with the DRC decks and with LVS against its
-schematic. Wires between blocks are Ledare's shared chain's, a stick
-diagram's tracks over a row of two stages' cells
-(ledare/tests/chain_fixture), which its own DRC and LVS check. The cases
-run in parallel; their GDS files are in the test's outputs, and the
-tools' reports too for a case that fails.
+check routed rows with LVS. Wires between blocks and via stacks up to
+m5 are Ledare's shared chain fixture's (ledare/tests/chain_fixture), its
+`chain` and its `vias`, which their own DRC and LVS check. The cases run
+in parallel; their GDS files are in the test's outputs, and the tools'
+reports too for a case that fails.
 
-Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
+Usage: rows_check_test.py <pdk>
 """
 
 from __future__ import annotations
@@ -36,18 +32,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from python.runfiles import runfiles
-
-from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import (
-    child_cells,
-    connectivity,
-    dummies,
-    gds,
-    inverter_case,
-    techniques,
-)
+from ledare.layout import connectivity, gds, techniques
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, union_area
@@ -56,7 +42,6 @@ from ledare.layout.layout import (
     LayoutError,
     NativeRows,
     frame,
-    layout,
     ring,
     row,
     tap,
@@ -65,7 +50,6 @@ from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, Transistors
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
 from ledare.schematic.intents import Mirrored, ParasiticSymmetry, Symmetric
@@ -73,32 +57,18 @@ from ledare.schematic.schematic import (
     Block,
     Netlist,
     PortSpec,
-    generator,
     ground,
     inout,
-    inp,
     no_connect,
-    out,
     supply,
 )
 from ledare.signoff import verification_pb2
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
 
 PDK = ""
-MAGIC = ""
-NETGEN = ""
 
-# Cases checked at once. Each runs Magic and KLayout, and netgen if it is
-# routed, one after the other.
+# Cases checked at once. Each runs the PDK's DRC decks one after the other.
 _WORKERS = 4
-
-
-def _runfile(path: str) -> Path:
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    assert located is not None, path
-    return Path(located)
 
 
 class _Kind:
@@ -324,12 +294,10 @@ def _pieces(shapes: list[Shape]) -> list[tuple[str, list[Rect]]]:
 
 @dataclass(frozen=True)
 class _Case:
-    """A case's block and layout, and whether it is routed, so that LVS
-    compares it with its schematic."""
+    """A case's block and layout."""
 
     block: Block
     cell: Cell
-    routed: bool = False
     # What an unrouted case fails of `finish`'s checks (`_unfinished`).
     problems: tuple[str, ...] = ()
 
@@ -1051,78 +1019,6 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
-# --- Via stacks -------------------------------------------------------------
-
-
-_STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-
-
-def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    n, pmos = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
-    width = units.length_nm(p)
-    netlist.add("MP", pmos(2 * width), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", n(width), d="y", g="a", s="vss", b="vss")
-
-
-@generator(parameters=units_pb2.Length, ports=_STAGE_PORTS)
-def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An inverter whose NMOS is `p` wide."""
-    _inverter(p, pdk, netlist)
-
-
-@generator(parameters=NoParameters, ports=_STAGE_PORTS)
-def vias(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A stage, whose parent draws via stacks to its pins (`vias_layout`)."""
-    netlist.add("X1", stage(units.um(1), pdk), a="a", y="y", vdd="vdd", vss="vss")
-
-
-@layout(schematic=stage)
-def railed_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter, routed from its graph kept as text
-    (`inverter_case.draw_inverter`): its input's and output's pins at the
-    top edge, and its supplies' from the bottom edge to the top; leaving m1
-    open too, where `vias_layout` draws the stage's ground rail out across
-    its edge."""
-    layout.leave_open("m1", why="its parent draws its ground rail out across its edge")
-    inverter_case.draw_inverter(layout)
-
-
-@layout(schematic=vias)
-def vias_layout(p: NoParameters, layout: Layout) -> None:
-    """The stage, with via stacks up to "m5" from its ground rail's "m1",
-    drawn out beside it, and from its output's "m3" pin, drawn up above it,
-    whose top pads are their nets' pins; its input's and its supply's pins
-    are joined by `Layout.connect`. The stacks are the parent's, outside
-    the stage, whose picture takes its rails and columns to its edges."""
-    x1 = layout.instance("X1")
-    box = x1.bbox
-    rail = max(
-        (
-            x1.transform.rect(s.rect)
-            for s in x1.cell.shapes
-            if s.layer == "m1" and s.net == "vss"
-        ),
-        key=lambda r: r.width,
-    )
-    # A stack beside the stage, on its rail drawn out to it.
-    x = box.x1 + 3000
-    layout.add("m1", Rect(rail.x0, rail.y0, x + 500, rail.y1), "vss")
-    layout.via("vss", x, rail.cy, "m1", "m5")
-    # A stack above the output's pin, on its column drawn up to it.
-    (column,) = [pin.rect for pin in x1.pins("y") if pin.layer == "m3"]
-    layout.add("m3", Rect(column.x0, column.y0, column.x1, column.y1 + 2500), "y")
-    layout.via("y", column.cx, column.y1 + 2000, "m3", "m5")
-    width = layout.tech.width("m5")
-    for net in ("vss", "y"):
-        pad = max(
-            (s.rect for s in layout.cell.shapes if s.layer == "m5" and s.net == net),
-            key=lambda r: r.area,
-        )
-        layout.pin(net, "m5", Rect.centered(pad.cx, pad.cy, width, width))
-    for net in ("a", "vdd"):
-        layout.connect(net)
-
-
 # --- Running the cases -----------------------------------------------------
 
 
@@ -1199,12 +1095,6 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
 
         return lay_out
 
-    def stacked() -> _Case:
-        cell = child_cells.draw(
-            vias_layout, NoParameters(), pdk, [railed_stage_layout]
-        ).cell
-        return _Case(vias(NoParameters(), pdk), cell, routed=True)
-
     cases: dict[str, Callable[[], _Case]] = {}
     for name, one in _ONE.items():
         for t in (n, p):
@@ -1222,7 +1112,6 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         return _Case(case.block, cell, problems=tuple(problems))
 
     cases["rings_in_frames"] = framed
-    cases["vias"] = stacked
     return cases
 
 
@@ -1262,26 +1151,22 @@ _UNLANDED = re.compile(r"\b(met1\.6|m1\.6|M1\.3)\b")
 
 @dataclass
 class _Result:
-    """A case's layout and what DRC and, if it is routed, LVS said of it,
-    or why it has no layout."""
+    """A case's layout and what DRC said of it, or why it has no layout."""
 
     error: str = ""
     cell: Cell | None = None
     drc: verification_pb2.DrcReport | None = None
-    lvs: verification_pb2.LvsReport | None = None
-    routed: bool = False
     problems: tuple[str, ...] = ()
 
     def broken(self) -> list[verification_pb2.DrcRule]:
-        """The DRC rules that the layout breaks: of an unrouted one, those
-        but "m1"'s least area (`_UNLANDED`)."""
+        """The DRC rules that the layout breaks, but "m1"'s least area
+        (`_UNLANDED`), which no case's routing meets."""
         if self.drc is None:
             return []
         return [
             rule
             for rule in self.drc.rules
-            if rule.violations
-            and (self.routed or not _UNLANDED.search(rule.description))
+            if rule.violations and not _UNLANDED.search(rule.description)
         ]
 
 
@@ -1292,30 +1177,20 @@ def _check(
     workdir: Path,
     outputs: Path,
 ) -> _Result:
-    """Lays out case `name` and runs DRC on it in `workdir`, and LVS if it
-    is routed, with its GDS, and the tools' reports if it fails, in
-    `outputs`."""
+    """Lays out case `name` and runs DRC on it in `workdir`, with its GDS,
+    and the tools' reports if it fails, in `outputs`."""
     try:
         case = make()
     except LayoutError as error:
         return _Result(error=str(error))
-    block, cell = case.block, case.cell
+    cell = case.cell
     workdir.mkdir(parents=True)
     path = workdir / f"{name}.gds"
     gds.write(cell, Tech(pdk), path)
     shutil.copy(path, outputs)
-    magic = _runfile(MAGIC)
     drc = drc_check.drc_report(pdk, path, workdir / "drc")
-    result = _Result(cell=cell, drc=drc, routed=case.routed, problems=case.problems)
-    if case.routed:
-        spice = workdir / "schematic.spice"
-        drawn = dummies.by_module(cell)
-        spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
-        result.lvs = lvs_check.lvs_report(
-            magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs"
-        )
-    lvs = result.lvs
-    if result.broken() or (lvs and not (lvs.netlists_match and lvs.properties_match)):
+    result = _Result(cell=cell, drc=drc, problems=case.problems)
+    if result.broken():
         shutil.copytree(workdir, outputs / name, ignore=shutil.ignore_patterns("*.gds"))
     return result
 
@@ -1341,9 +1216,8 @@ class RowsCheckTest(unittest.TestCase):
         cls.pool.shutdown(cancel_futures=True)
 
     def _passes(self, *names: str) -> None:
-        """Cases `names` lay out, without DRC violations (but of "m1"'s
-        least area, if they are unrouted), and those that are routed match
-        their schematics."""
+        """Cases `names` lay out, without DRC violations but of "m1"'s
+        least area."""
         for name in names:
             with self.subTest(name):
                 result = self.results[name].result()
@@ -1357,12 +1231,6 @@ class RowsCheckTest(unittest.TestCase):
                     f"{rule.violations} x {rule.description}" for rule in broken
                 )
                 self.assertFalse(broken, f"{name} fails DRC on {PDK}: {rules}")
-                lvs = result.lvs
-                if lvs is not None:
-                    self.assertTrue(
-                        lvs.netlists_match and lvs.properties_match,
-                        f"{name} fails LVS on {PDK}: {lvs.result}",
-                    )
 
     def test_rings(self) -> None:
         self._passes(
@@ -1462,9 +1330,6 @@ class RowsCheckTest(unittest.TestCase):
     def test_blocks(self) -> None:
         self._passes("current_mirror", "strongarm", "quad", "mirror_load", "cascode")
 
-    def test_via_stacks(self) -> None:
-        self._passes("vias")
-
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart
         (npc.2), also where mirrored halves of a row meet."""
@@ -1486,6 +1351,6 @@ class RowsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN = sys.argv[1:4]
-    del sys.argv[1:4]
+    PDK = sys.argv[1]
+    del sys.argv[1]
     unittest.main()

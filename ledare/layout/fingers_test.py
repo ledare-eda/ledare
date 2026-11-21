@@ -408,9 +408,9 @@ class RowsTest(unittest.TestCase):
         """The rows that rows_check_test places and checks with DRC: rows of
         one polarity and both, of fingers, widths, lengths and multipliers,
         interdigitated, mirrored and with dummies, as `_check` checks rows,
-        each device's fingers the schematic's; and its other cases (an
-        inverter with via stacks, and any that it adds to `_cases` alone),
-        finished layouts, whose fingers must be the schematic's."""
+        each device's fingers the schematic's; and its other cases (rows in
+        frames, and any that it adds to `_cases` alone), whose fingers must
+        be the schematic's."""
         for pdk_name in testing.PDKS:
             checked: set[str] = set()
             # Each case on the PDK that rows_check_test draws it on
@@ -433,7 +433,7 @@ class RowsTest(unittest.TestCase):
                         )
             pdk = pdk_lib.load(pdk_name)
             others = rows_check_test._cases(pdk)
-            self.assertIn("vias", set(others) - checked)
+            self.assertIn("rings_in_frames", set(others) - checked)
             for name, make in others.items():
                 if name in checked:
                     continue

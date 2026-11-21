@@ -132,7 +132,12 @@ for each other net, mid's where the first's output's pin, from its drain up to
 its top edge, and the second's input's, from its bottom edge up to its gate,
 overlap (`cell_rows_test`). Its `testing` library gives a test what the chain's
 build wrote and draws the chain in the test's process, at its parameters or at
-others.
+others. Its `vias` places the stage under via stacks up to m5, from its ground
+rail continued out beside it and from its output's pin continued up above it.
+`ledare/tests/passives_fixture` holds blocks of passives drawn by Python, an RC
+and a diode, under diagram parents: two RCs joined over their capacitors, an RC
+beside the parent's own resistor, and two diodes, whose extraction
+`passives_check_test` reads.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions

@@ -28,7 +28,6 @@ from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
     cell_pb2,
-    child_cells,
     connectivity,
     eda,
     extracted,
@@ -240,49 +239,9 @@ def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
     _one(layout, ONE_FINGER)
 
 
-_CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
-
-
 # Fingers, multipliers and whether the gates are as short as they can be, of
 # the transistors that `_transistors` lays out.
 _SIZES = ((1, 1, True), (2, 1, True), (3, 1, False), (2, 2, False))
-
-
-@generator(parameters=NoParameters, ports=_CHAIN_PORTS)
-def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two transistors in one cell: M1's drain drives M2's gate, by net x."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
-    netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
-    netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
-
-
-@layout(schematic=stage)
-def stage_layout(p: NoParameters, layout: Layout) -> None:
-    """The stage, leaving m3 and m4 open to its parent's connect."""
-    _stage(layout)
-    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
-
-
-@generator(parameters=NoParameters, ports=_CHAIN_PORTS)
-def chains(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two `stage`s in series, joined by net m; each has its own net x."""
-    block = stage(p, pdk)
-    netlist.add("X1", block, g="g", y="m", s="s")
-    netlist.add("X2", block, g="m", y="y", s="s")
-
-
-@layout(schematic=chains)
-def chains_layout(p: NoParameters, layout: Layout) -> None:
-    """X2 to the right of X1, joined by wires across both."""
-    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
-    for net in ("m", "s", "g", "y"):
-        layout.connect(net)
-
-
-def _chains_cell(pdk: pdk_lib.Pdk) -> Cell:
-    """The chains' cell, its stages drawn first by their own layout."""
-    return child_cells.draw(chains_layout, NoParameters(), pdk, [stage_layout]).cell
 
 
 def _transistors(pdk: pdk_lib.Pdk) -> Block:
@@ -1037,15 +996,20 @@ ext2spice -o small.spice small
         networks = {_net(a) for a, _, _ in _resistors(spice)}
         self.assertIn(_net(gate), networks, spice)
 
-    def _chain(self) -> tuple[Block, Path]:
-        """Ledare's shared chain of two stages, a parent of two blocks,
-        and its GDS before fill, written from the cells that its build
-        drew."""
-        block = chain(testing.parameters(self.pdk.name), self.pdk)
-        library = cell_pb2.Library.FromString(
-            testing.built("chain", self.pdk.name).cells.read_bytes()
+    def _chain_cell(self) -> Cell:
+        """The cell of Ledare's shared chain of two stages, a parent of two
+        blocks, each with a net of its own, x, as its build drew it."""
+        return from_library(
+            cell_pb2.Library.FromString(
+                testing.built("chain", self.pdk.name).cells.read_bytes()
+            )
         )
-        return block, self._write(from_library(library), "chain_hierarchy.gds")
+
+    def _chain(self) -> tuple[Block, Path]:
+        """The shared chain's block and its GDS before fill, written from
+        the cells that its build drew."""
+        block = chain(testing.parameters(self.pdk.name), self.pdk)
+        return block, self._write(self._chain_cell(), "chain_hierarchy.gds")
 
     def test_lvs_compares_the_hierarchy(self) -> None:
         """The layout's cells are the schematic's modules, so LVS compares
@@ -1193,11 +1157,11 @@ ext2spice -o small.spice small
         """Each transistor of the extracted netlist is a drawn finger, with
         its nets, and has its place: of transistors of several fingers and
         multipliers, and of the blocks that a parent places side by side,
-        named by their paths."""
+        named by their paths: the shared chain's stages."""
         transistors = _transistors(self.pdk)
         layouts = [
             (transistors, _cell(transistors, self.pdk, _transistors_layout)),
-            (chains(NoParameters(), self.pdk), _chains_cell(self.pdk)),
+            (chain(testing.parameters(self.pdk.name), self.pdk), self._chain_cell()),
         ]
         for block, cell in layouts:
             with self.subTest(block=block.name):
@@ -1225,16 +1189,17 @@ ext2spice -o small.spice small
                     if line.startswith("X")
                 }
                 self.assertEqual({p.instance for p in found}, devices)
-                if block.name.startswith("chains"):
+                if block.name.startswith("chain"):
                     self.assertEqual(
                         {p.device for p in found}, {"X1/M1", "X1/M2", "X2/M1", "X2/M2"}
                     )
 
     def test_nets_inside_blocks_keep_their_names(self) -> None:
         """Flat, the nets inside blocks are named with their instances, and
-        the nets at blocks' pins with the parent's names."""
-        block = chains(NoParameters(), self.pdk)
-        gds = self._write(_chains_cell(self.pdk), "chains.gds")
+        the nets at blocks' pins with the parent's names: the shared chain's
+        stages' own x, and mid."""
+        block = chain(testing.parameters(self.pdk.name), self.pdk)
+        gds = self._write(self._chain_cell(), "chains.gds")
         cell, layout_netlist = eda.extract(
             self.magic, self.pdk, gds, self.directory / "ext"
         )
@@ -1253,10 +1218,10 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         nets = {_net(word) for line in spice.splitlines() for word in line.split()[1:3]}
-        self.assertLessEqual({"g", "y", "s", "m", "XX1.x", "XX2.x"}, nets)
+        self.assertLessEqual({"a", "y", "vss", "mid", "XX1.x", "XX2.x"}, nets)
         # Each net has a node with its name, where simulations probe it.
         words = {word for line in spice.splitlines() for word in line.split()}
-        self.assertLessEqual({"m", "XX1.x", "XX2.x"}, words)
+        self.assertLessEqual({"mid", "XX1.x", "XX2.x"}, words)
 
     def test_pair_matches_and_is_symmetric(self) -> None:
         """A row mirrored about `|`, routed as mirror images, gives a pair's

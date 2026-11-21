@@ -210,6 +210,15 @@ class DividerProceduralLayoutTest(unittest.TestCase):
                     self.assertEqual(first.cy < other.cy, even)
 
     def test_which_pins_a_parent_joins(self) -> None:
+        # Still `connect`'s, which checks only a pad's height and stops before
+        # `finish`: a defect of the block's composition, not of this test. Its
+        # pins stand inside the cell, on m1 and m2, under no open routing
+        # layer, so no parent, a diagram's or Python's, finishes over them; and
+        # on sky130A out's and vss's pins are 140 nm across one way, less than
+        # even via1's 150 nm cut. The block's pins are to move, to edge escapes
+        # or pad-sized pins under an open routing layer, with a parent that
+        # finishes on both PDKs, before connect goes (stick_hierarchy.md, step
+        # 9, P9b-2).
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:

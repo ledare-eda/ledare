@@ -19,3 +19,8 @@ message ChainParameters {
   // The stage placed as X2.
   StageParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
 }
+
+message ViasParameters {
+  // The stage placed as X1, under the parent's via stacks.
+  StageParameters stage = 1 [features.field_presence = LEGACY_REQUIRED];
+}

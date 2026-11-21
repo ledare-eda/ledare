@@ -2,15 +2,16 @@
 (voltage_divider.stk) at the sizes that its targets declare: the parameter
 files' chain of three units, and `voltage_divider_units2_2`'s even chain,
 which turns the first unit over: its m3 pins, where the diagram exports
-them, which a parent's connect joins from m4 where the block leaves m3 and
-m4 open to it; the widths that its parameters state; and the chains that
-its diagram refuses. Each is drawn in the test's process as a tool draws
+them, which a diagram parent reaches from outside the cell
+(voltage_divider_parent.stk); the widths that its parameters state; and
+the chains that its diagram refuses. Each is drawn in the test's process as a tool draws
 the block (ledare/layout/stick/diagram.py, `DiagramLayout`), in a fraction
 of a second. What its layout actions draw is pinned by the block's layout
 golden; the tests of Ledare on its diagram are
 //framework_tests:voltage_divider_stick_test.
 
-    voltage_divider_layout_test --diagram=<rlocation>
+    voltage_divider_layout_test --diagram=<rlocation> --parent=<rlocation>
+        --cells=<target>|<pdk>|<rlocation> ...
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
 """
@@ -18,14 +19,10 @@ golden; the tests of Ledare on its diagram are
 from __future__ import annotations
 
 import argparse
-import itertools
 import re
 import sys
 import unittest
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -35,7 +32,8 @@ from blocks.voltage_divider import (
 )
 from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ledare.layout import child_cells
+from ledare.layout import cell_pb2
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, NativeRow
 from ledare.layout.stick import diagram
@@ -65,7 +63,10 @@ class _Files:
     """The test's files, from its arguments."""
 
     diagram: Path
+    parent: Path
     descriptors: Path
+    # The cells that each target's layout action drew on each PDK.
+    cells: dict[tuple[str, str], Path]
     programs: diagram.Programs
 
 
@@ -83,25 +84,21 @@ def _layout() -> diagram.DiagramLayout:
     )
 
 
+def _parent() -> diagram.DiagramLayout:
+    """What draws the test's parent of the divider from its diagram
+    (voltage_divider_parent.stk)."""
+    return diagram.DiagramLayout(
+        parent,
+        diagram.Diagram(
+            _Files.parent, _Files.descriptors, tuple(_PDKS), f"{_BLOCK}'s parent"
+        ),
+        _Files.programs,
+    )
+
+
 def _drawn(target: str, pdk_name: str) -> Layout:
     """The block drawn from its diagram at `target`'s parameters."""
     return _layout().draw(params(target, pdk_name), pdks.load(pdk_name))
-
-
-@contextmanager
-def _open_to_parent() -> Iterator[None]:
-    """The divider's diagram drawn leaving m3 and m4 open, as a block that
-    a parent's connect routes over does: the parent's wires on m4, their
-    vias' pads on m3 (Layout.leave_open), which no diagram states, so the
-    test states it once the graph is lowered, before the layout finishes."""
-    mark = diagram.mark
-
-    def marked(layout: Layout, expanded: diagram.expansion_pb2.Expanded) -> None:
-        mark(layout, expanded)
-        layout.leave_open("m3", "m4", why="the test's parent joins its pins from m4")
-
-    with mock.patch.object(diagram, "mark", marked):
-        yield
 
 
 @generator(
@@ -179,25 +176,30 @@ class DividerLayoutTest(unittest.TestCase):
                     self.assertEqual(first.cy < at(row, "R0", "b").cy, even)
                     self.assertEqual(joint_on_top, not even)
 
-    def test_a_parent_joins_every_pin(self) -> None:
-        # A parent's connect lands a via stack on each pin, whose pad fits
-        # the m3 pins: vin's and vss's columns anywhere along the cell,
-        # out's within its reach of the edge. Every order of the calls
-        # joins them.
+    def test_a_diagram_parent_reaches_every_pin(self) -> None:
+        # A diagram parent, voltage_divider_parent.stk, places the divider
+        # as a row of one cell, the cell that its build drew, which leaves no
+        # layer open: it reaches each m3 pin from outside the cell, a column
+        # on m3 standing on the pin, out of the edge that it reaches, vin's
+        # and vss's either and out's its own, to an m4 track beyond it, the
+        # parent's port.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
-                p = params(target, pdk_name)
-                block = parent(p, pdk)
-                with _open_to_parent():
-                    cells = child_cells.drawn(block, pdk, [_layout()])
-                for order in itertools.permutations(("vin", "out", "vss")):
-                    with self.subTest(pdk=pdk_name, target=target, order=order):
-                        enclosing = Layout(block, pdk, cells)
-                        enclosing.instance("X")
-                        for net in order:
-                            enclosing.connect(net)
-                        enclosing.finish()
+                with self.subTest(pdk=pdk_name, target=target):
+                    built = cell_pb2.Library.FromString(
+                        _Files.cells[target, pdk_name].read_bytes()
+                    )
+                    children = ChildCells(
+                        [ChildCell.of_library(built, f"{target}'s build")]
+                    )
+                    drawn = _parent().draw(params(target, pdk_name), pdk, children)
+                    own = {s.net for s in drawn.cell.shapes if s.layer == "m4"}
+                    self.assertEqual(own, {"vin", "out", "vss"})
+                    self.assertEqual(
+                        sorted(pin.net for pin in drawn.cell.pins),
+                        ["out", "vin", "vss"],
+                    )
 
     def test_other_chains_are_refused_by_name(self) -> None:
         # The diagram writes the targets' chains, 2 + 1 and 2 + 2: its
@@ -240,12 +242,19 @@ class DividerLayoutTest(unittest.TestCase):
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--diagram", required=True)
+    p.add_argument("--parent", required=True)
+    p.add_argument("--cells", action="append", default=[])
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
+    _Files.parent = _runfile(args.parent)
+    _Files.cells = {}
+    for argument in args.cells:
+        target, pdk, rlocation = argument.split("|")
+        _Files.cells[target, pdk] = _runfile(rlocation)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),

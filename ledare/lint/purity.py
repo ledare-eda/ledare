@@ -34,7 +34,7 @@ ALLOWED_MODULES = (
     "google.protobuf.message",
     "blocks",
     # The blocks of the framework's tests: the shared chain of two
-    # stages, the known failures, which place
+    # stages, the passives that parents place, the known failures, which place
     # each other, the block that reads its requirements' message, the block
     # whose variants read its parameters' message, the resistor of Ledare's
     # estimates, which a parent places, the transistor of a block's own
@@ -43,6 +43,7 @@ ALLOWED_MODULES = (
     # whose schematics are scripts and those whose schematics are drawn
     # schematics' files, whose specs read their parameters' messages.
     "ledare.tests.chain_fixture",
+    "ledare.tests.passives_fixture",
     "ledare.tests.estimates_test",
     "ledare.tests.known_failure_test",
     "ledare.tests.requirements_files_test",

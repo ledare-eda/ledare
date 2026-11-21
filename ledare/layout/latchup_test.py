@@ -349,9 +349,17 @@ def children(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=children)
 def children_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The children side by side, unrouted, which `finish` refuses for
-    its opens too."""
-    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
+    """The children side by side, their bottoms level, 2 um apart, as their
+    own layouts drew them, unrouted, which `finish` refuses for its opens
+    too."""
+    first, second = (
+        layout.cell.place(
+            name,
+            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
+        )
+        for name in ("X1", "X2")
+    )
+    second.place(left=first.bbox.x1 + 2000, bottom=first.bbox.y0)
 
 
 @generator(parameters=units_pb2.Length, ports=[*_RINGED, inp("a"), out("y")])

@@ -1,0 +1,13 @@
+spec(
+    no_dc_state = "a fixture of Ledare's tests, which simulates nothing",
+    no_activity = "a fixture of Ledare's tests, which simulates nothing",
+    tests = {
+        "area": test(
+            expect = [between(layout().area, q("1e-12 m^2"), q("20000e-12 m^2"), label = "area")],
+            doc = """
+                The two RCs that the parent's tracks join; the bounds are loose, as what is tested
+                is that it is drawn at all. Its ports are held by its LVS tests.
+            """,
+        ),
+    },
+)

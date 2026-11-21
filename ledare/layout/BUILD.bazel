@@ -2029,13 +2029,8 @@ py_library(
     precompile = "disabled",
     deps = [
         ":cells",
-        ":dummies",
         ":gds",
-        ":inverter_case",
         ":layout",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
         "//ledare/layout/rows:placement",
@@ -2046,8 +2041,6 @@ py_library(
         "//ledare/schematic:parts",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/drc:drc_check",
-        "//ledare/signoff/lvs:lvs_check",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -2221,38 +2214,25 @@ py_test(
 )
 
 # Places rows of transistors of many kinds and sizes, unrouted, and checks
-# each with DRC; and via stacks with DRC and LVS; on each PDK. Wires between
-# blocks are //ledare/tests/chain_fixture:chain's, which its own DRC and LVS
-# check.
+# each with DRC, on each PDK. Wires between blocks and via stacks are
+# //ledare/tests/chain_fixture's chain's and vias', which their own DRC and
+# LVS check.
 [
     py_test(
         name = "rows_check_test_" + pdk,
-        # Medium: running the PDK's DRC decks on each of its 72 layouts, and
-        # Magic's extraction and netgen on the routed one, four at a time,
-        # took 10 s (sky130A) to 17 s (gf180mcuD) beside two other tests,
-        # and three times as long with other jobs running.
+        # Medium: running the PDK's DRC decks on each of its 70 layouts,
+        # four at a time, took 10 s (sky130A) to 17 s (gf180mcuD) beside two
+        # other tests with the via stacks' case too, and three times as long
+        # with other jobs running.
         size = "medium",
         srcs = ["rows_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath //tools/netgen)",
-        ],
-        data = [
-            "//tools/magic",
-            "//tools/netgen",
-        ],
+        args = [pdk],
         main = "rows_check_test.py",
         tags = ["cpu:4"],
         deps = [
             ":cells",
-            ":dummies",
             ":gds",
-            ":inverter_case",
             ":layout",
-            "//ledare:parameters_py_pb2",
-            "//ledare:units",
-            "//ledare:units_py_pb2",
             "//ledare/circuit:circuit_py_pb2",
             "//ledare/layout/devices",
             "//ledare/layout/rows:placement",
@@ -2261,11 +2241,9 @@ py_test(
             "//ledare/pdk",
             "//ledare/signoff:verification_py_pb2",
             "//ledare/signoff/drc:drc_check",
-            "//ledare/signoff/lvs:lvs_check",
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/schematic",
             "//ledare/schematic:parts",
-            "@rules_python//python/runfiles",
         ],
     )
     for pdk in [

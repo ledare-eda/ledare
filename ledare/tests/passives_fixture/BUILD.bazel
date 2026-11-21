@@ -1,0 +1,249 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_testonly = True)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_NOTHING = "a fixture of Ledare's tests, which simulates nothing: its spec declares no DC state and no activity"
+
+# The checks that have nothing to read in it, as its spec declares no DC
+# state and no activity: of an RC's, its resistor's currents among them,
+# and of a diode's, its bias.
+_RC_UNCHECKED = {
+    check: _NOTHING
+    for check in ("electromigration", "narrow_poly", "poly_currents", "preferred_resistor_currents", "resistor_currents", "voltages")
+}
+
+_DIODE_UNCHECKED = {
+    check: _NOTHING
+    for check in ("diode_bias", "electromigration", "voltages")
+}
+
+# The leaves route each terminal to its column by a via of one cut
+# (`Layout.route`), which no subject of the fixture's is: the most
+# connections of a net by one via of each layer, of each block on each
+# process, the parents' their children's.
+_ONE_CUT = "a fixture of Ledare's tests, whose leaves route each terminal to its column by a via of one cut (Layout.route), and whose subject isn't the redundant cuts"
+
+_ONE_CUTS = {
+    "diode": {pdk: {
+        "g": (1, 1),
+        "vss": (1, 1),
+    } for pdk in _PDKS},
+    "rc": {
+        "gf180mcuD": {
+            "a": (1, 1),
+            "b": (1, 1, 1, 1),
+            "vss": (1, 1, 1, 1),
+        },
+        "sky130A": {
+            "a": (1, 1),
+            "b": (1, 1, 1),
+            "vss": (1, 1, 1),
+        },
+    },
+    "rc_and_r": {
+        "gf180mcuD": {
+            "a": (1, 1),
+            "b": (1, 1, 1, 1),
+            "vss": (1, 1, 1, 1),
+        },
+        "sky130A": {
+            "a": (1, 1),
+            "b": (1, 1, 1),
+            "vss": (1, 1, 1),
+        },
+    },
+    "two_diodes": {pdk: {
+        "g": (2, 2),
+        "vss": (2, 2),
+    } for pdk in _PDKS},
+    "two_rc": {
+        "gf180mcuD": {
+            "a": (1, 1),
+            "n": (2, 2, 1, 1),
+            "vss": (2, 2, 2, 2),
+            "y": (1, 1, 1, 1),
+        },
+        "sky130A": {
+            "a": (1, 1),
+            "n": (2, 2, 1),
+            "vss": (2, 2, 2),
+            "y": (1, 1, 1),
+        },
+    },
+}
+
+_DECLINES = {
+    block: {
+        pdk: {"redundant_cuts": {
+            "%s: via%d" % (
+                net,
+                layer + 1,
+            ): {
+                "at_most": most,
+                "why": _ONE_CUT,
+            }
+            for net, counts in nets.items()
+            for layer, most in enumerate(counts)
+        }}
+        for pdk, nets in processes.items()
+    }
+    for block, processes in _ONE_CUTS.items()
+}
+
+proto_library(
+    name = "passives_fixture_proto",
+    srcs = ["passives_fixture.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "passives_fixture_py_pb2",
+    visibility = ["//ledare:__subpackages__"],
+    deps = [":passives_fixture_proto"],
+)
+
+descriptor_set(
+    name = "fixture_descriptors",
+    deps = [
+        ":passives_fixture_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The leaves, drawn by Python.
+ledare_block(
+    name = "rc",
+    srcs = ["rc.py"],
+    generator = "rc:rc",
+    guideline_declines = _DECLINES["rc"],
+    layout_py = "rc:rc_layout",
+    parameters = {pdk: {"size": {"um": 20}} for pdk in _PDKS},
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":fixture_descriptors",
+        parameters_type = "ledare.tests.passives_fixture.RcParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "rc.spec",
+        types = [],
+    ),
+    unchecked = _RC_UNCHECKED,
+    deps = [":passives_fixture_py_pb2"],
+)
+
+ledare_block(
+    name = "diode",
+    srcs = ["diode.py"],
+    generator = "diode:diode",
+    guideline_declines = _DECLINES["diode"],
+    layout_py = "diode:diode_layout",
+    parameters = {pdk: {"size": {"um": 1}} for pdk in _PDKS},
+    spec = spec_of_data(
+        bench = "fixture.bench",
+        descriptors = ":fixture_descriptors",
+        parameters_type = "ledare.tests.passives_fixture.DiodeParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "diode.spec",
+        types = [],
+    ),
+    unchecked = _DIODE_UNCHECKED,
+    deps = [":passives_fixture_py_pb2"],
+)
+
+# The parents, each a stick diagram, which their own DRC and LVS check: a
+# parent's tracks over blocks with capacitors, keeping the space that the
+# capacitors' plates and wide metal need (passives_check_test's wires
+# across a capacitor before them); a parent's own resistor beside a block,
+# whose mask purposes Magic's GDS import keeps (its mask hints beside a
+# block); and a parent's tracks joining blocks of diodes, whose extraction
+# passives_check_test reads (its diodes in children).
+[
+    ledare_block(
+        name = name,
+        srcs = [name + ".py"],
+        children = children,
+        generator = name + ":" + name,
+        guideline_declines = _DECLINES[name],
+        layout = name + ".stk",
+        parameters = {pdk: {} for pdk in _PDKS},
+        spec = spec_of_data(
+            bench = "fixture.bench",
+            descriptors = ":fixture_descriptors",
+            parameters_type = "ledare.tests.passives_fixture." + message,
+            requirements_type = "ledare.NoRequirements",
+            spec = name + ".spec",
+            types = [],
+        ),
+        unchecked = unchecked,
+        visibility = ["//ledare:__subpackages__"],
+        deps = [":passives_fixture_py_pb2"],
+    )
+    for name, message, children, unchecked in (
+        (
+            "two_rc",
+            "TwoRcParameters",
+            {
+                "first": ":rc",
+                "second": ":rc",
+            },
+            _RC_UNCHECKED,
+        ),
+        (
+            "rc_and_r",
+            "RcAndRParameters",
+            {"rc": ":rc"},
+            _RC_UNCHECKED,
+        ),
+        (
+            "two_diodes",
+            "TwoDiodesParameters",
+            {
+                "first": ":diode",
+                "second": ":diode",
+            },
+            _DIODE_UNCHECKED,
+        ),
+    )
+]
+
+# What the build wrote of two_diodes, which passives_check_test reads: the
+# post-layout extraction on each process, as its spec checks read it.
+_BUILT = ["two_diodes_%s_extracted.spice" % pdk for pdk in _PDKS]
+
+# testing.py's module of the paths that Bazel gives those files in the
+# runfiles, by each file's name.
+genrule(
+    name = "built_files",
+    srcs = [":" + name for name in _BUILT],
+    outs = ["built_files.py"],
+    cmd = " && ".join([
+        "echo '\"\"\"The runfiles paths of what the build wrote of the passives fixture.\"\"\"' > $@",
+        "echo 'FILES = {' >> $@",
+    ] + [
+        "echo '    \"%s\": \"$(rlocationpath :%s)\",' >> $@" % (name, name)
+        for name in _BUILT
+    ] + ["echo '}' >> $@"]),
+)
+
+# The fixture as Ledare's tests read it (testing.py).
+py_library(
+    name = "testing",
+    srcs = [
+        "testing.py",
+        ":built_files",
+    ],
+    data = [":" + name for name in _BUILT],
+    visibility = ["//ledare:__subpackages__"],
+    deps = [
+        ":passives_fixture_py_pb2",
+        ":two_diodes",
+        ":two_diodes_parameters",
+        "@rules_python//python/runfiles",
+    ],
+)
