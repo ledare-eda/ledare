@@ -9,6 +9,13 @@ M2's routing is the image of M1's about the axis. A choice by the sizes: a drain
 collected on m2 and landed up to m3 on its track; a drain of one contact
 is reached on m3 by an access."""
 
+# The width of its pins' columns on m3, at which its parent lands on them
+# from m4: a via's pad wide (decisions/routing.md, "A block whose pins a
+# parent lands on draws its pin columns a via's pad wide, ..."), 330 nm on
+# sky130A, where m3's least is 300; on gf180mcuD m3's least, which a pad
+# fits exactly.
+PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
+
 place_rows([
     row("pair", "M1 | M2", sd = "down"),
     rail("ground", "vss"),
@@ -26,7 +33,14 @@ def _gate(net, terminal):
     """
     reach = access(net + "_reach", terminal, layer = "m3", side = "up")
     top = boundary(net + "_top", layer = "m3", side = "top")
-    column = segment(net + "_column", reach.landing, top, layer = "m3", direction = "up")
+    column = segment(
+        net + "_column",
+        reach.landing,
+        top,
+        layer = "m3",
+        direction = "up",
+        width = PIN_WIDTH,
+    )
     return reach, column
 
 def _drain(net, drains):
@@ -46,7 +60,14 @@ def _drain(net, drains):
         foot = reach.landing
         made = [reach]
     bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
-    column = segment(net + "_column", foot, bottom, layer = "m3", direction = "down")
+    column = segment(
+        net + "_column",
+        foot,
+        bottom,
+        layer = "m3",
+        direction = "down",
+        width = PIN_WIDTH,
+    )
     return made + [column], foot, column
 
 gate_reach, gate_column = _gate("inp", inp)
@@ -87,6 +108,7 @@ ground = segment(
     boundary("vss_top", layer = "m3", side = "top"),
     layer = "m3",
     direction = "up",
+    width = PIN_WIDTH,
 )
 
 export("inp", gate_column)
@@ -109,10 +131,12 @@ left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_g
 least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
 least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
 
-# On sky130A the cell carries its own fill on m3 and m4, where its parent,
-# `placing`, joins its pins by `connect`: its wires on m4 over the cell, and
-# their vias' pads on m3 beside the pins. On gf180mcuD the fill keeps a ring
-# 6 um wide inside a block's box clear on every metal, which leaves a cell
-# this small no fill of its own there, so it leaves nothing open.
-if pdk() == "sky130A":
-    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
+# It leaves m3 and m4 open, where its parent, `placing`, joins its pins:
+# its diagram's tracks on m4 over the cell, landed on the pins by vias,
+# which a parent's diagram keeps off a cell's layers that it doesn't leave
+# open. On sky130A the cell would carry its own fill there. On gf180mcuD the
+# fill keeps a ring 6 um wide inside a block's box clear on every metal,
+# which leaves a cell this small no dummy squares, but marks its box closed
+# on a layer with the layer's blockage, Metal3_BLK and Metal4_BLK, which
+# leaving them open takes off, so that a parent's fill reaches over it.
+leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")

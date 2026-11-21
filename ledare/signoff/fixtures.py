@@ -286,7 +286,10 @@ def _repaired(layout: Layout, y: int, rail: Rect) -> None:
     drawn = Rect.bounding(shape.rect for shape in layout.cell.shapes)
     margin = max(tech.space(layer) for layer in ("nplus", "pplus", "diff", "tap"))
     if any(i.name == "X2" for i in layout.schematic.module.netlist.instances):
-        cell = layout.instance("X2")
+        cell = layout.cell.place(
+            "X2",
+            layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk),
+        )
         cell.move(0, tech.snap_down(rail.cy - cell.pin("b").rect.cy))
         cell.move(tech.snap_up(drawn.x1 + margin) - cell.bbox.x0, 0)
         anode, cathode = cell.pin("b").rect, cell.pin("g").rect

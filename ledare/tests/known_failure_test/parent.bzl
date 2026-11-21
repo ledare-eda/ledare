@@ -12,7 +12,7 @@ NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec decla
 
 # The single cuts that the parent and its variants decline: the child's a
 # and b, whose vias the lowering finds no room to double, and every port
-# that the parent's `connect` joins by one cut.
+# that the parent joins by one cut.
 PARENT_SINGLE_CUTS = {
     "gf180mcuD": {"redundant_cuts": {
         "a: via1": {
@@ -25,7 +25,7 @@ PARENT_SINGLE_CUTS = {
         },
         "a: via3": {
             "at_most": 1,
-            "why": "connect joins the ports by one cut, as the fixture draws it",
+            "why": "the parent joins the ports by one cut, as the fixture draws it",
         },
         "b: via1": {
             "at_most": 1,
@@ -37,15 +37,15 @@ PARENT_SINGLE_CUTS = {
         },
         "b: via3": {
             "at_most": 1,
-            "why": "connect joins the ports by one cut, as the fixture draws it",
+            "why": "the parent joins the ports by one cut, as the fixture draws it",
         },
         "g: via3": {
             "at_most": 1,
-            "why": "connect joins the ports by one cut, as the fixture draws it",
+            "why": "the parent joins the ports by one cut, as the fixture draws it",
         },
         "s: via3": {
             "at_most": 1,
-            "why": "connect joins the ports by one cut, as the fixture draws it",
+            "why": "the parent joins the ports by one cut, as the fixture draws it",
         },
     }},
 }
