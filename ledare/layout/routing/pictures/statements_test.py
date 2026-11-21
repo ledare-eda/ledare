@@ -29,7 +29,6 @@ from ledare.layout.routing.pictures import (
     clear,
     draw,
     expand,
-    explain,
     least_widths,
     no_end_pads,
     overlay,
@@ -720,50 +719,6 @@ class ExplainTest(unittest.TestCase):
             "holds: every net's cuts at the ends of narrow lines on every layer "
             "left without G13's end pads, as measured coupling\n",
             text,
-        )
-
-    def test_explain_compares_a_spacings_distances_between_pdks(self) -> None:
-        explained: dict[str, Expansion | str] = {}
-        for pdk_name in _PDKS:
-            layout, native = _placed(pdk_name)
-            with explaining():
-                stated = [spacing("ina", "vss", times=2)]
-                expansion = _expanded(SHIELDED, stated, native)
-                with self.assertRaises(Explained) as caught:
-                    draw(layout, expansion, native)
-            explained[pdk_name] = caught.exception.expansion
-        self.assertIn(
-            '\n  spacing("ina", "vss", times=2): 0.56 um on m2, 0.56 um on m3 '
-            "(gf180mcuD); 0.28 um on m2, 0.6 um on m3 (sky130A)\n",
-            explain.between(explained),
-        )
-        # Where the distances are the same, nothing is listed.
-        same = {"one": explained["gf180mcuD"], "other": explained["gf180mcuD"]}
-        self.assertNotIn("spacing(", explain.between(same))
-
-    def test_explain_says_on_which_pdks_a_statement_is_made(self) -> None:
-        # A layout may state a technique on one PDK only, as a width that a
-        # PDK's parameters give: explain says where it isn't stated, and
-        # where a statement without distances is.
-        explained: dict[str, Expansion | str] = {}
-        for pdk_name in _PDKS:
-            layout, native = _placed(pdk_name)
-            with explaining():
-                stated: list[Stated] = []
-                if pdk_name == "gf180mcuD":
-                    stated = [spacing("ina", "vss", times=2), clear("pair")]
-                expansion = _expanded(SHIELDED, stated, native)
-                with self.assertRaises(Explained) as caught:
-                    draw(layout, expansion, native)
-            explained[pdk_name] = caught.exception.expansion
-        between = explain.between(explained)
-        self.assertIn(
-            '\n  spacing("ina", "vss", times=2): 0.56 um on m2, 0.56 um on m3 '
-            "(gf180mcuD); not stated (sky130A)\n",
-            between,
-        )
-        self.assertIn(
-            '\n  clear("pair"): stated (gf180mcuD); not stated (sky130A)\n', between
         )
 
     def test_draw_refuses_what_the_layout_cant_hold_even_while_explaining(

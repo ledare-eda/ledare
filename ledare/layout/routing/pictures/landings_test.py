@@ -21,9 +21,7 @@ from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
-    Picture,
     PictureError,
-    Symmetry,
     draw,
     expand,
     parse,
@@ -33,12 +31,6 @@ from ledare.layout.routing.pictures.landing_cases import (
     BETWEEN,
     BEYOND,
     CASES,
-)
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import (
-    Composition,
-    edit_outcomes,
-    summary,
 )
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -188,21 +180,6 @@ class WithinTest(unittest.TestCase):
                 self.assertTrue(all(0 < gap < least for gap in gaps), gaps)
 
 
-# Every edit of BEYOND that the tools accept, and every move and swap of its
-# columns, on gf180mcuD: none changes its routing, and those that the
-# symmetry check reports move one of mirror_x's pairs and not its image. A
-# column inserted between a bracket and the rail taken on beyond it (before
-# columns 17 and 66) grows the rail across the bracket, and the rail's cell
-# within a bracket (columns 18 and 64) is its middle, which a deletion may
-# take.
-BEYOND_EDITS = """
-BEYOND
-  BEYOND: 13 same, 82 symmetry
-    moves and swaps: 10 symmetry
-    symmetry: insert_columns 10-73, delete_columns 10 11 18 29 36 38 47-55 64 71 72, move_column 12>(10 11 14-16) 70>(67-69 72 73)
-"""
-
-
 class BeyondTest(unittest.TestCase):
     def test_the_rail_is_taken_on_to_each_landing_and_the_edge(self) -> None:
         expansion = _expanded("beyond")
@@ -330,21 +307,6 @@ class BeyondTest(unittest.TestCase):
             ),
         ):
             _expanded("between", between)
-
-    def test_every_accepted_edit_keeps_the_rail_beyond_its_brackets(self) -> None:
-        _, native = _placed("beyond")
-
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="beyond", symmetry=symmetry)
-
-        composition = Composition(("BEYOND",))
-        outcomes = edit_outcomes(
-            [Source("BEYOND", BEYOND)],
-            composition,
-            expanded,
-            CASES["beyond"].symmetry,
-        )
-        self.assertEqual(summary(composition, outcomes), BEYOND_EDITS.lstrip("\n"))
 
     def test_a_landing_of_m1_alone_is_refused(self) -> None:
         # A via joins layers: an m1 column on the rail would be a short of

@@ -2,20 +2,15 @@
 nets' wires that wide from m2 up, or on the metals that ``layers=`` names,
 with arrays of cuts where they meet, a rail of a stated width
 (``tap(..., rail_width=...)``), wide metal's spacing; what the
-expansion, the lowering, the layout and native placement refuse; and that
-the edit tool reads and edits a picture beside a width as before."""
+expansion, the lowering, the layout and native placement refuse."""
 
 from __future__ import annotations
 
-import contextlib
-import io
 import itertools
 import re
-import tempfile
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
 from typing import cast
 
 from ledare.layout import techniques
@@ -31,14 +26,12 @@ from ledare.layout.routing.pictures import (
     PictureError,
     crossing_cases,
     draw,
-    edit,
     expand,
     explaining,
     parse,
     width,
 )
 from ledare.layout.routing.pictures._design import Design
-from ledare.layout.routing.pictures.editing import insert_columns, insert_lines
 from ledare.layout.routing.pictures.width_cases import (
     CASES,
     ROUTING,
@@ -662,49 +655,6 @@ class LayersTest(unittest.TestCase):
             ['width("a", 1000, layers="m3"): a has no wire on m3 to size'],
         )
         self.assertEqual(techniques.narrow_wires(tech, [pad, cut, wide], [stated]), [])
-
-    def test_the_edit_tool_keeps_what_a_width_sizes(self) -> None:
-        # check reads the picture beside its width as before, an edit writes
-        # it back and leaves the statement, and the edited picture sizes the
-        # same wires: the statement names no position in the picture.
-        source = (
-            '"""A block\'s picture, with a width on m3."""\n\n'
-            "from ledare.layout.routing.pictures import parse, width\n\n"
-            f'ROUTING = """{ROUTING}"""\n\n'
-            'WIDTH = width(("out", "vss"), 2400, layers=("m3",))\n\n\n'
-            "def routing():\n    return parse(ROUTING)\n"
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            file = Path(directory) / "w_layout.py"
-            file.write_text(source)
-            for argv in (
-                ["check", str(file)],
-                ["insert-columns", str(file), "ROUTING", "O", "2"],
-                ["check", str(file)],
-            ):
-                out, err = io.StringIO(), io.StringIO()
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    status = edit.main(argv)
-                self.assertEqual(status, 0, out.getvalue() + err.getvalue())
-            self.assertIn("ROUTING: reads, kept", out.getvalue())
-            self.assertIn(
-                'WIDTH = width(("out", "vss"), 2400, layers=("m3",))', file.read_text()
-            )
-        before = _widths_by_layer(*_drawn("gf180mcuD", CASES["layers"]))
-        for edited in (insert_columns(ROUTING, "O", 2), insert_lines(ROUTING, 5, 1)):
-            with self.subTest(edited=edited):
-                p = pdks.load("gf180mcuD")
-                layout = Layout(switch(p), p)
-                native = CASES["layers"].place(layout)
-                expansion = expand(
-                    parse(edited),
-                    native,
-                    name="w",
-                    techniques=CASES["layers"].techniques(layout.tech),
-                )
-                drawn = draw(layout, expansion, native).lowered
-                self.assertEqual(_widths_by_layer(layout, drawn), before)
-                layout.finish()
 
     def _graph(self) -> tuple[Layout, Graph, NativeRows]:
         p = pdks.load("gf180mcuD")

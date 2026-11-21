@@ -62,37 +62,34 @@ what it places. A variant may leave its spec's Monte Carlo and gradients
 unsimulated, which marks it unfinished (specs.md, "A target may leave its spec's
 tests of Monte Carlo samples ..."), and state its own schedule (`simulations`).
 The tests are a file per layout file, the alternative's beside the default's
-where they are written against them, as the StrongARM's are. The tests of Ledare
-on a block's pictures are in `framework_tests` (below), where each layout file
-with pictures has its own `assert_edits_keep_routing` call, as the check asks
-that every picture of one module be used (pictures.md, "Reading and editing"). A
-variant of its parameters that the block qualifies is a `ledare_block` with
-`parameters` that runs the whole spec, as the current mirror's are, and a sweep
-explores the rest. Another module needs a reason that these files can't meet. A
-layout that a better one replaces goes, with its comparisons: git keeps them.
-The blocks are examples of the API as well as its tests, and a new block copies
-their shape. *Rejected:* a picture module beside the layout, which splits one
-layout over two files and belongs to no layout; layout cases and check tests of
-a block's own, which a variant with the spec replaces; another layout that a
-block keeps checked by tests of its own, `layout_golden_test` given its
-generator, `layout_matching_test`, DRC and LVS tests in the block's package and,
-in !311, `layout_signoff_test`, as it was (each check was added one at a time,
-so the sign-off checks' was missing until !311, each drew the layout again, four
-times, and the checks that a variant gets, the electromigration test and the
-spec after layout among them, found what those didn't: the divider's
-construction over GF180MCU's limits, the four tracks over the block's ceiling on
-the clock's coupling; the user, 2026-10-31: "I see those alternative layouts as
-legit blocks still, it's strange to introduce alternative APIs for them"); a
-`ledare_block` of its own for each (a layout generator of its own, the use's
-requirements written again, and a technique that no sweep of the block can
-choose), of a layout that the block's layout generator draws; a layout generator
-per alternative, named by a variant (a variant runs its block's layout
-generator, which is what keeps it the block's); keeping a replaced layout to
-compare against; requiring a layout, as !171 did of a variant's block (work
-before layout is useful); a parent with a layout that draws a child without one
-itself, or leaves the error to its matching test (the cell would be one that no
-test of the child's draws, and the matching test's "place it as a child's target
-draws it" points at another fix).
+where they are written against them, as the StrongARM's are. A variant of its
+parameters that the block qualifies is a `ledare_block` with `parameters` that
+runs the whole spec, as the current mirror's are, and a sweep explores the rest.
+Another module needs a reason that these files can't meet. A layout that a
+better one replaces goes, with its comparisons: git keeps them. The blocks are
+examples of the API as well as its tests, and a new block copies their shape.
+*Rejected:* a picture module beside the layout, which splits one layout over two
+files and belongs to no layout; layout cases and check tests of a block's own,
+which a variant with the spec replaces; another layout that a block keeps
+checked by tests of its own, `layout_golden_test` given its generator,
+`layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
+`layout_signoff_test`, as it was (each check was added one at a time, so the
+sign-off checks' was missing until !311, each drew the layout again, four times,
+and the checks that a variant gets, the electromigration test and the spec after
+layout among them, found what those didn't: the divider's construction over
+GF180MCU's limits, the four tracks over the block's ceiling on the clock's
+coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
+still, it's strange to introduce alternative APIs for them"); a `ledare_block`
+of its own for each (a layout generator of its own, the use's requirements
+written again, and a technique that no sweep of the block can choose), of a
+layout that the block's layout generator draws; a layout generator per
+alternative, named by a variant (a variant runs its block's layout generator,
+which is what keeps it the block's); keeping a replaced layout to compare
+against; requiring a layout, as !171 did of a variant's block (work before
+layout is useful); a parent with a layout that draws a child without one itself,
+or leaves the error to its matching test (the cell would be one that no test of
+the child's draws, and the matching test's "place it as a child's target draws
+it" points at another fix).
 
 **A block's default layout is a routing picture wherever pictures can draw it,
 and a procedural layout the complement where a diagram can't state a
@@ -171,10 +168,8 @@ makes (the spec before and after layout, DRC, LVS, matching, parasitic symmetry,
 golden, parameters and purity), its bench's test, tests of its own rules (the
 mirror bank's refusal of other than four reference fingers), its variants, an
 alternative layout's among them, and its author's tools (render, sweep,
-characterize, the `picture_explain` binary). A test that checks Ledare with a
-block as a realistic specimen is in `framework_tests`: what its picture layouts
-explain (`picture_explain_test`), that every edit that the edit tools accept
-keeps its routing, what the lowering completes or `finish` reports on it, an
+characterize). A test that checks Ledare with a block as a realistic specimen is
+in `framework_tests`: what the lowering completes or `finish` reports on it, an
 error that Ledare raises for it, that names don't move what it draws, a picture
 or a diagram of the test's own over its schematic and placement (the current
 mirror's m3 collector, its diagram changed in memory), its layouts at sizes that

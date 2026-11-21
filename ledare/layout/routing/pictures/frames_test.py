@@ -4,8 +4,8 @@ own; what the expansion makes of the frames' rows, labels and orders;
 the lowering on frames side by side, every row's x kept within its frame,
 the gaps between the frames derived where the layout lets them widen and
 held where it pins them, the frames placed again by the rules at their new
-heights, and the room between frames in its error; and every edit of the
-fixtures' pictures (frame_cases.py)."""
+heights, and the room between frames in its error; and what explain
+shows of the frames' rows."""
 
 from __future__ import annotations
 
@@ -45,7 +45,6 @@ from ledare.layout.routing.pictures import (
     frame_cases,
     parse,
 )
-from ledare.layout.routing.pictures.editing import move_column, swap_columns
 from ledare.layout.routing.pictures.expansion import _check_mirrored_rows
 from ledare.layout.routing.pictures.frame_cases import (
     CASES,
@@ -53,12 +52,6 @@ from ledare.layout.routing.pictures.frame_cases import (
     two_stages,
 )
 from ledare.layout.routing.pictures.naming import Names
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import (
-    Composition,
-    edit_outcomes,
-    summary,
-)
 from ledare.layout.rows import facing
 from ledare.layout.rows import testing as rows_testing
 from ledare.pdk import pdk as pdks
@@ -1103,73 +1096,7 @@ class FreeGapsTest(unittest.TestCase):
                     _check_mirrored_rows(layout, expansion, native)
 
 
-# How many edits of each fixture's picture the edit tools take, on each
-# PDK (WIDE draws TOP's): every one keeps the routing, as in every other
-# picture. SKY130's BOTTOM draws the capacitor's run over vss's column,
-# where gf180mcuD's crossing shows both, and takes an edit fewer.
-EDITS = {
-    ("top", "gf180mcuD"): """
-TOP
-  TOP: 135 same
-    moves and swaps: 38 same
-""",
-    ("top", "sky130A"): """
-TOP
-  TOP: 135 same
-    moves and swaps: 38 same
-""",
-    ("bottom", "gf180mcuD"): """
-BOTTOM
-  BOTTOM: 150 same
-    moves and swaps: 14 same
-""",
-    ("bottom", "sky130A"): """
-BOTTOM
-  BOTTOM: 149 same
-    moves and swaps: 14 same
-""",
-}
-
-
-class EditTest(unittest.TestCase):
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        for pdk in _PDKS:
-            for name in ("top", "bottom"):
-                case = CASES[name]
-                with self.subTest(pdk=pdk, name=name):
-                    _, native = _placed(name, pdk)
-
-                    def expanded(
-                        picture: Picture,
-                        symmetry: Sequence[Symmetry],
-                        native: NativeRows = native,
-                        name: str = name,
-                    ) -> Expansion:
-                        return expand(picture, native, name=name, symmetry=symmetry)
-
-                    composition = Composition((name.upper(),))
-                    outcomes = edit_outcomes(
-                        [Source(name.upper(), case.texts[pdk])],
-                        composition,
-                        expanded,
-                    )
-                    self.assertEqual(
-                        summary(composition, outcomes),
-                        EDITS[(name, pdk)].lstrip("\n"),
-                    )
-
-    def test_a_column_stays_in_its_frames_columns(self) -> None:
-        # Moved into another frame's columns, or swapped with one there, a
-        # column would be related to that frame's rows left to right only.
-        text = CASES["top"].texts["gf180mcuD"]
-        moved = (
-            "would move from one frame's columns, or a gap between two, to another's"
-        )
-        with self.assertRaisesRegex(PictureError, moved):
-            move_column(text, "B", "W")
-        with self.assertRaisesRegex(PictureError, moved):
-            swap_columns(text, "X", "O")
-
+class ExplainTest(unittest.TestCase):
     def test_explain_shows_the_frames_rows(self) -> None:
         text = _expanded().explain("gf180mcuD")
         for name in ("power", "power2", "cc", "rz"):

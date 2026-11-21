@@ -1,7 +1,6 @@
-"""Run Ruff import sorting and formatting as one formatter, then keep the
-routing pictures in `*_picture.py` and `*_layout.py` files in their kept form.
-Benches and specs as data, `.bench` and `.spec`, are left to their own
-formatter, spec_format."""
+"""Run Ruff import sorting and formatting as one formatter. Benches and
+specs as data, `.bench` and `.spec`, are left to their own formatter,
+spec_format."""
 
 import os
 import subprocess
@@ -24,16 +23,6 @@ def _run(ruff: str, args: Sequence[str], files: Sequence[str]) -> int:
         env={**os.environ, "RAYON_NUM_THREADS": "1"},
         check=False,
     ).returncode
-
-
-def _pictures(files: Sequence[str], *, check: bool) -> int:
-    pictures = [file for file in files if file.endswith(("_picture.py", "_layout.py"))]
-    if not pictures:
-        return 0
-    # Imported only when needed: it brings the layout library with it.
-    from ledare.layout.routing.pictures.formatting import format_files
-
-    return format_files(pictures, check=check)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -79,8 +68,7 @@ def main(argv: Sequence[str]) -> int:
             ["format", "--check", "--force-exclude", "--diff"],
             files,
         )
-        picture_status = _pictures(files, check=True)
-        return import_status or format_status or picture_status
+        return import_status or format_status
 
     if mode == "fix":
         import_status = _run(
@@ -90,8 +78,7 @@ def main(argv: Sequence[str]) -> int:
         )
         if import_status != 0:
             return import_status
-        format_status = _run(ruff, ["format", "--force-exclude"], files)
-        return format_status or _pictures(files, check=False)
+        return _run(ruff, ["format", "--force-exclude"], files)
 
     print(f"unknown mode: {mode}", file=sys.stderr)
     return 2

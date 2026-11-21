@@ -2110,7 +2110,7 @@ def _kept_arrows(picture: Picture) -> dict[Cell, str]:
       (annotation_owner);
     - what each collector faces on other lines (collectors: its extent
       runs over its labels), and where it comes among its bundle's labels
-      left to right (columns_kept), as the edit tools keep them.
+      left to right (columns_kept).
 
     Where the end that moves would lose one of those, the other end moves
     instead, and where neither can, a run past a blank on the side that
@@ -2436,7 +2436,7 @@ class Span(NamedTuple):
 
 
 def spans(picture: Picture) -> list[Span]:
-    """Each element's columns on its line, as the edit tools compare them:
+    """Each element's columns on its line, as columns_kept compares them:
     a via or a bend; a horizontal run as far as the cells beyond its ends,
     which its wire reaches; each cell of a vertical run; and a label, from
     its word to its arrow. What faces what across lines follows from which

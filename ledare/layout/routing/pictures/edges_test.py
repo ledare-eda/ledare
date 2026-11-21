@@ -23,7 +23,6 @@ from ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
     Explained,
-    Picture,
     PictureError,
     Symmetry,
     contacts,
@@ -39,14 +38,6 @@ from ledare.layout.routing.pictures import (
     stack,
 )
 from ledare.layout.routing.pictures._design import Design
-from ledare.layout.routing.pictures.editing import (
-    delete_columns,
-    delete_lines,
-    insert_columns,
-    insert_lines,
-)
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import Composition, edit_outcomes
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Edge, Netlist, ground, inp, out
@@ -367,69 +358,6 @@ class WholeColumnTest(unittest.TestCase):
                     rf"end to end, but {re.escape(why)}$",
                 ):
                     _expanded("gf180mcuD", picture)
-
-
-class EditTest(unittest.TestCase):
-    """The edit tools count an arrow as its run's last cell."""
-
-    def test_a_run_grows_and_its_arrow_stays_at_its_end(self) -> None:
-        kept = KEPT.lstrip("\n")
-        self.assertEqual(
-            insert_lines(kept, 2),
-            "t      ↑\n       ║\n       ║\n   ←━━━•━━━→\n       ║\nb      ↓\n",
-        )
-        self.assertEqual(
-            insert_columns(kept, 6),
-            "t       ↑\n        ║\n   ←━━━━•━━━→\n        ║\nb       ↓\n",
-        )
-
-    def test_an_edit_that_takes_an_arrow_off_its_end_is_refused(self) -> None:
-        kept = KEPT.lstrip("\n")
-        with self.assertRaisesRegex(PictureError, "ends at nothing"):
-            delete_columns(kept, 4)
-        with self.assertRaisesRegex(PictureError, "change what the picture says"):
-            delete_lines(kept, 1)
-        # A line above the arrow would leave it inside its run.
-        with self.assertRaisesRegex(
-            PictureError, "^line 1, column 8: ↑ ends its run at the picture's top edge"
-        ):
-            insert_lines(kept, 1)
-
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        """With BOTH's and SIDES's mirror_x too: an edit may move one side
-        off its image, which the symmetry check reports ("symmetry")."""
-        mirrored = [mirror_x(ina="inb", outa="outb", A="B")]
-        for name in _PDKS:
-            for label, picture, symmetry in (
-                ("BOTH", BOTH, []),
-                ("BOTH", BOTH, mirrored),
-                ("SIDES", SIDES, mirrored),
-                ("BESIDE", BESIDE, []),
-            ):
-                with self.subTest(pdk=name, picture=label, symmetric=bool(symmetry)):
-                    _, native = _placed(name, {}, picture)
-
-                    def expanded(
-                        drawn: Picture, declared: Sequence[Symmetry]
-                    ) -> Expansion:
-                        return expand(drawn, native, name="edges", symmetry=declared)
-
-                    outcomes = edit_outcomes(
-                        [Source("PICTURE", picture)],
-                        Composition(("PICTURE",)),
-                        expanded,
-                        symmetry,
-                    )
-                    verdicts = {o.verdict for o in outcomes}
-                    self.assertIn("same", verdicts)
-                    self.assertEqual(
-                        [
-                            str(o)
-                            for o in outcomes
-                            if o.verdict not in ("same", "symmetry")
-                        ],
-                        [],
-                    )
 
 
 # On sky130A, each input's gate access via stands above its output's
@@ -913,20 +841,13 @@ class SymmetryTest(unittest.TestCase):
 
 
 class NamesTest(unittest.TestCase):
-    def test_an_edit_keeps_what_the_pictures_names_name(self) -> None:
+    def test_what_the_pictures_names_name(self) -> None:
         """BOTH's columns are named, and its lines are, or count from one
-        above them: a column inserted left of everything, or a line inserted
-        between the inputs' accesses and the row below them, moves elements
-        and renames none."""
+        above them."""
         _, _, expansion = _expanded("gf180mcuD", BOTH)
         names = {o.name for o in (*expansion.graph.nodes, *expansion.graph.segments)}
         self.assertIn("wire.A.top-top+3", names)
         self.assertIn("edge.B.bottom", names)
-        for edit in (insert_columns(BOTH, 9), insert_lines(BOTH, 5)):
-            with self.subTest(edit=edit):
-                self.assertNotEqual(parse(edit).nodes.keys(), parse(BOTH).nodes.keys())
-                _, _, edited = _expanded("gf180mcuD", edit)
-                self.assertEqual(edited.graph, expansion.graph)
 
 
 class ExplainTest(unittest.TestCase):

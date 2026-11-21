@@ -19,9 +19,12 @@ The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
-Unicode, which `bazel run //:format` writes column for column but for labels'
-arrows (see [Writing](#writing)). The parser reads both, and its errors give the
-line and column.
+Unicode, which `Picture.formatted()` writes column for column but for labels'
+arrows (see [Writing](#writing)). The pictures' tools, the edit tool, the
+explain binary and the formatter's pass over pictures, are gone
+([proposals/stick_blocks.md](proposals/stick_blocks.md), step 7, 7b); what this
+guide says of them is what they did. The parser reads both, and its errors give
+the line and column.
 
 ## Lines
 
@@ -1810,169 +1813,17 @@ Positions count as the parser's messages do, `line L, column C`: lines from the
 first line below the header, columns from the left edge, both from 1. In stacked
 pictures, lines run on through all of them.
 
-- `bazel run //blocks/<block>:<block>_picture_explain` prints the picture with a
-  ruler, an overlay's lines under the lines they draw on and where it covers
-  them (see [Composing pictures](#composing-pictures)), then what each of its
-  elements became, by line and column (a collector's contacts, which contact a
-  `•` is, where an access lands, whether an access or a collector may stand
-  inside its row over narrower fingers, what a port exports), the rows' contacts
-  with their x, each column or point whose x no contact fixes, with the nearest
-  that the orders keep left and right of it (see
-  [What the expansion adds](#what-the-expansion-adds)), each column beside rows
-  that have none of its layers and within others' brackets (see
-  [What the expansion adds](#what-the-expansion-adds)), each symmetry
-  declaration with the number of pairs of points that it maps onto each other
-  and of points that it holds on its axis, the symmetry check's report, each
-  statement of a technique and whether it holds (see [Techniques](#techniques))
-  and the orders generated, then what the picture means differently on each PDK
-  (see [One picture on several PDKs](#one-picture-on-several-pdks)). Use it to
-  check a reading of the picture. Append `-- --pdk=sky130A` to explain the other
-  PDK in full, or `-- --layout=module:generator` for another picture layout of
-  the block. It doesn't lower anything, so it works on a picture that doesn't
-  fit yet. In your own code, `expand(...).explain()` gives the same text for any
-  picture, a scratch one included, but for what only the layout knows, which
-  `draw` adds under `explaining()`: a spacing's distances, and the notes on
-  ports that the schematic declares no edge for.
-- `bazel run //ledare/layout/routing/pictures:edit -- ruler FILE [NAME...] [--over TOP]... [FIRST-LAST]`
-  prints a picture from a Python file with line numbers and a column ruler, or
-  only columns `FIRST` to `LAST` of a wide one. Several names are stacked, and
-  `--over` draws the constant `TOP` over them, each with its call's layer
-  defaults, as explain shows an overlay, with where it covers them; each further
-  `--over` draws another over those before it, in order:
-  `ruler ledare/layout/routing/pictures/edits_fixture_default.py BASE --over TOP`
-  counts lines as explain does.
-- `... :edit -- check FILE...` reads every picture in the files and reports
-  errors and pictures not in their kept form.
-- `... :edit -- insert-columns FILE NAME AT [COUNT]`, and `delete-columns`,
-  `insert-lines` and `delete-lines`, edit positions across the whole picture.
-  `AT` is a number, or for columns a name in the header.
-  - Runs, rails and bands across the boundary grow. A rail grows between two of
-    its cells, up to a via landing on it, through the columns across it, and
-    through its row's bracket where the rail is drawn beyond it, so that it
-    shows on both sides of each.
-  - On a line where the boundary falls in a label or between a label and what it
-    touches, the columns go in beside the label instead.
-  - An edit that would change what the picture says is refused: the runs and
-    what they join, the vias, the labels and what each touches, rails, bands,
-    names and edge arrows, and, from one line to another, which elements'
-    columns overlap and the order of one bundle's labels by their first columns,
-    the earlier line first where two start in one column, as the expansion hands
-    out the bundle's contacts. So is deleting anything but blanks and the
-    middles of runs, and inserting a line above an arrow at the top edge.
-  - The tools edit one constant at a time and count its lines on their own.
-    Explain and the parser's messages count through a stack, and an edit isn't
-    checked against a stack, an overlay, a symmetry declaration or a statement
-    of a technique: run `check`, the block's tests and `//framework_tests/...`
-    after one.
-  - A line or a column inserted or deleted inside a symmetric region (within a
-    declaration's lines, between its named columns or rows) can move its axis by
-    half a position. Points then lose their images and their correspondences
-    drop out, which can change what the block draws, and where another
-    declaration still matches them, no new position appears in the asymmetric
-    report. After such an edit, compare explain's symmetry section, each
-    declaration's number of pairs, with what it was, and run the block's picture
-    test in `framework_tests`.
-  - An edit works on the picture's kept form, whose positions `ruler` shows, and
-    writes it back in that form.
-- `... :edit -- move-column FILE NAME COLUMN BEFORE` moves a column to stand
-  just before column `BEFORE`, the columns between shifting one place towards
-  where it was; `... :edit -- swap-columns FILE NAME A B` swaps two. Columns are
-  numbers or header names. A column past the picture's end holds nothing: moving
-  it in inserts a column, as `insert-columns` does.
-  - What stands in the column moves with it: its vertical runs, vias, bends and
-    crossings, its edge arrows (↑ ↓), and its header name. A label that touches
-    only the column goes along at the same distance: a port beside it, a label
-    at one of its vias, a stub's label at the end of its run.
-  - Runs that end at one of its vias or bends lengthen or shorten, crossing or
-    no longer crossing the columns they pass, and keep an arrow (← →) at their
-    other end. Runs that it crosses keep crossing it, and so does a rail: a
-    column across a rail, or a via landing on one, moves along it. Everything
-    else keeps its place among the columns that don't move.
-  - The picture then says what it said, but for where the moved column, and what
-    went along with it, stands against what it passed. Anything else is refused,
-    saying why:
-    - the column would cross a run or a rail it doesn't cross, or stop crossing
-      one (passing a via or the end of that run);
-    - a via would land on a run, splitting it, or a run would reach a via, a
-      label, a rail or another run;
-    - a via would pass the other end of its run;
-    - a label touches the column and something else, or would land on something
-      or next to another word;
-    - a via would come within a blank of a label, or the column right beside a
-      port, which would then touch it or stand between two columns;
-    - the column or a label would enter or leave a row through its bracket, or
-      the column would cross a run right beside one, where the run would read as
-      ending;
-    - where frames stand side by side, the column or a label would move from one
-      frame's columns, or a gap between two, to another's, which relates it to
-      the frames' rows otherwise;
-    - a label would come before another of its bundle that it came after, or
-      after one it came before, the earlier line coming first where two start in
-      one column: that hands out the bundle's contacts;
-    - on a line where the column holds nothing, a label or a bracket stands in
-      it, or taking it out or putting it in would join two words or split one;
-    - two header names would stand together.
-  - Where one column crosses the other's feed, two columns can't trade places by
-    moves; swap them. In the bank, `swap-columns FILE ROUTING C D` swaps outc's
-    and outd's columns, and outc's feeds cross outd's column to reach their own.
-  - Header names shared with a stacked or overlaid picture say where the
-    pictures meet, and the move is checked against its own picture only: make
-    the same move in each picture that draws in the columns it moves or passes,
-    then run `check`, the block's tests and `//framework_tests/...`.
-- `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` and
-  `*_layout.py` files in their kept form, so a picture can be written or edited
-  in ASCII. `bazel run //:format.check` reports pictures that aren't.
-
-A picture in a block's Python is a module-level string constant that the module
-passes to `parse`, directly, through `stack`, or through a local name. The tools
-find pictures that way, with the layer defaults the call gives.
-
-A block's picture test, in `framework_tests` with the other tests of Ledare that
-use real blocks, checks the tools on its pictures with
-`assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of one
-line or column that they accept, at every position, and expands the block's
-composed picture with its symmetry declarations (each composition's own, where
-two layouts in one module declare different ones). `expand` may likewise be one
-callback or a mapping from each `Composition` to its callback, when compositions
-use different native rows or parameters; the mapping must name every composition
-exactly. A composition names the constants as the block composes them,
-`Composition(("BASE",), "TOP")` for one overlay, or a tuple of overlays in the
-order drawn, `Composition(("BASE",), ("FIRST", "SECOND"))`, each over those
-before it. The test checks the pictures of one module, every one of them, so
-each layout file with pictures has a call of its own; a layout in a file of its
-own that draws over another file's picture names that file's module as
-`imported`, and that file's own call covers the rest of its pictures (Ledare's
-own fixture, `edits_fixture_alternative.py`, is the example, as no block keeps
-its pictures in two files; writing_a_block.md, "Keeping another layout").
-Through the names of what the edit moved (most stay the same, see
-[How elements are named](#how-elements-are-named)), the edit must keep the
-routing graph, up to orders that the orders before imply (the lowering completes
-the orders that the graph leaves out by the IR's rule, which reads nothing of
-where the picture draws two objects); or move the picture against one it is
-stacked with or overlaid on, which composing or expanding them refuses. The test
-pins how many edits each picture takes with each outcome, and three kinds of
-edit by name: those that change the routing graph or its orders, which the test
-explains (with layered orders, a swap of two columns can change which of them
-faces a row on every layer); those that change the correspondences or the
-asymmetric report, or that the declarations refuse; and those that add an order
-which the orders before imply only where a column stands at its ends. An order
-is implied by others on a layer only through steps that name the layer or have
-none. It doesn't lower the edited pictures. It also makes every move of a column
-that holds something, to every place, and every swap of two, in each picture and
-in all the pictures of a composition alike, which may change only the orders
-between what went along with a moved column and what it passed. A move in one
-picture that the composition takes but that changes what it says, as the tool,
-which checks one picture, doesn't see, is pinned as unchecked. In a composition,
-it also makes every edit of one line or column in each picture where it falls,
-alike, as an author edits a picture and each overlaid on it: a column in every
-picture that reaches it, and a line in the picture stacked there and in each
-overlay whose lines go on across it. Made in one picture, such an edit moves it
-against the others, which composing or expanding them refuses (misaligned); made
-alike, it is checked as any other. A check too long for one shard splits between
-two test classes, each trying one kind of edit and pinning its summary,
-`only="lines and columns"` and `only="moves and swaps"`, which
-`sharded_unittest` deals to shards of their own where the test's `shard_count`
-gives each class one, as in the folded cascode's picture test.
+`expand(...).explain()` prints the picture with a ruler, an overlay's lines
+under the lines they draw on and where it covers them (see
+[Composing pictures](#composing-pictures)), then what each of its elements
+became, by line and column, the rows' contacts with their x, each column or
+point whose x no contact fixes, each symmetry declaration with its pairs and
+points on its axis, the symmetry check's report, each statement of a technique
+and whether it holds (see [Techniques](#techniques)) and the orders generated.
+Use it to check a reading of the picture. It doesn't lower anything, so it works
+on a picture that doesn't fit yet; what only the layout knows, `draw` adds under
+`explaining()`: a spacing's distances, and the notes on ports that the schematic
+declares no edge for.
 
 **Errors.** `parse` and `expand` name the first problem and where it is, such as
 `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or

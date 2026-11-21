@@ -2,7 +2,7 @@
 of the two rows either side of its line collects both rows' contacts,
 each escaping towards it on its label's side; a •'s contact is the
 track's, both rows' contacts together; explain names each contact's row;
-the edit tools keep what it says; and it lowers."""
+and it lowers."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.pictures import (
     Expansion,
-    Picture,
     PictureError,
     Symmetry,
     draw,
@@ -29,9 +28,6 @@ from ledare.layout.routing.pictures import (
     parse,
 )
 from ledare.layout.routing.pictures import expansion as expansions
-from ledare.layout.routing.pictures.explain import between
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import Composition, edit_outcomes
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -75,9 +71,6 @@ TAIL = Tail()
 # 0.40 µm off on gf180mcuD and 0.215 µm on sky130A: nearer than a via's
 # pitch; and four contacts in all.
 ONE = Tail("M0", fingers=1)
-# A longer tail, whose drains stand outside the pair's sources, at -2.40
-# and 2.40 on gf180mcuD.
-FAR = Tail(longer=1600)
 # A pair alike, whose sources face the pair's, at one x each.
 ALIKE = Tail("M3 | M4", alike=True)
 
@@ -229,27 +222,6 @@ class ExpandTest(unittest.TestCase):
         }
         self.assertEqual(expansion.where(escapes["pair"]), (2, 12))
         self.assertEqual(expansion.where(escapes["tail"]), (2, 26))
-
-    def test_explain_compares_the_pdks_apart_from_positions(self) -> None:
-        # The same rows' contacts at the track's ends and middle on both
-        # PDKs: the same apart from positions and counts.
-        self.assertEqual(
-            between({pdk: _expanded(pdk) for pdk in _PDKS}),
-            "Between PDKs (gf180mcuD, sky130A): the same, apart from positions\n",
-        )
-
-    def test_explain_reports_a_row_that_differs(self) -> None:
-        # Which row's contact a via is stands outside its position, so the
-        # comparison reports it: here the track's ends are the tail's with a
-        # longer tail, as they might be on another PDK.
-        found = between(
-            {"near": _expanded("gf180mcuD"), "far": _expanded("gf180mcuD", tail=FAR)}
-        )
-        self.assertIn(
-            "L3C11  • pair+tail.t.sd.collect's via at contact 1 of 5, {near: "
-            "pair's contact 1 of 3 | far: tail's contact 1 of 2}\n",
-            found,
-        )
 
     def test_which_label_stands_left_means_nothing(self) -> None:
         # Each label names its row's contacts by its arrow; the track takes
@@ -461,26 +433,6 @@ class DrawTest(unittest.TestCase):
             expansions._crowded(other, [lack], "gf180mcuD")
         with self.assertRaisesRegex(PictureError, "too near for a via each"):
             expansions._crowded(other, [Lack(via0, "via1", via1, "via1")], "gf180mcuD")
-
-
-class EditTest(unittest.TestCase):
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        for pdk_name in _PDKS:
-            _, native = _placed(pdk_name)
-
-            def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-                return expand(picture, native, name="shared", symmetry=symmetry)
-
-            outcomes = edit_outcomes(
-                [Source("SHARED", SHARED, "m2", "m3")],
-                Composition(("SHARED",)),
-                expanded,
-                [MIRROR],
-            )
-            with self.subTest(pdk=pdk_name):
-                self.assertTrue(outcomes)
-                wrong = [str(o) for o in outcomes if o.verdict in ("changed", "error")]
-                self.assertEqual(wrong, [])
 
 
 def _source(expansion: Expansion, pin: str) -> str:

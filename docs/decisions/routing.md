@@ -5169,19 +5169,6 @@ engine's `Shield` and `Group` themselves (they were a plan's statements, with
 its images and its pitch); a shield of the column's layer alone (an aggressor
 one layer up could stand right over the column).
 
-**A block's pictures are module-level constants that its `*_layout.py` files
-parse,** each in the file of the layout that draws it; a picture that two
-layouts share stays in the default's file, which the other imports (blocks.md,
-"A block is its schematic, bench and spec, and its layout once drawn"). The
-formatter in `bazel run //:format` and the edit tool find them that way, in the
-file that defines them, with the layer defaults of the `parse` call (string
-literals); the formatter also reads `*_picture.py` files. An edit refuses to
-change what a picture says rather than change it silently. *Rejected:* a
-`*_picture.py` module beside the layout, which splits one layout over two files;
-wrapping each picture in a marker call, which adds ceremony to block code;
-formatting every string constant, which would rewrite pictures that tests write
-in ASCII on purpose.
-
 **A picture draws a symmetric layout whole, both sides of its axis.** Its
 symmetry declarations (`mirror_x`, `mirror_y`, `half_turn`) pair what is drawn:
 each point whose image is drawn alike becomes a correspondence for the lowering,
@@ -5196,81 +5183,6 @@ a reader still needs both sides to follow what crosses or stands on the axis
 (the crossings, the columns on it, twins such as the folded cascode's `x` and
 `out`), and makes a picture no easier to write than tools that edit whole
 pictures.
-
-**A picture's kept form writes each label's arrow against its word, and keeps
-what the picture says.** The formatter and the edit tools model every reading
-that the expansion makes across lines, and share `picture.collectors` and
-`picture.attachments` with it rather than copy them. `parse` refuses a label
-written apart that it can't attach without changing what the picture says. Two
-reviews found the formatter's own model drifting from the expansion's.
-*Rejected:* keeping the spaced form beside the attached one (two spellings, and
-a label a column wider); always moving the word (it can leave what touches the
-label, its stubs and what its collector faces); refusing spaced input (ASCII `v`
-must be written apart).
-
-**A test of each picture block in framework_tests checks every edit that the
-edit tools accept, with the block's symmetry, and pins what the tools don't
-check.** The tools check an edit against the one picture they edit, not against
-the pictures it is composed with or the symmetry declarations, which only the
-block's Python states. The check tests the tools on a real block, so it is in
-`framework_tests` (`<block>_picture_test`), not in the block's package
-(blocks.md, "Tests of Ledare that need real blocks are in framework_tests").
-`assert_edits_keep_routing` (`pictures/testing.py`) makes every edit of one line
-or column, composes and expands the result as the block does, declarations
-included. Its `expand` and `symmetry` can each be shared by every composition or
-mapped by `Composition`, with an exact set of keys, so each edited composition
-uses its own placement and parameters. It compares through the names that the
-edit moved: the routing graph and what the symmetry check finds, an order
-implied by others only where each of their steps names its layers or has none;
-not where the picture draws two objects that the graph orders not, which the
-lowering reads nothing of ("A picture's layout completes its orders in the
-lowering's solve, ..."). An edit that changes the graph is pinned by name, with
-what it changes and, in the test, why the picture means it: with layered orders,
-a swap of two columns can change which of them faces a row on every layer. So is
-one that changes the correspondences or the asymmetric report, or that the
-declarations refuse, and one that adds an order which only a wire standing at
-its ends implies, and so is each verdict's count. An edit that fails to expand
-fails the test. A check too long for one shard is split by kind of edit
-(`only`): the edits of lines and columns in one test class, the moves and swaps
-in another, each pinning its own summary, so that the two still try every edit.
-A composition draws as many overlays as the block does, each over those before
-it (`Composition`'s `top`, a constant or a tuple of them in order), and the test
-sees every one: an edit of one constant moves it against what each other draws
-on its lines, which only the whole composition shows, and expanded without an
-overlay, the picture isn't the one the block draws. Where a block joins two vias
-over a label on two layers, each join, a run on its layer, takes an overlay of
-its own, as a cell holds one glyph; without either overlay, the lowering keeps
-the two vias apart on that layer. Ledare's own picture fixtures, which test the
-pictures rather than a block (crossing_cases.py, width_cases.py, the statements'
-and the rows' cases), draw sky130A at Magic's 15 um where its 6 um would refuse
-them (rows.md, "A fixture of Ledare's whose subject isn't the tap distance draws
-sky130A at Magic's 15 um, ..."). *Rejected:* checking edits against the
-declarations in the tools, which would have to run the block's layout code;
-checking each overlay over the stack in a composition of its own (each would
-expand a picture that the block doesn't draw, and an edit's misalignment against
-the other overlay would go unseen); expanding without the declarations (a line
-inserted in the bank's crossing moves its axis, drops correspondences without a
-new entry in the asymmetric report, and changes what the bank draws); lowering
-every edit in the test, which takes minutes per block; failing every edit that
-changes the routing (a swap that changes which column faces a row is the
-picture's meaning); judging an order implied through steps on other layers (an
-order lost on m2 would pass for one on m3); splitting a check by ranges of
-positions (a constant's counts would add up only across the shards' summaries).
-
-**A move or a swap of columns changes only the moved columns' order against what
-they pass.** What stands in a column, and the labels that touch only it, go with
-it; runs that end at it stretch, and runs it crosses keep crossing it. A moved
-column that would cross another run, or stop crossing one, is refused, as is a
-label passing another of its bundle: those change which wire crosses which, or
-which contact a label takes. Each block's framework picture test expands every
-move and swap that the tool accepts, in each picture and in all of a
-composition's pictures alike, and allows changed orders only between what went
-along and what it passed. *Rejected:* letting the column cross what it lands on
-(passing a via on a run it crosses, it would cross a wire nobody drew there);
-moving a column with its gaps (a column of text moves predictably, and inserting
-or deleting columns sets the gaps); moving a column in every picture that shares
-it (the tool edits one constant; how a block composes its pictures is its
-code's).
 
 **An order may name the layers it separates, and a picture's orders do.** An
 order with `layers` separates two items' shapes only on the same one of those
@@ -5842,16 +5754,6 @@ a legend beside the picture (the meaning off the picture, and a kind of legend
 for each case); overlay lines inline in one constant (each line drawn twice
 where a column passes; an abbreviation may come later, once the patterns are
 known).
-
-**The explain binary compares a picture's meaning on every PDK by default.** It
-expands the picture with each PDK's parameters and reports where the notes
-differ apart from positions, marking differences only in what the relations that
-hold whatever the sizes absorb (a bundle's count, a first or last contact), each
-PDK's contradicted claims, and where the picture doesn't expand. A difference
-shows on the PDK one isn't looking at. *Rejected:* a flag for the comparison (it
-costs one expansion per PDK, and the flag would be forgotten); marking every
-difference of numbers alone (which contact faces a stub's via is a real
-difference).
 
 **Explain lists each column or point whose x no contact fixes, with the nearest
 that the orders keep left and right of it.** Such a column stands where the

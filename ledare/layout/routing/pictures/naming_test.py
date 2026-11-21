@@ -3,8 +3,7 @@ for columns and lines, else by offsets from them or by numbers."""
 
 import unittest
 
-from ledare.layout.routing.pictures import PictureError, parse
-from ledare.layout.routing.pictures.editing import edited
+from ledare.layout.routing.pictures import parse
 from ledare.layout.routing.pictures.naming import Names
 
 # Columns A and B and lines x and y are named; a track leaves for the right
@@ -66,50 +65,6 @@ class NamesTest(unittest.TestCase):
             sorted(Names(box).via(cell) for cell in box.nodes),
             ["via.C3.L1", "via.C3.x", "via.C7.L1", "via.C7.x"],
         )
-
-    def test_names_survive_the_edits_that_keep_their_names_order(self) -> None:
-        # Every edit that the tools accept keeps the name of an element
-        # whose column and line have names, and of one that counts from
-        # them unless the edit comes between; numbers change with an edit
-        # before them.
-        before = parse(PICTURE)
-        old = Names(before)
-        width = max(len(line) for line in before.lines)
-        tried = 0
-        for operation, count in (
-            ("insert_columns", width + 1),
-            ("delete_columns", width),
-            ("insert_lines", len(before.lines)),
-            ("delete_lines", len(before.lines)),
-        ):
-            for at in range(1, count + 1):
-                try:
-                    edit = edited(operation, PICTURE, at)
-                except PictureError:
-                    continue
-                tried += 1
-                after = parse(edit.text)
-                new = Names(after)
-                for cell in before.nodes:
-                    moved = edit.move(cell)
-                    assert moved is not None
-                    with self.subTest(operation=operation, at=at, cell=cell):
-                        self.assertEqual(new.via(moved), old.via(cell))
-                # A line inserted between y and the arrow's line moves the
-                # arrow's line from y+2.
-                if (operation, at) == ("insert_lines", 4):
-                    self.assertEqual(new.line(5), "y+3")
-        self.assertGreater(tried, 10)
-
-    def test_a_move_takes_a_columns_name_along(self) -> None:
-        before = parse(PICTURE)
-        edit = edited("move_column", PICTURE, "B", to=15)
-        after = parse(edit.text)
-        self.assertLess(before.column("B"), after.column("B"))
-        for cell in before.nodes:
-            moved = edit.move(cell)
-            assert moved is not None
-            self.assertEqual(Names(after).via(moved), Names(before).via(cell))
 
 
 if __name__ == "__main__":

@@ -31,10 +31,7 @@ py_binary(
     ],
     data = ["@aspect_rules_lint//format:ruff"],
     main = "ruff_format.py",
-    deps = [
-        "//ledare/layout/routing/pictures:formatting",
-        "@rules_python//python/runfiles",
-    ],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 genrule(

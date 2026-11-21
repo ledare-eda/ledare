@@ -808,14 +808,12 @@ or a via whose mirror image isn't named, the lowering refuses it. Where it is
 another via of the statement's nets, nothing refuses it: that via isn't tried,
 and keeps one cut, even where it could take two, accepted under a reason that
 isn't its own; the via that was meant is tried, and the check holds its single
-cut, if it keeps one, naming the cut, not the name. The picture edit tool
-(`routing/pictures:edit`), which refuses an edit that changes what the picture
-says, doesn't see a block's `at`: after an edit, read the names that the
-parameters state against the picture. That is the cost of naming; a column or a
-line named in the picture keeps its vias' names through more edits (pictures.md,
-"How elements are named"). The rows' contacts are no routing objects: a net
-whose contacts in the rows keep one cut, between diffusion and m1, is stated
-whole.
+cut, if it keeps one, naming the cut, not the name. An edit of a picture doesn't
+change a block's `at`: after one, read the names that the parameters state
+against the picture. That is the cost of naming; a column or a line named in the
+picture keeps its vias' names through more edits (pictures.md, "How elements are
+named"). The rows' contacts are no routing objects: a net whose contacts in the
+rows keep one cut, between diffusion and m1, is stated whole.
 
 Direct drawing draws one cut, as its author asks: `Layout.via`, `Layout.route`
 and `Layout.connect` take `cuts=2` for two side by side (and `along=`, the axis
