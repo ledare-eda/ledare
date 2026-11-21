@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+                change := column("outp", layer = "m4"),
+                outp_col := column("outp", to = "top", pin = "top"),
+            ],
+            rows = [
+                t_outp := track(
+                    wire("outp", contacts(pair, "outp"), change),
+                    wire("outp", change, outp_col, layer = "m4", to = "right", pin = "right"),
+                ),
+                pair := row("M1 M2", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(change, outp_col, 2000, why = "the column of no run, by its via, near the pin"),
+    ],
+)

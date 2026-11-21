@@ -464,7 +464,9 @@ impl Walker<'_, '_> {
                 self.optional(layers);
             }
             StatementKind::LeftOfContacts { contacts, .. } => self.contact_set(contacts),
-            StatementKind::LeastGap { length, .. } | StatementKind::ExactGap { length, .. } => {
+            StatementKind::LeastGap { length, .. }
+            | StatementKind::ExactGap { length, .. }
+            | StatementKind::MostGap { length, .. } => {
                 self.formula(length);
             }
             // Whole sets and rows, which have no counts and no formulas.

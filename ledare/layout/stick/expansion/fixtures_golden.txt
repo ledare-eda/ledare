@@ -919,6 +919,11 @@ provenance:
   above(t_in, t_out)/t_in.inn/pair.XN.a-right/t_out.outn/pair.XN.y.0-pair.XN.y.1: cells_mirror.stk:19:25: the order of `t_in` above `t_out`, as the frame's lines write them and both have wires on m4
   mirror_x(nets = schematic()): cells_mirror.stk:27:17: the correspondence of a mirror_x
 
+== cells_most_gap_pin.stk
+refused: cells_most_gap_pin.stk:19:9: `up` stands on a row of cells' pin alone, with no run, and a distance holds a run's piece, a via or a junction, not a pin, whose point stands on its terminal: give the column a run, by `to` or a join at another line, so that this `most_gap` holds its centre line
+        most_gap(up, left_vss, 1000, why = "a column on a cell's pin alone"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_outside_ends.stk
 nodes:
   pin upper.X1.y.0 source upper.X1.y.0 native_area off
@@ -4794,6 +4799,661 @@ provenance:
   mirror_y(about = t_middle): mirror_y_about.stk:19:17: the correspondence of a mirror_y
   row.upper: mirror_y_about.stk:11:17: the bound of `upper`, as the rows place it
   row.lower: mirror_y_about.stk:15:17: the bound of `lower`, as the rows place it
+
+== most_gap.stk
+nodes:
+  boundary outp_col.top on m3 side TOP
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via t_outp.outp.pair/pair.outp.sd.3.via m1 to m2
+  via change@t_outp m2 to m4
+  via outp_col@t_outp m3 to m4
+  boundary t_outp.outp.change.right on m4 side RIGHT
+segments:
+  outp_col/t_outp-top on m3: outp_col@t_outp up to outp_col.top
+  t_outp.outp.pair/pair.outp.sd.3.escape on m1: pair.outp.sd.3 up to t_outp.outp.pair/pair.outp.sd.3.via
+  t_outp.outp.pair/pair.outp.sd.3-change on m2: t_outp.outp.pair/pair.outp.sd.3.via right to change@t_outp
+  t_outp.outp.change/change-outp_col on m4: change@t_outp right to outp_col@t_outp
+  t_outp.outp.change/outp_col-right on m4: outp_col@t_outp right to t_outp.outp.change.right
+accesses:
+  t_outp.outp.pair/pair.outp.sd.3 of pair.outp.sd.3 at t_outp.outp.pair/pair.outp.sd.3.via up, envelope [t_outp.outp.pair/pair.outp.sd.3.via]
+exports:
+  outp at outp_col/t_outp-top
+  outp at t_outp.outp.change/outp_col-right
+orders:
+  left_of(change, outp_col)/change@t_outp/outp_col/t_outp-top: change@t_outp left of outp_col/t_outp-top on m3, own, labelled left_of(change, outp_col)
+  above(t_outp, pair)/t_outp.outp.pair/pair.outp.sd.3-change/row.pair: t_outp.outp.pair/pair.outp.sd.3-change above row.pair, own, labelled above(t_outp, pair)
+  above(t_outp, pair)/t_outp.outp.change/change-outp_col/row.pair: t_outp.outp.change/change-outp_col above row.pair, own, labelled above(t_outp, pair)
+distances:
+  most_gap(change, outp_col, 2000, why = "the column of no run, by its via, near the pin"): change@t_outp and outp_col/t_outp-top at most 2000 nm apart, labelled most_gap(change, outp_col, 2000, why = "the column of no run, by its via, near the pin")
+provenance:
+  outp_col.top: most_gap.stk:8:17: the end of `outp_col` at the cell's top edge
+  pair.outp.sd.3: most_gap.stk:12:34: one of `pair`'s contacts of "outp"
+  t_outp.outp.pair/pair.outp.sd.3.via: most_gap.stk:12:34: the via of the wire of "outp" on `t_outp` over one of `pair`'s contacts of "outp"
+  change@t_outp: most_gap.stk:12:58: the via where `change` joins the wire of "outp" on `t_outp`
+  outp_col@t_outp: most_gap.stk:13:42: the via where `outp_col` joins the wire of "outp" on `t_outp`
+  t_outp.outp.change.right: most_gap.stk:13:21: the end of the wire of "outp" on `t_outp` at the cell's right edge
+  outp_col/t_outp-top: most_gap.stk:8:17: a piece of `outp_col`
+  t_outp.outp.pair/pair.outp.sd.3.escape: most_gap.stk:12:34: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_outp`
+  t_outp.outp.pair/pair.outp.sd.3-change: most_gap.stk:12:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.change/change-outp_col: most_gap.stk:13:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.change/outp_col-right: most_gap.stk:13:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.pair/pair.outp.sd.3: most_gap.stk:12:34: the access from the wire of "outp" on `t_outp` to one of `pair`'s contacts of "outp"
+  left_of(change, outp_col)/change@t_outp/outp_col/t_outp-top: most_gap.stk:8:17: the order of `change` left of `outp_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_outp, pair)/t_outp.outp.pair/pair.outp.sd.3-change/row.pair: most_gap.stk:11:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
+  above(t_outp, pair)/t_outp.outp.change/change-outp_col/row.pair: most_gap.stk:11:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
+  most_gap(change, outp_col, 2000, why = "the column of no run, by its via, near the pin"): most_gap.stk:21:9: the bound of `change` and `outp_col` at most 2000 nm apart, as the statement writes it
+  row.pair: most_gap.stk:15:17: the bound of `pair`, as the rows place it
+
+== most_gap_conflict.stk
+doesn't resolve: most_gap_conflict.stk:33:9: this `most_gap` holds `outp_step` and `outn_step` at most 340 nm apart, which can't hold: on m2, where both run at one height, columns of "outp" and "outn" stand at least the layer's least space, 280 nm, and half of each one's width, 280 and 280 nm, apart, 560 nm
+        most_gap(outp_step, outn_step, out_most, why = "the outputs' steps side by side"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+doesn't resolve: most_gap_conflict.stk:34:9: this `most_gap` holds `inp_step` and `inn_step` at most 280 nm apart, which can't hold: on m2, where both run at one height, columns of "inp" and "inn" stand at least the layer's least space, 280 nm, and half of each one's width, 280 and 280 nm, apart, 560 nm
+        most_gap(inp_step, inn_step, in_most, why = "the inputs' steps side by side"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== most_gap_free.stk
+nodes:
+  boundary outp_step.top on m2 side TOP
+  boundary outn_step.top on m2 side TOP
+  boundary inp_step.bottom on m2 side BOTTOM
+  boundary inn_step.bottom on m2 side BOTTOM
+  pin wide.outp.sd.2 source wide.outp.sd.2 native_area auto
+  via t_out.outp/wide.outp.sd.2.via m1 to m3
+  via outp_step@t_out m2 to m3
+  pin wide.outn.sd.1 source wide.outn.sd.1 native_area auto
+  via t_out.outn/wide.outn.sd.1.via m1 to m3
+  via outn_step@t_out m2 to m3
+  pin pair.inp.gate.2 source pair.inp.gate.2 native_area auto
+  via t_in.inp/pair.inp.gate.2.via m1 to m3
+  via inp_step@t_in m2 to m3
+  pin pair.inn.gate.1 source pair.inn.gate.1 native_area auto
+  via t_in.inn/pair.inn.gate.1.via m1 to m3
+  via inn_step@t_in m2 to m3
+segments:
+  outp_step/t_out-top on m2: outp_step@t_out up to outp_step.top
+  outn_step/t_out-top on m2: outn_step@t_out up to outn_step.top
+  inp_step/bottom-t_in on m2: inp_step.bottom up to inp_step@t_in
+  inn_step/bottom-t_in on m2: inn_step.bottom up to inn_step@t_in
+  t_out.outp/wide.outp.sd.2.escape on m1: wide.outp.sd.2 up to t_out.outp/wide.outp.sd.2.via
+  t_out.outp/wide.outp.sd.2-outp_step on m3: t_out.outp/wide.outp.sd.2.via right to outp_step@t_out
+  t_out.outn/wide.outn.sd.1.escape on m1: wide.outn.sd.1 up to t_out.outn/wide.outn.sd.1.via
+  t_out.outn/outn_step-wide.outn.sd.1 on m3: outn_step@t_out right to t_out.outn/wide.outn.sd.1.via
+  t_in.inp/pair.inp.gate.2.escape on m1: pair.inp.gate.2 down to t_in.inp/pair.inp.gate.2.via
+  t_in.inp/pair.inp.gate.2-inp_step on m3: t_in.inp/pair.inp.gate.2.via right to inp_step@t_in
+  t_in.inn/pair.inn.gate.1.escape on m1: pair.inn.gate.1 down to t_in.inn/pair.inn.gate.1.via
+  t_in.inn/inn_step-pair.inn.gate.1 on m3: inn_step@t_in right to t_in.inn/pair.inn.gate.1.via
+accesses:
+  t_out.outp/wide.outp.sd.2 of wide.outp.sd.2 at t_out.outp/wide.outp.sd.2.via up, envelope [t_out.outp/wide.outp.sd.2.via]
+  t_out.outn/wide.outn.sd.1 of wide.outn.sd.1 at t_out.outn/wide.outn.sd.1.via up, envelope [t_out.outn/wide.outn.sd.1.via]
+  t_in.inp/pair.inp.gate.2 of pair.inp.gate.2 at t_in.inp/pair.inp.gate.2.via down, envelope []
+  t_in.inn/pair.inn.gate.1 of pair.inn.gate.1 at t_in.inn/pair.inn.gate.1.via down, envelope []
+orders:
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: outp_step/t_out-top left of outn_step/t_out-top on m2, own, labelled left_of(outp_step, outn_step)
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: outp_step@t_out left of outn_step@t_out on m3, own, labelled left_of(outp_step, outn_step)
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: inp_step/bottom-t_in left of inn_step/bottom-t_in on m2, own, labelled left_of(inp_step, inn_step)
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: inp_step@t_in left of inn_step@t_in on m3, own, labelled left_of(inp_step, inn_step)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: t_out.outp/wide.outp.sd.2-outp_step above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: t_out.outp/wide.outp.sd.2-outp_step above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: t_out.outp/wide.outp.sd.2-outp_step above row.wide, own, labelled above(t_out, wide)
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: t_out.outn/outn_step-wide.outn.sd.1 above row.wide, own, labelled above(t_out, wide)
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: row.pair above t_in.inp/pair.inp.gate.2-inp_step, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: t_in.inp/pair.inp.gate.2-inp_step above row.ground, own, labelled above(t_in, ground)
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: row.pair above t_in.inn/inn_step-pair.inn.gate.1, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: t_in.inn/inn_step-pair.inn.gate.1 above row.ground, own, labelled above(t_in, ground)
+withins:
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
+provenance:
+  outp_step.top: most_gap_free.stk:9:17: the end of `outp_step` at the cell's top edge
+  outn_step.top: most_gap_free.stk:10:17: the end of `outn_step` at the cell's top edge
+  inp_step.bottom: most_gap_free.stk:11:17: the end of `inp_step` at the cell's bottom edge
+  inn_step.bottom: most_gap_free.stk:12:17: the end of `inn_step` at the cell's bottom edge
+  wide.outp.sd.2: most_gap_free.stk:17:34: one of `wide`'s contacts of "outp"
+  t_out.outp/wide.outp.sd.2.via: most_gap_free.stk:17:34: the via of the wire of "outp" on `t_out` over one of `wide`'s contacts of "outp"
+  outp_step@t_out: most_gap_free.stk:17:58: the via where `outp_step` joins the wire of "outp" on `t_out`
+  wide.outn.sd.1: most_gap_free.stk:18:45: one of `wide`'s contacts of "outn"
+  t_out.outn/wide.outn.sd.1.via: most_gap_free.stk:18:45: the via of the wire of "outn" on `t_out` over one of `wide`'s contacts of "outn"
+  outn_step@t_out: most_gap_free.stk:18:34: the via where `outn_step` joins the wire of "outn" on `t_out`
+  pair.inp.gate.2: most_gap_free.stk:23:33: one of `pair`'s gate straps of "inp"
+  t_in.inp/pair.inp.gate.2.via: most_gap_free.stk:23:33: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp"
+  inp_step@t_in: most_gap_free.stk:23:52: the via where `inp_step` joins the wire of "inp" on `t_in`
+  pair.inn.gate.1: most_gap_free.stk:24:43: one of `pair`'s gate straps of "inn"
+  t_in.inn/pair.inn.gate.1.via: most_gap_free.stk:24:43: the via of the wire of "inn" on `t_in` over one of `pair`'s gate straps of "inn"
+  inn_step@t_in: most_gap_free.stk:24:33: the via where `inn_step` joins the wire of "inn" on `t_in`
+  outp_step/t_out-top: most_gap_free.stk:9:17: a piece of `outp_step`
+  outn_step/t_out-top: most_gap_free.stk:10:17: a piece of `outn_step`
+  inp_step/bottom-t_in: most_gap_free.stk:11:17: a piece of `inp_step`
+  inn_step/bottom-t_in: most_gap_free.stk:12:17: a piece of `inn_step`
+  t_out.outp/wide.outp.sd.2.escape: most_gap_free.stk:17:34: the escape from one of `wide`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outp/wide.outp.sd.2-outp_step: most_gap_free.stk:17:21: a piece of the wire of "outp" on `t_out`
+  t_out.outn/wide.outn.sd.1.escape: most_gap_free.stk:18:45: the escape from one of `wide`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/outn_step-wide.outn.sd.1: most_gap_free.stk:18:21: a piece of the wire of "outn" on `t_out`
+  t_in.inp/pair.inp.gate.2.escape: most_gap_free.stk:23:33: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_in`
+  t_in.inp/pair.inp.gate.2-inp_step: most_gap_free.stk:23:21: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.inn.gate.1.escape: most_gap_free.stk:24:43: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_in`
+  t_in.inn/inn_step-pair.inn.gate.1: most_gap_free.stk:24:21: a piece of the wire of "inn" on `t_in`
+  t_out.outp/wide.outp.sd.2: most_gap_free.stk:17:34: the access from the wire of "outp" on `t_out` to one of `wide`'s contacts of "outp"
+  t_out.outn/wide.outn.sd.1: most_gap_free.stk:18:45: the access from the wire of "outn" on `t_out` to one of `wide`'s contacts of "outn"
+  t_in.inp/pair.inp.gate.2: most_gap_free.stk:23:33: the access from the wire of "inp" on `t_in` to one of `pair`'s gate straps of "inp"
+  t_in.inn/pair.inn.gate.1: most_gap_free.stk:24:43: the access from the wire of "inn" on `t_in` to one of `pair`'s gate straps of "inn"
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: most_gap_free.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: most_gap_free.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: most_gap_free.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: most_gap_free.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: most_gap_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: most_gap_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: most_gap_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: most_gap_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: most_gap_free.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: most_gap_free.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: most_gap_free.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: most_gap_free.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: most_gap_free.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: most_gap_free.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: most_gap_free.stk:11:17: the hold of `inp_step` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: most_gap_free.stk:12:17: the hold of `inn_step` within the width of `ground`, as `columns` writes it between the band's ends
+  row.ground: most_gap_free.stk:26:17: the bound of `ground`, as the rows place it
+  row.wide: most_gap_free.stk:20:17: the bound of `wide`, as the rows place it
+  row.pair: most_gap_free.stk:21:17: the bound of `pair`, as the rows place it
+
+== most_gap_loose.stk
+nodes:
+  boundary outp_step.top on m2 side TOP
+  boundary outn_step.top on m2 side TOP
+  boundary inp_step.bottom on m2 side BOTTOM
+  boundary inn_step.bottom on m2 side BOTTOM
+  pin wide.outp.sd.2 source wide.outp.sd.2 native_area auto
+  via t_out.outp/wide.outp.sd.2.via m1 to m3
+  via outp_step@t_out m2 to m3
+  pin wide.outn.sd.1 source wide.outn.sd.1 native_area auto
+  via t_out.outn/wide.outn.sd.1.via m1 to m3
+  via outn_step@t_out m2 to m3
+  pin pair.inp.gate.2 source pair.inp.gate.2 native_area auto
+  via t_in.inp/pair.inp.gate.2.via m1 to m3
+  via inp_step@t_in m2 to m3
+  pin pair.inn.gate.1 source pair.inn.gate.1 native_area auto
+  via t_in.inn/pair.inn.gate.1.via m1 to m3
+  via inn_step@t_in m2 to m3
+segments:
+  outp_step/t_out-top on m2: outp_step@t_out up to outp_step.top
+  outn_step/t_out-top on m2: outn_step@t_out up to outn_step.top
+  inp_step/bottom-t_in on m2: inp_step.bottom up to inp_step@t_in
+  inn_step/bottom-t_in on m2: inn_step.bottom up to inn_step@t_in
+  t_out.outp/wide.outp.sd.2.escape on m1: wide.outp.sd.2 up to t_out.outp/wide.outp.sd.2.via
+  t_out.outp/wide.outp.sd.2-outp_step on m3: t_out.outp/wide.outp.sd.2.via right to outp_step@t_out
+  t_out.outn/wide.outn.sd.1.escape on m1: wide.outn.sd.1 up to t_out.outn/wide.outn.sd.1.via
+  t_out.outn/outn_step-wide.outn.sd.1 on m3: outn_step@t_out right to t_out.outn/wide.outn.sd.1.via
+  t_in.inp/pair.inp.gate.2.escape on m1: pair.inp.gate.2 down to t_in.inp/pair.inp.gate.2.via
+  t_in.inp/pair.inp.gate.2-inp_step on m3: t_in.inp/pair.inp.gate.2.via right to inp_step@t_in
+  t_in.inn/pair.inn.gate.1.escape on m1: pair.inn.gate.1 down to t_in.inn/pair.inn.gate.1.via
+  t_in.inn/inn_step-pair.inn.gate.1 on m3: inn_step@t_in right to t_in.inn/pair.inn.gate.1.via
+accesses:
+  t_out.outp/wide.outp.sd.2 of wide.outp.sd.2 at t_out.outp/wide.outp.sd.2.via up, envelope [t_out.outp/wide.outp.sd.2.via]
+  t_out.outn/wide.outn.sd.1 of wide.outn.sd.1 at t_out.outn/wide.outn.sd.1.via up, envelope [t_out.outn/wide.outn.sd.1.via]
+  t_in.inp/pair.inp.gate.2 of pair.inp.gate.2 at t_in.inp/pair.inp.gate.2.via down, envelope []
+  t_in.inn/pair.inn.gate.1 of pair.inn.gate.1 at t_in.inn/pair.inn.gate.1.via down, envelope []
+orders:
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: outp_step/t_out-top left of outn_step/t_out-top on m2, own, labelled left_of(outp_step, outn_step)
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: outp_step@t_out left of outn_step@t_out on m3, own, labelled left_of(outp_step, outn_step)
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: inp_step/bottom-t_in left of inn_step/bottom-t_in on m2, own, labelled left_of(inp_step, inn_step)
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: inp_step@t_in left of inn_step@t_in on m3, own, labelled left_of(inp_step, inn_step)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: t_out.outp/wide.outp.sd.2-outp_step above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: t_out.outp/wide.outp.sd.2-outp_step above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: t_out.outp/wide.outp.sd.2-outp_step above row.wide, own, labelled above(t_out, wide)
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: t_out.outn/outn_step-wide.outn.sd.1 above row.wide, own, labelled above(t_out, wide)
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: row.pair above t_in.inp/pair.inp.gate.2-inp_step, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: t_in.inp/pair.inp.gate.2-inp_step above row.ground, own, labelled above(t_in, ground)
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: row.pair above t_in.inn/inn_step-pair.inn.gate.1, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: t_in.inn/inn_step-pair.inn.gate.1 above row.ground, own, labelled above(t_in, ground)
+withins:
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
+distances:
+  most_gap(outp_step, outn_step, 10000, why = "a bound that the free layout meets"): outp_step/t_out-top and outn_step/t_out-top at most 10000 nm apart, labelled most_gap(outp_step, outn_step, 10000, why = "a bound that the free layout meets")
+  most_gap(inp_step, inn_step, 10000, why = "a bound that the free layout meets"): inp_step/bottom-t_in and inn_step/bottom-t_in at most 10000 nm apart, labelled most_gap(inp_step, inn_step, 10000, why = "a bound that the free layout meets")
+provenance:
+  outp_step.top: most_gap_loose.stk:9:17: the end of `outp_step` at the cell's top edge
+  outn_step.top: most_gap_loose.stk:10:17: the end of `outn_step` at the cell's top edge
+  inp_step.bottom: most_gap_loose.stk:11:17: the end of `inp_step` at the cell's bottom edge
+  inn_step.bottom: most_gap_loose.stk:12:17: the end of `inn_step` at the cell's bottom edge
+  wide.outp.sd.2: most_gap_loose.stk:17:34: one of `wide`'s contacts of "outp"
+  t_out.outp/wide.outp.sd.2.via: most_gap_loose.stk:17:34: the via of the wire of "outp" on `t_out` over one of `wide`'s contacts of "outp"
+  outp_step@t_out: most_gap_loose.stk:17:58: the via where `outp_step` joins the wire of "outp" on `t_out`
+  wide.outn.sd.1: most_gap_loose.stk:18:45: one of `wide`'s contacts of "outn"
+  t_out.outn/wide.outn.sd.1.via: most_gap_loose.stk:18:45: the via of the wire of "outn" on `t_out` over one of `wide`'s contacts of "outn"
+  outn_step@t_out: most_gap_loose.stk:18:34: the via where `outn_step` joins the wire of "outn" on `t_out`
+  pair.inp.gate.2: most_gap_loose.stk:23:33: one of `pair`'s gate straps of "inp"
+  t_in.inp/pair.inp.gate.2.via: most_gap_loose.stk:23:33: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp"
+  inp_step@t_in: most_gap_loose.stk:23:52: the via where `inp_step` joins the wire of "inp" on `t_in`
+  pair.inn.gate.1: most_gap_loose.stk:24:43: one of `pair`'s gate straps of "inn"
+  t_in.inn/pair.inn.gate.1.via: most_gap_loose.stk:24:43: the via of the wire of "inn" on `t_in` over one of `pair`'s gate straps of "inn"
+  inn_step@t_in: most_gap_loose.stk:24:33: the via where `inn_step` joins the wire of "inn" on `t_in`
+  outp_step/t_out-top: most_gap_loose.stk:9:17: a piece of `outp_step`
+  outn_step/t_out-top: most_gap_loose.stk:10:17: a piece of `outn_step`
+  inp_step/bottom-t_in: most_gap_loose.stk:11:17: a piece of `inp_step`
+  inn_step/bottom-t_in: most_gap_loose.stk:12:17: a piece of `inn_step`
+  t_out.outp/wide.outp.sd.2.escape: most_gap_loose.stk:17:34: the escape from one of `wide`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outp/wide.outp.sd.2-outp_step: most_gap_loose.stk:17:21: a piece of the wire of "outp" on `t_out`
+  t_out.outn/wide.outn.sd.1.escape: most_gap_loose.stk:18:45: the escape from one of `wide`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/outn_step-wide.outn.sd.1: most_gap_loose.stk:18:21: a piece of the wire of "outn" on `t_out`
+  t_in.inp/pair.inp.gate.2.escape: most_gap_loose.stk:23:33: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_in`
+  t_in.inp/pair.inp.gate.2-inp_step: most_gap_loose.stk:23:21: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.inn.gate.1.escape: most_gap_loose.stk:24:43: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_in`
+  t_in.inn/inn_step-pair.inn.gate.1: most_gap_loose.stk:24:21: a piece of the wire of "inn" on `t_in`
+  t_out.outp/wide.outp.sd.2: most_gap_loose.stk:17:34: the access from the wire of "outp" on `t_out` to one of `wide`'s contacts of "outp"
+  t_out.outn/wide.outn.sd.1: most_gap_loose.stk:18:45: the access from the wire of "outn" on `t_out` to one of `wide`'s contacts of "outn"
+  t_in.inp/pair.inp.gate.2: most_gap_loose.stk:23:33: the access from the wire of "inp" on `t_in` to one of `pair`'s gate straps of "inp"
+  t_in.inn/pair.inn.gate.1: most_gap_loose.stk:24:43: the access from the wire of "inn" on `t_in` to one of `pair`'s gate straps of "inn"
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: most_gap_loose.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: most_gap_loose.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: most_gap_loose.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: most_gap_loose.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: most_gap_loose.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: most_gap_loose.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: most_gap_loose.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: most_gap_loose.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: most_gap_loose.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: most_gap_loose.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: most_gap_loose.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: most_gap_loose.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: most_gap_loose.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: most_gap_loose.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: most_gap_loose.stk:11:17: the hold of `inp_step` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: most_gap_loose.stk:12:17: the hold of `inn_step` within the width of `ground`, as `columns` writes it between the band's ends
+  most_gap(outp_step, outn_step, 10000, why = "a bound that the free layout meets"): most_gap_loose.stk:31:9: the bound of `outp_step` and `outn_step` at most 10000 nm apart, as the statement writes it
+  most_gap(inp_step, inn_step, 10000, why = "a bound that the free layout meets"): most_gap_loose.stk:32:9: the bound of `inp_step` and `inn_step` at most 10000 nm apart, as the statement writes it
+  row.ground: most_gap_loose.stk:26:17: the bound of `ground`, as the rows place it
+  row.wide: most_gap_loose.stk:20:17: the bound of `wide`, as the rows place it
+  row.pair: most_gap_loose.stk:21:17: the bound of `pair`, as the rows place it
+
+== most_gap_mirrored.stk
+nodes:
+  boundary outp_step.top on m2 side TOP
+  boundary outn_step.top on m2 side TOP
+  boundary inp_step.bottom on m2 side BOTTOM
+  boundary inn_step.bottom on m2 side BOTTOM
+  pin wide.outp.sd.2 source wide.outp.sd.2 native_area auto
+  via t_out.outp/wide.outp.sd.2.via m1 to m3
+  via outp_step@t_out m2 to m3
+  pin wide.outn.sd.1 source wide.outn.sd.1 native_area auto
+  via t_out.outn/wide.outn.sd.1.via m1 to m3
+  via outn_step@t_out m2 to m3
+  pin pair.inp.gate.2 source pair.inp.gate.2 native_area auto
+  via t_in.inp/pair.inp.gate.2.via m1 to m3
+  via inp_step@t_in m2 to m3
+  pin pair.inn.gate.1 source pair.inn.gate.1 native_area auto
+  via t_in.inn/pair.inn.gate.1.via m1 to m3
+  via inn_step@t_in m2 to m3
+segments:
+  outp_step/t_out-top on m2: outp_step@t_out up to outp_step.top
+  outn_step/t_out-top on m2: outn_step@t_out up to outn_step.top
+  inp_step/bottom-t_in on m2: inp_step.bottom up to inp_step@t_in
+  inn_step/bottom-t_in on m2: inn_step.bottom up to inn_step@t_in
+  t_out.outp/wide.outp.sd.2.escape on m1: wide.outp.sd.2 up to t_out.outp/wide.outp.sd.2.via
+  t_out.outp/wide.outp.sd.2-outp_step on m3: t_out.outp/wide.outp.sd.2.via right to outp_step@t_out
+  t_out.outn/wide.outn.sd.1.escape on m1: wide.outn.sd.1 up to t_out.outn/wide.outn.sd.1.via
+  t_out.outn/outn_step-wide.outn.sd.1 on m3: outn_step@t_out right to t_out.outn/wide.outn.sd.1.via
+  t_in.inp/pair.inp.gate.2.escape on m1: pair.inp.gate.2 down to t_in.inp/pair.inp.gate.2.via
+  t_in.inp/pair.inp.gate.2-inp_step on m3: t_in.inp/pair.inp.gate.2.via right to inp_step@t_in
+  t_in.inn/pair.inn.gate.1.escape on m1: pair.inn.gate.1 down to t_in.inn/pair.inn.gate.1.via
+  t_in.inn/inn_step-pair.inn.gate.1 on m3: inn_step@t_in right to t_in.inn/pair.inn.gate.1.via
+accesses:
+  t_out.outp/wide.outp.sd.2 of wide.outp.sd.2 at t_out.outp/wide.outp.sd.2.via up, envelope [t_out.outp/wide.outp.sd.2.via]
+  t_out.outn/wide.outn.sd.1 of wide.outn.sd.1 at t_out.outn/wide.outn.sd.1.via up, envelope [t_out.outn/wide.outn.sd.1.via]
+  t_in.inp/pair.inp.gate.2 of pair.inp.gate.2 at t_in.inp/pair.inp.gate.2.via down, envelope []
+  t_in.inn/pair.inn.gate.1 of pair.inn.gate.1 at t_in.inn/pair.inn.gate.1.via down, envelope []
+orders:
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: outp_step/t_out-top left of outn_step/t_out-top on m2, own, labelled left_of(outp_step, outn_step)
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: outp_step@t_out left of outn_step@t_out on m3, own, labelled left_of(outp_step, outn_step)
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: inp_step/bottom-t_in left of inn_step/bottom-t_in on m2, own, labelled left_of(inp_step, inn_step)
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: inp_step@t_in left of inn_step@t_in on m3, own, labelled left_of(inp_step, inn_step)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: t_out.outp/wide.outp.sd.2-outp_step above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: t_out.outp/wide.outp.sd.2-outp_step above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: t_out.outp/wide.outp.sd.2-outp_step above row.wide, own, labelled above(t_out, wide)
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: t_out.outn/outn_step-wide.outn.sd.1 above row.wide, own, labelled above(t_out, wide)
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: row.pair above t_in.inp/pair.inp.gate.2-inp_step, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: t_in.inp/pair.inp.gate.2-inp_step above row.ground, own, labelled above(t_in, ground)
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: row.pair above t_in.inn/inn_step-pair.inn.gate.1, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: t_in.inn/inn_step-pair.inn.gate.1 above row.ground, own, labelled above(t_in, ground)
+correspondences:
+  mirror_x(nets = {"outp": "outn", "inp": "inn"}, columns = {outp_step: outn_step, inp_step: inn_step}): mirror_x about wide.outn.sd.1, wide.outp.sd.2
+    outp_step@t_out ~ outn_step@t_out
+    t_out.outn/wide.outn.sd.1.via ~ t_out.outp/wide.outp.sd.2.via
+    inp_step@t_in ~ inn_step@t_in
+    t_in.inn/pair.inn.gate.1.via ~ t_in.inp/pair.inp.gate.2.via
+withins:
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
+distances:
+  most_gap(outp_step, inp_step, 340, why = "an output's step near its side's input's"): outp_step/t_out-top and inp_step/bottom-t_in at most 340 nm apart, labelled most_gap(outp_step, inp_step, 340, why = "an output's step near its side's input's")
+provenance:
+  outp_step.top: most_gap_mirrored.stk:9:17: the end of `outp_step` at the cell's top edge
+  outn_step.top: most_gap_mirrored.stk:10:17: the end of `outn_step` at the cell's top edge
+  inp_step.bottom: most_gap_mirrored.stk:11:17: the end of `inp_step` at the cell's bottom edge
+  inn_step.bottom: most_gap_mirrored.stk:12:17: the end of `inn_step` at the cell's bottom edge
+  wide.outp.sd.2: most_gap_mirrored.stk:17:34: one of `wide`'s contacts of "outp"
+  t_out.outp/wide.outp.sd.2.via: most_gap_mirrored.stk:17:34: the via of the wire of "outp" on `t_out` over one of `wide`'s contacts of "outp"
+  outp_step@t_out: most_gap_mirrored.stk:17:58: the via where `outp_step` joins the wire of "outp" on `t_out`
+  wide.outn.sd.1: most_gap_mirrored.stk:18:45: one of `wide`'s contacts of "outn"
+  t_out.outn/wide.outn.sd.1.via: most_gap_mirrored.stk:18:45: the via of the wire of "outn" on `t_out` over one of `wide`'s contacts of "outn"
+  outn_step@t_out: most_gap_mirrored.stk:18:34: the via where `outn_step` joins the wire of "outn" on `t_out`
+  pair.inp.gate.2: most_gap_mirrored.stk:23:33: one of `pair`'s gate straps of "inp"
+  t_in.inp/pair.inp.gate.2.via: most_gap_mirrored.stk:23:33: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp"
+  inp_step@t_in: most_gap_mirrored.stk:23:52: the via where `inp_step` joins the wire of "inp" on `t_in`
+  pair.inn.gate.1: most_gap_mirrored.stk:24:43: one of `pair`'s gate straps of "inn"
+  t_in.inn/pair.inn.gate.1.via: most_gap_mirrored.stk:24:43: the via of the wire of "inn" on `t_in` over one of `pair`'s gate straps of "inn"
+  inn_step@t_in: most_gap_mirrored.stk:24:33: the via where `inn_step` joins the wire of "inn" on `t_in`
+  outp_step/t_out-top: most_gap_mirrored.stk:9:17: a piece of `outp_step`
+  outn_step/t_out-top: most_gap_mirrored.stk:10:17: a piece of `outn_step`
+  inp_step/bottom-t_in: most_gap_mirrored.stk:11:17: a piece of `inp_step`
+  inn_step/bottom-t_in: most_gap_mirrored.stk:12:17: a piece of `inn_step`
+  t_out.outp/wide.outp.sd.2.escape: most_gap_mirrored.stk:17:34: the escape from one of `wide`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outp/wide.outp.sd.2-outp_step: most_gap_mirrored.stk:17:21: a piece of the wire of "outp" on `t_out`
+  t_out.outn/wide.outn.sd.1.escape: most_gap_mirrored.stk:18:45: the escape from one of `wide`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/outn_step-wide.outn.sd.1: most_gap_mirrored.stk:18:21: a piece of the wire of "outn" on `t_out`
+  t_in.inp/pair.inp.gate.2.escape: most_gap_mirrored.stk:23:33: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_in`
+  t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored.stk:23:21: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.inn.gate.1.escape: most_gap_mirrored.stk:24:43: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_in`
+  t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored.stk:24:21: a piece of the wire of "inn" on `t_in`
+  t_out.outp/wide.outp.sd.2: most_gap_mirrored.stk:17:34: the access from the wire of "outp" on `t_out` to one of `wide`'s contacts of "outp"
+  t_out.outn/wide.outn.sd.1: most_gap_mirrored.stk:18:45: the access from the wire of "outn" on `t_out` to one of `wide`'s contacts of "outn"
+  t_in.inp/pair.inp.gate.2: most_gap_mirrored.stk:23:33: the access from the wire of "inp" on `t_in` to one of `pair`'s gate straps of "inp"
+  t_in.inn/pair.inn.gate.1: most_gap_mirrored.stk:24:43: the access from the wire of "inn" on `t_in` to one of `pair`'s gate straps of "inn"
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: most_gap_mirrored.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: most_gap_mirrored.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: most_gap_mirrored.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: most_gap_mirrored.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: most_gap_mirrored.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: most_gap_mirrored.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: most_gap_mirrored.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: most_gap_mirrored.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  mirror_x(nets = {"outp": "outn", "inp": "inn"}, columns = {outp_step: outn_step, inp_step: inn_step}): most_gap_mirrored.stk:29:17: the correspondence of a mirror_x
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: most_gap_mirrored.stk:11:17: the hold of `inp_step` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: most_gap_mirrored.stk:12:17: the hold of `inn_step` within the width of `ground`, as `columns` writes it between the band's ends
+  most_gap(outp_step, inp_step, 340, why = "an output's step near its side's input's"): most_gap_mirrored.stk:37:9: the bound of `outp_step` and `inp_step` at most 340 nm apart, as the statement writes it
+  row.ground: most_gap_mirrored.stk:26:17: the bound of `ground`, as the rows place it
+  row.wide: most_gap_mirrored.stk:20:17: the bound of `wide`, as the rows place it
+  row.pair: most_gap_mirrored.stk:21:17: the bound of `pair`, as the rows place it
+
+== most_gap_mirrored_free.stk
+nodes:
+  boundary outp_step.top on m2 side TOP
+  boundary outn_step.top on m2 side TOP
+  boundary inp_step.bottom on m2 side BOTTOM
+  boundary inn_step.bottom on m2 side BOTTOM
+  pin wide.outp.sd.2 source wide.outp.sd.2 native_area auto
+  via t_out.outp/wide.outp.sd.2.via m1 to m3
+  via outp_step@t_out m2 to m3
+  pin wide.outn.sd.1 source wide.outn.sd.1 native_area auto
+  via t_out.outn/wide.outn.sd.1.via m1 to m3
+  via outn_step@t_out m2 to m3
+  pin pair.inp.gate.2 source pair.inp.gate.2 native_area auto
+  via t_in.inp/pair.inp.gate.2.via m1 to m3
+  via inp_step@t_in m2 to m3
+  pin pair.inn.gate.1 source pair.inn.gate.1 native_area auto
+  via t_in.inn/pair.inn.gate.1.via m1 to m3
+  via inn_step@t_in m2 to m3
+segments:
+  outp_step/t_out-top on m2: outp_step@t_out up to outp_step.top
+  outn_step/t_out-top on m2: outn_step@t_out up to outn_step.top
+  inp_step/bottom-t_in on m2: inp_step.bottom up to inp_step@t_in
+  inn_step/bottom-t_in on m2: inn_step.bottom up to inn_step@t_in
+  t_out.outp/wide.outp.sd.2.escape on m1: wide.outp.sd.2 up to t_out.outp/wide.outp.sd.2.via
+  t_out.outp/wide.outp.sd.2-outp_step on m3: t_out.outp/wide.outp.sd.2.via right to outp_step@t_out
+  t_out.outn/wide.outn.sd.1.escape on m1: wide.outn.sd.1 up to t_out.outn/wide.outn.sd.1.via
+  t_out.outn/outn_step-wide.outn.sd.1 on m3: outn_step@t_out right to t_out.outn/wide.outn.sd.1.via
+  t_in.inp/pair.inp.gate.2.escape on m1: pair.inp.gate.2 down to t_in.inp/pair.inp.gate.2.via
+  t_in.inp/pair.inp.gate.2-inp_step on m3: t_in.inp/pair.inp.gate.2.via right to inp_step@t_in
+  t_in.inn/pair.inn.gate.1.escape on m1: pair.inn.gate.1 down to t_in.inn/pair.inn.gate.1.via
+  t_in.inn/inn_step-pair.inn.gate.1 on m3: inn_step@t_in right to t_in.inn/pair.inn.gate.1.via
+accesses:
+  t_out.outp/wide.outp.sd.2 of wide.outp.sd.2 at t_out.outp/wide.outp.sd.2.via up, envelope [t_out.outp/wide.outp.sd.2.via]
+  t_out.outn/wide.outn.sd.1 of wide.outn.sd.1 at t_out.outn/wide.outn.sd.1.via up, envelope [t_out.outn/wide.outn.sd.1.via]
+  t_in.inp/pair.inp.gate.2 of pair.inp.gate.2 at t_in.inp/pair.inp.gate.2.via down, envelope []
+  t_in.inn/pair.inn.gate.1 of pair.inn.gate.1 at t_in.inn/pair.inn.gate.1.via down, envelope []
+orders:
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: outp_step/t_out-top left of outn_step/t_out-top on m2, own, labelled left_of(outp_step, outn_step)
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: outp_step@t_out left of outn_step@t_out on m3, own, labelled left_of(outp_step, outn_step)
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: inp_step/bottom-t_in left of inn_step/bottom-t_in on m2, own, labelled left_of(inp_step, inn_step)
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: inp_step@t_in left of inn_step@t_in on m3, own, labelled left_of(inp_step, inn_step)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: t_out.outp/wide.outp.sd.2-outp_step above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: t_out.outp/wide.outp.sd.2-outp_step above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: t_out.outp/wide.outp.sd.2-outp_step above row.wide, own, labelled above(t_out, wide)
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: t_out.outn/outn_step-wide.outn.sd.1 above row.wide, own, labelled above(t_out, wide)
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: row.pair above t_in.inp/pair.inp.gate.2-inp_step, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: t_in.inp/pair.inp.gate.2-inp_step above row.ground, own, labelled above(t_in, ground)
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: row.pair above t_in.inn/inn_step-pair.inn.gate.1, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: t_in.inn/inn_step-pair.inn.gate.1 above row.ground, own, labelled above(t_in, ground)
+correspondences:
+  mirror_x(nets = {"outp": "outn", "inp": "inn"}, columns = {outp_step: outn_step, inp_step: inn_step}): mirror_x about wide.outn.sd.1, wide.outp.sd.2
+    outp_step@t_out ~ outn_step@t_out
+    t_out.outn/wide.outn.sd.1.via ~ t_out.outp/wide.outp.sd.2.via
+    inp_step@t_in ~ inn_step@t_in
+    t_in.inn/pair.inn.gate.1.via ~ t_in.inp/pair.inp.gate.2.via
+withins:
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
+provenance:
+  outp_step.top: most_gap_mirrored_free.stk:9:17: the end of `outp_step` at the cell's top edge
+  outn_step.top: most_gap_mirrored_free.stk:10:17: the end of `outn_step` at the cell's top edge
+  inp_step.bottom: most_gap_mirrored_free.stk:11:17: the end of `inp_step` at the cell's bottom edge
+  inn_step.bottom: most_gap_mirrored_free.stk:12:17: the end of `inn_step` at the cell's bottom edge
+  wide.outp.sd.2: most_gap_mirrored_free.stk:17:34: one of `wide`'s contacts of "outp"
+  t_out.outp/wide.outp.sd.2.via: most_gap_mirrored_free.stk:17:34: the via of the wire of "outp" on `t_out` over one of `wide`'s contacts of "outp"
+  outp_step@t_out: most_gap_mirrored_free.stk:17:58: the via where `outp_step` joins the wire of "outp" on `t_out`
+  wide.outn.sd.1: most_gap_mirrored_free.stk:18:45: one of `wide`'s contacts of "outn"
+  t_out.outn/wide.outn.sd.1.via: most_gap_mirrored_free.stk:18:45: the via of the wire of "outn" on `t_out` over one of `wide`'s contacts of "outn"
+  outn_step@t_out: most_gap_mirrored_free.stk:18:34: the via where `outn_step` joins the wire of "outn" on `t_out`
+  pair.inp.gate.2: most_gap_mirrored_free.stk:23:33: one of `pair`'s gate straps of "inp"
+  t_in.inp/pair.inp.gate.2.via: most_gap_mirrored_free.stk:23:33: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp"
+  inp_step@t_in: most_gap_mirrored_free.stk:23:52: the via where `inp_step` joins the wire of "inp" on `t_in`
+  pair.inn.gate.1: most_gap_mirrored_free.stk:24:43: one of `pair`'s gate straps of "inn"
+  t_in.inn/pair.inn.gate.1.via: most_gap_mirrored_free.stk:24:43: the via of the wire of "inn" on `t_in` over one of `pair`'s gate straps of "inn"
+  inn_step@t_in: most_gap_mirrored_free.stk:24:33: the via where `inn_step` joins the wire of "inn" on `t_in`
+  outp_step/t_out-top: most_gap_mirrored_free.stk:9:17: a piece of `outp_step`
+  outn_step/t_out-top: most_gap_mirrored_free.stk:10:17: a piece of `outn_step`
+  inp_step/bottom-t_in: most_gap_mirrored_free.stk:11:17: a piece of `inp_step`
+  inn_step/bottom-t_in: most_gap_mirrored_free.stk:12:17: a piece of `inn_step`
+  t_out.outp/wide.outp.sd.2.escape: most_gap_mirrored_free.stk:17:34: the escape from one of `wide`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outp/wide.outp.sd.2-outp_step: most_gap_mirrored_free.stk:17:21: a piece of the wire of "outp" on `t_out`
+  t_out.outn/wide.outn.sd.1.escape: most_gap_mirrored_free.stk:18:45: the escape from one of `wide`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/outn_step-wide.outn.sd.1: most_gap_mirrored_free.stk:18:21: a piece of the wire of "outn" on `t_out`
+  t_in.inp/pair.inp.gate.2.escape: most_gap_mirrored_free.stk:23:33: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_in`
+  t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored_free.stk:23:21: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.inn.gate.1.escape: most_gap_mirrored_free.stk:24:43: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_in`
+  t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored_free.stk:24:21: a piece of the wire of "inn" on `t_in`
+  t_out.outp/wide.outp.sd.2: most_gap_mirrored_free.stk:17:34: the access from the wire of "outp" on `t_out` to one of `wide`'s contacts of "outp"
+  t_out.outn/wide.outn.sd.1: most_gap_mirrored_free.stk:18:45: the access from the wire of "outn" on `t_out` to one of `wide`'s contacts of "outn"
+  t_in.inp/pair.inp.gate.2: most_gap_mirrored_free.stk:23:33: the access from the wire of "inp" on `t_in` to one of `pair`'s gate straps of "inp"
+  t_in.inn/pair.inn.gate.1: most_gap_mirrored_free.stk:24:43: the access from the wire of "inn" on `t_in` to one of `pair`'s gate straps of "inn"
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: most_gap_mirrored_free.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: most_gap_mirrored_free.stk:10:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: most_gap_mirrored_free.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: most_gap_mirrored_free.stk:12:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored_free.stk:22:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: most_gap_mirrored_free.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: most_gap_mirrored_free.stk:16:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: most_gap_mirrored_free.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: most_gap_mirrored_free.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: most_gap_mirrored_free.stk:22:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: most_gap_mirrored_free.stk:22:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  mirror_x(nets = {"outp": "outn", "inp": "inn"}, columns = {outp_step: outn_step, inp_step: inn_step}): most_gap_mirrored_free.stk:29:17: the correspondence of a mirror_x
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: most_gap_mirrored_free.stk:11:17: the hold of `inp_step` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: most_gap_mirrored_free.stk:12:17: the hold of `inn_step` within the width of `ground`, as `columns` writes it between the band's ends
+  row.ground: most_gap_mirrored_free.stk:26:17: the bound of `ground`, as the rows place it
+  row.wide: most_gap_mirrored_free.stk:20:17: the bound of `wide`, as the rows place it
+  row.pair: most_gap_mirrored_free.stk:21:17: the bound of `pair`, as the rows place it
+
+== most_gap_none.stk
+nodes:
+  boundary outp_col.top on m3 side TOP
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via t_outp.outp.pair/pair.outp.sd.3.via m1 to m2
+  via change@t_outp m2 to m4
+  via outp_col@t_outp m3 to m4
+  boundary t_outp.outp.change.right on m4 side RIGHT
+segments:
+  outp_col/t_outp-top on m3: outp_col@t_outp up to outp_col.top
+  t_outp.outp.pair/pair.outp.sd.3.escape on m1: pair.outp.sd.3 up to t_outp.outp.pair/pair.outp.sd.3.via
+  t_outp.outp.pair/pair.outp.sd.3-change on m2: t_outp.outp.pair/pair.outp.sd.3.via right to change@t_outp
+  t_outp.outp.change/change-outp_col on m4: change@t_outp right to outp_col@t_outp
+  t_outp.outp.change/outp_col-right on m4: outp_col@t_outp right to t_outp.outp.change.right
+accesses:
+  t_outp.outp.pair/pair.outp.sd.3 of pair.outp.sd.3 at t_outp.outp.pair/pair.outp.sd.3.via up, envelope [t_outp.outp.pair/pair.outp.sd.3.via]
+exports:
+  outp at outp_col/t_outp-top
+  outp at t_outp.outp.change/outp_col-right
+orders:
+  left_of(change, outp_col)/change@t_outp/outp_col/t_outp-top: change@t_outp left of outp_col/t_outp-top on m3, own, labelled left_of(change, outp_col)
+  above(t_outp, pair)/t_outp.outp.pair/pair.outp.sd.3-change/row.pair: t_outp.outp.pair/pair.outp.sd.3-change above row.pair, own, labelled above(t_outp, pair)
+  above(t_outp, pair)/t_outp.outp.change/change-outp_col/row.pair: t_outp.outp.change/change-outp_col above row.pair, own, labelled above(t_outp, pair)
+provenance:
+  outp_col.top: most_gap_none.stk:8:17: the end of `outp_col` at the cell's top edge
+  pair.outp.sd.3: most_gap_none.stk:12:34: one of `pair`'s contacts of "outp"
+  t_outp.outp.pair/pair.outp.sd.3.via: most_gap_none.stk:12:34: the via of the wire of "outp" on `t_outp` over one of `pair`'s contacts of "outp"
+  change@t_outp: most_gap_none.stk:12:58: the via where `change` joins the wire of "outp" on `t_outp`
+  outp_col@t_outp: most_gap_none.stk:13:42: the via where `outp_col` joins the wire of "outp" on `t_outp`
+  t_outp.outp.change.right: most_gap_none.stk:13:21: the end of the wire of "outp" on `t_outp` at the cell's right edge
+  outp_col/t_outp-top: most_gap_none.stk:8:17: a piece of `outp_col`
+  t_outp.outp.pair/pair.outp.sd.3.escape: most_gap_none.stk:12:34: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_outp`
+  t_outp.outp.pair/pair.outp.sd.3-change: most_gap_none.stk:12:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.change/change-outp_col: most_gap_none.stk:13:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.change/outp_col-right: most_gap_none.stk:13:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.pair/pair.outp.sd.3: most_gap_none.stk:12:34: the access from the wire of "outp" on `t_outp` to one of `pair`'s contacts of "outp"
+  left_of(change, outp_col)/change@t_outp/outp_col/t_outp-top: most_gap_none.stk:8:17: the order of `change` left of `outp_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_outp, pair)/t_outp.outp.pair/pair.outp.sd.3-change/row.pair: most_gap_none.stk:11:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
+  above(t_outp, pair)/t_outp.outp.change/change-outp_col/row.pair: most_gap_none.stk:11:17: the order of `t_outp` above `pair`, the nearest band below it in `rows`
+  row.pair: most_gap_none.stk:15:17: the bound of `pair`, as the rows place it
+
+== most_gap_tight.stk
+nodes:
+  boundary outp_step.top on m2 side TOP
+  boundary outn_step.top on m2 side TOP
+  boundary inp_step.bottom on m2 side BOTTOM
+  boundary inn_step.bottom on m2 side BOTTOM
+  pin wide.outp.sd.2 source wide.outp.sd.2 native_area auto
+  via t_out.outp/wide.outp.sd.2.via m1 to m3
+  via outp_step@t_out m2 to m3
+  pin wide.outn.sd.1 source wide.outn.sd.1 native_area auto
+  via t_out.outn/wide.outn.sd.1.via m1 to m3
+  via outn_step@t_out m2 to m3
+  pin pair.inp.gate.2 source pair.inp.gate.2 native_area auto
+  via t_in.inp/pair.inp.gate.2.via m1 to m3
+  via inp_step@t_in m2 to m3
+  pin pair.inn.gate.1 source pair.inn.gate.1 native_area auto
+  via t_in.inn/pair.inn.gate.1.via m1 to m3
+  via inn_step@t_in m2 to m3
+segments:
+  outp_step/t_out-top on m2: outp_step@t_out up to outp_step.top
+  outn_step/t_out-top on m2: outn_step@t_out up to outn_step.top
+  inp_step/bottom-t_in on m2: inp_step.bottom up to inp_step@t_in
+  inn_step/bottom-t_in on m2: inn_step.bottom up to inn_step@t_in
+  t_out.outp/wide.outp.sd.2.escape on m1: wide.outp.sd.2 up to t_out.outp/wide.outp.sd.2.via
+  t_out.outp/wide.outp.sd.2-outp_step on m3: t_out.outp/wide.outp.sd.2.via right to outp_step@t_out
+  t_out.outn/wide.outn.sd.1.escape on m1: wide.outn.sd.1 up to t_out.outn/wide.outn.sd.1.via
+  t_out.outn/outn_step-wide.outn.sd.1 on m3: outn_step@t_out right to t_out.outn/wide.outn.sd.1.via
+  t_in.inp/pair.inp.gate.2.escape on m1: pair.inp.gate.2 down to t_in.inp/pair.inp.gate.2.via
+  t_in.inp/pair.inp.gate.2-inp_step on m3: t_in.inp/pair.inp.gate.2.via right to inp_step@t_in
+  t_in.inn/pair.inn.gate.1.escape on m1: pair.inn.gate.1 down to t_in.inn/pair.inn.gate.1.via
+  t_in.inn/inn_step-pair.inn.gate.1 on m3: inn_step@t_in right to t_in.inn/pair.inn.gate.1.via
+accesses:
+  t_out.outp/wide.outp.sd.2 of wide.outp.sd.2 at t_out.outp/wide.outp.sd.2.via up, envelope [t_out.outp/wide.outp.sd.2.via]
+  t_out.outn/wide.outn.sd.1 of wide.outn.sd.1 at t_out.outn/wide.outn.sd.1.via up, envelope [t_out.outn/wide.outn.sd.1.via]
+  t_in.inp/pair.inp.gate.2 of pair.inp.gate.2 at t_in.inp/pair.inp.gate.2.via down, envelope []
+  t_in.inn/pair.inn.gate.1 of pair.inn.gate.1 at t_in.inn/pair.inn.gate.1.via down, envelope []
+orders:
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: outp_step/t_out-top left of outn_step/t_out-top on m2, own, labelled left_of(outp_step, outn_step)
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: outp_step@t_out left of outn_step@t_out on m3, own, labelled left_of(outp_step, outn_step)
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: inp_step/bottom-t_in left of inn_step/bottom-t_in on m2, own, labelled left_of(inp_step, inn_step)
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: inp_step@t_in left of inn_step@t_in on m3, own, labelled left_of(inp_step, inn_step)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: t_out.outp/wide.outp.sd.2-outp_step above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: t_out.outp/wide.outp.sd.2-outp_step above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inp/pair.inp.gate.2-inp_step on m3, own, labelled above(t_out, t_in)
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: t_out.outn/outn_step-wide.outn.sd.1 above t_in.inn/inn_step-pair.inn.gate.1 on m3, own, labelled above(t_out, t_in)
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: t_out.outp/wide.outp.sd.2-outp_step above row.wide, own, labelled above(t_out, wide)
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: t_out.outn/outn_step-wide.outn.sd.1 above row.wide, own, labelled above(t_out, wide)
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: row.pair above t_in.inp/pair.inp.gate.2-inp_step, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: t_in.inp/pair.inp.gate.2-inp_step above row.ground, own, labelled above(t_in, ground)
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: row.pair above t_in.inn/inn_step-pair.inn.gate.1, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: t_in.inn/inn_step-pair.inn.gate.1 above row.ground, own, labelled above(t_in, ground)
+withins:
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
+distances:
+  most_gap(outp_step, outn_step, out_most, why = "the outputs' steps side by side"): outp_step/t_out-top and outn_step/t_out-top at most 900 nm apart, labelled most_gap(outp_step, outn_step, out_most, why = "the outputs' steps side by side")
+  most_gap(inp_step, inn_step, in_most, why = "the inputs' steps side by side"): inp_step/bottom-t_in and inn_step/bottom-t_in at most 900 nm apart, labelled most_gap(inp_step, inn_step, in_most, why = "the inputs' steps side by side")
+provenance:
+  outp_step.top: most_gap_tight.stk:11:17: the end of `outp_step` at the cell's top edge
+  outn_step.top: most_gap_tight.stk:12:17: the end of `outn_step` at the cell's top edge
+  inp_step.bottom: most_gap_tight.stk:13:17: the end of `inp_step` at the cell's bottom edge
+  inn_step.bottom: most_gap_tight.stk:14:17: the end of `inn_step` at the cell's bottom edge
+  wide.outp.sd.2: most_gap_tight.stk:19:34: one of `wide`'s contacts of "outp"
+  t_out.outp/wide.outp.sd.2.via: most_gap_tight.stk:19:34: the via of the wire of "outp" on `t_out` over one of `wide`'s contacts of "outp"
+  outp_step@t_out: most_gap_tight.stk:19:58: the via where `outp_step` joins the wire of "outp" on `t_out`
+  wide.outn.sd.1: most_gap_tight.stk:20:45: one of `wide`'s contacts of "outn"
+  t_out.outn/wide.outn.sd.1.via: most_gap_tight.stk:20:45: the via of the wire of "outn" on `t_out` over one of `wide`'s contacts of "outn"
+  outn_step@t_out: most_gap_tight.stk:20:34: the via where `outn_step` joins the wire of "outn" on `t_out`
+  pair.inp.gate.2: most_gap_tight.stk:25:33: one of `pair`'s gate straps of "inp"
+  t_in.inp/pair.inp.gate.2.via: most_gap_tight.stk:25:33: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp"
+  inp_step@t_in: most_gap_tight.stk:25:52: the via where `inp_step` joins the wire of "inp" on `t_in`
+  pair.inn.gate.1: most_gap_tight.stk:26:43: one of `pair`'s gate straps of "inn"
+  t_in.inn/pair.inn.gate.1.via: most_gap_tight.stk:26:43: the via of the wire of "inn" on `t_in` over one of `pair`'s gate straps of "inn"
+  inn_step@t_in: most_gap_tight.stk:26:33: the via where `inn_step` joins the wire of "inn" on `t_in`
+  outp_step/t_out-top: most_gap_tight.stk:11:17: a piece of `outp_step`
+  outn_step/t_out-top: most_gap_tight.stk:12:17: a piece of `outn_step`
+  inp_step/bottom-t_in: most_gap_tight.stk:13:17: a piece of `inp_step`
+  inn_step/bottom-t_in: most_gap_tight.stk:14:17: a piece of `inn_step`
+  t_out.outp/wide.outp.sd.2.escape: most_gap_tight.stk:19:34: the escape from one of `wide`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outp/wide.outp.sd.2-outp_step: most_gap_tight.stk:19:21: a piece of the wire of "outp" on `t_out`
+  t_out.outn/wide.outn.sd.1.escape: most_gap_tight.stk:20:45: the escape from one of `wide`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/outn_step-wide.outn.sd.1: most_gap_tight.stk:20:21: a piece of the wire of "outn" on `t_out`
+  t_in.inp/pair.inp.gate.2.escape: most_gap_tight.stk:25:33: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_in`
+  t_in.inp/pair.inp.gate.2-inp_step: most_gap_tight.stk:25:21: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.inn.gate.1.escape: most_gap_tight.stk:26:43: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_in`
+  t_in.inn/inn_step-pair.inn.gate.1: most_gap_tight.stk:26:21: a piece of the wire of "inn" on `t_in`
+  t_out.outp/wide.outp.sd.2: most_gap_tight.stk:19:34: the access from the wire of "outp" on `t_out` to one of `wide`'s contacts of "outp"
+  t_out.outn/wide.outn.sd.1: most_gap_tight.stk:20:45: the access from the wire of "outn" on `t_out` to one of `wide`'s contacts of "outn"
+  t_in.inp/pair.inp.gate.2: most_gap_tight.stk:25:33: the access from the wire of "inp" on `t_in` to one of `pair`'s gate straps of "inp"
+  t_in.inn/pair.inn.gate.1: most_gap_tight.stk:26:43: the access from the wire of "inn" on `t_in` to one of `pair`'s gate straps of "inn"
+  left_of(outp_step, outn_step)/outp_step/t_out-top/outn_step/t_out-top: most_gap_tight.stk:12:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_step)/outp_step@t_out/outn_step@t_out: most_gap_tight.stk:12:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_step, inn_step)/inp_step/bottom-t_in/inn_step/bottom-t_in: most_gap_tight.stk:14:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_step, inn_step)/inp_step@t_in/inn_step@t_in: most_gap_tight.stk:14:17: the order of `inp_step` left of `inn_step`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inp/pair.inp.gate.2-inp_step: most_gap_tight.stk:24:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outp/wide.outp.sd.2-outp_step/t_in.inn/inn_step-pair.inn.gate.1: most_gap_tight.stk:24:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inp/pair.inp.gate.2-inp_step: most_gap_tight.stk:24:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, t_in)/t_out.outn/outn_step-wide.outn.sd.1/t_in.inn/inn_step-pair.inn.gate.1: most_gap_tight.stk:24:17: the order of `t_out` above `t_in`, as the frame's lines write them and both have wires on m3
+  above(t_out, wide)/t_out.outp/wide.outp.sd.2-outp_step/row.wide: most_gap_tight.stk:18:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(t_out, wide)/t_out.outn/outn_step-wide.outn.sd.1/row.wide: most_gap_tight.stk:18:17: the order of `t_out` above `wide`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inp/pair.inp.gate.2-inp_step: most_gap_tight.stk:24:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inp/pair.inp.gate.2-inp_step/row.ground: most_gap_tight.stk:24:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inn/inn_step-pair.inn.gate.1: most_gap_tight.stk:24:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inn/inn_step-pair.inn.gate.1/row.ground: most_gap_tight.stk:24:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: most_gap_tight.stk:13:17: the hold of `inp_step` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: most_gap_tight.stk:14:17: the hold of `inn_step` within the width of `ground`, as `columns` writes it between the band's ends
+  most_gap(outp_step, outn_step, out_most, why = "the outputs' steps side by side"): most_gap_tight.stk:33:9: the bound of `outp_step` and `outn_step` at most 900 nm apart, as the statement writes it
+  most_gap(inp_step, inn_step, in_most, why = "the inputs' steps side by side"): most_gap_tight.stk:34:9: the bound of `inp_step` and `inn_step` at most 900 nm apart, as the statement writes it
+  row.ground: most_gap_tight.stk:28:17: the bound of `ground`, as the rows place it
+  row.wide: most_gap_tight.stk:22:17: the bound of `wide`, as the rows place it
+  row.pair: most_gap_tight.stk:23:17: the bound of `pair`, as the rows place it
 
 == no_centre.stk
 refused: no_centre.stk:20:17: this mirror_y pairs points but has no centre, which two contacts that stand at each other's mirror places give, of sets that are each other's images, where the graph takes both: its points hold none

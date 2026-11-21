@@ -109,7 +109,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::{
-    SpatialOrder, Within, node, spatial_order::Direction, within,
+    Distance, SpatialOrder, Within, node, spatial_order::Direction, within,
 };
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
@@ -1282,6 +1282,102 @@ impl<'a> Expander<'a> {
             });
         }
         found
+    }
+
+    /// Each `most_gap(a, b, length)` as the graph's distance (graph.proto's
+    /// `Distance`): what stands for each column, its run's piece, whose x is
+    /// its centre line's, or where it has none its join, a via or a
+    /// junction, held at most `length` nm apart across x by their points,
+    /// named and labelled by the statement's text, which the lowering's
+    /// reasons quote (stick_format.md, "Stating a choice").
+    pub(super) fn distances(&mut self) {
+        let variant = self.variant;
+        for statement in &variant.statements {
+            let StatementKind::MostGap { a, b, length } = statement.kind else {
+                continue;
+            };
+            let (first, second) = (self.distance_item(a), self.distance_item(b));
+            for (column, item) in [(a, &first), (b, &second)] {
+                if item.is_some() {
+                    continue;
+                }
+                let message = if self.stands_on_pin_alone(column) {
+                    format!(
+                        "{} stands on a row of cells' pin alone, with no run, and a distance holds a \
+                         run's piece, a via or a junction, not a pin, whose point stands on its \
+                         terminal: give the column a run, by `to` or a join at another line, so \
+                         that this `most_gap` holds its centre line",
+                        variant.name(column)
+                    )
+                } else {
+                    format!(
+                        "the expansion makes nothing of {} that a distance holds, a piece of its \
+                         run, a via or a junction: a fault of the expansion's",
+                        variant.name(column)
+                    )
+                };
+                self.fail(statement.range, message);
+            }
+            let (Some(first), Some(second)) = (first, second) else {
+                continue;
+            };
+            let name = statement.text.clone();
+            if !self.claim(&name, statement.range) {
+                continue;
+            }
+            self.graph.distances.push(Distance {
+                name: name.clone(),
+                first,
+                second,
+                most: length,
+                label: statement.text.clone(),
+                ..Default::default()
+            });
+            let what = format!(
+                "the bound of {} and {} at most {length} nm apart, as the statement writes it",
+                variant.name(a),
+                variant.name(b)
+            );
+            self.distances.push(origin(&name, statement.range, what));
+        }
+    }
+
+    /// What stands for `column` in a distance: its run's first piece, a
+    /// vertical segment whose x is the column's, or where it has none, the
+    /// first of its joins that is a via or a junction, whose point the
+    /// distance holds; `None` where it has neither.
+    fn distance_item(&self, column: Id) -> Option<String> {
+        let made = self.columns_made.get(&column)?;
+        if let Some((piece, _)) = made.pieces.first() {
+            return Some(piece.clone());
+        }
+        made.chain.iter().find_map(|(node, _)| {
+            self.graph
+                .nodes
+                .iter()
+                .any(|n| match &n.kind {
+                    Some(node::Kind::Via(v)) => v.name == *node,
+                    Some(node::Kind::Junction(j)) => j.name == *node,
+                    _ => false,
+                })
+                .then(|| node.clone())
+        })
+    }
+
+    /// Whether `column` has no run and stands only on pins of the graph,
+    /// a row of cells' pins that it stands on on its own layer.
+    fn stands_on_pin_alone(&self, column: Id) -> bool {
+        let Some(made) = self.columns_made.get(&column) else {
+            return false;
+        };
+        made.pieces.is_empty()
+            && !made.chain.is_empty()
+            && made.chain.iter().all(|(node, _)| {
+                self.graph
+                    .nodes
+                    .iter()
+                    .any(|n| matches!(&n.kind, Some(node::Kind::Pin(p)) if p.name == *node))
+            })
     }
 
     /// Refuses each column written between two bands' ends that the rows

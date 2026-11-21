@@ -846,6 +846,39 @@ passes on: gf180mcuD, sky130A
 == mirror_y_pins.stk
 passes on: gf180mcuD, sky130A
 
+== most_gap.stk
+passes on: gf180mcuD, sky130A
+
+== most_gap_doubled.stk
+passes on: gf180mcuD, sky130A
+
+== most_gap_landings.stk
+passes on: gf180mcuD, sky130A
+
+== most_gap_refused.stk
+passes on: 
+most_gap_refused.stk:33:9: this `most_gap` names `a` twice, where it bounds the distance between two columns (in gf180mcuD, sky130A)
+        most_gap(a, a, 100),
+        ^^^^^^^^^^^^^^^^^^^
+most_gap_refused.stk:34:9: `a` and `c` are columns of two frames, which a `most_gap` doesn't bound: it holds two columns of one frame near each other (in gf180mcuD, sky130A)
+        most_gap(a, c, 1000),
+        ^^^^^^^^^^^^^^^^^^^^
+most_gap_refused.stk:35:9: this `most_gap` is -10 nm: a distance is at least 0 nm (in gf180mcuD, sky130A)
+        most_gap(a, b, -10),
+        ^^^^^^^^^^^^^^^^^^^
+most_gap_refused.stk:36:9: this `most_gap` holds `a` and `b` at most 599 nm apart, which can't hold: on m3, where both run at one height, columns of "inp" and "inn" stand at least the layer's least space, 300 nm, and half of each one's width, 300 and 300 nm, apart, 600 nm (in gf180mcuD, sky130A)
+        most_gap(a, b, 599),
+        ^^^^^^^^^^^^^^^^^^^
+most_gap_refused.stk:37:9: this `most_gap` holds `a` and `w` at most 699 nm apart, which can't hold: on m3, where both run at one height, columns of "inp" and "inn" stand at least the layer's least space, 300 nm, and half of each one's width, 300 and 500 nm, apart, 700 nm (in gf180mcuD, sky130A)
+        most_gap(a, w, 699),
+        ^^^^^^^^^^^^^^^^^^^
+
+== most_gap_wide.stk
+passes on: 
+most_gap_wide.stk:25:9: this `most_gap` holds `a` and `b` at most 0 nm apart, which can't hold: on m3, where both run at one height, columns of "inp" and "inn" stand at least the layer's least space, 300 nm, and half of each one's width, 5000000000000000000 and 5000000000000000000 nm, apart, 5000000000000000300 nm (in gf180mcuD, sky130A)
+        most_gap(a, b, 0),
+        ^^^^^^^^^^^^^^^^^
+
 == nets.stk
 passes on: 
 nets.stk:6:51: `outn_col` is on "outn", and stands over contacts of "outp": `over` names the column's own net's contacts (in gf180mcuD, sky130A)

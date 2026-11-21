@@ -124,6 +124,10 @@ pub struct PdkLayers {
     pub metals: Vec<String>,
     /// Each layer's least width in nm, of the layers that state one.
     pub min_widths: BTreeMap<String, i64>,
+    /// Each layer's least space in nm, of the layers that state one: the
+    /// PDK's, which a `most_gap`'s check reads as the least that two nets'
+    /// columns on the layer stand apart, the drawn space being at least it.
+    pub min_spaces: BTreeMap<String, i64>,
     /// The manufacturing grid in nm; 0 where the descriptor states none.
     pub grid: i64,
     /// Of each metal but the top one, the least pad on it of a via from it
@@ -164,6 +168,11 @@ impl PdkLayers {
                         && width > 0
                     {
                         found.min_widths.insert(name.clone(), width);
+                    }
+                    if let Some(Field::I64(space)) = field(&layer, "min_space_nm")
+                        && space > 0
+                    {
+                        found.min_spaces.insert(name.clone(), space);
                     }
                     found.layers.insert(name);
                 }

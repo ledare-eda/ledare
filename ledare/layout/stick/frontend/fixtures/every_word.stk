@@ -121,6 +121,7 @@ layout(
         above(t_out, t_inputs),
         least_gap(core, passives, p().width),
         exact_gap(chain, cap, 400),
+        most_gap(inp, inn, 1000, why = "the inputs' columns side by side"),
         cut_choices("heuristic"),
     ],
 )

@@ -37,7 +37,8 @@ the blocks' port to it.
 ## What a stick diagram does not say
 
 - No coordinates. The lowering finds them. A distance is written only in a
-  statement (`least_gap`, `exact_gap`, `width`) and as a rail's `width`.
+  statement (`least_gap`, `exact_gap`, `most_gap`, `width`) and as a rail's
+  `width`.
 - How many fingers a transistor has and where each contact stands. That comes
   from the schematic and the parameters.
 - The shape of a via. The lowering draws one at every join of two things on
@@ -2095,6 +2096,7 @@ left_of(a: ContactSet, b: Ref<Column>) -> Statement
 above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
 least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
+most_gap(a: Ref<Column>, b: Ref<Column>, length: F<Int?>) -> Statement
 cut_choices(mode: "heuristic") -> Statement
 ```
 
@@ -2115,6 +2117,7 @@ between two things is a statement that names both.
 | `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
+| `most_gap(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart. |
 | `cut_choices("heuristic")` | Today's statement: a smaller solve, in which each group of vias chooses between one cut and two along the wires' axis only, and may keep more single cuts than the default, which chooses along either axis. |
 | `align = "top"`, `align = "bottom"` on the layout | See [The layout and its frames](#the-layout-and-its-frames). |
 
@@ -2182,6 +2185,32 @@ between two sets.
 gap statement the two stand as near as the wires between them and the PDK's
 rules allow. A gap statement whose length is `None` doesn't exist in that
 variant.
+
+`a` and `b` in `most_gap` are two columns of one frame, whose centre lines stand
+at most `length` nm apart: it holds a place that the lowering's objective
+doesn't prefer, as a pair of steps near the frame's axis. A column and its image
+under a statement that pairs both stand twice their distance from the axis
+apart, so a distance from the axis needs no word of its own, and the
+correspondence carries the bound to the images, which need no `most_gap` of
+their own. The bound may be loose: it need only be less than the distance at the
+next place, so a round figure holds where the PDK's least would. It keeps
+nothing apart, and the lowering keeps the two columns apart by the rules as
+ever: a bound that two columns of different nets on one layer, each running
+there over a height that overlaps the other's, can't meet, under the layer's
+least space and half of each one's width, is refused. A nearer one than other
+shapes allow fails in the lowering in one of two ways. One that contradicts an
+order that the graph already holds, as two columns that land on one track keep
+their vias' pads apart there, wider than their runs, is the solve's conflict, a
+`ConstraintError` whose rows name the statement. One that only rules out every
+order that would keep two shapes apart, left, right, below or above, is left
+`Unproven`, naming the pair, the statement among the rows that rule out each
+order. `most_gap(outp_step, outn_step, 340)` holds the resistor preamp's
+outputs' steps, whose m2 is 200 nm wide on sky130A, at the least that m2's 140
+nm space allows, as they land on staggered tracks. A column that stands on a row
+of cells' pin alone, with no run, can't be bounded yet, and is refused: give it
+a run. A `most_gap` whose length is `None` doesn't exist in that variant. A
+column against a contact, `most_gap(column, contacts)`, is to come when a block
+needs it.
 
 ## Intents, and where each statement is checked
 
@@ -2572,7 +2601,10 @@ schematic; a row of cells that calls a subcell places no instance, and its
   layers settle what a `width` checks. A column's `width` is more than 0 nm, at
   least its layer's least width and a multiple of twice the PDK's grid; two
   columns that a symmetry statement pairs are drawn as wide as each other.
-- **Gaps:** `a` and `b` are neighbours.
+- **Gaps:** `a` and `b` are neighbours. A `most_gap`'s columns are two, of one
+  frame; its length is at least 0 nm, and, of two columns of different nets on
+  one layer that each run there over heights that overlap, at least the layer's
+  least space and half of each one's width, the least that they can stand apart.
 - **Unordered:** a column's `unordered` names bands of its own frame, each one
   whose height the column reaches, as against any other it frees nothing, and no
   rail that the column joins, one that lists it or that a strap joins to it (see
@@ -2635,16 +2667,18 @@ schematic; a row of cells that calls a subcell places no instance, and its
   `over` to choose one, a column that stands on a pin of its own layer, which a
   cell of the row fills, that doesn't reach the row's edge where the column goes
   on from it, a second column over a contact below their layer, as a via at the
-  contact rises to one alone, and a column `over` a transistor's contacts that a
-  strap takes where they are odd in number as placed, as it would rise from a
-  via on the middle one, which its window can't hold; over an even number, it
-  rises from a via of the strap between the middle two. And of the parts of
-  sets, a part that takes more contacts than its set has as placed, or with `n`
-  negative as many, and two columns that a `half_turn` with `about` pairs, one
-  of them over a part, whose `over`s don't name contacts at each other's mirror
-  places; a part's join that takes more contacts or gate straps than its set has
-  as placed, or with `n` negative as many; and an `over` of a part that names
-  contacts that the joins in the column's brackets don't take as placed.
+  contact rises to one alone, a `most_gap` of a column that stands on a row of
+  cells' pin alone, with no run, which no distance holds yet, and a column
+  `over` a transistor's contacts that a strap takes where they are odd in number
+  as placed, as it would rise from a via on the middle one, which its window
+  can't hold; over an even number, it rises from a via of the strap between the
+  middle two. And of the parts of sets, a part that takes more contacts than its
+  set has as placed, or with `n` negative as many, and two columns that a
+  `half_turn` with `about` pairs, one of them over a part, whose `over`s don't
+  name contacts at each other's mirror places; a part's join that takes more
+  contacts or gate straps than its set has as placed, or with `n` negative as
+  many; and an `over` of a part that names contacts that the joins in the
+  column's brackets don't take as placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

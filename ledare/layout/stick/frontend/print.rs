@@ -889,6 +889,9 @@ fn statement(statement: &Statement) -> P {
         StatementKind::LeastGap { a, b, length } => {
             ("least_gap", vec![name(a), name(b), f(length)], k)
         }
+        StatementKind::MostGap { a, b, length } => {
+            ("most_gap", vec![name(a), name(b), f(length)], k)
+        }
         StatementKind::ExactGap { a, b, length } => {
             ("exact_gap", vec![name(a), name(b), f(length)], k)
         }

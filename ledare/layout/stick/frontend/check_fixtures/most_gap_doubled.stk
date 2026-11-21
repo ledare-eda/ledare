@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("inp", to = "bottom"),
+                a2 := column("inp", to = "bottom"),
+                b := column("inn", to = "bottom"),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(
+                    wire("inp", [gate(left(pair), "inp"), a], a2),
+                    wire("inn", [gate(right(pair), "inn"), b]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(a, b, 600, why = "the least that two nets' columns on m3 stand apart"),
+        most_gap(a, a2, 0, why = "one net's columns may stand at one place"),
+        most_gap(a, b, None if p().doubled else 2000),
+    ],
+)

@@ -244,6 +244,7 @@ pub fn expand_freeing(
         join_vias: BTreeMap::new(),
         statement_origins: Vec::new(),
         withins: Vec::new(),
+        distances: Vec::new(),
         unpaired: Vec::new(),
         free,
         diagnostics: Vec::new(),
@@ -269,6 +270,7 @@ pub fn expand_freeing(
         return Err(expander.diagnostics);
     }
     expander.orders();
+    expander.distances();
     expander.correspond();
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
@@ -293,6 +295,7 @@ pub fn expand_freeing(
         expander.correspondences,
         expander.statement_origins,
         expander.withins,
+        expander.distances,
         expander.objects,
     ]
     .concat();
@@ -452,6 +455,8 @@ pub(crate) struct Expander<'a> {
     statement_origins: Vec<Origin>,
     /// The provenance of the withins, in the graph's order.
     withins: Vec<Origin>,
+    /// The provenance of the distances, in the graph's order.
+    distances: Vec<Origin>,
     /// The rows of cells' pins that a symmetry statement gives no image,
     /// listed (`Expanded.unpaired`).
     unpaired: Vec<expansion_rust_proto::ledare::stick::UnpairedPin>,

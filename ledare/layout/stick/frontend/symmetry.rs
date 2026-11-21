@@ -1307,31 +1307,7 @@ fn widths_alike(v: &Variant, facts: &Facts, s: &Symmetry, a: Id, b: Id) -> Optio
     if column_a.width.is_none() && column_b.width.is_none() && column_a.layer == column_b.layer {
         return None;
     }
-    let width = |id: Id| {
-        let column = v.column(id);
-        // A `width` statement sizes the metals from m2 up.
-        let routed = facts.pdk.metals.iter().skip(1).any(|m| *m == column.layer);
-        let stated = v
-            .statements
-            .iter()
-            .find_map(|statement| match &statement.kind {
-                StatementKind::Width {
-                    nets,
-                    value,
-                    layers,
-                } if routed
-                    && nets.contains(&column.net)
-                    && layers.as_ref().is_none_or(|l| l.contains(&column.layer)) =>
-                {
-                    Some(*value)
-                }
-                _ => None,
-            });
-        column
-            .width
-            .or(stated)
-            .or_else(|| facts.pdk.min_widths.get(&column.layer).copied())
-    };
+    let width = |id: Id| crate::checks::column_width(v, facts, id);
     let say = |id: Id| match width(id) {
         Some(nm) => format!("{nm} nm wide"),
         None => "of its layer's least width".to_string(),

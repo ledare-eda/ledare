@@ -140,6 +140,10 @@ fn main() {
                 .filter(|l| l.min_width_nm > 0)
                 .map(|l| (l.name.clone(), l.min_width_nm))
                 .collect(),
+            min_spaces: (pdk.layout.layers.iter())
+                .filter(|l| l.min_space_nm > 0)
+                .map(|l| (l.name.clone(), l.min_space_nm))
+                .collect(),
             grid: pdk.grid_nm,
             // The vias' pads, which only a strap on one terminal alone as
             // its pin reads, as no case here writes one.

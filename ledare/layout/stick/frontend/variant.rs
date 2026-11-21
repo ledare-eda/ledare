@@ -1077,6 +1077,17 @@ pub enum StatementKind {
         /// The gap in nm.
         length: i64,
     },
+    /// `most_gap(a, b, length)`: two columns' centre lines at most
+    /// `length` nm apart, which the expansion states as the graph's
+    /// `Distance`.
+    MostGap {
+        /// One column.
+        a: Id,
+        /// The other.
+        b: Id,
+        /// The most, in nm.
+        length: i64,
+    },
     /// `cut_choices(mode)`.
     CutChoices {
         /// The mode, `"heuristic"`.

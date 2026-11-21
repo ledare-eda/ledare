@@ -886,6 +886,16 @@ pub enum StatementKind {
         /// The gap, in nm; `None` removes the statement.
         length: Formula<Option<types::Int>>,
     },
+    /// `most_gap(a, b, length)`: two columns' centre lines at most a length
+    /// apart.
+    MostGap {
+        /// One column.
+        a: Ref<kinds::Column>,
+        /// The other.
+        b: Ref<kinds::Column>,
+        /// The most, in nm; `None` removes the statement.
+        length: Formula<Option<types::Int>>,
+    },
     /// `cut_choices("heuristic")`.
     CutChoices {
         /// The mode, `"heuristic"`.

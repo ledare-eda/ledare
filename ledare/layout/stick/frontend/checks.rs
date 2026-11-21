@@ -673,6 +673,35 @@ struct FreeEnd {
     images: Vec<String>,
 }
 
+/// The width that column `id` is drawn at, in nm: its own `width`, else
+/// that of a `width` statement that sizes its net on its layer, which sizes
+/// the metals from m2 up, else its layer's least; `None` where the PDK
+/// states no least.
+pub(crate) fn column_width(v: &Variant, facts: &Facts, id: Id) -> Option<i64> {
+    let column = v.column(id);
+    let routed = facts.pdk.metals.iter().skip(1).any(|m| *m == column.layer);
+    let stated = v
+        .statements
+        .iter()
+        .find_map(|statement| match &statement.kind {
+            StatementKind::Width {
+                nets,
+                value,
+                layers,
+            } if routed
+                && nets.contains(&column.net)
+                && layers.as_ref().is_none_or(|l| l.contains(&column.layer)) =>
+            {
+                Some(*value)
+            }
+            _ => None,
+        });
+    column
+        .width
+        .or(stated)
+        .or_else(|| facts.pdk.min_widths.get(&column.layer).copied())
+}
+
 /// The band of a band's end, or `None` for another place.
 fn band_of(place: Place) -> Option<Id> {
     match place.kind {
@@ -2777,6 +2806,7 @@ impl<'a> Checker<'a> {
                 StatementKind::LeastGap { a, b, .. } | StatementKind::ExactGap { a, b, .. } => {
                     self.gap(*a, *b, range);
                 }
+                StatementKind::MostGap { a, b, length } => self.most_gap(*a, *b, *length, range),
                 StatementKind::Abut { .. } => {}
                 StatementKind::Meet { a, b } => {
                     if self.meet(a, b, range) {
@@ -3441,6 +3471,92 @@ impl<'a> Checker<'a> {
                      `rows`, tracks aside, or two frames next to each other",
                     self.name(a),
                     self.name(b)
+                ),
+            );
+        }
+    }
+
+    /// `most_gap(a, b, length)` (stick_format.md, "Stating a choice"): two
+    /// columns, not one twice, of one frame, at least 0 nm apart, and no
+    /// nearer than two columns can stand where it is plain that they can't:
+    /// of two nets, on one layer, each drawing a vertical run there, as a
+    /// column whose height spans two lines or an edge does, and the two runs
+    /// overlapping in height, they stand at least the layer's least space
+    /// and half of each one's width apart, which the lowering would find no
+    /// order to keep, so it would read the bound as unproven. A column that
+    /// only lands at one line draws no run, only its via's pads, whose
+    /// figures are the lowering's, so the check leaves it to the lowering.
+    fn most_gap(&mut self, a: Id, b: Id, length: i64, range: Span) {
+        if a == b {
+            self.fail(
+                range,
+                format!(
+                    "this `most_gap` names {} twice, where it bounds the distance between two \
+                     columns",
+                    self.name(a)
+                ),
+            );
+            return;
+        }
+        let (Some(&(fa, _)), Some(&(fb, _))) = (self.ix.column.get(&a), self.ix.column.get(&b))
+        else {
+            return;
+        };
+        if fa != fb {
+            self.fail(
+                range,
+                format!(
+                    "{} and {} are columns of two frames, which a `most_gap` doesn't bound: it \
+                     holds two columns of one frame near each other",
+                    self.name(a),
+                    self.name(b)
+                ),
+            );
+            return;
+        }
+        if length < 0 {
+            self.fail(
+                range,
+                format!("this `most_gap` is {length} nm: a distance is at least 0 nm"),
+            );
+            return;
+        }
+        let (x, y) = (self.v.column(a), self.v.column(b));
+        if x.net == y.net || x.layer != y.layer {
+            return;
+        }
+        let layer = x.layer.clone();
+        // Each one's vertical run, top and bottom in its frame's lines: a
+        // height that spans more than one line.
+        let run = |id: Id| self.ix.span.get(&id).copied().filter(|&(t, b)| t < b);
+        let (Some((t1, b1)), Some((t2, b2))) = (run(a), run(b)) else {
+            return;
+        };
+        if t1.max(t2) >= b1.min(b2) {
+            return;
+        }
+        let (Some(space), Some(wa), Some(wb)) = (
+            self.facts.pdk.min_spaces.get(&layer).copied(),
+            column_width(self.v, self.facts, a),
+            column_width(self.v, self.facts, b),
+        ) else {
+            return;
+        };
+        // Half of each width, the two halves together rounded up, in i128,
+        // as a width or a space may pass half of 64 bits.
+        let least = i128::from(space) + (i128::from(wa) + i128::from(wb) + 1) / 2;
+        if i128::from(length) < least {
+            self.fail(
+                range,
+                format!(
+                    "this `most_gap` holds {} and {} at most {length} nm apart, which can't \
+                     hold: on {layer}, where both run at one height, columns of {:?} and {:?} \
+                     stand at least the layer's least space, {space} nm, and half of each one's \
+                     width, {wa} and {wb} nm, apart, {least} nm",
+                    self.name(a),
+                    self.name(b),
+                    x.net,
+                    y.net
                 ),
             );
         }

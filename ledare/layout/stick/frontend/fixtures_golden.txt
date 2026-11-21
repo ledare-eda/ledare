@@ -43,7 +43,7 @@ f += 1
 bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -411,6 +411,26 @@ literal_of_the_wrong_kind.stk:18:21: `cut_choices`' mode is "heuristic"
 literal_of_the_wrong_kind.stk:19:29: `why` is a string literal, `"..."`
         require(True, why = 3),
                             ^
+
+== most_gap_refused.stk
+most_gap_refused.stk:17:9: `most_gap` takes its `length`, which is left out
+        most_gap(a, b),
+        ^^^^^^^^^^^^^^
+most_gap_refused.stk:18:18: `pair` is a row, and this position takes a Column
+        most_gap(pair, b, 1000),
+                 ^^^^
+most_gap_refused.stk:19:21: `t` is a track, and this position takes a Column
+        most_gap(a, t, 1000),
+                    ^
+most_gap_refused.stk:20:24: `most_gap`'s `length` is of type `Int?`, and this formula is of type `"far"`
+        most_gap(a, b, "far"),
+                       ^^^^^
+most_gap_refused.stk:21:30: unknown keyword: `most_gap` has no `layers`
+        most_gap(a, b, 1000, layers = ["m3"]),
+                             ^^^^^^^^^^^^^^^
+most_gap_refused.stk:22:18: `most_gap`'s `a` is a reference, a name: a thing is defined where it stands, and named everywhere else
+        most_gap(column("inp"), b, 1000),
+                 ^^^^^^^^^^^^^
 
 == no_end_pads_at.stk
 reads, and prints back to itself
@@ -1139,6 +1159,6 @@ word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:14:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:19:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
+word_out_of_place.stk:19:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
         mirror_x(),
         ^^^^^^^^^^

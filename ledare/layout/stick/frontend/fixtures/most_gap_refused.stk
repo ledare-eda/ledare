@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("inp", to = "bottom"),
+                b := column("inn", to = "bottom"),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire("inp", [gate(pair, "inp"), a]), wire("inn", [gate(pair, "inn"), b])),
+                pair := row("M1 M2", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(a, b),
+        most_gap(pair, b, 1000),
+        most_gap(a, t, 1000),
+        most_gap(a, b, "far"),
+        most_gap(a, b, 1000, layers = ["m3"]),
+        most_gap(column("inp"), b, 1000),
+    ],
+)
