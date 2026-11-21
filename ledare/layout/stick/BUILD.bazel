@@ -63,6 +63,7 @@ py_library(
         ":diagram",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:errors",
         "//ledare/layout:generate",
         "//ledare/layout:statements_py_pb2",

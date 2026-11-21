@@ -770,9 +770,10 @@ they are reached.
    through, `meet`; a cell's pins as a symmetry statement's points, and its
    centre from them.
 5. **The build and the drawing step:** `children` beside a diagram; the cells to
-   the rows', the expansion's and the drawing's actions; a child's cell found by
-   its module's name; the placements in the parent's cell; a tool that draws in
-   its process.
+   the rows' and the drawing's actions, not the front end's or the expansion's,
+   as the placed rows carry the cells' pins; a child's cell found by its
+   module's name; the placements in the parent's cell; a tool that draws in its
+   process.
 6. **Ledare's fixture:** `stick_block_test`'s parent, a diagram, with a child
    mirrored, one turned a half and one a quarter, through DRC, LVS and every
    check that reads a cell's records; a child with a MIM capacitor, turned a
@@ -862,9 +863,19 @@ reverses a decision of procedural_layouts.md.
 
 - **Planning pins across a cut.** A cell's pins are fixed before what places it
   exists, so a bad exit shows only when the two are composed. It is inherent to
-  solving apart (the user's decision 9). The front end softens it: it knows each
-  cell's pins, layers and edges before any solve, and refuses a join that can't
-  reach.
+  solving apart (the user's decision 9). In Phase 1 the front end checks a row
+  of cells against the schematic alone, and a join that a cell can't take is
+  refused later, each at the diagram's place: a cell that no child gives, by the
+  rows' placement; a join's net with no pin in the row, and a landing on a pin
+  above the route's layer, by the expansion, before any solve; and a via whose
+  pad doesn't fit within the pin, across it and along it both, by the lowering,
+  as a conflict of its solve that names the pin's window and the pad, as
+  sky130A's 380 nm via3 pad on a 335 nm piece of a pin column is, or, for a pad
+  of two cuts that a statement requires, as geometry that it can't draw, without
+  the diagram's line. A front end that knows each cell's pins, layers and edges,
+  and refuses such joins where the diagram is checked, is deferred (step 5,
+  [decisions/routing.md](../decisions/routing.md#stick-diagrams), "A block's
+  stick diagram is drawn by a chain of build actions, ...").
 - **A cut in a block with pairs.** Nothing holds symmetry across a cut, so each
   pin there is planned as an image or doubled
   ([Symmetry across a cut](#symmetry-across-a-cut)), and what is missed shows

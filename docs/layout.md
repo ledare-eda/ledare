@@ -7,13 +7,14 @@ result is a `Cell`: data (`ledare/layout/cell.proto`), which the framework
 writes to GDS.
 
 A block's layout is one of three kinds, which its BUILD names: a stick diagram,
-`layout = "<block>.stk"`, a text of a leaf block's rows and routing; a
-procedural layout, `layout = "<block>.stk.star"`, a script that builds the same
-IR by a program, for what a diagram can't state; or a layout generator in
-Python, `layout_py`, which draws with `Layout`'s own words, for a block that
-places other blocks or draws passives or shapes directly. The framework's build
-actions draw a diagram or a script, with a `Layout` of their own. A diagram's, a
-script's and a picture's routing is the routing IR, which
+`layout = "<block>.stk"`, a text of a block's rows and routing, which may place
+its children as cells in rows; a procedural layout,
+`layout = "<block>.stk.star"`, a script that builds the same IR by a program,
+for what a diagram can't state; or a layout generator in Python, `layout_py`,
+which draws with `Layout`'s own words, for a block that places other blocks
+where no diagram does yet, or draws passives or shapes directly. The framework's
+build actions draw a diagram or a script, with a `Layout` of their own. A
+diagram's, a script's and a picture's routing is the routing IR, which
 [the lowering](lowering.md) sizes and places; a Python layout may also draw its
 connections directly, by `Layout.connect`, `via` and `add`, outside the IR. A
 leaf block's Python layout places its transistors in named rows
@@ -26,7 +27,7 @@ draw, of which a Python layout mixes `Layout`'s:
 
 |  | For | How |
 | -- | -- | -- |
-| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a leaf block, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC, the power switch, the current mirror, the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the StrongARM, the double tail and the low-offset OTA draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
+| A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a block, its children placed as cells in rows among them, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the current DAC, the power switch, the current mirror, the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the StrongARM, the double tail and the low-offset OTA draw so; diagrams replace the pictures as the blocks are ported ([proposals/stick_blocks.md](proposals/stick_blocks.md)) |
 | `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a leaf block that a diagram can't state, as routes that the sizes choose between, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixture (`//ledare/tests/script_layout_test:drawn`) draws so |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
@@ -62,15 +63,33 @@ ledare_block(
 
 A block's layout is its diagram, its procedural layout
 ([procedural_layouts.md](procedural_layouts.md)) or Python (`layout_py`), one of
-them, and a diagram or a script draws a leaf block: a block with `layout` and
-`layout_py`, or with `layout` and `children`, fails to build, saying why. A
-block that needs Python beside its diagram, children, passives, other direct
-drawing, or routing lowered together with the diagram's, stays on `layout_py`
-until Stick or a script can say it
-([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
-stick diagram, its procedural layout or Python, one of them: ..."). The layers
-that a block leaves open for its parents, its diagram or its script states, with
-`leave_open` ([Fill](#fill)).
+them, and a script draws a leaf block: a block with `layout` and `layout_py`, or
+with a script and `children`, fails to build, saying why. A block that needs
+Python beside its diagram, passives, other direct drawing, or routing lowered
+together with the diagram's, stays on `layout_py` until Stick or a script can
+say it ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout
+is its stick diagram, its procedural layout or Python, one of them: ..."). The
+layers that a block leaves open for its parents, its diagram or its script
+states, with `leave_open` ([Fill](#fill)).
+
+A diagram places the blocks that its BUILD names in `children`, as a Python
+parent's BUILD names them, in rows of cells, `cells("X1 X2")`
+([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)): each instance
+as the cell that its block's own layout action drew, found by its module's name,
+never drawn again. Its tracks lie over a cell on the layers that the child
+leaves open (`leave_open`) and land on its pins, which the rows give as
+contacts, as a parent's metal over a child on a layer that the child fills fails
+`finish` ([Fill](#fill)). A child's pin that spans its cell from edge to edge is
+a rail, which a wire on its layer continues
+([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)). Ledare's
+fixtures are `ledare/tests/stick_block_test`'s `parent_drawn`, a diagram that
+places the fixture's own diagram block, `drawn_opened`, which leaves m4 and m5
+open, its three ports' tracks on m4 over it, each pinned from edge to edge; and
+`grandparent_drawn`, a diagram that places `parent_drawn` twice side by side and
+continues each of its m4 rails from one to the other. The build alone draws such
+a diagram yet: a tool that draws in its process, as a sweep does, draws a
+diagram's leaf alone
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", step 5).
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions
@@ -82,14 +101,15 @@ variant's at the variant's own parameters, in four build actions
    checks"), and writes its rows' declarations and the statements that the rows
    draw by;
 2. **rows**: the rows placed from them, as `Layout.place_declarations` places
-   them;
+   them, a parent's rows of cells given its children's cells;
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
    graph, its statements, the cell's abutting edges and its pins' places;
-4. **draw**: the rows placed again in the layout, the expansion's statements
-   stated, the graph lowered once, the cell marked as its own image top to
-   bottom where the expansion says so, for its fill, the layout finished, and
-   the files written that a Python layout's action writes, which the block's
-   checks, golden, tables and parents read.
+4. **draw**: the rows placed again in the layout, a row of cells' cells as
+   instances of its cell, the expansion's statements stated, the graph lowered
+   once, the cell marked as its own image top to bottom where the expansion says
+   so, for its fill, the layout finished, and the files written that a Python
+   layout's action writes, which the block's checks, golden, tables and parents
+   read.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and

@@ -328,6 +328,11 @@ fn a_row_of_cells_is_placed_of_the_cells_given() {
         )),
         "{words}"
     );
+    // And how to give them, as `ChildCells.of_module` says it.
+    assert!(
+        words.contains("name the block's target in the parent's `children` (ledare_block)"),
+        "{words}"
+    );
 }
 
 #[test]

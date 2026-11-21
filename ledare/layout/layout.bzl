@@ -145,6 +145,31 @@ def _single(target, suffix):
         fail("%s has no single file ending %s" % (target.label, suffix))
     return found[0]
 
+def _children_cells(info, pdk):
+    """The cells of a parent's children on `pdk`, which its layout places.
+
+    Each as the child's own layout action drew it, which the parent's
+    layout places rather than drawing the child again
+    (ledare/layout/child_cells.py).
+
+    Args:
+      info: The parent's LedareBlockInfo.
+      pdk: The process.
+
+    Returns:
+      A list of `(field, child, cells)`, each child's field, its struct, as
+      `_children_of` gives it, and the File of its cells on `pdk`, a
+      binary Library; failing, naming the child, where one has no layout
+      there.
+    """
+    found = []
+    for field, child in info.children.items():
+        check_process(child, pdk)
+        if pdk not in child.cells:
+            fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
+        found.append((field, child, child.cells[pdk]))
+    return found
+
 def _stick_actions(ctx, info, pdk, drawn):
     """The actions that draw a block's layout from its stick diagram.
 
@@ -155,7 +180,11 @@ def _stick_actions(ctx, info, pdk, drawn):
     which runs no Python, the expansion on them, and the drawing,
     whose lowering is the costly CP-SAT solve, which the layout's outputs
     then hold (decisions/routing.md, "A block's stick diagram is
-    drawn by a chain of build actions, ...").
+    drawn by a chain of build actions, ..."). A parent's children's cells,
+    which its rows of cells place, go to the rows' step and the drawing,
+    each child's Library as its own layout action drew it; neither the
+    front end nor the expansion reads them, as the placed rows carry the
+    cells' pins.
 
     Args:
       ctx: The rule's context.
@@ -194,6 +223,12 @@ def _stick_actions(ctx, info, pdk, drawn):
         "--pdk-descriptor=" + descriptor.path,
     ]
     variant = [ctx.file._pdk_descriptors, diagram.descriptors, parameters_text, parameters, circuit, images, descriptor]
+
+    # The children's cells, which a row of cells finds by its module, the
+    # Library's `top`: both the rows' step and the drawing take one given
+    # twice, as by two fields that hold one child.
+    children = _children_cells(info, pdk)
+    cells = [c for _, _, c in children]
     program = ctx.attr._stick_layout[DefaultInfo].files_to_run
     declare = ctx.attr._stick_declarations[DefaultInfo].files_to_run
     expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
@@ -227,10 +262,10 @@ def _stick_actions(ctx, info, pdk, drawn):
             "--circuit=" + circuit.path,
             "--pdk-descriptor=" + descriptor.path,
             "--output=" + rows.path,
-        ] + placed,
+        ] + placed + ["--cells=" + c.path for c in cells],
         # Not the diagram, which it doesn't read: an edit of the diagram
         # that declares the same rows places none again.
-        inputs = [declarations, statements, diagram.descriptors, parameters_text, parameters, circuit, descriptor],
+        inputs = [declarations, statements, diagram.descriptors, parameters_text, parameters, circuit, descriptor] + cells,
         outputs = [rows],
         mnemonic = "LedareStickRows",
         progress_message = "Placing the rows of the stick diagram of %{label}",
@@ -259,8 +294,12 @@ def _stick_actions(ctx, info, pdk, drawn):
             "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
+        ] + [
+            # Each child's target, which errors name, and its cells.
+            "--child-cells=%s|%s" % (child.block, c.path)
+            for _, child, c in children
         ],
-        inputs = [diagram.file, declarations, statements, rows, expanded] + variant,
+        inputs = [diagram.file, declarations, statements, rows, expanded] + variant + cells,
         outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
         # With the PATH that genrules have, as a Python layout's action.
         use_default_shell_env = True,
@@ -380,8 +419,8 @@ def _block_layout_impl(ctx):
     # A parent's children, as the cells that their own layout actions drew,
     # which it places rather than drawing them (child_cells.py): each by its
     # field, its target, its schematic generator and its parameters, which
-    # find its cells (`_python_action`). A diagram's or a script's block
-    # places none.
+    # find its cells (`_python_action`), or, for a diagram's rows of cells,
+    # by its module alone (`_stick_actions`). A script's block places none.
     if not info.diagram and not info.layout_script:
         _python_action(ctx, info, pdk, parameters_file, drawn, outputs)
     _fill(ctx, pdk, drawn)
@@ -405,15 +444,12 @@ def _python_action(ctx, info, pdk, parameters_file, drawn, outputs):
     """The action that draws a block's layout with its layout generator."""
     children = []
     child_files = []
-    for field, child in info.children.items():
-        check_process(child, pdk)
-        if pdk not in child.cells:
-            fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
+    for field, child, cells in _children_cells(info, pdk):
         children += [
             "--child=%s|%s|%s|%s" % (field, child.block, child.generator, child.parameters_files[pdk].path),
-            "--child-cells=%s|%s" % (field, child.cells[pdk].path),
+            "--child-cells=%s|%s" % (field, cells.path),
         ]
-        child_files += [child.parameters_files[pdk], child.cells[pdk]]
+        child_files += [child.parameters_files[pdk], cells]
     ctx.actions.run(
         executable = info.layout_generator,
         arguments = [
@@ -465,9 +501,10 @@ def _fill(ctx, pdk, drawn):
 # procedural layout (`_script_actions`),
 # all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
 # its golden test's Drawing, LVS's netlist and its circuit. A parent's
-# layout action is given its children's cells, which their own layout
-# actions drew, and places them, never drawing them again: the
-# LedareBlockInfo's `children` has them. The GDS is the
+# layout actions, a Python layout's or a diagram's rows' step and drawing,
+# are given its children's cells, which their own layout actions drew, and
+# place them, never drawing them again: the LedareBlockInfo's `children`
+# has them. The GDS is the
 # drawn layout filled by a second action with the PDK's own fill, and its
 # box marked so that a chip's fill keeps off it
 # (layout/fill/fill_layout.py), which every

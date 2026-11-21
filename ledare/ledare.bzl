@@ -674,9 +674,10 @@ def _block_impl(ctx):
     providers = _forwarded(code)
 
     # A block's layout is one of a stick diagram, a procedural layout and
-    # Python, and a diagram or a script draws a leaf block alone
-    # (decisions/blocks.md, "A block's layout is its stick diagram, its
-    # procedural layout or Python, one of them: ...").
+    # Python; a diagram places children in rows of cells, and a script
+    # draws a leaf block alone (decisions/blocks.md, "A block's layout is
+    # its stick diagram, its procedural layout or Python, one of them:
+    # ...").
     if ctx.file.diagram and ctx.file.layout_script:
         fail("%s: its layout is both a stick diagram, `%s`, and a procedural layout, `%s`, but a block's layout is one of them" % (
             ctx.attr.block,
@@ -694,11 +695,6 @@ def _block_impl(ctx):
             ctx.attr.block,
             ctx.file.layout_script.basename,
             ctx.attr.layout,
-        ))
-    if ctx.file.diagram and ctx.attr.children:
-        fail("%s: it places other blocks (`children`), but its layout is a stick diagram, `layout = \"%s\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`, placing its children with `Layout.instance`, until Stick can place them" % (
-            ctx.attr.block,
-            ctx.file.diagram.basename,
         ))
     if ctx.file.layout_script and ctx.attr.children:
         fail("%s: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"%s\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`, placing its children with `Layout.instance`, until a script can place them" % (
@@ -2492,9 +2488,11 @@ def ledare_block(
         refused, as a script names its dialect), from which the
         framework's build actions draw its layout, no Python of the
         block's, or None (docs/layout.md, "Drawing a block from its stick
-        diagram"; docs/procedural_layouts.md). A leaf block's alone, and
-        never with `layout_py`: the block's `name` fails to build, saying
-        why, beside either `layout_py` or `children`. Its layout's targets
+        diagram"; docs/procedural_layouts.md). Never with `layout_py`:
+        the block's `name` fails to build, saying why, beside it, and
+        beside `children` for a script, which draws a leaf block alone; a
+        diagram places its `children` in rows of cells, as the cells that
+        their own layouts drew. Its layout's targets
         are a Python layout's. Of a diagram, on each process
         `name_<pdk>_stick` holds what each action wrote, the rows'
         declarations, the rows placed and the expansion, as text too; the

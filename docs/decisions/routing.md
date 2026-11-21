@@ -5,13 +5,14 @@ native row placement (`Layout.place_rows`, and `Layout.place_frames` for frames
 of rows side by side); the lowering; the statements that the routing IR carries;
 and its clients, routing pictures, which state it as drawings and are a block's
 default layout wherever they can draw it (their syntax, expansion, edit tools
-and explain), stick diagrams, a stored text of a leaf block's rows and routing,
-which its front end reads and checks and the framework's build actions draw, and
-which the mirror bank, the first block ported, and the buck stage draw from, and
-procedural layouts, Starlark scripts that build the same IR by a program, which
-a Rust host evaluates and the same drawing step draws. See
-[lowering.md](../lowering.md), [layout.md, Rows](../layout.md#rows),
-[pictures.md](../pictures.md), [stick_format.md](../stick_format.md) and
+and explain), stick diagrams, a stored text of a block's rows, its children's
+rows of cells among them, and routing, which its front end reads and checks and
+the framework's build actions draw, and which the mirror bank, the first block
+ported, and the buck stage draw from, and procedural layouts, Starlark scripts
+that build the same IR by a program, which a Rust host evaluates and the same
+drawing step draws. See [lowering.md](../lowering.md),
+[layout.md, Rows](../layout.md#rows), [pictures.md](../pictures.md),
+[stick_format.md](../stick_format.md) and
 [procedural_layouts.md](../procedural_layouts.md) for their use, and
 [proposals/done/routing.md](../proposals/done/routing.md),
 [proposals/routing_pictures.md](../proposals/routing_pictures.md),
@@ -7087,21 +7088,27 @@ are diagram.py's functions:
 2. `rows` places the rows from them through the rows' crate, as
    `Layout.place_declarations` places them, with the inputs that the rows'
    inputs' crate derives from the schematic's intents and the statements
-   (`rows_inputs::request`), refuses what the drawing refuses of the parameters,
-   in its words, and writes the rows as the expansion reads them; it doesn't
-   read the diagram, so an edit that declares the same rows places none again,
-   nor any Python, so an edit of the layout's Python places none again either;
+   (`rows_inputs::request`), and a parent's children's cells, a `--cells` for
+   each child, which its rows of cells place; refuses what the drawing refuses
+   of the parameters, in its words, and writes the rows as the expansion reads
+   them; it doesn't read the diagram, so an edit that declares the same rows
+   places none again, nor any Python, so an edit of the layout's Python places
+   none again either;
 3. `expand` runs `stick_expand` on those rows, and writes the `Expanded`, in
    binary and as text;
-4. `draw` places the rows again in a `Layout` of the variant's circuit, fails
-   where they differ from step 2's, states the expansion's statements, edges and
-   pins, lowers the graph once, through routing/lowered.py, which runs the
-   lowering's program, marks the cell as its own image top to bottom where the
-   expansion says so (`Expanded.top_to_bottom`), as a picture's `draw` marks it,
-   states the layers that the cell leaves open (`Expanded.open_layers`) as
-   `Layout.leave_open`, finishes the layout, and writes what a Python layout's
-   action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
-   the circuit and the drawn GDS, which the fill action fills.
+4. `draw` places the rows again in a `Layout` of the variant's circuit, a
+   parent's of its circuit's blocks, each instance's its module's at any depth
+   (`Block.of_package`), given its children's cells (`--child-cells`, each with
+   the child's target, which its errors name), whose rows of cells place each
+   cell as an instance of the layout's cell; fails where they differ from step
+   2's, states the expansion's statements, edges and pins, lowers the graph
+   once, through routing/lowered.py, which runs the lowering's program, marks
+   the cell as its own image top to bottom where the expansion says so
+   (`Expanded.top_to_bottom`), as a picture's `draw` marks it, states the layers
+   that the cell leaves open (`Expanded.open_layers`) as `Layout.leave_open`,
+   finishes the layout, and writes what a Python layout's action writes
+   (generate.py, `write`): the cells, the Drawing, LVS's netlist, the circuit
+   and the drawn GDS, which the fill action fills.
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,
@@ -7117,25 +7124,50 @@ of its own would rebuild the layout to replay what it drew, for no input that
 the finish reads apart from it. An edit of the diagram reruns the front end and
 each later step whose inputs change; the diagram's places are in the
 declarations (each row's `source`) and the expansion's provenance, so an edit
-that moves lines reruns the steps after them, the lowering among them.
-*Rejected:* the steps in the process that draws the layout, block code calling
-them (!685; blocks.md, "A block's layout is its stick diagram, its procedural
-layout or Python, ..."): a parent, a sweep and a test drew the child there, and
-a lowering, a CP-SAT solve, ran once per ancestor; one action for all four (no
-step's result to inspect, and a diagram edit that declares the same rows would
-place them again); an action for each of Stick's programs alone, the steps in
-Python run from a shell (the drawing is Python's, and one program of Ledare's
-holds what the steps share, the variant's flags and the words that say which
-step of which block fails; the declarations' and the expansion's steps need no
-Python, and may run their programs as the rows' step runs `place_rows`, which
-nothing has asked yet); the rows' step in Python, as it was until
-proposals/done/procedural_layouts.md's step 2c (a Python process, whose start
-costs more than the placement, and an edit of any Python that it imported placed
-every diagram's rows again); the lowering in an action of its own, its results
-replayed by the finish (above); the places stripped from what the lowering
-reads, so that an edit of comments reruns no solve (a second form of the
-declarations and the `Expanded` to keep, and the rows' errors on widening would
-lose their lines).
+that moves lines reruns the steps after them, the lowering among them. A
+parent's children's cells, each the Library that the child's own layout action
+drew (layout_library.md, "A placed block's cell is the one that its own layout
+drew, ..."), go to the rows' step and the drawing alone, which place them: the
+placed rows carry each cell's pins as contacts and its row's bound by the layers
+that its cells fill, which are what the expansion reads of the cells, its pins
+for the joins and the bound for the orders that keep a track off the row on a
+layer that a cell fills (stick/expansion/orders.rs), and the front end checks a
+row of cells against the schematic alone, its instances and their connections
+(stick_format.md, "Rows of cells"). So an edit that changes a child's cells
+alone reruns its parent's rows' step and drawing, and its expansion only where
+the rows that it places differ, the expansion's other inputs being the same
+bytes; an edit that changes more of the child, as its width, which the parent's
+merged parameters and circuit hold, reruns the parent's front end too. A join
+that a cell can't take is refused after the front end: by the rows' placement or
+the expansion, at the diagram's place; or, for a via's pad that doesn't fit
+within its pin, by the lowering, at the diagram's place too unless a statement
+requires two cuts whose pad the pin can't hold, which is refused as geometry
+that it can't draw (stick_format.md, "Rows of cells";
+proposals/stick_hierarchy.md, "Risks"). *Rejected:* the steps in the process
+that draws the layout, block code calling them (!685; blocks.md, "A block's
+layout is its stick diagram, its procedural layout or Python, ..."): a parent, a
+sweep and a test drew the child there, and a lowering, a CP-SAT solve, ran once
+per ancestor; one action for all four (no step's result to inspect, and a
+diagram edit that declares the same rows would place them again); an action for
+each of Stick's programs alone, the steps in Python run from a shell (the
+drawing is Python's, and one program of Ledare's holds what the steps share, the
+variant's flags and the words that say which step of which block fails; the
+declarations' and the expansion's steps need no Python, and may run their
+programs as the rows' step runs `place_rows`, which nothing has asked yet); the
+rows' step in Python, as it was until proposals/done/procedural_layouts.md's
+step 2c (a Python process, whose start costs more than the placement, and an
+edit of any Python that it imported placed every diagram's rows again); the
+lowering in an action of its own, its results replayed by the finish (above);
+the places stripped from what the lowering reads, so that an edit of comments
+reruns no solve (a second form of the declarations and the `Expanded` to keep,
+and the rows' errors on widening would lose their lines); the children's cells
+given to the front end and the expansion too, so that the front end knows each
+cell's pins, layers and edges and refuses a join that can't reach before any
+solve (deferred past the stick hierarchy's Phase 1, not refused: a cell input to
+`stick_declarations`, `stick_check`, `stick_expand` and the editor's targets,
+and the front end's facts grown by each module's pins, box, open layers and
+edges, in the files that Stick's ports edit, for an error that the placement and
+the expansion give at the diagram's place a step later).
 
 **Stick's front end and expansion are programs, protobuf in and out, which the
 actions' steps run, not an extension of Python's.** `stick_declarations` and
@@ -7537,18 +7569,19 @@ which were a section of their own while the construction was Python's.
 `<block>.stk.star`, which a Rust host evaluates in a build action, data in and
 data out, writing the rows' declarations and Stick's `Expanded` for the drawing
 step to lower; the script never lowers or reads a lowered result.** A stick
-diagram states a leaf block's rows and routing as data, and a procedural layout
-builds the same IR by a program, as routes that the sizes choose between. What
-neither states is drawn by Python's direct drawing on `Layout` (`layout_py`):
-children placed and wired by `Layout.instance` and `connect`, and passives drawn
-by `Layout.resistors` and `Layout.capacitor`; no Starlark dialect is planned for
-it (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A
-diagram leaves a layer open by `leave_open`, as Python does, and a script by the
-same word, Stick's, its arguments, its reason required and its refusals (a call
-that names no layer, a layer that the PDK doesn't draw, one left open twice by
-one call or two, a reason left out or blank), an `Expanded.open_layers` entry
-for each call, which the drawing states as a diagram's; the host checks it at
-the call, in code of its own, as the front end's checks are the front end's
+diagram states a block's rows, its children's rows of cells among them, and
+routing as data, and a procedural layout builds the same IR by a program, as
+routes that the sizes choose between. What neither states is drawn by Python's
+direct drawing on `Layout` (`layout_py`): children placed and wired by
+`Layout.instance` and `connect`, where no diagram places them, and passives
+drawn by `Layout.resistors` and `Layout.capacitor`; no Starlark dialect is
+planned for it (proposals/done/procedural_layouts.md, the user's decisions 1 and
+6). A diagram leaves a layer open by `leave_open`, as Python does, and a script
+by the same word, Stick's, its arguments, its reason required and its refusals
+(a call that names no layer, a layer that the PDK doesn't draw, one left open
+twice by one call or two, a reason left out or blank), an `Expanded.open_layers`
+entry for each call, which the drawing states as a diagram's; the host checks it
+at the call, in code of its own, as the front end's checks are the front end's
 (below), and `procedural_comparisons_test` holds the two formats' entries to the
 same bytes. Stick is to say most blocks and not grow without bound to say the
 rest, some layouts can be said only by a program, and the user's direction is to

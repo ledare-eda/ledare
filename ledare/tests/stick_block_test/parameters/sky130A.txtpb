@@ -1,0 +1,6 @@
+# proto-file: ledare/tests/stick_block_test/drawn.proto
+# proto-message: ledare.tests.stick_block_test.DrawnParameters
+
+# sky130A's least finger width of a core NMOS, 0.42 um, which holds one
+# contact on its source and drain, as gf180mcuD's narrow transistor does.
+w { nm: 420 }

@@ -48,7 +48,7 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.diagram or None, info.diagram.file.short_path if info.diagram else None)
     if info.diagram:
         asserts.equals(env, info.diagram.file.short_path, info.layout, "a diagram's block's layout is its diagram")
-        asserts.equals(env, tuple(info.processes), info.diagram.pdks, "a diagram is typed by its block's processes")
+        asserts.equals(env, tuple(ctx.attr.diagram_pdks or info.processes), info.diagram.pdks, "a diagram is typed by its block's processes")
     asserts.equals(env, ctx.attr.layout_script or None, info.layout_script.file.short_path if info.layout_script else None)
     if info.layout_script:
         asserts.equals(env, info.layout_script.file.short_path, info.layout, "a script's block's layout is its script")
@@ -117,6 +117,9 @@ block_info_test = analysistest.make(
         # The short path of the block's stick diagram, or none; a variant's
         # is its block's, and its `layout` too.
         "diagram": attr.string(),
+        # The processes that type the diagram, its block's: of a variant on
+        # fewer, all its block's; empty for `processes`.
+        "diagram_pdks": attr.string_list(),
         # A dict from process to estimate to its override, as json.encode
         # gives it.
         "estimate_overrides": attr.string(default = "{}"),

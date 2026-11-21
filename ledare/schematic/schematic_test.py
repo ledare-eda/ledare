@@ -177,6 +177,39 @@ class SchematicTest(unittest.TestCase):
         with self.assertRaisesRegex(SchematicError, "no instance 'X3'"):
             block.instance("X3")
 
+    def test_a_block_of_a_package_places_its_instances_blocks(self) -> None:
+        """Of a circuit read, two levels deep, a buffer of two inverters
+        placed twice: each instance's block is its module's closure, equal
+        to the block that the generator placed, one for each module, with no
+        origin; the top's package is the one given, unchanged."""
+        sky130 = pdk_lib.load("sky130A")
+        stage = inverter(units.nm(150), sky130)
+        ports = [inp("a"), out("y"), supply("vdd"), ground("vss")]
+        inner = Netlist()
+        inner.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")
+        inner.add("X2", stage, a="mid", y="y", vdd="vdd", vss="vss")
+        buffer = inner.build("buffer", ports)
+        outer = Netlist()
+        outer.add("XA", buffer, a="a", y="mid", vdd="vdd", vss="vss")
+        outer.add("XB", buffer, a="mid", y="y", vdd="vdd", vss="vss")
+        pair = outer.build("pair", ports)
+        package = circuit_pb2.Package.FromString(
+            pair.package.SerializeToString(deterministic=True)
+        )
+
+        read = Block.of_package(package)
+        self.assertIs(read.package, package)
+        self.assertEqual(sorted(read.blocks), ["XA", "XB"])
+        self.assertEqual(read.instance("XA"), buffer)
+        self.assertIs(read.instance("XA"), read.instance("XB"))
+        self.assertEqual(read.instance("XA").instance("X2"), stage)
+        self.assertEqual(
+            [m.name for m in read.instance("XA").package.modules],
+            sorted([buffer.name, stage.name]),
+        )
+        self.assertIsNone(read.instance("XA").instance("X1").origin)
+        self.assertEqual(read.instance("XA").instance("X1").blocks, {})
+
     def test_blocks_know_how_they_were_made(self) -> None:
         params = units.nm(150)
         block = inverter(params, pdk_lib.load("sky130A"))

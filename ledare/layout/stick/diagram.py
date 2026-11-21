@@ -3,11 +3,13 @@ of build actions (proposals/stick_blocks.md, step 3;
 decisions/routing.md, "A block's stick diagram is drawn by a chain
 of build actions, ...").
 
-A leaf block's BUILD names its diagram (`ledare_block(layout =
+A block's BUILD names its diagram (`ledare_block(layout =
 "<block>.stk")`), and no Python of the block's draws it: the build draws
 each declared variant on each of its PDKs in four actions, each a step
 here, whose outputs are build outputs that a target shows
-(`<name>_<pdk>_stick`):
+(`<name>_<pdk>_stick`), a parent's rows' step and drawing given the cells
+that its children's own layout actions drew, which its rows of cells
+place:
 
 1. `declarations`: Stick's front end, `stick_declarations`, which reads
    the diagram, evaluates it in the variant and writes the rows'
@@ -22,7 +24,9 @@ here, whose outputs are build outputs that a target shows
    its statements, the cell's abutting edges, its pins' places, the layers
    that it leaves open and each name's provenance;
 4. `draw`: the rows placed again in a `Layout` of the variant's circuit,
-   which must place them as step 2 did, the expansion's statements, edges
+   which must place them as step 2 did, a row of cells' cells as
+   instances of the layout's cell (ledare/layout/stick/stick_layout.py),
+   the expansion's statements, edges
    and pins stated, the graph lowered once, through routing/lowered.py,
    which runs the lowering's program, and the layout finished; the action
    then writes what a Python layout's action writes
@@ -400,6 +404,16 @@ def draw(
     except ConstraintError as error:
         raise located(error, diagram, expanded) from None
     mark(layout, expanded)
+    # SEAM (proposals/stick_hierarchy.md, step 4): `Expanded`'s fields of a
+    # row of cells' statements come with the expansion over a row of cells
+    # (the plan's S4). Once they are in expansion.proto, they are stated
+    # here, before `finish` checks the cell: each pin that `pass_through`
+    # passes (`passed`) drawn as a copy of the cell's pin and pinned as this
+    # block's port, as blocks/dac_comparator's `_pin` pins one; each `meet`
+    # (`meets`) checked on the drawn cell, its two sets of pins' metal
+    # touching on one net; and each `exclude_fill` (`fill_exclusions`)
+    # stated as `Layout.exclude_fill`. Until then the expansion refuses the
+    # rows of cells that they name, so no diagram reaches here with one.
     layout.finish()
     return lowered
 
@@ -651,9 +665,11 @@ class DiagramLayout:
     (`child_cells.Drawer`): `schematic`, the block's schematic generator,
     `diagram` and `programs`. It draws the variant's files from the
     schematic and the parameters, runs the build's four steps on them
-    (`drawn`), and finishes. A block on a diagram is a leaf, which places
-    no other block. Cells are cached by the parameters and the Pdk's
-    identity, as a layout generator's are."""
+    (`drawn`), and finishes. It draws a leaf block alone, which places no
+    other block: the build's actions draw a diagram's parent, given its
+    children's cells (stick_layout.py), and a tool's process doesn't yet
+    (proposals/stick_hierarchy.md, step 5). Cells are cached by the
+    parameters and the Pdk's identity, as a layout generator's are."""
 
     schematic: Generator[Any]
     diagram: Diagram
@@ -721,7 +737,8 @@ class DiagramLayout:
     ) -> Layout:
         """The layout drawn afresh from the diagram at `parameters` on
         `pdk`, and finished: a LayoutError for children given, or a
-        schematic that places blocks, which a diagram doesn't draw."""
+        schematic that places blocks, which only the build's actions draw
+        from a diagram yet."""
         return self.drawn(parameters, pdk, children).layout
 
     def drawn(
@@ -732,9 +749,11 @@ class DiagramLayout:
         block = self.schematic(parameters, pdk)
         if block.blocks or (children is not None and len(children)):
             raise LayoutError(
-                f"{self.diagram.block}: a stick diagram draws a leaf block, which "
-                f"places no other block, but {block.name} places "
-                f"{', '.join(sorted(block.blocks)) or 'the blocks given'}"
+                f"{self.diagram.block}: in a tool's process, a stick diagram draws "
+                f"a leaf block alone, which places no other block, but {block.name} "
+                f"places {', '.join(sorted(block.blocks)) or 'the blocks given'}: "
+                "the build's actions draw a diagram that places blocks, given the "
+                "cells that their own layouts drew"
             )
         layout = Layout(block, pdk)
         with tempfile.TemporaryDirectory() as directory:
