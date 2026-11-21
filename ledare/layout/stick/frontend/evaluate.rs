@@ -490,8 +490,9 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
     for frame in &layout.frames {
         entry(&frame.thing.entry);
         for column in &frame.thing.columns {
-            if let ColumnsEntry::Column(column) = column {
-                entry(&column.thing.entry);
+            match column {
+                ColumnsEntry::Column(column) => entry(&column.thing.entry),
+                ColumnsEntry::LeftEnd(ends) | ColumnsEntry::RightEnd(ends) => entry(&ends.entry),
             }
         }
         for row in &frame.thing.rows {

@@ -615,6 +615,27 @@ unpaired: empty_frames.stk:7:17: `a`'s end at the top edge has no image under th
                 a := column("vss", to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== ends_when.stk
+passes on: gf180mcuD, sky130A
+
+== ends_when_neighbours.stk
+passes on: gf180mcuD
+ends_when_neighbours.stk:15:17: two `left_end` entries are neighbours, where one would say what both say (in sky130A)
+                left_end(bottom),
+                ^^^^^^^^^^^^^^^^
+ends_when_neighbours.stk:18:17: two `right_end` entries are neighbours, where one would say what both say (in sky130A)
+                right_end(bottom),
+                ^^^^^^^^^^^^^^^^^
+
+== ends_when_refused.stk
+passes on: 
+ends_when_refused.stk:17:27: `pair` is named in two `right_end` entries, where a band is named in exactly one (in gf180mcuD)
+                right_end(pair, when = gf180),
+                          ^^^^
+ends_when_refused.stk:21:17: `pair` is named in no `left_end` of its frame that exists in this variant, where a band is in one in each variant: its `when` drops each `left_end` that names it here, so nothing places its end (in sky130A)
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == existence.stk
 passes on: 
 existence.stk:9:17: `vss` has 2 definitions that exist in this variant, where at most one of a label's may (in gf180mcuD, sky130A)

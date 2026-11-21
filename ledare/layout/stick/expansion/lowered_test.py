@@ -36,6 +36,9 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   columns beyond its ends on its metal taken on, on to the cell's edges;
 - rail_gates.stk: a row's dummies' gate straps strapped on m1 to the rail
   above them;
+- ends_when.stk: one diagram of both PDKs, a column within a row's ends on
+  gf180mcuD and left of them on sky130A, by two `left_end` entries, each
+  under its `when`, as the crossings' quad needs;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
   a rail on m2 to columns beyond it;
 - strap_pin_mim.stk: a strap on a MIM capacitor's bottom terminal alone,
@@ -1840,6 +1843,33 @@ class LoweredTest(unittest.TestCase):
             ran.stdout,
         )
 
+    def test_a_rows_end_under_when_places_a_column_by_the_variant(self) -> None:
+        # The variant's one `left_end` of the pair stands after `a` on
+        # sky130A, which puts `a` left of the pair, and before it on
+        # gf180mcuD, which puts it within the pair's width; its one
+        # `right_end` stands before `d` on sky130A, which puts `d` right of
+        # the pair, and after it on gf180mcuD, within.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("ends_when", pdk)
+                x = {
+                    c: points[next(n for n in points if n.startswith(f"{c}@"))][0]
+                    for c in ("a", "d")
+                }
+                (pair,) = [r for r in self.rows.rows if r.declaration.name == "pair"]
+                x0, x1 = pair.envelope.x0, pair.envelope.x1
+                orders = {o.label for o in graph.orders}
+                if pdk == "gf180mcuD":
+                    self.assertTrue(x0 <= x["a"] <= x1, (x, pair))
+                    self.assertTrue(x0 <= x["d"] <= x1, (x, pair))
+                    self.assertNotIn("left_of(pair, d)", orders)
+                else:
+                    self.assertLess(x["a"], x0, (x, pair))
+                    self.assertGreater(x["d"], x1, (x, pair))
+                    # The bound that the variant's right end gives: the pair
+                    # left of `d`.
+                    self.assertIn("left_of(pair, d)", orders)
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -1878,6 +1908,7 @@ def main() -> None:
         "--rails",
         "--rail_gates",
         "--straps",
+        "--ends_when",
         "--strap_pins",
         "--strap_pin_mim",
         "--rail_landings",

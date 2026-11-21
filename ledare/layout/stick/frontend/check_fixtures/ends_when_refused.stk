@@ -1,0 +1,27 @@
+"""
+    On sky130A `when` drops the one `left_end` of the pair, so nothing places its left end; on
+    gf180mcuD two `right_end` entries name it.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column("outn"),
+                left_end(pair, when = gf180),
+                right_end(top, pair, bottom),
+                b := column("outn"),
+                right_end(pair, when = gf180),
+            ],
+            rows = [
+                top := rail("vss"),
+                pair := row("M1 | M2", sd = "up"),
+                t := track(wire("outn", a, b)),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+)

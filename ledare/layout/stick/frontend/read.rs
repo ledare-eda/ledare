@@ -1519,14 +1519,16 @@ impl<'t> Reader<'t> {
             }
             _ => {
                 self.unlabelled(&label, word);
-                const SIG: Sig = sig(&[], Some("bands"), &[], false);
+                const SIG: Sig = sig(&[], Some("bands"), &[], true);
                 let args = self.bind(call, word, &SIG)?;
                 let mut bands = Vec::new();
                 for band in &args.rest {
                     bands.push(self.reference(band, &format!("`{word}`'s band"))?);
                 }
+                let entry = self.entry(&args);
                 let ends = Ends {
                     bands,
+                    entry,
                     range: args.range,
                 };
                 Some(if word == "left_end" {

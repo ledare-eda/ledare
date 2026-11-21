@@ -1,0 +1,22 @@
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground, when = gf180),
+                a := column("outn", to = "top"),
+                left_end(pair, ground, when = not gf180),
+                right_end(pair, ground, when = not gf180),
+                d := column("outn", to = "top"),
+                right_end(pair, ground, when = gf180),
+                c := column("outn", to = "top", pin = "top"),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t := track(wire("outn", a, contacts(pair, "outn"), d, c)),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

@@ -2202,6 +2202,66 @@ provenance:
   row.tail: ends_reversed_unordered.stk:12:17: the bound of `tail`, as the rows place it
   row.ground: ends_reversed_unordered.stk:13:17: the bound of `ground`, as the rows place it
 
+== ends_when.stk
+nodes:
+  boundary a.top on m3 side TOP
+  boundary d.top on m3 side TOP
+  boundary c.top on m3 side TOP
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via t.outn/pair.outn.sd.2.via m1 to m2
+  via a@t m2 to m3
+  via d@t m2 to m3
+  via c@t m2 to m3
+segments:
+  a/t-top on m3: a@t up to a.top
+  d/t-top on m3: d@t up to d.top
+  c/t-top on m3: c@t up to c.top
+  t.outn/pair.outn.sd.2.escape on m1: pair.outn.sd.2 down to t.outn/pair.outn.sd.2.via
+  t.outn/a-pair.outn.sd.2 on m2: a@t right to t.outn/pair.outn.sd.2.via
+  t.outn/pair.outn.sd.2-d on m2: t.outn/pair.outn.sd.2.via right to d@t
+  t.outn/d-c on m2: d@t right to c@t
+accesses:
+  t.outn/pair.outn.sd.2 of pair.outn.sd.2 at t.outn/pair.outn.sd.2.via down, envelope [t.outn/pair.outn.sd.2.via]
+exports:
+  outn at c/t-top
+orders:
+  left_of(a, d)/a/t-top/d/t-top: a/t-top left of d/t-top on m3, own, labelled left_of(a, d)
+  left_of(a, c)/a/t-top/c/t-top: a/t-top left of c/t-top on m3, own, labelled left_of(a, c)
+  left_of(d, c)/d/t-top/c/t-top: d/t-top left of c/t-top on m3, own, labelled left_of(d, c)
+  left_of(pair, c)/row.pair/c/t-top: row.pair left of c/t-top, own, labelled left_of(pair, c)
+  above(pair, t)/row.pair/t.outn/a-pair.outn.sd.2: row.pair above t.outn/a-pair.outn.sd.2, own, labelled above(pair, t)
+  above(t, ground)/t.outn/a-pair.outn.sd.2/row.ground: t.outn/a-pair.outn.sd.2 above row.ground, own, labelled above(t, ground)
+withins:
+  left_end(pair), a, right_end(pair)/a/t-top: a/t-top within row.pair, by its points, labelled left_end(pair), a, right_end(pair)
+  left_end(pair), d, right_end(pair)/d/t-top: d/t-top within row.pair, by its points, labelled left_end(pair), d, right_end(pair)
+provenance:
+  a.top: ends_when.stk:8:17: the end of `a` at the cell's top edge
+  d.top: ends_when.stk:11:17: the end of `d` at the cell's top edge
+  c.top: ends_when.stk:13:17: the end of `c` at the cell's top edge
+  pair.outn.sd.2: ends_when.stk:17:44: one of `pair`'s contacts of "outn"
+  t.outn/pair.outn.sd.2.via: ends_when.stk:17:44: the via of the wire of "outn" on `t` over one of `pair`'s contacts of "outn"
+  a@t: ends_when.stk:17:41: the via where `a` joins the wire of "outn" on `t`
+  d@t: ends_when.stk:17:68: the via where `d` joins the wire of "outn" on `t`
+  c@t: ends_when.stk:17:71: the via where `c` joins the wire of "outn" on `t`
+  a/t-top: ends_when.stk:8:17: a piece of `a`
+  d/t-top: ends_when.stk:11:17: a piece of `d`
+  c/t-top: ends_when.stk:13:17: a piece of `c`
+  t.outn/pair.outn.sd.2.escape: ends_when.stk:17:44: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t`
+  t.outn/a-pair.outn.sd.2: ends_when.stk:17:28: a piece of the wire of "outn" on `t`
+  t.outn/pair.outn.sd.2-d: ends_when.stk:17:28: a piece of the wire of "outn" on `t`
+  t.outn/d-c: ends_when.stk:17:28: a piece of the wire of "outn" on `t`
+  t.outn/pair.outn.sd.2: ends_when.stk:17:44: the access from the wire of "outn" on `t` to one of `pair`'s contacts of "outn"
+  left_of(a, d)/a/t-top/d/t-top: ends_when.stk:11:17: the order of `a` left of `d`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, c)/a/t-top/c/t-top: ends_when.stk:13:17: the order of `a` left of `c`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(d, c)/d/t-top/c/t-top: ends_when.stk:13:17: the order of `d` left of `c`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(pair, c)/row.pair/c/t-top: ends_when.stk:13:17: the order of `c` right of the right end of `pair`, as `columns` writes them
+  above(pair, t)/row.pair/t.outn/a-pair.outn.sd.2: ends_when.stk:17:17: the order of `t` below `pair`, the nearest band above it in `rows`
+  above(t, ground)/t.outn/a-pair.outn.sd.2/row.ground: ends_when.stk:17:17: the order of `t` above `ground`, the nearest band below it in `rows`
+  left_end(pair), a, right_end(pair)/a/t-top: ends_when.stk:8:17: the hold of `a` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(pair), d, right_end(pair)/d/t-top: ends_when.stk:11:17: the hold of `d` within the width of `pair`, as `columns` writes it between the band's ends
+  row.pair: ends_when.stk:16:17: the bound of `pair`, as the rows place it
+  row.ground: ends_when.stk:18:17: the bound of `ground`, as the rows place it
+
 == frames_ordered.stk
 nodes:
   via link_ground m1 to m3

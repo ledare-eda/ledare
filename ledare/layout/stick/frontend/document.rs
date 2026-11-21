@@ -191,6 +191,9 @@ pub enum ColumnsEntry {
 pub struct Ends {
     /// The bands, in the order of `rows`.
     pub bands: Vec<Ref<kinds::Band>>,
+    /// Its `why` and `when`: an entry that doesn't exist in a variant
+    /// takes no part in its order there, as a column's doesn't.
+    pub entry: Entry,
     /// The call.
     pub range: Span,
 }
