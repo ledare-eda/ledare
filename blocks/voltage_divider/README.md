@@ -31,8 +31,8 @@ chains follow from the parameters
   `m2` from one landing of two cuts on each head (see
   [Electromigration](#electromigration)). It is written for the targets' two
   chains, the parameter files' two units above the output and one below and
-  `voltage_divider_units2_2`'s two and two. The ports' pins are m3, which a
-  parent's `connect` joins. See [Layout](#layout).
+  `voltage_divider_units2_2`'s two and two. The ports' pins are m3, at the
+  cell's edges, where a parent reaches them. See [Layout](#layout).
 - `voltage_divider.stk.star`: the layout of a block of its own,
   `voltage_divider_procedural`, over this block's schematic, spec and
   parameters' message, whose files its BUILD names rather than copies, with its
@@ -44,11 +44,19 @@ chains follow from the parameters
   row's terminals, on SKY130 by straight M1 wires, the last unit's ground end to
   the rail among them, and on GF180MCU on M2 from two landings on each head, as
   the pictures run the chain there (see [Electromigration](#electromigration)).
-  It draws a chain of any length. Its pins on SKY130 stay on M1 at the units'
-  heads, of which a parent's `connect` joins `vss`'s and `vin`'s; on GF180MCU
-  the output's and the ground's are its M2, which `connect` joins, and the
-  input's the first unit's head, 0.46 µm tall since the metal around the matched
-  contacts of step 8c (`decisions/blocks.md`, "Voltage divider").
+  It draws a chain of any length. Its pins are the diagram's: `vin`'s and
+  `vss`'s M3 straps beside the row from the bottom edge to the top, and `out`'s
+  M3 column from the joint between the legs to the edge on its side, which a
+  parent reaches from outside the cell (`decisions/blocks.md`, "The divider's
+  pins are m3, at the cell's edges, ..."). They took the cells from 43.49 to
+  49.15 µm² on GF180MCU at 2 + 1 (55.87 to 61.53 at 2 + 2) and from 76.75 to
+  85.44 µm² on SKY130 (76.73 to 83.62), within the spec's 67 and 93 µm². After
+  layout the ratio, its spread, the current and the total resistance stay within
+  their limits, moving in their last digit: at 2 + 1 SKY130's total resistance
+  from 64.99 to 65.00 kΩ and its ratio from 0.3333 to 0.3334 V/V, and GF180MCU's
+  current from 187.3 to 187.2 µA (140.5 to 140.4 at 2 + 2) and its spread from
+  0.03551 to 0.0355 V/V (0.02491 to 0.0249); the electromigration ratios are as
+  they were.
 - The authored construction in Python, `voltage_divider_authored_layout.py`, was
   the layout until the pictures (step 3 of
   [proposals/done/composition.md](../../docs/proposals/done/composition.md)),
@@ -133,11 +141,12 @@ a track beyond it
 ([stick_format.md, Rows of cells](../../docs/stick_format.md#rows-of-cells)). A
 via that lands on a pin needs its pad on the pin's layer within the pin's
 height, 0.38 µm on GF180MCU and 0.32 µm on SKY130, which no `m1` run at a unit's
-head is (0.23 and 0.14 µm tall). The schematic declares no edge for them, as
-`voltage_divider_procedural`, which draws the same schematic, keeps its `m1`
-pins at the heads. `voltage_divider_layout_test` draws such a parent,
-`voltage_divider_parent.stk`, over the cells that the build drew, on both PDKs
-at both chains, joining every pin.
+head is (0.23 and 0.14 µm tall). The schematic declares no edge for them.
+`voltage_divider_procedural` draws the same pins. `voltage_divider_layout_test`
+draws such a parent, `voltage_divider_parent.stk`, over the cells that the build
+drew, on both PDKs at both chains, joining every pin, and
+`voltage_divider_procedural_layout_test` draws the same parent over the cells
+that the script drew.
 
 The diagram states the cuts that the design needs, each where the lowering would
 otherwise choose, and keeps no single cut:

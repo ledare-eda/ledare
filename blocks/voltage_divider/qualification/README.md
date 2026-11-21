@@ -1,18 +1,26 @@
 # Qualification
 
 The layout, the stick diagram `voltage_divider.stk`, places the unit resistors
-in one row of resistors and routes them, every port's pin on M3, which a
-parent's `connect` joins ([README](../README.md#layout)); it drew from routing
-pictures of each chain until its port, which the sweeps below measured. The
-authored construction, in `voltage_divider_authored_layout.py`, was the layout
-until then, and its construction is the layout of a block of its own,
-`voltage_divider_procedural`, a procedural layout since,
-`voltage_divider.stk.star`, which draws its cells byte for byte; its results
-when it was the layout are below. Schematic parameters and spec limits are the
-block's. The spec's current results at the parameter files' sizes, on both PDKs
-before and after layout, are in its qualification table, which
-`bazel run //blocks/voltage_divider:voltage_divider_qualification_table`
-renders.
+in one row of resistors and routes them, every port's pin on M3 at the cell's
+edges, where a parent reaches it from outside the cell
+([README](../README.md#layout)); it drew from routing pictures of each chain
+until its port, which the sweeps below measured. The authored construction, in
+`voltage_divider_authored_layout.py`, was the layout until then, and its
+construction became the layout of a block of its own,
+`voltage_divider_procedural`, a procedural layout, `voltage_divider.stk.star`,
+which drew its cells byte for byte until its pins moved to the diagram's M3
+straps and column at the cell's edges (P9b-D of proposals/stick_hierarchy.md).
+**The measurements below are historical:** the pictures' and the authored
+construction's, with its pins in the row, when each was the layout. Schematic
+parameters and spec limits are the block's. The spec's current results at the
+parameter files' sizes, on both PDKs before and after layout, are in the
+qualification tables, which
+`bazel run //blocks/voltage_divider:voltage_divider_qualification_table` renders
+for the diagram and
+`bazel run //blocks/voltage_divider:voltage_divider_procedural_qualification_table`
+for the procedural layout
+(`bazel run //blocks:tables -- //blocks/voltage_divider/... --output=<dir>`
+renders all of the block's tables).
 
 ## Reproduce
 
@@ -26,13 +34,14 @@ long on GF180 and 19 um on SKY130), which the pictures `UNITS2_1_GF180MCUD` and
 at most the 100 uA per um of its width that SKY130 prefers, a guideline
 (proposals/done/signoff.md, decision 16; README.md, "Resistor current"). These
 two are the qualified variants. `voltage_divider_layout_test` checks at both
-sizes that every unit is drawn once, that every pin is on M3 where the pictures
-export it, that a parent's `connect` joins each, and that another chain is
-refused by name. `voltage_divider_procedural` and its variant
+sizes that every unit is drawn once, that every pin is on M3 where the diagram
+exports it, that a diagram parent, `voltage_divider_parent.stk`, drawn over the
+built cells reaches every pin and finishes, and that another chain is refused by
+name. `voltage_divider_procedural` and its variant
 `voltage_divider_units2_2_procedural` run the whole suite on the procedural
 layout at both sizes, and `voltage_divider_procedural_layout_test` checks where
-it puts its pins, which of them a parent's `connect` joins, and that a leg
-without units is refused by name.
+it puts its pins, that the same parent drawn over the script's cells reaches
+every pin and finishes, and that a leg without units is refused by name.
 
 The other points below are sweep points, which no target declares and
 `bazel test //...` doesn't check. The pictures draw the targets' chains only, so
@@ -109,13 +118,13 @@ GF180 by `m3` from the heads' landings), the rail fed on `m2` from a via at its
 end. `out`'s is a column from a via on the run where the legs meet to the nearer
 edge: the top when the bottom leg has an odd number of units, and the bottom,
 across the rail, when it has an even number (2 + 1: the top; 2 + 2: the bottom).
-The schematic declares no edge for them, as the authored construction draws the
-same schematic with its pins in the row, on SKY130 on M1 and on GF180 on M2 but
-for `vin`'s M1 head, of which `connect` joins all but SKY130's `out`, an M1 wire
-of the least width. No block places the divider yet. A parent's wiring to `vin`
-and `vss` is in series with the chain, as the vias between the chain and the
-straps are inside the cell. See `decisions/blocks.md`, "The divider's pins are
-m3, which a parent's connect can join".
+The schematic declares no edge for them. The authored construction, and the
+procedural layout until P9b-D, drew the same schematic with its pins in the row,
+on SKY130 on M1 and on GF180 on M2 but for `vin`'s M1 head, which no parent
+could reach; the procedural layout now draws the diagram's pins. No block places
+the divider yet. A parent's wiring to `vin` and `vss` is in series with the
+chain, as the vias between the chain and the straps are inside the cell. See
+`decisions/blocks.md`, "The divider's pins are m3, at the cell's edges, ...".
 
 ## Sweep points and boundary probes
 

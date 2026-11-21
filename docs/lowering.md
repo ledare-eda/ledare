@@ -1430,13 +1430,13 @@ tap in a row of resistors, as the divider's pictures do (below;
 [pictures.md](pictures.md#passive-terminals)), binds its pins to the row's
 terminals (`chain.R0.a`, `chain.rail`), and the drawing step lowers it on the
 row's pins and objects, as it lowers a diagram's; on SKY130 straight M1 wires
-join them, the last unit's ground end to the tap's rail among them, and its
-ports' pins are on M1, the input's a terminal exported without a wire, of which
-a parent's `connect` joins only those whose height holds its via's pad (the
-pictures' pins are M3); on GF180MCU each head is left by two landings, a via
-each, and the chain runs on M2, as the pictures run it there, whose limits at
-125 C an M1 run at its least width falls short of. It draws a chain of any
-length, where each picture draws one, as the layout of a block of its own,
+join them, the last unit's ground end to the tap's rail among them; on GF180MCU
+each head is left by two landings, a via each, and the chain runs on M2, as the
+pictures run it there, whose limits at 125 C an M1 run at its least width falls
+short of. Its ports' pins are the diagram's, M3 straps beside the row from edge
+to edge and a column from the joint between the legs to its edge, which a parent
+continues from outside the cell. It draws a chain of any length, where each
+picture draws one, as the layout of a block of its own,
 `voltage_divider_procedural`, and its variant
 `voltage_divider_units2_2_procedural`. Its
 [qualification](../blocks/voltage_divider/qualification/README.md) gives its
