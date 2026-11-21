@@ -51,6 +51,8 @@ from tools.python import sharded_unittest
 # include a group of several vias at one cut's room.
 CASES = (
     ("crossings", "latch"),
+    ("frames", "top gaps=auto"),
+    ("frames", "level gaps=auto"),
     ("landings", "between"),
     ("landings", "beyond"),
     ("landings", "track"),

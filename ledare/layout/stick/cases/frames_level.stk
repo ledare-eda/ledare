@@ -1,0 +1,71 @@
+metal = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(power, load, input, ground),
+                right_end(power, load, input, ground),
+                x_col := column("x"),
+                bias_pin := column("bias", pin = True),
+            ],
+            rows = [
+                power := rail("vdd", contacts(load, "vdd"), pin = True),
+                t_x_load := track(wire("x", contacts(load, "x"), x_col)),
+                load := row("MP1", sd = "up"),
+                t_bias_load := track(wire("bias", gate(load, "bias"), b_load := via(bias_pin))),
+                t_inp := track(wire("inp", gate(input, "inp"), to = "left", pin = True)),
+                input := row("MN1", sd = "down"),
+                t_x_input := track(wire("x", contacts(input, "x"), x_in := via(x_col))),
+                ground := rail("vss", contacts(input, "vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(power2, source, driver, ground2),
+                vss_right := column("vss"),
+                right_end(power2, source, driver, ground2),
+                out_pin := column("out", pin = True),
+            ],
+            rows = [
+                power2 := rail("vdd", contacts(source, "vdd")),
+                t_out_source := track(wire("out", contacts(source, "out"), o_src := via(out_pin))),
+                source := row("MP2", sd = "up"),
+                t_bias_source := track(wire("bias", b_src := via(bias_pin), gate(source, "bias"))),
+                t_x_driver := track(wire("x", x_drv := via(x_col), gate(driver, "x"))),
+                driver := row("MN2", sd = "down"),
+                t_out_driver := track(wire("out", contacts(driver, "out"), o_drv := via(out_pin))),
+                ground2 := rail("vss", contacts(driver, "vss"), w_g := via(vss_right)),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(cc, rz, body),
+                right_end(cc, rz, body),
+            ],
+            rows = [
+                cc := capacitors("CC", contacts = "left"),
+                rz := resistors("RZ", body := rail("vss", pin = True), turned = ["RZ"]),
+            ],
+            straps = [
+                strap("z", contacts(cc, "z"), contacts(rz, "z"), layer = metal),
+            ],
+        ),
+    ],
+    align = "top",
+    straps = [
+        strap("vdd", power, power2, layer = "m2"),
+        strap("out", o_cc := via(out_pin), contacts(cc, "out"), layer = metal),
+        strap("x", x_rz := via(x_col), contacts(rz, "x"), layer = "m2"),
+        strap("vss", ground, ground2, layer = "m2"),
+        strap("vss", w_b := via(vss_right), body, layer = "m2"),
+    ],
+    statements = [
+        above(x_in, x_drv),
+        above(x_drv, x_rz),
+        above(b_load, b_src),
+        above(o_cc, o_src),
+        above(o_cc, o_drv),
+        above(w_g, w_b),
+    ],
+)

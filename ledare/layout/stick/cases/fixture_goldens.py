@@ -47,6 +47,7 @@ from ledare.layout.stick.cases import (
     crossings,
     dummies,
     dummy_switches,
+    frames,
     landings,
     resistors,
     rings,
@@ -66,6 +67,7 @@ FAMILIES = (
     "crossings",
     "dummies",
     "dummy_switches",
+    "frames",
     "landings",
     "resistors",
     "rings",
@@ -442,6 +444,34 @@ def fixtures(family: str) -> Iterator[Fixture]:
             dummy_switches.dummy_switch,
             CaseParameters(stepped=True),
         )
+    elif family == "frames":
+        # The pictures' names: the gaps between the frames that each draws
+        # at, the lowering's (`auto`), stated least, or pinned.
+        for name, diagram_name, schematic, p in (
+            ("top gaps=auto", "top", frames.TWO_STAGES, CaseParameters()),
+            (
+                "bottom gaps=at_least_2500_1000",
+                "bottom",
+                frames.TWO_STAGES,
+                CaseParameters(),
+            ),
+            ("wide gaps=auto", "top", frames.WIDE_RESISTOR, CaseParameters()),
+            ("level gaps=auto", "level", frames.TWO_STAGES, CaseParameters()),
+            (
+                "top gaps=2000_2500",
+                "top",
+                frames.TWO_STAGES,
+                CaseParameters(pinned=True),
+            ),
+            (
+                "bottom gaps=2000_2500",
+                "bottom",
+                frames.TWO_STAGES,
+                CaseParameters(pinned=True),
+            ),
+            ("mirrored gaps=auto", "mirrored", frames.TWO_PAIRS, CaseParameters()),
+        ):
+            yield Fixture(name, f"frames_{diagram_name}.stk", schematic, p)
     elif family == "landings":
         for name, schematic in (
             ("between", landings.landing_tail),
