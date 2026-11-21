@@ -56,15 +56,16 @@ set of the protos of the block's code (`name_parameters_descriptors`), by which
 the host reads the parameters, so the BUILD names the script alone. A variant of
 the block (`ledare_variant`) draws with the block's script at its own
 parameters. `//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a
-matched pair over its tap, on both PDKs, with a variant, a Python parent that
-places it, and a sweep. `//blocks/voltage_divider:voltage_divider_procedural` is
-a block's: its units on a row of resistors, joined by a choice of the PDK's, a
-chain of any length. `//blocks/double_tail:double_tail_procedural` is another:
-the construction that the double tail's pictures were drawn from, whose routes
-depend on the sizes. Each is a block of its own over another block's schematic,
-spec and parameters' message (`schematic = "double_tail.schi"`, with the double
-tail's code without its layout's in its `deps`), as a procedural layout beside a
-block's pictures or diagram is, a block's layout being one kind
+matched pair over its tap, on both PDKs, with a variant, a parent drawn from its
+stick diagram that places it as a row of cells, and a sweep.
+`//blocks/voltage_divider:voltage_divider_procedural` is a block's: its units on
+a row of resistors, joined by a choice of the PDK's, a chain of any length.
+`//blocks/double_tail:double_tail_procedural` is another: the construction that
+the double tail's pictures were drawn from, whose routes depend on the sizes.
+Each is a block of its own over another block's schematic, spec and parameters'
+message (`schematic = "double_tail.schi"`, with the double tail's code without
+its layout's in its `deps`), as a procedural layout beside a block's pictures or
+diagram is, a block's layout being one kind
 ([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
 double tail's procedural layout is a block of its own, ...").
 
@@ -235,13 +236,16 @@ left open once over the script's calls, and the reason, which the drawing states
 as `Layout.leave_open`: the block's own fill draws no squares and no mark over
 its box on them, and a parent's `finish` refuses its shapes over the block on
 any other layer that the block fills. The fixture's script leaves m3 and m4 open
-on sky130A, where its parent's `connect` joins its pins over it, and nothing on
-gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box clear, so that
-a cell that small has no fill of its own there; a diagram says that with `when`:
+on both PDKs, where its parent's stick diagram lays its tracks on m4 over the
+cell and lands them on its pins by vias: on sky130A the cell would carry its own
+fill there; on gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box
+clear, a cell that small has no dummy squares, but the fill marks its box closed
+on each layer that it doesn't leave open with that layer's blockage,
+`Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes off, so that
+a parent's fill reaches over it:
 
 ```python
-if pdk() == "sky130A":
-    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
+leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
 ```
 
 A statement's image under the schematic's symmetry, as a net's relaxation and

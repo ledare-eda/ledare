@@ -313,11 +313,12 @@ py_proto_library(
     deps = [":placing_proto"],
 )
 
-# A block of Python's that places the block drawn from its script, whose
-# layout action places the cells that the child's own actions drew, given
-# to it as data (ledare/layout/child_cells.py). On both PDKs: on sky130A
-# the child's script leaves m3 and m4 open (`leave_open`), where `connect`
-# joins its pins over it, which its own fill would otherwise hold.
+# A block drawn from its stick diagram, placing.stk, that places the block
+# drawn from its script, as a row of cells, whose layout action places the
+# cells that the child's own actions drew, given to it as data
+# (ledare/layout/child_cells.py): a diagram parent of a script child. On
+# both PDKs, the child's script leaving m3 and m4 open (`leave_open`),
+# where the diagram's tracks on m4 lie over it and land on its pins.
 ledare_block(
     name = "placing",
     srcs = [
@@ -325,19 +326,19 @@ ledare_block(
     ],
     children = {"drawn": ":drawn"},
     generator = "placing:placing",
-    # Its own single cuts, which `connect` draws, one at each of the
+    # Its own single cuts, which its diagram states, one at each of the
     # child's pins: two of `in` and of `out`, one of `vss`.
     guideline_declines = {
         pdk: {"redundant_cuts": {
             "%s: via3" % net: {
                 "at_most": 1 if net == "vss" else 2,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
+                "why": "the diagram joins the ports by one cut, as the fixture draws it",
             }
             for net in ("in", "out", "vss")
         }}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    layout_py = "placing:placing_layout",
+    layout = "placing.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -367,7 +368,6 @@ layout_action_test(
     ],
     arguments = [
         "report",
-        "--layout=ledare.tests.script_layout_test.placing:placing_layout",
         "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
@@ -379,6 +379,7 @@ layout_action_test(
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
+    reference = "--layout=stick:generator=ledare.tests.script_layout_test.placing:placing;block=//ledare/tests/script_layout_test:placing;diagram=ledare/tests/script_layout_test/placing.stk;descriptors=ledare/tests/script_layout_test/placing_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb",
     target_under_test = ":placing_gf180mcuD_matching_report",
     unread = ["ledare/tests/script_layout_test/drawn.stk.star"],
 )

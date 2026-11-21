@@ -95,13 +95,56 @@ def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=chain)
 def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """X2 2 um to the right of X1, their pins joined by net with `m4`
-    wires across them, each a port's pin."""
-    x1 = layout.instance("X1")
-    x2 = layout.instance("X2")
+    """X2 2 um to the right of X1, each the cell that the inverter's own
+    layout drew placed (`Cell.place`), their pins joined by net with `m4`
+    wires across them, each with a via down to each of its pins, a port's
+    the port's pin: a's, mid's and y's from the top down, whose pins rise
+    from the gates and the drains to the top edge, and vss's and vdd's from
+    the bottom up, whose straps span the cell, a pitch apart."""
+    placed = [
+        layout.cell.place(
+            name,
+            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
+        )
+        for name in ("X1", "X2")
+    ]
+    x1, x2 = placed
     x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-    for net in ("vss", "a", "mid", "y", "vdd"):
-        layout.connect(net)
+    tech = layout.tech
+    pitch = layout.column_pitch("m4")
+    box = x1.bbox.union(x2.bbox)
+    top = tech.snap_down(box.y1 - pitch // 2)
+    bottom = tech.snap_up(box.y0 + pitch // 2)
+    heights = {"a": top, "mid": top - pitch, "y": top - 2 * pitch}
+    heights |= {"vss": bottom, "vdd": bottom + pitch}
+    ports = {port.name for port in layout.schematic.module.ports}
+    # Each instance's ports by the chain's net that its connection names.
+    joined = {
+        i.name: {c.net: c.port for c in i.connections}
+        for i in layout.schematic.module.netlist.instances
+    }
+    half = tech.width("m4") // 2
+    for net, y in heights.items():
+        pins = [
+            pin
+            for instance in placed
+            if net in joined[instance.name]
+            for pin in instance.pins(joined[instance.name][net])
+        ]
+        for pin in pins:
+            if not pin.rect.y0 + pitch // 2 <= y <= pin.rect.y1 - pitch // 2:
+                raise ValueError(
+                    f"{net}'s pin at {pin.rect} doesn't hold a wire at {y} nm"
+                )
+            layout.via(net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
+        if net in ports:
+            x0, x_1 = box.x0, box.x1
+        else:
+            x0 = min(pin.rect.x0 for pin in pins)
+            x_1 = max(pin.rect.x1 for pin in pins)
+        layout.wire(net, "m4", (x0 + half, y), (x_1 - half, y))
+        if net in ports:
+            layout.pin(net, "m4", Rect(x0, y - half, x_1, y + half))
 
 
 def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Layout:

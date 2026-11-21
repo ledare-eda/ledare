@@ -800,8 +800,11 @@ they are reached.
    quarter, through LVS.
 7. **The buffer.**
 8. **The DAC comparator.**
-9. **`instance`, `side_by_side` and `connect` deleted,** once Ledare's own
-   parents in Python, at least five, are diagrams or gone.
+9. **`instance`, `side_by_side` and `connect` deleted,** once the parents in
+   Python that use them are diagrams or place cells by `Cell.place`: of them,
+   two are blocks, the buffer and the DAC comparator (steps 7 and 8); the others
+   are Ledare's fixtures and test helpers, and the tests that build fixtures
+   with them.
 
 **Phase 2: subcells.**
 
