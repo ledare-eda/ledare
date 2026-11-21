@@ -86,10 +86,13 @@ fixtures are `ledare/tests/stick_block_test`'s `parent_drawn`, a diagram that
 places the fixture's own diagram block, `drawn_opened`, which leaves m4 and m5
 open, its three ports' tracks on m4 over it, each pinned from edge to edge; and
 `grandparent_drawn`, a diagram that places `parent_drawn` twice side by side and
-continues each of its m4 rails from one to the other. The build alone draws such
-a diagram yet: a tool that draws in its process, as a sweep does, draws a
-diagram's leaf alone
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", step 5).
+continues each of its m4 rails from one to the other. A tool that draws such a
+diagram in its process, as a sweep does, draws its children first, by the
+layouts of the children that its target declares, and gives their cells to the
+parent's drawing (`DiagramLayout`'s `children`, as `child_cells.drawn` draws
+them), which refuses a parent drawn without them; `parent_drawn_drawn_golden`
+and `grandparent_drawn_drawn_golden` hold such drawings to the cells that the
+build drew.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions
@@ -125,7 +128,8 @@ declared variant, which a parent places as data, never drawing it again
 ([decisions/layout_library.md](decisions/layout_library.md#hierarchy-and-pins),
 "A placed block's cell is the one that its own layout drew, ..."). A sweep, a
 standalone golden test or a parent's tool that draws the block at parameters
-that no target declares runs the same steps in its process.
+that no target declares runs the same steps in its process, a parent given the
+cells of its children, which the tool draws first.
 
 **Single cuts** are stated in the diagram (`single_cuts([...])`, or
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
@@ -690,12 +694,14 @@ refuses to place it again; `place_frames` refuses a row of cells, as the rows'
 placement doesn't place one in a frame beside others yet. It finds each cell
 among the cells that the layout is given (`Layout.children`) by its module's
 name, the Library's `top`, not by the generator and the parameters that made its
-block as `instance` does: a diagram parent's children are given by their module
-alone (`ChildCell.of_library`). Only the modules that the rows place are looked
-up and checked: where none is given of one, two different ones are, or they are
-another PDK's, the layout refuses the row before placing it, after the row's
-source, naming the instance and the module; Libraries of other modules are never
-read
+block as `instance` does. The build's draw step gives a diagram parent's
+children by their module alone (`ChildCell.of_library`); a tool that draws the
+parent in its process gives them with the generator and the parameters that drew
+them (`child_cells.drawn`), and the row finds them by their Library's `top` all
+the same. Only the modules that the rows place are looked up and checked: where
+none is given of one, two different ones are, or they are another PDK's, the
+layout refuses the row before placing it, after the row's source, naming the
+instance and the module; Libraries of other modules are never read
 ([decisions/layout_library.md, Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins),
 "A placed block's cell is the one that its own layout drew, ..."). A lowering
 that widens the gaps moves the cells with their row, in the layout and in its

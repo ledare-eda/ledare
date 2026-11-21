@@ -12,3 +12,18 @@ message Pair {
   ledare.Length first = 1;
   ledare.Length second = 2;
 }
+
+// An inverter's parameters with a field of its layout's alone, `stage`,
+// which draws its cells otherwise and leaves its circuit as it is, as a
+// block's variant may state a layout's option.
+message Styled {
+  ledare.Length width = 1;
+  bool stage = 2;
+}
+
+// A parent's parameters with two fields of one child generator's, of which
+// its schematic places `second`'s alone.
+message Styles {
+  Styled first = 1;
+  Styled second = 2;
+}

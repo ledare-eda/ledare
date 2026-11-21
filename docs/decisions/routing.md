@@ -7255,9 +7255,20 @@ write them, and runs the four steps, Stick's programs as processes, as the
 actions run them; for a script, `ScriptLayout`
 (ledare/layout/procedural/script_layout.py), which writes them alike and runs
 the two steps, the host as a process ("A block's procedural layout is drawn by
-two build actions, ..."). A child that is a diagram or a script of a Python
-parent is drawn so too (`--child-layout`). No check draws one: a parent's
-matching action reads the cells that its children's actions drew
+two build actions, ..."). A child that is a diagram or a script is drawn so too
+(`--child-layout`), and a diagram that places blocks is given their cells, drawn
+first so (`child_cells.drawn`), which its `Layout` takes and its rows of cells
+find by their modules, as the build's draw step is given those that its
+children's layout actions drew (`--child-cells`), so that the two draw one cell;
+`DiagramLayout` refuses a parent without them, naming `children`, on every call,
+its cache keyed by them too. A declared child that no instance is drawn from,
+but whose generator made a placed block, is drawn at its field's parameters and
+given by its module, as the build gives every declared child's cells, so that a
+row of cells refuses a module's two different cells in a tool's process as the
+build's does. The draw step makes the schematic's block from the circuit
+(`Block.of_package`), the tool's process has it from the generator; either
+places the instances' blocks, which a row of cells flattens. No check draws one:
+a parent's matching action reads the cells that its children's actions drew
 (layout_library.md, "A placed block's cell is the one that its own layout drew,
 ..."), so a diagram's or a script's lowering solves once per declared variant,
 in its own drawing action, never once per ancestor. The checks' programs, which
@@ -7280,7 +7291,11 @@ block's sizes are explored); each tool writing the variant's files and running
 the host itself (three copies of `ScriptLayout`'s steps, as the parity, renaming
 and derived gaps tests had them); a tool wrapping the drawing step's
 `apply_lowering` to keep what it drew (a private name of diagram.py's that each
-such tool would patch alike).
+such tool would patch alike); a tool's process drawing a diagram parent on
+`Block.of_package` of the variant's circuit, as the draw step does (the
+generator's block places the same blocks, and keeps their origins); and the
+children's cells written to files and read back as `--child-cells` (a copy of
+`child_cells.drawn`'s cells through bytes, which hold the same Libraries).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the

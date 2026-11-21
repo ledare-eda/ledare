@@ -627,6 +627,54 @@ layout_golden_test(
     ],
 )
 
+# Golden tests of the diagram parents drawn in the test's process, as a
+# sweep draws them: each child drawn first, from its diagram, by the
+# framework's steps run in the process (`--child-layout`), and its cells
+# given to the parent's `DiagramLayout`. Their entries are the parents' own
+# goldens', as their build's draw steps drew them (grandparent_drawn's
+# flattens X1/X1 through the schematic's blocks).
+layout_golden_test(
+    name = "parent_drawn_drawn_golden",
+    block = ":parent_drawn",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+layout_golden_test(
+    name = "grandparent_drawn_drawn_golden",
+    block = ":grandparent_drawn",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# The parent drawn in the test's process, its cache keyed by its children's
+# cells and every call checked (parent_drawn_cache_test.py), from the
+# golden test's arguments, which name its layout, its child's and its
+# parameters as the build writes them. Small: its two draws take about a
+# second.
+py_test(
+    name = "parent_drawn_cache_test",
+    size = "small",
+    srcs = ["parent_drawn_cache_test.py"],
+    args = ["$(rlocationpath :parent_drawn_drawn_golden_arguments)"],
+    data = [":parent_drawn_drawn_golden_arguments"],
+    deps = [
+        ":parent_drawn",
+        "//ledare:parameters",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:errors",
+        "//ledare/layout:references",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A sweep of the block (ledare/sweep), its diagram drawn at widths that no
 # target declares, through layout, DRC, LVS and post-layout simulation of
 # its spec (drawn_sweep_test.py). Medium: two variants, each through

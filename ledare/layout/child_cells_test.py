@@ -3,8 +3,10 @@ to it as data, as the build reads them from the children's layout actions
 (`read`) and as a tool draws them in its process (`drawn`), by the layouts
 of the children that the parent's target declares (`child_layouts`), and
 what placing them refuses: cells of another PDK, of another module, or at
-other parameters; and a cell found by its module's name, as a row of cells
-finds it, whether given with what drew it or by its module alone."""
+other parameters; a cell found by its module's name, as a row of cells
+finds it, whether given with what drew it or by its module alone; and a
+declared child that draws a placed module's other cells, which a row of
+cells refuses, as the build's does."""
 
 from __future__ import annotations
 
@@ -15,8 +17,8 @@ from pathlib import Path
 from ledare import units, units_pb2
 from ledare.layout import child_cells
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
-from ledare.layout.child_cells_test_pb2 import Pair
-from ledare.layout.inverter_case import draw_inverter
+from ledare.layout.child_cells_test_pb2 import Pair, Styled, Styles
+from ledare.layout.inverter_case import draw_inverter, draw_stage
 from ledare.layout.layout import Layout, LayoutError, layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
@@ -92,6 +94,29 @@ def pair(p: Pair, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=pair)
 def pair_layout(p: Pair, layout: Layout) -> None:
     _side_by_side(layout)
+
+
+@generator(parameters=Styled, ports=_PORTS)
+def styled(p: Styled, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter, `p.width` wide; `p.stage` is its layout's alone."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p.width), core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+
+
+@layout(schematic=styled)
+def styled_layout(p: Styled, layout: Layout) -> None:
+    """The inverter's cells, or, with `stage`, a stage's routing of them,
+    other cells of the same module."""
+    (draw_stage if p.stage else draw_inverter)(layout)
+
+
+@generator(parameters=Styles, ports=_PORTS)
+def second_style(p: Styles, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter of `p.second`; `first`, declared beside it, is placed by
+    nothing."""
+    netlist.add("X1", styled(p.second, pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
 def _sources(cells: ChildCells) -> dict[int, str]:
@@ -318,6 +343,44 @@ class ChildCellsTest(unittest.TestCase):
             r"\(low_offset_layout\), and none of those fields holds",
         ):
             child_cells.drawn(chain(units.um(2), self.pdk), self.pdk, declared)
+
+    def test_a_declared_child_that_draws_a_placed_module_again(self) -> None:
+        """A declared child that no instance is drawn from, but whose
+        generator made a placed block, is drawn at its field's parameters
+        and given by its module, as the build gives a parent every declared
+        child's cells: where it draws a placed module's other cells, a row
+        of cells refuses the module, as the build's does (the review of
+        !928); where it draws another module, it isn't given."""
+        declared = (
+            ChildLayout("first", styled_layout),
+            ChildLayout("second", styled_layout),
+        )
+        width = units.um(4)
+        staged = Styles(
+            first=Styled(width=width, stage=True), second=Styled(width=width)
+        )
+        block = second_style(staged, self.pdk)
+        cells = child_cells.drawn(block, self.pdk, declared)
+        self.assertEqual(
+            sorted(c.source for c in cells),
+            [
+                "styled_layout, drawn in this process",
+                "styled_layout, drawn in this process (first)",
+            ],
+        )
+        with self.assertRaisesRegex(
+            LayoutError, r"the cells given of its module, styled\S*, differ"
+        ):
+            cells.of_module("X1", block.instance("X1").name, self.pdk)
+        # A field that draws another module, or the same cells, adds none.
+        for first in (Styled(width=units.um(5), stage=True), Styled(width=width)):
+            with self.subTest(first=str(first)):
+                p = Styles(first=first, second=Styled(width=width))
+                cells = child_cells.drawn(second_style(p, self.pdk), self.pdk, declared)
+                self.assertEqual(
+                    [c.source for c in cells],
+                    ["styled_layout, drawn in this process"],
+                )
 
     def test_child_layouts_read_the_builds_arguments(self) -> None:
         """Each child's layout as `--child-layout`, by the path of fields to

@@ -151,6 +151,7 @@ py_test(
         ":diagram",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
+        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:errors",

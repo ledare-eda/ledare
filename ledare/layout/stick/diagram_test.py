@@ -18,8 +18,8 @@ source, which copies no block, and its diagram's copy
   (fixtures/mirrored.stk) marks its cell so, for its fill, and the same
   one whose `mirror_y` has `within` (fixtures/mirrored_within.stk), or
   one with no `mirror_y`, doesn't;
-- a schematic that places blocks is refused, as a tool's process draws a
-  diagram's leaf alone;
+- a schematic that places blocks is refused without their cells, naming
+  what to pass, and with cells of another module;
 - the layout drawn with what the lowering drew, on the rows that it drew
   on, for a tool that inspects the routes (`DiagramLayout.drawn`);
 - a reference reads as the build writes it, and fails naming what it
@@ -44,6 +44,7 @@ from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.routing.lowering.metric import ConstraintError
@@ -303,13 +304,20 @@ class DrawTest(unittest.TestCase):
                 self.assertEqual(geometry.top_to_bottom, marked)
                 self.assertEqual(from_library(library).top_to_bottom, marked)
 
-    def test_a_diagram_draws_a_leaf(self) -> None:
-        with self.assertRaisesRegex(
-            LayoutError,
-            "in a tool's process, a stick diagram draws a leaf block alone, which "
-            "places no other",
-        ):
-            _layout("transistor", placing).draw(NoParameters(), _gf180())
+    def test_a_parent_is_refused_without_its_childrens_cells(self) -> None:
+        pdk = _gf180()
+        other = cell_pb2.Library(pdk=pdk.name, top="other")
+        for children in (None, ChildCells([ChildCell.of_library(other, "a test")])):
+            with (
+                self.subTest(children=children),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    "placing\\S* places drawn\\S*, whose cells a stick diagram drawn in a "
+                    "tool's process is given, .*: pass `children`, the children's "
+                    "cells drawn first",
+                ),
+            ):
+                _layout("transistor", placing).draw(NoParameters(), pdk, children)
 
     def test_drawn_gives_the_layout_with_what_the_lowering_drew(self) -> None:
         made = _layout("transistor").drawn(_DRAWN, _gf180())
