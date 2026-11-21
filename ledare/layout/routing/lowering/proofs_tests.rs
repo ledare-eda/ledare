@@ -1519,6 +1519,12 @@ impl Physical {
         }
     }
 
+    /// The pieces of merged metal that the pins' terminals are of, with the
+    /// shapes drawn before the routing (`pin_pieces`).
+    fn pieces(&self) -> Ordered<String, usize> {
+        pin_pieces(&self.terminals, &self.base, &[]).0
+    }
+
     fn pin(&mut self, name: &str, rect: Rect, net: &str) {
         self.graph.nodes.push(pin(name, name, NativeArea::OFF));
         self.terminals
@@ -1537,8 +1543,9 @@ impl Physical {
         let all: Vec<Footprint> = original.iter().chain(fills).cloned().collect();
         let coordinates = [("$zero".into(), 0)].into();
         let at = |f: &Footprint| f.shape(&coordinates);
+        let pieces = self.pieces();
         let one = |a: &Footprint, b: &Footprint| {
-            one_conductor(a, b, &self.continued, &self.sources, &self.held)
+            one_conductor(a, b, &self.continued, &self.sources, &self.held, &pieces)
         };
         let mut cs = Constraints::new(self.tech.grid(), &[], metric::Native);
         lacks(
@@ -2458,17 +2465,19 @@ fn a_rail_holds_a_vias_pad_only_on_the_rails_layer() {
         &b,
         &scene.continued,
         &scene.sources,
-        &scene.held
+        &scene.held,
+        &scene.pieces()
     ));
 }
 
 #[test]
-fn two_shapes_that_each_meet_a_pin_of_one_terminal_are_one_conductor() {
+fn two_shapes_that_each_meet_a_pin_of_one_piece_are_one_conductor() {
     // A cell's terminal on m3, two pins of it, as two columns that stand
     // on one cell's pin each meet their own: two m3 shapes of its net that
     // meet them are one conductor, the terminal's metal joining them; not
     // one of another net, nor one on m4, nor two that meet pins of two
-    // terminals.
+    // terminals apart, but of two that metal drawn before the routing joins
+    // into one piece (`pin_pieces`), as an object is of its piece's pins.
     use request_testing::{request_pin, shape};
     let mut m = first("sky130A");
     let rows = m
@@ -2527,13 +2536,28 @@ fn two_shapes_that_each_meet_a_pin_of_one_terminal_are_one_conductor() {
         &[],
         &Ordered::new(),
     );
+    let pieces = scene.pieces();
     let one = |a: &Footprint, b: &Footprint| {
-        one_conductor(a, b, &scene.continued, &scene.sources, &scene.held)
+        one_conductor(a, b, &scene.continued, &scene.sources, &scene.held, &pieces)
     };
     assert!(one(&above, &below));
     assert!(!one(&above, &other));
     assert!(!one(&above, &higher));
     assert!(!one(&above, &beyond));
+    // A bar of n on m3 drawn before the routing from one terminal's metal
+    // to the other's: one piece, so one conductor.
+    scene
+        .base
+        .push(Shape::new("m3", Rect::new(400, 300, 2000, 600), "n"));
+    let pieces = scene.pieces();
+    assert!(one_conductor(
+        &above,
+        &beyond,
+        &scene.continued,
+        &scene.sources,
+        &scene.held,
+        &pieces
+    ));
 }
 
 #[test]
@@ -3189,6 +3213,11 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
     // where every piece of the net on the layer has the landing of an access
     // from a pin of it among its joints (`native_joints`): the proof takes a
     // route as one conductor with an object only where it joins its piece.
+    // An object of x at 1000 to 1400, which touches nothing of p's, joins
+    // p and L through a bar of x drawn before, 300 to 1100, that overlaps
+    // both; one at 1500 to 1900, which a bar of y, 1300 to 1600, touches
+    // and joins to that object, joins neither: another net's metal joins no
+    // piece of x.
     use request_testing::graph::NativeAccess;
     let graph = request_testing::graph::Graph {
         nodes: vec![
@@ -3209,9 +3238,16 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
     let base = [
         Shape::new("m3", at(0), "x"),
         Shape::new("m3", at(2000), "x"),
+        Shape::new("m3", Rect::new(300, 100, 1100, 300), "x"),
+        Shape::new("m3", Rect::new(1300, 100, 1600, 300), "y"),
     ];
     let mut objects = Ordered::new();
-    for (name, x0) in [("near", 0), ("far", 2000)] {
+    for (name, x0) in [
+        ("near", 0),
+        ("far", 2000),
+        ("bridged", 1000),
+        ("beyond", 1500),
+    ] {
         let mut o = Object::of(at(x0));
         o.layers = vec!["m3".into()];
         o.net = "x".into();
@@ -3228,5 +3264,8 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
             .collect()
     };
     assert_eq!(joints("near"), ["L", "p"]);
-    assert!(joints("far").is_empty(), "{:?}", joints("far"));
+    assert_eq!(joints("bridged"), ["L", "p"]);
+    for name in ["far", "beyond"] {
+        assert!(joints(name).is_empty(), "{name}: {:?}", joints(name));
+    }
 }

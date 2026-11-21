@@ -1253,6 +1253,7 @@ fn larger_pad_position(
             continued: &Ordered::new(),
             sources: &small_ordered([("a".into(), "a".into())]),
             holding: &(Ordered::new(), Ordered::new()),
+            pieces: &Ordered::new(),
         },
     )
     .unwrap();

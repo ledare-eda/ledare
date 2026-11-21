@@ -46,6 +46,7 @@ fn a_shapes_width_beside_a_pads_sides_past_64_bits_is_refused() {
         continued: &none,
         sources: &none,
         holding: &holding,
+        pieces: &Ordered::new(),
     };
     for (size, refused) in [
         (i128::from(i64::MAX), false),

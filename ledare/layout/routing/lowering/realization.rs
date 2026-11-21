@@ -66,12 +66,14 @@ impl From<placing::Wider> for Error {
 }
 
 /// What the separation proof takes as one conductor once the fills are
-/// made (`filled`'s `one`): `one_conductor` with the graph's pins' sources
-/// and the vias whose pads a rail holds (`proofs::held`), of the
-/// footprints with the fills.
+/// made (`filled`'s `one`): `one_conductor` with the graph's pins' sources,
+/// the vias whose pads a rail holds (`proofs::held`), of the footprints
+/// with the fills, and the pieces of merged metal that the pins are of
+/// (`proofs::pin_pieces`).
 pub struct One {
     pub sources: Ordered<String, String>,
     pub held: Ordered<String, (String, String)>,
+    pub pieces: Ordered<String, usize>,
 }
 
 impl One {
@@ -83,7 +85,7 @@ impl One {
         b: &Footprint,
         continued: &Ordered<String, String>,
     ) -> bool {
-        proofs::one_conductor(a, b, continued, &self.sources, &self.held)
+        proofs::one_conductor(a, b, continued, &self.sources, &self.held, &self.pieces)
     }
 }
 
@@ -185,7 +187,12 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
         footprints,
         given.continued,
     );
-    let one = One { sources, held };
+    let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
+    let one = One {
+        sources,
+        held,
+        pieces,
+    };
     let joined = joined_gaps(given, footprints, &|a, b| one.is_one(a, b, given.continued))?;
     footprints.extend(joined);
     Ok(one)

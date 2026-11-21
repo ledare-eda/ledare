@@ -8025,6 +8025,131 @@ mod cell_rails {
     }
 }
 
+/// Two pins of different terminals that a bar of their net, drawn before
+/// the routing, joins into one piece of merged metal, through the passes:
+/// the separation proof takes what stands on each as one conductor
+/// (decisions/routing.md, "The lowering fills the gap between two shapes of
+/// one net that its proof takes as one conductor, ..."; `proofs::pin_pieces`).
+mod one_piece {
+    use super::withins::{bare, box_of, drawn};
+    use super::*;
+    use request_testing::graph::pin::NativeArea;
+    use request_testing::graph::segment::Direction::{DOWN, LEFT};
+    use request_testing::{pin, request_pin, shape};
+
+    /// A request on sky130A of net n, with a row of cells, `cells`, of one
+    /// cell, X1, whose two terminals l and r of n on m3, each 400 nm wide
+    /// and 600 tall, stand diagonally apart, l at 0 to 400 across and 0 to
+    /// 600 up, r at 500 to 900 and 700 to 1300, joined by `bar`, an m3 bar
+    /// of n drawn before the routing, where given. A run from l up, `a`,
+    /// turns at `ja` right to a pin t far right; one from r down, `b`, turns
+    /// at `jb` left to a pin u far left: so the length of each run's second
+    /// part takes its first part as near the other's side as its pin lets
+    /// it, `a` against l's right edge and `b` against r's left edge, 100 nm
+    /// apart across, where m3 asks 0.3 um, beside each other over the height
+    /// that both pins and the bar span.
+    fn two_terminals(bar: Option<(i64, i64, i64, i64)>) -> lowering::Request {
+        let mut m = bare(&["n"]);
+        let terminals = [
+            ("cells.X1.l", rect(0, 0, 400, 600)),
+            ("cells.X1.r", rect(500, 700, 900, 1300)),
+        ];
+        let mut rows = placed::Rows {
+            rows: vec![placed::Row {
+                name: "cells".into(),
+                envelope: buffa::MessageField::some(rect(-1000, -1000, 2000, 2000)),
+                contacts: terminals
+                    .iter()
+                    .map(|(name, at)| placed::Contact {
+                        name: name.to_string(),
+                        shape: buffa::MessageField::some(shape("m3", "n", at.clone())),
+                        region: buffa::MessageField::some(at.clone()),
+                        kind: placed::contact::Kind::TERMINAL.into(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        for (name, at) in &terminals {
+            rows.pins
+                .push(request_pin(name, shape("m3", "n", at.clone())));
+            rows.objects.push(placed::Object {
+                name: format!("native.{name}"),
+                rect: buffa::MessageField::some(at.clone()),
+                row: "cells".into(),
+                role: placed::object::Role::SUPPORT.into(),
+                net: "n".into(),
+                ..Default::default()
+            });
+            for anchor in [name.to_string(), format!("native.{name}")] {
+                rows.anchors.push(placed::Anchor {
+                    name: anchor,
+                    row: "cells".into(),
+                    ..Default::default()
+                });
+            }
+        }
+        if let Some((x0, y0, x1, y1)) = bar {
+            let bar = shape("m3", "n", rect(x0, y0, x1, y1));
+            rows.owners.push(placed::Owner {
+                shape: 0,
+                row: "cells".into(),
+                ..Default::default()
+            });
+            rows.shapes.push(bar.clone());
+            m.placed.get_or_insert_default().shapes.push(bar);
+        }
+        m.pins.extend(rows.pins.iter().cloned());
+        withins::objects(&mut m).extend(rows.objects.iter().cloned());
+        m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(rows);
+        m.pins.push(request_pin(
+            "t",
+            shape("m3", "n", rect(4000, 2300, 4400, 2700)),
+        ));
+        m.pins.push(request_pin(
+            "u",
+            shape("m3", "n", rect(-3500, -1700, -3100, -1300)),
+        ));
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("pl", "cells.X1.l", NativeArea::OFF),
+            pin("pr", "cells.X1.r", NativeArea::OFF),
+            pin("t", "t", NativeArea::OFF),
+            pin("u", "u", NativeArea::OFF),
+            junction("ja", "m3", false),
+            junction("jb", "m3", false),
+        ]);
+        g.segments.extend([
+            segment("a", "m3", "pl", "ja", UP, 300, false),
+            segment("a2", "m3", "ja", "t", RIGHT, 300, false),
+            segment("b", "m3", "pr", "jb", DOWN, 300, false),
+            segment("b2", "m3", "jb", "u", LEFT, 300, false),
+        ]);
+        m
+    }
+
+    #[test]
+    fn runs_on_two_terminals_that_a_bar_joins_stand_nearer_than_the_space() {
+        // With the bar, 0 to 900 across and 550 to 750 up, overlapping both
+        // terminals, l and r are one piece: `a` and `b` are one conductor,
+        // so neither the completion nor the proof keeps them apart, and
+        // they stand 100 nm apart across, `a` 100 to 400 and `b` 500 to 800.
+        // Held to one terminal source, as before, the two pins would be of
+        // two sources, and the completion would order `a` left of `b` at
+        // m3's 0.3 um, standing `a` at 0 to 300 and `b` at 600 to 900.
+        let across = |m: &lowering::Request| {
+            let d = drawn(m);
+            (box_of(&d, "a", "m3").2, box_of(&d, "b", "m3").0)
+        };
+        assert_eq!(across(&two_terminals(Some((0, 550, 900, 750)))), (400, 500));
+        // Without the bar, l and r are two pieces, and so are `a` and `b`:
+        // the completion orders `a` left of `b` at m3's space.
+        assert_eq!(across(&two_terminals(None)), (300, 600));
+    }
+}
+
 /// What a drawing reports of its objective's levels and of its passes'
 /// CP-SAT work, on small requests whose rows don't move, each level
 /// derived from the geometry or from the definition that it reports
