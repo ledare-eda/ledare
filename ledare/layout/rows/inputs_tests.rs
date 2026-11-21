@@ -3,6 +3,7 @@ use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Mosfet, Netlist, PdkCapacitor, Polarity, Port, ResistanceCritical,
     SymmetryPair, intent,
 };
+use part_rust_proto::ledare::stick::Part;
 use rows::declarations::{Capacitors, Taps, Transistors};
 use rows::messages::row_message;
 use rows::text::Value;
@@ -617,6 +618,79 @@ fn paired_instances_stand_in_a_mirrored_row_each_the_other_s_image() {
          XN with XP, but XN is in no row with an axis; dac.stk:3: instances('XP XN', \
          name='arrays', mirrored=('XP',)): the schematic pairs XP with XN, but XP is in no row \
          with an axis"
+    );
+}
+
+/// The subcell `core` of [`pair`], which owns M1 and M2, the pair, with an
+/// axis where `axis`, its cells left out, as the check reads none.
+fn core(axis: bool) -> message::Subcell {
+    message::Subcell {
+        part: MessageField::some(Part {
+            name: "core".to_string(),
+            devices: vec!["M1".to_string(), "M2".to_string()],
+            ports: names("inn inp outn outp tail vss"),
+            axis,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_subcell_mirrors_the_pairs_that_it_owns_where_it_has_an_axis() {
+    // The pair's M1 and M2 drawn by the subcell core, alone in a row of
+    // cells: with an axis, which its own rows mirror them about, the check
+    // takes them as mirrored, and the rest of the circuit, M0 drawn by the
+    // layout's own row below, as itself; without one, refused, as a row of
+    // them without an axis is, however its own rows' check went, which
+    // checks no row of transistors without an axis.
+    let module = pair(vec![sym("M1", "M2")]);
+    let package = package(&module);
+    let subcell = Native::Instances(rows::declarations::Instances {
+        left: names("core"),
+        right: None,
+        name: Value::from("pair"),
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("cut.stk:3".to_string()),
+    });
+    let rows = [subcell, row("tail", "M0", None, "cut.stk:4")];
+    let declared = declarations(&rows);
+    assert_eq!(
+        check_pairs_among(&package, &module, &declared, &[core(true)]),
+        Ok(())
+    );
+    let Err(Failure::Rows(words)) = check_pairs_among(&package, &module, &declared, &[core(false)])
+    else {
+        panic!("a subcell without an axis that owns a pair passes");
+    };
+    assert_eq!(
+        words,
+        "cut.stk:3: instances('core', name='pair'): the schematic pairs M1 with M2, but M1 is in \
+         the subcell core, which has no axis; cut.stk:3: instances('core', name='pair'): the \
+         schematic pairs M2 with M1, but M2 is in the subcell core, which has no axis"
+    );
+    // Beside another cell, whose row's centring would move its axis off
+    // the row's, refused, its axis whatever.
+    let mixed = Native::Instances(rows::declarations::Instances {
+        left: names("core X4"),
+        right: None,
+        name: Value::from("pair"),
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("cut.stk:3".to_string()),
+    });
+    let Err(Failure::Rows(words)) =
+        check_pairs_among(&package, &module, &declarations(&[mixed]), &[core(true)])
+    else {
+        panic!("a subcell among other cells passes");
+    };
+    assert_eq!(
+        words,
+        format!(
+            "cut.stk:3: instances('core X4', name='pair'): the subcell core {}",
+            rows::instances::ALONE
+        )
     );
 }
 

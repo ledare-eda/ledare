@@ -166,6 +166,7 @@ mod rows_of_cells {
                 cells: &libraries,
                 differing: &BTreeSet::new(),
                 modules: &modules,
+                subcells: &BTreeMap::new(),
             },
             matched: &BTreeSet::new(),
             current: &[],

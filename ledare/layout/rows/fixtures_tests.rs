@@ -91,6 +91,19 @@ pub fn half(pdk: &str) -> Library {
     library("HALF", pdk)
 }
 
+/// testdata/subcell_chain.txtpb's Library, the cells of a subcell of
+/// cells_circuit.txtpb's top that owns X1 and X2, drawn on PDK `pdk`.
+pub fn subcell_chain(pdk: &str) -> Library {
+    library("SUBCELL_CHAIN", pdk)
+}
+
+/// testdata/subcell_core.txtpb's Library, the cells of a subcell of
+/// cells_circuit.txtpb's latch that owns its pair, with an axis of its own
+/// at its x = 0, drawn on PDK `pdk`.
+pub fn subcell_core(pdk: &str) -> Library {
+    library("SUBCELL_CORE", pdk)
+}
+
 /// The fixtures' Libraries on `pdk`, by the module that each lays out:
 /// double's, unit's, wide's, latch's and half's.
 pub fn libraries(pdk: &str) -> BTreeMap<String, Library> {

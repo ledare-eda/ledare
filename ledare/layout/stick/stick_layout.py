@@ -13,6 +13,7 @@ place_rows.rs), which runs no Python:
         --gds=<out.gds> --cells=<out.binpb> --drawing=<out.binpb>
         --spice=<out.spice> --circuit=<out.binpb>
         [--child-cells=<a child's target>|<its cells.binpb> ...]
+        [--subcells=<directory> --subcell-cells=<directory>]
 
 where COMMON is what every step reads of the diagram and the variant:
 
@@ -32,7 +33,11 @@ action drew, which `place_rows` is given too (`--cells`): its rows of
 cells place them, each found by its module's name (`Library.top`;
 ledare/layout/child_cells.py, `ChildCell.of_library`), as instances of the
 layout's cell, of the block that the circuit places there
-(`Block.of_package`). A step that fails prints
+(`Block.of_package`). A block's `draw` is given its subcells as
+`place_rows` is, `--subcells`, the directory that `stick_declarations`
+wrote, of their parts, and `--subcell-cells`, of the cells that their own
+drawings drew (`diagram.subcells`), which its rows of cells place, each
+alone in its row. A step that fails prints
 why, at the diagram's places, saying which block's layout on which process
 fails, and exits 1; nothing that reads the layout can then be built.
 
@@ -109,6 +114,11 @@ def _parser() -> argparse.ArgumentParser:
     # A child's cells, "<target>|<path>", for each child of a parent: what
     # `draw` of a diagram's rows of cells places.
     parser.add_argument("--child-cells", action="append", default=[])
+    # The block's subcells, as `place_rows` reads them: the directory that
+    # `stick_declarations` wrote of their parts, and that of the cells that
+    # their own drawings drew, which `draw` of the block's rows places.
+    parser.add_argument("--subcells")
+    parser.add_argument("--subcell-cells")
     # The block's `subcell_depth`, which the front end reads: the levels of
     # subcells that its diagram may nest, 1 where a subcell calls none.
     parser.add_argument("--subcell-depth", type=int, default=1)
@@ -165,7 +175,18 @@ def _placed(
     # needs nothing else of the PDK's.
     pdk = Pdk(pdk_pb2.Pdk.FromString(variant.descriptor.read_bytes()))
     package = circuit_pb2.Package.FromString(variant.circuit.read_bytes())
-    layout = Layout(Block.of_package(package), pdk, children_of(args.child_cells))
+    if (args.subcells is None) != (args.subcell_cells is None):
+        raise SystemExit(
+            "stick_layout draw: give --subcells and --subcell-cells together"
+        )
+    subcells = (
+        diagram.subcells(Path(args.subcells), Path(args.subcell_cells))
+        if args.subcells is not None and args.subcell_cells is not None
+        else []
+    )
+    layout = Layout(
+        Block.of_package(package), pdk, children_of(args.child_cells), subcells
+    )
     native = diagram.place(
         layout,
         parameters,

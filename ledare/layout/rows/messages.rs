@@ -19,12 +19,13 @@ use devices::{Rect, Shape};
 use placed::{Align, Gap};
 use placed_rust_proto::ledare::rows as view;
 use placement_rust_proto::ledare::rows as message;
+use python_format::repr;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
     self, Capacitors, CellRow, Half, Instances, Meet, Pins, Resistors, Taps, Transistors,
 };
-use crate::instances::Children;
+use crate::instances::{Children, Subcell};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
 use crate::text::Value;
 use crate::{
@@ -54,7 +55,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let least = LeastRows::of(request.least_rows.iter().map(String::as_str));
     let circuit = request.circuit.as_option().cloned().unwrap_or_default();
     let (devices, resistors, capacitors) = circuit_of(&circuit);
-    let instances: BTreeMap<String, Instance> = match &circuit.body {
+    let mut instances: BTreeMap<String, Instance> = match &circuit.body {
         Some(module::Body::Netlist(netlist)) => netlist
             .instances
             .iter()
@@ -62,12 +63,20 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
             .collect(),
         _ => BTreeMap::new(),
     };
-    let (cells, differing) = cells_of(&request.cells);
-    let modules: BTreeMap<String, Module> = request
+    let (mut cells, differing) = cells_of(&request.cells);
+    let mut modules: BTreeMap<String, Module> = request
         .modules
         .iter()
         .map(|m| (m.name.clone(), m.clone()))
         .collect();
+    let subcells = subcells_of(
+        &request.subcells,
+        &circuit,
+        &mut instances,
+        &mut cells,
+        &mut modules,
+    )
+    .map_err(|words| Failure::Error(Error::Rows(words)))?;
     let grounds: Grounds = circuit
         .ports
         .iter()
@@ -94,6 +103,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
             cells: &cells,
             differing: &differing,
             modules: &modules,
+            subcells: &subcells,
         },
         matched: &matched,
         current: &current,
@@ -223,6 +233,130 @@ fn cells_of(libraries: &[Library]) -> (BTreeMap<String, Library>, BTreeSet<Strin
         }
     }
     (found, differing)
+}
+
+/// What the rows of cells read of the request's subcells (`subcells`,
+/// rows/placement.proto's `Subcell`), by name, each placed as the cell that
+/// its own drawing drew: of each, an instance of `circuit`'s layout, named
+/// as its part is, whose module is its cell's, `Library.top`, its ports
+/// each joined to the layout's net of its name, added to `instances`; its
+/// cells added to `cells`, by that top; and a module of that name, of its
+/// ports, whose instances are those of `circuit` that its part owns, as
+/// `circuit` joins them, added to `modules`, which the blocks that its cell
+/// places are read through ([`instances::Children`]), the modules that
+/// theirs name being `circuit`'s, which the request carries already. A
+/// subcell named as an instance of `circuit` is or as another subcell,
+/// whose cell is named as a module or another block's cells are, or whose
+/// part owns an instance that `circuit` lacks, is refused, in the words of
+/// the RowsError that the placement raises, so that no name of the
+/// placement means two things.
+fn subcells_of(
+    given: &[message::Subcell],
+    circuit: &Module,
+    instances: &mut BTreeMap<String, Instance>,
+    cells: &mut BTreeMap<String, Library>,
+    modules: &mut BTreeMap<String, Module>,
+) -> Result<BTreeMap<String, Subcell>, String> {
+    let mut found: BTreeMap<String, Subcell> = BTreeMap::new();
+    let ours: BTreeMap<&str, &Instance> = match &circuit.body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .instances
+            .iter()
+            .map(|i| (i.name.as_str(), i))
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    for subcell in given {
+        let part = subcell.part.as_option().cloned().unwrap_or_default();
+        let library = subcell.cells.as_option().cloned().unwrap_or_default();
+        let name = part.name.clone();
+        let top = library.top.clone();
+        if name.is_empty() || top.is_empty() {
+            return Err(format!(
+                "a subcell of the request has no {}: give its part's name and its cells' top",
+                if name.is_empty() {
+                    "name"
+                } else {
+                    "cells' top"
+                }
+            ));
+        }
+        if instances.contains_key(&name) {
+            let what = if found.contains_key(&name) {
+                "another subcell"
+            } else {
+                "an instance of the schematic"
+            };
+            return Err(format!(
+                "the subcell {name} is named as {what} is: a row of cells names each by its \
+                 name, which can mean one of them alone"
+            ));
+        }
+        if top == circuit.name || modules.contains_key(&top) || cells.contains_key(&top) {
+            return Err(format!(
+                "the cell of the subcell {name} is named {}, as a module or a block's cells \
+                 are: a subcell's cell is named as no module is",
+                repr(&top)
+            ));
+        }
+        let mut owned = Vec::with_capacity(part.instances.len());
+        for instance in &part.instances {
+            let Some(found) = ours.get(instance.as_str()) else {
+                return Err(format!(
+                    "the subcell {name} owns {}, which is no instance of the schematic",
+                    repr(instance)
+                ));
+            };
+            owned.push((*found).clone());
+        }
+        instances.insert(
+            name.clone(),
+            Instance {
+                name: name.clone(),
+                module: top.clone(),
+                connections: part
+                    .ports
+                    .iter()
+                    .map(|port| circuit_rust_proto::ledare::Connection {
+                        port: port.clone(),
+                        net: port.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+        );
+        modules.insert(
+            top.clone(),
+            Module {
+                name: top.clone(),
+                ports: part
+                    .ports
+                    .iter()
+                    .map(|port| circuit_rust_proto::ledare::Port {
+                        name: port.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                body: Some(module::Body::Netlist(Box::new(
+                    circuit_rust_proto::ledare::Netlist {
+                        instances: owned,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        );
+        cells.insert(top, library);
+        found.insert(
+            name,
+            Subcell {
+                ports: part.ports.iter().cloned().collect(),
+                axis: part.axis,
+            },
+        );
+    }
+    Ok(found)
 }
 
 /// A digest of what the rows are placed of but their gaps: `request`, its

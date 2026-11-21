@@ -86,13 +86,35 @@ use crate::{Error, Result, seams};
 /// layout drew, by the module that they lay out (`Library.top`), the first
 /// given of each; the modules of which two different Libraries are given
 /// (`differing`), which a row of cells that places one refuses, as a layout
-/// holds one cell of a name, and no other; and the modules of the blocks,
-/// and of those that they place, by name.
+/// holds one cell of a name, and no other; the modules of the blocks, and
+/// of those that they place, by name; and the subcells of the layout's own
+/// stick diagram, by the name of the instance that places each
+/// ([`Subcell`]), whose instance, cell and module the request's are among
+/// those (`messages::subcells_of`).
 pub struct Children<'a> {
     pub instances: &'a BTreeMap<String, Instance>,
     pub cells: &'a BTreeMap<String, Library>,
     pub differing: &'a BTreeSet<String>,
     pub modules: &'a BTreeMap<String, Module>,
+    pub subcells: &'a BTreeMap<String, Subcell>,
+}
+
+/// Why a subcell stands alone in its row, after "the subcell <name> ", in
+/// the words that the rows' crate and `Layout` refuse a row of cells that
+/// places one among other cells by.
+pub const ALONE: &str = "stands among other cells of the row: a subcell stands alone in its row, as its call is its row's whole pattern, so that its axis stands on the row's";
+
+/// What a row of cells reads of a subcell beside its cell
+/// (stick_format.md, "Subcells"; rows/placement.proto, `Subcell`): the nets
+/// that cross its cut, its part's ports, which its pins are of; and whether
+/// its cell has an axis of its own, at its x = 0, which its rows align on,
+/// as its part says (`Part.axis`), where a block's cell has one if its
+/// module declares pairs ([`declares_pairs`]). A subcell is transparent: its
+/// shapes' nets are the layout's own, unprefixed, and the blocks that it
+/// places stand at their own paths ([`own`]).
+pub struct Subcell {
+    pub ports: BTreeSet<String>,
+    pub axis: bool,
 }
 
 /// A placed cell's pin: its port, its metal where the row puts it on the
@@ -867,7 +889,11 @@ fn flat(
 }
 
 /// The cell of instance `name` of the row, in its own coordinates, or what
-/// is wrong with it.
+/// is wrong with it. A block's private nets, which no connection of its
+/// instance joins, are `<name>/<net>`; a subcell's are none, as each net of
+/// its cell is the layout's own, and a block that it places has its private
+/// nets at its own path, `X1/<net>`, as it would were the layout to place it
+/// itself ([`Subcell`]), its pins each on a net that crosses its cut.
 fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<Own, String> {
     let instance = &children.instances[name];
     let module = &instance.module;
@@ -898,8 +924,10 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         .iter()
         .map(|c| (c.port.as_str(), c.net.as_str()))
         .collect();
+    let subcell = children.subcells.get(name);
     let net = |n: &str| match connections.get(n) {
         Some(outer) => outer.to_string(),
+        None if subcell.is_some() => n.to_string(),
         None => format!("{name}/{n}"),
     };
     let mut found = Flattening {
@@ -924,6 +952,13 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
     let mut pins = Vec::with_capacity(geometry.pins.len());
     for (k, p) in geometry.pins.iter().enumerate() {
         let Some(outer) = connections.get(p.net.as_str()) else {
+            if subcell.is_some() {
+                return Err(format!(
+                    "its cell has a pin of {}, which doesn't cross its cut: a subcell's pins \
+                     are of the nets that cross it, its part's ports",
+                    repr(&p.net)
+                ));
+            }
             return Err(format!(
                 "its cell has a pin of {}, which is no port of its module, {module}",
                 repr(&p.net)
@@ -1671,6 +1706,13 @@ pub fn drawn_in(
             }
         )));
     }
+    // A subcell stands alone in its row (stick_format.md, "Subcells"), so
+    // that its own axis, where its part has one, stands on the row's.
+    if names.len() > 1
+        && let Some(name) = names.iter().find(|n| children.subcells.contains_key(*n))
+    {
+        return Err(refused(format!("the subcell {name} {}", ALONE)));
+    }
     let mut standing: Vec<Standing> = Vec::with_capacity(names.len());
     for name in &names {
         let own = own(tech, children, name).map_err(refused)?;
@@ -1683,6 +1725,12 @@ pub fn drawn_in(
             .iter()
             .find(|(n, _)| n == name)
             .map_or(0, |(_, d)| *d);
+        if children.subcells.contains_key(name) && turn % 180 != 0 {
+            return Err(refused(format!(
+                "the subcell {name} is turned {turn}: a subcell is turned 180, or not at all, \
+                 as its quarter turns aren't built yet"
+            )));
+        }
         // The layers that it leaves open, cuts between two of them among
         // them, and the space that other shapes keep from each of its
         // shapes, which no turn changes ([`own_spaces`]).
@@ -1707,16 +1755,22 @@ pub fn drawn_in(
     let row = bounded(tech, least, side_by_side(tech, least, &standing)?)?;
     if let [only] = standing.as_slice() {
         let module = &children.instances[&only.name].module;
-        let Some(declared) = children.modules.get(module) else {
-            return Err(refused(format!(
-                "the request gives no module {module}, whose pairs say whether {}'s cell has an \
-                 axis of its own",
-                only.name
-            )));
+        let paired = match children.subcells.get(&only.name) {
+            Some(subcell) => subcell.axis,
+            None => {
+                let Some(declared) = children.modules.get(module) else {
+                    return Err(refused(format!(
+                        "the request gives no module {module}, whose pairs say whether {}'s cell \
+                         has an axis of its own",
+                        only.name
+                    )));
+                };
+                declares_pairs(declared)
+            }
         };
         // Its own axis, its x = 0, stands on the row's where it isn't
         // turned a quarter, which lays the axis across.
-        if declares_pairs(declared) && only.turn % 180 == 0 {
+        if paired && only.turn % 180 == 0 {
             let row = row.moved(-row.cells[0].transform.x, 0);
             return Ok(Drawn { axis: true, ..row });
         }

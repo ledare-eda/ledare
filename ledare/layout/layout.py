@@ -120,6 +120,7 @@ from ledare.layout.cell import (
     TapRowRecord,
     TransistorRowRecord,
     TurnedDeviceRecord,
+    from_library,
 )
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices
@@ -133,6 +134,7 @@ from ledare.layout.rows import declarations_pb2 as rows_declarations_pb2
 from ledare.layout.rows import from_message as rows_from_message
 from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.rows import native as native_rows
+from ledare.layout.rows import placement_pb2 as rows_placement_pb2
 from ledare.layout.rows.declarations import (
     CellRow,
     DeclarationError,
@@ -763,6 +765,14 @@ class _RowCell:
     bbox: Rect
 
 
+# Why a subcell stands alone in its row, in the rows' crate's words
+# (`instances::ALONE`).
+_SUBCELL_ALONE = (
+    "stands among other cells of the row: a subcell stands alone in its row, as "
+    "its call is its row's whole pattern, so that its axis stands on the row's"
+)
+
+
 @dataclass(frozen=True)
 class _Again:
     """What placing a layout's native rows again needs beside the rows, as
@@ -778,7 +788,9 @@ class _Again:
     (``meets``) and the groups of their instances whose fill exclusions
     merge (``fill_groups``), which a stick diagram's declarations state and
     the request carries, so that the rows placed again meet as they did and
-    stand as near."""
+    stand as near; and the subcells of a stick diagram that its rows of
+    cells place (``subcells``), which the request carries too, so that the
+    rows placed again place them again."""
 
     name: str
     tech: Tech
@@ -792,6 +804,7 @@ class _Again:
     row_cells: tuple[_RowCell, ...] = ()
     meets: tuple[rows_declarations_pb2.Meet, ...] = ()
     fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
+    subcells: tuple[rows_placement_pb2.Subcell, ...] = ()
 
     def placed_at(
         self,
@@ -823,6 +836,7 @@ class _Again:
             children=self.children,
             meets=self.meets,
             fill_groups=self.fill_groups,
+            subcells=self.subcells,
         )
 
     def place(
@@ -1168,7 +1182,11 @@ class Layout:
     instantiates drew, which `instance` places (see child_cells.py)."""
 
     def __init__(
-        self, schematic: Block, pdk: Pdk, children: ChildCells | None = None
+        self,
+        schematic: Block,
+        pdk: Pdk,
+        children: ChildCells | None = None,
+        subcells: Sequence[rows_placement_pb2.Subcell] = (),
     ) -> None:
         self.schematic = schematic
         self.pdk = pdk
@@ -1176,6 +1194,14 @@ class Layout:
         # own layouts drew them, which `instance` places; a layout drawn on
         # trial, as the buffer draws its joins, is given the same.
         self.children = ChildCells() if children is None else children
+        # The subcells of a stick diagram of the block, `def <name>():`,
+        # each its part and the cells that its own drawing drew, sorted by
+        # name, which its rows of cells place, alone in their rows, as the
+        # rows' placement's request carries them (`PlaceRequest.subcells`;
+        # stick_format.md, "Subcells"); and the `Cell` of each, by name,
+        # made once.
+        self.subcells = tuple(sorted(subcells, key=lambda s: s.part.name))
+        self._subcell_cells: dict[str, Cell] = {}
         try:
             self.tech = Tech(pdk)
         except TechError as error:
@@ -1203,6 +1229,7 @@ class Layout:
         # carries; and the cells that they placed, as instances of the
         # cell, and as a snapshot moves them (_RowCell).
         self._row_libraries: tuple[cell_pb2.Library, ...] = ()
+        self._row_subcells: tuple[rows_placement_pb2.Subcell, ...] = ()
         self._row_modules: tuple[circuit_pb2.Module, ...] = ()
         # The meets between rows of cells that the rows are placed with,
         # which only a stick diagram's declarations state
@@ -1449,7 +1476,12 @@ class Layout:
             drawn = replace(
                 self._again(), meets=meets, fill_groups=fill_groups
             ).placed_at(rows=rows, gaps=gaps, rail_widths=rail_widths or {})
-            rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
+            rows_inputs.check_pairs(
+                self.schematic.package,
+                self.schematic.module,
+                rows,
+                self._row_subcells,
+            )
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         native = self._draw_native(drawn, found)
@@ -1525,7 +1557,12 @@ class Layout:
             ).placed_at(
                 frames=frames, gaps=gaps, align=align, rail_widths=rail_widths or {}
             )
-            rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
+            rows_inputs.check_pairs(
+                self.schematic.package,
+                self.schematic.module,
+                rows,
+                self._row_subcells,
+            )
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         native = self._draw_native(drawn, found)
@@ -1618,11 +1655,26 @@ class Layout:
         which alone are looked up and checked, as the rows' placement looks
         up a module's cells only where a row places it. An instance that the
         schematic lacks is left to the rows' placement, which refuses it
-        after the row's source."""
+        after the row's source, but a subcell of the layout's (`subcells`),
+        which the request carries, every one, wherever a row of cells is, as
+        `place_rows` carries every subcell that it is given."""
         modules = {i.name: i.module for i in self.schematic.module.netlist.instances}
+        subcells = {s.part.name for s in self.subcells}
         found: dict[str, ChildCell] = {}
         for cells in rows:
             if isinstance(cells, Instances):
+                # A subcell stands alone in its row (stick_format.md,
+                # "Subcells"), so that its own axis stands on the row's, as
+                # the rows' placement refuses it otherwise.
+                among = [n for n in cells.names if n in subcells]
+                if among and len(cells.names) > 1:
+                    raise LayoutError(
+                        f"{self.schematic.name}: "
+                        + located(
+                            cells.source,
+                            f"{cells!r}: the subcell {among[0]} {_SUBCELL_ALONE}",
+                        )
+                    )
                 for name in cells.names:
                     if name not in modules:
                         continue
@@ -1639,11 +1691,13 @@ class Layout:
         for child in found.values():
             libraries.setdefault(child.library.top, child.library)
         self._row_libraries = tuple(libraries.values())
+        cells_placed = any(isinstance(r, Instances) for r in rows)
         self._row_modules = (
             rows_inputs.modules(self.schematic.package, self.schematic.module)
-            if any(isinstance(r, Instances) for r in rows)
+            if cells_placed
             else ()
         )
+        self._row_subcells = self.subcells if cells_placed else ()
         return found
 
     def _draw_native(
@@ -1665,27 +1719,30 @@ class Layout:
         }
         cells: list[_RowCell] = []
         rows = {p.name: r.declaration.name for r in drawn.rows for p in r.placements}
+        subcells = {s.part.name: s for s in self._row_subcells}
         for name, transform in _placements(drawn).items():
-            cell = self.children.cell_of(children[name])
+            subcell = subcells.get(name)
+            if subcell is not None:
+                # A subcell is transparent: its nets are the block's own,
+                # and the blocks that it places stand at their own paths,
+                # as the rows' placement reads it (`instances::own`).
+                cell = self._subcell_cell(subcell)
+                shapes = tuple(_flat(cell, self.schematic, "", {}))
+            else:
+                cell = self.children.cell_of(children[name])
+                shapes = tuple(
+                    _flat(
+                        cell,
+                        self.schematic.instance(name),
+                        f"{name}/",
+                        connections[name],
+                    )
+                )
             instance = self.cell.place(name, cell)
             instance.orient(transform.rotation, transform.mirror)
             instance.move(transform.x, transform.y)
             self._row_instances[name] = instance
-            cells.append(
-                _RowCell(
-                    name,
-                    rows[name],
-                    tuple(
-                        _flat(
-                            cell,
-                            self.schematic.instance(name),
-                            f"{name}/",
-                            connections[name],
-                        )
-                    ),
-                    cell.bbox,
-                )
-            )
+            cells.append(_RowCell(name, rows[name], shapes, cell.bbox))
         self._row_cells = tuple(cells)
         for device, fingers in (
             *drawn.fingers.items(),
@@ -1699,6 +1756,16 @@ class Layout:
         self._native_rows = drawn
         self._after_rows = self._drawn_counts()
         return drawn
+
+    def _subcell_cell(self, subcell: rows_placement_pb2.Subcell) -> Cell:
+        """The `Cell` of `subcell`, of the cells that its drawing drew, made
+        once."""
+        name = subcell.part.name
+        made = self._subcell_cells.get(name)
+        if made is None:
+            made = from_library(subcell.cells)
+            self._subcell_cells[name] = made
+        return made
 
     def _drawn_counts(self) -> tuple[int, ...]:
         cell = self.cell
@@ -1744,6 +1811,7 @@ class Layout:
             self._row_cells,
             self._row_meets,
             self._row_fill_groups,
+            self._row_subcells,
         )
 
     def _place_again(self, moved: NativeRows) -> None:
@@ -3378,6 +3446,16 @@ class Layout:
         `dummy2`, ..., by a number that no device or instance of the module
         has as its name."""
         name = self.schematic.name
+        placed = sorted(
+            {s.part.name for s in self.subcells} & {i.name for i in self.cell.instances}
+        )
+        if placed:
+            raise LayoutError(
+                f"{name}: its rows of cells place the subcell "
+                f"{', '.join(placed)}, which `finish` doesn't take yet: a layout "
+                "holds a subcell through its checks and then flattens it, which "
+                'isn\'t built yet (stick_format.md, "Subcells")'
+            )
         try:
             cells = self.cell.cells()
         except CellError as error:

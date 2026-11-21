@@ -66,7 +66,7 @@ from google.protobuf import descriptor_pb2, message_factory
 from google.protobuf.message import Message
 
 from ledare import units
-from ledare.layout import abutment
+from ledare.layout import abutment, cell_pb2
 from ledare.layout.cell import Cell, Edge
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
@@ -81,10 +81,12 @@ from ledare.layout.layout import (
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 from ledare.schematic_circuit import images
@@ -272,6 +274,32 @@ def declarations(
     )
     if ran.returncode:
         raise DiagramError("declarations", diagram.block, ran.stdout)
+
+
+def subcells(directory: Path, cells: Path) -> list[placement_pb2.Subcell]:
+    """The subcells that `stick_declarations` wrote in `directory`
+    (`--subcells`), each of `level_1/<def>/`, its part (`part.binpb`), with
+    the cells that its own drawing drew, `cells`' `<def>/cells.binpb`,
+    sorted by name, as `place_rows` reads them (`--subcells`,
+    `--subcell-cells`) and the rows' placement's request carries them
+    (`PlaceRequest.subcells`): none where `level_1` isn't there, as the
+    build gives no directory for a level that no subcell reaches. A
+    ValueError for a part not named after its directory."""
+    level = directory / "level_1"
+    if not level.is_dir():
+        return []
+    found: list[placement_pb2.Subcell] = []
+    for at in level.iterdir():
+        part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
+        if part.name != at.name:
+            raise ValueError(
+                f"{at}: the part of {part.name!r}, in {at.name}'s directory"
+            )
+        library = cell_pb2.Library.FromString(
+            (cells / at.name / "cells.binpb").read_bytes()
+        )
+        found.append(placement_pb2.Subcell(part=part, cells=library))
+    return sorted(found, key=lambda s: s.part.name)
 
 
 def place(

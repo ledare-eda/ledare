@@ -63,6 +63,7 @@ fn placed_in(pdk: &str, module: &str, row: &Instances) -> Result<Drawn> {
         cells: &cells,
         differing: &BTreeSet::new(),
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     drawn(&tech(pdk), LeastRows::default(), &children, row)
 }
@@ -345,6 +346,7 @@ fn what_it_can_t_place_is_refused_after_its_source_and_its_code() {
             cells: &cells,
             differing: &BTreeSet::new(),
             modules,
+            subcells: &BTreeMap::new(),
         };
         match drawn(
             &tech("sky130A"),
@@ -461,6 +463,7 @@ fn beside(tech: &Tech, left: Library, right: Library) -> Drawn {
         cells: &cells,
         differing: &BTreeSet::new(),
         modules: &BTreeMap::new(),
+        subcells: &BTreeMap::new(),
     };
     drawn(
         tech,
@@ -1067,6 +1070,7 @@ fn the_bound_keeps_what_any_rule_asks_of_a_layer_that_its_cells_fill_at_its_edge
             cells,
             differing: &BTreeSet::new(),
             modules: &modules,
+            subcells: &BTreeMap::new(),
         };
         drawn(
             &sky,
@@ -1157,6 +1161,7 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
             cells: &cells,
             differing: &BTreeSet::new(),
             modules: &modules,
+            subcells: &BTreeMap::new(),
         };
         drawn(
             &gf,
@@ -1351,6 +1356,7 @@ fn a_lone_cell_with_an_axis_of_its_own_stands_on_it_unless_turned_a_quarter() {
         instances: &instances,
         cells: &cells,
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     assert_eq!(
         drawn(
@@ -1415,6 +1421,7 @@ fn met_rows(
         instances: &instances,
         cells,
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     let tech = tech(pdk);
     let mut rows = Vec::new();
@@ -1724,6 +1731,7 @@ fn a_mirrored_row_keeps_cuts_clear_of_an_array_that_only_its_finished_halves_mak
         instances: &instances,
         cells: &cells,
         modules: &BTreeMap::new(),
+        subcells: &BTreeMap::new(),
     };
     let row = named(
         "arrays",
@@ -1850,6 +1858,7 @@ fn pins_at_one_place_pair_by_their_layers_whatever_their_cells_order() {
         instances: &instances,
         cells: &cells,
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     let (above, below) = (
         named("above", &["XU"], None, &[], &[]),
@@ -2068,6 +2077,7 @@ fn placed_changed(
         cells: &cells,
         differing: &BTreeSet::new(),
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     let found = drawn(&tech(pdk), LeastRows::default(), &children, row).expect("placed");
     backstop_holds(&tech(pdk), &found);
@@ -2272,6 +2282,7 @@ fn placed_as(
         cells: &cells,
         differing: &BTreeSet::new(),
         modules: &BTreeMap::new(),
+        subcells: &BTreeMap::new(),
     };
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     drawn_in(
@@ -3305,6 +3316,7 @@ fn a_mirrored_rows_every_seam_abuts_on_its_own_instances_nets() {
             cells: &cells,
             differing: &BTreeSet::new(),
             modules: &BTreeMap::new(),
+            subcells: &BTreeMap::new(),
         };
         let row = named(
             "cells",
@@ -3377,6 +3389,7 @@ fn alone(tech: &Tech, library: Library) -> Drawn {
         cells: &cells,
         differing: &BTreeSet::new(),
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     drawn(
         tech,
@@ -3707,6 +3720,7 @@ fn a_pin_met_to_a_mim_bottom_plates_pin_refuses_what_the_plate_refuses() {
         instances: &instances,
         cells: &cells,
         modules: &modules,
+        subcells: &BTreeMap::new(),
     };
     let (above, below) = (
         named("above", &["XU"], None, &[], &[]),
