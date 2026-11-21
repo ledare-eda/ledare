@@ -888,3 +888,53 @@ py_test(
         "//tools/python:sharded_unittest",
     ],
 )
+
+py_library(
+    name = "case_drawing",
+    testonly = True,
+    srcs = ["case_drawing.py"],
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/layout:abutment",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+    ],
+)
+
+# What the passives' and the landings' cases draw (passives_test.py,
+# landings_test.py), as the pictures' terminals_test, capacitor_terminals_test,
+# landings_test and track_landings_test hold their pictures. Small, in four
+# shards: in a run of //ledare/... and //framework_tests/... that started at a
+# 1-minute load of 34 on 32 cores (2026-11-21), the longest shard of each took
+# 6.4 s (landings) and 1.9 s (passives); four times the longer, 26 s, is within
+# small's 60 s. The load, above the decision's 12, slows a test, so the figures
+# are conservative.
+[
+    py_test(
+        name = name + "_test",
+        size = "small",
+        srcs = [name + "_test.py"],
+        args = _STICK_ARGS,
+        data = _STICK_DATA,
+        shard_count = 4,
+        deps = [
+            ":case_drawing",
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:statements",
+            "//ledare/layout/routing",
+            "//ledare/layout/stick/expansion:expansion_py_pb2",
+            "//ledare/pdk",
+            "//ledare/pdk:gf180mcuD_descriptor",
+            "//ledare/pdk:pdk_py_pb2",
+            "//ledare/pdk:sky130A_descriptor",
+            "//tools/python:sharded_unittest",
+        ],
+    )
+    for name in ("passives", "landings")
+]
