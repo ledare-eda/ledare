@@ -696,7 +696,8 @@ impl<'a> Checker<'a> {
     /// (stick_format.md, "Each variant checks", "Drawing"): a strap of
     /// columns alone; a column that nothing joins, or whose `pin = True` has
     /// no piece; a column in brackets with sets that something else joins
-    /// at that height, or that isn't above its run's layer; an `over` that
+    /// at that height, or that isn't above its run's layer, but on it where
+    /// the sets are a row of cells' pins alone, which it stands on; an `over` that
     /// no run places, or a whole set's whose run joins some of its parts
     /// outside the column's brackets; a column on m1 that lands on a rail; a
     /// diode, or a strap over a transistor's contacts, on another layer than
@@ -922,15 +923,33 @@ impl<'a> Checker<'a> {
                                 );
                             }
                         }
-                        if Index::level(self.facts, &c.layer) <= Index::level(self.facts, layer) {
+                        // On a row of cells' pins, a column on the run's own layer
+                        // stands on one of them, on its metal, as the run stops
+                        // on a pin of its own layer: the expansion judges it on
+                        // the pins as placed, whose layers the front end doesn't
+                        // know.
+                        let (column_level, run_level) = (
+                            Index::level(self.facts, &c.layer),
+                            Index::level(self.facts, layer),
+                        );
+                        let cells = found.iter().all(|&(of, _, gate)| {
+                            !gate && matches!(v.thing(of.band).def, Def::Cells(_))
+                        });
+                        if column_level < run_level || (column_level == run_level && !cells) {
                             self.fail(
                                 v.thing(via).range,
                                 format!(
                                     "{} lands on the run among the sets in its brackets, from \
                                      the run's layer, {layer}, up to its own, {}, which isn't \
-                                     above it",
+                                     above it{}",
                                     self.name(column),
-                                    c.layer
+                                    c.layer,
+                                    if column_level == run_level {
+                                        ": a column on its run's own layer stands on a pin of a \
+                                         row of cells alone, on its metal"
+                                    } else {
+                                        ""
+                                    }
                                 ),
                             );
                         }

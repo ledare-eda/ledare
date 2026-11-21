@@ -2460,6 +2460,80 @@ fn a_rail_holds_a_vias_pad_only_on_the_rails_layer() {
 }
 
 #[test]
+fn two_shapes_that_each_meet_a_pin_of_one_terminal_are_one_conductor() {
+    // A cell's terminal on m3, two pins of it, as two columns that stand
+    // on one cell's pin each meet their own: two m3 shapes of its net that
+    // meet them are one conductor, the terminal's metal joining them; not
+    // one of another net, nor one on m4, nor two that meet pins of two
+    // terminals.
+    use request_testing::{request_pin, shape};
+    let mut m = first("sky130A");
+    let rows = m
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    let terminal = |name: &str, x0: i64| placed_rust_proto::ledare::rows::Contact {
+        name: name.into(),
+        shape: buffa::MessageField::some(shape("m3", "n", rect(x0, 0, x0 + 400, 700))),
+        region: buffa::MessageField::some(rect(x0, 0, x0 + 400, 700)),
+        kind: buffa::EnumValue::from(placed_rust_proto::ledare::rows::contact::Kind::TERMINAL),
+        ..Default::default()
+    };
+    *rows = placed_rust_proto::ledare::rows::Rows {
+        rows: vec![placed_rust_proto::ledare::rows::Row {
+            name: "cells".into(),
+            envelope: buffa::MessageField::some(rect(0, 0, 2400, 700)),
+            contacts: vec![terminal("cells.X.l", 0), terminal("cells.X.r", 2000)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    m.pins.push(request_pin(
+        "cells.X.l",
+        shape("m3", "n", rect(0, 0, 400, 700)),
+    ));
+    m.pins.push(request_pin(
+        "cells.X.r",
+        shape("m3", "n", rect(2000, 0, 2400, 700)),
+    ));
+    let req = request(&m);
+    let mut scene = Physical::new("sky130A");
+    for (name, source, x0) in [
+        ("up", "cells.X.l", 0),
+        ("down", "cells.X.l", 0),
+        ("far", "cells.X.r", 2000),
+    ] {
+        scene.graph.nodes.push(pin(name, source, NativeArea::OFF));
+        scene.terminals.insert(
+            name.into(),
+            Shape::new("m3", Rect::new(x0, 0, x0 + 400, 700), "n"),
+        );
+        scene.sources.insert(name.into(), source.into());
+    }
+    let above = fixed_box("above", "m3", "n", (50, 500, 350, 900), &["up"]);
+    let below = fixed_box("below", "m3", "n", (50, -200, 350, 200), &["down"]);
+    let other = fixed_box("other", "m3", "p", (50, -200, 350, 200), &["down"]);
+    let higher = fixed_box("higher", "m4", "n", (50, -200, 350, 200), &["down"]);
+    let beyond = fixed_box("beyond", "m3", "n", (2050, -200, 2350, 200), &["far"]);
+    scene.held = held(
+        &req,
+        &scene.graph,
+        &scene.terminals,
+        &scene.sources,
+        &[],
+        &Ordered::new(),
+    );
+    let one = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &scene.continued, &scene.sources, &scene.held)
+    };
+    assert!(one(&above, &below));
+    assert!(!one(&above, &other));
+    assert!(!one(&above, &higher));
+    assert!(!one(&above, &beyond));
+}
+
+#[test]
 fn a_rail_continuation_holds_its_end_pad_through_the_half_width_boundary() {
     let mut m = first("sky130A");
     rail_rows(&mut m, -170, 170);

@@ -1,0 +1,20 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                c := column("mid", over = contact_set(strips, "mid")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells(
+                    "XV",
+                    above = [
+                        t_upper := track(wire("mid", [contacts(strips, "mid"), c], layer = "m3")),
+                        t_lower := track(wire("mid", [contacts(strips, "mid"), c], layer = "m3")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

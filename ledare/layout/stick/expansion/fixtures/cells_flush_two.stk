@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                up := column("vss", to = "top"),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("XV XW"),
+            ],
+            straps = [
+                strap("vss", [contacts(strips, "vss"), up], layer = "m3"),
+            ],
+        ),
+    ],
+)

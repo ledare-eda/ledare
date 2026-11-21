@@ -457,7 +457,8 @@ impl<'a> Expander<'a> {
     /// The items of two columns' metal that face each other on `layer` at
     /// overlapping heights: their runs where both run on the layer, but two
     /// that meet at one line alone, where a path of a run's pieces leads from
-    /// the first's join to the second's, which orders them; else a
+    /// the first's join to the second's, which orders them, or where both
+    /// stand on one cell's pin on their own metal; else a
     /// join on it of one against the other's run, where the run reaches the
     /// join's height, or against its join at that height. Two joins on one
     /// run's or rail's metal of the layer are left out, which its pieces
@@ -482,9 +483,12 @@ impl<'a> Expander<'a> {
             // pieces leads from the first's join there to the second's, in the
             // order written: the pieces, each of positive length in its
             // direction, stand them in order, and their runs face nowhere
-            // else. Two joins that are only both on a run's metal, as two
-            // landings among the sets in its brackets, no path of pieces
-            // orders, so their order is stated.
+            // else. So too two that stand there on one cell's pin on their
+            // own metal, each its station a pin of the graph's on it, which
+            // the pin's metal joins and holds both within it. Two joins that
+            // are only both on a run's metal, as two landings among the sets
+            // in its brackets, no path of pieces orders, so their order is
+            // stated.
             let (top, bottom) = ((*t1).max(*t2), (*b1).min(*b2));
             if top == bottom {
                 let at = |c: &ColumnMetal| -> Vec<String> {
@@ -495,9 +499,11 @@ impl<'a> Expander<'a> {
                         .collect()
                 };
                 let (ja, jb) = (at(a), at(b));
-                let joined = ja
-                    .iter()
-                    .any(|x| jb.iter().any(|y| self.piece_orders(x, y)));
+                let pin = |node: &String| self.flush_stations.get(node);
+                let joined = ja.iter().any(|x| {
+                    jb.iter()
+                        .any(|y| self.piece_orders(x, y) || (pin(x).is_some() && pin(x) == pin(y)))
+                });
                 if joined {
                     return Some(Vec::new());
                 }
