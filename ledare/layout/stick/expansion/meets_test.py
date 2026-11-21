@@ -33,6 +33,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.rows.declarations_pb2 import Declarations, PinSet
 from ledare.layout.stick import diagram
+from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 
@@ -96,6 +97,8 @@ class MeetsTest(unittest.TestCase):
     declared: Declarations
     statements: statements_pb2.Statements
     placed: bytes
+    # What `stick_expand` wrote on those rows.
+    expanded: expansion_pb2.Expanded
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -163,6 +166,22 @@ class MeetsTest(unittest.TestCase):
             cls.statements = statements_pb2.Statements.FromString(
                 statements.read_bytes()
             )
+            expanded = work / "expanded.binpb"
+            subprocess.run(
+                [
+                    _file("--stick_expand"),
+                    f"--diagram={_file('--diagram')}",
+                    f"--descriptors={_file('--descriptors')}",
+                    f"--message={PARAMETERS}",
+                    "--pdks=gf180mcuD,sky130A",
+                    f"--pdk-descriptors={_file('--pdk-descriptors')}",
+                    f"--variant={variant}",
+                    f"--rows={rows}",
+                    f"--output={expanded}",
+                ],
+                check=True,
+            )
+            cls.expanded = expansion_pb2.Expanded.FromString(expanded.read_bytes())
         cls.block, cls.libraries, cls.pdk = block, libraries, pdk
         cls.declared = declared
 
@@ -257,11 +276,48 @@ class MeetsTest(unittest.TestCase):
         del declared.meets[1:]
         self.assertEqual(diagram.rows_of(layout._widened([0])), self.placed)
 
+    def test_the_expansion_gives_each_meets_pins(self) -> None:
+        self.assertEqual(
+            [(m.net, list(m.a), list(m.b)) for m in self.expanded.meets],
+            [
+                ("topp", ["comparator.XC.inp"], ["arrays.XP.top"]),
+                ("topn", ["comparator.XC.inn"], ["arrays.XN.top"]),
+            ],
+        )
+        self.assertEqual(
+            [m.name for m in self.expanded.meets],
+            [
+                'meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))',
+                'meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))',
+            ],
+        )
+
+    def test_the_drawn_cells_pins_meet(self) -> None:
+        layout = self.layout()
+        self.place(layout, self.declared)
+        stick = diagram.Diagram(
+            Path(_file("--diagram")), Path(_file("--descriptors")), ("sky130A",), "dac"
+        )
+        diagram.met(layout, self.expanded, stick)
+        # A meet whose pins don't touch, the comparator's topp input over
+        # the right array's top plate, is refused at its place.
+        crossed = expansion_pb2.Expanded()
+        crossed.CopyFrom(self.expanded)
+        crossed.meets[0].b[:] = ["arrays.XN.top"]
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"dac: meets\.stk:16:9: meet\(.*\): its pins don't meet on 'topp' in "
+            r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
+            r"touches no pin of the other set",
+        ):
+            diagram.met(layout, crossed, stick)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     flags = (
         "--stick_declarations",
+        "--stick_expand",
         "--place_rows",
         "--descriptors",
         "--pdk-descriptors",

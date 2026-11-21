@@ -109,7 +109,7 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
     ColumnsEntry, ContactSet, Def, Edge, Half, Id, Item, Join, Landing, Of, Part, Point, Side,
-    StatementKind, Strap, StrapJoin, Variant,
+    Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -212,34 +212,6 @@ pub fn expand_freeing(
             return Err(unknown);
         }
     }
-    // A row of cells' `pass_through` and `exclude_fill`, which the front end
-    // reads and checks: refused at their places until the expansion writes
-    // the pins that one passes and the cells that the other names
-    // (proposals/stick_hierarchy.md, step 4), rather than dropped, which
-    // would draw a cell with none of the ports passed and fill over the
-    // cells.
-    let unwritten: Vec<Diagnostic> = variant
-        .statements
-        .iter()
-        .filter_map(|statement| {
-            let (word, what) = match statement.kind {
-                StatementKind::PassThrough { .. } => ("pass_through", "the pins that it passes"),
-                StatementKind::ExcludeFill { .. } => ("exclude_fill", "the cells that it names"),
-                _ => return None,
-            };
-            Some(Diagnostic::new(
-                statement.range,
-                format!(
-                    "`{word}` is read and checked, but not yet drawn: the expansion doesn't \
-                     write {what} yet (proposals/stick_hierarchy.md, step 4), so it is refused \
-                     rather than dropped"
-                ),
-            ))
-        })
-        .collect();
-    if !unwritten.is_empty() {
-        return Err(unwritten);
-    }
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
     let mut expander = Expander {
@@ -325,6 +297,9 @@ pub fn expand_freeing(
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
         open_layers: written.open_layers,
+        passed: written.passed,
+        meets: written.meets,
+        fill_exclusions: written.fill_exclusions,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {

@@ -380,7 +380,8 @@ def draw(
     they state any, as `LayoutGenerator.draw` holds a Python layout's: the
     same ports in the same order, at the same places in nm (`stated_pins`);
     its statements as `Layout.state`; and, once the graph is lowered, what
-    the expansion says of the drawn cell (`mark`). A conflict of the
+    the expansion says of the drawn cell (`mark`) and of its rows of cells'
+    statements (`cells`). A conflict of the
     lowering's is raised with each thing of the diagram's in it named by
     its place, and each place's line shown after it (`located`). Gives what
     the lowering drew, with the rows that it drew on, which a tool that
@@ -404,18 +405,63 @@ def draw(
     except ConstraintError as error:
         raise located(error, diagram, expanded) from None
     mark(layout, expanded)
-    # SEAM (proposals/stick_hierarchy.md, step 4): `Expanded`'s fields of a
-    # row of cells' statements come with the expansion over a row of cells
-    # (the plan's S4). Once they are in expansion.proto, they are stated
-    # here, before `finish` checks the cell: each pin that `pass_through`
-    # passes (`passed`) drawn as a copy of the cell's pin and pinned as this
-    # block's port, as blocks/dac_comparator's `_pin` pins one; each `meet`
-    # (`meets`) checked on the drawn cell, its two sets of pins' metal
-    # touching on one net; and each `exclude_fill` (`fill_exclusions`)
-    # stated as `Layout.exclude_fill`. Until then the expansion refuses the
-    # rows of cells that they name, so no diagram reaches here with one.
+    cells(layout, expanded, diagram)
     layout.finish()
     return lowered
+
+
+def cells(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> None:
+    """What `expanded` says of the diagram's rows of cells, done on
+    `layout` once its graph is lowered, where the rows stand then
+    (`Layout.native_rows`), before `finish` checks the cell: each pin that a
+    `pass_through` passes (`Expanded.passed`) drawn as a copy of the cell's
+    pin, its contact's metal, on the port's net, and pinned as the port,
+    as a Python parent pins a placed block's pin (blocks/dac_comparator's
+    `_pin`); each `meet` checked on the drawn cell (`met`); and each
+    `exclude_fill` stated as `Layout.exclude_fill`, its rows' instances its
+    members."""
+    native = layout.native_rows
+    for passed in expanded.passed:
+        assert native is not None, "a pin passed through is a row's"
+        for contact in passed.contacts:
+            pin = native.pins[contact]
+            layout.add(pin.layer, pin.rect, passed.port)
+            layout.pin(passed.port, pin.layer, pin.rect)
+    met(layout, expanded, diagram)
+    for excluded in expanded.fill_exclusions:
+        layout.exclude_fill(*excluded.members, why=excluded.why)
+
+
+def met(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> None:
+    """Each `meet` of `expanded` (`Expanded.meets`) on the cell drawn on
+    `layout`, where its rows stand (`Layout.native_rows`): its two sets'
+    pins on the meet's net, each pin of one touching a pin of the other on
+    its layer, as the rows' placement placed them to. A LayoutError at the
+    meet's place where they don't, as a lowering that placed the rows again
+    could leave them, naming the pins that touch none."""
+    native = layout.native_rows
+    if not expanded.meets:
+        return
+    assert native is not None, "a meet's pins are its rows'"
+    text = diagram.path.read_bytes()
+    for meet in expanded.meets:
+        a = [(name, native.pins[name]) for name in meet.a]
+        b = [(name, native.pins[name]) for name in meet.b]
+        wrong = [
+            f"{name} is on {pin.net!r}" for name, pin in (*a, *b) if pin.net != meet.net
+        ]
+        for these, those in ((a, b), (b, a)):
+            for name, pin in these:
+                if not any(
+                    p.layer == pin.layer and p.rect.touches(pin.rect) for _, p in those
+                ):
+                    wrong.append(f"{name} touches no pin of the other set")
+        if wrong:
+            place = _at(diagram.name, text, Place(meet.start, meet.end, ""))
+            raise LayoutError(
+                f"{diagram.block}: {place}: {meet.name}: its pins don't meet on "
+                f"{meet.net!r} in the drawn cell: {'; '.join(wrong)}"
+            )
 
 
 def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:

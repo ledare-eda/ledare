@@ -574,6 +574,58 @@ provenance:
   above(t_bias, wide)/t_bias.bias/wide.X5.p.0-wide.X5.p.1/row.wide: cells_reserved.stk:11:30: the order of `t_bias` above its own row `wide` on m3, which a cell of the row fills
   row.wide: cells_reserved.stk:9:17: the bound of `wide`, as the rows place it
 
+== cells_statements.stk
+nodes:
+  pin stages.X1.vdd source stages.X1.vdd native_area off
+  via t_vdd.vdd/stages.X1.vdd.via m1 to m2 at stages.X1.vdd
+  pin stages.X2.vdd source stages.X2.vdd native_area off
+  via t_vdd.vdd/stages.X2.vdd.via m1 to m2 at stages.X2.vdd
+  boundary t_vdd.vdd.left on m2 side LEFT
+  boundary t_vdd.vdd.right on m2 side RIGHT
+  pin ground.left_end source ground.rail native_area off
+  boundary ground.left on m1 side LEFT
+  pin ground.right_end source ground.rail native_area off
+  boundary ground.right on m1 side RIGHT
+segments:
+  t_vdd.vdd/left-stages.X1.vdd on m2: t_vdd.vdd.left right to t_vdd.vdd/stages.X1.vdd.via
+  t_vdd.vdd/stages.X1.vdd-stages.X2.vdd on m2: t_vdd.vdd/stages.X1.vdd.via right to t_vdd.vdd/stages.X2.vdd.via
+  t_vdd.vdd/stages.X2.vdd-right on m2: t_vdd.vdd/stages.X2.vdd.via right to t_vdd.vdd.right
+  ground/left_end-left on m1: ground.left_end left to ground.left, continues
+  ground/right_end-right on m1: ground.right_end right to ground.right, continues
+accesses:
+exports:
+  vdd at t_vdd.vdd/left-stages.X1.vdd, its whole straight run
+  vss at ground/left_end-left
+  vss at ground/right_end-right
+orders:
+  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: t_vdd.vdd/left-stages.X1.vdd above row.stages on m2, own, labelled above(t_vdd, stages)
+  above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: t_vdd.vdd/left-stages.X1.vdd above row.ground, own, labelled above(t_vdd, ground)
+passes through:
+  bias: stages.X1.a
+  mid: stages.X1.y.0, stages.X1.y.1, stages.X2.a
+excluded from the fill:
+  X1, X2: the stages keep the fill out
+provenance:
+  stages.X1.vdd: cells_statements.stk:15:33: one of `stages`'s pins of "vdd"
+  t_vdd.vdd/stages.X1.vdd.via: cells_statements.stk:15:33: the via of the wire of "vdd" on `t_vdd` on one of `stages`'s pins of "vdd"
+  stages.X2.vdd: cells_statements.stk:15:33: one of `stages`'s pins of "vdd"
+  t_vdd.vdd/stages.X2.vdd.via: cells_statements.stk:15:33: the via of the wire of "vdd" on `t_vdd` on one of `stages`'s pins of "vdd"
+  t_vdd.vdd.left: cells_statements.stk:13:29: the end of the wire of "vdd" on `t_vdd` at the cell's left edge
+  t_vdd.vdd.right: cells_statements.stk:13:29: the end of the wire of "vdd" on `t_vdd` at the cell's right edge
+  ground.left_end: cells_statements.stk:22:17: the pin at `ground`'s left end
+  ground.left: cells_statements.stk:22:17: the end of `ground`'s metal at the cell's left edge
+  ground.right_end: cells_statements.stk:22:17: the pin at `ground`'s right end
+  ground.right: cells_statements.stk:22:17: the end of `ground`'s metal at the cell's right edge
+  t_vdd.vdd/left-stages.X1.vdd: cells_statements.stk:13:29: a piece of the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/stages.X1.vdd-stages.X2.vdd: cells_statements.stk:13:29: a piece of the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/stages.X2.vdd-right: cells_statements.stk:13:29: a piece of the wire of "vdd" on `t_vdd`
+  ground/left_end-left: cells_statements.stk:22:17: `ground`'s metal taken on beyond its left end
+  ground/right_end-right: cells_statements.stk:22:17: `ground`'s metal taken on beyond its right end
+  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: cells_statements.stk:12:25: the order of `t_vdd` above its own row `stages` on m2, which a cell of the row fills
+  above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: cells_statements.stk:12:25: the order of `t_vdd` above `ground`, the nearest band below its row `stages`
+  row.stages: cells_statements.stk:9:17: the bound of `stages`, as the rows place it
+  row.ground: cells_statements.stk:22:17: the bound of `ground`, as the rows place it
+
 == cells_through.stk
 nodes:
   pin stages.X3.vss source stages.X3.vss native_area off

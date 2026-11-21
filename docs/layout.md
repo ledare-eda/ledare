@@ -103,13 +103,19 @@ variant's at the variant's own parameters, in four build actions
 2. **rows**: the rows placed from them, as `Layout.place_declarations` places
    them, a parent's rows of cells given its children's cells;
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
-   graph, its statements, the cell's abutting edges and its pins' places;
+   graph, its statements, the cell's abutting edges and its pins' places; and of
+   its rows of cells, the cells' pins that a `pass_through` passes, each
+   `meet`'s two sets of pins and each `exclude_fill`'s instances
+   (`Expanded.passed`, `meets`, `fill_exclusions`);
 4. **draw**: the rows placed again in the layout, a row of cells' cells as
    instances of its cell, the expansion's statements stated, the graph lowered
    once, the cell marked as its own image top to bottom where the expansion says
-   so, for its fill, the layout finished, and the files written that a Python
-   layout's action writes, which the block's checks, golden, tables and parents
-   read.
+   so, for its fill; then, where the rows stand once lowered, a copy of each
+   passed pin's metal drawn and pinned as its port, each meet's pins checked
+   touching on the drawn cell, refused at the meet's line where they don't, and
+   each fill exclusion stated as `Layout.exclude_fill`; the layout finished, and
+   the files written that a Python layout's action writes, which the block's
+   checks, golden, tables and parents read.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and

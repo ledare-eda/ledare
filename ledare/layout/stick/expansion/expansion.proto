@@ -74,6 +74,56 @@ message Expanded {
   // diagram's are its `leave_open` statements, one entry each; another
   // writer of the message, as a layout script, gives each call of its own.
   repeated ledare.OpenLayers open_layers = 9;
+  // The pins of rows of cells' cells that the diagram's `pass_through`s
+  // pass as this cell's pins, one entry for each port that one passes, in
+  // the order of the statements, then of their ports, sorted: the caller
+  // draws a copy of each contact's metal, where the rows stand once the
+  // graph is lowered, and pins it as the port, as a Python parent draws a
+  // placed block's pin over it.
+  repeated PassedPin passed = 10;
+  // The diagram's `meet`s, in the order of the text, each with the rows'
+  // contacts of its two sets, which the caller checks on the drawn cell:
+  // each pin of one touching a pin of the other, on the meet's net.
+  repeated Meeting meets = 11;
+  // The diagram's `exclude_fill`s, in the order of the text, which the
+  // caller states as `Layout.exclude_fill`, one call each.
+  repeated FillExclusion fill_exclusions = 12;
+}
+
+// A port of this cell that a `pass_through` passes, and the rows' contacts
+// that are its pins.
+message PassedPin {
+  // The port, the contacts' net.
+  string port = 1;
+  // The rows' contacts on it, the pins of the cells of the statement's
+  // rows of cells, row by row, left to right, by their names in the placed
+  // rows (`Contact.name`), which the expansion reads and doesn't take apart.
+  repeated string contacts = 2;
+}
+
+// A `meet` of the diagram: two sets of pins that touch.
+message Meeting {
+  // Its text as the front end prints it, which names it.
+  string name = 1;
+  // Its sets' net.
+  string net = 2;
+  // The rows' contacts of its set `a`, of the row above, and of its set
+  // `b`, of the row below, each left to right, by their names in the
+  // placed rows.
+  repeated string a = 3;
+  repeated string b = 4;
+  // Its text range, in bytes of the diagram's file, which a refusal names.
+  uint32 start = 5;
+  uint32 end = 6;
+}
+
+// An `exclude_fill` of the diagram.
+message FillExclusion {
+  // The instances of its rows of cells, row by row, in the order of their
+  // patterns, which `Layout.exclude_fill` takes as its members.
+  repeated string members = 1;
+  // Its reason.
+  string why = 2;
 }
 
 // What a search freed.

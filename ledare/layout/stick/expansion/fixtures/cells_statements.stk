@@ -1,0 +1,30 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, ground),
+                right_end(stages, ground),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                ground := rail("vss", to = ["left", "right"], pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(stages),
+        exclude_fill(stages, why = "the stages keep the fill out"),
+    ],
+)

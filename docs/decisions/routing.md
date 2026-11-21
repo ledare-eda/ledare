@@ -6062,15 +6062,22 @@ a meet only where that gap is pinned at 0, and refuses one whose gap isn't
 before it looks at the pins. The rows' declarations write each meet as the
 layout's `Meet` (declarations.proto's `Declarations.meets`), its sets their
 rows' labels, halves and nets, its source the line where it starts, which the
-rows' placement places. Until the expansion writes the pins that a
-`pass_through` passes and the cells that an `exclude_fill` names, it refuses
-each at its place, rather than draw a cell without them. A `pass_through` passes
-each port that no wire's, column's or rail's `pin` pins and that a cell of its
-rows joins, which `resolve` lists in the `Variant` for the expansion; a port
-that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and `vss`
-do while the statement passes everything else of its comparator and arrays, the
-bottom plates whatever their number. A `pass_through` that passes no port is
-refused, and a row is passed through, and excluded from the fill, once.
+rows' placement places. On the placed rows, the expansion writes the contacts of
+each port that a `pass_through` passes (`Expanded.passed`), each meet's two sets
+of contacts (`meets`) and each `exclude_fill`'s instances (`fill_exclusions`),
+the contacts by their names in the rows, which it doesn't take apart; and the
+drawing step, once the graph is lowered, where the rows stand then
+(`Layout.native_rows`), draws a copy of each passed contact's metal on its
+port's net and pins it, as a Python parent pins a placed block's pin, checks
+that each pin of a meet's set touches one of the other's on its layer, on the
+meet's net, refused at the meet's place where it doesn't, and states each
+exclusion as `Layout.exclude_fill`, whose `finish` holds it. A `pass_through`
+passes each port that no wire's, column's or rail's `pin` pins and that a cell
+of its rows joins, which `resolve` lists in the `Variant` for the expansion; a
+port that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and
+`vss` do while the statement passes everything else of its comparator and
+arrays, the bottom plates whatever their number. A `pass_through` that passes no
+port is refused, and a row is passed through, and excluded from the fill, once.
 *Rejected:* parts of a set in a meet (two sets meet whole; a part's count is the
 placement's, which a meet moves); a meet of either order (the placement moves
 `b`'s cells under `a`'s, and the statement reads as it acts); a meet that
@@ -6084,7 +6091,11 @@ rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
 ports that it passes where their number follows a parameter); the expansion
 finding the ports passed (the front end reads the pins and the schematic's ports
 already, and refuses a statement that passes none); naming a fill exclusion's
-instances (a diagram names rows, and an instance stands in one row of cells).
+instances (a diagram names rows, and an instance stands in one row of cells); a
+passed pin or a meet's set named by its instance and port (the expansion never
+takes a contact's name apart, and the rows' contacts are the pins as placed); a
+meet held by the rows' placement alone (a lowering that places the rows again
+moves them, and the drawn cell is what touches).
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
