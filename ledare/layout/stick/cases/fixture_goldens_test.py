@@ -17,6 +17,24 @@ from ledare.layout.stick.cases.fixture_goldens import (
 
 
 class FixtureGoldensTest(unittest.TestCase):
+    def test_the_rings_are_their_pictures_cases(self) -> None:
+        both, sky, gf = PDKS, ("sky130A",), ("gf180mcuD",)
+        self.assertEqual(
+            [(f.name, f.pdks) for f in fixtures("rings")],
+            [
+                ("nmos", both),
+                ("pmos", both),
+                ("nmos_butted", both),
+                ("pmos_butted", both),
+                ("nmos_side", both),
+                ("pmos_side", both),
+                ("nmos_marked", sky),
+                ("pmos_marked", sky),
+                ("nmos_double", gf),
+                ("pmos_double", both),
+            ],
+        )
+
     def test_the_widths_are_their_pictures_cases(self) -> None:
         names = ["arrays", "wide", "layers", "stacked", "pads", "stacked_pads"]
         names += ["neighbours", "square", "square_small"]

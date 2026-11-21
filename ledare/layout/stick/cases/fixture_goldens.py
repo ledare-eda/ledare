@@ -48,6 +48,7 @@ from ledare.layout.stick.cases import (
     dummy_switches,
     landings,
     resistors,
+    rings,
     widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
@@ -65,6 +66,7 @@ FAMILIES = (
     "dummy_switches",
     "landings",
     "resistors",
+    "rings",
     "widths",
 )
 PDKS = ("gf180mcuD", "sky130A")
@@ -411,6 +413,59 @@ def fixtures(family: str) -> Iterator[Fixture]:
             ("between", resistors.resistors_between),
         ):
             yield Fixture(name, f"resistors_{name}.stk", schematic, CaseParameters())
+    elif family == "rings":
+        # Each ring's case on its picture's PDKs: the marked rings on sky130A
+        # alone, which gives no second ring's figures, and nmos_double on
+        # gf180mcuD alone, as sky130A's deck allows no hole in an n-well.
+        for name, schematic, diagram_name, p, pdks in (
+            ("nmos", rings.ring_nmos, "nmos", CaseParameters(), PDKS),
+            ("pmos", rings.ring_pmos, "pmos", CaseParameters(), PDKS),
+            (
+                "nmos_butted",
+                rings.ring_nmos,
+                "nmos",
+                CaseParameters(butted=True),
+                PDKS,
+            ),
+            (
+                "pmos_butted",
+                rings.ring_pmos,
+                "pmos",
+                CaseParameters(butted=True),
+                PDKS,
+            ),
+            ("nmos_side", rings.ring_nmos, "nmos_side", CaseParameters(), PDKS),
+            ("pmos_side", rings.ring_pmos, "pmos_side", CaseParameters(), PDKS),
+            (
+                "nmos_marked",
+                rings.ring_nmos,
+                "nmos",
+                CaseParameters(marked=True),
+                ("sky130A",),
+            ),
+            (
+                "pmos_marked",
+                rings.ring_pmos,
+                "pmos",
+                CaseParameters(marked=True),
+                ("sky130A",),
+            ),
+            (
+                "nmos_double",
+                rings.ring_nmos,
+                "nmos_double",
+                CaseParameters(second_ring=True),
+                ("gf180mcuD",),
+            ),
+            (
+                "pmos_double",
+                rings.ring_pmos,
+                "pmos_double",
+                CaseParameters(second_ring=True),
+                PDKS,
+            ),
+        ):
+            yield Fixture(name, f"rings_{diagram_name}.stk", schematic, p, pdks)
     elif family == "widths":
         for name, case in widths.CASES.items():
             yield Fixture(

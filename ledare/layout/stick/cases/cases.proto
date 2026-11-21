@@ -22,4 +22,10 @@ message CaseParameters {
   int32 width = 4;
   // The widths' switch's fingers.
   int32 fingers = 5;
+  // Whether the rings' transistor's drain is stated forward-biased, which
+  // the layout marks (`ForwardBiased`).
+  bool marked = 6;
+  // Whether the rings' transistor is in a second ring of the other
+  // region's taps, its drain on that ring's net, and so marked too.
+  bool second_ring = 7;
 }

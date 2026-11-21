@@ -121,6 +121,18 @@ py_library(
     ],
 )
 
+# The rings' schematics, ledare/layout/ring_case.py's.
+py_library(
+    name = "rings",
+    srcs = ["rings.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare/layout:ring_case",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The widths' schematic and figures, moved from the pictures'
 # width_cases.py.
 py_library(
@@ -148,6 +160,7 @@ py_library(
         ":dummy_switches",
         ":landings",
         ":resistors",
+        ":rings",
         ":widths",
         "//ledare/layout",
         "//ledare/layout:abutment",
@@ -185,7 +198,8 @@ py_test(
 # capacitors' four 1.4 s at a load near 40 (2026-11-21). The widths' is
 # medium, as the pictures' is: alone, its 18 draws took 12.5 s at a load of
 # 53, by the decision's rule up to 25 s in a run of many, four times which,
-# 100 s, is past small's 60 s.
+# 100 s, is past small's 60 s. The rings', which the pictures have none of,
+# took 3.9 s alone at a load of 42, its 17 draws.
 [
     py_test(
         name = family + "_golden_test",
@@ -213,6 +227,7 @@ py_test(
         "dummy_switches",
         "landings",
         "resistors",
+        "rings",
         "widths",
     ]
 ]
@@ -261,22 +276,23 @@ py_test(
 # their derived gaps stated, pinned and at least, a class a family; and
 # every case's first draw at its decide passes' wire length and bounded
 # edges, and its nodes at their points, as the pictures'
-# derived_gaps_test holds the pictures' fixtures. Medium, in six shards, a
+# derived_gaps_test holds the pictures' fixtures. Medium, in seven shards, a
 # family's class each, as sharded_unittest deals classes: the longest, the
-# widths', nine cases on two PDKs drawn three times each, took 30.5 s
-# beside the other shards at a 1-minute load of 50 on 32 cores (2026-11-21),
-# which didn't fall below 12; by the decision's rule for a run alone or beside
-# a few, up to 61 s in a run of many, four times which, 244 s, medium's 300 s
-# holds, where the whole test alone, 65.6 s, would need large. A family that
-# its MR adds adds a shard. See decisions/netlists_and_simulation.md, "A
-# test's size is the least whose timeout ...".
+# widths', nine cases on two PDKs drawn three times each, took 33.9 s beside
+# the other shards at a 1-minute load of 47 on 32 cores (2026-11-21), which
+# didn't fall below 12, and the rings' 15.9 s; by the decision's rule for a
+# run alone or beside a few, up to 68 s in a run of many, four times which,
+# 271 s, medium's 300 s holds, where the whole test alone, 65.6 s before the
+# rings, would need large. A family that its MR adds adds a shard. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "derived_gaps_test",
     size = "medium",
     srcs = ["derived_gaps_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
-    shard_count = 6,
+    shard_count = 7,
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
@@ -565,6 +581,52 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "widths_check_test.py",
+        shard_count = 10,
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//tools/python:sharded_unittest",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# The rings' cases on each PDK that their pictures' draw on: finish holding
+# each ring closed, the rings around what they ring, the outermost at the
+# cell's left edge, the marks, the side's feed across the ring's column, DRC
+# and LVS, as the pictures' rings_check_test holds the pictures, and besides
+# their symmetry statements' points each with its image and their names
+# reversed, a test a case and a check. Medium, in ten shards: the longest,
+# gf180mcuD's, took 8.2 s beside the other shards at a 1-minute load of 44 on
+# 32 cores (2026-11-21), which didn't fall below 12, and sky130A's longest
+# 4.2 s; by the decision's rule for a run alone or beside a few, up to 16 s
+# in a run of many, four times which, 65 s, is past small's 60 s. The two
+# PDKs' tests share the slower's size.
+[
+    py_test(
+        name = "rings_check_test_" + pdk,
+        size = "medium",
+        srcs = ["rings_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "rings_check_test.py",
         shard_count = 10,
         deps = [
             ":fixture_goldens",
