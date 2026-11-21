@@ -7795,29 +7795,31 @@ each column pushed them outward and failed gf180mcuD. Drawn with those two
 orders, the port passes the symmetry check on both PDKs
 (proposals/stick_blocks.md, step 4). *Rejected:* a `beside` or `near` statement
 (the IR stated no distance then; it holds one now, "Two items of the graph are
-held at most a distance apart across x by the IR's own relation, ...", and
-`most_gap` against a contact, proposals/stick_column_places.md's kin, is to
-state one when a block needs it); reordering the lowering's objective, wire
-length before the rows' span (it is global, and a preference rather than a
-statement of the diagram's, against "The lowering's objective is lexicographic:
-..."); a column per contact, or brackets around one contact (the partner column,
-the mirror image, overlaps it, as both would stand on one contact's place);
-indexing from the left, `contact(set, 2)` (it breaks as a finger count changes,
-and a contact's mirror image is named by another index); naming a contact by its
-device and finger (fingers share diffusion, so one contact is two devices' or
-two fingers'); a part of a whole row's set (its contacts stand on both sides of
-the axis, so nearest and farthest are two contacts each); `layers` on a
-`left_of` against contacts (the support stands for every layer); `above` against
-contacts (the rows place them); a wire that takes a part alone, leaving the rest
-of its set to another wire or to none (a wire would no longer run from the first
-to the last contact of what its text names, and a set's contacts left unjoined
-would be found only on the placed rows); the complement judged on the placed
-rows, as `inner(S)` beside `outer(S)` where a half holds two (the text would
-hold in some variants and not others, and the diagnostic would wait for the
-expansion); `cuts` taking a part, `cuts = {inner(1): "one"}` (a second form of
-the same choice, beside a join's own `cuts`); an `over` whose contacts its
-brackets don't hold left to the lowering, or its middle taken of those the
-brackets hold (the column would stand elsewhere than the text says, silently).
+held at most a distance apart across x by the IR's own relation, ...", which a
+diagram states between two columns by `most_gap`, "`most_gap(a, b, length)`
+holds two columns' centre lines at most a length apart, ...", and against a
+contact, proposals/stick_column_places.md's kin, when a block needs it);
+reordering the lowering's objective, wire length before the rows' span (it is
+global, and a preference rather than a statement of the diagram's, against "The
+lowering's objective is lexicographic: ..."); a column per contact, or brackets
+around one contact (the partner column, the mirror image, overlaps it, as both
+would stand on one contact's place); indexing from the left, `contact(set, 2)`
+(it breaks as a finger count changes, and a contact's mirror image is named by
+another index); naming a contact by its device and finger (fingers share
+diffusion, so one contact is two devices' or two fingers'); a part of a whole
+row's set (its contacts stand on both sides of the axis, so nearest and farthest
+are two contacts each); `layers` on a `left_of` against contacts (the support
+stands for every layer); `above` against contacts (the rows place them); a wire
+that takes a part alone, leaving the rest of its set to another wire or to none
+(a wire would no longer run from the first to the last contact of what its text
+names, and a set's contacts left unjoined would be found only on the placed
+rows); the complement judged on the placed rows, as `inner(S)` beside `outer(S)`
+where a half holds two (the text would hold in some variants and not others, and
+the diagnostic would wait for the expansion); `cuts` taking a part,
+`cuts = {inner(1): "one"}` (a second form of the same choice, beside a join's
+own `cuts`); an `over` whose contacts its brackets don't hold left to the
+lowering, or its middle taken of those the brackets hold (the column would stand
+elsewhere than the text says, silently).
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written
@@ -8129,6 +8131,55 @@ reserved interior and `finish` refuses it); the refusal in the front end (it
 doesn't read which layers a child fills, which the placed bound gives); the
 lowering holding the reserved layers now (it is the lowering's thread's, its
 proposal's step 7, which lifts the refusal).
+
+**`most_gap(a, b, length)` holds two columns' centre lines at most a length
+apart, by the graph's distance of what stands for each, its run's piece or its
+join; `stick_check` refuses a bound that two columns of different nets on one
+layer plainly can't meet.** The first premise of
+proposals/stick_column_places.md asks that an override exist where the
+lowering's objective doesn't place a column where the design wants it: the
+resistor preamp's steps stood 3.3 µm from the axis unstated, and its four
+`left_of`s against unrelated contacts held them only by its quad's contact
+pitch, where its probe held each pair of steps at most 340 and 280 nm apart, or
+both at 600 nm up to 6 µm, and drew the cell that the orders draw, every track
+and column in its place. The expansion states one distance for each statement
+(orders.rs, `distances`): of each column, its run's first piece, a vertical
+segment whose x is its centre line's, as the run is straight, or where it has no
+run its join, a via or a junction, whose point the distance holds; named and
+labelled by the statement's text, which the lowering's reasons quote. It takes
+no image: a correspondence that pairs both columns carries the bound to their
+images, as it carries a `left_of` against contacts. `resolve` refuses a column
+named twice, two columns of two frames, and a length under 0; a length of `None`
+removes it in a variant, as a gap statement's. Of two columns of different nets
+on one layer that each draw a vertical run there, their height spanning more
+than one line or an edge, and whose runs overlap in height, a bound under the
+layer's least space, the PDK's, and half of each one's width is refused at its
+place: the lowering reads a bound that leaves two shapes no order that keeps
+them apart as `Unproven`, not as a conflict that names the statement, so the
+text says so where the figures plainly settle it; the PDK's least is no more
+than the space that the lowering keeps, so the refusal is never wrong. A column
+that only lands at one line draws no run, only its via's pads, which the front
+end doesn't know, so a bound on it is the lowering's to judge, as is a bound
+between the two figures, or one that other shapes contest, which is the solve's
+conflict, naming the label: Ledare's stand-in, two m2 columns 200 nm wide on
+sky130A, both landed on one m3 track, held at the preamp's 340 nm, passes the
+check and is refused so, as their landings stand their pads 630 nm apart, where
+the preamp's steps land on staggered tracks and meet it. A column that stands on
+a row of cells' pin alone, with no run, has no item that a distance takes, a
+via, a junction or a vertical segment, as a pin's point stands on its terminal,
+so the expansion refuses a `most_gap` of it at the statement, naming the column,
+until the IR's distance takes a pin. *Rejected:* `near(a, b, length)` (it reads
+well, and stands outside the gap statements' family, where `most_gap` says its
+sense beside `least_gap` and `exact_gap`); a word for the axis,
+`near_axis(column, length)` (a column that a statement pairs with itself is on
+the axis already); `least_gap` and `exact_gap` between two columns (the same
+relation with the other bound, for when a block needs one); a distance of every
+piece of each column (a straight column's pieces share its x, so one stands for
+all, and more rows of the model would say nothing more); the refusal by Ledare's
+drawn space or the vias' pads (the front end knows no pad, and the drawn space
+differs from the PDK's on gf180mcuD, where a refusal by it could refuse what
+draws); no check of the text, the lowering's `Unproven` alone (it names the two
+shapes and not the statement, after the solve).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between

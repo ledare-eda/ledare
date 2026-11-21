@@ -1,0 +1,22 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                x := column("inp", layer = "m2", width = 20000),
+                y := column("inn", layer = "m2", width = 20000),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(
+                    wire("inp", gate(left(pair), "inp"), x, layer = "m3"),
+                    wire("inn", y, gate(right(pair), "inn"), layer = "m3"),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(x, y, 10000, why = "two landings on one track, which draw no run"),
+    ],
+)

@@ -2499,6 +2499,16 @@ impl<'a> Builder<'a> {
                     StatementKind::ExactGap { a, b, length }
                 }
             }
+            K::MostGap { a, b, length } => {
+                let length = self.value(length)??;
+                let x = self.reference(a);
+                let y = self.reference(b);
+                StatementKind::MostGap {
+                    a: x?,
+                    b: y?,
+                    length,
+                }
+            }
             K::CutChoices { mode } => StatementKind::CutChoices {
                 mode: mode.value.clone(),
             },

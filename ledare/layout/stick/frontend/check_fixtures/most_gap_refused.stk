@@ -1,0 +1,40 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("inp", to = "bottom"),
+                b := column("inn", to = "bottom"),
+                w := column("inn", width = 500, to = "bottom"),
+                m := column("inn", layer = "m4", width = 20000, to = "bottom"),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(
+                    wire("inp", [gate(left(pair), "inp"), a]),
+                    wire("inn", [gate(right(pair), "inn"), b], w, m),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(tail),
+                c := column("tail", to = "bottom"),
+                right_end(tail),
+            ],
+            rows = [
+                t2 := track(wire("tail", [contacts(tail, "tail"), c])),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(a, a, 100),
+        most_gap(a, c, 1000),
+        most_gap(a, b, -10),
+        most_gap(a, b, 599),
+        most_gap(a, w, 699),
+        most_gap(a, m, 100),
+    ],
+)

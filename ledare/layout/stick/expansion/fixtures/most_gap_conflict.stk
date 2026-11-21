@@ -1,0 +1,36 @@
+gf180 = pdk() == "gf180mcuD"
+out_width = None if gf180 else 200
+out_most = 340
+in_most = 280
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(wide, pair, ground),
+                outp_step := column("outp", layer = "m2", width = out_width, to = "top"),
+                outn_step := column("outn", layer = "m2", width = out_width, to = "top"),
+                inp_step := column("inp", layer = "m2", to = "bottom"),
+                inn_step := column("inn", layer = "m2", to = "bottom"),
+                right_end(wide, pair, ground),
+            ],
+            rows = [
+                t_out := track(
+                    wire("outp", contacts(wide, "outp"), outp_step, layer = "m3"),
+                    wire("outn", outn_step, contacts(wide, "outn"), layer = "m3"),
+                ),
+                wide := row("MA M0 MB", sd = "up"),
+                pair := row("M1 MC M2", sd = "up"),
+                t_in := track(
+                    wire("inp", gate(pair, "inp"), inp_step, layer = "m3"),
+                    wire("inn", inn_step, gate(pair, "inn"), layer = "m3"),
+                ),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(outp_step, outn_step, out_most, why = "the outputs' steps side by side"),
+        most_gap(inp_step, inn_step, in_most, why = "the inputs' steps side by side"),
+    ],
+)

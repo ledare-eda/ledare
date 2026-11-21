@@ -8,8 +8,8 @@ grid_nm: 5
 layout {
   layers { name: "diff" }
   layers { name: "m1" }
-  layers { name: "m2" min_width_nm: 200 }
-  layers { name: "m3" min_width_nm: 300 }
+  layers { name: "m2" min_width_nm: 200 min_space_nm: 200 }
+  layers { name: "m3" min_width_nm: 300 min_space_nm: 300 }
   layers { name: "m4" }
   layers { name: "m5" }
   layers { name: "poly" }

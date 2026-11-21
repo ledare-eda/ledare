@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_vss := column("vss", layer = "m4", to = ["top", "bottom"]),
+                left_end(strips),
+                up := column("vss", over = contact_set(strips, "vss")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("XV"),
+            ],
+            straps = [
+                strap("vss", [contacts(strips, "vss"), up], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(up, left_vss, 1000, why = "a column on a cell's pin alone"),
+    ],
+)

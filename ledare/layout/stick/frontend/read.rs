@@ -106,6 +106,7 @@ const WORDS: &[&str] = &[
     "above",
     "least_gap",
     "exact_gap",
+    "most_gap",
     "cut_choices",
     "meet",
     "pass_through",
@@ -133,6 +134,7 @@ const STATEMENTS: &[&str] = &[
     "above",
     "least_gap",
     "exact_gap",
+    "most_gap",
     "cut_choices",
     "meet",
     "pass_through",
@@ -2789,7 +2791,7 @@ impl<'t> Reader<'t> {
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
-            "least_gap" | "exact_gap" => sig(&["a", "b", "length"], None, &[], true),
+            "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
             _ => sig(&["mode"], None, &[], true),
@@ -2976,6 +2978,16 @@ impl<'t> Reader<'t> {
                         b: b?,
                         length: length?,
                     }
+                }
+            }
+            "most_gap" => {
+                let a = self.reference(p[0], &what("a"));
+                let b = self.reference(p[1], &what("b"));
+                let length = self.formula(p[2], &what("length"));
+                StatementKind::MostGap {
+                    a: a?,
+                    b: b?,
+                    length: length?,
                 }
             }
             "meet" => {

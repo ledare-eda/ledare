@@ -152,6 +152,22 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   leave open, on XV's and the turned XW's pins of mid, which a `half_turn`
   pairs, each unordered against its own row and held within the other, the
   bands' images, lowered at mirror places;
+- most_gap_free.stk, most_gap_tight.stk, most_gap_loose.stk,
+  most_gap_conflict.stk: two pairs of m2 columns, each column landed on an
+  m3 wire to its net's contact at the far end of its row, which a free
+  solve stands beside its contact, a device apart from the other; held by
+  `most_gap` at most 700 nm apart on sky130A and 900 on gf180mcuD, they are
+  drawn that near, and at most 10 um apart, which the free cell meets, they
+  draw the free cell; held at 340 and 280 nm on sky130A, the resistor
+  preamp's bounds and the least that the columns' widths and m2's space
+  allow, which `stick_check` lets pass, the two columns' vias on one track
+  stand their m3 pads 630 nm apart, and the solve refuses the bound as a
+  conflict that names it, where the preamp's steps land on staggered
+  tracks;
+- most_gap_mirrored.stk, most_gap_mirrored_free.stk: most_gap_free.stk's
+  columns paired by a mirror_x, over a wider input row, an output's step and
+  its side's input's, at different heights, held at most 340 nm apart, whose
+  images the correspondence holds so too, and free;
 - cells_flush_unordered.stk: cells_flush.stk's column on its pin, unordered
   against the pin's row and written before its left end, which the pin
   holds as it holds the ordered one;
@@ -1993,6 +2009,72 @@ class LoweredTest(unittest.TestCase):
         self.assertEqual(a[1] + b[1], (xs.y0 + xs.y1 + xu.y0 + xu.y1) // 2)
         self.assertTrue(xs.x0 <= a[0] <= xs.x1 and xu.x0 <= b[0] <= xu.x1)
 
+    def test_a_most_gap_draws_two_columns_nearer(self) -> None:
+        # Each pair's wires pull its columns to the cell's opposite edges, a
+        # row's width apart; the bound holds their centre lines within it,
+        # as `most_gap` states it, by the graph's distance.
+        for pdk, out_most, in_most in (("gf180mcuD", 900, 900), ("sky130A", 700, 700)):
+            with self.subTest(pdk=pdk):
+                _, _, free = self.lowered("most_gap_free", pdk)
+                graph, _, tight = self.lowered("most_gap_tight", pdk)
+                self.assertEqual(
+                    {d.label.split("(")[1].split(",")[0] for d in graph.distances},
+                    {"outp_step", "inp_step"},
+                )
+                for a, b, most in (
+                    ("outp_step.top", "outn_step.top", out_most),
+                    ("inp_step.bottom", "inn_step.bottom", in_most),
+                ):
+                    self.assertGreater(abs(free[a][0] - free[b][0]), 2 * most)
+                    self.assertLessEqual(abs(tight[a][0] - tight[b][0]), most)
+
+    def test_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it(
+        self,
+    ) -> None:
+        with self.assertRaises(ConstraintError) as raised:
+            self.lowered("most_gap_conflict", "sky130A")
+        conflict = raised.exception.conflict
+        self.assertIsNotNone(conflict)
+        assert conflict is not None
+        label = "most_gap(outp_step, outn_step, out_most"
+        self.assertTrue(
+            any(row.reason.startswith(label) for row in conflict.rows),
+            [row.reason for row in conflict.rows],
+        )
+
+    def test_one_most_gap_holds_its_columns_images_too(self) -> None:
+        # outp_step and inp_step, an output's step and its side's input's,
+        # at different heights, held at most 340 nm apart: the mirror_x that
+        # pairs them with outn_step and inn_step carries the bound to those,
+        # which no statement names.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, _, free = self.lowered("most_gap_mirrored_free", pdk)
+                graph, _, at = self.lowered("most_gap_mirrored", pdk)
+                self.assertEqual(len(graph.distances), 1)
+                for a, b in (
+                    ("outp_step.top", "inp_step.bottom"),
+                    ("outn_step.top", "inn_step.bottom"),
+                ):
+                    self.assertGreater(abs(free[a][0] - free[b][0]), 340)
+                    self.assertLessEqual(abs(at[a][0] - at[b][0]), 340)
+
+    def test_a_most_gap_that_the_layout_meets_draws_the_same_cell(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, _, free = self.lowered("most_gap_free", pdk)
+                free_shapes = sorted(
+                    (s.layer, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1, s.net)
+                    for _, s in self.drawn.shapes
+                )
+                _, _, loose = self.lowered("most_gap_loose", pdk)
+                loose_shapes = sorted(
+                    (s.layer, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1, s.net)
+                    for _, s in self.drawn.shapes
+                )
+                self.assertEqual(free, loose)
+                self.assertEqual(free_shapes, loose_shapes)
+
     def test_two_columns_on_one_cells_pin_lower_within_it(self) -> None:
         # `up` to the top edge and `down` to the bottom, both on XV's s pin
         # on m3, each its station a pin of its own on the pin, which the
@@ -2401,6 +2483,12 @@ def main() -> None:
         "--cells_outside_ends",
         "--cells_unordered_open",
         "--cells_flush_unordered",
+        "--most_gap_conflict",
+        "--most_gap_free",
+        "--most_gap_loose",
+        "--most_gap_mirrored",
+        "--most_gap_mirrored_free",
+        "--most_gap_tight",
         "--cells_half_turn_unordered",
         "--unordered",
         "--library",

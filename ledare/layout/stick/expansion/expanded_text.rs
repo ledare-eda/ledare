@@ -237,6 +237,16 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             let _ = writeln!(out, ", labelled {}", w.label);
         }
     }
+    if !graph.distances.is_empty() {
+        out.push_str("distances:\n");
+        for d in &graph.distances {
+            let _ = writeln!(
+                out,
+                "  {}: {} and {} at most {} nm apart, labelled {}",
+                d.name, d.first, d.second, d.most, d.label
+            );
+        }
+    }
     if !expanded.statements.is_empty() {
         out.push_str("statements:\n");
         for st in &expanded.statements {
@@ -462,10 +472,11 @@ fn relation(relation: Option<ordered::Relation>) -> &'static str {
 /// provenance, as a rows' object that an order names has, an order of fewer
 /// than two items, a within without a name, of what is no via or segment,
 /// or by its points no via, junction or segment, as the lowering refuses
-/// them, or of an object without provenance, a name that two nodes, segments,
-/// accesses, orders, correspondences, spacings, widths, same metals or
-/// withins share, and a name of the graph without its provenance, or with
-/// two.
+/// them, or of an object without provenance, a distance without a name, of
+/// what is no via, junction or segment, of one item twice or under 0 nm, a
+/// name that two nodes, segments, accesses, orders, correspondences,
+/// spacings, widths, same metals, withins or distances share, and a name of
+/// the graph without its provenance, or with two.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -596,6 +607,32 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             ));
         }
     }
+    // A distance holds two vias, junctions or segments by their points, as
+    // the lowering reads it, at least 0 nm apart, one item not twice.
+    for d in &graph.distances {
+        if d.name.is_empty() {
+            found.push(format!(
+                "a distance of {:?} and {:?} has no name",
+                d.first, d.second
+            ));
+        }
+        for item in [&d.first, &d.second] {
+            let item = item.as_str();
+            if !vias.contains(item) && !junctions.contains(item) && !segments.contains(item) {
+                found.push(format!(
+                    "{}: {item} is no via, junction or segment of the graph, which a distance \
+                     holds",
+                    d.name
+                ));
+            }
+        }
+        if d.first == d.second {
+            found.push(format!("{} holds {:?} against itself", d.name, d.first));
+        }
+        if d.most < 0 {
+            found.push(format!("{} is {} nm, under 0", d.name, d.most));
+        }
+    }
     let pins: BTreeSet<&str> = graph
         .nodes
         .iter()
@@ -624,6 +661,7 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         .chain(graph.widths.iter().map(|w| w.name.as_str()))
         .chain(graph.same_metals.iter().map(|m| m.name.as_str()))
         .chain(graph.withins.iter().map(|w| w.name.as_str()))
+        .chain(graph.distances.iter().map(|d| d.name.as_str()))
         .chain(objects.iter().copied())
         .collect();
     let mut seen: BTreeSet<&str> = BTreeSet::new();

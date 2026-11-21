@@ -146,7 +146,8 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         | StatementKind::LeftOfContacts { .. }
         | StatementKind::Above { .. }
         | StatementKind::LeastGap { .. }
-        | StatementKind::ExactGap { .. } => return None,
+        | StatementKind::ExactGap { .. }
+        | StatementKind::MostGap { .. } => return None,
         // A row of cells' statements: the rows' declarations place a
         // meet, and the expansion's own fields will carry the pins passed
         // through and the fill's exclusions (proposals/stick_hierarchy.md,
