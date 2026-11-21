@@ -1411,6 +1411,27 @@ the clock's coupling into the outputs); the statement on sky130A too (its
 columns run over the gates, a listed shortfall, and its layout would move for
 none).
 
+**On GF180MCU the StrongARM with four tracks draws its outputs' `m2` 310 nm
+wide, so that every cut keeps G13's relaxed enclosure.** Since the lowering's
+lengths are one level (proposals/lowering_objective.md, step 7), the crossing's
+two middle tracks stand 540 nm nearer than under the rows' span's strict order,
+and `outn`'s pin column's two vias onto them leave their `m2` pads 280 nm apart:
+G13's extra 10 nm of enclosure at the lower pad's end would draw a corner step
+in the notch between them (same-net notch spacing at a corner, which no fill
+closes), so that cut and its half-turn image, `outp`'s, kept 60 nm where the
+relaxed figure asks 70, and the sign-off table rated the relaxed cut enclosure
+Not OK. The diagram states `width(["outp", "outn"], 310, layers = ["m2"])` on
+that variant alone (`when = gf180 and four_tracks`), the user's decision of
+2026-11-21, to follow the guideline and pay the height: the tracks stand apart
+by the wider wire's pitch, and every cut keeps its relaxed enclosure, for 90 nm
+of the cell's height, 317.5 rather than 316.1 µm². *Rejected:* the rating left
+Not OK, which verification.md allows, as both findings carry their recorded
+blocker (the user preferred the guideline); dropping the outputs' `m2` end pads
+(it loses the pads); two cuts at those vias (against the outputs' stated single
+cuts); a statement on the crossing's middle tracks alone (a `width` sizes a
+net's metal on a layer, and no statement sizes one track); the statement on the
+three levels' cell or on sky130A (neither has the finding).
+
 **The StrongARM's picture has a tap row between the latch and the pair, on both
 PDKs, which holds every diffusion within sky130A's 6 µm of a tap.** sky130A
 holds blocks to 6 µm (proposals/done/signoff.md, decision 4), which the NMOS

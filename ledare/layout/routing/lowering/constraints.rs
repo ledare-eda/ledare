@@ -425,6 +425,24 @@ fn wide_terms(terms: Vec<(String, i64)>) -> Vec<(String, i128)> {
     terms.into_iter().map(|(n, k)| (n, i128::from(k))).collect()
 }
 
+/// K, how many nm of wire a nm of the cell's box's height or width is
+/// worth in the lengths' level of the lowering's objective, `K × (the
+/// box's height + its width) + the wire length` (`LENGTHS_K`): the one
+/// place that states it, as decisions/routing.md, "The lowering's
+/// objective is lexicographic: ...", defines the level (the user's
+/// decision of 2026-11-21, proposals/lowering_objective.md, Decided, 4).
+pub const LENGTHS_K: i64 = 100;
+
+/// The cell's box's edges, each by its side and its variable
+/// (`CELL_BOX`), bottom, left, right and top, which graph_rows.rs's
+/// `edges` holds at or beyond everything that the cell draws.
+pub const CELL_BOX: [(&str, &str); 4] = [
+    ("bottom", "$box.bottom"),
+    ("left", "$box.left"),
+    ("right", "$box.right"),
+    ("top", "$box.top"),
+];
+
 /// b >= a + distance (`Constraints`), the pinned variables solved as the
 /// origin at their values, the distances rounded up to the grid.
 #[derive(Debug)]
@@ -441,8 +459,14 @@ pub struct Constraints<S: Solver + Clone> {
     sums: Vec<Row>,
     sum_ids: Vec<usize>,
     next_id: usize,
+    /// The wire length's terms, each variable's coefficient.
     pub objective: Ordered<String, i64>,
     pub extent: Ordered<String, i64>,
+    /// The cell's box's height and width, a term each of its edges'
+    /// variables (`CELL_BOX`), right and top 1, left and bottom -1, which
+    /// the lengths' level reads `LENGTHS_K` times (`lengths`); empty where
+    /// the request has no box.
+    pub cell_box: Ordered<String, i64>,
     pub ties: Vec<String>,
     /// The metric of the last `solve`, which `bound` asks and `settle`
     /// carries the work of.
@@ -492,6 +516,7 @@ impl<S: Solver + Clone> Constraints<S> {
             next_id: 0,
             objective: Ordered::new(),
             extent: Ordered::new(),
+            cell_box: Ordered::new(),
             ties: Vec::new(),
             metric: None,
             choices: Vec::new(),
@@ -1101,13 +1126,31 @@ impl<S: Solver + Clone> Constraints<S> {
         self.sum_ids = ids;
     }
 
+    /// The lengths' level's terms (`lengths`): the wire length's, and
+    /// `LENGTHS_K` times the cell's box's height and width, `K × (the box's
+    /// height + its width) + the wire length` (decisions/routing.md, "The
+    /// lowering's objective is lexicographic: ..."), each variable once, in
+    /// the wire length's order and then the box's.
+    pub fn lengths(&self) -> Vec<(String, i64)> {
+        let mut terms = self.objective.clone();
+        for (name, k) in self.cell_box.iter() {
+            let weighted = k.checked_mul(LENGTHS_K).expect("a box's term times K");
+            let summed = terms.get(name.as_str()).copied().unwrap_or(0) + weighted;
+            terms.insert(name.clone(), summed);
+        }
+        terms_of(&terms)
+    }
+
     /// The point at which the metric solve decides `ties`: `levels`, the
     /// objective, the extent and `preference`, then `ties` in turn
-    /// (`decide`), each coordinate exact. Where `whole`, the coordinates'
-    /// ties follow, as `solve` breaks them: in the graph's order (`ties`,
-    /// its own), then the rest by name, each as low as it can be, so that
-    /// every variable's value is the solve's but the binaries' and the
-    /// solve's own variables' that place a coordinate, which no tie breaks.
+    /// (`decide`), each coordinate exact. Where `whole`, a decide pass's
+    /// solve, the objective is the lengths' level (`lengths`), and the
+    /// coordinates' ties follow, as `solve` breaks them: in the graph's
+    /// order (`ties`, its own), then the rest by name, each as low as it
+    /// can be, so that every variable's value is the solve's but the
+    /// binaries' and the solve's own variables' that place a coordinate,
+    /// which no tie breaks; else, the single-cut pass's first solve, the
+    /// wire length alone.
     pub fn decide(
         &mut self,
         levels: &[(String, Vec<(String, i64)>)],
@@ -1116,7 +1159,12 @@ impl<S: Solver + Clone> Constraints<S> {
         whole: bool,
     ) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
-        let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
+        let objective = if whole {
+            self.lengths()
+        } else {
+            terms_of(&self.objective)
+        };
+        let extent = terms_of(&self.extent);
         let mut ties = ties.to_vec();
         if whole {
             ties.extend(self.ties.iter().cloned());
@@ -1977,16 +2025,30 @@ impl<S: Solver + Clone> Constraints<S> {
     /// box's edge (decisions/routing.md, "The lowering's objective is
     /// lexicographic: ...").
     pub fn solve(&mut self) -> Result<Vec<(String, i128)>, Error> {
+        let objective = terms_of(&self.objective);
+        self.solve_by(objective)
+    }
+
+    /// The same, the objective the lengths' level (`lengths`) rather than
+    /// the wire length alone (`solve_lengths`): a decide pass's where
+    /// nothing is open, which draws its own point.
+    pub fn solve_lengths(&mut self) -> Result<Vec<(String, i128)>, Error> {
+        let objective = self.lengths();
+        self.solve_by(objective)
+    }
+
+    /// `solve` of `objective`'s terms (`solve_by`).
+    fn solve_by(&mut self, objective: Vec<(String, i64)>) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         if !self.sums.is_empty() || !self.extent.is_empty() {
-            let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
+            let extent = terms_of(&self.extent);
             let ties = self.ties.clone();
             self.metric = Some(self.metric_of());
             let metric = self.metric.as_mut().expect("a metric");
             let solved = metric.solve(&objective, Some(&extent), &ties, true, true, &[], None)?;
             return Ok(self.scaled(solved));
         }
-        let values = self.least_optimum()?;
+        let values = self.least_optimum(&objective)?;
         let missing: Vec<String> = self
             .variables
             .iter()
@@ -2099,17 +2161,22 @@ impl<S: Solver + Clone> Constraints<S> {
     /// here. The least point is the same in whatever order a tie-break
     /// minimizes the variables, the graph's (decisions/routing.md, "The
     /// metric solve breaks its ties in the graph's order") among them, as
-    /// the points at the least are a system of differences. An objective
+    /// the points at the least are a system of differences. An `objective`
     /// that has no least is a fault of the lowering's: each of its terms of
     /// differences alone is a wire's length, `after - before`, whose own
     /// difference, `after >= before + grid`, bounds it, so that a flow of
     /// one unit along each wire's difference is its dual's
-    /// (graph_footprints.rs, `segment_footprints`).
-    fn least_optimum(&mut self) -> Result<Ordered<String, i128>, Error> {
-        let costs: Vec<(&String, i64)> = self
-            .objective
+    /// (graph_footprints.rs, `segment_footprints`), or K times the cell's
+    /// box's height or width, which the pads and the shapes within it
+    /// bound, so that a flow of K from its low edge to its high one through
+    /// any of them is its dual's (graph_rows.rs, `edges`).
+    fn least_optimum(
+        &mut self,
+        objective: &[(String, i64)],
+    ) -> Result<Ordered<String, i128>, Error> {
+        let costs: Vec<(&String, i64)> = objective
             .iter()
-            .filter(|(n, k)| **k != 0 && n.as_str() != "$zero")
+            .filter(|(n, k)| *k != 0 && n.as_str() != "$zero")
             .map(|(n, k)| (n, *k))
             .collect();
         if costs.is_empty() {

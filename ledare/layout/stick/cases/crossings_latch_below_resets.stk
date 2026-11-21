@@ -26,7 +26,9 @@ layout(
                 low := track(wire("q", q_pin, q_step), wire("qb", end(), qb_pin)),
                 resets := row(
                     "M7 | M8",
-                    above = [t_clk := track(wire("clk", [gate(resets, "clk"), clk_pin]))],
+                    above = [
+                        t_clk := track(wire("clk", [gate(resets, "clk"), clk_via := via(clk_pin)])),
+                    ],
                     sd = "down",
                 ),
                 t_resets := track(
@@ -112,5 +114,6 @@ layout(
         exact_gap(pmos, vdd, gap),
         exact_gap(vdd, nmos, gap),
         exact_gap(nmos, vss, gap),
+        above(low, clk_via, layers = ["m2"]),
     ],
 )

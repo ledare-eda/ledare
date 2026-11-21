@@ -15,14 +15,14 @@
 entries {
   name: "current_dac sky130A"
   drawn {
-    sha256: "91fa0b1331976c851e1824136681fb6008c883dddf3e2c03c7806e614e82ed8d"
+    sha256: "d57a932448cccb0c5dc3eb2268254e55a9e47ad0d79acc8b7d87ae953f47b3a0"
     shapes: 7310
     pins: 11
     cells: 1
-    bbox { x0: -39.465 y0: -0.165 x1: 37.06 y1: 33.83 }
-    description_sha256: "f755e1775ce4e27369b088bd729b464e0c8116f54f476a8a1d8a6c792f7de5b7"
-    pins_sha256: "2ee6a39665f9d153000364f4dc7567efc07d28f0747ee9a3ad5dabf22f43e819"
-    shapes_sha256: "bfb2f148f1a09e0de1e093dd89ccd9c37e25a653c9ce87d9bede7a4a6df1e810"
-    other_sha256: "a7d09c1ce51e688bba1f3b02ed010e9283a21a3c71d0dfdaa7e2103d36c30306"
+    bbox { x0: -38.665 y0: -0.165 x1: 36.86 y1: 34.23 }
+    description_sha256: "4f183f49a42956f61e9b5ea543a1b90487dabce735d0a3367512f0302e4d6d05"
+    pins_sha256: "0d75b1a734430e20007a8d7a3317e18070c48544beebc61e14b098885741b8bd"
+    shapes_sha256: "18d5ebe85dadcf23e483c260f5f1d0c645824a3e91855aee0aef56bb57389369"
+    other_sha256: "148e03bbb491fea627fb3965b79c3aeb76971e51d30214bca7f8c007d4501abc"
   }
 }

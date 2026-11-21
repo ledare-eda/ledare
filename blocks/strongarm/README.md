@@ -1343,6 +1343,23 @@ take sky130A's decision energy to 504.7 fJ, past its 503.75 fJ budget, and
 gf180mcuD's cells to 333.6 and 343.8 µm²; the outputs' and clkb's make the cells
 larger (BUILD.bazel gives each figure).
 
+Since the lowering's lengths are one level
+([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
+the four tracks' crossing on gf180mcuD stands 540 nm lower, and `outn`'s pin
+column's two vias onto its middle tracks left their `m2` pads 280 nm apart,
+where G13's relaxed enclosure would draw a corner step in the notch between
+them: two cuts kept the least enclosure, and the sign-off rated the relaxed cut
+enclosure Not OK. The diagram states the outputs' `m2` 310 nm wide on that
+variant (`width`, decisions/blocks.md, "On GF180MCU the StrongARM with four
+tracks draws its outputs' `m2` 310 nm wide, ..."), and every cut keeps its
+relaxed enclosure, the relaxed line width OK too. The cell is 15.0 × 21.165 µm,
+317.5 µm², where it was 324.2 µm² before step 7 (316.1 µm² with the lengths and
+without the width). After layout its threshold without mismatch stands at -0.775
+to -0.156 mV, where it stood at 0.019 to 0.181 mV, its half-width 12.5 µV, its
+worst decision 989.3 ps where it was 1.03 ns, and its energy 1.809 pJ of its
+1.887 pJ budget, where it was 1.827; every requirement holds. The other three
+cells didn't move.
+
 ### The picture's layout
 
 This section and the ones after it, up to Post-layout, record the picture's

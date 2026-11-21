@@ -16,6 +16,7 @@ use request_testing::graph::segment::Direction::{RIGHT, UP};
 use request_testing::{junction, object, rect, request, rich, segment};
 
 use super::*;
+use constraints::LENGTHS_K;
 
 /// How an entry's outcome reads: its result's kind, or its failure,
 /// readable and as its message's bytes in hex.
@@ -402,7 +403,9 @@ fn point_of(given: &lowering::Drawing) -> Option<Vec<(String, i64)>> {
             Some(decided.point.iter().map(|(n, v)| (n.clone(), *v)).collect())
         }
         assembly::Lowered::Built(mut built) => {
-            let solved = built.constraints.solve().ok()?;
+            // A decide pass where nothing is open draws its own point by the
+            // lengths' level, the cell's box among its coordinates.
+            let solved = built.constraints.solve_lengths().ok()?;
             let own = &built.constraints.auxiliary;
             Some(
                 solved
@@ -568,13 +571,13 @@ fn a_frames_list_that_begins_or_ends_with_another_row_is_refused_where_the_solve
     // list left, low. And where the list's first or last row is read by no
     // edge that the solve moves the rows under: the list that begins with
     // low drawn where the rows stand, its edge held where the frame's
-    // shapes stand whichever row it reads; a list that ends with right
-    // under a top edge alone, as no bottom edge is built; and right in the
-    // middle of the list, which nothing reads. A check of whether either
-    // row is pinned, as the alignment ties nothing, would refuse right
-    // first; a check wherever the list is read, of both its ends wherever
-    // a frame's edge is built, or of the whole list, would refuse one of
-    // the others.
+    // shapes stand whichever row it reads; and right in the middle of the
+    // list, which nothing reads. A list that ends with right under a top
+    // edge alone is refused all the same, as the decide pass's cell's box
+    // has a bottom edge, which moves with each frame's bottom row
+    // (graph_rows.rs's `edges`). A check of whether either row is pinned,
+    // as the alignment ties nothing, would refuse right first; a check of
+    // the whole list would refuse the last.
     let lowered = |listed: &[&str]| {
         let converted = request(&listed_with_an_edge(listed, TOP));
         let decided = decided(first(&converted, Limits::DEFAULT, &mut traces::Untraced));
@@ -590,10 +593,13 @@ fn a_frames_list_that_begins_or_ends_with_another_row_is_refused_where_the_solve
         TOP,
     )));
     assert_eq!(readable, "drawn");
-    for listed in [&["left", "right"][..], &["left", "right", "low"][..]] {
+    for (listed, said) in [
+        (&["left", "right"][..], bottom),
+        (&["left", "right", "low"][..], "decision"),
+    ] {
         let converted = request(&listed_with_an_edge(listed, TOP));
         let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
-        assert_eq!(readable, "decision", "{listed:?}");
+        assert_eq!(readable, said, "{listed:?}");
     }
 }
 
@@ -683,22 +689,25 @@ fn a_frames_list_that_begins_with_a_row_that_stays_would_leave_its_shapes_past_t
 }
 
 #[test]
-fn a_side_edge_reads_no_row_of_a_frames_list() {
+fn a_frame_whose_list_is_empty_is_refused_where_the_box_reads_its_ends() {
     // Frame left's list empty: a top edge, which holds the frame's shapes
     // from its list's first row, has none to read, refused where the list
-    // is read, as before; a left edge holds them from the frame's offset
-    // across, reading no row of the list, and draws. A refusal of the empty
-    // list for any edge would refuse the second; dropping it would leave
-    // the top edge with no row.
+    // is read; and a left edge, which holds them from the frame's offset
+    // across, reads no row of the list, but the cell's box, which every
+    // pass but the single-cut one holds, the drawing request's among them,
+    // holds them at its top and bottom from the list's first and last rows
+    // too, so the drawing is refused alike. Placement never lists no row
+    // of a frame. Dropping the refusal would leave the edges with no row.
     use request_testing::graph::boundary::Side::{LEFT, TOP};
-    let (readable, _) = outcome(drawn_where_they_stand(listed_with_an_edge(&[], TOP)));
-    assert_eq!(
-        readable,
-        "refused REQUEST: frame left holds no row, where the cell's edges move with each \
-         frame's top and bottom rows"
-    );
-    let (readable, _) = outcome(drawn_where_they_stand(listed_with_an_edge(&[], LEFT)));
-    assert_eq!(readable, "drawn");
+    for side in [TOP, LEFT] {
+        let (readable, _) = outcome(drawn_where_they_stand(listed_with_an_edge(&[], side)));
+        assert_eq!(
+            readable,
+            "refused REQUEST: frame left holds no row, where the cell's edges move with each \
+             frame's top and bottom rows",
+            "{side:?}"
+        );
+    }
 }
 
 /// A request on sky130A: a wire up m1 from pin p to pin q, `height` nm
@@ -1661,10 +1670,13 @@ mod rooms {
             "{found:?}"
         );
         // Each statement holds on its own layer: the decide pass states
-        // them independently, and the solve takes each point as low as its
-        // square lets it, each m1 pad at its square's lower left, where
-        // both statements hold.
-        assert_eq!((p1.x0, p1.y0, q1.x0, q1.y0), (p0.x0, p0.y0, q0.x0, q0.y0));
+        // them independently, and the solve takes each point where the
+        // cell's box, which the lengths' level pulls in, is least, and then
+        // as low as it can be, each m1 pad at its square's left edge and
+        // within it, where both statements hold.
+        assert_eq!((p1.x0, q1.x0), (p0.x0, q0.x0));
+        assert!(p1.y0 >= p0.y0 && p1.y1 <= p0.y1, "{p1:?} {p0:?}");
+        assert!(q1.y0 >= q0.y0 && q1.y1 <= q0.y1, "{q1:?} {q0:?}");
         assert!(q2.y0 - p2.y1 >= space("m2"), "{p2:?} {q2:?}");
         assert!(q3.x0 - p3.x1 >= space("m3"), "{p3:?} {q3:?}");
         // It reports them among the orders that it took, as it reports a
@@ -6020,7 +6032,10 @@ mod program_boundaries {
         // event, the pass's first, is the first request's, the pair of
         // obstacle and v among its candidates, where an uncompleted pass
         // has none. Its room is the stack's: its rows empty, the pinned gap
-        // as placed, 800 nm.
+        // as placed, 800 nm. The request's extent holds what it draws, the
+        // obstacle and the rows, so that the cell's box, which the decide
+        // pass pulls in, holds v wherever the window lets it stand, and
+        // its tie stands it as far left as it can be.
         let mut m = stack();
         let x = -(1_i64 << 31) + 3;
         netlist(&mut m).nets = vec!["a".into(), "b".into()];
@@ -6029,6 +6044,8 @@ mod program_boundaries {
             .get_or_insert_default()
             .shapes
             .push(shape("m1", "b", obstacle.clone()));
+        m.placed.get_or_insert_default().extent =
+            buffa::MessageField::some(rect(x + 150, -2000, 500, 2000));
         let mut held = object("obstacle", obstacle);
         held.layers = vec!["m1".into()];
         held.net = "b".into();
@@ -7527,11 +7544,13 @@ mod distances {
     /// holds where they stand: a, of net x, from a pin below the rows to one
     /// above, each window from 2000 to 3000 nm; and b, of net y, from pins
     /// further out, each window from -3000 to 1000, so that neither column
-    /// meets the other's pins, and the windows keep them apart. Each
-    /// column's x is free across its windows, which neither level reads:
-    /// the graph's order takes a's, the first, as low as it can be, at
-    /// 2070, half its 140 nm wire inside its windows' left edge, then b's,
-    /// at -2930, 5000 nm apart.
+    /// meets the other's pins, and the windows keep them apart. a's x is
+    /// free across its windows, right of the rows, where the cell's box
+    /// holds it wherever it stands: the graph's order takes it as low as it
+    /// can be, at 2070, half its 140 nm wire inside its windows' left edge.
+    /// b's would widen the box left of the rows' envelopes, -500, which
+    /// bound it as nothing else is drawn: at -430, its wire's left edge at
+    /// theirs, 2500 nm from a.
     pub(super) fn two_columns() -> lowering::Request {
         let mut m = bare(&["x", "y"]);
         for (name, y) in [("upper", 1000), ("lower", 0)] {
@@ -7590,7 +7609,7 @@ mod distances {
 
     #[test]
     fn a_distance_holds_its_two_points_within_it_either_way_round() {
-        // two_columns' a at 2070 and b at -2930, free. Held at most 1500
+        // two_columns' a at 2070 and b at -430, free. Held at most 1500
         // apart, b's point stands at or right of 2070 - 1500 = 570, which
         // its windows allow, up to 930, and the graph's order takes it as
         // low as it can be: 570, its wire's ends with it. Named either way
@@ -7600,7 +7619,7 @@ mod distances {
         // one way round.
         let m = two_columns();
         let free = drawn(&m);
-        assert_eq!((x_of(&free, "a0"), x_of(&free, "b0")), (2070, -2930));
+        assert_eq!((x_of(&free, "a0"), x_of(&free, "b0")), (2070, -430));
         for (first, second) in [("a", "b"), ("b", "a")] {
             let d = drawn(&with(&m, vec![distance(first, second, 1500)]));
             let at = ["a0", "a1", "b0", "b1"].map(|n| x_of(&d, n));
@@ -7617,12 +7636,12 @@ mod distances {
     #[test]
     fn a_distance_the_free_drawing_meets_draws_the_same_cell() {
         // The best of a set is the best of any part of it that holds it:
-        // two_columns' columns, 5000 nm apart free, held at most that far
+        // two_columns' columns, 2500 nm apart free, held at most that far
         // apart, or further, draw every point and shape where they stand
         // free.
         let m = two_columns();
         let free = drawn(&m);
-        for most in [5000, 5003, 6000, 1_000_000] {
+        for most in [2500, 2503, 6000, 1_000_000] {
             let d = drawn(&with(&m, vec![distance("a", "b", most)]));
             assert_eq!(d.points, free.points, "{most}");
             assert_eq!(d.shapes, free.shapes, "{most}");
@@ -7718,8 +7737,9 @@ mod distances {
     /// two_columns with a via v of m1 to m2 at b's upper pin, b1, made
     /// 540 nm tall to hold v's m1, so that a distance holds a pin, a0,
     /// whose point the solve places within its window, against a via. Free,
-    /// a stands where it did, at 2070, and b, v with it, at -2710, as low
-    /// as v's m1 stands within b1's window.
+    /// a stands where it did, at 2070, and b, v with it, at -180, v's m1
+    /// pad's left edge at the rows' envelopes', -500, as the cell's box,
+    /// which nothing else drawn bounds there, would widen left of them.
     fn pin_and_via() -> lowering::Request {
         let mut m = two_columns();
         for pin in m.pins.iter_mut().filter(|p| p.name == "b1") {
@@ -7746,7 +7766,7 @@ mod distances {
         // way round, the same.
         let m = pin_and_via();
         let points = |d: &lowering::Drawn| ["a0", "a1", "b0", "b1", "v"].map(|n| x_of(d, n));
-        assert_eq!(points(&drawn(&m)), [2070, 2070, -2710, -2710, -2710]);
+        assert_eq!(points(&drawn(&m)), [2070, 2070, -180, -180, -180]);
         for (first, second) in [("a0", "v"), ("v", "a0")] {
             let d = drawn(&with(&m, vec![distance(first, second, 1500)]));
             assert_eq!(
@@ -7759,13 +7779,13 @@ mod distances {
 
     #[test]
     fn a_distance_of_a_pin_the_free_drawing_meets_draws_the_same_cell() {
-        // pin_and_via's a0 and v, 4780 nm apart free, held at most that far
+        // pin_and_via's a0 and v, 2250 nm apart free, held at most that far
         // apart, or further, either way round: every point and shape where
         // it stands free.
         let m = pin_and_via();
         let free = drawn(&m);
-        assert_eq!(x_of(&free, "a0") - x_of(&free, "v"), 4780);
-        for most in [4780, 4783, 6000, 1_000_000] {
+        assert_eq!(x_of(&free, "a0") - x_of(&free, "v"), 2250);
+        for most in [2250, 2253, 6000, 1_000_000] {
             for (first, second) in [("a0", "v"), ("v", "a0")] {
                 let d = drawn(&with(&m, vec![distance(first, second, most)]));
                 assert_eq!(d.points, free.points, "{most}: {first} and {second}");
@@ -8764,9 +8784,10 @@ mod reports {
                 // sky130A asks for no end pads at its vias' cuts, so no
                 // line: no room counts.
                 line_ends: 0,
-                // No native rows.
-                rows_span_height: None,
-                rows_span_width: None,
+                // The box: the two vias' pads, around them at -730 and
+                // 730, two cuts along y each.
+                box_height: Some(640),
+                box_width: Some(1780),
                 wire_length: 1460,
                 // No boundary.
                 bounded_edges: 0,
@@ -8871,22 +8892,26 @@ mod reports {
     }
 
     #[test]
-    fn the_rows_span_is_their_envelopes_where_the_drawing_stands_them() {
-        // The frames pinned where they stand: from the rows' envelopes'
-        // bottom, 0, to their top, 100, both frames' rows 100 tall; and
-        // from the left frame's left edge, 0, to the right frame's right
-        // edge, 2000.
+    fn the_box_is_the_decide_passs_where_it_draws() {
+        // The frames pinned where they stand, which the first request
+        // draws: the cell's box from the column's bottom at p, -1000, to
+        // its top at q, 1240, and from the left frame's left edge, 0, to
+        // the right frame's right edge, 2000, the column between them.
         let (d, _) = drawn_with(&pinned_frames());
         assert_eq!(
-            (d.objective.rows_span_height, d.objective.rows_span_width),
-            (Some(100), Some(2000))
+            (d.objective.box_height, d.objective.box_width),
+            (Some(2240), Some(2000))
         );
-        // A drawing request's rows are those placed again, which its span
-        // reads: a wire up from its pin to the cell's top edge, beside an
-        // upper row 2000 to 2100 nm high, which the caller placed again 500
-        // nm higher, as its decision says, over a base row from -2000 to
-        // -1000: 2600 + 2000 = 4600 nm, where the first request's rows
-        // would give 4100. No frames, so no width.
+        // A drawing request draws the decided point's box, checked against
+        // the box's rows on the rows as placed again, as every coordinate
+        // is: a wire up from its pin to the cell's top edge, beside an upper
+        // row that the caller placed again 500 nm higher, as its decision
+        // says. The box that it reports is the decided one, which holds
+        // what it drew; a box coordinate that one of its rows breaks, and a
+        // decided box that what is drawn before the routing, placed again,
+        // reaches past, are each the lowering's fault, which names the
+        // box's row, where a drawing that took the box from its decision
+        // unchecked would report a box that holds nothing.
         let mut m = program_wiring::wire();
         m.pins.truncate(1);
         m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
@@ -8917,13 +8942,60 @@ mod reports {
                 offset: 500,
                 ..Default::default()
             });
-        let request = messages::drawing_of_message(&pointed(given)).expect("a drawing request");
-        let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut Vec::new()) else {
+        let given = pointed(given);
+        let drawn_of = |given: &lowering::Drawing| {
+            let request = messages::drawing_of_message(given).expect("a drawing request");
+            drawing(&request, Limits::DEFAULT, &mut Vec::new())
+        };
+        let at = |given: &lowering::Drawing, variable: &str| {
+            given
+                .decision
+                .as_option()
+                .expect("a decision")
+                .point
+                .iter()
+                .find(|c| c.variable == variable)
+                .unwrap_or_else(|| panic!("the decided point's {variable}"))
+                .value
+        };
+        let [left, bottom, right, top] =
+            ["$box.left", "$box.bottom", "$box.right", "$box.top"].map(|v| at(&given, v));
+        let Ok(Lowered::Drawn(d)) = drawn_of(&given) else {
             panic!("a drawing");
         };
         assert_eq!(
-            (d.objective.rows_span_height, d.objective.rows_span_width),
-            (Some(4600), None)
+            (d.objective.box_height, d.objective.box_width),
+            (Some(top - bottom), Some(right - left))
+        );
+        // The box reaches the upper row as placed again, 2600 nm high.
+        assert!(top >= 2600, "{top}");
+        // Its right edge a grid step in: the row of the shapes drawn
+        // before, which the upper row's right edge, 3000, reaches, breaks.
+        let mut nearer = given.clone();
+        for c in &mut nearer.decision.get_or_insert_default().point {
+            if c.variable == "$box.right" {
+                c.value -= 5;
+            }
+        }
+        let (said, _) = outcome(drawn_of(&nearer));
+        assert!(said.starts_with("refused FAULT: "), "{said}");
+        assert!(
+            said.contains("within the cell's box's right edge"),
+            "{said}"
+        );
+        assert!(said.contains("the decision's point breaks it"), "{said}");
+        // What is drawn before the routing, placed again, reaching 1 um
+        // past the decided box's right edge, where nothing was drawn, and
+        // no higher than the cell's top edge stands, 500 nm, which the
+        // wire's boundary holds: the box's row of the shapes drawn before
+        // breaks.
+        let mut wider = given.clone();
+        wider.extent = buffa::MessageField::some(rect(left, bottom, right + 1000, 500));
+        let (said, _) = outcome(drawn_of(&wider));
+        assert!(said.starts_with("refused FAULT: "), "{said}");
+        assert!(
+            said.contains("shapes drawn before within the cell's box's right edge"),
+            "{said}"
         );
     }
 
@@ -9097,7 +9169,16 @@ mod reports {
             .filter(|l| !l.terms.is_empty())
             .map(|l| l.name.clone())
             .collect();
-        leads.push("the wire length".into());
+        // The lengths' level, a decide pass's objective, which holds the
+        // cell's box's terms.
+        assert!(
+            solve
+                .objective
+                .iter()
+                .any(|t| t.variable.starts_with("$box.")),
+            "the lengths' level"
+        );
+        leads.push("the lengths".into());
         if has_terms(solve.extent.as_option()) {
             leads.push("the cell's extent".into());
         }
@@ -9157,26 +9238,14 @@ mod reports {
                 ),
                 "{name}"
             );
-            // The rows' span: frames side by side, the solve's height in
-            // nm, its width the last frame's offset, which the span's
-            // width exceeds by the last frame's envelope right of its
-            // offset and the first's left edge left of 0.
-            let native = m.placed.native_rows.as_option();
-            match native.filter(|n| !n.frames.is_empty()) {
-                Some(rows) => {
-                    let (first, last) = (&rows.frames[0], &rows.frames[rows.frames.len() - 1]);
-                    let past = last.envelope.x1 - last.offset - first.envelope.x0;
-                    assert_eq!(
-                        (o.rows_span_height, o.rows_span_width),
-                        (
-                            Some(level("the rows' span") * grid),
-                            Some(level("the frames' width") * grid + past)
-                        ),
-                        "{name}"
-                    );
-                }
-                None => assert_eq!((o.rows_span_height, o.rows_span_width), (None, None)),
-            }
+            // No level of the rows' span, which a decide pass reads as the
+            // cell's box in its lengths.
+            assert!(
+                !optima
+                    .iter()
+                    .any(|(n, _)| n.contains("span") || n.contains("frames'")),
+                "{name}"
+            );
             // The extent, a boundary's, makes the solve the metric's.
             assert_eq!(o.bounded_edges, level("the cell's extent") * grid, "{name}");
             // The wire length: the decide pass's optimum, whose point the
@@ -9188,7 +9257,14 @@ mod reports {
                 !draw.spent.iter().any(|s| s.call == NativeCall::Solve),
                 "{name}"
             );
-            assert_eq!(o.wire_length, level("the wire length") * grid, "{name}");
+            // The lengths: K times the box's height and width, and the
+            // wire length, the decide pass's optimum.
+            let (height, width) = (o.box_height.expect("a box"), o.box_width.expect("a box"));
+            assert_eq!(
+                LENGTHS_K * (height + width) + o.wire_length,
+                level("the lengths") * grid,
+                "{name}"
+            );
         }
         // The wire on sky130A: drawn 1460 nm long, its optimum, each via
         // at its window's inner edge, where the differences' least point
@@ -9197,9 +9273,16 @@ mod reports {
         let (d, events) = drawn_with(&wire_on("sky130A"));
         let optimum = decided_optima(&events)
             .into_iter()
-            .find(|(n, _)| n == "the wire length")
+            .find(|(n, _)| n == "the lengths")
             .map(|(_, v)| v * 5);
-        assert_eq!((d.objective.wire_length, optimum), (1460, Some(1460)));
+        let (height, width) = (
+            d.objective.box_height.expect("a box"),
+            d.objective.box_width.expect("a box"),
+        );
+        assert_eq!(
+            (d.objective.wire_length, optimum),
+            (1460, Some(LENGTHS_K * (height + width) + 1460))
+        );
     }
 
     /// The work that `events` show of the passes `of`, each pass the
@@ -9694,10 +9777,13 @@ mod reports {
         // The frames pinned where they stand, a column on m1 from p below
         // them to q above them, past each frame's m1 metal: the proof lacks
         // the column apart from each, and the completion offers each pair
-        // its four relations, open. The solve takes the column left of
-        // both, which the drawing holds: the column's right edge left of
-        // metal.left's, at 0, by m1's space, 140, where a relation reported
-        // the other way round wouldn't be what it drew.
+        // its four relations, open. The solve takes the column between
+        // them, right of metal.left and left of metal.right, within the
+        // frames' width, where left of both it would widen the cell's box,
+        // which the drawing holds: the column's left edge right of
+        // metal.left's right, at 100, by m1's space, 140, and its right
+        // edge left of metal.right's left, at 1000, by as much, where a
+        // relation reported the other way round wouldn't be what it drew.
         let (d, _) = drawn_with(&pinned_frames());
         let left_of = |metal: &str| ordered("col", metal, Relation::LeftOf, &["m1"]);
         let taken = |metal: &str, stated: bool| OrderTaken {
@@ -9707,7 +9793,14 @@ mod reports {
         };
         assert_eq!(
             d.choices.orders,
-            [taken("metal.left", false), taken("metal.right", false)]
+            [
+                OrderTaken {
+                    order: ordered("metal.left", "col", Relation::LeftOf, &["m1"]),
+                    open: true,
+                    stated: false,
+                },
+                taken("metal.right", false)
+            ]
         );
         let column = d
             .shapes
@@ -9715,7 +9808,7 @@ mod reports {
             .find(|(owner, s)| owner == "col" && s.layer == "m1")
             .map(|(_, s)| s.rect)
             .expect("the column");
-        assert!(column.x1 <= -140, "{column:?}");
+        assert!(column.x0 >= 240 && column.x1 <= 860, "{column:?}");
         // metal.left stated right of the column on m1: the same side of
         // the same pair on the same layer, spelt the other way round, so
         // the order taken is the statement's, where a statement compared

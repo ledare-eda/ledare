@@ -2103,6 +2103,7 @@ fn cell_edges<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
     pad_sets: &Pads,
+    boxed: bool,
     constraints: &mut Constraints<S>,
     option_rows: &mut OptionRows,
 ) -> Result<(), Error> {
@@ -2180,6 +2181,7 @@ fn cell_edges<S: Solver + Clone>(
         Some(&held_rows.rows_at),
         Some(&options),
         Some(&mut edge_option),
+        boxed,
         read.tech,
     )?;
     for (node, picks) in by_option.iter() {
@@ -2914,7 +2916,9 @@ pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
 /// take two, a within holds a via by its point (`withins`). In the draw
 /// pass, the vias' rooms of their end pads are those that the decide pass
 /// read (`held_rooms`, each via's about its point, by the via's name), not
-/// read again (`end_rooms`). Its Constraints solve by `solver`.
+/// read again (`end_rooms`). Where `boxed`, every pass but the single-cut
+/// pass, the cell's box joins the edges (graph_rows.rs's `edges`). Its
+/// Constraints solve by `solver`.
 #[allow(clippy::too_many_arguments)]
 pub fn assembled<'a, 'r, S: Solver + Clone>(
     read: &'a mut Read<'r>,
@@ -2924,6 +2928,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     clustered: Option<&Clusters>,
     completing: bool,
     dry: bool,
+    boxed: bool,
     held_rooms: Option<&[(String, Shape)]>,
     solver: S,
 ) -> Result<Assembled<'a, 'r, S>, Error> {
@@ -3012,6 +3017,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         read,
         held_rows,
         &pad_sets,
+        boxed,
         &mut constraints,
         &mut option_rows,
     )?;

@@ -481,14 +481,17 @@ The pins are `inp`'s and `inn`'s tracks, on `m2`; `clk`'s wire, on `m1`, or with
 the dummy switches its `m4` run, and a `vss` strap, on `m1`; and on `m3` the
 `clkb` bar, W for `vdd`, and O and Q for the outputs. No port declares an edge.
 As the diagram draws it, the cell is 15.31 × 17.98 µm (275.3 µm²) on gf180mcuD
-and 10.82 × 16.365 µm (177.1 µm²) on sky130A. It passes DRC and LVS on both, the
-symmetry test, which compares 160 (gf180mcuD) and 186 (sky130A) parasitics with
-their mirror images', the nearest its tolerance the outputs' capacitances to
-`clkb`, 0.47 of it on gf180mcuD and 0.79 on sky130A (see "The stick diagram"),
-and the matching test with the shortfalls that [Matching](#matching) lists. The
-historical results below are of an earlier cell, 14.53 × 17.15 µm (249.2 µm²)
-and 10.40 × 16.51 µm (171.7 µm²), whose nearest were the outputs' capacitances
-to `tail2` on gf180mcuD, 0.49, and to `vss` on sky130A, 0.60.
+and 10.39 × 16.565 µm (172.1 µm²) on sky130A, 430 nm narrower and 200 nm taller
+there since the lowering's lengths are one level
+([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7).
+It passes DRC and LVS on both, the symmetry test, which compares 160 (gf180mcuD)
+and 186 (sky130A) parasitics with their mirror images', the nearest its
+tolerance the outputs' capacitances to `clkb`, 0.47 of it on gf180mcuD and 0.79
+on sky130A (see "The stick diagram"), and the matching test with the shortfalls
+that [Matching](#matching) lists. The historical results below are of an earlier
+cell, 14.53 × 17.15 µm (249.2 µm²) and 10.40 × 16.51 µm (171.7 µm²), whose
+nearest were the outputs' capacitances to `tail2` on gf180mcuD, 0.49, and to
+`vss` on sky130A, 0.60.
 
 Historical results before and after layout, the worst over each test's
 conditions, with SKY130 at 2 ns, a 500 ps decision limit and 1.33 pJ budget:

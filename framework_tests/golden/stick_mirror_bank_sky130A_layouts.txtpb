@@ -15,14 +15,14 @@
 entries {
   name: "mirror_bank sky130A"
   drawn {
-    sha256: "ddbd97a51a0530c90def3fbce65f3c1a632c64b05f734bb3d5edd947e4b71d23"
+    sha256: "591864da4b7009c9434e88411d3cb9509bd17f87b91f0bc1bd0411fb300930e8"
     shapes: 5564
     pins: 6
     cells: 1
-    bbox { x0: -33.37 y0: -0.28 x1: 37.135 y1: 20.595 }
-    description_sha256: "bad6df81e59b374963ebfbb6ff276a011a896064444eb52254d57401a58e710e"
-    pins_sha256: "12a7e8194c66cedf00da493a173e3bc6ff5ddfe7bade7bca186058e50e051226"
-    shapes_sha256: "eefc7584d3351faba88f14d83e6cdf55e2aaf96d74ee47cd17ff97d316d2bf18"
-    other_sha256: "9e5ef67f92b6ee370b388a07546cb0bfe765f61d2f3c5075c98f8345e4b47e78"
+    bbox { x0: -33.37 y0: -0.28 x1: 36.735 y1: 20.775 }
+    description_sha256: "91b9163a73e2bc11bf3e60772a273293c5ccf0aeea297dd7087360e3cb70fb8a"
+    pins_sha256: "5003380f905467879bc3e62aa87b55bbad624103a514177cfa50be71f52e2a48"
+    shapes_sha256: "b4a77fe71714e429c09984a94e92eb79a31f12af6484be03dbc1f062d2bd98f7"
+    other_sha256: "576c84248d30ffa07f2939a53e440b6abf570a837e99d8ace8f7ceeb6e32c054"
   }
 }

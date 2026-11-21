@@ -83,8 +83,11 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # over the via that the input pair's and the precharge's clk gate
         # straps share, at its single cuts, the outputs', and tail2's on
         # gf180mcuD. Its cells measured on 2026-11-20 (the pictures' were
-        # 280.13 and 166.67 um^2).
-        areas = {"gf180mcuD": 265.66, "sky130A": 146.72}
+        # 280.13 and 166.67 um^2), and on sky130A again on 2026-11-21, 3.1 %
+        # smaller than its 146.72 um^2 then, since the lowering's lengths
+        # are one level (docs/proposals/lowering_objective.md, step 7), as
+        # the cell with the dummy switches is 2.8 % smaller.
+        areas = {"gf180mcuD": 265.66, "sky130A": 142.18}
         for pdk_name in PDKS:
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name):

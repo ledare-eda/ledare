@@ -139,15 +139,22 @@ and at the port:
 | Energy per cycle, post-layout | 444.6 → 444.4 fJ (limit 648) | 1633 → 1634 fJ (limit 2178) |
 
 Before layout they didn't move: 166 and 185 ps, rising and falling, and 403 fJ
-on sky130A; 253 and 266 ps and 1509 fJ on gf180mcuD. The area is all width,
-5.475 → 5.615 µm and 7.61 → 7.655 µm: a row of cells keeps between two cells'
-shapes the largest space that any rule asks between their layers, whatever their
-widths and nets (decisions/routing.md, "At a seam between two cells, ..."),
-where `side_by_side` kept the space that their shapes needed, so the stages
-stand 0.28 and 0.30 µm apart, where they stood 0.14 and 0.255 µm apart. Both
-stages state that they abut their neighbours at their sides
-([inverter](../inverter#layout)), so once a row of cells places two such cells
-edge to edge, the buffer narrows to the stages' own widths, 5.335 and 7.355 µm.
+on sky130A; 253 and 266 ps and 1509 fJ on gf180mcuD. Since the lowering's
+lengths are one level
+([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
+the inverter's cell on gf180mcuD is 335 nm narrower, and the buffer, which
+places it, 106.0 µm² rather than 110.8; after layout its rising delay is 297.4
+ps rather than 296.4, its falling delay 304.0 ps rather than 303.1 and its
+energy 1636 fJ rather than 1634, and the sign-off's route end pads leave 20
+landings without a pad where they left 18. The area is all width, 5.475 → 5.615
+µm and 7.61 → 7.655 µm: a row of cells keeps between two cells' shapes the
+largest space that any rule asks between their layers, whatever their widths and
+nets (decisions/routing.md, "At a seam between two cells, ..."), where
+`side_by_side` kept the space that their shapes needed, so the stages stand 0.28
+and 0.30 µm apart, where they stood 0.14 and 0.255 µm apart. Both stages state
+that they abut their neighbours at their sides ([inverter](../inverter#layout)),
+so once a row of cells places two such cells edge to edge, the buffer narrows to
+the stages' own widths, 5.335 and 7.355 µm.
 
 ## Its stages
 

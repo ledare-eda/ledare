@@ -2134,6 +2134,7 @@ rust_test(
     visibility = ["//visibility:private"],
     deps = _REQUEST_TESTING_DEPS + [
         ":conflicts_rust",
+        ":constraints_rust",
         ":cpsat_rust",
         ":trace_rust_proto",
         "//ledare/layout:statements_rust",

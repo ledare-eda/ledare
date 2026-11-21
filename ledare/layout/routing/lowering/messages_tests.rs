@@ -2797,8 +2797,8 @@ fn what_a_drawing_drew_gives_its_every_value() {
         Objective {
             connections_by_one_cut: 1,
             line_ends: 2,
-            rows_span_height: Some(3000),
-            rows_span_width: Some(4000),
+            box_height: Some(3000),
+            box_width: Some(4000),
             wire_length: 5000,
             bounded_edges: -600,
             choices_not_preferred: 7,
@@ -2844,17 +2844,14 @@ fn what_a_drawing_drew_gives_its_every_value() {
             units: 1.5,
         }
     );
-    // A span left unset is None, apart from one of 0.
-    let mut spanless = written_drawn();
-    let objective = spanless.objective.get_or_insert_default();
-    objective.rows_span_height = Some(0);
-    objective.rows_span_width = None;
-    let taken = drawn_of_message(&spanless).expect("a drawing of no frames");
+    // A box's side left unset is None, apart from one of 0.
+    let mut boxless = written_drawn();
+    let objective = boxless.objective.get_or_insert_default();
+    objective.box_height = Some(0);
+    objective.box_width = None;
+    let taken = drawn_of_message(&boxless).expect("a drawing of a flat box");
     assert_eq!(
-        (
-            taken.objective.rows_span_height,
-            taken.objective.rows_span_width
-        ),
+        (taken.objective.box_height, taken.objective.box_width),
         (Some(0), None)
     );
     // Each choice's value as written: a room of each way and each mode,

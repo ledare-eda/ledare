@@ -231,6 +231,7 @@ layout(
     ],
     statements = [
         spacing(["clk"], ["tail"], times = 3, when = gf180),
+        width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks),
         least_spaces(
             layers = ["diff"],
             why = "longer steps would move the PMOS row's drains from under their columns",

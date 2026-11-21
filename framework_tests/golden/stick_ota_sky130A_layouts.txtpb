@@ -15,28 +15,28 @@
 entries {
   name: "ota sky130A"
   drawn {
-    sha256: "f5ffaef666f93e35a6af2ad13c44ca007f117fe0f29e8df035caafa08c467357"
+    sha256: "981949d9dc003e416df31394b7229de2a331f5085063a51ba588844c82ccc4c3"
     shapes: 1234
     pins: 6
     cells: 1
-    bbox { x0: -14.0 y0: -0.125 x1: 14.0 y1: 9.785 }
+    bbox { x0: -13.985 y0: -0.125 x1: 13.985 y1: 9.785 }
     description_sha256: "227541b15e83128eac1bf06940709da84c4b7920e508b3663f8cf311ed401365"
     pins_sha256: "fbaeb2d84048286ae6a2ba9a5fc0cf7a11bc0a8a8f091ca44a49e61a1f16b23f"
-    shapes_sha256: "dfeb097b491b1b22d2888ba17bc343bc281d8c54fdb8a178481e6d006a527c51"
-    other_sha256: "6e417d86c1a1d6ce15eadd22c7ce66f975bc7401ec9dac2a4c117607da7b3495"
+    shapes_sha256: "655f4174699e99b70ad29214bc6e4aff14fa3c4c8f41a3b409372d1d9f284c75"
+    other_sha256: "fda0061f98b04a2920f04f4c9d4e6e0b1a74577149145fa17c03ec44a2510fdf"
   }
 }
 entries {
   name: "ota_fast sky130A"
   drawn {
-    sha256: "373d7cc4593e75696b8b8c6ce80e614457771765d2dd057930f615438c54775d"
+    sha256: "15121e17ba1b63fc60f69bfe9930bd290c0fd5bc565c6f0f27663c7a360386ba"
     shapes: 930
     pins: 6
     cells: 1
-    bbox { x0: -8.12 y0: -0.125 x1: 8.12 y1: 8.995 }
+    bbox { x0: -8.105 y0: -0.125 x1: 8.105 y1: 8.995 }
     description_sha256: "d7d0d48ef1db7c075b4befad1072e8a355d9b8eae337ab19e21d763e668562ee"
     pins_sha256: "26e9660ee4d8e6f973c7a9cd3518bc8b3736907a83d6ad1a65d3bdf14b86479d"
-    shapes_sha256: "623df4a15f9a6ac6475254c557f42ecdfdfe457590162df0146aeaef9aa2f77d"
-    other_sha256: "605ad617a82376670fbe2d3199483fd6ad92e04aefafb57a11418b30d2cc0f68"
+    shapes_sha256: "cb4631fd497968f3a74cb98fcd3461235d41d7f8c3759555ef6805ab1e08351b"
+    other_sha256: "37f1ff65ed0afb0600cd8af1008188e9b7c7799e714c117303541fad8230b41c"
   }
 }

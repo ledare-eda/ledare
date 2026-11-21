@@ -1179,6 +1179,8 @@ correspondences:
     t_outn_outp.outp.left ~ t_outn_outp_2.outn.right
 spacings:
   spacing(["clk"], ["tail"], times = 3, when = gf180): [clk] from [tail] times 3, labelled spacing(["clk"], ["tail"], times = 3, when = gf180)
+widths:
+  width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks): [outp, outn] 310 nm on m2, labelled width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks)
 withins:
   left_end(vdd), vdd_left, right_end(vdd)/vdd_left/t_vdd_2-t_vdd: vdd_left/t_vdd_2-t_vdd within row.vdd, by its points, labelled left_end(vdd), vdd_left, right_end(vdd)
   left_end(vss2), m1d_trunk, right_end(vss2)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d within row.vss2, by its points, labelled left_end(vss2), m1d_trunk, right_end(vss2)
@@ -1209,6 +1211,7 @@ withins:
   left_end(vdd), vdd_right, right_end(vdd)/vdd_right/t_vdd_2-t_vdd: vdd_right/t_vdd_2-t_vdd within row.vdd, by its points, labelled left_end(vdd), vdd_right, right_end(vdd)
 statements:
   spaced [clk] from [tail] times 3
+  widened [outp, outn] 310 nm on [m2]
   no end pads of [inn, inp, tail] on [m3] at [inn_end, inp_end, tail_pair_end, tail_tail_end]: inp's, the tail's and inn's m3 lines end between the inputs' pins, 1.18 um apart, with no room for their end pads
   no end pads of [M1.d, M10.d] on [m2] at [m10d_trunk@t_M1_d_M10_d_pair, m1d_trunk@t_M1_d_M10_d_pair, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via]: M1's and M10's drain collectors' ends stand over the tail's collector, whose second cuts need their rooms with the pair at the least from vss2
   single cuts [clkb] at [t_clkb_pmos.clkb/pmos.clkb.gate.5.via, t_clkb_pmos.clkb/pmos.clkb.gate.6.via]: the block's stick diagram states it; the block's BUILD gives the reason
@@ -2325,6 +2328,7 @@ provenance:
   mirror_x(nets = {"M1.d": "M10.d", "inp": "inn", "outp": "outn"}, columns = {vss_left: vss_right, clkb_left: clkb_right, vdd_left: vdd_right, m1d_trunk: m10d_trunk, m1d_land: m10d_land, clk_left: clk_right, outp_gates: outn_gates, outn: outp, inp: inn, clk: clk, tail_trunk: tail_trunk, outp_step4: outn_step4}): strongarm.stk:199:17: the correspondence of a mirror_x
   half_turn(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4}, within = [high, low]): strongarm.stk:223:17: the correspondence of a half_turn
   spacing(["clk"], ["tail"], times = 3, when = gf180): strongarm.stk:233:9: the statement spacing(["clk"], ["tail"], times = 3, when = gf180)
+  width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks): strongarm.stk:234:9: the statement width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks)
   left_end(vdd), vdd_left, right_end(vdd)/vdd_left/t_vdd_2-t_vdd: strongarm.stk:12:17: the hold of `vdd_left` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(vss2), m1d_trunk, right_end(vss2)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:13:17: the hold of `m1d_trunk` within the width of `vss2`, as `columns` writes it between the band's ends
   left_end(pmos), m1d_land, right_end(pmos)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:15:17: the hold of `m1d_land` within the width of `pmos`, as `columns` writes it between the band's ends

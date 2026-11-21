@@ -564,8 +564,8 @@ fn objective_of(message: &lowering::Objective) -> Objective {
     Objective {
         connections_by_one_cut: message.connections_by_one_cut,
         line_ends: message.line_ends,
-        rows_span_height: message.rows_span_height,
-        rows_span_width: message.rows_span_width,
+        box_height: message.box_height,
+        box_width: message.box_width,
         wire_length: message.wire_length,
         bounded_edges: message.bounded_edges,
         choices_not_preferred: message.choices_not_preferred,

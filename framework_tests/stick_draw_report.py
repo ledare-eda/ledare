@@ -303,8 +303,8 @@ def frames(
 
 def objective(levels: Objective) -> pb.Objective:
     """The lowering's objective's ``levels`` at what it drew, as the draw
-    report holds them, field for field, each set, but a span that the
-    lowering leaves None, without native rows or frames, unset."""
+    report holds them, field for field, each set, but a side of the box
+    that the lowering leaves None, where the request has no box, unset."""
     found = pb.Objective(
         connections_by_one_cut=levels.connections_by_one_cut,
         line_ends=levels.line_ends,
@@ -312,10 +312,10 @@ def objective(levels: Objective) -> pb.Objective:
         bounded_edges=levels.bounded_edges,
         choices_not_preferred=levels.choices_not_preferred,
     )
-    if levels.rows_span_height is not None:
-        found.rows_span_height = levels.rows_span_height
-    if levels.rows_span_width is not None:
-        found.rows_span_width = levels.rows_span_width
+    if levels.box_height is not None:
+        found.box_height = levels.box_height
+    if levels.box_width is not None:
+        found.box_width = levels.box_width
     return found
 
 

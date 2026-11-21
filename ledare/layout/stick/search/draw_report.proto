@@ -181,9 +181,12 @@ enum FailureKind {
 message Objective {
   optional int64 connections_by_one_cut = 1;
   optional int64 line_ends = 2;
-  // The rows' span: in height, then, of frames side by side, in width.
-  optional int64 rows_span_height = 3;
-  optional int64 rows_span_width = 4;
+  reserved 3, 4;
+  reserved "rows_span_height", "rows_span_width";
+  // The lengths' terms: the cell's box's height and width, as the lowering
+  // holds the box, and the wire length.
+  optional int64 box_height = 8;
+  optional int64 box_width = 9;
   optional int64 wire_length = 5;
   // The reach of the cell's bounded edges.
   optional int64 bounded_edges = 6;

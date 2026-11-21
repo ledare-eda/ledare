@@ -2161,10 +2161,16 @@ already (see [What the order binds](#what-the-order-binds)) needs no statement,
 and a statement against it is refused: an `above` that stands a track below
 another of its frame, both with wires on one of its layers, is refused, and one
 that repeats their order holds nothing more. Between tracks, `above` states what
-the written order doesn't bind: tracks of two frames, or a join's pad on a layer
-where the other track has no wire. A statement between two things that never
-come near holds nothing, and isn't refused. There is no `right_of` or `below`:
-exchange the names.
+the written order doesn't bind: tracks of two frames, or a join's pad, on a
+layer where the other track has no wire or on one where both have wires, as the
+written order keeps the wires apart and not their joins' pads. So a via whose
+pad rises past its own track's wire may stand beside the next track's wire,
+short of its end, unless an `above` names it, as the via just below a crossing
+on four tracks must be held below the crossing's lowest track
+([decisions/routing.md](decisions/routing.md#routing-pictures), "Nets that cross
+the axis cross on four `m2` tracks, ..."). A statement between two things that
+never come near holds nothing, and isn't refused. There is no `right_of` or
+`below`: exchange the names.
 
 `left_of` also orders a column against contacts that it doesn't join: one of `a`
 and `b` is a column, and the other a set of contacts or a part of one (see

@@ -344,14 +344,12 @@ class ResultsMessagesTest(unittest.TestCase):
         self.assertEqual(drawn, replace(drawn, decided_points=()))
         self.assertNotEqual(drawn, replace(drawn, objective=Objective()))
         self.assertNotEqual(drawn, replace(drawn, choices=Choices()))
-        # A span left None is left unset, apart from one of 0.
-        spanless = replace(
-            drawn, objective=Objective(rows_span_height=0, rows_span_width=None)
-        )
-        self.assert_both_ways(spanless, messages.drawn_of_message)
-        held = messages.message_of(spanless).objective
+        # A box's side left None is left unset, apart from one of 0.
+        boxless = replace(drawn, objective=Objective(box_height=0, box_width=None))
+        self.assert_both_ways(boxless, messages.drawn_of_message)
+        held = messages.message_of(boxless).objective
         self.assertEqual(
-            (held.HasField("rows_span_height"), held.HasField("rows_span_width")),
+            (held.HasField("box_height"), held.HasField("box_width")),
             (True, False),
         )
         # The decide pass's levels read back as written, and None, of a

@@ -2025,9 +2025,11 @@ class LoweredTest(unittest.TestCase):
         self.assertTrue(xs.x0 <= a[0] <= xs.x1 and xu.x0 <= b[0] <= xu.x1)
 
     def test_a_most_gap_draws_two_columns_nearer(self) -> None:
-        # Each pair's wires pull its columns to the cell's opposite edges, a
-        # row's width apart; the bound holds their centre lines within it,
-        # as `most_gap` states it, by the graph's distance.
+        # Free, each pair's wires pull its columns further apart than the
+        # bound; the bound holds their centre lines within it, as `most_gap`
+        # states it, by the graph's distance. (Under the lengths' level at
+        # K = 100, lowering_objective.md's step 7, sky130A's free columns
+        # stand 1300 nm apart, nearer than the cell's opposite edges.)
         for pdk, out_most, in_most in (("gf180mcuD", 900, 900), ("sky130A", 700, 700)):
             with self.subTest(pdk=pdk):
                 _, _, free = self.lowered("most_gap_free", pdk)
@@ -2040,7 +2042,7 @@ class LoweredTest(unittest.TestCase):
                     ("outp_step.top", "outn_step.top", out_most),
                     ("inp_step.bottom", "inn_step.bottom", in_most),
                 ):
-                    self.assertGreater(abs(free[a][0] - free[b][0]), 2 * most)
+                    self.assertGreater(abs(free[a][0] - free[b][0]), most)
                     self.assertLessEqual(abs(tight[a][0] - tight[b][0]), most)
 
     def test_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it(

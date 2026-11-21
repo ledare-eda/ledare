@@ -150,11 +150,13 @@ with it (see "The OTA and the fast OTA draw one layout" in
 [decisions/blocks.md](../../docs/decisions/blocks.md)).
 
 The cell is 31.46 × 11.455 µm (360.4 µm²) on gf180mcuD, 150 nm taller than at
-the port since the lowering keeps the room of DMF.5's end pads, and 28.0 × 9.91
-µm (277.5 µm²) on sky130A. It passes DRC and LVS, the matching test with the
-shortfalls that [Matching](#matching) lists, and the symmetry test, whose
-parasitics all match their mirror images'. Ledare's size variants of the OTA and
-of `ota_fast` (`//framework_tests:ota_size_variants_golden` and
+the port since the lowering keeps the room of DMF.5's end pads, and 27.97 × 9.91
+µm (277.2 µm²) on sky130A, 30 nm narrower since the lowering's lengths are one
+level ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step
+7). It passes DRC and LVS, the matching test with the shortfalls that
+[Matching](#matching) lists, and the symmetry test, whose parasitics all match
+their mirror images'. Ledare's size variants of the OTA and of `ota_fast`
+(`//framework_tests:ota_size_variants_golden` and
 `:ota_fast_size_variants_golden`) show which other sizes the diagram draws: 12
 of the 18 of each, those that the picture drew. An odd number of bias fingers
 can't be split between the axis's two sides, and twice the pair's or the load's
@@ -328,10 +330,11 @@ margin. `x`'s column runs only between the load's and the pair's drains, and
 each port's pin is a short piece of the routing, not a column over the cell's
 height. Its rows' gaps derive at its own sizes. The cell is 21.62 × 11.485 µm
 (248.3 µm²) on gf180mcuD, 150 nm taller than at the port since the lowering
-keeps the room of DMF.5's end pads, and 16.24 × 9.12 µm (148.1 µm²) on sky130A,
-against the picture's 243.2 and 148.2 µm², and passes DRC, LVS, the matching
-test, with the shortfalls that [Matching](#matching) lists, and the symmetry
-test.
+keeps the room of DMF.5's end pads, and 16.21 × 9.12 µm (147.8 µm²) on sky130A,
+30 nm narrower since the lowering's lengths are one level (step 7 of
+[lowering_objective.md](../../docs/proposals/lowering_objective.md)), against
+the picture's 243.2 and 148.2 µm², and passes DRC, LVS, the matching test, with
+the shortfalls that [Matching](#matching) lists, and the symmetry test.
 
 The critique, on both PDKs:
 

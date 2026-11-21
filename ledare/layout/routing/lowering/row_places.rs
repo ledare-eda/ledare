@@ -4,14 +4,14 @@
 //! moves with each row and frame (`anchored`, `shape_frames`) and the rows
 //! whose offsets the solve decides (`free_rows`), which the reading reads;
 //! the relations of the rows' gaps and of frames side by side in the
-//! discovery problem (`discovered`), and the rows' span, its ties and what
-//! joins the solve after the discovery (`rows_in_solve`, `later`): the
-//! statements' bounds on the gaps, the rules between frames' shapes and the
-//! steps of the latch-up limits; the gaps that a decide pass decided
-//! (`gaps_at`, `frame_gaps_at`); what moves with the rows that a drawing
-//! request places again (`moved_again`); and the rows' span as the
-//! objective defines it and the gaps where a drawing stands the rows, each
-//! with its statement, which a drawing reports (`span`, `gaps_taken`). Its
+//! discovery problem (`discovered`), and the rows' span, which the
+//! single-cut pass reads, its ties and what joins the solve after the
+//! discovery (`rows_in_solve`, `later`): the statements' bounds on the
+//! gaps, the rules between frames' shapes and the steps of the latch-up
+//! limits; the gaps that a decide pass decided (`gaps_at`,
+//! `frame_gaps_at`); what moves with the rows that a drawing request places
+//! again (`moved_again`); and the gaps where a drawing stands the rows,
+//! each with its statement, which a drawing reports (`gaps_taken`). Its
 //! mappings keep their order of insertion (`exact::Ordered`), so that
 //! nothing that iterates them depends on a hash's order (decisions.md,
 //! "Results are reproducible, ...").
@@ -439,8 +439,9 @@ fn gap_rows<S: Solver + Clone>(
 }
 
 /// What the solve takes of the native rows whose offsets it decides
-/// (`rows_in_solve`): the objective's span, a stack's or frames' side by
-/// side (`frames_span`), whose relations in the discovery problem are
+/// (`rows_in_solve`): the rows' span, a stack's or frames' side by side
+/// (`frames_span`), a level of the single-cut pass's before the wire length
+/// that a decide pass's lengths replace (assembly.rs's `decide`), whose relations in the discovery problem are
 /// `discovered`'s, its ties, and the variables of its own; none where the
 /// solve decides no row's offset (`placed` None). What joins the solve
 /// after the discovery is [`later`].
@@ -1213,8 +1214,9 @@ fn facing_at(f: &Facing, a: &str, b: &str, across: i128, grid: i128, why: &str) 
     ]
 }
 
-/// The objective's span of frames side by side, their height and their
-/// width; the ties of their gaps, between the frames from left to right and
+/// The span of frames side by side, their height and their width, which
+/// the single-cut pass reads (`rows_in_solve`), its floor held within the
+/// cell's box where a decide pass reads the box instead; the ties of their gaps, between the frames from left to right and
 /// then each frame's rows' from the bottom up, each a variable of its own
 /// ($gap.<row>, the gap below the row); and the variables that it adds.
 /// A lone frame's width names its offset across, which no relation does:
@@ -1289,33 +1291,6 @@ fn frames_span<S: Solver + Clone>(
         ties,
         own: extra,
     })
-}
-
-/// The rows' span of `placed`, as they stand, as the objective's term
-/// defines it (`span`, decisions/routing.md, "The lowering's
-/// objective is lexicographic: ..."): in height, from the lowest of the
-/// rows' envelopes' bottoms to the highest of their tops, a stack's or
-/// frames side by side alike, None without a row; and, where frames stand
-/// side by side, in width, from the first frame's envelope's left edge to
-/// the last's right edge, None without frames. Each in nm, exact. The
-/// solve's term differs from each by a constant of the rows' own heights or
-/// widths (`rows_in_solve`): its stack's term is the top row's offset, its
-/// frames' width the last frame's offset across.
-pub fn span(placed: Option<&Rows>) -> (Option<i128>, Option<i128>) {
-    let Some(placed) = placed else {
-        return (None, None);
-    };
-    let bottom = placed.rows.iter().map(|r| r.envelope.y0).min();
-    let top = placed.rows.iter().map(|r| r.envelope.y1).max();
-    let height = bottom
-        .zip(top)
-        .map(|(bottom, top)| i128::from(top) - i128::from(bottom));
-    let width = placed
-        .frames
-        .first()
-        .zip(placed.frames.last())
-        .map(|(first, last)| i128::from(last.envelope.x1) - i128::from(first.envelope.x0));
-    (height, width)
 }
 
 /// The gaps where a drawing stands the native rows, `drawn_on`, as it

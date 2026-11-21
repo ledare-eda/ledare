@@ -907,11 +907,15 @@ more, ...").
 
 The lowering draws, of the layouts that the IR and the block's statements allow,
 the best by one objective: the fewest connections by one cut, then the fewest
-line ends at the vias' rooms, then the least span of the rows, then the least
-wire length, then the least reach of the cell's bounded edges, then the fewest
-choices other than their preferred options, then the graph's order, each term
-defined in decisions/routing.md ("The lowering's objective is lexicographic:
-..."). It models no spec. Where a block's specs need another choice than the
+line ends at the vias' rooms, then the least lengths,
+`K × (the cell's box's height + its width) + the wire length` with K = 100, then
+the least reach of the cell's bounded edges, then the fewest choices other than
+their preferred options, then the graph's order, each term defined in
+decisions/routing.md ("The lowering's objective is lexicographic: ..."). The
+lengths are one level, so a cell takes a nm of height or width only where it
+buys 100 nm of wire, and a nm of wire only where it saves a hundredth of a nm of
+the box; the box holds every node's pads and every shape drawn before the
+routing. It models no spec. Where a block's specs need another choice than the
 objective's, the block states it, and where a change to the lowering moves a
 block's layout and hurts its specs, the block's source is edited to state the
 choice, not the lowering (decisions/routing.md, "The lowering's input, the IR
@@ -944,7 +948,7 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 
 | Kind | Default | Statements |
 | -- | -- | -- |
-| A gap between native rows | as narrow as the routing and the statements let it, wider where that holds a second cut | `place_rows`'s gaps: `auto`, `at_least(n)`, or nm, pinned; `alike((upper, lower), ..., why=...)` holds gaps equal, each named by its two rows, as a picture's `draw` states those that its declarations keep each other's images, which the sign-off table lists |
+| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire | `place_rows`'s gaps: `auto`, `at_least(n)`, or nm, pinned; `alike((upper, lower), ..., why=...)` holds gaps equal, each named by its two rows, as a picture's `draw` states those that its declarations keep each other's images, which the sign-off table lists |
 | A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `place_frames(gaps=...)`, `frame(..., gaps=...)`, the same |
 | A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike | `single_cuts(nets, at=..., why=...)` and `parameters_single_cuts` give one cut's room, the realization drawing as many cuts as its shapes then hold; `two_cuts(at, along=...)`; `cut_choices("heuristic")`, which narrows each group to one cut or two along the axis of decisions/routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
@@ -1232,25 +1236,26 @@ what it draws (`DrawnGraph.limits`) and on a failure that it raises
   levels at what it drew (`Objective`), each as decisions/routing.md defines it
   ("The lowering's objective is lexicographic: ..."): the connections by one
   cut, but at the vias that statements of single cuts name, the line ends, the
-  rows' span in height and, of frames side by side, in width, each unset without
-  them, the wire length, the bounded edges' reach and the choices other than
-  their preferred options; where its decide pass solved, that pass's wire length
-  and bounded edges' reach at its own point (`decided`, `DecidedLevels`) and its
-  point of each node (`decided_points`), which the draw pass draws, each unset
-  where nothing was open and the decide pass drew; the CP-SAT work of its passes
-  (`Work`), each pass in the order that it ran, a drawing request's first
-  request's before its own, each kind of call of the native solver with how many
-  and their deterministic units, and its units in all, the passes' added in
-  their order; and each open choice's value that it took, its rooms', its
-  orders', its sides' and its gaps', by the graph's and the rows' names
-  (`Choices`; "The lowering's choices and their statements"). The caller's side
-  gives them on what it draws (`DrawnGraph.objective`, `DrawnGraph.decided`,
-  `DrawnGraph.decided_points`, `DrawnGraph.work`, `DrawnGraph.choices`, and
-  `Routed.choices` with what it applies, which the layout keeps, one a lowering,
-  `Layout.lowered_choices`), the decide pass's levels and points and the work
-  outside its equality, as a lowering with its choices stated spends otherwise,
-  and with every choice stated decides nothing, and draws the same; and what
-  each pass's discovery found names that pass (`Found.pass`);
+  lengths' terms, the cell's box's height and width, each unset where the
+  request has no box, and the wire length, the bounded edges' reach and the
+  choices other than their preferred options; where its decide pass solved, that
+  pass's wire length and bounded edges' reach at its own point (`decided`,
+  `DecidedLevels`) and its point of each node (`decided_points`), which the draw
+  pass draws, each unset where nothing was open and the decide pass drew; the
+  CP-SAT work of its passes (`Work`), each pass in the order that it ran, a
+  drawing request's first request's before its own, each kind of call of the
+  native solver with how many and their deterministic units, and its units in
+  all, the passes' added in their order; and each open choice's value that it
+  took, its rooms', its orders', its sides' and its gaps', by the graph's and
+  the rows' names (`Choices`; "The lowering's choices and their statements").
+  The caller's side gives them on what it draws (`DrawnGraph.objective`,
+  `DrawnGraph.decided`, `DrawnGraph.decided_points`, `DrawnGraph.work`,
+  `DrawnGraph.choices`, and `Routed.choices` with what it applies, which the
+  layout keeps, one a lowering, `Layout.lowered_choices`), the decide pass's
+  levels and points and the work outside its equality, as a lowering with its
+  choices stated spends otherwise, and with every choice stated decides nothing,
+  and draws the same; and what each pass's discovery found names that pass
+  (`Found.pass`);
 - `decision`, where a first request's solve moves the native rows, which its
   caller places there before it asks for the drawing: the gaps, and the offsets
   of the rows and the frames that the solve placed, each by its row's or its
@@ -1270,7 +1275,8 @@ what it draws (`DrawnGraph.limits`) and on a failure that it raises
   drawing holds as statements of them would, choosing none, and reports where
   the solve chose among two sides or more (decisions/routing.md, "A pad's side
   is stated by `side`, ..."); and its point (`point`), each coordinate of its
-  solve, whose ties are the coordinates' too, by its variable's name, but the
+  solve, whose ties are the coordinates' too, by its variable's name, the cell's
+  box's edges among them, whose height and width the drawing reports, but the
   rows' and the frames' offsets and the rows' span's and the solve's own
   variables, which the drawing request draws: it checks the point against every
   row of its model on the rows as placed, in exact integers, and realizes the
@@ -1307,8 +1313,9 @@ Its exit status is numbered as the solver's kernel numbers its own:
   whose rows don't stand together, as
   `frame left's rows left and low stand apart, row right of frame right between them, ...`;
   a frame's list whose first or last row isn't its top or bottom one, where the
-  cell's top or bottom edge moves with that row and the solve can move it apart
-  from the frame's own, which the alignment's rows can't be, as
+  cell's top or bottom edge, or its box's, which every pass but the single-cut
+  one holds, moves with that row and the solve can move it apart from the
+  frame's own, which the alignment's rows can't be, as
   `frame left's rows begin with right, where the first row in frame left is left: ...`;
   rows of two frames where no frames stand, where a pass optimizes the rows'
   span or a room's solve frees them as one stack, as

@@ -108,7 +108,7 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertGreater(found.cell.width, 0)
         self.assertEqual(found.cell.area, found.cell.width * found.cell.height)
         # The lowering's objective's levels at what it drew, each set, the
-        # rows' span among them, as the chain is a native row. The wire
+        # cell's box's sides among them. The wire
         # length adds each wire's length, none below 0, to each edge that a
         # boundary reaches, signed outward, which the bounded edges' reach
         # adds alone: so it is the reach at least.
@@ -116,7 +116,8 @@ class VoltageDividerTest(unittest.TestCase):
         for level in (
             "connections_by_one_cut",
             "line_ends",
-            "rows_span_height",
+            "box_height",
+            "box_width",
             "wire_length",
             "bounded_edges",
             "choices_not_preferred",
@@ -128,10 +129,9 @@ class VoltageDividerTest(unittest.TestCase):
         # their reach, the top's coordinate less the bottom's, is the cell's
         # height.
         self.assertEqual(levels.bounded_edges, found.cell.height)
-        # The chain's row stands within the cell; a layout of one frame is
-        # `place_rows`'s, of no frames side by side, so no span in width.
-        self.assertLessEqual(levels.rows_span_height, found.cell.height)
-        self.assertFalse(levels.HasField("rows_span_width"))
+        # The cell's box stands at or beyond each edge that a boundary
+        # reaches, so its height is that reach at least.
+        self.assertGreaterEqual(levels.box_height, levels.bounded_edges)
         # Its CP-SAT work: of each pass of its discovery, its pass's, and in
         # all every pass's added up, so at least theirs, as no pass spends
         # less than nothing.

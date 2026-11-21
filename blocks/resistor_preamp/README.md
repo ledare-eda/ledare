@@ -402,7 +402,7 @@ diagram's routing needs. Its vias have two cuts each but ground's, which the
 diagram keeps single (`single_cuts(["vss"])`): with two cuts the cell is 0.48 µm
 taller, 781.52 µm² rather than 772.99 µm², and its checks and its spec hold
 alike, M1/M2's compactness 2.88 µm either way, where the picture's second cuts
-took it to 5.26 µm, past its 5 µm. Top to bottom, 3.04 µm between the loads and
+took it to 5.26 µm, past its 5 µm. Top to bottom, 3.24 µm between the loads and
 the top tap, for the crossings' eight tracks; 1.355 µm above each quad row, for
 their outputs' two tracks and their sources' between them, and 0.55 µm below
 them, for their inputs' two; 0.095 and 0.75 µm above and below the replica, for
@@ -412,22 +412,26 @@ reference's sources; and, below the reference, 0.095, 0.405, 0.2, 0.2 and 0.405
 0.095, 1.0, 0.095, 0.5, 0.205, 0.205 and 0.5 µm. Its framework test pins the
 current gaps (`:resistor_preamp_stick_test` in framework_tests).
 
-The cell is 17.78 × 43.475 µm (772.99 µm²), 12.6 % smaller than the picture's
-19.54 × 45.245 µm (884.09 µm²): 1.76 µm narrower, as the lowering stands the
-columns beside the quad 0.615 to 0.83 µm apart, their vias' two cuts one above
-the other, where the picture's stood 1.03 µm apart, their two cuts side by side;
-and 1.77 µm shorter, by the derived gaps above. Before the stick diagram, the
-picture's cell was 18.73 × 51.175 µm (958.51 µm²) with the matched devices' li
-0.12 µm past their mcons (TCONOVLP; proposals/done/pdk_rules.md, G22), 16.22 ×
-52.235 µm (847.25 µm²) before that, with SKY130's resistor strips 0.48 µm apart
-(poly.9, licon.2c and npc.5), and 16.22 × 53.18 µm (862.58 µm²) before that
-spacing change. With two strips of 3.4 µm a load, before step 6c widened them
-("Resistor current"), the picture's was 13.82 × 45.30 µm (625.98 µm²): 1.53 µm
-wider than the rows engine's layout, 12.29 × 47.73 µm (586.60 µm²), whose
-inputs' and outputs' columns crossed the quad, by the four columns each side
-beside it, and 2.43 µm shorter, as the lowering derives each gap's least and the
-loads are one row: 6.7 % larger. Its bandwidth after layout was 0.7 % lower
-then, 792.1 against 797.9 MHz at its worst condition ("Verification").
+The cell is 16.58 × 43.675 µm (724.13 µm²) since the lowering's lengths are one
+level ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step
+7): 1.2 µm narrower and 0.2 µm taller, with 3.4 µm less wire, than the 17.78 ×
+43.475 µm (772.99 µm²) that it was before, under the rows' span's strict order.
+That cell was 12.6 % smaller than the picture's 19.54 × 45.245 µm (884.09 µm²):
+1.76 µm narrower, as the lowering stands the columns beside the quad 0.615 to
+0.83 µm apart, their vias' two cuts one above the other, where the picture's
+stood 1.03 µm apart, their two cuts side by side; and 1.77 µm shorter, by the
+derived gaps above. Before the stick diagram, the picture's cell was 18.73 ×
+51.175 µm (958.51 µm²) with the matched devices' li 0.12 µm past their mcons
+(TCONOVLP; proposals/done/pdk_rules.md, G22), 16.22 × 52.235 µm (847.25 µm²)
+before that, with SKY130's resistor strips 0.48 µm apart (poly.9, licon.2c and
+npc.5), and 16.22 × 53.18 µm (862.58 µm²) before that spacing change. With two
+strips of 3.4 µm a load, before step 6c widened them ("Resistor current"), the
+picture's was 13.82 × 45.30 µm (625.98 µm²): 1.53 µm wider than the rows
+engine's layout, 12.29 × 47.73 µm (586.60 µm²), whose inputs' and outputs'
+columns crossed the quad, by the four columns each side beside it, and 2.43 µm
+shorter, as the lowering derives each gap's least and the loads are one row: 6.7
+% larger. Its bandwidth after layout was 0.7 % lower then, 792.1 against 797.9
+MHz at its worst condition ("Verification").
 
 The diagram is written for the parameter file's tail ratio, eight, and finger
 counts: sixteen of each input transistor and two of the reference's, so two of
