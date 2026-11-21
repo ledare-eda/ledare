@@ -219,6 +219,14 @@ impl<'a> Points<'a> {
 
     /// A join's direction toward a row, at the row's own point.
     fn reach_row(&mut self, of: Of, net: &str, gate: bool, dir: Dir) {
+        self.reach_row_on(of, net, gate, dir, None);
+    }
+
+    /// [`Self::reach_row`], the metal that leaves the set on `layer` where
+    /// given, which its point's layers then hold, as a wire's join adds its
+    /// wire's: a strap between rows, whose vias from the set rise to its
+    /// layer.
+    fn reach_row_on(&mut self, of: Of, net: &str, gate: bool, dir: Dir, layer: Option<&str>) {
         for of in self.row_sets(of) {
             let key = (
                 Line::Line(of.band),
@@ -230,6 +238,7 @@ impl<'a> Points<'a> {
             );
             if let Some(point) = self.points.get_mut(&key) {
                 point.dirs.insert(dir);
+                point.layers.extend(layer.map(str::to_string));
             }
         }
     }
@@ -438,7 +447,11 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
     let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
     let line = Line::Line(wire.track);
     let mut keys = Vec::new();
-    let horizontal = horizontal(&wire.joins, &wire.to);
+    let horizontal = horizontal(&wire.joins, &wire.to, |join| match join {
+        Join::Contacts(_) | Join::Gate(_) => Unit::Set,
+        Join::Via(_) => Unit::Column,
+        Join::End(_) => Unit::Other,
+    });
     for (i, join) in joins.iter().enumerate() {
         let mut dirs = horizontal[i].clone();
         let on = format!("on {}", v.name(wire.track));
@@ -566,13 +579,29 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
     });
 }
 
-/// The directions along its track in which a wire's metal leaves each of
-/// its joins, in the order of its joins, as the written order says them.
-/// Contacts and gate straps written one after another with no column
-/// between are one run, whose order the rows decide, not the text: each
-/// leaves toward what stands before and after the run alone. A column in
-/// brackets leaves toward the columns before and after it there too.
-fn horizontal(items: &[Item<Join>], to: &[Edge]) -> Vec<Vec<Dir>> {
+/// What a join of a wire or a strap is to the directions along its line:
+/// a set of contacts or gate straps, which the rows place among the sets
+/// beside it; a column, which a bracket places among its sets; or another,
+/// a unit of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unit {
+    Set,
+    Column,
+    Other,
+}
+
+/// The directions along its line in which a wire's or a strap's metal
+/// leaves each of its joins, in the order of its joins, as the written
+/// order says them, each join's kind `unit_of` it. Contacts and gate
+/// straps written one after another with no column between are one run,
+/// whose order the rows decide, not the text: each leaves toward what
+/// stands before and after the run alone. The joins in brackets stand
+/// among each other, so their order there says nothing: each leaves toward
+/// what stands before and after the brackets, and a column in brackets
+/// toward the columns before and after it there too. A strap's are read
+/// so too, as the canonical text writes a bracket's sets before its
+/// columns, whichever side they stand on.
+fn horizontal<J>(items: &[Item<J>], to: &[Edge], unit_of: impl Fn(&J) -> Unit) -> Vec<Vec<Dir>> {
     // Each join's unit: a run of contacts and gate straps, a bracket, or
     // one join.
     let mut units: Vec<usize> = Vec::new();
@@ -580,7 +609,7 @@ fn horizontal(items: &[Item<Join>], to: &[Edge]) -> Vec<Vec<Dir>> {
     let mut run = false;
     for item in items {
         match item {
-            Item::One(Join::Contacts(_) | Join::Gate(_)) => {
+            Item::One(join) if unit_of(join) == Unit::Set => {
                 if !run && !units.is_empty() {
                     unit += 1;
                 }
@@ -594,6 +623,9 @@ fn horizontal(items: &[Item<Join>], to: &[Edge]) -> Vec<Vec<Dir>> {
                 run = false;
                 units.push(unit);
             }
+            // Empty brackets join nothing and stand nowhere, counting as no
+            // join (stick_format.md, "Straps").
+            Item::Group(joins) if joins.is_empty() => {}
             Item::Group(joins) => {
                 if !units.is_empty() {
                     unit += 1;
@@ -624,7 +656,7 @@ fn horizontal(items: &[Item<Join>], to: &[Edge]) -> Vec<Vec<Dir>> {
             let columns: Vec<usize> = joins
                 .iter()
                 .enumerate()
-                .filter(|(_, j)| matches!(j, Join::Via(_)))
+                .filter(|(_, j)| unit_of(j) == Unit::Column)
                 .map(|(i, _)| at + i)
                 .collect();
             for (k, &i) in columns.iter().enumerate() {
@@ -811,21 +843,33 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         }
     }
     if Index::vertical(strap) {
-        // Each contact and the thing facing it: upper first.
-        let mut previous: Option<(Of, bool)> = None;
+        // Its joins row by row, upper first, as it is written: each set of
+        // a row, whatever its place among the row's joins, its halves named
+        // in either order, has metal toward the row above, where there is
+        // one, and toward the row below, and holds the strap's layer, so
+        // that two straps on two layers, whose vias differ, aren't images.
+        let mut rows: Vec<Vec<(Of, &String, bool)>> = Vec::new();
         for join in &joins {
-            let (of, net, gate) = match join {
+            let set = match join {
                 StrapJoin::Contacts(c) => (c.of, &c.net, false),
                 StrapJoin::Gate(g) => (g.of, &g.net, true),
                 _ => continue,
             };
-            if let Some((above, above_gate)) = previous
-                && above.band != of.band
-            {
-                p.reach_row(above, net, above_gate, Dir::Down);
-                p.reach_row(of, net, gate, Dir::Up);
+            match rows.last_mut() {
+                Some(row) if row[0].0.band == set.0.band => row.push(set),
+                _ => rows.push(vec![set]),
             }
-            previous = Some((of, gate));
+        }
+        let count = rows.len();
+        for (i, row) in rows.into_iter().enumerate() {
+            for (of, net, gate) in row {
+                if i > 0 {
+                    p.reach_row_on(of, net, gate, Dir::Up, Some(&strap.layer));
+                }
+                if i + 1 < count {
+                    p.reach_row_on(of, net, gate, Dir::Down, Some(&strap.layer));
+                }
+            }
         }
         return;
     }
@@ -842,15 +886,15 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         return;
     };
     let Some((f, _)) = p.height(line) else { return };
-    let count = joins.len();
+    // Its directions along its line as a wire's are read, by units, the
+    // joins in brackets standing among each other.
+    let horizontal = horizontal(&strap.joins, &[], |join| match join {
+        StrapJoin::Contacts(_) | StrapJoin::Gate(_) => Unit::Set,
+        StrapJoin::Via(_) => Unit::Column,
+        StrapJoin::Rail(_) => Unit::Other,
+    });
     for (i, join) in joins.iter().enumerate() {
-        let mut dirs = Vec::new();
-        if i > 0 {
-            dirs.push(Dir::Left);
-        }
-        if i + 1 < count {
-            dirs.push(Dir::Right);
-        }
+        let mut dirs = horizontal[i].clone();
         match join {
             StrapJoin::Rail(Landing { rail, cuts, range }) => {
                 // The front end refuses a landing that has no end.
@@ -1372,7 +1416,10 @@ fn judge(
     // image among its points, two sets before a set that is its own image,
     // and contacts before gate straps; else, where its centre across the
     // columns alone is needed, each set of a half of its frame's rows and
-    // its image across the columns, the other half's of the partner net.
+    // its image across the columns, the other half's of the partner net,
+    // and each set of a lone cell, a row of one cell, and the same row's of
+    // the partner net, two pins of the cell at each other's mirror places
+    // (proposals/stick_hierarchy.md, "Symmetry over cells").
     let mut centres: Vec<Centre> = Vec::new();
     if let Some((a, b)) = &s.about {
         let set = |c: &ContactSet| Set {
@@ -1410,23 +1457,39 @@ fn judge(
             let (Line::Line(line), Place::Set(set)) = (&key.0, &key.1) else {
                 continue;
             };
-            let Some(half) = set.of.half else { continue };
-            if point.frame != f || *line != set.of.band || half != Half::Left {
+            if point.frame != f || *line != set.of.band {
                 continue;
             }
-            let image = Set {
-                of: Of {
-                    band: set.of.band,
-                    half: Some(Half::Right),
+            let image = match set.of.half {
+                Some(Half::Left) => Set {
+                    of: Of {
+                        band: set.of.band,
+                        half: Some(Half::Right),
+                    },
+                    net: s.partner(&set.net).to_string(),
+                    gate: set.gate,
                 },
-                net: s.partner(&set.net).to_string(),
-                gate: set.gate,
+                Some(Half::Right) => continue,
+                // A lone cell's pins, of a row of one cell: a pin and its
+                // partner net's pin of the same row, which may stand at
+                // each other's mirror places, as the expansion judges on
+                // the placed rows. Of a row of several cells without an
+                // axis, two pins needn't stand about the frame's axis.
+                None if matches!(&v.thing(set.of.band).def, Def::Cells(c) if c.pattern.devices().count() == 1) => {
+                    Set {
+                        of: set.of,
+                        net: s.partner(&set.net).to_string(),
+                        gate: set.gate,
+                    }
+                }
+                None => continue,
             };
+            let own = image == *set;
             if p.points
                 .contains_key(&(Line::Line(*line), Place::Set(image.clone())))
             {
                 found.push((
-                    false,
+                    own,
                     set.gate,
                     Centre {
                         a: set.clone(),

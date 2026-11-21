@@ -360,7 +360,11 @@ impl<'a> Expander<'a> {
                                 gate,
                             }),
                         };
-                        self.made_point(point, Some(at.clone()), window(t.contact), range);
+                        self.made_point(
+                            point,
+                            super::symmetry::landed(Some(at.clone()), t.contact),
+                            range,
+                        );
                         let strap = format!("{at}.strap");
                         if !self.claim(&strap, range) {
                             continue;
@@ -729,6 +733,28 @@ impl<'a> Expander<'a> {
                 ) else {
                     continue;
                 };
+                // Each landing is a point of its row's own, as a strap
+                // beside things takes it: its via, or none where the strap
+                // stands on the contact's own metal, with the contact's
+                // window and layer, which the symmetry statements pair by.
+                for (t, node) in [(high, &top), (low, &bottom)] {
+                    let node = Some(node.clone()).filter(|n| self.vias.contains(n));
+                    for (line, of) in self.points_of(None, t) {
+                        let point = Point {
+                            line: Line::Line(line),
+                            place: Place::Set(Set {
+                                of,
+                                net: t.net.clone(),
+                                gate: t.gate,
+                            }),
+                        };
+                        self.made_point(
+                            point,
+                            super::symmetry::landed(node.clone(), t.contact),
+                            t.key,
+                        );
+                    }
+                }
                 let piece = format!("{name}/{}-{}", low.contact.name, high.contact.name);
                 if !self.claim(&piece, strap.range) {
                     continue;

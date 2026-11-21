@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lone, other, axis),
+                right_end(lone, other, axis),
+            ],
+            rows = [
+                lone := cells("X7"),
+                other := cells("X9"),
+                axis := cells("XT"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outp": "outn"}),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(lone),
+        pass_through(other),
+        pass_through(axis),
+    ],
+)

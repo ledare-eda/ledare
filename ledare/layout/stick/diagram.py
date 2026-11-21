@@ -55,6 +55,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -322,7 +323,10 @@ def expand(
     `rows`: its `Expanded`, in binary, written to `output`, and as text to
     `text`, where given. A DiagramError at the stage `expansion` with the
     diagnostics, each at its place, where it refuses the diagram on the
-    rows."""
+    rows. Where it expands, what it prints is printed, the cells' pins that
+    no symmetry statement gives an image as placed, at their places
+    (`Expanded.unpaired`), which Bazel shows as the action's output: listed,
+    never failing."""
     ran = _run(
         programs.expand,
         diagram,
@@ -334,6 +338,8 @@ def expand(
     )
     if ran.returncode:
         raise DiagramError("expansion", diagram.block, ran.stdout)
+    if ran.stdout:
+        sys.stdout.write(ran.stdout)
 
 
 def _edges(words: Sequence[str]) -> tuple[Edge, ...]:

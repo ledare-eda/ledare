@@ -146,18 +146,6 @@ cells_schematic_nets_refused.stk:15:33: `schematic()` gives no pair here: the sc
 
 == cells_statements.stk
 passes on: gf180mcuD, sky130A
-unpaired: cells_statements.stk:40:17: `arrays`'s contacts of "vss" in its left half has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
-                arrays := cells("XP | XN", mirrored = ["XP"]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: cells_statements.stk:40:17: `arrays`'s contacts of "vss" in its right half has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
-                arrays := cells("XP | XN", mirrored = ["XP"]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unpaired: cells_statements.stk:43:62: "vss" at `vss_left` on `arrays` has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
-                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m4"),
-                                                             ^^^^^^^^
-unpaired: cells_statements.stk:44:63: "vss" at `vss_right` on `arrays` has no image under the symmetry statement at line 47 that compares it (in gf180mcuD, sky130A)
-                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m4"),
-                                                              ^^^^^^^^^
 
 == cells_statements_refused.stk
 passes on: 

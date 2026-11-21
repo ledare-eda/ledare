@@ -46,7 +46,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
-use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
     Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
@@ -681,7 +680,11 @@ impl<'a> Expander<'a> {
                         gate: t.gate,
                     }),
                 };
-                self.made_point(point, node.clone(), window(t.contact), t.key);
+                self.made_point(
+                    point,
+                    super::symmetry::landed(node.clone(), t.contact),
+                    t.key,
+                );
             }
         }
         // The stops in the order written: the contacts between two columns
@@ -796,7 +799,7 @@ impl<'a> Expander<'a> {
                                 line: Line::Line(track),
                                 place: Place::End(wire, half),
                             };
-                            self.made_point(point, Some(end.clone()), Rect::default(), *range);
+                            self.made_point(point, super::symmetry::nowhere(end.clone()), *range);
                         }
                         slots.push(Slot::Fixed(Stop {
                             node: end,
@@ -834,7 +837,11 @@ impl<'a> Expander<'a> {
                             line: Line::Line(*rail),
                             place: Place::RailEnd(*rail, half),
                         };
-                        self.made_point(point, Some(stop.node.clone()), Rect::default(), run.range);
+                        self.made_point(
+                            point,
+                            super::symmetry::nowhere(stop.node.clone()),
+                            run.range,
+                        );
                         slots.push(Slot::Fixed(stop));
                     }
                 }
@@ -1208,7 +1215,7 @@ impl<'a> Expander<'a> {
     /// wire's `track`, its set's; on a strap's line, its row's own, each
     /// half's that holds its contact where it names a whole row with halves,
     /// as the front end's points are.
-    fn points_of(&self, track: Option<Id>, t: &Taken) -> Vec<(Id, Of)> {
+    pub(super) fn points_of(&self, track: Option<Id>, t: &Taken) -> Vec<(Id, Of)> {
         if let Some(track) = track {
             return vec![(track, t.of)];
         }

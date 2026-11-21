@@ -27,6 +27,19 @@
 #
 # tab, X6's, 1600 by 2400 nm: an m2 pin of vss along its bottom, short of
 # both its edges, so a terminal and no rail.
+#
+# twin, X7's, X9's, XA's and XB's, 2400 by 2400 nm, its pins at each
+# other's mirror places about its middle: l and r on m3, 400 nm wide, high
+# in it, and p on m2 and q on m3, low in it, which stand mirrored but on two
+# layers.
+#
+# turn, X8's, 2400 by 2400 nm: u low on the left and w high on the right,
+# on m3, each 400 nm square, at each other's mirror places about the
+# middle of a half turn, which a quarter turn stands at each other's mirror
+# places across x at two heights.
+#
+# tie, XT's, 2400 by 2400 nm: one pin c on m3, 400 nm square, on its
+# middle, its own mirror image across x.
 
 top: "stage"
 pdk: "gf180mcuD"
@@ -193,6 +206,118 @@ cells {
       layer: "m1"
       net: "vss"
       rect { x0: 0 y0: 2000 x1: 1600 y1: 2400 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "twin"
+  geometry {
+    shapes {
+      layer: "m3"
+      net: "l"
+      rect { x0: 400 y0: 1400 x1: 800 y1: 2000 }
+    }
+    shapes {
+      layer: "m3"
+      net: "r"
+      rect { x0: 1600 y0: 1400 x1: 2000 y1: 2000 }
+    }
+    shapes {
+      layer: "m2"
+      net: "p"
+      rect { x0: 400 y0: 400 x1: 800 y1: 1000 }
+    }
+    shapes {
+      layer: "m3"
+      net: "q"
+      rect { x0: 1600 y0: 400 x1: 2000 y1: 1000 }
+    }
+    shapes {
+      layer: "m1"
+      net: "p"
+      rect { x0: 0 y0: 0 x1: 2400 y1: 2400 }
+    }
+    pins {
+      net: "l"
+      layer: "m3"
+      rect { x0: 400 y0: 1400 x1: 800 y1: 2000 }
+    }
+    pins {
+      net: "r"
+      layer: "m3"
+      rect { x0: 1600 y0: 1400 x1: 2000 y1: 2000 }
+    }
+    pins {
+      net: "p"
+      layer: "m2"
+      rect { x0: 400 y0: 400 x1: 800 y1: 1000 }
+    }
+    pins {
+      net: "q"
+      layer: "m3"
+      rect { x0: 1600 y0: 400 x1: 2000 y1: 1000 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "turn"
+  geometry {
+    shapes {
+      layer: "m3"
+      net: "u"
+      rect { x0: 400 y0: 400 x1: 800 y1: 800 }
+    }
+    shapes {
+      layer: "m3"
+      net: "w"
+      rect { x0: 1600 y0: 1600 x1: 2000 y1: 2000 }
+    }
+    shapes {
+      layer: "m1"
+      net: "u"
+      rect { x0: 0 y0: 0 x1: 2400 y1: 2400 }
+    }
+    pins {
+      net: "u"
+      layer: "m3"
+      rect { x0: 400 y0: 400 x1: 800 y1: 800 }
+    }
+    pins {
+      net: "w"
+      layer: "m3"
+      rect { x0: 1600 y0: 1600 x1: 2000 y1: 2000 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "tie"
+  geometry {
+    shapes {
+      layer: "m3"
+      net: "c"
+      rect { x0: 1000 y0: 1000 x1: 1400 y1: 1400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "c"
+      rect { x0: 0 y0: 0 x1: 2400 y1: 2400 }
+    }
+    pins {
+      net: "c"
+      layer: "m3"
+      rect { x0: 1000 y0: 1000 x1: 1400 y1: 1400 }
     }
     open_layers {
       layers: [ "m3", "m4" ]

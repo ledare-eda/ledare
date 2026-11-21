@@ -1,0 +1,28 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lone),
+                cl := column("bias", to = "top"),
+                cr := column("bias", to = "top"),
+                right_end(lone),
+            ],
+            rows = [
+                lone := cells(
+                    "X8",
+                    turned = {"X8": 90},
+                    above = [
+                        t := track(
+                            wire("inp", contacts(lone, "inp"), layer = "m4", to = ["left"]),
+                            wire("inn", contacts(lone, "inn"), layer = "m4", to = ["right"]),
+                        ),
+                        t_b := track(wire("bias", cl, cr)),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn"}, columns = {cl: cr}),
+            ],
+        ),
+    ],
+)
