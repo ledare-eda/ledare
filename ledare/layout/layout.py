@@ -775,8 +775,10 @@ class _Again:
     the modules below the schematic's (``children``), which the request
     carries, and the cells as placed (``row_cells``), whose shapes a
     snapshot moves with the rows; and the meets between rows of cells
-    (``meets``), which a stick diagram's declarations state and the
-    request carries, so that the rows placed again meet as they did."""
+    (``meets``) and the groups of their instances whose fill exclusions
+    merge (``fill_groups``), which a stick diagram's declarations state and
+    the request carries, so that the rows placed again meet as they did and
+    stand as near."""
 
     name: str
     tech: Tech
@@ -789,6 +791,7 @@ class _Again:
     children: tuple[circuit_pb2.Module, ...] = ()
     row_cells: tuple[_RowCell, ...] = ()
     meets: tuple[rows_declarations_pb2.Meet, ...] = ()
+    fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
 
     def placed_at(
         self,
@@ -819,6 +822,7 @@ class _Again:
             cells=self.cells,
             children=self.children,
             meets=self.meets,
+            fill_groups=self.fill_groups,
         )
 
     def place(
@@ -1207,6 +1211,11 @@ class Layout:
         # Those of the call of `place_declarations` that is placing its
         # rows, which its `place_rows` or `place_frames` places with.
         self._candidate_meets: tuple[rows_declarations_pb2.Meet, ...] = ()
+        # The groups of rows of cells' instances whose fill exclusions
+        # merge, which the rows are placed with, and the candidates, as the
+        # meets are kept.
+        self._row_fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
+        self._candidate_fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
         self._row_instances: dict[str, Instance] = {}
         self._row_cells: tuple[_RowCell, ...] = ()
         # The dummy transistors that the rows drew (`Transistors.dummies`),
@@ -1415,7 +1424,9 @@ class Layout:
         as the rows move; the cells that a row of cells placed move with
         it.
         """
-        return self._placed_rows(rows, gaps, rail_widths, self._candidate_meets)
+        return self._placed_rows(
+            rows, gaps, rail_widths, self._candidate_meets, self._candidate_fill_groups
+        )
 
     def _placed_rows(
         self,
@@ -1423,24 +1434,27 @@ class Layout:
         gaps: Sequence[Gap],
         rail_widths: Mapping[str, int] | None,
         meets: tuple[rows_declarations_pb2.Meet, ...],
+        fill_groups: tuple[rows_declarations_pb2.FillGroup, ...],
     ) -> NativeRows:
         """`place_rows` of ``rows``, with ``meets`` between its rows of
-        cells in the placement's request, which only a stick diagram's
-        declarations state (`place_declarations`, none for a layout's own
-        call): the layout keeps them for
-        placing the rows again only once they are drawn, so that a refused
-        call leaves the rows drawn before, and their meets, as they were."""
+        cells and ``fill_groups`` of their instances in the placement's
+        request, which only a stick diagram's declarations state
+        (`place_declarations`, none for a layout's own call): the layout
+        keeps them for placing the rows again only once they are drawn, so
+        that a refused call leaves the rows drawn before, and their meets,
+        as they were."""
         self._check_unplaced(rows)
         found = self._row_children(rows)
         try:
-            drawn = replace(self._again(), meets=meets).placed_at(
-                rows=rows, gaps=gaps, rail_widths=rail_widths or {}
-            )
+            drawn = replace(
+                self._again(), meets=meets, fill_groups=fill_groups
+            ).placed_at(rows=rows, gaps=gaps, rail_widths=rail_widths or {})
             rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         native = self._draw_native(drawn, found)
         self._row_meets = meets
+        self._row_fill_groups = fill_groups
         return native
 
     def place_frames(
@@ -1483,7 +1497,12 @@ class Layout:
         mirrored about its own axis. No routing is generated and no pins
         exported."""
         return self._placed_frames(
-            frames, gaps, align, rail_widths, self._candidate_meets
+            frames,
+            gaps,
+            align,
+            rail_widths,
+            self._candidate_meets,
+            self._candidate_fill_groups,
         )
 
     def _placed_frames(
@@ -1493,14 +1512,17 @@ class Layout:
         align: Align,
         rail_widths: Mapping[str, int] | None,
         meets: tuple[rows_declarations_pb2.Meet, ...],
+        fill_groups: tuple[rows_declarations_pb2.FillGroup, ...],
     ) -> NativeRows:
-        """`place_frames` of ``frames``, with ``meets`` as `_placed_rows`
-        takes them."""
+        """`place_frames` of ``frames``, with ``meets`` and ``fill_groups``
+        as `_placed_rows` takes them."""
         rows = [r for f in frames if isinstance(f, Frame) for r in f.rows]
         self._check_unplaced(rows)
         found = self._row_children(rows)
         try:
-            drawn = replace(self._again(), meets=meets).placed_at(
+            drawn = replace(
+                self._again(), meets=meets, fill_groups=fill_groups
+            ).placed_at(
                 frames=frames, gaps=gaps, align=align, rail_widths=rail_widths or {}
             )
             rows_inputs.check_pairs(self.schematic.package, self.schematic.module, rows)
@@ -1508,6 +1530,7 @@ class Layout:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         native = self._draw_native(drawn, found)
         self._row_meets = meets
+        self._row_fill_groups = fill_groups
         return native
 
     def place_declarations(
@@ -1537,6 +1560,7 @@ class Layout:
         # The call places with them, through `place_rows` or `place_frames`
         # as a layout calls them, and the layout keeps them once it has.
         self._candidate_meets = found.meets
+        self._candidate_fill_groups = found.fill_groups
         try:
             if found.rows is not None:
                 return self.place_rows(*found.rows, gaps=found.gaps)
@@ -1544,6 +1568,7 @@ class Layout:
             return self.place_frames(*found.frames, gaps=found.gaps, align=found.align)
         finally:
             self._candidate_meets = ()
+            self._candidate_fill_groups = ()
 
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
         """That no rows are drawn yet in this cell, none of the passive
@@ -1718,6 +1743,7 @@ class Layout:
             self._row_modules,
             self._row_cells,
             self._row_meets,
+            self._row_fill_groups,
         )
 
     def _place_again(self, moved: NativeRows) -> None:
@@ -3152,9 +3178,15 @@ class Layout:
         alone draws nothing where none is. `finish` draws the PDK's fill
         exclusions, if it has them, over the bounding box of the members as
         drawn, one area a statement, so that members near each other are
-        stated together; and checks that they cover the stated areas and
-        every MIM capacitor's bottom plate, and nothing else, and that an
-        area reaches no placed block's own fill (see
+        stated together, but of a statement of blocks alone over the box of
+        each cluster of their areas, an area or a cluster joining another
+        whose box stands nearer than the space (`fill_exclusion.bridges`);
+        and checks that they cover the stated areas and every MIM
+        capacitor's bottom plate, and nothing else, that an area reaches no
+        placed block's own fill, and that the fill exclusion that the cell
+        and its blocks draw, merged, the placed blocks', the boxes and its
+        own devices', keeps the space, notches included, but a block drawn
+        elsewhere's, which DRC holds (`fill_exclusion.crowded`; see
         ledare/layout/fill/fill_exclusion.py). A LayoutError if it names
         nothing, a name twice, something that isn't a resistor or capacitor
         of the schematic or a block, or a member of another statement, gives
@@ -3235,8 +3267,11 @@ class Layout:
         """Each area that the block states fill-sensitive, with its
         statement: the bounding box of its members as drawn, each device
         with every other that the call or passive row that drew it drew,
-        each block the areas that its own layout states; and what is wrong
-        with a statement whose members aren't drawn so."""
+        each block the areas that its own layout states; of a statement of
+        blocks alone, the box of each cluster of their areas nearer each
+        other than the fill exclusion's space (`fill_exclusion.bridges`),
+        none where none is; and what is wrong with a statement whose members
+        aren't drawn so."""
         drawn: list[tuple[frozenset[str], Rect]] = [
             (frozenset(t.device for t in d.drawing.terminals), d.bbox)
             for d in self._devices
@@ -3261,9 +3296,12 @@ class Layout:
         areas: list[tuple[fill_exclusion.FillExclusion, Rect]] = []
         problems: list[str] = []
         for statement in self._fill_exclusions:
-            if all(
-                m in blocks and blocks[m] for m in statement.members
-            ) and not _nearer([a for m in statement.members for a in blocks[m]], space):
+            # Blocks alone: over each cluster of their areas nearer each
+            # other than the space, not one box over them all.
+            if all(m in blocks and blocks[m] for m in statement.members):
+                stated = [a for m in statement.members for a in blocks[m]]
+                for bridge in fill_exclusion.bridges(stated, space):
+                    areas.append((statement, bridge))
                 continue
             rects: list[Rect] = []
             for member in statement.members:
@@ -3293,6 +3331,13 @@ class Layout:
             if rects:
                 areas.append((statement, Rect.bounding(rects)))
         return areas, problems
+
+    def flat_shapes(self) -> list[Shape]:
+        """Every shape of the cell and of the cells placed in it, where it
+        is in the cell, on the cell's nets: a placed block's ports by the
+        nets that they join, its other nets by their path ("X1/n3"), as
+        `finish` reads them."""
+        return list(_flat(self.cell, self.schematic, "", {}))
 
     def pin(self, net: str, layer: str, rect: Rect) -> None:
         """Marks port `net` on `rect`, which the net's shapes on conductor
@@ -3363,6 +3408,12 @@ class Layout:
             ):
                 if layer:
                     self.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
+        # The fill exclusion that the cell and its blocks draw, merged,
+        # keeps its space, notches included; a block drawn elsewhere's is
+        # left to DRC.
+        problems += fill_exclusion.crowded(
+            list(self.cell.flat()), areas, self.tech.rules
+        )
         # The junctions that the block states forward-biased: the PDK's
         # marker over their diffusion, and a guard ring around their rows,
         # in a second ring where the PDK gives its figures.
@@ -4180,17 +4231,6 @@ def _fingers(device: circuit_pb2.Device) -> int:
             return 1
         case _:
             assert_never(kind)
-
-
-def _nearer(areas: Sequence[Rect], space: int) -> bool:
-    """Whether two of `areas` stand nearer each other than `space` nm."""
-    for k, a in enumerate(areas):
-        for b in areas[k + 1 :]:
-            dx = max(0, b.x0 - a.x1, a.x0 - b.x1)
-            dy = max(0, b.y0 - a.y1, a.y0 - b.y1)
-            if dx * dx + dy * dy < space * space:
-                return True
-    return False
 
 
 def _fill_sensitive(kind: circuit_devices.Kind | None) -> bool:

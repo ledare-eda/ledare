@@ -52,6 +52,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         current: &[],
         single: &[],
         rows: (0x7a95, PLACED.fetch_add(1, Ordering::Relaxed)),
+        fill_groups: &[],
     };
     let declared: Vec<Native> = rows.iter().cloned().map(Native::Cell).collect();
     let gaps: Vec<StatedGap> = gaps.iter().map(|&g| StatedGap::Nm(g)).collect();

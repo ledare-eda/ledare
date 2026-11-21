@@ -1957,40 +1957,95 @@ them).
 
 **At a seam between two cells, each pair of their shapes keeps the largest space
 that any rule asks between their layers, whatever their widths, nets, overlaps
-or merging.** A row of cells places a cell past the cells before it
-(rows/instances.rs) where, besides `spacing::clearance`, every shape of it
-stands from every shape of theirs that it faces, nearer vertically than that
-space, the space between their two layers (rows/seams.rs, `seams::space`): as
-the decks read layers, by GDS layer, so that gf180mcuD's diff and tap are one
-layer, COMP, and a resistor's body is poly; of the descriptor's figures, a
-layer's least space, its wide metal's whatever the metal's width, the relaxed
-space at which the layout draws metal, a cut's and its arrays' space, a rule's
-space between two layers either way, a MIM capacitor's top plate's space from
-another and from its plate's cuts, and its bottom plate metal's where either
-side draws the top plate; and the spaces that the decks ask beyond those, a
-table per PDK in the rows crate, each entry citing its rules (`seams::extras`).
-A rule that measures a shape within a layer, as a gate within poly, a poly
-contact within its contact or an unsalicided poly within its salicide block, is
-held between that layer and the other, as a shape within a layer stands at least
-as far from another as the layer does; a rule of a cell's derived shape that
-grows past its layers, as sky130A's bottom plate sized from the top plate, by
-the layers that the cell's own rules make enclose it; and a rule whose shapes
-only one marker makes, where the marker reaches past them, as a poly resistor's
-poly, which is resistor poly wherever it touches poly.res or RES_MK, where
-either side draws the marker (`Extra.when`); else always. A marker that makes a
-shape of its own rules of what it touches, as poly.res makes resistor poly of
-all the poly that it touches and gf180mcuD's RES_MK, SAB and RESISTOR make
-resistor poly of implanted poly, keeps from the other cell's shapes of that
-layer the space that its rules ask of what it makes (poly.res 0.48 um from poly,
-RES_MK and SAB 0.6 um, RESISTOR 0.4 um), so that it touches none of them and no
-cell's shape is ever its neighbour's marked shape; the scoping by `when` then
-holds for the cells' own shapes. This assumes that a parent draws no marker over
-its children: it draws wires. A rule whose requirement within a cell tightens
-where another layer stands near holds that layer from the other cell's shapes at
-the distance that tightens it: gf180mcuD's PP.5d II, a P+ implant within 0.43 um
-of an n-well extending 0.16 um past its COMP, holds nwell 0.43 um from pplus;
-NP.11 and PP.11, no butted implant within 0.43 um of an n-well edge, and NP.3c,
-whose 0.16 um space selects PCOMP outside an n-well within 0.43 um of it
+or merging, but a MIM capacitor's bottom plate's space, which the plate's own
+metal alone keeps, and none between two fill markers of cells that one
+`exclude_fill` groups, each within its cell's stated areas.** A row of cells
+places a cell past the cells before it (rows/instances.rs) where, besides
+`spacing::clearance`, every shape of it stands from every shape of theirs that
+it faces, nearer vertically than that space, the space between their two layers
+(rows/seams.rs, `seams::space`): as the decks read layers, by GDS layer, so that
+gf180mcuD's diff and tap are one layer, COMP, and a resistor's body is poly; of
+the descriptor's figures, a layer's least space, its wide metal's whatever the
+metal's width, the relaxed space at which the layout draws metal, a cut's and
+its arrays' space, a rule's space between two layers either way, and a MIM
+capacitor's top plate's space from another and from its plate's cuts; and the
+spaces that the decks ask beyond those, a table per PDK in the rows crate, each
+entry citing its rules (`seams::extras`). A MIM capacitor's bottom plate's space
+from other metal of its layer is the one rule read by the shapes, not their
+layers alone: a shape of a piece of metal that holds a shape under a top plate
+keeps it, the plate merged as the decks measure it, read as
+`spacing::capacitor_spaces` reads a plate (`stacking::bottom_plates`), and no
+other metal of the layer, though its cell draws a capacitor; a row of cells'
+bound keeps it so from the routing too (`instances::bound_spaces`). Held of
+every m3 shape of a cell that draws a top plate, it parted the DAC comparator's
+arrays' two top-plate columns on sky130A, which its meet puts 0.97 um apart, by
+1.2 um, where KLayout holds capm.2b_a from the plate itself. Two cells that one
+`exclude_fill` groups, a diagram's statement that the rows' declarations carry
+(`Declarations.fill_groups`, its rows of cells' instances), keep no space
+between two fill markers on one layer, the PDK's fill exclusion and its stated
+fill exclusions (gf180mcuD's NDMY and PMNDMY, sky130A's waffle drops), each
+within the areas that its cell states, the shapes of the PDK's first stated fill
+exclusion, as `fill_exclusion.stated_areas` reads a placed block's, side by side
+and one above the other (`instances::fill_tags`, `beside_cells`,
+`Cells::fills`): `Layout.exclude_fill` draws the PDK's fill exclusions over the
+box of each cluster of a statement's members' stated areas, an area or a cluster
+joining another whose box stands nearer than the fill exclusion's space
+(layout_library.md, "A block states where the foundry's fill is kept out, ..."),
+so that two such markers nearer than the space have their areas nearer too, of
+one cluster, and the statement draws its box, which covers both. `finish` checks
+the fill exclusion's space on every shape of it that the cell and its blocks
+draw, merged, notches included, so that a break of DE.4 among them is refused
+before its DRC; a block drawn elsewhere, an external GDS, is left to DRC at
+sign-off (`fill_exclusion.crowded`; layout_library.md, "A block states where the
+foundry's fill is kept out, ..."). The placement waives the space only where it
+shows the layer keeps it, never nearer, though sometimes further than it need:
+side by side, a cell's markers keep the space from that box over the cells
+before it (`instances::bridges`), but its group's own, and a cell of a group
+waives the space only where the box that its group then forms or grows, an area
+joining a cluster near its box as the statement joins it, stands the space from
+every other shape of the fill exclusion that the placement knows: those among
+the cells of no group, of another, or beyond its cell's areas, and every other
+group's box; one that touches or overlaps it counts as nearer, as a merge alone
+doesn't show the merged outline free of notches, which the placement doesn't
+measure. Else it keeps the whole space (`instances::waiver_holds`; Sol's cases:
+an ungrouped marker over [0, 5] x [50, 55] um and a group's over [6, 11] x \[0,
+5\] and [25, 30] x [0, 55], whose box would stand 1 um from the first; and one
+group's box over [0, 5] x [0, 55] and [5, 27] x [0, 5] and another's over \[28,
+33\] x [75, 80] and [47, 52] x [25, 75], 1 um apart). In a mirrored row, whose
+two cells at mirrored places are images of each other but may be of different
+groups, a cell stands as far as either half asks: each check of a right cell
+runs again with every cell taking its image's group, which is the left half's
+check reflected (`instances::mirrored`; Sol's case: a pair 6 um wide under NDMY
+5 um wide on each side, the right pair alone a group, which the waiver would
+stand 1 um apart, and so its images, of no group). Every cell that it places is
+wholly in its request, as it refuses a cell drawn elsewhere. One above the
+other, the placement doesn't foresee the box, and stacked rows rely on `finish`.
+A cell of no group, or of another, and a marker beyond its cell's stated areas,
+as a MIM capacitor's own NDMY over its bottom plate, which no statement's box
+need cover, keep the whole space; DE.4's 20 um held the DAC comparator's arrays'
+NDMY apart on gf180mcuD, where `exclude_fill(arrays)` merges it. A rule that
+measures a shape within a layer, as a gate within poly, a poly contact within
+its contact or an unsalicided poly within its salicide block, is held between
+that layer and the other, as a shape within a layer stands at least as far from
+another as the layer does; a rule of a cell's derived shape that grows past its
+layers, as sky130A's bottom plate sized from the top plate, by the layers that
+the cell's own rules make enclose it; and a rule whose shapes only one marker
+makes, where the marker reaches past them, as a poly resistor's poly, which is
+resistor poly wherever it touches poly.res or RES_MK, where either side draws
+the marker (`Extra.when`); else always. A marker that makes a shape of its own
+rules of what it touches, as poly.res makes resistor poly of all the poly that
+it touches and gf180mcuD's RES_MK, SAB and RESISTOR make resistor poly of
+implanted poly, keeps from the other cell's shapes of that layer the space that
+its rules ask of what it makes (poly.res 0.48 um from poly, RES_MK and SAB 0.6
+um, RESISTOR 0.4 um), so that it touches none of them and no cell's shape is
+ever its neighbour's marked shape; the scoping by `when` then holds for the
+cells' own shapes. This assumes that a parent draws no marker over its children:
+it draws wires. A rule whose requirement within a cell tightens where another
+layer stands near holds that layer from the other cell's shapes at the distance
+that tightens it: gf180mcuD's PP.5d II, a P+ implant within 0.43 um of an n-well
+extending 0.16 um past its COMP, holds nwell 0.43 um from pplus; NP.11 and
+PP.11, no butted implant within 0.43 um of an n-well edge, and NP.3c, whose 0.16
+um space selects PCOMP outside an n-well within 0.43 um of it
 (drc/gf180mcuD/sections/implants.drc), hold by nwell's 0.43 um from COMP; NP.5d
 and PP.3c measure within a cell's own well, which nwell's space keeps from
 another's; sky130A has none that reaches across a seam. The via arrays' reach is
@@ -2053,7 +2108,23 @@ stacking and `Layout.side_by_side` among them, would keep them, and their
 layouts and goldens would move); the decks' derived layers read exactly (a
 reading of its own per rule, which could fall short where it read one
 otherwise); a marker's rules always (poly 0.48 um from poly at every seam on
-sky130A, 0.6 um on gf180mcuD).
+sky130A, 0.6 um on gf180mcuD); a MIM capacitor's bottom plate's space for every
+shape of its layer where either side draws a top plate (above: the DAC
+comparator's arrays); a fill marker's space between every two cells (the DAC
+comparator's arrays, 20 um apart on gf180mcuD, where `exclude_fill(arrays)`
+merges their NDMY over the gap); none between every two markers of a group's
+cells (the statement draws no box where its members' stated areas stand 20 um
+apart or more, and covers only their box: two cells' own MIM NDMY facing across
+1 um, their stated areas further back, would have been placed so and failed
+DE.4, Sol's review of !947); the waiver wherever a group's markers are covered,
+whatever the box that it then draws stands near (Sol's first case above, Sol's
+re-check of !947); a box held from the cells' markers alone (Sol's second case);
+a marker that touches the box taken as merged and so clear (the merged outline
+can hold a notch); a mirrored row's waiver read from its right half's groups
+alone (its images, of other groups, would stand as near unmerged, Sol's mirrored
+case); the rows' placement reading `exclude_fill` from the drawing (it places
+the rows before the drawing states it, and the build's rows step reads only the
+declarations).
 
 **A mirrored row of cells' halves are mirror images about the axis, each two
 cells at mirrored places one cell, one of them mirrored and each turned the
@@ -2098,9 +2169,10 @@ on it between two halves is an open question of proposals/stick_hierarchy.md).
 
 **A meet places its `b` row, or that row's half with its image, across so that
 the middles of its pins on its net stand at those of its `a` row's, and joins
-them by touching across a pinned gap, its exception from the rules the metal
-within its pins alone; the placement refuses a meet that can't be met, or that
-it can't prove legal.** `Declarations.meets` holds a stick diagram's
+them by touching across a pinned gap, its exception from the rules its pins'
+conductors' metal alone, each pin's shapes and its net's metal merged with them
+on its layer; the placement refuses a meet that can't be met, or that it can't
+prove legal.** `Declarations.meets` holds a stick diagram's
 `meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))`
 (proposals/stick_hierarchy.md, "The DAC comparator"), each set the pins of a row
 of cells, or of a mirrored row's half, on one of the layout's nets.
@@ -2125,57 +2197,75 @@ allow, as the Python refused arrays that overlapped; then rows that aren't
 neighbours, a gap between them that the layout doesn't pin, which a lowering
 could widen, and, once the rows are stacked, pins that don't touch, as where a
 pin doesn't reach its cell's edge or the rules between the rows' other shapes
-keep them apart, and metal within the pins that doesn't join the other row's,
-read merged on each layer alone, as the decks merge a layer's metal
-(`instances::seam`): on each layer of the meet's pins the two rows' metal within
+keep them apart, and the pins' metal that doesn't join the other row's, read
+merged on each layer alone, as the decks merge a layer's metal
+(`instances::seam`): on each layer of the meet's pins the two rows' metal of
 them joins, pins that no metal backs joining nothing, and leaves no gap under
 the layer's space between them that nothing of either fills, a notch, corner to
 corner too, the space the most of each shape's own and the seam's table's for
-the layer; metal of two layers keeps no space between them, and a rectangle that
-another of its row's covers adds nothing; and metal that the meet joins, every
-cell of its two rows where it stands, merged across the seam, that asks more
-than a piece of one of its cells' within it (`stacking::joined_more`: wide metal
-of narrow pieces, a MIM capacitor's bottom plate of metal that isn't one, a
-layer that the seam's table holds further with the cells' layers together),
-which that cell kept from its other metal only by its own pieces (gf180mcuD: two
-m5 plates 11 um across and 5.5 tall join along their long edges into wide metal,
-and a stub of one would stand 510 nm from its cell's pad, under MT.2b's 600).
-The author asks for the join, so the placement refuses it rather than fall back.
-The stacking keeps no space between the metal of the meet's pins within their
-windows, and cuts a shape that a pin overlaps into that part and the rest, each
-piece keeping the whole shape's space ("A row of cells stacks by the rules
-between its cells' shapes and the other rows' where they face, ..."), so that
-`exact_gap(comparator, arrays, 0)` can hold and the rest of a pin's shape, as a
-bar on its stem, keeps its space from the other row. A meet has no Python of its
-own: only a diagram states one, and `Layout.place_declarations` sends a
-message's meets to the placement's request beside its rows, as `place_rows`
-does, so that the drawing step places a diagram's rows as the build's step does,
-and again with the rows that a lowering moves. *Rejected:* `aligned` (Stick
-joins only what is written, and the pins join by touching:
-proposals/stick_hierarchy.md, "The DAC comparator"); a meet that moves `a` too,
-or both rows towards each other (one row stands first, which the meet names);
-the pins' edges aligned rather than their middles (an input pin and an array's
-column of other widths stand centred, as the Python placed them); a move rounded
-to the grid (a mirrored row's two meets could round apart, the pins off each
-other's middles); the gap implied by a meet (the diagram states each gap,
-`exact_gap`, which the refusal asks for); a meet checked only once drawn (the
-drawing step checks the drawn pins too, but the placement refuses before a
-solve, with the meet's source); the exception for every shape that a pin
-overlaps (a bar on a pin's stem that stops short of the seam, facing wider metal
-of the other row, would leave a notch under the space: the review of !907 found
-one of 200 nm against gf180mcuD's 280); each pair of rectangles taken alone (it
-refused a legal meet whose m2 and m3 pins joined but stood 50 nm apart across
-the layers, and a rectangle within a pin that another covers, stopping short of
-the seam: the re-check of !907); a piece of the merged metal joined, or a space
-apart, alone (a column that joins, a bar beside it stopping short of the seam,
-leaves a notch within one piece); a closing of the merged metal by a square of
-the space (a square slips past a diagonal gap, which the decks' Euclidean checks
-find).
+the layer, nor crosses the seam in a neck, over a stretch of edge shared, merged
+along its line, shorter than the layer's least width (gf180mcuD: an m3 bar of
+each row, offset so that they share 100 nm, its pins those 100 nm, under M3.1's
+280), which the drawing step checks again on the drawn cell, on the meet's net's
+merged metal there, every shape of it, those that cross the seam among them, so
+that a pad that ends at the seam within a wider route adds no neck of its own
+(`diagram.necks`); metal of two layers keeps no space between them, and a
+rectangle that another of its row's covers adds nothing; and metal that the meet
+joins, every cell of its two rows where it stands, merged across the seam, that
+asks more than a piece of one of its cells' within it (`stacking::joined_more`:
+wide metal of narrow pieces, a MIM capacitor's bottom plate of metal that isn't
+one, a layer that the seam's table holds further with the cells' layers
+together), which that cell kept from its other metal only by its own pieces
+(gf180mcuD: two m5 plates 11 um across and 5.5 tall join along their long edges
+into wide metal, and a stub of one would stand 510 nm from its cell's pad, under
+MT.2b's 600). The author asks for the join, so the placement refuses it rather
+than fall back. The stacking keeps no space between the meet's pins' metal ("A
+row of cells stacks by the rules between its cells' shapes and the other rows'
+where they face, ..."), every shape of each pin's conductor on its layer: a
+shape that the pin overlaps, and every shape of its net there merged with one
+(`instances::pin_metal`), as the strips that a cell's own lowering draws beside
+a line that it widens under gf180mcuD's G13, outside the pin (the CDAC's
+top-plate column, 280 nm wide as its pin, to 310), which as other metal would
+keep the relaxed 310 nm from the comparator's input pin of their own net, the
+rows 310 nm apart and the pins not touching. Every other shape of the two rows
+keeps its space, so that `exact_gap(comparator, arrays, 0)` can hold, and the
+meet's own check reads the same metal, so that a pin's conductor that stops
+short of the seam, as a bar on its stem under the other row's wider metal, is
+refused there for its notch. A meet has no Python of its own: only a diagram
+states one, and `Layout.place_declarations` sends a message's meets to the
+placement's request beside its rows, as `place_rows` does, so that the drawing
+step places a diagram's rows as the build's step does, and again with the rows
+that a lowering moves. *Rejected:* `aligned` (Stick joins only what is written,
+and the pins join by touching: proposals/stick_hierarchy.md, "The DAC
+comparator"); a meet that moves `a` too, or both rows towards each other (one
+row stands first, which the meet names); the pins' edges aligned rather than
+their middles (an input pin and an array's column of other widths stand centred,
+as the Python placed them); a move rounded to the grid (a mirrored row's two
+meets could round apart, the pins off each other's middles); the gap implied by
+a meet (the diagram states each gap, `exact_gap`, which the refusal asks for); a
+meet checked only once drawn (the drawing step checks the drawn pins too, but
+the placement refuses before a solve, with the meet's source); the exception for
+the metal within a pin's window alone, the rest of its shapes and of its
+conductor keeping their space (a line that its cell widened beside its pin under
+G13 parted the DAC comparator's rows on gf180mcuD, 310 nm apart); the CDAC
+drawing its pin as wide as its widened line (every child whose lowering widens a
+pin's line, or draws its net's metal on it, would have to, and the pin is what
+the child states, before its lowering widens it); the exception for every shape
+that a pin overlaps with no check of its notch (a bar on a pin's stem that stops
+short of the seam, facing wider metal of the other row, would leave a notch
+under the space: the review of !907 found one of 200 nm against gf180mcuD's
+280); each pair of rectangles taken alone (it refused a legal meet whose m2 and
+m3 pins joined but stood 50 nm apart across the layers, and a rectangle within a
+pin that another covers, stopping short of the seam: the re-check of !907); a
+piece of the merged metal joined, or a space apart, alone (a column that joins,
+a bar beside it stopping short of the seam, leaves a notch within one piece); a
+closing of the merged metal by a square of the space (a square slips past a
+diagonal gap, which the decks' Euclidean checks find).
 
 **A row of cells stacks by the rules between its cells' shapes and the other
 rows' where they face, each pair at least the seam's largest space between their
 layers, against every row below from which a row of cells may leave it nearer
-than its neighbour, with no space between the metal within the pins that a meet
+than its neighbour, with no space between the metal of the pins that a meet
 joins.** Rows of transistors and taps and passive rows stack by each layer's
 highest and lowest edges whatever their place across ("A row of resistors is
 centred on the axis, ..."): safe, and near for rows of one outline, but a cell's
@@ -2193,8 +2283,7 @@ in the first and the third, would have left those 440 nm apart against the 600
 nm that m5 keeps across a seam, MT.2b's):
 
 - shapes of the two rows nearer each other across than a rule's space keep it
-  upwards, a piece of a shape cut up keeping the whole shape's space
-  (`Cells::floors`);
+  upwards;
 - each pair of their shapes that face keeps the largest space that any rule asks
   between their layers, the seam's table that cells side by side keep ("At a
   seam between two cells, each pair of their shapes keeps the largest space
@@ -2220,30 +2309,30 @@ nm that m5 keeps across a seam, MT.2b's):
   below 0 is none, as the rows' envelopes, a row of cells' its cells' boxes,
   mustn't overlap.
 
-The metal within a meet's pins in the two rows keeps no space from the other
-row's on its layer, as one conductor, and the rules between two layers from the
-other row's on the other (`Cells::joined`: touching joins one layer's metal
-alone), so that the rows stand edge to edge where only those face; the rest of a
-shape that a pin overlaps is a piece of its own, which keeps its space, and the
-meet's check refuses the joined metal where it doesn't join ("A meet places its
-`b` row, ..."). The lowering widens the gaps and keeps each at least its least,
-which in a stack where a row keeps the rules from one beyond its neighbour is
-the gap as placed (the next entry): wider, the rules still hold, and the cuts
-across a seam only part. *Rejected:* each layer's extremes for a row of cells
-too (the DAC comparator's arrays could never meet its inputs); the clearance
-between every two rows (it would move the goldens of rows of transistors that no
-row of cells stands beside); the neighbour alone (above); a row's own width for
-its implant and well (a child's well facing only the wider row's part of the
-drawn well came within gf180mcuD's 1.4 µm well space: the review of !907); a
-meet's net counted as one conductor throughout (the net's other metal, nearer
-than the space, would notch: DRC measures space between shapes, not nets, as
-layout_library.md's "Blocks side by side are as close as the rules between their
-shapes allow." says); one pass over the cut layers (a move that parts one
-layer's cuts may leave another's joined under its array's space); the array gate
-across rows, as cells side by side keep it (above: no bound of the lowering's
-could say "this near, or past the reach"). Two rows of cells stand edge to edge,
-across a gap pinned at 0, where every two of their cells that face abut ("Two
-cells of a row of cells stand edge to edge where both abut there, ...").
+The metal of a meet's pins in the two rows, each pin's conductor on its layer,
+keeps no space from the other row's on its layer, as one conductor, and the
+rules between two layers from the other row's on the other (`Cells::joined`:
+touching joins one layer's metal alone), so that the rows stand edge to edge
+where only those face; every other shape keeps its space, and the meet's check
+refuses the joined metal where it doesn't join ("A meet places its `b` row,
+..."). The lowering widens the gaps and keeps each at least its least, which in
+a stack where a row keeps the rules from one beyond its neighbour is the gap as
+placed (the next entry): wider, the rules still hold, and the cuts across a seam
+only part. *Rejected:* each layer's extremes for a row of cells too (the DAC
+comparator's arrays could never meet its inputs); the clearance between every
+two rows (it would move the goldens of rows of transistors that no row of cells
+stands beside); the neighbour alone (above); a row's own width for its implant
+and well (a child's well facing only the wider row's part of the drawn well came
+within gf180mcuD's 1.4 µm well space: the review of !907); a meet's net counted
+as one conductor throughout (the net's other metal, nearer than the space, would
+notch: DRC measures space between shapes, not nets, as layout_library.md's
+"Blocks side by side are as close as the rules between their shapes allow."
+says); one pass over the cut layers (a move that parts one layer's cuts may
+leave another's joined under its array's space); the array gate across rows, as
+cells side by side keep it (above: no bound of the lowering's could say "this
+near, or past the reach"). Two rows of cells stand edge to edge, across a gap
+pinned at 0, where every two of their cells that face abut ("Two cells of a row
+of cells stand edge to edge where both abut there, ...").
 
 **Two cells of a row of cells stand edge to edge where both abut there, after
 their placements, and the seam between the two holds; two rows of cells, across
@@ -6604,7 +6693,10 @@ rows' labels, halves and nets, its source the line where it starts, which the
 rows' placement places. On the placed rows, the expansion writes the contacts of
 each port that a `pass_through` passes (`Expanded.passed`), each meet's two sets
 of contacts (`meets`) and each `exclude_fill`'s instances (`fill_exclusions`),
-the contacts by their names in the rows, which it doesn't take apart; and the
+which the rows' declarations carry too (`Declarations.fill_groups`), so that the
+rows' placement keeps no fill marker's space between two cells of one, each
+within its cell's stated areas ("At a seam between two cells, ..."), the
+contacts by their names in the rows, which it doesn't take apart; and the
 drawing step, once the graph is lowered, where the rows stand then
 (`Layout.native_rows`), draws a copy of each passed contact's metal on its
 port's net and pins it, as a Python parent pins a placed block's pin, checks

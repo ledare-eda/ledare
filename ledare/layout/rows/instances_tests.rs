@@ -317,17 +317,13 @@ fn a_row_moves_whole() {
         assert_eq!(b.open[0].space, a.open[0].space);
     }
     assert_eq!(moved.shapes()[0].rect, found.shapes()[0].rect.moved(7, -5));
-    // As the stacking reads it where no meet joins it: its shapes whole,
-    // with no floors of their own, its box, and nothing joined.
-    let tech = tech("sky130A");
-    let stacked = found
-        .stacked(&tech, LeastRows::default(), &[])
-        .expect("a box");
+    // As the stacking reads it where no meet joins it: its shapes, its box,
+    // and nothing joined.
+    let stacked = found.stacked(&tech("sky130A"), &[]).expect("a box");
     assert_eq!(
         (&stacked.shapes, stacked.bbox, stacked.joins.is_empty()),
         (&found.shapes(), found.bbox().expect("a box"), true)
     );
-    assert!(stacked.floors.iter().all(|&f| f == 0));
 }
 
 #[test]
@@ -1477,11 +1473,11 @@ fn a_meet_moves_its_row_s_half_and_its_image_so_that_its_pins_stand_at_the_other
                 assert_eq!(rows[1].pin(*b).shape.net, meet.b.net, "{what}");
             }
         }
-        // The metal within the pins that a meet joins: the comparator's inp
-        // column's within its pin, and XP's top column's within its, each
-        // its pin's rectangle; as the stacking reads the rows, those parts
-        // joined, and the rest of each column a piece of its own that keeps
-        // its space.
+        // The metal of the pins that a meet joins, each pin's conductor on
+        // its layer: the comparator's inp column, which its pin's window
+        // holds at its foot, and XP's top column, whole; as the stacking
+        // reads the rows, those shapes joined, every other shape whole and
+        // not.
         let (rows, pairs) = met_rows(pdk, &libraries(pdk), &declared, &all).expect("met");
         let tech = tech(pdk);
         let least = LeastRows::default();
@@ -1489,30 +1485,29 @@ fn a_meet_moves_its_row_s_half_and_its_image_so_that_its_pins_stand_at_the_other
         let ours = rows[0].parts(&tech, least, &[(0, vec![a])]).expect("parts");
         let theirs = rows[1].parts(&tech, least, &[(0, vec![b])]).expect("parts");
         let rects = |parts: &[Part]| parts.iter().map(|p| p.shape.rect).collect::<Vec<_>>();
-        assert_eq!(rects(&ours), [rows[0].pin(a).shape.rect], "{pdk}");
-        assert_eq!(rects(&theirs), [rows[1].pin(b).shape.rect], "{pdk}");
-        let stacked = rows[1]
-            .stacked(&tech, least, &[(0, vec![b])])
-            .expect("stacked");
+        let column = |row: &Drawn, at: PinAt| {
+            let pin = &row.pin(at).shape;
+            row.cells[at.cell]
+                .shapes
+                .iter()
+                .filter(|s| s.layer == pin.layer && s.net == pin.net && s.rect.overlaps(&pin.rect))
+                .map(|s| s.rect)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rects(&ours), column(&rows[0], a), "{pdk}");
+        assert_eq!(rects(&theirs), column(&rows[1], b), "{pdk}");
+        assert!(
+            rects(&theirs)[0].height() > rows[1].pin(b).shape.rect.height(),
+            "{pdk}"
+        );
+        let stacked = rows[1].stacked(&tech, &[(0, vec![b])]).expect("stacked");
         let joined: Vec<Rect> = stacked
             .joins
             .keys()
             .map(|&k| stacked.shapes[k].rect)
             .collect();
-        assert_eq!(joined, [rows[1].pin(b).shape.rect], "{pdk}");
-        let column = rows[1].cells[0].shapes[1].rect;
-        let rest = Rect::new(
-            column.x0,
-            column.y0,
-            column.x1,
-            rows[1].pin(b).shape.rect.y0,
-        );
-        let k = stacked
-            .shapes
-            .iter()
-            .position(|s| s.rect == rest)
-            .expect("the rest of XP's column");
-        assert!(stacked.floors[k] > 0, "{pdk}");
+        assert_eq!(joined, column(&rows[1], b), "{pdk}");
+        assert_eq!(stacked.shapes, rows[1].shapes(), "{pdk}");
     }
 }
 
@@ -1895,7 +1890,9 @@ fn a_seam_s_metal_is_read_merged_on_each_layer() {
     let r = |x0: i64, y0: i64, x1: i64, y1: i64| Rect::new(x0, y0, x1, y1);
     let space = 300;
     let of = |rects: &[Rect]| -> Vec<(Rect, i64)> { rects.iter().map(|&r| (r, space)).collect() };
-    let seam_of = |first: &[Rect], second: &[Rect]| seam(&of(first), &of(second));
+    // The layer's least width, gf180mcuD's m3's (M3.1).
+    let width = 280;
+    let seam_of = |first: &[Rect], second: &[Rect]| seam(&of(first), &of(second), width);
     let below = r(0, 0, 300, 400);
     let above = r(0, 400, 300, 800);
     // Edge to edge, they join.
@@ -1934,6 +1931,28 @@ fn a_seam_s_metal_is_read_merged_on_each_layer() {
         }
     ));
     assert_eq!(gap(300), Seam::Apart);
+    // Two bars offset so that they share 100 nm of edge, from 900 to 1000:
+    // joined, with no gap, but in a neck under the least width, between
+    // two inner corners; sharing 280 nm, the width, joined.
+    let offset = |at: i64| seam_of(&[r(0, 0, 1000, 400)], &[r(at, 400, at + 1000, 800)]);
+    assert_eq!(
+        offset(900),
+        Seam::Neck {
+            from: (900, 400),
+            to: (1000, 400),
+            width
+        }
+    );
+    assert_eq!(offset(720), Seam::Joined);
+    // Two stretches, each part of a wider one on its line, merged: the bar
+    // above over two columns below that meet it edge to edge between them.
+    assert_eq!(
+        seam_of(
+            &[r(0, 0, 200, 400), r(200, 0, 500, 400)],
+            &[r(0, 400, 500, 800)]
+        ),
+        Seam::Joined
+    );
     // At a corner alone, a gap of 0; an inner corner of one piece, none.
     assert!(matches!(
         seam_of(&[below], &[r(300, 400, 600, 800)]),
@@ -1952,7 +1971,7 @@ fn a_seam_s_metal_is_read_merged_on_each_layer() {
     assert_eq!(seam_of(&[below], &[r(600, 450, 900, 850)]), Seam::Apart);
     // The larger space of the two holds.
     assert_eq!(
-        seam(&[(below, 100)], &[(r(0, 600, 300, 900), 250)]),
+        seam(&[(below, 100)], &[(r(0, 600, 300, 900), 250)], width),
         Seam::Gap {
             first: below,
             second: r(0, 600, 300, 900),
@@ -1970,15 +1989,16 @@ fn a_seam_s_metal_is_read_merged_on_each_layer() {
     let first = [part("m3", below), part("m2", r(350, 0, 650, 400))];
     let second = [part("m3", above), part("m2", r(350, 400, 650, 800))];
     let none = BTreeSet::new();
-    assert_eq!(unjoined(&first, &second, &none), None);
+    let gf = tech("gf180mcuD");
+    assert_eq!(unjoined(&gf, &first, &second, &none), None);
     // A layer on which one row alone has metal joins nothing there.
-    let found = unjoined(&first, &second[..1], &none);
+    let found = unjoined(&gf, &first, &second[..1], &none);
     assert_eq!(found, Some(("m2".to_string(), Seam::Apart)));
     // Nor one of the meet's pins' layers on which neither has any, as pins
     // that no metal backs.
     let pinned: BTreeSet<String> = ["m3".to_string(), "m4".to_string()].into();
     assert_eq!(
-        unjoined(&first, &second, &pinned),
+        unjoined(&gf, &first, &second, &pinned),
         Some(("m4".to_string(), Seam::Apart))
     );
     // The first layer that doesn't join, by name.
@@ -1988,9 +2008,24 @@ fn a_seam_s_metal_is_read_merged_on_each_layer() {
         part("m2", r(350, 0, 650, 400)),
     ];
     assert!(matches!(
-        unjoined(&notched, &second, &none),
+        unjoined(&gf, &notched, &second, &none),
         Some((layer, Seam::Gap { .. })) if layer == "m3"
     ));
+    // At the layer's least width, M3.1's 280 nm on gf180mcuD: the m3 of the
+    // two rows offset so that they share 100 nm of edge, a neck.
+    let offset = [part("m3", r(0, 0, 1000, 400))];
+    let across = [part("m3", r(900, 400, 1900, 800))];
+    assert_eq!(
+        unjoined(&gf, &offset, &across, &none),
+        Some((
+            "m3".to_string(),
+            Seam::Neck {
+                from: (900, 400),
+                to: (1000, 400),
+                width: 280
+            }
+        ))
+    );
 }
 
 /// `row` placed on `pdk` of the fixtures' cells and modules, its instances
@@ -2182,6 +2217,34 @@ fn a_mirrored_rows_halves_abut_at_the_axis_where_their_cells_abut_there() {
 /// Cells of `libraries`' tops, instances A1, A2, ... joining ports n, a and
 /// b each to the net of its name, placed side by side on `tech`'s rules.
 fn in_a_row(tech: &Tech, libraries: Vec<Library>) -> Drawn {
+    in_a_row_grouped(tech, libraries, &[])
+}
+
+/// [`in_a_row`], the instances of each of `fill_groups` an `exclude_fill`
+/// group ([`drawn_in`]).
+fn in_a_row_grouped(tech: &Tech, libraries: Vec<Library>, fill_groups: &[Vec<String>]) -> Drawn {
+    let found = placed_in_a_row(tech, libraries, fill_groups).expect("placed");
+    backstop_holds(tech, &found);
+    found
+}
+
+/// [`in_a_row_grouped`], or what refuses it.
+fn placed_in_a_row(
+    tech: &Tech,
+    libraries: Vec<Library>,
+    fill_groups: &[Vec<String>],
+) -> Result<Drawn> {
+    placed_as(tech, libraries, fill_groups, &|names| row(names, &[], &[]))
+}
+
+/// [`placed_in_a_row`], the row of instances A1, A2, ... that `row` makes
+/// of their names.
+fn placed_as(
+    tech: &Tech,
+    libraries: Vec<Library>,
+    fill_groups: &[Vec<String>],
+    row: &dyn Fn(&[&str]) -> Instances,
+) -> Result<Drawn> {
     let names: Vec<String> = (1..=libraries.len()).map(|k| format!("A{k}")).collect();
     let instances: BTreeMap<String, Instance> = names
         .iter()
@@ -2211,15 +2274,13 @@ fn in_a_row(tech: &Tech, libraries: Vec<Library>) -> Drawn {
         modules: &BTreeMap::new(),
     };
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let found = drawn(
+    drawn_in(
         tech,
         LeastRows::default(),
         &children,
-        &row(&names, &[], &[]),
+        &row(&names),
+        fill_groups,
     )
-    .expect("placed");
-    backstop_holds(tech, &found);
-    found
 }
 
 /// `library`'s cell with a pin of n on m2 over `bbox`, which sets its box,
@@ -2796,6 +2857,397 @@ fn joined_poly_that_the_table_holds_further_together_than_alone_keeps_the_rules(
 }
 
 #[test]
+fn cells_of_an_exclude_fill_group_keep_no_fill_markers_space_between_them() {
+    // gf180mcuD: two cells under NDMY, its fill exclusion, edge to edge
+    // with their boxes, which keeps 20 um from another's (DE.4), each its
+    // box stated fill-sensitive (PMNDMY), and m1 within them. Of no group,
+    // or one of which only one is, they keep it; of one group, whose
+    // statement draws NDMY over the box of their stated areas where those
+    // stand nearer than 20 um, they keep none, and stand as the rules
+    // between their m1 allow.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    assert_eq!(gf.layer("ndmy").map(|l| l.min_space_nm), Ok(20000));
+    let marked = |name: &str, stated: Rect| {
+        edged(
+            pdk,
+            name,
+            &[
+                ("ndmy", r(0, 0, 2000, 1000), ""),
+                ("pmndmy", stated, ""),
+                ("m1", r(500, 300, 1500, 700), "n"),
+            ],
+            r(0, 0, 2000, 1000),
+            &[],
+        )
+    };
+    let whole = r(0, 0, 2000, 1000);
+    let gap = |a: Rect, b: Rect, groups: &[Vec<String>]| {
+        let found = in_a_row_grouped(&gf, vec![marked("a", a), marked("b", b)], groups);
+        found.cells[1].bbox.x0 - found.cells[0].bbox.x1
+    };
+    let group = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let both = [group(&["A1", "A2"])];
+    assert_eq!(gap(whole, whole, &[]), 20000);
+    assert_eq!(gap(whole, whole, &[group(&["A1"]), group(&["A2"])]), 20000);
+    assert!(gap(whole, whole, &both) < 1000);
+    // Each NDMY reaching the facing edge, its cell's stated area further
+    // back, as a MIM capacitor's own NDMY over its bottom plate beyond the
+    // area that its cell states: the statement would draw no NDMY between
+    // them where the areas stand 20 um apart or more, and none over the
+    // markers that the areas don't cover, so the markers keep the space.
+    let back = (r(0, 0, 1000, 1000), r(1000, 0, 2000, 1000));
+    assert_eq!(gap(back.0, back.1, &both), 20000);
+}
+
+#[test]
+fn a_cell_keeps_the_fill_exclusions_space_from_where_a_group_will_draw_it() {
+    // gf180mcuD: A1, 40 um tall, and A2, 1 um tall, of one `exclude_fill`
+    // group, each under NDMY within its stated area; A3, of no group, its
+    // NDMY 30 um up. A2's own NDMY stands 29 um below A3's, past the space,
+    // so A3 would keep only A1's 20 um, 18 um from A2's box; but the
+    // group's statement draws NDMY over the box of A1's and A2's areas, 40
+    // um tall up to A2's right edge, from which A3 keeps the 20 um.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let cell = |name: &str, tall: i64, marked: Rect, stated: bool| {
+        let mut shapes = vec![("ndmy", marked, ""), ("m1", r(500, 300, 1500, 700), "n")];
+        if stated {
+            shapes.push(("pmndmy", marked, ""));
+        }
+        edged(pdk, name, &shapes, r(0, 0, 2000, tall), &[])
+    };
+    let found = in_a_row_grouped(
+        &gf,
+        vec![
+            cell("tall", 40000, r(0, 0, 2000, 40000), true),
+            cell("short", 1000, r(0, 0, 2000, 1000), true),
+            cell("plain", 40000, r(0, 30000, 2000, 31000), false),
+        ],
+        &[["A1", "A2"].map(String::from).to_vec()],
+    );
+    assert!(found.cells[1].bbox.x0 - found.cells[0].bbox.x1 < 1000);
+    assert_eq!(found.cells[2].bbox.x0 - found.cells[1].bbox.x1, 20000);
+}
+
+#[test]
+fn a_grouped_cell_keeps_the_space_where_its_groups_box_would_come_near_another_marker() {
+    // gf180mcuD, Sol's case, left to right: A1, of no group, 6 um wide and
+    // 55 um tall, its NDMY over [0, 5] x [50, 55] um; A2, 5 um square, and
+    // A3, 5 by 55 um, of one group, each under NDMY within its stated
+    // area. Under the waiver A2 would stand over [6, 11] x [0, 5] and A3,
+    // keeping A1's 20 um, over [25, 30] x [0, 55], 14 um from A2; but the
+    // box over their areas that the group's statement would then draw
+    // would stand 1 um from A1's NDMY, which breaks DE.4. So A3 keeps the
+    // whole space from A2, and their areas, 20 um apart, have no box.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let um = 1000;
+    let cell = |name: &str, wide: i64, tall: i64, marked: Rect, stated: bool| {
+        let mut shapes = vec![("ndmy", marked, ""), ("m1", r(500, 300, 1500, 700), "n")];
+        if stated {
+            shapes.push(("pmndmy", marked, ""));
+        }
+        edged(pdk, name, &shapes, r(0, 0, wide, tall), &[])
+    };
+    let found = in_a_row_grouped(
+        &gf,
+        vec![
+            cell("a", 6 * um, 55 * um, r(0, 50 * um, 5 * um, 55 * um), false),
+            cell("b", 5 * um, 5 * um, r(0, 0, 5 * um, 5 * um), true),
+            cell("c", 5 * um, 55 * um, r(0, 0, 5 * um, 55 * um), true),
+        ],
+        &[["A2", "A3"].map(String::from).to_vec()],
+    );
+    let [a, b, c] = [0, 1, 2].map(|k| found.cells[k].bbox);
+    assert_eq!((b.x0 - a.x0, b.x1 - a.x0), (6 * um, 11 * um));
+    assert_eq!(c.x0 - b.x1, 20 * um);
+}
+
+#[test]
+fn a_grouped_cell_keeps_the_space_where_its_groups_box_would_come_near_another_groups() {
+    // gf180mcuD, Sol's case, left to right: A1 over [0, 5] x [0, 55] um
+    // and A2 over [5, 27] x [0, 5], of one group, each under NDMY within
+    // its stated area, their box [0, 27] x [0, 55]; A3 over [28, 33] x
+    // [75, 80] and A4 over [x, x + 5] x [25, 75], of another. A4 keeps the
+    // first box's 20 um, at x = 47, 14 um from A3 under the waiver; but the
+    // second box, [28, 52] x [25, 80], would then stand 1 um from the
+    // first, which no marker of a cell shows. So A4 keeps the whole space
+    // from A3, and their areas, 20 um apart, have no box.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let um = 1000;
+    let cell = |name: &str, wide: i64, tall: i64, marked: Rect| {
+        let shapes = [
+            ("ndmy", marked, ""),
+            ("pmndmy", marked, ""),
+            ("m1", r(500, 300, 1500, 700), "n"),
+        ];
+        edged(pdk, name, &shapes, r(0, 0, wide, tall), &[])
+    };
+    let found = in_a_row_grouped(
+        &gf,
+        vec![
+            cell("tall", 5 * um, 55 * um, r(0, 0, 5 * um, 55 * um)),
+            cell("wide", 23 * um, 5 * um, r(0, 0, 22 * um, 5 * um)),
+            cell("high", 5 * um, 80 * um, r(0, 75 * um, 5 * um, 80 * um)),
+            cell("long", 5 * um, 75 * um, r(0, 25 * um, 5 * um, 75 * um)),
+        ],
+        &[
+            ["A1", "A2"].map(String::from).to_vec(),
+            ["A3", "A4"].map(String::from).to_vec(),
+        ],
+    );
+    let [a1, a2, a3, a4] = [0, 1, 2, 3].map(|k| found.cells[k].bbox);
+    assert_eq!(
+        (a2.x0 - a1.x0, a3.x0 - a1.x0),
+        (5 * um, 28 * um),
+        "{a1:?} {a2:?} {a3:?}"
+    );
+    assert_eq!(a4.x0 - a3.x1, 20 * um);
+}
+
+#[test]
+fn a_grouped_cell_keeps_the_space_where_its_groups_box_would_touch_another_marker() {
+    // gf180mcuD: A1, of no group, 5 um wide and 55 um tall, its NDMY over
+    // its top 5 um, edge to edge with A2, 5 um square, of a group with A3,
+    // 5 by 55 um, each under NDMY within its stated area. Under the
+    // waiver A3 would stand 15 um from A2, keeping A1's 20 um, and the
+    // box over their areas would touch A1's NDMY along A2's left edge: one
+    // piece, whose outline the placement doesn't measure. So A3 keeps the
+    // whole space from A2.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let um = 1000;
+    let cell = |name: &str, tall: i64, marked: Rect, stated: bool| {
+        let mut shapes = vec![("ndmy", marked, ""), ("m1", r(500, 300, 1500, 700), "n")];
+        if stated {
+            shapes.push(("pmndmy", marked, ""));
+        }
+        edged(pdk, name, &shapes, r(0, 0, 5 * um, tall), &[])
+    };
+    let found = in_a_row_grouped(
+        &gf,
+        vec![
+            cell("a", 55 * um, r(0, 50 * um, 5 * um, 55 * um), false),
+            cell("b", 5 * um, r(0, 0, 5 * um, 5 * um), true),
+            cell("c", 55 * um, r(0, 0, 5 * um, 55 * um), true),
+        ],
+        &[["A2", "A3"].map(String::from).to_vec()],
+    );
+    let [a, b, c] = [0, 1, 2].map(|k| found.cells[k].bbox);
+    assert_eq!(b.x0, a.x1, "{a:?} {b:?}");
+    assert_eq!(c.x0 - b.x1, 20 * um);
+}
+
+#[test]
+fn a_mirrored_row_waives_the_space_only_where_both_halves_do() {
+    // gf180mcuD, Sol's case: a mirrored row A1 A2 | A3 A4 of one cell, 6 um
+    // wide, under NDMY 5 um wide within its stated area, the left half
+    // mirrored, and A3 and A4 alone of one group. The waiver would let A4
+    // stand edge to edge with A3, their NDMY 1 um apart, which their
+    // statement merges; but A1 and A2, their images, of no group, would
+    // stand so too, 1 um apart unmerged. So each pair keeps the whole 20
+    // um between its NDMY, 19 um between the cells, and A2 and A3 the 20
+    // um across the axis, their cells 20 um apart as their NDMY reach the
+    // facing edges; and so, turned by half a turn, the left by 180 degrees
+    // and the right by 180, A2's and A3's NDMY then 1 um back from the
+    // axis, their cells 18 um apart.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let um = 1000;
+    let marked = r(0, 0, 5 * um, 5 * um);
+    let cell = edged(
+        pdk,
+        "c",
+        &[
+            ("ndmy", marked, ""),
+            ("pmndmy", marked, ""),
+            ("m1", r(500, 300, 1500, 700), "n"),
+        ],
+        r(0, 0, 6 * um, 5 * um),
+        &[],
+    );
+    let groups = [["A3", "A4"].map(String::from).to_vec()];
+    for turn in [0, 180] {
+        let turned: Vec<(&str, i64)> = if turn == 0 {
+            Vec::new()
+        } else {
+            ["A1", "A2", "A3", "A4"].map(|n| (n, turn)).to_vec()
+        };
+        let found = placed_as(&gf, vec![cell.clone(); 4], &groups, &|names| {
+            named(
+                "cells",
+                &names[..2],
+                Some(&names[2..]),
+                &names[..2],
+                &turned,
+            )
+        })
+        .expect("placed");
+        backstop_holds(&gf, &found);
+        let gaps: Vec<i64> = found
+            .cells
+            .windows(2)
+            .map(|w| w[1].bbox.x0 - w[0].bbox.x1)
+            .collect();
+        let ndmy: Vec<Rect> = found
+            .cells
+            .iter()
+            .flat_map(|c| c.shapes.iter())
+            .filter(|s| s.layer == "ndmy")
+            .map(|s| s.rect)
+            .collect();
+        let axis = if turn == 0 { 20 * um } else { 18 * um };
+        assert_eq!(gaps, [19 * um, axis, 19 * um], "turned {turn}");
+        for pair in ndmy.windows(2) {
+            assert!(
+                pair[1].x0 - pair[0].x1 >= 20 * um,
+                "turned {turn}: {ndmy:?}, {gaps:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_mirrored_rows_cell_keeps_the_space_from_a_box_that_only_the_other_half_draws() {
+    // gf180mcuD: a mirrored row A1 A2 A3 | A4 A5 A6, the left half
+    // mirrored, A2 and A3 alone of one group. A3 and A4, 2 um wide and 40
+    // um tall, under NDMY within their stated areas; A2 and A5, 22 um wide
+    // and 1 um tall, stated whole, their NDMY over the 2 um furthest from
+    // the axis, so that their areas meet A3's and A4's while their NDMY
+    // stand 20 um off; A1 and A6, of no group, their NDMY 30 um up. The
+    // left group's box spans A3 and A2, 40 um tall. A6 would stand by the
+    // right half alone, of no group, beside A5, its NDMY 29 um above A5's;
+    // but A1, its image, would then stand by that box. With the existing
+    // cells of the right half taking their images' groups too, the box
+    // stands reflected over A4 and A5, and A6 keeps 20 um from it, and so
+    // A1 from the left's.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let um = 1000;
+    let m1 = ("m1", r(500, 300, 1500, 700), "n");
+    let tall = edged(
+        pdk,
+        "t",
+        &[
+            ("ndmy", r(0, 0, 2 * um, 40 * um), ""),
+            ("pmndmy", r(0, 0, 2 * um, 40 * um), ""),
+            m1,
+        ],
+        r(0, 0, 2 * um, 40 * um),
+        &[],
+    );
+    let wide = edged(
+        pdk,
+        "s",
+        &[
+            ("ndmy", r(20 * um, 0, 22 * um, um), ""),
+            ("pmndmy", r(0, 0, 22 * um, um), ""),
+            m1,
+        ],
+        r(0, 0, 22 * um, um),
+        &[],
+    );
+    let plain = edged(
+        pdk,
+        "p",
+        &[("ndmy", r(0, 30 * um, 2 * um, 31 * um), ""), m1],
+        r(0, 0, 2 * um, 40 * um),
+        &[],
+    );
+    let found = placed_as(
+        &gf,
+        vec![plain.clone(), wide.clone(), tall.clone(), tall, wide, plain],
+        &[["A2", "A3"].map(String::from).to_vec()],
+        &|names| named("cells", &names[..3], Some(&names[3..]), &names[..3], &[]),
+    )
+    .expect("placed");
+    backstop_holds(&gf, &found);
+    let gaps: Vec<i64> = found
+        .cells
+        .windows(2)
+        .map(|w| w[1].bbox.x0 - w[0].bbox.x1)
+        .collect();
+    assert_eq!((gaps[0], gaps[4]), (20 * um, 20 * um), "{gaps:?}");
+}
+
+#[test]
+fn a_group_with_a_cell_drawn_elsewhere_is_never_placed_under_the_waiver() {
+    // gf180mcuD: A1 and A2 of one group, each under NDMY within its stated
+    // area, A2 an external GDS, whose shapes the placement doesn't know:
+    // it refuses the row rather than place A2 by its pins alone, so it
+    // waives no space beside a cell that isn't wholly in the request.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let marked = |name: &str| {
+        edged(
+            pdk,
+            name,
+            &[
+                ("ndmy", r(0, 0, 2000, 1000), ""),
+                ("pmndmy", r(0, 0, 2000, 1000), ""),
+            ],
+            r(0, 0, 2000, 1000),
+            &[],
+        )
+    };
+    let mut elsewhere = marked("b");
+    elsewhere.cells[0].body = Some(cell::Body::from(
+        cell_rust_proto::ledare::ExternalGds::default(),
+    ));
+    let Err(refused) = placed_in_a_row(
+        &gf,
+        vec![marked("a"), elsewhere],
+        &[["A1", "A2"].map(String::from).to_vec()],
+    ) else {
+        panic!("placed beside a cell drawn elsewhere");
+    };
+    let words = refused.to_string();
+    assert!(words.contains("its cell b is drawn elsewhere"), "{words}");
+}
+
+#[test]
+fn a_lone_area_near_a_clusters_box_joins_it() {
+    // gf180mcuD: A1, 40 um tall, and A2, 22 um wide and 1 um tall, of one
+    // group, their areas a cluster whose box is 40 um tall; A3, of the
+    // group too, its area from 30 to 31 um up, 22 um and more from A1's
+    // area and 29 um above A2's, but beside the box, which it joins, as
+    // two boxes so near would break DE.4: the box then spans A3. A4, of no
+    // group, its NDMY at the bottom, 29 um below A3's, keeps the 20 um from
+    // that box, past A3's right edge.
+    let pdk = "gf180mcuD";
+    let gf = tech(pdk);
+    let um = 1000;
+    let cell = |name: &str, wide: i64, tall: i64, marked: Rect, stated: bool| {
+        let mut shapes = vec![("ndmy", marked, ""), ("m1", r(500, 300, 1500, 700), "n")];
+        if stated {
+            shapes.push(("pmndmy", marked, ""));
+        }
+        edged(pdk, name, &shapes, r(0, 0, wide, tall), &[])
+    };
+    let found = in_a_row_grouped(
+        &gf,
+        vec![
+            cell("tall", 2 * um, 40 * um, r(0, 0, 2 * um, 40 * um), true),
+            cell("wide", 22 * um, um, r(0, 0, 22 * um, um), true),
+            cell(
+                "lone",
+                2 * um,
+                31 * um,
+                r(0, 30 * um, 2 * um, 31 * um),
+                true,
+            ),
+            cell("plain", 2 * um, 40 * um, r(0, 0, 2 * um, um), false),
+        ],
+        &[["A1", "A2", "A3"].map(String::from).to_vec()],
+    );
+    let [a1, _, a3, a4] = [0, 1, 2, 3].map(|k| found.cells[k].bbox);
+    assert!(a3.x0 - a1.x1 >= 20 * um, "{a1:?} {a3:?}");
+    assert_eq!(a4.x0 - a3.x1, 20 * um);
+}
+
+#[test]
 fn a_mirrored_rows_every_seam_abuts_on_its_own_instances_nets() {
     // sky130A: a mirrored row A1 A2 | A3 A4, the inner two of cell c and the
     // outer two of cell d, each of the left mirrored: c's rail of its port
@@ -3121,6 +3573,42 @@ fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
             .any(|(l, _)| l == "via4"),
         "via4"
     );
+}
+
+#[test]
+fn the_bound_keeps_a_bottom_plates_space_of_the_plates_own_metal_alone() {
+    // sky130A: a MIM capacitor's bottom plate keeps 1.2 um from other m3
+    // (capm.2b_a), which a bound keeps of the plate's metal, a piece that
+    // holds a shape under the top plate, less how far within the bound it
+    // comes (`stacking::bottom_plates`). The plate at the cell's edges: 1.2.
+    let sky = tech("sky130A");
+    let plate = drawing(
+        "sky130A",
+        "plate",
+        &[
+            ("capm", r(140, 140, 1860, 1860)),
+            ("m3", r(0, 0, 2000, 2000)),
+        ],
+    );
+    assert_eq!(
+        alone(&sky, plate).bound_spaces,
+        [("m3".to_string(), 1200), ("via3".to_string(), 260)]
+    );
+    // The plate 2 um within the edges, and two m3 strips of the cell's at
+    // its edges, which join no plate: the strips keep m3's wide 0.4 um, the
+    // plate its 1.2 less 2, none, as a cell's metal of a layer that it
+    // draws a capacitor on keeps no bottom plate's space where it isn't one.
+    let apart = drawing(
+        "sky130A",
+        "apart",
+        &[
+            ("capm", r(2140, 2140, 3860, 3860)),
+            ("m3", r(2000, 2000, 4000, 4000)),
+            ("m3", r(0, 0, 300, 6000)),
+            ("m3", r(5700, 0, 6000, 6000)),
+        ],
+    );
+    assert_eq!(alone(&sky, apart).bound_spaces, [("m3".to_string(), 400)]);
 }
 
 #[test]

@@ -74,10 +74,12 @@ def _place(
     module: str = "top",
     gaps: Sequence[Gap] = (),
     meets: Sequence[declarations_pb2.Meet] = (),
+    fill_groups: Sequence[declarations_pb2.FillGroup] = (),
 ) -> native.NativeRows:
     """``rows`` placed on ``tech``, ``gaps`` between them, an inverter's
     MOSFETs and testdata/cells_circuit.txtpb's ``module``'s instances among
-    them, with ``cells``, the fixtures' where None, and ``meets``."""
+    them, with ``cells``, the fixtures' where None, ``meets`` and
+    ``fill_groups``."""
     modules = _modules()
     return testing.place(
         tech,
@@ -88,6 +90,7 @@ def _place(
         cells=_libraries(tech.pdk.name) if cells is None else cells,
         modules=[m for name, m in modules.items() if name != module],
         meets=meets,
+        fill_groups=fill_groups,
     )
 
 
@@ -172,7 +175,14 @@ class DeclarationTest(unittest.TestCase):
             _meet("topn", declarations_pb2.PinSet.RIGHT),
         )
         message.meets.extend(meets)
-        self.assertEqual(from_message.declared(message).meets, meets)
+        group = declarations_pb2.FillGroup(instances=["XP", "XN"])
+        message.fill_groups.append(group)
+        found = from_message.declared(message)
+        self.assertEqual(found.meets, meets)
+        self.assertEqual(found.fill_groups, (group,))
+        # Copies: what changes the message after changes neither.
+        message.fill_groups[0].instances.append("XC")
+        self.assertEqual(found.fill_groups, (group,))
 
 
 class PlacementTest(unittest.TestCase):
@@ -432,6 +442,42 @@ class PlacementTest(unittest.TestCase):
                 self.assertGreater(xn.transform.x, 0)
                 box = placed.envelope
                 self.assertEqual(box.x0, -box.x1)
+
+    def test_cells_of_an_exclude_fill_group_keep_no_fill_markers_space(self) -> None:
+        # gf180mcuD: each array's cell under NDMY, its fill exclusion, which
+        # keeps 20 um from another's (DE.4), its box stated fill-sensitive
+        # (PMNDMY). The halves of a mirrored row keep it at the axis, as
+        # cells that no statement groups; grouped, as a diagram's
+        # `exclude_fill(arrays)` groups them, whose drawing merges their NDMY
+        # over the box of their stated areas, they keep none, and stand as
+        # the rules between their other shapes allow.
+        tech = testing.tech("gf180mcuD")
+        arrays = native.instances("XP | XN", name="arrays", mirrored=("XP",))
+
+        def apart(
+            stated: cell_pb2.Rect, groups: Sequence[declarations_pb2.FillGroup]
+        ) -> int:
+            cells = _libraries("gf180mcuD")
+            (half,) = (c for c in cells if c.top == "half")
+            shapes = half.cells[0].geometry.shapes
+            shapes.add(layer="ndmy", rect=cell_pb2.Rect(x0=0, y0=0, x1=1600, y1=1200))
+            shapes.add(layer="pmndmy", rect=stated)
+            found = _place(tech, (arrays,), cells, module="dac", fill_groups=groups)
+            xp, xn = found.row(arrays).placements
+            return xn.transform.x - xp.transform.x
+
+        whole = cell_pb2.Rect(x0=0, y0=0, x1=1600, y1=1200)
+        group = declarations_pb2.FillGroup(instances=["XP", "XN"])
+        self.assertEqual(apart(whole, ()), 20000)
+        self.assertLess(apart(whole, (group,)), 2000)
+        # A group of other instances keeps it.
+        other = declarations_pb2.FillGroup(instances=["XC"])
+        self.assertEqual(apart(whole, (other,)), 20000)
+        # The stated area away from the axis, the NDMY at it beyond the
+        # area, as a MIM capacitor's own beyond its cell's stated area:
+        # nothing draws NDMY over it, which keeps its space.
+        back = cell_pb2.Rect(x0=800, y0=0, x1=1600, y1=1200)
+        self.assertEqual(apart(back, (group,)), 20000)
 
     def test_a_lone_cell_with_an_axis_of_its_own_stands_on_it(self) -> None:
         tech = testing.tech("sky130A")

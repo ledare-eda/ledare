@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from ledare.layout import passive_shapes
+from ledare.layout import connectivity, passive_shapes
 from ledare.layout.cell import Cell, Instance, Shape
 from ledare.layout.geometry import Rect, covered
 from ledare.pdk import pdk_pb2
@@ -225,6 +225,116 @@ def stated_areas(instance: Instance, rules: pdk_pb2.LayoutRules) -> list[Rect]:
         for _, shape in instance.cell.flat()
         if shape.layer == layer
     ]
+
+
+def _apart(a: Rect, b: Rect) -> float:
+    """The Euclidean distance between `a` and `b`, 0 where they touch."""
+    dx = max(0, b.x0 - a.x1, a.x0 - b.x1)
+    dy = max(0, b.y0 - a.y1, a.y0 - b.y1)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def bridges(areas: Sequence[Rect], space: int) -> list[Rect]:
+    """Where a statement of blocks alone draws the PDK's fill exclusions
+    over `areas`, the areas that its members state as they stand: over the
+    box of each cluster of them, an area or a cluster joining another where
+    its box stands nearer the other's than `space`, the fill exclusion's
+    (GF180MCU's DE.4, 20 um), transitively, until none does, a lone area
+    near a cluster's box among them, as two boxes so near would break the
+    rule between them; each cluster of more than one area, whose markers
+    its box merges over the gaps between them. An area that stands the
+    space from every other's box needs none, as its block's own exclusion
+    covers it. Not one box over every member: a member far from the others
+    would stretch it over what lies between, as another block's exclusion,
+    which it then stands too near. The same however the areas are ordered:
+    a join only grows a box, and keeps every join that it allowed."""
+    found: list[list[Rect]] = [[a] for a in areas]
+    while True:
+        joined = next(
+            (
+                (i, j)
+                for i in range(len(found))
+                for j in range(i + 1, len(found))
+                if _apart(Rect.bounding(found[i]), Rect.bounding(found[j])) < space
+            ),
+            None,
+        )
+        if joined is None:
+            break
+        i, j = joined
+        found[i] = [*found[i], *found.pop(j)]
+    return [Rect.bounding(c) for c in found if len(c) > 1]
+
+
+def crowded(
+    shapes: Sequence[tuple[str, Shape]],
+    areas: Sequence[tuple[FillExclusion, Rect]],
+    rules: pdk_pb2.LayoutRules,
+) -> list[str]:
+    """What breaks the fill exclusion's space (GF180MCU's DE.4, 20 um) in a
+    finished cell's `shapes`, each with the path of the instance that it is
+    in ("" for the cell's own), as `Cell.flat` gives them, its statements'
+    `areas` among them: every shape on the PDK's fill exclusion that the
+    cell and the blocks that it places draw, the placed blocks', the
+    statements' boxes and the cell's own devices' alike, merged and
+    netless, as the decks read the layer, and measured as their space check
+    does, with a Euclidean metric,
+    notches within one piece included: two shapes that face each other
+    along x or along y across a gap under the space that what is drawn
+    doesn't all cover (`connectivity.facing_gap`), and the merged layer
+    meeting itself corner to corner under it (`connectivity.cornered`), as
+    `finish` measures a net's notches. So a U whose mouth is 19.995 um
+    breaks it, as the deck finds it (drc/gf180mcuD/deck_test.py's
+    `test_de4_notch`), and a statement's box that already spans two
+    blocks' areas leaves no gap between them. Each names the statement
+    whose box is one of the two, or the instances whose markers they are.
+    Nothing on a PDK without the layer. Not a block drawn elsewhere, an
+    external GDS, whose shapes `Cell.flat` doesn't give: its markers are
+    left to the block's DRC at sign-off, which reads the written GDS."""
+    layer = rules.fill_exclusion
+    space = next((l.min_space_nm for l in rules.layers if l.name == layer), 0)
+    if not layer or not space:
+        return []
+    marked = [(path, s.rect) for path, s in shapes if s.layer == layer]
+    rects = [r for _, r in marked]
+    boxes = {rect: statement for statement, rect in areas}
+
+    def name(k: int) -> str:
+        path, rect = marked[k]
+        if not path and rect in boxes:
+            return f"the {layer} that {boxes[rect]} draws over its members' areas, at {rect}"
+        return f"{layer} at {rect} of " + (path if path else "the cell's own")
+
+    def holding(point: tuple[int, int]) -> int:
+        """A shape at `point`, a statement's box before any other."""
+        x, y = point
+        at = [k for k, r in enumerate(rects) if r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1]
+        return min(at, key=lambda k: (not (not marked[k][0] and rects[k] in boxes), k))
+
+    said = (
+        f"under {layer}'s space, {space / 1000:g} um, which fill exclusions "
+        "keep wherever they don't merge, a notch within one too"
+    )
+    problems: list[str] = []
+    for i, a in enumerate(rects):
+        for j in range(i + 1, len(rects)):
+            found = connectivity.facing_gap(a, rects[j], space)
+            if found is None or covered(
+                found.strip, [r for r in rects if r.overlaps(found.strip)]
+            ):
+                continue
+            problems.append(
+                f"{name(i)} and {name(j)} face each other {found.gap / 1000:g} um "
+                f"apart, {said}"
+            )
+    for meeting in connectivity.cornered(rects, 0, space):
+        if meeting.kind != "space":
+            continue
+        problems.append(
+            f"{name(holding(meeting.first))} and {name(holding(meeting.second))} "
+            f"meet corner to corner {meeting.distance / 1000:.3f} um apart, {said}"
+        )
+    return list(dict.fromkeys(problems))
 
 
 def reaching_fill(

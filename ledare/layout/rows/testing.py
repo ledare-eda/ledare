@@ -570,13 +570,16 @@ def place(
     cells: Sequence[cell_pb2.Library] = (),
     modules: Sequence[circuit_pb2.Module] = (),
     meets: Sequence[declarations_pb2.Meet] = (),
+    fill_groups: Sequence[declarations_pb2.FillGroup] = (),
 ) -> NativeRows:
     """``rows`` placed as `Layout.place_rows` places a layout's, from the
     top down, of the schematic's ``devices`` given by name, with minimum
     adjacent gaps in nm, through the placement's request (`request`). A
     row of cells places the schematic's ``instances`` as ``cells``, their
-    blocks' Libraries, of ``modules``, their blocks' modules, and ``meets``
-    join rows of cells' pins, as a stick diagram's do.
+    blocks' Libraries, of ``modules``, their blocks' modules, ``meets``
+    join rows of cells' pins, as a stick diagram's do, and the cells of each
+    of ``fill_groups``' instances keep no fill marker's space from each
+    other, as a diagram's `exclude_fill` merges their fill exclusions.
 
     Orientations must be stated. Omitted, every gap is ``auto``: as near as
     the PDK's clearances let the rows be. Tap rails span the native diffusion
@@ -609,6 +612,7 @@ def place(
         cells=cells,
         modules=modules,
         meets=meets,
+        fill_groups=fill_groups,
     )
     return placed_request(found, rows=rows, mosfets=devices, rail_widths=rail_widths)
 

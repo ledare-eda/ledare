@@ -142,6 +142,57 @@ def unstated_layout(p: units_pb2.Length, layout: Layout) -> None:
     _capacitor(layout, None)
 
 
+@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
+def plain_capacitor(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+    """A MIM capacitor `p` wide and long, a module of its own."""
+    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
+    netlist.add("C", part, a="top", b="bottom")
+
+
+@layout(schematic=plain_capacitor)
+def plain_capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The capacitor, stating nothing: its own NDMY over its bottom plate."""
+    _capacitor(layout, None)
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[
+        inout("top"),
+        inout("bottom"),
+        inout("top2"),
+        inout("bottom2"),
+        inout("top3"),
+        inout("bottom3"),
+    ],
+)
+def beside(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+    """`capacitor` placed twice, as X1 and X2, and `plain_capacitor` as X3."""
+    netlist.add("X1", capacitor(p, pdk), top="top", bottom="bottom")
+    netlist.add("X2", capacitor(p, pdk), top="top2", bottom="bottom2")
+    netlist.add("X3", plain_capacitor(p, pdk), top="top3", bottom="bottom3")
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[
+        inout("top"),
+        inout("bottom"),
+        inout("top2"),
+        inout("bottom2"),
+        inout("ca"),
+        inout("cb"),
+    ],
+)
+def mixed(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+    """`capacitor` placed twice, as X1 and X2, and a MIM capacitor C of its
+    own, 6 um square."""
+    netlist.add("X1", capacitor(p, pdk), top="top", bottom="bottom")
+    netlist.add("X2", capacitor(p, pdk), top="top2", bottom="bottom2")
+    part = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(6))
+    netlist.add("C", part, a="ca", b="cb")
+
+
 @generator(
     parameters=units_pb2.Length,
     ports=[inout("top"), inout("bottom"), inout("top2"), inout("bottom2")],
@@ -224,15 +275,29 @@ class DrawnTest(unittest.TestCase):
     def test_passive_rows(self) -> None:
         """A device of a passive row is stated by its row's shapes, among
         native rows routed from a graph kept as text
-        (testdata/capacitor_over.txtpb)."""
+        (testdata/capacitor_over.txtpb). The MIM capacitor's row stands 1.2
+        um over the resistor's, whose areas' fill exclusions DE.4 holds 20
+        um apart or merged, so the statement names both, and its area is
+        both rows' shapes; the resistor's alone would stand its exclusion
+        1.2 um from the capacitor's bottom plate's, which `finish` refuses."""
         layout = Layout(capacitor_case.over(GF), GF)
         native = capacitor_case.place(layout)
         layout.exclude_fill("RZ", why=WHY)
         graph_texts.drawn(
             layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
         )
+        with self.assertRaisesRegex(
+            LayoutError, rf"{NDMY} .* face each other 1.2 um apart"
+        ):
+            layout.finish()
+        layout = Layout(capacitor_case.over(GF), GF)
+        native = capacitor_case.place(layout)
+        layout.exclude_fill("RZ", "CC", why=WHY)
+        graph_texts.drawn(
+            layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
+        )
         cell = layout.finish()
-        owned = [s.rect for s, row in native.owners.items() if row == "rz"]
+        owned = [s.rect for s, row in native.owners.items() if row in ("rz", "cc")]
         self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding(owned)])
         self.assertEqual(
             _rects(cell, NDMY), sorted([Rect.bounding(owned), *_bottoms(cell)])
@@ -307,6 +372,194 @@ class DrawnTest(unittest.TestCase):
         self.assertEqual(drawn & set(rules.stated_fill_exclusions), set())
 
 
+class BridgeTest(unittest.TestCase):
+    """Where a statement of blocks draws the fill exclusion over their
+    stated areas (`bridges`), and the fill exclusion's space on what is
+    drawn (`crowded`): Sol's case, three blocks' areas, each 5 um square
+    under its own NDMY, at x = 0 to 5, 10 to 15 and 75 to 80 um on one
+    baseline, and another block's NDMY in no statement at 40 to 45 um, 5 um
+    above them."""
+
+    def test_a_statement_draws_over_each_cluster_of_its_areas(self) -> None:
+        um = 1000
+        rules = GF.descriptor.layout
+        space = 20 * um
+        areas = [
+            Rect(0, 0, 5 * um, 5 * um),
+            Rect(10 * um, 0, 15 * um, 5 * um),
+            Rect(75 * um, 0, 80 * um, 5 * um),
+        ]
+        statement = FillExclusion(("X1", "X2", "X3"), WHY)
+
+        def drawn(other: Rect, boxes: list[Rect]) -> list[tuple[str, Shape]]:
+            found = [(f"X{k + 1}", Shape(NDMY, a)) for k, a in enumerate(areas)]
+            found.append(("X4", Shape(NDMY, other)))
+            return found + [("", Shape(NDMY, b)) for b in boxes]
+
+        # Over the first two, 5 um apart, not the third, 60 um on.
+        bridged = fill_exclusion.bridges(areas, space)
+        self.assertEqual(bridged, [Rect(0, 0, 15 * um, 5 * um)])
+        far = Rect(40 * um, 10 * um, 45 * um, 15 * um)
+        stated = [(statement, b) for b in bridged]
+        self.assertEqual(fill_exclusion.crowded(drawn(far, bridged), stated, rules), [])
+        # One box over all three, as a statement drew it, stands 5 um under
+        # X4's NDMY, which clears every block's own: the check finds it.
+        whole = [Rect.bounding(areas)]
+        (problem,) = fill_exclusion.crowded(
+            drawn(far, whole), [(statement, b) for b in whole], rules
+        )
+        self.assertIn(f"the {NDMY} that {statement} draws over its members'", problem)
+        self.assertIn(f"{NDMY} at {far} of X4", problem)
+        self.assertIn("face each other 5 um apart", problem)
+        # X4 5 um right of the first two's box and 5 um above it, under the
+        # space from the box: the check, the backstop of the rows'
+        # placement, which can't foresee the box, names the statement.
+        near = Rect(20 * um, 10 * um, 25 * um, 15 * um)
+        # Each edge pair under the space, as the deck's Euclidean check
+        # reports them: corner to corner, at 7.071 um the nearest.
+        found = fill_exclusion.crowded(drawn(near, bridged), stated, rules)
+        self.assertTrue(found)
+        for problem in found:
+            self.assertIn(
+                f"the {NDMY} that {statement} draws over its members'", problem
+            )
+            self.assertIn(f"{NDMY} at {near} of X4", problem)
+        self.assertIn(f"meet corner to corner {50**0.5:.3f} um apart", found[0])
+        # Two clusters whose boxes would stand nearer than the space, though
+        # their areas don't: one box over both.
+        apart = [
+            Rect(0, 0, 5 * um, 30 * um),
+            Rect(10 * um, 0, 15 * um, 5 * um),
+            Rect(34 * um, 0, 39 * um, 5 * um),
+            Rect(44 * um, 0, 49 * um, 30 * um),
+        ]
+        self.assertEqual(
+            fill_exclusion.bridges(apart, space), [Rect(0, 0, 49 * um, 30 * um)]
+        )
+
+    def test_finish_refuses_a_statements_box_near_another_blocks_exclusion(
+        self,
+    ) -> None:
+        # X1 and X2 stated together, 1 um apart, under the box over their
+        # areas; X3, in no statement, its own NDMY over its bottom plate, 5
+        # um above the box: refused, naming the statement and X3's NDMY;
+        # 25 um above it, finished.
+        def placed_with(rise: int) -> Layout:
+            block = beside(units.um(6), GF)
+            layout = Layout(
+                block,
+                GF,
+                child_cells.drawn(
+                    block, GF, [capacitor_layout, plain_capacitor_layout]
+                ),
+            )
+            schematic = layout.schematic
+            x1, x2, x3 = (
+                layout.cell.place(
+                    n, layout.children.cell(n, schematic.instance(n), layout.pdk)
+                )
+                for n in ("X1", "X2", "X3")
+            )
+            x1.move(7000, 3000)
+            x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
+            x3.move(x1.bbox.x0 - x3.bbox.x0, x1.bbox.y1 + rise - x3.bbox.y0)
+            for x, suffix in ((x1, ""), (x2, "2"), (x3, "3")):
+                for pin in x.pins():
+                    layout.add(pin.layer, pin.rect, pin.net + suffix)
+                    layout.pin(pin.net + suffix, pin.layer, pin.rect)
+            layout.exclude_fill("X1", "X2", why=WHY)
+            return layout
+
+        placed_with(25000).finish()
+        with self.assertRaises(LayoutError) as refused:
+            placed_with(5000).finish()
+        said = str(refused.exception)
+        self.assertIn(f'the {NDMY} that exclude_fill("X1", "X2"', said)
+        self.assertRegex(said, rf"{NDMY} at .* of X3")
+        self.assertIn("face each other 5 um apart", said)
+
+
+class CrowdedTest(unittest.TestCase):
+    """The fill exclusion's space on every shape of it that a cell and its
+    blocks draw, merged, as the deck reads it (`crowded`)."""
+
+    def test_a_notch_within_one_piece(self) -> None:
+        # The deck fixture's U (drc/gf180mcuD/deck_fixtures.py, "notch"):
+        # three rectangles merged into one, its mouth 19.995 um, under
+        # DE.4's 20, which the deck refuses; at 20 um, none.
+        um = 1000
+        rules = GF.descriptor.layout
+        for mouth, refused in ((19995, True), (20000, False)):
+            with self.subTest(mouth=mouth):
+                u = [
+                    Rect(0, 0, 2 * um + mouth, 1 * um),
+                    Rect(0, 1 * um, 1 * um, 5 * um),
+                    Rect(1 * um + mouth, 1 * um, 2 * um + mouth, 5 * um),
+                ]
+                found = fill_exclusion.crowded(
+                    [("X1", Shape(NDMY, r)) for r in u], (), rules
+                )
+                if refused:
+                    (problem,) = found
+                    self.assertIn("face each other 19.995 um apart", problem)
+                else:
+                    self.assertEqual(found, [])
+
+    def _mixed(self, *, members: tuple[str, ...], apart: int) -> Layout:
+        """`mixed`: X1 and X2 1 um apart, their areas 5 um apart, and C
+        `apart` nm left of X1's area, level with it, each pinned, `members`
+        stated."""
+        block = mixed(units.um(6), GF)
+        layout = Layout(block, GF, child_cells.drawn(block, GF, [capacitor_layout]))
+        x1, x2 = (
+            layout.cell.place(
+                n, layout.children.cell(n, layout.schematic.instance(n), layout.pdk)
+            )
+            for n in ("X1", "X2")
+        )
+        x1.move(7000, 30000)
+        x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
+        for x, suffix in ((x1, ""), (x2, "2")):
+            for pin in x.pins():
+                layout.add(pin.layer, pin.rect, pin.net + suffix)
+                layout.pin(pin.net + suffix, pin.layer, pin.rect)
+        (area,) = fill_exclusion.stated_areas(x1, GF.descriptor.layout)
+        c = layout.capacitor("C")
+        c.move(area.x0 - apart - c.bbox.x1, area.y0 - c.bbox.y0)
+        _pinned(layout, c, ("C",))
+        layout.exclude_fill(*members, why=WHY)
+        return layout
+
+    def test_a_statements_box_near_the_cells_own_exclusion(self) -> None:
+        # The box over X1's and X2's areas, and C's own NDMY over its bottom
+        # plate, of the cell's own, 5 um left of it: refused, naming both.
+        with self.assertRaises(LayoutError) as refused:
+            self._mixed(members=("X1", "X2"), apart=5000).finish()
+        said = str(refused.exception)
+        self.assertIn(f'the {NDMY} that exclude_fill("X1", "X2"', said)
+        self.assertIn("of the cell's own", said)
+
+    def test_a_statement_of_blocks_and_a_device_joins_them(self) -> None:
+        # X1, X2 and C stated together: one box over their areas and C,
+        # which covers the 5 um between X1's and X2's areas and C's bottom
+        # plate's NDMY, so the merged exclusion has no gap: finished.
+        self._mixed(members=("X1", "X2", "C"), apart=5000).finish()
+
+    def test_bridges_take_a_lone_area_near_a_clusters_box(self) -> None:
+        # Two areas 5 um apart, their box from 0 to 15 um, and a third 19
+        # um above the box but 20.6 um from each area, corner to corner:
+        # near the box, it joins, and one box spans the three.
+        um = 1000
+        areas = [
+            Rect(0, 0, 5 * um, 5 * um),
+            Rect(10 * um, 0, 15 * um, 5 * um),
+            Rect(5 * um + 500, 24 * um, 9 * um + 500, 28 * um),
+        ]
+        self.assertEqual(
+            fill_exclusion.bridges(areas, 20 * um), [Rect(0, 0, 15 * um, 28 * um)]
+        )
+
+
 class StatementTest(unittest.TestCase):
     """What `Layout.exclude_fill` refuses."""
 
@@ -345,6 +598,40 @@ class StatementTest(unittest.TestCase):
             _placed(child=wide_layout).finish()
         with self.assertRaisesRegex(LayoutError, "X1 states no area of its own"):
             _placed(child=unstated_layout).finish()
+
+    def test_a_block_drawn_elsewhere_states_no_area(self) -> None:
+        """A block drawn elsewhere, an external GDS, whose shapes Ledare
+        doesn't read, states no area, so no statement draws a box over it:
+        X3, `plain_capacitor`'s cell as its pins alone, stated with X1,
+        fails. Its own
+        fill exclusion is the block's DRC's to hold at sign-off, which
+        reads the written GDS (layout_library.md, "A block states where the
+        foundry's fill is kept out, ...")."""
+        block = beside(units.um(6), GF)
+        layout = Layout(
+            block,
+            GF,
+            child_cells.drawn(block, GF, [capacitor_layout, plain_capacitor_layout]),
+        )
+        schematic = layout.schematic
+        x1, x2 = (
+            layout.cell.place(
+                n, layout.children.cell(n, schematic.instance(n), layout.pdk)
+            )
+            for n in ("X1", "X2")
+        )
+        drawn = layout.children.cell("X3", schematic.instance("X3"), layout.pdk)
+        x3 = layout.cell.place("X3", Cell.from_gds(drawn.name, b"GDS", drawn.pins))
+        x1.move(7000, 3000)
+        x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
+        x3.move(x2.bbox.x1 + 1000 - x3.bbox.x0, x1.bbox.y0 - x3.bbox.y0)
+        for x, suffix in ((x1, ""), (x2, "2"), (x3, "3")):
+            for pin in x.pins():
+                layout.add(pin.layer, pin.rect, pin.net + suffix)
+                layout.pin(pin.net + suffix, pin.layer, pin.rect)
+        layout.exclude_fill("X1", "X3", why=WHY)
+        with self.assertRaisesRegex(LayoutError, "X3 states no area of its own"):
+            layout.finish()
 
     def test_a_drawing_is_stated_whole(self) -> None:
         """A resistor drawn with another names it too."""

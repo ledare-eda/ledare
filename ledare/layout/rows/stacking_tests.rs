@@ -1074,10 +1074,10 @@ fn cells(shapes: Vec<Shape>, bbox: Rect, joins: &[(usize, usize)]) -> Stacked {
         joined.entry(shape).or_default().insert(meet);
     }
     Stacked::Cells(Cells {
-        floors: vec![0; shapes.len()],
         shapes,
         bbox,
         joins: joined,
+        fills: BTreeMap::new(),
         boxes: vec![CellBox {
             bbox,
             top: false,
@@ -1426,10 +1426,10 @@ fn abutting(shapes: Vec<Shape>, boxes: &[(Rect, bool, bool)]) -> Stacked {
         })
         .collect();
     Stacked::Cells(Cells {
-        floors: vec![0; shapes.len()],
         shapes,
         bbox,
         joins: BTreeMap::new(),
+        fills: BTreeMap::new(),
         boxes,
     })
 }
@@ -1643,6 +1643,38 @@ fn rows_of_cells_abut_only_where_their_joined_metal_asks_no_more_than_their_cell
     };
     assert_eq!(place(2), (vec![0, 3500], vec![true]));
     assert_eq!(place(3), (vec![0, 3500, 7000 + space], vec![true, false]));
+}
+
+#[test]
+fn rows_of_cells_of_an_exclude_fill_group_keep_no_fill_markers_space() {
+    // gf180mcuD: two rows of one cell each under NDMY, 20 um from another's
+    // (DE.4), stacked: of no group they keep it; their cells of one
+    // `exclude_fill` group (`Cells::fills`), as a group may hold rows' cells
+    // one above the other, they keep none, only m1's between their m1.
+    let gf = tech("gf180mcuD");
+    let least = LeastRows::default();
+    let row = |group: Option<usize>| {
+        let mut found = abutting(
+            vec![
+                Shape::new("ndmy", r(0, 0, 2000, 1000), ""),
+                Shape::new("m1", r(500, 300, 1500, 700), "n"),
+            ],
+            &[(r(0, 0, 2000, 1000), false, false)],
+        );
+        if let (Stacked::Cells(c), Some(group)) = (&mut found, group) {
+            c.fills.insert(0, group);
+        }
+        found
+    };
+    let place = |a: Option<usize>, b: Option<usize>| {
+        abutted_rows(&gf, least, &[row(a), row(b)], &[0], &[false])
+            .expect("placed")
+            .0
+    };
+    assert_eq!(place(None, None), [0, 1000 + 20000]);
+    assert_eq!(place(Some(0), Some(1)), [0, 1000 + 20000]);
+    let grouped = place(Some(0), Some(0));
+    assert!(grouped[1] < 1000 + 1000, "{grouped:?}");
 }
 
 /// The space that gf180mcuD's m5 keeps across a seam between two cells'

@@ -1086,7 +1086,9 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
   cells, for the reason that `why` gives, as it states blocks that a Python
   parent places: each cell's member is the areas that its own layout states,
   which the statement merges with the others' over the gaps between them where
-  the PDK asks it. Each row is named once.
+  the PDK asks it; the rows' placement keeps no fill marker's space between two
+  cells that it groups (`Declarations.fill_groups`) where their stated areas
+  cover the markers, as the merged markers keep none. Each row is named once.
 
 | Written | Says |
 | -- | -- |

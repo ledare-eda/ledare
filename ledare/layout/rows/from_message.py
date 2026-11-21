@@ -50,24 +50,29 @@ class Declared:
     ``gaps`` between them, where it holds one frame of no name; or else
     ``frames`` as `place_frames` takes them, with ``gaps`` between them and
     aligned as ``align`` says; and the message's ``meets`` between rows of
-    cells, as given, which only the rows' placement reads."""
+    cells and its ``fill_groups``, as given, which only the rows' placement
+    reads."""
 
     rows: tuple[Native, ...] | None
     frames: tuple[Frame, ...] | None
     gaps: tuple[Gap, ...]
     align: Align | None
     meets: tuple[declarations_pb2.Meet, ...] = ()
+    fill_groups: tuple[declarations_pb2.FillGroup, ...] = ()
 
 
 def declared(message: declarations_pb2.Declarations) -> Declared:
     """The rows that ``message`` declares, as Python's API makes them: one
     frame of no name is `place_rows`'s, every other frame
-    `place_frames`'s, with its name. Its meets between rows of cells are
-    given as they are, each a copy, so that what changes the message after
-    changes none of them: only the rows' placement places a meet, and
-    checks it, after its source, as `place_rows` does. A `RowsError` for what
-    Python's declarations can't hold."""
+    `place_frames`'s, with its name. Its meets between rows of cells, and
+    its groups of their instances whose fill exclusions merge
+    (`fill_groups`), are given as they are, each a copy, so that what
+    changes the message after changes none of them: only the rows'
+    placement places a meet, and checks it, after its source, as
+    `place_rows` does, and keeps no fill marker's space within a group. A
+    `RowsError` for what Python's declarations can't hold."""
     meets = tuple(_copied(m) for m in message.meets)
+    groups = tuple(_group(g) for g in message.fill_groups)
     frames = list(message.frames)
     gaps = tuple(_gap(g, "the frames' gaps") for g in message.gaps)
     if len(frames) == 1 and not frames[0].name and not frames[0].other:
@@ -76,18 +81,26 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
                 "the rows of one frame of no name, place_rows's, have no gaps "
                 "between frames and no alignment"
             )
-        return Declared(_rows(frames[0]), None, _frame_gaps(frames[0]), None, meets)
+        return Declared(
+            _rows(frames[0]), None, _frame_gaps(frames[0]), None, meets, groups
+        )
     placed = []
     for i, frame in enumerate(frames):
         if frame.other:
             raise RowsError(f"frames[{i}] is no frame")
         placed.append(Frame(frame.name, _rows(frame), _frame_gaps(frame)))
-    return Declared(None, tuple(placed), gaps, _align(message), meets)
+    return Declared(None, tuple(placed), gaps, _align(message), meets, groups)
 
 
 def _copied(meet: declarations_pb2.Meet) -> declarations_pb2.Meet:
     found = declarations_pb2.Meet()
     found.CopyFrom(meet)
+    return found
+
+
+def _group(group: declarations_pb2.FillGroup) -> declarations_pb2.FillGroup:
+    found = declarations_pb2.FillGroup()
+    found.CopyFrom(group)
     return found
 
 
