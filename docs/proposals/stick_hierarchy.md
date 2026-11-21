@@ -1,11 +1,16 @@
 # Proposal: hierarchy in Stick
 
-Status: proposed; nothing is built. Written on 2026-11-20 from a design
-discussion with the user, whose decisions are in
-[The user's decisions](#the-users-decisions), and from a read of the code that
-[What the code does today](#what-the-code-does-today) records. The words that it
-introduces are provisional until step 1 settles them with the thread that owns
-Stick.
+Status: Phase 1 is mostly built, Phase 2 is planned, and Phase 3 isn't started.
+Of Phase 1, steps 1 to 5 and 7 are merged, with step 6's half turns and part of
+step 9; step 6's quarter turns (!945), two follow-ups of the rows' placement
+(!947, !948) and more of step 9 (!950) are open; step 8, the DAC comparator, is
+still Python. Written on 2026-11-20 from a design discussion with the user,
+whose decisions are in [The user's decisions](#the-users-decisions), and from a
+read of the code that [What the code does today](#what-the-code-does-today)
+records. The words that it introduces are provisional until step 1 settles them
+with the thread that owns Stick. Phase 2 was revised on 2026-11-21 by the user's
+later decisions: a subcell is a `def` of the block's own diagram, with no target
+and no schematic of its own.
 
 ## Why
 
@@ -42,10 +47,10 @@ Stick.
 
 A block that places other blocks writes a stick diagram, as a leaf does: its
 children stand in rows, its wires are tracks and columns on their pins, and the
-lowering draws them. A block whose layout is better cut into pieces names
-subcells, diagrams of its own that are solved alone and cost nothing but a file
-and a Bazel target. A script can write whatever a diagram can, in the diagram's
-words, and keeps what only a script can do.
+lowering draws them. A block whose layout is better cut into pieces writes
+subcells, `def`s of its own diagram that are solved alone and cost nothing but a
+pin for each net that crosses the cut. A script can write whatever a diagram
+can, in the diagram's words, and keeps what only a script can do.
 
 ## Scope
 
@@ -54,8 +59,9 @@ Three phases, in this order:
 1. **Child blocks in Stick:** a row of cells, its words, its placement, its
    lowering, the build and the drawing step, and the ports of the buffer and the
    DAC comparator, after which `instance`, `side_by_side` and `connect` go.
-2. **Subcells:** a diagram of a part of a block, solved alone and placed as a
-   cell; the rule `ledare_subcell`; what a subcell is checked against.
+2. **Subcells:** a `def` of the block's own diagram that draws a cut of the
+   block, solved alone and placed as a cell; the build's chain for each, bounded
+   by the block's `subcell_depth`; what a subcell is checked against.
 3. **Scripts that build diagrams:** Stick's words in a script, beside the IR's.
 
 Out of scope, each to be designed when a block needs it:
@@ -84,21 +90,21 @@ Out of scope, each to be designed when a block needs it:
 - **A cell is a child block's or a subcell's.** A child's is the cell that its
   own target drew, given as data, as today
   ([decisions/layout_library.md, Hierarchy and pins](../decisions/layout_library.md#hierarchy-and-pins)).
-  A subcell's is the cell that the block's own subcell diagram drew.
-- **One solve per diagram.** The lowering moves a row of cells as it moves any
-  row and never looks inside a cell. A block with no subcells is one solve, as
-  today.
-- **Where to cut is the designer's choice.** Rows and frames of one diagram are
-  solved together. A subcell is a cut, written where a solve is slow or the
-  pieces are naturally apart. Two cuts are forced: a child block is always
-  rigid, as the cell placed must be the one that its own tests check, and an
-  arrangement deeper than frames of rows needs a subcell, as the lowering holds
-  two levels in a solve.
+  A subcell's is the cell that a `def` of the block's own diagram drew.
+- **One solve for the block's own layout, and one per def placed in the
+  variant.** The lowering moves a row of cells as it moves any row and never
+  looks inside a cell. A block with no subcells is one solve, as today.
+- **Where to cut is the designer's choice.** Rows and frames of one
+  `layout(...)` are solved together. A subcell is a cut, written where a solve
+  is slow or the pieces are naturally apart. Two cuts are forced: a child block
+  is always rigid, as the cell placed must be the one that its own tests check,
+  and an arrangement deeper than frames of rows needs a subcell, as the lowering
+  holds two levels in a solve.
 
 | What | Solved | Costs |
 | -- | -- | -- |
-| Rows and frames of one diagram | together | nothing |
-| A subcell | alone | a file, a target, a pin for each net that crosses |
+| Rows and frames of one `layout(...)` | together | nothing |
+| A subcell | alone | a `def` in the block's diagram, a pin for each net that crosses |
 | A child block | alone, in its own target | a module, parameters, requirements, a spec |
 
 This is the rule that a child's layout never depends on its parent
@@ -436,75 +442,170 @@ electromigration and the other checks read the cells as they do today.
 
 ### What a subcell is
 
-A subcell is a diagram or a script of the block's own, which draws some of the
-block's devices or places some of its children, and ends in pins as a leaf's
-diagram does. Its BUILD target names it; the block's lists it.
-
-```starlark
-ledare_subcell(
-    name = "miller_ota_compensation",
-    layout = "miller_ota_compensation.stk",
-)
-
-ledare_block(
-    name = "miller_ota",
-    layout = "miller_ota.stk",
-    subcells = [":miller_ota_compensation"],
-    ...
-)
-```
-
-The block's diagram places it by its target's name, in a row of cells:
+A subcell is a top-level `def` of the block's own diagram, which draws some of
+the block's devices or places some of its children, and ends in pins as a leaf's
+diagram does. It takes no arguments, defaults or decorators. Its body is an
+optional docstring, optional formulas, then `return layout(...)`. A row of cells
+of the block's `layout(...)` places it by a call:
 
 ```python
-compensation := frame(
-    columns = [
-        left_end(network),
-        right_end(network),
+def compensation():
+    ...
+    return layout(...)
+
+
+layout(
+    frames = [
+        ...,
+        frame(
+            columns = [
+                left_end(network),
+                right_end(network),
+            ],
+            rows = [
+                network := cells(compensation()),
+            ],
+        ),
     ],
-    rows = [
-        network := cells(subcell("miller_ota_compensation")),
-    ],
-),
+)
 ```
 
 - **It has** a solve of its own, its pins, and its `abut` and `leave_open`.
-- **It has not** a module, parameters, requirements, a bench, a spec, a sign-off
-  table or a GDS cell: its shapes are the block's cell's in the GDS, and DRC,
-  LVS, the checks and the spec are the block's, as today.
-- **A subcell may list subcells of its own,** so the arrangement is as deep as
-  the BUILD's targets make it, and Bazel knows the order in which to draw them.
+- **It has not** a module, a schematic, parameters, requirements, a bench, a
+  spec, a sign-off table, a BUILD target or a GDS cell: its shapes are the
+  block's cell's in the GDS, and DRC, LVS, the checks and the spec are the
+  block's, as today.
+- **It is placed exactly once,** by a call that stands alone in its row of
+  cells, mirrored or turned as a cell is, and named in `mirrored` and `turned`
+  by its def's name. A def that nothing calls is refused. Where a variant's
+  `when` drops the row that calls it, it isn't drawn.
+- **Its names are a function's.** Its formulas and labels are its own, as in
+  Python's function scope, and the file's top-level formulas are visible inside
+  it. It sees no label of the block's or of another def's. A name may shadow one
+  of the file's, as Python allows; within one scope a formula and a label may
+  not share a name, as today. Def names share the top-level namespace with the
+  formulas.
+- **Defs stand at the top level alone,** in any order, all before the final
+  `layout(...)`. A def inside a def is refused: "define it at the top level and
+  call it from `<parent>`".
+- **Nesting is by calls.** A def's own row of cells may call another def, and
+  the calls are the tree; a cycle is refused. **The depth is a block
+  attribute,** `ledare_block(subcell_depth = ...)`, 1 by default, which means no
+  nesting: a def that calls a def is then refused, naming the attribute. A block
+  that nests sets it, and its build declares that many levels.
+- **Notes are docstrings.** The file's module docstring is the diagram's note,
+  and a def's docstring its subcell's. Both are optional. Comments stay refused,
+  and `why` stays on entries.
+- **Stick's tools keep the file whole.** The formatter keeps the docstrings and
+  prints the module's docstring, the formulas, the defs, then `layout(...)`. The
+  edit tool's track edits name the def that they edit, and rewrite references
+  within it.
+- **One subcell stands alone in its row of cells** in this phase, a rule that a
+  later change lifts when a block needs it. A def in another file, named by
+  `load("x.stk", "name")`, is a later extension ([Later](#later)).
 
-### The rule
+### The build
 
-`ledare_subcell` runs no action. It provides its file and its own subcells, as
-`_block` provides a block's files and children. A subcell has no parameters, and
-a variant draws with its block's diagram at its own, so the layout rule of each
-block and variant walks the tree and declares one chain of actions for each
-subcell, at its own parameters and PDK. Each subcell is then cached alone: an
-edit of one draws it and what places it again, and nothing else. A subcell's
-target builds nothing by itself.
+No rule of its own draws a subcell. The block's layout target and each variant's
+draw the subcells of the diagram that they read, at their own parameters and
+PDK.
+
+- **One front-end action reads the whole file** in the variant and checks the
+  whole call tree. It writes, for each def, its level, its part, its
+  declarations and a derived source: the def printed alone, without notes, with
+  the top-level formulas that it uses. It writes each def's callees as paths
+  too, a marker file per callee in the def's directory, as the build chooses a
+  def's inputs by path.
+- **A def's artifacts are its own.** Its declarations and placement request use
+  the derived source's coordinates and stable local IDs, so a line inserted
+  above an untouched def changes neither its serialized declarations nor its
+  placement's digest. The whole-file diagnostics keep the file's own locations.
+- **Bazel expands the chains at execution time,** with
+  `ctx.actions.map_directory`, as ledare/spec/simulation.bzl expands a pool's
+  sessions: one template per level, from `subcell_depth` down to 1, which
+  expands to each def's chain of rows, expansion and drawing, chained within the
+  expansion, on the def's own files and its callees' cells. The block's own
+  actions follow and read level 1's cells. Bazel needn't know the subcells
+  before the file is read; the number of levels, which it must know at analysis,
+  is the block's attribute, and a level that no def reaches is empty. A spike
+  built this shape on Bazel 9.3.3 and measured it, on 2026-11-21.
+- **An edit reruns exactly the actions whose inputs changed.** After the front
+  end, that is the edited def's chain, then each step of each placer that reads
+  its cells, up to the block: a placer's rows and expansion read a callee's
+  bounds and pins, so moving a callee's exported pin reruns them even where the
+  placer's part is unchanged, while a callee's change that leaves its cell's
+  bytes alone reruns no placer. Siblings and unrelated defs stay cached, as the
+  spike measured. An edit of a note reruns the front end alone. No placer reads
+  a subcell's drawing, so a description's change reruns no placer.
+- **Diagnostics in the cached actions are def-local.** The expansion and the
+  drawing read a derived source, so their diagnostics name the def and give a
+  line within it, `compensation, line 4`, which an edit elsewhere in the file
+  can't change; nothing remaps them. `stick_check` and the tools that read the
+  whole file give the file's own lines.
 
 ### What a subcell is drawn and checked against
 
-- **Its circuit is a part of the block's:** the devices and instances that its
-  rows name, with a port for each net that it pins. Its drawing step checks its
-  shorts and opens against that part.
-- **The block's subcells and its own diagram draw each device and place each
-  instance exactly once,** which the block's build checks in each variant.
-- **A net used inside a subcell and outside it has a pin on the subcell,** which
-  the block's front end checks from the subcells' pins.
-- **It is placed as a child is,** moved, mirrored and turned, named in
-  `mirrored` and `turned` by its target's name, which tells it, as a subcell is
-  placed once. The block's layout holds it as a placed cell with its transform,
-  marked a subcell, its devices and nets under the block's own names. The GDS,
-  LVS and extraction get its shapes in the block's cell.
-- **Its records are the block's own.** A subcell has no sign-off, so a check
-  that holds a block's own rows, taps and rings and leaves a placed block's to
-  that block's sign-off holds a subcell's with the block's, moved by its
-  transform. The guard rings', the butted taps' and the source taps' checks hold
-  a block's own rings and fingers alone today, and the source taps' draws again
-  no placed cell whose name is no module, which a subcell's never is.
+- **Its part is a cut of the block's circuit,** never a circuit of its own. It
+  owns the devices in its rows, the instances in its rows of cells, and what its
+  callees own. Its ports are the nets that something owned joins where something
+  unowned, or a port of the block, joins them too. It is resolved against the
+  block's whole circuit, with the part's ports as the ports of `pin`,
+  `pass_through` and the pin checks. Moving a cut changes neither the
+  schematic's netlist nor its device names, its simulations or the spec (the
+  user's decision 21); the routing that it changes may change the extracted
+  parasitics and the post-layout results.
+- **One front end checks the whole tree,** in each variant: the block's diagram
+  and its subcells draw each device and place each instance exactly once; each
+  net that crosses a cut is pinned or passed through by the def, at every level;
+  no pair is split between two diagrams
+  ([Symmetry across a cut](#symmetry-across-a-cut)). It refuses `pins_at` in a
+  def and a level beyond `subcell_depth`.
+- **Its drawing step checks its shorts and opens against the part.** Its counts
+  and its unplaced devices cover what it owns, and so do its forward-biased
+  junctions and its dummy switches. It has no edges and no `pins_at`.
+- **An open may stand where the parent joins it.** A port's net may lie in
+  several components where each overlaps an exported pin of the net on a shape
+  of that component's net and layer, as a component may span several layers.
+  Shorts and floating pieces are still refused, and the block's own connectivity
+  is strict, so a join that the parent misses fails there.
+- **It is placed as a child is,** moved, mirrored and turned. The rows'
+  placement and every flattening read it as transparent, in Rust and in Python
+  alike: its nets are the block's, unprefixed, and a real child inside it keeps
+  its real path. Its cell is named `<block>/<def>`, which no module can take,
+  and it never reaches a GDS.
+- **Its placer's `finish` keeps it as a finished child through the checks.** The
+  checks that hold a cell's own rows, its latchup marks and second rings, its
+  native rows' techniques and the relaxation of its metal, treat the subcell as
+  they treat a placed block. The near taps, the rows between, the abutments and
+  the connectivity read the assembled shapes.
+- **`finish`'s last step flattens it** into its placer's cell, before the cell
+  is frozen, so transforms and scopes compose level by level. The GDS, LVS,
+  extraction, fill, symmetry and sign-off then read the block's cell, which
+  holds the subcell's shapes and its real children's placements: one cell per
+  schematic module, as before, and no cell for a cut.
+- **The fill's checks see through it while it is kept.** The reservation, the
+  overlap and the `leave_open` checks read direct placements, so a route of the
+  block's over a real child inside a subcell would escape that child's
+  reservation. They run over the composed real children's placements and the
+  assembled shapes instead, and `exclude_fill(<def>)` is resolved against the
+  placement before the flatten.
+- **Of its records, the claims are its placer's, not the block's.** The flatten
+  keeps each record in its own scope:
+
+| Of the subcell | In its placer's cell |
+| -- | -- |
+| Shapes, its real children's placements, its scopes | moved by its transform |
+| Pins, layers left open, top-to-bottom orders, abutting edges | dropped: claims to its placer |
+| Dummies | renamed after the placer's own, against the whole module |
+| Named cuts, the G13 lines and outcomes, the end pads' outcomes | moved: facts of geometry; each name, and each `at` that names it, qualified by its def, as two defs may reuse a local via label, by which the redundant cuts' reasons are keyed |
+| `single_cuts` and `no_end_pads` without `at` | scoped to the subcell's own cuts on the net; the block's net-wide waivers don't cover them either |
+| Transistor rows, tap rows, guard rings, least rows and widths, gaps alike, single-cut nets | kept in its frame, the subcell's path, transform and box; a ring reported as `<path>/<name>` |
+| `no_matched_enclosures`, `allow_unrelated_conductors` | merged by device names only once a waiver's owner and scope are settled ([Open questions](#open-questions)): matching applies a waiver of exact membership to the whole group, so one merged from one cut could excuse geometry in another |
+
+- **The checks that read a scope** are the guard rings', the well bias's and the
+  source taps', each in the scope's frame, and the sign-off table's, which
+  reports a subcell's stated records by its path. A subcell has no sign-off of
+  its own.
 - **Its pins are often its devices' terminals.** That needs a pin on a strap,
   which Stick can't state today (the current mirror's `iin` and the OTA's
   `ibias` work around it). Step 12 adds it.
@@ -512,40 +613,47 @@ target builds nothing by itself.
 The Miller OTA's compensation network, CC and RZ, as a subcell:
 
 ```python
-layout(
-    frames = [
-        frame(
-            columns = [
-                left_end(cc, rz, ground),
-                right_end(cc, rz, ground),
-            ],
-            rows = [
-                cc := capacitors("CC", contacts = "left"),
-                rz := resistors(
-                    "RZ",
-                    ground := rail("vss", to = ["left", "right"], pin = True),
-                    turned = ["RZ"],
-                ),
-            ],
-            straps = [
-                strap(
-                    "n",
-                    contacts(cc, "n"),
-                    contacts(rz, "n"),
-                    layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
-                ),
-                out_pin := strap("out", contacts(cc, "out"), pin = True),
-                y_pin := strap("y", contacts(rz, "y"), pin = True),
-            ],
-        ),
-    ],
-)
+"""The Miller OTA, its compensation network solved apart."""
+
+
+def compensation():
+    """CC and RZ: out, y and vss cross the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cc, rz, ground),
+                    right_end(cc, rz, ground),
+                ],
+                rows = [
+                    cc := capacitors("CC", contacts = "left"),
+                    rz := resistors(
+                        "RZ",
+                        ground := rail("vss", to = ["left", "right"], pin = True),
+                        turned = ["RZ"],
+                    ),
+                ],
+                straps = [
+                    strap(
+                        "n",
+                        contacts(cc, "n"),
+                        contacts(rz, "n"),
+                        layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
+                    ),
+                    strap("out", contacts(cc, "out"), pin = True),
+                    strap("y", contacts(rz, "y"), pin = True),
+                ],
+            ),
+        ],
+    )
 ```
 
 Three nets cross the cut, `out`, `y` and `vss`, and each costs a line on each
 side: a pin here, and in the parent a join that names `contacts(network, "y")`
-where it named `contacts(rz, "y")`. For this block the cut buys nothing, as
-passives solve fast; it shows what a cut costs.
+where it named `contacts(rz, "y")`. A strap takes no label, and its `pin = True`
+is step 12's, which on a lone terminal, as `out`'s and `y`'s, draws the pin on
+the terminal's metal. For this block the cut buys nothing, as passives solve
+fast; it shows what a cut costs.
 
 ### Symmetry across a cut
 
@@ -565,18 +673,20 @@ input stage and a latch:
 - **No cut splits a pair.** A subcell's rows are checked against the block's
   pairs as a leaf's are (`check_pairs`), which refuses a paired device mirrored
   to another than its pair's, or on the axis. That check is silent where a
-  subcell has no row with an axis, so the block's build refuses a pair whose two
-  are drawn by two diagrams. A cut along the axis is refused so. A matched group
-  may stand in two subcells, as it stands in two frames, and is measured on the
+  subcell has no row with an axis, so the front end refuses a pair whose two are
+  drawn by two diagrams. A cut along the axis is refused so. A matched group may
+  stand in two subcells, as it stands in two frames, and is measured on the
   block's cell.
-- **A subcell that draws a pair has an axis,** its x = 0, and stands on the
-  frame's as such a child does, unless it is turned a quarter. The block keeps
-  one axis, its diagram's first frame's, about which its one fill is mirrored.
+- **A subcell that draws a pair has an axis,** a real one at its x = 0 that its
+  rows align on, and stands with it on the frame's, as such a child does. One
+  turned a quarter, whose axis would lie across, is refused. The block keeps one
+  axis, its diagram's first frame's, about which its one fill is mirrored.
 - **The pins at the cut are images.** `fp`'s pin on each stage is the image of
   `fn`'s, which the subcell's own statement holds as it holds a leaf's pins. A
   net on the axis, `clk` or a supply, has its pin on the axis, or two pins that
   are images, both joined. The symmetry test leaves out a pin of a net on the
-  axis only where it is the block's, and a subcell's pin is inside the block.
+  axis only where it is the block's; a subcell's pins are gone from the flat
+  cell, and the parent's wires to them are compared as any.
 - **The parent's statement holds the parent's own wires** between the pins, and
   lists a pin that has no image.
 - **What stands beside a subcell** counts as what stands beside a frame does: a
@@ -646,8 +756,9 @@ layout(frames = [frame(
 )])
 ```
 
-- **`load`** shares a function between scripts, as a block's own and its
-  subcells'. It is no way to name a subcell, which is solved elsewhere.
+- **`load`** shares a function between scripts. A subcell named by `load`, a
+  `def` in another diagram's file, is a later extension of Phase 2's
+  ([Later](#later)).
 
 What is not settled is in [Open questions](#open-questions): the graph's order
 where a script mixes the two kinds of thing, an IR-level thing inside a mirrored
@@ -808,22 +919,36 @@ they are reached.
 
 **Phase 2: subcells.**
 
-10. **`ledare_subcell`,** and a chain of actions for each subcell:
-    `_stick_actions`, or a script's chain, given its file, its prefix and its
-    outputs; a tool's reference carries the tree.
-11. **A subcell's circuit and checks,** `subcell(...)` in a row of cells, the
-    block's checks that its diagrams draw each device once and each pair in one
-    diagram, a subcell's rows checked against the block's pairs, and a subcell
-    held as a placed cell, mirrored or turned, under the block's names, its
-    shapes in the block's cell for the GDS, LVS and extraction; each check of a
-    block's own rows, taps and rings holding a subcell's; a MIM capacitor's
-    figures swapped in the reference where its subcell is turned a quarter.
-12. **A pin on a strap.**
+10. **Stick reads `def`, and the parts.** The reader, the scopes, the
+    docstrings, the printer and the edit tool, by every rule of
+    [What a subcell is](#what-a-subcell-is) but the depth; one front end that
+    checks the whole call tree, each def's part as a cut, and per def its
+    declarations, derived source and callees as paths, at depth 1. A def's
+    artifacts use its derived source's coordinates and stable local IDs.
+11. **A subcell placed, drawn and built.**
+    - The rows' placement of a subcell by the transparent rule, in Rust and in
+      Python, with a test that their requests are equal.
+    - The drawing: a subcell held as a finished child through `finish`'s checks,
+      with the relaxation of its opens and the fill's checks seeing through it,
+      then flattened as `finish`'s last step, each record in its scope, and each
+      check that reads rows, taps and rings reading the scopes.
+    - The build at depth 1, in the shape that the spike measured: the attribute,
+      one `map_directory` template per level, and Ledare's fixture, cut into
+      subcells on both PDKs, with the build's execution log showing that an edit
+      of one def reruns its chain and the block's alone.
+    - Then, each on its own: nesting, `subcell_depth` above 1; the tools that
+      draw in their process; quarter turns of a subcell; a MIM capacitor's or a
+      resistor's figures swapped in the reference where its subcell is turned a
+      quarter, from a record per device in the cell; symmetry across a cut.
+12. **A pin on a strap,** on a lone terminal too.
 13. **A trial:** the folded cascode, once stick_blocks.md's port draws it from a
     diagram, the slowest solve, which declares five mirrored pairs and
     `parasitic_symmetry()`, cut between its rows, across its axis, where its
     nets cross least; its solves' times, its area and its symmetry and matching
     tests before and after decide whether a block adopts a cut for speed.
+
+Step 10's syntax and step 11's placement and drawing go side by side, and step
+11's build follows both. Step 12 waits on nothing.
 
 **Phase 3: scripts that build diagrams.**
 
@@ -857,6 +982,13 @@ reverses a decision of procedural_layouts.md.
   that a subcell be drawn twice under two sets of names, and it fits few blocks
   whole: the double tail's tails stand across the axis and its latch's outputs
   cross it.
+- **A subcell named by `load`,** `load("x.stk", "name")`, for a block that
+  outgrows its file: the def stays in a file of its own, which becomes an input
+  of the block's front end, and each diagnostic names its file.
+- **A def with arguments,** and a script's function as a subcell, in Phase 3,
+  where a script builds a diagram.
+- **More than one subcell in a row of cells,** or a subcell beside cells, once a
+  block needs it.
 - **A cell placed at a place that a script computes,** for an arrangement that
   rows and frames can't make: the IR is to hold a placed cell as its instance,
   its transform and its pins, a row being one way to give it a place.
@@ -875,10 +1007,12 @@ reverses a decision of procedural_layouts.md.
 - **A cell stands in each of the eight ways:** Ledare's fixture passes DRC, LVS
   and its checks with a child mirrored, turned a half and turned a quarter.
 - **A subcell changes no check's subject:** a block cut into subcells has one
-  cell in its GDS, and its LVS, extraction and spec read it as before. A fixture
-  with a shortfall inside a subcell fails each check of a block's own rows, taps
-  and rings. The trial's block passes its symmetry and matching tests with no
-  new shortfall.
+  cell per schematic module in its GDS and none for a cut, and its LVS,
+  extraction and spec read it as before. A fixture with a shortfall inside a
+  subcell fails each check of a block's own rows, taps and rings. An edit of one
+  def draws that subcell and its placers again and nothing else, as the build's
+  execution log shows. The trial's block passes its symmetry and matching tests
+  with no new shortfall.
 - **A script's diagram is a diagram's:** shared fixtures, written in both
   formats, expand to the same graph.
 
@@ -911,6 +1045,25 @@ reverses a decision of procedural_layouts.md.
   one to the bottom one passes the middle one. A block leaves no layer open
   unless it says so, so the wire goes round in a column beside the cell, unless
   the cell leaves a layer open or has a pin of the net at its top and bottom.
+- **The subcells' chains rest on `map_directory`.** Its expansion at execution
+  time is what lets one file hold a block's subcells, and actions chained within
+  one expansion. The spike built and measured the shape on Bazel 9.3.3, so
+  feasibility isn't the risk: the API is young and documents no chaining, which
+  Bazel's own tests exercise, so a later Bazel could change it. Its constraints
+  bind the build: an empty level's directory is absent, not empty; each declared
+  output is unique per def and step; the front end writes a well-formed tree, as
+  an error in the expansion fails it whole; a level's three steps share one
+  mnemonic and environment, so an `--action_env` change reruns them all; and the
+  block's draw depends on every def's cell, as an expanded action runs only
+  where a requested output needs it.
+- **The transparent rule in two languages.** The rows' placement, in Rust, and
+  the flattening, in Python, must read a subcell alike. A test compares their
+  requests, and a widened gap, which places the rows again, is tested.
+- **A check that reads only the top's records** passes a subcell silently, as
+  the guard rings' check reads the top cell's alone today. The fixture with a
+  shortfall inside a subcell (Acceptance) is to catch it.
+- **Every stick block draws again once,** when its chain gains the derived
+  source and level 1's directories; the goldens don't move.
 - **Solve time with cells in a solve** is not measured.
 - **The evidence is thin.** Two real parents exist, one trivial and one without
   a spec. The words `meet` and `pass_through` come from the second alone.
@@ -928,19 +1081,22 @@ the MR that changes what the entry governs.
 
 - [decisions/blocks.md](../decisions/blocks.md#all-blocks), "A block's layout is
   its stick diagram, its procedural layout or Python, ...": a diagram draws a
-  block with children (step 5) and a script one (step 15), and a block lists
-  subcells (step 10).
+  block with children (step 5) and a script one (step 15); a diagram places its
+  subcells, and a block's `subcell_depth` bounds their nesting (step 11).
 - [decisions/layout_library.md](../decisions/layout_library.md#hierarchy-and-pins),
   "Blocks side by side are as close as the rules between their shapes allow."
   and "A run of `connect` calls, ...": the first becomes the rows' placement's,
   and the second goes with `connect` (step 9). "A layout is a cell per module:
-  ..." gains what a subcell is: a placed cell of no module, its shapes the
-  block's in the GDS (step 11).
+  ..." gains what a subcell is: a finished child through its placer's checks,
+  flattened as `finish`'s last step, its records kept in their scopes, so that a
+  cut has no cell of its own (step 11).
 - [decisions/layout_library.md](../decisions/layout_library.md#resistors-capacitors-and-diodes),
   "MIM capacitors keep their width along x.": it gains the figures swapped in
   the reference for a subcell turned a quarter (step 11).
 - [decisions/routing.md, Stick diagrams](../decisions/routing.md#stick-diagrams):
-  a section for the row of cells and its statements (steps 1 to 4).
+  a section for the row of cells and its statements (steps 1 to 4), and one for
+  subcells: the `def`, its scopes, its part as a cut and the build's chains
+  (steps 10 and 11).
 - [decisions/routing.md, Procedural layouts](../decisions/routing.md#procedural-layouts),
   "Where a script and a stick diagram say the same thing they share words ..."
   and "A thing of a script's is a handle, its name a string given first; ...":
@@ -949,7 +1105,9 @@ the MR that changes what the entry governs.
   of cells with a rail (step 2).
 - [decisions.md](../decisions.md), "A child's layout never depends on its
   parent." and "Routing is authored on placed terminals, ...": a line each for
-  subcells and for a parent's diagram.
+  subcells and for a parent's diagram. That the block's front end checks the
+  nets across a cut from the whole circuit, not from the subcells' pins, is
+  worded there too (step 10).
 
 ## Not chosen
 
@@ -967,14 +1125,30 @@ the MR that changes what the entry governs.
   rejected for blocks of blocks as hard to keep predictable.
 - **A solve that reaches into a cell,** or over a tree of nested frames: a
   larger solve, where the solver is already slow on the largest leaf.
-- **Subcells written inside the block's diagram:** Bazel must know them before
-  it reads the file to give each a cached chain of its own.
-- **A subcell named by `load`:** `load` brings names into the file that loads,
-  and a subcell is solved elsewhere and arrives rigid.
-- **The BUILD's order as the subcells' order,** each using those listed before
-  it: a rule's dependencies say it.
-- **`subcells` a dict:** `children`'s keys are the parameters' fields, which a
-  subcell has none of.
+- **Separate files with `ledare_subcell` targets,** a subcell's file named by a
+  rule of its own that the block lists: an editor of a block's layout would have
+  to edit BUILD files, which are Starlark rather than data, and can't in every
+  case. That Bazel must know the subcells before it reads the file is wrong:
+  `map_directory` expands the chains at execution time.
+- **Separate files named by `subcell("x.stk")`,** listed or globbed in the
+  BUILD: a file to create and list for each cut, where one document holds the
+  block's layout, and each file repeats the formulas that it uses.
+- **Labelled sections with local labels,** `comp := subcell(...)`: Python's `:=`
+  binds in the enclosing scope, so labels local to a section would read against
+  Python.
+- **Nested defs:** Python lets an inner function read its parent's locals, which
+  a subcell, solved alone, can't.
+- **A schematic of a subcell's own:** moving a cut would change the netlist, the
+  device names, the simulations and the spec, and a schematic-level editor
+  treats a cut as a grouping of the block's devices.
+- **A subcell's placement kept to the GDS writer,** each check reading the
+  placed cell: about fifteen readers of a cell's shapes, nets and records would
+  each have to learn it, and each passes a subcell silently where it doesn't.
+- **A subcell inlined at `finish`'s start:** the placer's checks would need
+  filters of what they own, and the relaxation would reprocess the subcell's
+  metal, cuts and gates.
+- **The file's order as the subcells' order,** each calling those written before
+  it: the calls say it, and defs come in any order, as Python's functions do.
 - **"Part" and "subblock":** a drawn schematic's `parts` are its elements, and a
   block is what has a spec.
 - **A tool that converts a diagram to a script,** and a label as a script's
@@ -983,7 +1157,8 @@ the MR that changes what the entry governs.
 
 ## The user's decisions
 
-Of 2026-11-20, in the discussion that this proposal records.
+Of 2026-11-20, in the discussion that this proposal records; 05 and 14 revised,
+and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written.
 
 01. **Stick is extended for hierarchy,** and a language of its own would have
     been taken had Stick fallen short: a feature set that is useful and powerful
@@ -993,9 +1168,11 @@ Of 2026-11-20, in the discussion that this proposal records.
 03. **The solver needn't reach through a cell.**
 04. **Where the solve is cut is the designer's choice.** The solver has not been
     seen to fail at this scale, though it is slow on the folded cascode.
-05. **A subcell is a rule of its own, `ledare_subcell`,** so that the hierarchy
-    is Bazel's dependency tree; it runs no action, and that it can't be built by
-    itself is inherent. "Subcell" is its name.
+05. **A subcell is a top-level `def name():` in the block's own diagram file**
+    (revised on 2026-11-21; it was a rule of its own, `ledare_subcell`, the
+    hierarchy Bazel's dependency tree). It takes no arguments, defaults or
+    decorators, and its body is an optional docstring, optional formulas, then
+    `return layout(...)`. "Subcell" is its name.
 06. **Arrays and buses are a script's,** and whatever a diagram can express a
     script can.
 07. **Digital is out of Stick's scope.** Ledare may grow mixed-signal features,
@@ -1013,12 +1190,45 @@ Of 2026-11-20, in the discussion that this proposal records.
 13. **One proposal,** as the work, 20 to 25 merge requests by a rough count,
     gains little from threads side by side; if it is split, the files share a
     prefix.
-14. **`subcells` is a list.**
+14. **The depth is a block attribute, `subcell_depth`,** the number of levels of
+    defs, 1 by default: only the block's `layout(...)` calls defs, and no def
+    calls another (revised on 2026-11-21; it was "`subcells` is a list", the
+    block's list of `ledare_subcell` targets). A block that needs nesting sets
+    it, and the build declares that many stages.
 15. **A script's late statements are worded as written here,**
     `tracks(row, above = , below = )` and `pin(column, between = )`.
 16. **A subcell is mirrored and turned,** not only moved: it is an important
     feature.
 17. **Quarter turns are built in this work,** and not left for later.
+
+Of 2026-11-21:
+
+18. **A subcell is placed exactly once,** by a call in a row of cells,
+    `cells(name())`, mirrored or turned as cells are.
+19. **A subcell's labels live in Python's function scope.** The top-level
+    formulas are visible inside it. A name may shadow one of an enclosing scope,
+    as in Python, while a formula and a label may not collide within one scope.
+20. **Defs stand only at the top level,** in any order before the final
+    `layout(...)`, and a def inside a def is refused. Nesting is by calls, with
+    no cycle, and a def called from nowhere is refused.
+21. **A subcell has no schematic of its own.** It is a cut of the layout alone,
+    and its part a cut of the block's own circuit, never a circuit of its own:
+    moving a cut must not change the netlist, the device names, the simulations
+    or the spec, and a schematic-level editor treats a cut as a grouping of the
+    block's devices. The routing that a cut changes may still change the
+    extracted parasitics and the post-layout results.
+22. **Notes are docstrings at both levels.** A def's docstring is its subcell's
+    note, and the file's module docstring the diagram's. Both are optional;
+    comments stay refused, and `why` stays on entries.
+23. **One file, and no `ledare_subcell` targets:** an editor would otherwise
+    have to edit BUILD files, which are Starlark rather than data, and can't in
+    every case. The build expands the chain of each subcell at execution time
+    with `ctx.actions.map_directory`, as ledare/spec/simulation.bzl already
+    does.
+
+Two rules that the thread building Phase 2 set, not the user's: one subcell
+stands alone in its row of cells in Phase 2, and a def in another file, named by
+`load("x.stk", "name")`, is a later extension.
 
 ## Open questions
 
@@ -1032,6 +1242,10 @@ Of 2026-11-20, in the discussion that this proposal records.
 - **In a script that mixes Stick's things and the IR's:** the graph's order, by
   which the solve breaks ties; what holds an IR-level thing's image inside a
   frame with a symmetry statement; and a name that both kinds would take.
+- **A matched group that spans a cut:** which diagram may waive its enclosures
+  or conductors, and which drawings the waiver applies to, so that a merged
+  waiver covers no geometry drawn outside its scope. Settled by the step that
+  places a subcell's records (step 11).
 - **A script's `place_rows` and a rail joined to a column that the placed rows
   decide:** the rail is placed before the column exists, so its join would be
   stated late too. Added when a block needs it.
