@@ -25,9 +25,18 @@ from google.protobuf import text_format
 
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph_messages import message_of
-from ledare.layout.routing.pictures import Stated, expand, parse, shield
+from ledare.layout.routing.pictures import (
+    Stated,
+    Symmetry,
+    expand,
+    mirror_x,
+    parse,
+    shield,
+)
 from ledare.layout.routing.pictures import clear as clear_rows
+from ledare.layout.routing.pictures import edges_test as edges
 from ledare.layout.routing.pictures import statements_test as statements
+from ledare.layout.routing.pictures import supplies_test as supplies
 from ledare.layout.routing.pictures import unrelated_conductors_test as unrelated
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -37,7 +46,9 @@ _PDKS = ("gf180mcuD", "sky130A")
 class Kept:
     """A graph to keep: its file's name without the PDK, what its header
     says above the sketch, the picture, the rows that it expands on, the
-    statements that it expands with, and its PDKs."""
+    statements that it expands with, its PDKs, its symmetry declarations,
+    and whether its cell finishes, which one that leaves a port unpinned
+    doesn't."""
 
     name: str
     about: str
@@ -45,6 +56,13 @@ class Kept:
     placed: Callable[[str], tuple[Layout, NativeRows]]
     stated: Sequence[Stated]
     pdks: Sequence[str] = _PDKS
+    symmetry: Sequence[Symmetry] = ()
+    finishes: bool = True
+
+
+# The supplies' pictures' declaration, the pair's inputs and outputs and
+# their columns mirror images.
+_SUPPLIES_MIRROR = (mirror_x(ina="inb", outa="outb", A="B"),)
 
 
 KEPT = (
@@ -94,13 +112,103 @@ KEPT = (
         stated=(unrelated.allow_unrelated_conductors("M1", "M2", why=unrelated.WHY),),
         pdks=("gf180mcuD",),
     ),
+    Kept(
+        name="supplies_rails",
+        about=(
+            "abutting_pins_test's pair, M1 | M2, above its ground tap: the tap's "
+            "rail drawn on to the cell's left and right edges, vss's pin, the "
+            "inputs' pins columns up to the top edge and the outputs' down to "
+            "the bottom, mirror images, which the picture below declares "
+            '(`mirror_x(ina="inb", outa="outb", A="B")`).'
+        ),
+        picture=supplies.RAILS,
+        placed=lambda pdk: supplies._placed(pdk),
+        stated=(),
+        symmetry=_SUPPLIES_MIRROR,
+    ),
+    Kept(
+        name="supplies_rails_plain",
+        about=(
+            "abutting_pins_test's pair as supplies_rails.txtpb's, the same picture "
+            "expanded with no declaration of its symmetry."
+        ),
+        picture=supplies.RAILS,
+        placed=lambda pdk: supplies._placed(pdk),
+        stated=(),
+    ),
+    Kept(
+        name="supplies_rails_unarrowed",
+        about=(
+            "abutting_pins_test's pair as supplies_rails.txtpb's, but the rail "
+            "not drawn on to the edges, with no declaration of its symmetry: a "
+            "cell that abuts no neighbour."
+        ),
+        picture=supplies.RAILS.replace("←[", " [").replace("]→", "] "),
+        placed=lambda pdk: supplies._placed(pdk),
+        stated=(),
+    ),
+    Kept(
+        name="supplies_strap",
+        about=(
+            "abutting_pins_test's pair with vss's strap on the axis, from the "
+            "pair's middle source, which its track below the pair collects, up to "
+            "the top edge and down through a landing on the ground rail to the "
+            "bottom: one pin from edge to edge (`@vss↕`)."
+        ),
+        picture=supplies.STRAP,
+        placed=lambda pdk: supplies._placed(pdk),
+        stated=(),
+        symmetry=_SUPPLIES_MIRROR,
+    ),
+    Kept(
+        name="supplies_strap_unexported",
+        about=(
+            "abutting_pins_test's pair as supplies_strap.txtpb's, but vss's port "
+            "not marked whole: it exports the strap's segment beside it, at the "
+            "top edge, and its segment at the bottom edge is no pin."
+        ),
+        picture=supplies.STRAP.replace("@vss↕", "@vss "),
+        placed=lambda pdk: supplies._placed(pdk),
+        stated=(),
+        symmetry=_SUPPLIES_MIRROR,
+    ),
+    Kept(
+        name="supplies_jogged",
+        about=(
+            "abutting_pins_test's pair as supplies_rails.txtpb's, but the inputs "
+            "leave their gates' vias on m2 for columns of their own, C and D, "
+            "whose x nothing but the orders bounds, mirror images too."
+        ),
+        picture=supplies.JOGGED,
+        placed=lambda pdk: supplies._placed(pdk),
+        stated=(),
+        symmetry=(mirror_x(ina="inb", outa="outb", A="B", C="D"),),
+    ),
+    Kept(
+        name="edges_sides",
+        about=(
+            "abutting_pins_test's pair as supplies_rails.txtpb's: the inputs leave "
+            "their gates' vias on m2 for the left and the right edges, their pins "
+            "there; the outputs have none, and the rail ends at the tap's ends."
+        ),
+        picture=edges.SIDES,
+        placed=lambda pdk: edges._placed(pdk, {}, edges.SIDES),
+        stated=(),
+        finishes=False,
+    ),
 )
 
 
 def text(kept: Kept, pdk: str) -> str:
     """`kept`'s expansion on `pdk`, as graph.proto's text."""
     _, native = kept.placed(pdk)
-    expansion = expand(parse(kept.picture), native, name="kept", techniques=kept.stated)
+    expansion = expand(
+        parse(kept.picture),
+        native,
+        name="kept",
+        symmetry=kept.symmetry,
+        techniques=kept.stated,
+    )
     return text_format.MessageToString(message_of(expansion.graph))
 
 

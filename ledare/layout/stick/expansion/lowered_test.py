@@ -26,6 +26,17 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   that nothing meets.
 - columns.stk: columns joined by wires above, below and on their own
   layer, run on to the cell's edges, their pins there and whole;
+- edges_both.stk, edges_sides.stk, and each under a mirror_x: columns to
+  the top and bottom edges and wires to the left and right ones, each its
+  net's pin, which reaches its edge, and nothing but pin metal beyond the
+  rest;
+- edges_mirror_y.stk, a column from the top edge to the bottom, its own
+  image under a mirror_y, and edges_half_turn.stk, half_turn.stk's
+  columns to the top edge, whose images under the half_turn run to the
+  bottom one, each its net's pin: each pin reaches its edge, the cell as
+  large as its twin's, whose column ends at the rails that it joins
+  (edges_mirror_y_plain.stk), or whose columns are no pins
+  (half_turn.stk);
 - layer_change.stk: a column of no height where a run changes layer, and
   a wire to the cell's edge with its pin there;
 - landings.stk: a column landed on a track between two contacts, and one
@@ -240,7 +251,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import abutment, cell_pb2, statements_pb2
+from ledare.layout import abutment, cell_pb2, pinning, statements_pb2
 from ledare.layout.cell import Edge, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.fill import fill_exclusion
@@ -281,6 +292,9 @@ from ledare.schematic.schematic import (
 )
 
 PARAMETERS = "ledare.stick_expansion_test.ExpansionTestParameters"
+
+# The rectangle's side at each edge of the cell.
+_SIDE = {"top": "y1", "bottom": "y0", "left": "x0", "right": "x1"}
 
 # The test's files, by flag: set from the command line in `main`.
 FILES: dict[str, str] = {}
@@ -738,6 +752,91 @@ class LoweredTest(unittest.TestCase):
         self.assertIn(
             "t_outp.outp.change/outp_col-right", [e.segment for e in graph.exports]
         )
+
+    # The edges that each edges fixture runs its pins on to.
+    _EDGES: dict[str, dict[str, Edge]] = {
+        "edges_both": {"outn": "top", "outp": "bottom"},
+        "edges_both_mirror_x": {"outn": "bottom", "outp": "bottom"},
+        "edges_sides": {"inp": "left", "inn": "right"},
+        "edges_sides_mirror_x": {"inp": "left", "inn": "right"},
+    }
+
+    def test_pins_reach_their_edges_with_and_without_a_mirror(self) -> None:
+        # Each column's pin reaches from its join to its edge, the cell's
+        # edge there; and each track's wire to its edge.
+        for fixture, edges in self._EDGES.items():
+            for pdk in ("gf180mcuD", "sky130A"):
+                with self.subTest(fixture=fixture, pdk=pdk):
+                    _, layout, _ = self.lowered(fixture, pdk, mirrored=True)
+                    box = layout.cell.bbox
+                    self.assertEqual(
+                        pinning.unreached(layout.cell.pins, box, edges), []
+                    )
+                    for net, edge in edges.items():
+                        (pin,) = [p for p in layout.cell.pins if p.net == net]
+                        self.assertEqual(
+                            getattr(pin.rect, _SIDE[edge]), getattr(box, _SIDE[edge])
+                        )
+
+    def test_only_a_pins_own_metal_reaches_past_the_rest(self) -> None:
+        # A pin reaches the extreme of everything else drawn, or, where its
+        # via is the outermost shape, as far as its least area needs: only
+        # pin metal is beyond the rest.
+        for fixture in self._EDGES:
+            for pdk in ("gf180mcuD", "sky130A"):
+                with self.subTest(fixture=fixture, pdk=pdk):
+                    _, layout, _ = self.lowered(fixture, pdk, mirrored=True)
+                    pins = layout.cell.pins
+
+                    def pin_metal(s: Shape) -> bool:
+                        return any(
+                            p.net == s.net
+                            and p.layer == s.layer
+                            and p.rect.contains(s.rect)
+                            for p in pins
+                        )
+
+                    rest = Rect.bounding(
+                        s.rect for s in layout.cell.shapes if not pin_metal(s)
+                    )
+                    beyond = [
+                        s for s in layout.cell.shapes if not rest.contains(s.rect)
+                    ]
+                    self.assertTrue(all(map(pin_metal, beyond)), beyond)
+
+    # The fixtures under a mirror_y and a half_turn, each with its twin,
+    # whose column ends at its joins or whose columns are no pins, whether
+    # it mirrors the pair, and the edges that each net's pins reach.
+    _IMAGED_EDGES: dict[str, tuple[str, bool, dict[str, tuple[Edge, ...]]]] = {
+        "edges_mirror_y": ("edges_mirror_y_plain", False, {"vss": ("top", "bottom")}),
+        "edges_half_turn": (
+            "half_turn",
+            True,
+            {"outn": ("top", "bottom"), "outp": ("top", "bottom")},
+        ),
+    }
+
+    def test_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn(self) -> None:
+        # A mirror_y and a half_turn pair a column's end at the top edge
+        # with one at the bottom edge, which the lowering doesn't reflect
+        # across the cell's edges: each net's pins reach its edges, and the
+        # cell is as large as its twin's. Under the half_turn, the twin's
+        # columns run to the edges too: a column that ends at its one join
+        # has no height, and is no column whose end could stand near the
+        # edge, as a picture's that ends at its port does.
+        for fixture, (plain, mirrored, edges) in self._IMAGED_EDGES.items():
+            for pdk in ("gf180mcuD", "sky130A"):
+                with self.subTest(fixture=fixture, pdk=pdk):
+                    _, layout, _ = self.lowered(fixture, pdk, mirrored=mirrored)
+                    box = layout.cell.bbox
+                    for net, sides in edges.items():
+                        for edge in sides:
+                            self.assertEqual(
+                                pinning.unreached(layout.cell.pins, box, {net: edge}),
+                                [],
+                            )
+                    _, twin, _ = self.lowered(plain, pdk, mirrored=mirrored)
+                    self.assertEqual(box, twin.cell.bbox)
 
     def test_a_column_lowers_landed_between_two_contacts(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
@@ -2217,6 +2316,13 @@ def main() -> None:
         "--lone_terminal",
         "--column_within",
         "--columns",
+        "--edges_both",
+        "--edges_both_mirror_x",
+        "--edges_sides",
+        "--edges_sides_mirror_x",
+        "--edges_mirror_y",
+        "--edges_mirror_y_plain",
+        "--edges_half_turn",
         "--layer_change",
         "--landings",
         "--over",

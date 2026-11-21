@@ -2146,6 +2146,46 @@ py_test(
     ],
 )
 
+# Parameters that state where pins stand, for abutting_pins_test.
+proto_library(
+    name = "stated_pins_test_proto",
+    srcs = ["stated_pins_test.proto"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "stated_pins_test_py_pb2",
+    deps = [":stated_pins_test_proto"],
+)
+
+# A cell that abuts its neighbours and pins whose places the parameters state
+# (abutting_pins_test.py), which the lowering keeps and finish checks, on
+# cells routed from the supplies' and the edges' graphs kept as text. Small: it
+# took 6.4 s in a run of //ledare/... and //framework_tests/... that started at
+# a 1-minute load near 34 on 32 cores (2026-11-21); four times that, 26 s, is
+# within small's 60 s.
+py_test(
+    name = "abutting_pins_test",
+    size = "small",
+    srcs = ["abutting_pins_test.py"],
+    data = [":kept_graphs"],
+    deps = [
+        ":abutment",
+        ":cells",
+        ":layout",
+        ":stated_pins_test_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_texts",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
 # Parameters that state single cuts, for layout_test.
 proto_library(
     name = "layout_test_proto",
@@ -2253,14 +2293,22 @@ py_test(
     ],
 )
 
-# The graphs that stated_techniques_test keeps as text, which the pictures'
-# kept_graphs writes and kept_graphs_test holds to their pictures until 7h.
+# The graphs that stated_techniques_test and abutting_pins_test keep as text,
+# which the pictures' kept_graphs writes and kept_graphs_test holds to their
+# pictures until 7h.
 filegroup(
     name = "kept_graphs",
     testonly = True,
     srcs = [
+        "testdata/edges_sides.txtpb",
         "testdata/shielded.txtpb",
         "testdata/shielded_strapped.txtpb",
+        "testdata/supplies_jogged.txtpb",
+        "testdata/supplies_rails.txtpb",
+        "testdata/supplies_rails_plain.txtpb",
+        "testdata/supplies_rails_unarrowed.txtpb",
+        "testdata/supplies_strap.txtpb",
+        "testdata/supplies_strap_unexported.txtpb",
         "testdata/unrelated_fixed.txtpb",
     ],
 )

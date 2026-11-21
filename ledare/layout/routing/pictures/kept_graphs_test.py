@@ -2,7 +2,8 @@
 (kept_graphs.py) are their pictures' expansions still, and draw the cells
 that their pictures draw: each kept graph equal to its picture's expansion
 on every PDK, and its finished cell's library, lowered as the test lowers
-it, byte for byte its picture's, drawn by `draw`; and for the shielded
+it, byte for byte its picture's, drawn by `draw`, or, of a graph whose
+cell doesn't finish, the cell's message; and for the shielded
 graph's spacings, which the test adds to it as a diagram's expansion holds
 them, at 2 and 20 times the least spacing, the same of the picture expanded
 with the spacing stated, the factor of 20 refused by the lowering on both.
@@ -40,16 +41,28 @@ def _kept(name: str) -> Path:
 def _expanded(kept: Kept, pdk: str, stated: Sequence[Stated]) -> Graph:
     """``kept``'s picture expanded on its rows on ``pdk`` with ``stated``."""
     _, native = kept.placed(pdk)
-    return expand(parse(kept.picture), native, name="kept", techniques=stated).graph
+    return expand(
+        parse(kept.picture),
+        native,
+        name="kept",
+        symmetry=kept.symmetry,
+        techniques=stated,
+    ).graph
 
 
 def _pictures_cell(kept: Kept, pdk: str, stated: Sequence[Stated]) -> bytes:
     """``kept``'s picture drawn by `draw` with ``stated`` and finished: its
     cell's library."""
     layout, native = kept.placed(pdk)
-    expansion = expand(parse(kept.picture), native, name="kept", techniques=stated)
+    expansion = expand(
+        parse(kept.picture),
+        native,
+        name="kept",
+        symmetry=kept.symmetry,
+        techniques=stated,
+    )
     draw(layout, expansion, native)
-    return _library(layout, pdk)
+    return _library(layout, pdk, kept.finishes)
 
 
 def _kept_cell(kept: Kept, pdk: str, stated: Sequence[Stated], graph: Graph) -> bytes:
@@ -59,10 +72,14 @@ def _kept_cell(kept: Kept, pdk: str, stated: Sequence[Stated], graph: Graph) -> 
     layout, native = kept.placed(pdk)
     layout.state(*stated)
     apply_lowering(layout, graph, native.pins, objects_of(native))
-    return _library(layout, pdk)
+    return _library(layout, pdk, kept.finishes)
 
 
-def _library(layout: Layout, pdk: str) -> bytes:
+def _library(layout: Layout, pdk: str, finishes: bool = True) -> bytes:
+    """The finished cell's library, or where it doesn't finish, the cell's
+    message as it stands."""
+    if not finishes:
+        return layout.cell.proto().SerializeToString(deterministic=True)
     return layout.finish().library(pdk).SerializeToString(deterministic=True)
 
 
