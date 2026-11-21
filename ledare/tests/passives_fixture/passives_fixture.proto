@@ -1,0 +1,34 @@
+// The parameters of Ledare's fixture of passives placed by parents: an RC
+// and a diode, each a block, and the parents that place them, whose
+// children's parameters the build fills in from their targets (`children`
+// in BUILD.bazel).
+
+edition = "2023";
+
+package ledare.tests.passives_fixture;
+
+import "ledare/units.proto";
+
+message RcParameters {
+  // The MIM capacitor's width and length.
+  ledare.Length size = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message DiodeParameters {
+  // The diode's width and length.
+  ledare.Length size = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message TwoRcParameters {
+  RcParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  RcParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message RcAndRParameters {
+  RcParameters rc = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message TwoDiodesParameters {
+  DiodeParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  DiodeParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+}

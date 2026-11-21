@@ -1361,20 +1361,20 @@ decks but for `m1`'s least area (SKY130's met1.6, GF180MCU's M1.3), which only
 routing meets, the test checking instead that every smaller piece of `m1` stands
 on a contact; the checks of `finish` that an unrouted cell can pass (the grid,
 the dummies, shorts); and the fingers' recognition. Dummies keep LVS on rows of
-their own, routed from pictures (`dummies_check_test_<pdk>`), and via stacks get
-DRC and LVS; the wires between blocks are the shared chain fixture's
-(`ledare/tests/chain_fixture`), which its own DRC and LVS check. What the matrix
-lost with the engine's routing is LVS, the extraction and the symmetry test at
-its sizes, which only blocks' tests check, at theirs. Where the PDKs' rules
-can't be expressed in `LayoutRules`, rows are conservative: wells keep the
-spacing of wells on different nets, NMOS rows' substrate taps aren't across a
-well (SKY130's latch-up rule measures around wells), and a well tap row needs a
-PMOS row in its well. *Rejected:* deleting the matrix with the engine's routing
-(blocks draw only the sizes that they need); exempting every rule of `m1`'s area
-(SKY130's least area of holes, met1.7, would go unchecked); a picture per case
-to keep LVS (41 pictures for what a quick automatic default would route;
-proposals/framework_feedback.md, "Nothing routes rows that no picture was
-written for").
+their own, routed from pictures (`dummies_check_test_<pdk>`); via stacks up to
+m5 and the wires between blocks are the shared chain fixture's `vias` and
+`chain` (`ledare/tests/chain_fixture`), which their own DRC and LVS check. What
+the matrix lost with the engine's routing is LVS, the extraction and the
+symmetry test at its sizes, which only blocks' tests check, at theirs. Where the
+PDKs' rules can't be expressed in `LayoutRules`, rows are conservative: wells
+keep the spacing of wells on different nets, NMOS rows' substrate taps aren't
+across a well (SKY130's latch-up rule measures around wells), and a well tap row
+needs a PMOS row in its well. *Rejected:* deleting the matrix with the engine's
+routing (blocks draw only the sizes that they need); exempting every rule of
+`m1`'s area (SKY130's least area of holes, met1.7, would go unchecked); a
+picture per case to keep LVS (41 pictures for what a quick automatic default
+would route; proposals/framework_feedback.md, "Nothing routes rows that no
+picture was written for").
 
 **A fixture of Ledare's whose subject isn't the tap distance draws sky130A at
 Magic's 15 um where the descriptor's 6 um would refuse it; one whose subject is

@@ -1,0 +1,35 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                right_end(pair),
+            ],
+            rows = [
+                pair := cells(
+                    "X1 X2",
+                    above = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(pair, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_g := track(
+                            wire(
+                                "g",
+                                contacts(pair, "g"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

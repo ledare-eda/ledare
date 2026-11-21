@@ -1,0 +1,33 @@
+two_below = p().bottom_units == 2
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(divider),
+                vin_up := column("vin"),
+                out_out := column("out"),
+                vss_up := column("vss"),
+                right_end(divider),
+            ],
+            rows = [
+                t_vin := track(wire("vin", vin_up, layer = "m4", to = "left", pin = True)),
+                t_vss := track(wire("vss", vss_up, layer = "m4", to = "right", pin = True)),
+                t_out_top := track(
+                    wire("out", out_out, layer = "m4", to = "right", pin = True),
+                    when = not two_below,
+                ),
+                divider := cells("X"),
+                t_out_bottom := track(
+                    wire("out", out_out, layer = "m4", to = "right", pin = True),
+                    when = two_below,
+                ),
+            ],
+            straps = [
+                strap("vin", [contacts(divider, "vin"), vin_up], layer = "m3"),
+                strap("out", [contacts(divider, "out"), out_out], layer = "m3"),
+                strap("vss", [contacts(divider, "vss"), vss_up], layer = "m3"),
+            ],
+        ),
+    ],
+)

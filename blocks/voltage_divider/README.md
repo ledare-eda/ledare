@@ -125,13 +125,19 @@ feeds the body by an `m2` strap that lands at the rail's end. Its `require`
 refuses another chain than the targets' two, naming
 `voltage_divider_procedural`, whose procedural layout draws any.
 
-The pins are `m3`, as a parent's `Layout.connect` lands a via stack on each,
-whose pad on the pin's layer must fit within the pin's height, 0.38 µm on
-GF180MCU and 0.32 µm on SKY130, which no `m1` run at a unit's head is (0.23 and
-0.14 µm tall). The schematic declares no edge for them, as
+The pins are `m3` columns that reach the cell's edges, `vin`'s and `vss`'s from
+the bottom edge to the top and `out`'s to the nearer edge, where a parent
+reaches them from outside the cell, which leaves no layer open: a diagram
+parent's `m3` column stands on each pin, out of an edge that the pin reaches, to
+a track beyond it
+([stick_format.md, Rows of cells](../../docs/stick_format.md#rows-of-cells)). A
+via that lands on a pin needs its pad on the pin's layer within the pin's
+height, 0.38 µm on GF180MCU and 0.32 µm on SKY130, which no `m1` run at a unit's
+head is (0.23 and 0.14 µm tall). The schematic declares no edge for them, as
 `voltage_divider_procedural`, which draws the same schematic, keeps its `m1`
-pins at the heads. `voltage_divider_layout_test` joins every pin from a parent
-with `connect`, in every order, on both PDKs at both chains.
+pins at the heads. `voltage_divider_layout_test` draws such a parent,
+`voltage_divider_parent.stk`, over the cells that the build drew, on both PDKs
+at both chains, joining every pin.
 
 The diagram states the cuts that the design needs, each where the lowering would
 otherwise choose, and keeps no single cut:

@@ -206,17 +206,37 @@ def two(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
         )
 
 
-def _place_two(layout: Layout, beside: bool = True) -> None:
-    """Places `two`'s inverters, X2 to the right of X1 or above it, and
-    joins them by net."""
-    x1 = layout.instance("X1")
-    x2 = layout.instance("X2")
-    if beside:
-        x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-    else:
-        x2.place(left=x1.bbox.x0, bottom=x1.bbox.y1 + 2000)
-    for net in ("a", "y1", "y2", "vdd", "vss"):
-        layout.connect(net)
+def _place_two(layout: Layout) -> None:
+    """Places `two`'s inverters, the cells that their own layouts drew
+    (`Cell.place`), X2 2 um to the right of X1, and joins them by net: a,
+    vdd and vss each by the parent's own m4 wire across the cell, a pin,
+    with a via down to each of its pins, one pitch apart below the lowest
+    top of the pins, which all three reach there; y1 and y2 each its
+    inverter's pin."""
+    x1, x2 = (
+        layout.cell.place(
+            name,
+            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
+        )
+        for name in ("X1", "X2")
+    )
+    x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
+    for k, placed in ((1, x1), (2, x2)):
+        for pin in placed.pins("y"):
+            layout.add(pin.layer, pin.rect, f"y{k}")
+            layout.pin(f"y{k}", pin.layer, pin.rect)
+    tech = layout.tech
+    half = tech.width("m4") // 2
+    pitch = 2 * (tech.width("m4") + tech.space("m4"))
+    top = min(pin.rect.y1 for placed in (x1, x2) for pin in placed.pins())
+    box = x1.bbox.union(x2.bbox)
+    for k, net in enumerate(("a", "vdd", "vss"), start=1):
+        y = tech.snap_down(top - k * pitch)
+        for placed in (x1, x2):
+            for pin in placed.pins(net):
+                layout.via(net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
+        layout.wire(net, "m4", (box.x0 + half, y), (box.x1 - half, y))
+        layout.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
 def _two_layout() -> LayoutGenerator[units_pb2.Length]:
@@ -1933,7 +1953,13 @@ class HierarchyTest(unittest.TestCase):
         self.assertEqual(len(cell.library(self.pdk.name).cells), 3)
 
     def test_connect_joins_blocks_side_by_side(self) -> None:
-        cell = _two_cell(units.um(2), self.pdk)
+        layout = _two(units.um(2), self.pdk)
+        x1 = layout.instance("X1")
+        x2 = layout.instance("X2")
+        x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
+        for net in ("a", "y1", "y2", "vdd", "vss"):
+            layout.connect(net)
+        cell = layout.finish()
         box = cell.bbox
         trunks = {}
         for net in ("a", "y1", "y2", "vdd", "vss"):
@@ -1961,10 +1987,13 @@ class HierarchyTest(unittest.TestCase):
         layout = _two(units.um(2), self.pdk)
         with self.assertRaisesRegex(LayoutError, "no placed block has a pin on a"):
             layout.connect("a")
+        x1 = layout.instance("X1")
+        x2 = layout.instance("X2")
+        x2.place(left=x1.bbox.x0, bottom=x1.bbox.y1 + 2000)
         with self.assertRaisesRegex(
             LayoutError, "the pins of a don't overlap vertically"
         ):
-            _place_two(layout, beside=False)
+            layout.connect("a")
 
     def test_a_module_has_one_cell(self) -> None:
         # Parameters that differ only in how they are written make the same

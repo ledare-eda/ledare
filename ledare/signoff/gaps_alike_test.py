@@ -43,25 +43,55 @@ def held_layout(p: units_pb2.Length, layout: Layout) -> None:
     rows held equal."""
     inverter_case.place_inverter(layout)
     layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=WHY))
-    layout.leave_open("m3", "m4", why="a parent's connect joins its pins from m4")
+    layout.leave_open("m4", why="its parent joins its ground's pins on m4, over it")
     graph_texts.drawn(layout, inverter_case.ROUTING)
 
 
-@generator(parameters=units_pb2.Length, ports=PORTS)
+@generator(
+    parameters=units_pb2.Length,
+    ports=[
+        *(
+            port
+            for k in (1, 2)
+            for port in (inp(f"a{k}"), out(f"y{k}"), supply(f"vdd{k}"))
+        ),
+        ground("vss"),
+    ],
+)
 def held_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two of the inverters, X1 driving X2 through mid."""
-    netlist.add("X1", held(p, pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", held(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+    """Two of the inverters, each on nets of its own but the substrate's,
+    vss, which their taps tie to: one cell placed twice."""
+    for k in (1, 2):
+        netlist.add(
+            f"X{k}", held(p, pdk), a=f"a{k}", y=f"y{k}", vdd=f"vdd{k}", vss="vss"
+        )
 
 
 @layout(schematic=held_pair)
 def held_pair_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """X2 2 um to the right of X1, their pins joined by net."""
-    x1 = layout.instance("X1")
-    x2 = layout.instance("X2")
+    """X2 2 um to the right of X1, each placed by `Cell.place` as its own
+    layout drew it, their pins the parent's, and vss, the one net of both,
+    joined by the parent's own m4 wire over them, with a via down to each
+    of its pins."""
+    x1, x2 = (
+        layout.cell.place(
+            name,
+            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
+        )
+        for name in ("X1", "X2")
+    )
     x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-    for net in ("vss", "a", "mid", "y", "vdd"):
-        layout.connect(net)
+    for k, placed in ((1, x1), (2, x2)):
+        for pin in placed.pins():
+            net = pin.net if pin.net == "vss" else f"{pin.net}{k}"
+            layout.add(pin.layer, pin.rect, net)
+            layout.pin(net, pin.layer, pin.rect)
+    tech = layout.tech
+    y = tech.snap_down(x1.bbox.cy)
+    xs = [tech.snap_down(pin.rect.cx) for c in (x1, x2) for pin in c.pins("vss")]
+    for x in xs:
+        layout.via("vss", x, y, "m3", "m4")
+    layout.wire("vss", "m4", (min(xs), y), (max(xs), y))
 
 
 class GapsAlikeTest(unittest.TestCase):

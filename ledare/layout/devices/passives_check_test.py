@@ -12,23 +12,24 @@ import re
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare import units, units_pb2
-from ledare.layout import child_cells, eda, extracted_marks, extraction, gds, names
-from ledare.layout.cell import Pin
-from ledare.layout.layout import Cell, Devices, Layout, Rect, layout
+from ledare import units
+from ledare.layout import eda, extracted_marks, extraction, gds, names
+from ledare.layout.layout import Cell, Devices, Layout, Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.quantity.quantity import value_in
-from ledare.schematic.schematic import Block, Netlist, generator, ground, inout
+from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 from ledare.sim import netlister
+from ledare.tests.passives_fixture import testing as passives
+from ledare.tests.passives_fixture.two_diodes import two_diodes
 
 PDK = ""
 MAGIC = ""
@@ -40,158 +41,6 @@ def _runfile(path: str) -> Path:
     located = files.Rlocation(path) if files is not None else None
     assert located is not None, path
     return Path(located)
-
-
-@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
-def rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A resistor 40 um long from a to b, and a MIM capacitor `p` wide and
-    long from b to vss."""
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(40))
-    netlist.add("R", resistor, a="a", b="b", body="vss")
-    netlist.add("C", pdk.capacitor_class("mim").capacitor(w=p, l=p), a="b", b="vss")
-
-
-@layout(schematic=rc)
-def rc_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The resistor, the columns of a and b, the capacitor and the column of
-    vss, left to right, leaving m3 and m4 open to its parent's connect."""
-    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
-    r = layout.resistors("R")
-    pitch = layout.column_pitch()
-    x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
-    x_b = x_a + pitch
-    c = layout.capacitor("C")
-    c.place(left=x_b + pitch // 2 + c.clearance, bottom=r.bbox.y0)
-    x_vss = layout.tech.snap_up(c.bbox.x1 + c.clearance + pitch // 2)
-    layout.route("a", r.terminal("R", "a"), x_a)
-    layout.route("b", r.terminal("R", "b"), x_b)
-    layout.route("b", c.terminal("C", "a"), x_b)
-    bottom = c.terminal("C", "b")
-    if layout.pdk.name == "gf180mcuD":
-        # Reach GF's MIM bottom plate through Via4. Via3 on its Metal4
-        # conductor outside FuseTop is forbidden by MIMTM.10.
-        x_bottom = layout.tech.snap_down(bottom.rect.cx)
-        y_bottom = layout.tech.snap_down(bottom.rect.cy)
-        layout.via("vss", x_bottom, y_bottom, "m4", "m5")
-        layout.wire("vss", "m5", (x_bottom, y_bottom), (x_vss, y_bottom))
-        layout.via("vss", x_vss, y_bottom, "m3", "m5")
-    else:
-        layout.route("vss", bottom, x_vss)
-    layout.route("vss", r.terminal("R", "body"), x_vss)
-    for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
-        layout.column(net, x)
-
-
-@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("y"), ground("vss")])
-def two_rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two `rc` in a chain."""
-    netlist.add("X1", rc(p, pdk), a="a", b="n", vss="vss")
-    netlist.add("X2", rc(p, pdk), a="n", b="y", vss="vss")
-
-
-@layout(schematic=two_rc)
-def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1")
-    second = layout.instance("X2")
-    layout.side_by_side(first, second)
-    for net in ("vss", "n", "a", "y"):
-        if net == "vss" and layout.pdk.name == "gf180mcuD":
-            _bridge_vss_above(layout, [first.pin(net), second.pin(net)])
-        else:
-            layout.connect(net)
-
-
-def _bridge_vss_above(
-    layout: Layout, pins: Sequence[Pin], column_x: int | None = None
-) -> None:
-    """Join GF MIM ground on Metal5 without merging Via3 into its plate."""
-    tech = layout.tech
-    y = tech.snap_up(max(pin.rect.y1 for pin in pins) + 5000)
-    xs: list[int] = []
-    for pin in pins:
-        x = tech.snap_down(pin.rect.cx)
-        xs.append(x)
-        layout.wire("vss", "m3", (x, tech.snap_down(pin.rect.cy)), (x, y))
-        layout.via("vss", x, y, "m3", "m5")
-    if column_x is not None:
-        xs.append(column_x)
-        layout.via("vss", column_x, y, "m3", "m5")
-    layout.wire("vss", "m5", (min(xs), y), (max(xs), y))
-    half = tech.width("m5") // 2
-    layout.pin("vss", "m5", Rect(min(xs) - half, y - half, max(xs) + half, y + half))
-
-
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inout("a"), inout("b"), inout("c"), inout("d"), ground("vss")],
-)
-def rc_and_r(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An `rc` from a to b, and a resistor of its own from c to d."""
-    netlist.add("X1", rc(p, pdk), a="a", b="b", vss="vss")
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-    netlist.add("R", resistor, a="c", b="d", body="vss")
-
-
-@layout(schematic=rc_and_r)
-def rc_and_r_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The `rc`, and the resistor in this cell beside it at its clearance,
-    with the columns of vss, c and d to its right."""
-    x1 = layout.instance("X1")
-    r = layout.resistors("R")
-    r.place(left=layout.tech.snap_up(x1.bbox.x1 + r.clearance), bottom=x1.bbox.y0)
-    pitch = layout.column_pitch()
-    x_vss = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
-    for net, terminal, x in (
-        ("vss", "body", x_vss),
-        ("c", "a", x_vss + pitch),
-        ("d", "b", x_vss + 2 * pitch),
-    ):
-        layout.route(net, r.terminal("R", terminal), x)
-        layout.column(net, x)
-    # vss is a port, so its wire spans the cell, over this cell's column.
-    if layout.pdk.name == "gf180mcuD":
-        _bridge_vss_above(layout, [x1.pin("vss")], x_vss)
-    else:
-        y = layout.connect("vss").y
-        layout.via("vss", x_vss, y, "m3", "m4", landed=("m3", "m4"))
-    for net in ("a", "b"):
-        layout.connect(net)
-
-
-@generator(parameters=units_pb2.Length, ports=[inout("g"), ground("vss")])
-def diode(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An N+ diode `p` square from vss, the substrate, to g."""
-    netlist.add("D", pdk.diode_class("ndiode").diode(w=p, l=p), a="vss", c="g")
-
-
-@layout(schematic=diode)
-def diode_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The diode, its terminals' columns to its right, leaving m3 and m4
-    open to its parent's connect."""
-    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
-    d = layout.diode("D")
-    pitch = layout.column_pitch()
-    x = layout.tech.snap_up(d.bbox.x1 + d.clearance + pitch // 2)
-    for net, terminal in (("vss", "a"), ("g", "c")):
-        layout.route(net, d.terminal("D", terminal), x)
-        layout.column(net, x)
-        x += pitch
-
-
-@generator(parameters=units_pb2.Length, ports=[inout("g"), ground("vss")])
-def two_diodes(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two `diode`s on g, each a block of its own."""
-    for name in ("X1", "X2"):
-        netlist.add(name, diode(p, pdk), g="g", vss="vss")
-
-
-@layout(schematic=two_diodes)
-def two_diodes_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1")
-    second = layout.instance("X2")
-    layout.side_by_side(first, second)
-    for net in ("vss", "g"):
-        layout.connect(net)
 
 
 # Another resistor device that Magic's tech file defines on the layer of
@@ -545,29 +394,16 @@ class PassivesCheckTest(unittest.TestCase):
                         self._assert_scaled_diode_sizes(block, c, spice)
 
     def test_diodes_in_children(self) -> None:
-        """Two blocks of a diode each, which a parent places and connects,
-        pass DRC and LVS, which finds the children's diodes, and the
-        extraction with parasitics names their nets as the schematic
-        does."""
-        size = units.um(1)
-        block = two_diodes(size, self.pdk)
-        drawn = child_cells.draw(two_diodes_layout, size, self.pdk, [diode_layout])
-        path = self._verify("two_diodes", block, drawn.cell)
-        netlist = extraction.extract_parasitics(
-            self.magic, self.pdk, path, self.outputs / "two_diodes_rc", block.package
-        )
-        spice = netlist.read_text()
+        """Two blocks of a diode each, which a parent places and joins
+        (ledare/tests/passives_fixture's two_diodes, a stick diagram, whose
+        own DRC and LVS find the children's diodes): the extraction with
+        parasitics that its build wrote names their nets as the schematic
+        does, and gives each diode the schematic's area and perimeter."""
+        block = two_diodes(passives.parameters(self.pdk.name), self.pdk)
+        spice = passives.extracted(self.pdk.name).read_text()
         self.assertIsNone(extracted_marks.naming_error(spice))
         cell = self.pdk.diode_class("ndiode").descriptor.cell.lower()
         self._assert_diode_sizes(block, cell, spice, 2)
-
-    def test_wires_across_a_capacitor(self) -> None:
-        """A parent's wires across blocks with capacitors keep the space
-        that the capacitors' bottom plates and wide metal need, from shapes
-        of every net (GF180MCU's MIMTM.1 and M4.2b, SKY130's met4.5b)."""
-        size = units.um(20)
-        drawn = child_cells.draw(two_rc_layout, size, self.pdk, [rc_layout])
-        self._verify("wires_across", two_rc(size, self.pdk), drawn.cell)
 
     def test_nets_between_resistors_get_networks(self) -> None:
         """Extraction gives the nets between resistors resistor networks,
@@ -741,17 +577,6 @@ class PassivesCheckTest(unittest.TestCase):
             ):
                 with self.subTest(resistor_class=c.name, end=end):
                     self.assertGreaterEqual(with_heads, other)
-
-    def test_mask_hints_beside_a_block(self) -> None:
-        """A parent resistor beside a child keeps its drawn mask purposes
-        through Magic's GDS import for extraction and LVS. The same
-        composed layout must pass the package's DRC decks."""
-        size = units.um(20)
-        self._verify(
-            "mask_hints_beside_a_block",
-            rc_and_r(size, self.pdk),
-            child_cells.draw(rc_and_r_layout, size, self.pdk, [rc_layout]).cell,
-        )
 
 
 if __name__ == "__main__":

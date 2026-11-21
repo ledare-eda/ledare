@@ -1888,21 +1888,26 @@ class PlacedTest(unittest.TestCase):
             ],
         )
 
-    def test_connect_over_a_block(self) -> None:
+    def test_a_parents_wire_over_a_block(self) -> None:
         """A block on native rows, routed from a picture that keeps its
         pair's row clear of other nets' metal (`clear`), so that its group
-        meets no unrelated conductors by itself, placed by `Layout.instance`
-        under the parent's `connect` wire of its bias across the pair's
-        row: both members have as many fingers under it, so its group meets
-        the same metal, and the wire is another net's metal over their
-        gates, which falls short of no unrelated conductors: that shortfall is
-        the parent's. The parent's G13 fills no notch over X1's gates, a
-        child's, which it reads flat: a fill there covered M1's gates more
-        than M2's, which fell short of the same metal."""
+        meets no unrelated conductors by itself, placed by `Cell.place`
+        under the parent's own m4 wire of its bias across the pair's row, at
+        the height of M1's channels: both members have as many fingers under
+        it, so its group meets the same metal, and the wire is another net's
+        metal over their gates, which falls short of no unrelated
+        conductors: that shortfall is the parent's. The parent's G13 fills
+        no notch over X1's gates, a child's, which it reads flat: a fill
+        there covered M1's gates more than M2's, which fell short of the
+        same metal. A diagram parent's track over a row of cells can't say
+        it: a diagram doesn't hold a track at a height over a child's gates,
+        as this wire must stand."""
         pdk = pdk_lib.load("gf180mcuD")
         block = biased(NoParameters(), pdk)
         layout_ = Layout(block, pdk, child_cells.drawn(block, pdk, [routed_layout]))
-        x1 = layout_.instance("X1")
+        x1 = layout_.cell.place(
+            "X1", layout_.children.cell("X1", block.instance("X1"), pdk)
+        )
         _export(layout_, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
         (own,) = _report(x1.cell, package, "gf180mcuD").groups
@@ -1910,7 +1915,7 @@ class PlacedTest(unittest.TestCase):
         middle = max(
             f.channel.cy for f in fingers(x1.cell, package) if f.device == "M1"
         )
-        layout_.connect("bias", y=middle)
+        _wire_across(layout_, x1, "bias", layout_.tech.snap_down(middle))
         cell = layout_.finish()
         report = _report(cell, layout_.schematic.package, "gf180mcuD", tested=[x1.cell])
         (group,) = report.groups
@@ -1950,6 +1955,19 @@ def routed_layout(p: NoParameters, layout: Layout) -> None:
     layout.place_rows(*PLAIN)
     layout.state(clear("pair"))
     graph_texts.drawn(layout, ROUTING)
+
+
+def _wire_across(layout: Layout, placed: Instance, net: str, y: int) -> None:
+    """The parent's own wire of `net` on m4 at `y`, across `placed`'s box,
+    with a via down to each of its pins of `net` there, and the wire its
+    port's pin."""
+    tech = layout.tech
+    half = tech.width("m4") // 2
+    for pin in placed.pins(net):
+        layout.via(net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
+    box = placed.bbox
+    layout.wire(net, "m4", (box.x0 + half, y), (box.x1 - half, y))
+    layout.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
 def _export(layout: Layout, placed: Instance, *nets: str) -> None:

@@ -1,0 +1,41 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cell, r, body),
+                right_end(cell, r, body),
+                vss_col := column("vss"),
+                c_pin := column("c", to = "top", pin = True),
+                d_pin := column("d", to = "bottom", pin = True),
+            ],
+            rows = [
+                cell := cells(
+                    "X1",
+                    above = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(cell, "vss"),
+                                vss_col,
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_a := track(
+                            wire("a", contacts(cell, "a"), layer = "m4", to = "left", pin = True),
+                        ),
+                        t_b := track(
+                            wire("b", contacts(cell, "b"), layer = "m4", to = "right", pin = True),
+                        ),
+                    ],
+                ),
+                r := resistors("R", body := rail("vss", vss_col)),
+            ],
+            straps = [
+                strap("c", contacts(r, "c"), c_pin),
+                strap("d", contacts(r, "d"), d_pin),
+            ],
+        ),
+    ],
+)

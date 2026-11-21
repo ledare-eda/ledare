@@ -3223,11 +3223,14 @@ parity decides); layout cases with DRC and LVS checks of the block's own, which
 a declared variant with the spec replaces ("A block is its schematic, bench and
 spec, and its layout once drawn").
 
-**The divider's pins are m3, which a parent's connect can join.** Its default
-layout is a picture block's now, and a parent must be able to join it:
-`Layout.connect` lands a via stack on each pin, whose pad on the pin's layer
-must fit within the pin's height, 0.38 µm on GF180MCU and 0.32 µm on SKY130,
-which no `m1` run at a unit's head is, 0.23 and 0.14 µm tall, and `width` sizes
+**The divider's pins are m3 columns at its edges, which a parent reaches from
+outside it.** Its default layout is its stick diagram, and a parent must be able
+to join it: the cell leaves no layer open, so a diagram parent reaches each pin
+from outside it, an `m3` column standing on the pin, out of an edge that the pin
+reaches, to a track beyond it (`voltage_divider_layout_test`'s
+`voltage_divider_parent.stk`); a via that lands on a pin needs its pad on the
+pin's layer within the pin's height, 0.38 µm on GF180MCU and 0.32 µm on SKY130,
+which no `m1` run at a unit's head is, 0.23 and 0.14 µm tall; and `width` sizes
 wires from `m2` up only. So `vin`'s and `vss`'s pins are `m3` straps (`↕`) from
 the bottom edge to the top, beside the row, outside its brackets, so that no
 metal of theirs stands over a unit, as the units' moderate match asks the same

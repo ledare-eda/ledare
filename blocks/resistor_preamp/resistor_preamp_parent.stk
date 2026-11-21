@@ -1,0 +1,33 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(preamp),
+                outn_up := column("outn"),
+                inn_down := column("inn"),
+                ibias_down := column("ibias"),
+                inp_down := column("inp"),
+                outp_up := column("outp"),
+                right_end(preamp),
+            ],
+            rows = [
+                t_outn := track(wire("outn", outn_up, layer = "m4", to = "left", pin = True)),
+                t_outp := track(wire("outp", outp_up, layer = "m4", to = "right", pin = True)),
+                preamp := cells("X"),
+                t_inn := track(wire("inn", inn_down, layer = "m4", to = "left", pin = True)),
+                t_inp := track(wire("inp", inp_down, layer = "m4", to = "right", pin = True)),
+                t_ibias := track(wire("ibias", ibias_down, layer = "m4", to = "left", pin = True)),
+            ],
+            straps = [
+                strap("outn", [contacts(preamp, "outn"), outn_up], layer = "m3"),
+                strap("outp", [contacts(preamp, "outp"), outp_up], layer = "m3"),
+                strap("inn", [contacts(preamp, "inn"), inn_down], layer = "m3"),
+                strap("inp", [contacts(preamp, "inp"), inp_down], layer = "m3"),
+                strap("ibias", [contacts(preamp, "ibias"), ibias_down], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(preamp),
+    ],
+)
