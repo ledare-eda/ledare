@@ -395,9 +395,11 @@ descriptor_set(
 # layout of its circuit's blocks, given the child's cells, byte for byte as
 # `place_rows` placed them with the cells, the child an instance where the
 # rows put it; and its diagram with a `pass_through` or an `exclude_fill`,
-# whose output no step draws yet, failing a step at the statement's line,
-# never drawn with it dropped. Small: its four builds of the diagram take
-# a few seconds.
+# built by every step: the port's pins copies of the child's, and the fill
+# kept out of the child; and two rows of the child, the lower mirrored, in a
+# copy of its circuit, which the lowering places again apart, the pins
+# passed through those of the cells where they stand at last. Small: its
+# builds of the diagram take a few seconds.
 py_test(
     name = "parent_drawn_steps_test",
     size = "small",
@@ -433,8 +435,10 @@ py_test(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:errors",
         "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",

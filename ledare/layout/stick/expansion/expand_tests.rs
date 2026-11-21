@@ -1053,41 +1053,57 @@ fn a_continuation_stops_at_a_pin_that_it_doesnt_continue() {
     );
 }
 
-/// The diagram of a row of the stages with `statement` among its layout's
-/// statements, expanded: the messages of what it refuses.
-fn refused_with(statement: &str) -> Vec<String> {
-    let text = stages("").replace(
+/// The diagram of a row of the stages with `statements` among its layout's
+/// statements, expanded.
+fn stated(statements: &str) -> Result<Expanded, Vec<String>> {
+    expanded(&stages("").replace(
         "    ],\n)",
-        &format!("    ],\n    statements = [{statement}],\n)"),
-    );
-    expanded(&text).unwrap_err()
+        &format!("    ],\n    statements = [{statements}],\n)"),
+    ))
 }
 
 #[test]
-fn a_pass_through_is_refused_at_its_place_until_the_expansion_writes_its_pins() {
-    // The front end reads and checks it; the expansion, which doesn't
-    // write the pins passed yet, refuses it rather than drop the ports'
-    // pins.
+fn a_pass_through_passes_each_ports_pins_of_its_rows_cells() {
+    // The stages join bias, mid, tail, vdd and vss, of which tail is no
+    // port: each other's pins as placed, X1's two y pins among mid's.
+    let found = stated("pass_through(stages)").unwrap();
+    closed(&found);
+    let passed: Vec<(&str, Vec<&str>)> = found
+        .passed
+        .iter()
+        .map(|p| {
+            (
+                p.port.as_str(),
+                p.contacts.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
     assert_eq!(
-        refused_with("pass_through(stages)"),
+        passed,
         [
-            "`pass_through` is read and checked, but not yet drawn: the expansion doesn't \
-             write the pins that it passes yet (proposals/stick_hierarchy.md, step 4), so it \
-             is refused rather than dropped"
+            ("bias", vec!["stages.X1.a"]),
+            ("mid", vec!["stages.X1.y.0", "stages.X1.y.1", "stages.X2.a"]),
+            ("vdd", vec!["stages.X1.vdd", "stages.X2.vdd"]),
+            ("vss", vec!["stages.X1.vss", "stages.X2.vss"]),
         ]
     );
+    assert!(found.meets.is_empty() && found.fill_exclusions.is_empty());
 }
 
 #[test]
-fn an_exclude_fill_is_refused_at_its_place_until_the_expansion_writes_it() {
-    // The front end reads and checks it; the expansion, which doesn't
-    // write the cells excluded yet, refuses it rather than fill over them.
-    assert_eq!(
-        refused_with("exclude_fill(stages, why = \"the test's\")"),
-        [
-            "`exclude_fill` is read and checked, but not yet drawn: the expansion doesn't \
-             write the cells that it names yet (proposals/stick_hierarchy.md, step 4), so it \
-             is refused rather than dropped"
-        ]
-    );
+fn an_exclude_fill_names_its_rows_instances_and_its_reason() {
+    let found = stated("exclude_fill(stages, why = \"the test's\")").unwrap();
+    closed(&found);
+    let excluded: Vec<(Vec<&str>, &str)> = found
+        .fill_exclusions
+        .iter()
+        .map(|f| {
+            (
+                f.members.iter().map(String::as_str).collect(),
+                f.why.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(excluded, [(vec!["X1", "X2"], "the test's")]);
+    assert!(found.passed.is_empty());
 }

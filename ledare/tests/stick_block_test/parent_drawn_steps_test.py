@@ -11,11 +11,15 @@ holds; the child stands as an instance of the parent's cell, of its own
 module's cell, where the rows put it; and without the child's cells the
 row is refused at the diagram's line.
 
-And a row of cells' statement whose output no step draws yet,
-`pass_through` or `exclude_fill`, written in a copy of the diagram: the
-build's steps, run one after another as its actions run them, fail at the
-statement's line, and the drawing is never written, so that a diagram never
-builds with the statement dropped.
+And a row of cells' statement, `pass_through` or `exclude_fill`, written
+in a copy of the diagram, built by the build's steps one after another as
+its actions run them: the parent's pins of the port passed, copies of its
+child's, and the fill kept out of the child where the child states its
+area, as `Layout.exclude_fill` keeps it, and refused where it states none.
+And two rows of the child, the lower mirrored, in a copy of the parent's
+circuit that places it twice, which the lowering places again further
+apart: the pins that `pass_through` passes, of both rows, are the cells'
+where their instances stand at last.
 
 Its arguments name the files, by their rlocations, and Stick's and the
 rows' programs."""
@@ -35,9 +39,13 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
+from ledare.layout.cell import from_library
+from ledare.layout.cell_pb2 import Library, Rect
 from ledare.layout.errors import LayoutError
+from ledare.layout.geometry import Rect as Box
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram, stick_layout
 from ledare.pdk import pdk_pb2
@@ -191,9 +199,10 @@ class PlacedTest(unittest.TestCase):
             stick_layout.children_of([str(_located(ARGUMENTS.child_cells))])
 
 
-def _common(path: Path) -> list[str]:
+def _common(path: Path, circuit: Path | None = None) -> list[str]:
     """The flags that each of `stick_layout`'s steps takes of the diagram
-    at `path` and the variant, as the parent's actions give them."""
+    at `path` and the variant, as the parent's actions give them, its
+    circuit `circuit` where given."""
     variant = _variant()
     return [
         f"--block={_BLOCK}",
@@ -205,7 +214,7 @@ def _common(path: Path) -> list[str]:
         f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
         f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
         f"--parameters={variant.parameters}",
-        f"--circuit-in={variant.circuit}",
+        f"--circuit-in={circuit or variant.circuit}",
         f"--images={variant.images}",
         f"--pdk-descriptor={variant.descriptor}",
     ]
@@ -220,18 +229,23 @@ def _stick_layout(argv: list[str]) -> tuple[int, str]:
     return code, said.getvalue()
 
 
-def _built(text: str, work: Path) -> tuple[str, int, str]:
+def _built(
+    text: str, work: Path, child: Path | None = None, circuit: Path | None = None
+) -> tuple[str, int, str]:
     """The diagram `text`, written as parent_drawn.stk in `work`, built by
     the parent's steps one after another, as its actions run them, until
     one fails: that step's name, its status and what it printed; "draw"
-    and 0 where every step passes."""
+    and 0 where every step passes. The child's cells are `child`, its own
+    target's where None, and the parent's circuit `circuit`, its own where
+    None."""
+    cells = child if child is not None else _located(ARGUMENTS.child_cells)
     path = work / "parent_drawn.stk"
     path.write_text(text)
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     code, said = _stick_layout(
         [
             "declarations",
-            *_common(path),
+            *_common(path, circuit),
             f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
             f"--output={declared}",
             f"--statements={statements}",
@@ -250,11 +264,11 @@ def _built(text: str, work: Path) -> tuple[str, int, str]:
             f"--descriptors={_located(ARGUMENTS.descriptors)}",
             f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
             f"--parameters={variant.parameters}",
-            f"--circuit={variant.circuit}",
+            f"--circuit={circuit or variant.circuit}",
             f"--pdk-descriptor={variant.descriptor}",
             f"--declarations={declared}",
             f"--statements={statements}",
-            f"--cells={_located(ARGUMENTS.child_cells)}",
+            f"--cells={cells}",
             f"--output={rows}",
         ],
         capture_output=True,
@@ -267,7 +281,7 @@ def _built(text: str, work: Path) -> tuple[str, int, str]:
     code, said = _stick_layout(
         [
             "expand",
-            *_common(path),
+            *_common(path, circuit),
             f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
             f"--rows={rows}",
             f"--output={expanded}",
@@ -279,7 +293,7 @@ def _built(text: str, work: Path) -> tuple[str, int, str]:
     code, said = _stick_layout(
         [
             "draw",
-            *_common(path),
+            *_common(path, circuit),
             f"--declarations={declared}",
             f"--statements={statements}",
             f"--rows={rows}",
@@ -294,28 +308,44 @@ def _built(text: str, work: Path) -> tuple[str, int, str]:
                     ("circuit", "circuit.binpb"),
                 )
             ),
-            f"--child-cells={_CHILD}|{_located(ARGUMENTS.child_cells)}",
+            f"--child-cells={_CHILD}|{cells}",
         ]
     )
     return "draw", code, said
 
 
 class StatementsTest(unittest.TestCase):
-    """A row of cells' statement whose output no step draws yet fails the
-    build at its line, never dropped."""
+    """A row of cells' statements, written in a copy of the parent's
+    diagram, drawn by the build's steps: the pins that `pass_through`
+    passes, and the cells that `exclude_fill` names."""
 
-    def _refused(self, text: str, statement: str) -> None:
-        """`text`, the parent's diagram with `statement` written among its
-        statements, fails a step, which names the statement's line."""
+    def _written(self, text: str, statement: str) -> str:
+        """`text`, the parent's diagram, with `statement` written among its
+        statements."""
         written = text.replace(
             "    statements = [\n", f"    statements = [\n        {statement},\n", 1
         )
         self.assertNotEqual(written, text)
-        line = written.splitlines().index(f"        {statement},") + 1
+        return written
+
+    def _drawn(
+        self, text: str, statement: str, child: Library | None = None
+    ) -> tuple[Library, Rows]:
+        """`text`, the parent's diagram with `statement` written among its
+        statements, built by every step, its child's cells `child` where
+        given: the cells that it drew and the rows that `place_rows`
+        placed."""
+        written = self._written(text, statement)
         with tempfile.TemporaryDirectory() as work:
-            step, code, said = _built(written, Path(work))
-        self.assertEqual(code, 1, f"{step}: {said}")
-        self.assertRegex(said, rf"parent_drawn\.stk:{line}:\d+: ", f"{step}: {said}")
+            given = None
+            if child is not None:
+                given = Path(work) / "child.binpb"
+                given.write_bytes(child.SerializeToString())
+            step, code, said = _built(written, Path(work), given)
+            self.assertEqual((step, code), ("draw", 0), said)
+            cells = Library.FromString((Path(work) / "cells.binpb").read_bytes())
+            rows = Rows.FromString((Path(work) / "rows.binpb").read_bytes())
+        return cells, rows
 
     def test_the_parents_own_diagram_builds(self) -> None:
         """The diagram as it is passes every step, which the cases below
@@ -326,14 +356,10 @@ class StatementsTest(unittest.TestCase):
             )
         self.assertEqual((step, code), ("draw", 0), said)
 
-    def test_exclude_fill_is_refused_at_its_line(self) -> None:
-        self._refused(
-            _located(ARGUMENTS.diagram).read_text(),
-            'exclude_fill(x1, why = "the child keeps the fill out")',
-        )
-
-    def test_pass_through_is_refused_at_its_line(self) -> None:
-        """With g's track unpinned, so that `pass_through` passes g."""
+    def test_pass_through_pins_the_childs_pin_as_the_port(self) -> None:
+        """With g's track unpinned, so that `pass_through` passes g: the
+        parent's pins of g are a copy of each of its child's pins of g,
+        where the rows placed them, and metal of g under each."""
         text = _located(ARGUMENTS.diagram).read_text()
         unpinned = re.sub(
             r'(contacts\(x1, "g"\),\n\s*layer = "m4",\n\s*to = \["left", "right"\],\n)'
@@ -342,7 +368,194 @@ class StatementsTest(unittest.TestCase):
             text,
         )
         self.assertNotEqual(unpinned, text)
-        self._refused(unpinned, "pass_through(x1)")
+        cells, rows = self._drawn(unpinned, "pass_through(x1)")
+        (top,) = [c for c in cells.cells if c.name == cells.top]
+
+        def box(r: Rect) -> tuple[int, int, int, int]:
+            return (r.x0, r.y0, r.x1, r.y1)
+
+        contacts = [
+            (c.shape.layer, box(c.shape.rect))
+            for row in rows.rows
+            for c in row.contacts
+            if c.name.startswith("x1.X1.") and c.shape.net == "g"
+        ]
+        self.assertTrue(contacts)
+        pins = [(p.layer, box(p.rect)) for p in top.geometry.pins if p.net == "g"]
+        self.assertEqual(sorted(pins), sorted(contacts))
+        drawn = [(s.layer, box(s.rect)) for s in top.geometry.shapes if s.net == "g"]
+        for pin in contacts:
+            self.assertIn(pin, drawn)
+
+    def test_exclude_fill_of_a_child_that_states_its_area_is_drawn(self) -> None:
+        """Of a child that states an area fill-sensitive, as one of
+        capacitors states its own, here the child's cells with its box
+        stated so (gf180mcuD's PMNDMY): drawn, the statement stated as
+        `Layout.exclude_fill` states a block, which `finish` holds. A block
+        alone keeps the fill out by its own area, so the parent draws no
+        exclusion of its own, as `Layout.exclude_fill` draws none for one
+        block; the refusal below shows that the statement is stated."""
+        child = Library.FromString(_located(ARGUMENTS.child_cells).read_bytes())
+        (cell,) = [c for c in child.cells if c.name == child.top]
+        rects = [s.rect for s in cell.geometry.shapes]
+        area = cell.geometry.shapes.add(layer="pmndmy")
+        area.rect.x0 = min(r.x0 for r in rects)
+        area.rect.y0 = min(r.y0 for r in rects)
+        area.rect.x1 = max(r.x1 for r in rects)
+        area.rect.y1 = max(r.y1 for r in rects)
+        cells, _ = self._drawn(
+            _located(ARGUMENTS.diagram).read_text(),
+            'exclude_fill(x1, why = "the child keeps the fill out")',
+            child,
+        )
+        (top,) = [c for c in cells.cells if c.name == cells.top]
+        self.assertFalse([s for s in top.geometry.shapes if s.layer == "ndmy"])
+
+    def test_exclude_fill_of_a_child_that_states_no_area_is_refused(self) -> None:
+        """As `Layout.exclude_fill` refuses a block member whose own layout
+        states no area, at the drawing's `finish`."""
+        written = self._written(
+            _located(ARGUMENTS.diagram).read_text(),
+            'exclude_fill(x1, why = "the child keeps the fill out")',
+        )
+        with tempfile.TemporaryDirectory() as work:
+            step, code, said = _built(written, Path(work))
+        self.assertEqual((step, code), ("draw", 1), said)
+        self.assertIn("X1 states no area of its own", said)
+
+
+# Two rows of the child, X1 over X2 mirrored, in a copy of the parent's
+# circuit that places X2 too, from d2 and g2 to s: each row's d and g pins
+# on wires over it, and s, of both, joined through an m5 column beside the
+# rows and passed through; and between the rows an m3 wire of s, which the
+# child fills, so that the lowering widens the gap and places the upper row
+# again higher.
+_TWO_ROWS = """layout(
+    frames = [
+        frame(
+            columns = [
+                s_left := column("s", layer = "m5"),
+                left_end(x1, x2),
+                right_end(x1, x2),
+                s_right := column("s", layer = "m5"),
+            ],
+            rows = [
+                x1 := cells(
+                    "X1",
+                    above = [
+                        t_d := track(
+                            wire(
+                                "d",
+                                contacts(x1, "d"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_s := track(wire("s", contacts(x1, "s"), s_right, layer = "m4")),
+                        t_g := track(
+                            wire(
+                                "g",
+                                contacts(x1, "g"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                t_between := track(wire("s", s_left, s_right, layer = "m3")),
+                x2 := cells(
+                    "X2",
+                    mirrored = ["X2"],
+                    above = [
+                        t_d2 := track(
+                            wire(
+                                "d2",
+                                contacts(x2, "d2"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_s2 := track(wire("s", contacts(x2, "s"), s_right, layer = "m4")),
+                        t_g2 := track(
+                            wire(
+                                "g2",
+                                contacts(x2, "g2"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "d2", "g", "g2", "s"]),
+        pass_through(x1, x2),
+    ],
+)
+"""
+
+
+class TwoRowsTest(unittest.TestCase):
+    def test_passed_pins_are_the_cells_where_they_stand_at_last(self) -> None:
+        """s's pins of both rows, the mirrored row's too, passed through:
+        the parent's pins of s are exactly the cells' as their instances
+        stand once the lowering placed the rows again, each with the
+        parent's metal of s under it, on m3, which the child fills, where
+        only the child's own pins let a parent's metal stand."""
+        package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
+        (module,) = [m for m in package.modules if m.name == package.top]
+        for port in ("d", "g"):
+            (written,) = [p for p in module.ports if p.name == port]
+            added = module.ports.add()
+            added.CopyFrom(written)
+            added.name = f"{port}2"
+            module.netlist.nets.append(f"{port}2")
+        (x1,) = module.netlist.instances
+        x2 = module.netlist.instances.add()
+        x2.CopyFrom(x1)
+        x2.name = "X2"
+        for connection in x2.connections:
+            if connection.net in ("d", "g"):
+                connection.net += "2"
+        with tempfile.TemporaryDirectory() as work:
+            circuit = Path(work) / "circuit.binpb"
+            circuit.write_bytes(package.SerializeToString())
+            step, code, said = _built(_TWO_ROWS, Path(work), circuit=circuit)
+            self.assertEqual((step, code), ("draw", 0), said)
+            cells = Library.FromString((Path(work) / "cells.binpb").read_bytes())
+            rows = Rows.FromString((Path(work) / "rows.binpb").read_bytes())
+        top = from_library(cells)
+        self.assertTrue(
+            next(i for i in top.instances if i.name == "X2").transform.mirror
+        )
+        expected = sorted(
+            (pin.layer, pin.rect) for i in top.instances for pin in i.pins("s")
+        )
+        # On m3, which the child fills (it leaves m4 and m5 open).
+        self.assertEqual({layer for layer, _ in expected}, {"m3"})
+        self.assertEqual(len(expected), 2)
+        # Where `place_rows` first put them, before the lowering placed the
+        # rows again: elsewhere.
+        first = sorted(
+            (c.shape.layer, Box(r.x0, r.y0, r.x1, r.y1))
+            for row in rows.rows
+            for c in row.contacts
+            if c.shape.net == "s"
+            for r in (c.shape.rect,)
+        )
+        self.assertEqual(len(first), len(expected))
+        self.assertNotEqual(first, expected, "the lowering placed no row again")
+        pins = sorted((p.layer, p.rect) for p in top.pins if p.net == "s")
+        self.assertEqual(pins, expected)
+        own = {(shape.layer, shape.rect) for shape in top.shapes if shape.net == "s"}
+        for pin in expected:
+            self.assertIn(pin, own)
 
 
 def _main() -> None:

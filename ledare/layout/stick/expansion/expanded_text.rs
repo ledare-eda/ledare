@@ -256,6 +256,32 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             let _ = writeln!(out, "  {}: {}", opened.layers.join(", "), opened.why);
         }
     }
+    if !expanded.passed.is_empty() {
+        out.push_str("passes through:\n");
+        for passed in &expanded.passed {
+            let _ = writeln!(out, "  {}: {}", passed.port, passed.contacts.join(", "));
+        }
+    }
+    if !expanded.meets.is_empty() {
+        out.push_str("meets:\n");
+        for meet in &expanded.meets {
+            let _ = writeln!(
+                out,
+                "  {}: {} with {}, of {:?}, at {}",
+                meet.name,
+                meet.a.join(", "),
+                meet.b.join(", "),
+                meet.net,
+                place(file, text, meet.start)
+            );
+        }
+    }
+    if !expanded.fill_exclusions.is_empty() {
+        out.push_str("excluded from the fill:\n");
+        for excluded in &expanded.fill_exclusions {
+            let _ = writeln!(out, "  {}: {}", excluded.members.join(", "), excluded.why);
+        }
+    }
     if expanded.top_to_bottom {
         out.push_str("top to bottom: the drawing is its own image top to bottom as a whole\n");
     }

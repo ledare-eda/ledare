@@ -6,19 +6,23 @@
 //! the layout's statements that the caller states, each of
 //! [`crate::statements::stated`] but those that the rows draw by, which
 //! `stick_declarations` gives; the cell's abutting edges, its pins' places
-//! and the layers that it leaves open; and the vias' cuts that the joins state, by the vias' names in
-//! the graph.
+//! and the layers that it leaves open; of rows of cells, the pins that a
+//! `pass_through` passes, each `meet`'s two sets of pins and each
+//! `exclude_fill`'s instances, which the caller draws, checks and states;
+//! and the vias' cuts that the joins state, by the vias' names in the graph.
 
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{OpenLayers, RelaxationStatement};
+use expansion_rust_proto::ledare::stick::{FillExclusion, Meeting, PassedPin};
 use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::{EdgePin, SingleCuts};
+use placed_rust_proto::ledare::rows::contact::Kind;
 use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Coverage, Cuts, Def, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
+    Coverage, Cuts, Def, Half, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
 };
 use units_rust_proto::ledare::{Length, length};
 
@@ -26,12 +30,16 @@ use super::{Expander, all_straps, origin};
 use crate::statements::{SINGLE_CUTS_WHY, draws_rows, stated};
 
 /// What the statements give beside the graph: the layout's statements, the
-/// abutting edges, the pins' places and the layers left open.
+/// abutting edges, the pins' places and the layers left open; and of rows
+/// of cells, the pins passed through, the meets and the fill's exclusions.
 pub(super) struct Written {
     pub statements: Vec<Statement>,
     pub abut: Vec<String>,
     pub pins_at: Vec<EdgePin>,
     pub open_layers: Vec<OpenLayers>,
+    pub passed: Vec<PassedPin>,
+    pub meets: Vec<Meeting>,
+    pub fill_exclusions: Vec<FillExclusion>,
 }
 
 impl Expander<'_> {
@@ -44,6 +52,9 @@ impl Expander<'_> {
             abut: Vec::new(),
             pins_at: Vec::new(),
             open_layers: Vec::new(),
+            passed: Vec::new(),
+            meets: Vec::new(),
+            fill_exclusions: Vec::new(),
         };
         let mut spacings = Vec::new();
         let mut widths = Vec::new();
@@ -126,6 +137,74 @@ impl Expander<'_> {
                         ..Default::default()
                     });
                 }
+                StatementKind::PassThrough { rows, ports } => {
+                    for port in ports {
+                        let mut contacts = Vec::new();
+                        for &row in rows {
+                            contacts.extend(self.pins(row, None, port, range));
+                        }
+                        if contacts.is_empty() {
+                            self.fail(
+                                range,
+                                format!(
+                                    "this `pass_through` passes {port:?}, which its rows' \
+                                     instances join, but no cell of its rows has a pin of it \
+                                     as placed"
+                                ),
+                            );
+                            continue;
+                        }
+                        found.passed.push(PassedPin {
+                            port: port.clone(),
+                            contacts,
+                            ..Default::default()
+                        });
+                    }
+                }
+                StatementKind::Meet { a, b } => {
+                    let mut sets = Vec::new();
+                    for set in [a, b] {
+                        let pins = self.pins(set.of.band, set.of.half, &set.net, set.range);
+                        if pins.is_empty() {
+                            self.fail(
+                                set.range,
+                                format!(
+                                    "{} has no pins of {:?} as placed, which this `meet` \
+                                     joins",
+                                    self.variant.name(set.of.band),
+                                    set.net
+                                ),
+                            );
+                        }
+                        sets.push(pins);
+                    }
+                    let [a_pins, b_pins] = <[Vec<String>; 2]>::try_from(sets)
+                        .unwrap_or_else(|_| unreachable!("two sets"));
+                    found.meets.push(Meeting {
+                        name: text.clone(),
+                        net: a.net.clone(),
+                        a: a_pins,
+                        b: b_pins,
+                        start: range.start,
+                        end: range.end,
+                        ..Default::default()
+                    });
+                }
+                StatementKind::ExcludeFill { rows } => {
+                    let members = rows
+                        .iter()
+                        .filter_map(|&row| match &variant.thing(row).def {
+                            Def::Cells(cells) => Some(cells.pattern.devices().cloned()),
+                            _ => None,
+                        })
+                        .flatten()
+                        .collect();
+                    found.fill_exclusions.push(FillExclusion {
+                        members,
+                        why: written.why.clone().unwrap_or_default(),
+                        ..Default::default()
+                    });
+                }
                 _ => {}
             }
             if !draws_rows(&written.kind)
@@ -137,6 +216,19 @@ impl Expander<'_> {
         self.statement_origins = [spacings, widths, same_metals].concat();
         found.statements.extend(self.cuts());
         found
+    }
+
+    /// The names of the pins of `net` of the cells of row of cells `row`, or
+    /// of its `half`, left to right as placed: its terminals and its rails.
+    fn pins(&mut self, row: Id, half: Option<Half>, net: &str, range: Span) -> Vec<String> {
+        let Some(placed) = self.row(row, range) else {
+            return Vec::new();
+        };
+        self.placed
+            .select(placed, &[Kind::TERMINAL, Kind::RAIL], net, half)
+            .into_iter()
+            .map(|c| c.name.clone())
+            .collect()
     }
 
     /// The statement of a `no_end_pads` that names joins, `at`, which

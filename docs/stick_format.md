@@ -959,11 +959,18 @@ as a Python parent's names them, and the build gives each one's cells, as its
 own layout action drew them, to the diagram's rows' step and its drawing
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
 
-Not drawn yet: the expansion doesn't write yet the pins that a `pass_through`
-passes or the cells that an `exclude_fill` names, so it refuses each at its
-place; and a tool that draws a diagram in its process, as a sweep does, draws a
-leaf alone ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md),
-"Steps", steps 4 and 5).
+The drawing step draws what the three statements say once the graph is lowered,
+where the rows stand then: a copy of each passed pin's metal, on its port's net,
+pinned as the port, as a Python parent pins a placed block's pin; a check of
+each meet on the drawn cell, each pin of one set touching a pin of the other on
+its layer, on the meet's net, refused at the meet's place where one doesn't; and
+each `exclude_fill` as `Layout.exclude_fill`, which keeps the fill out of the
+areas that the cells state, merged over the gaps between them where the PDK asks
+it, and refuses a cell that states none.
+
+Not drawn yet: a tool that draws a diagram in its process, as a sweep does,
+draws a leaf alone
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", step 5).
 
 #### Rails
 
@@ -1927,19 +1934,22 @@ today, as below.
   halves and nets, and its source its line. The rows' placement, `place_rows`
   and the drawing step's placement in a `Layout` alike: `b`'s cells moved so
   that its pins stand under `a`'s, or refused, after the meet's source, where
-  they can't. The drawing step, to come: the pins' metal touching, on one net,
-  in the drawn cell.
+  they can't. The expansion: each set's pins as placed, refused at the set where
+  it has none (`Expanded.meets`). The drawing step: each pin of one set touching
+  a pin of the other on its layer, on the meet's net, in the drawn cell, refused
+  at the meet's place.
 - **`pass_through(row, ...)`.** Reading: a row at least, each a row of cells.
   `resolve`: each row passed through once, and the ports that it passes, a port
-  at least. The expansion, to come: the pins of those ports' nets of the rows'
-  cells, as placed. The drawing step, to come: a copy of each pin's metal in the
-  cell, its pin, as Python's parents draw it. `finish`: a pin on its own net's
-  metal, as for any pin.
+  at least. The expansion: the pins of those ports' nets of the rows' cells, as
+  placed (`Expanded.passed`), refused where a port passed has none. The drawing
+  step: a copy of each pin's metal in the cell, its pin, as Python's parents
+  draw it. `finish`: a pin on its own net's metal, as for any pin.
 - **`exclude_fill(row, ..., why = ...)`.** Reading: its `why`, and a row at
-  least, each a row of cells. `resolve`: each row named once. The drawing step,
-  to come: it states the rows' cells as `Layout.exclude_fill` states placed
-  blocks. The fill: the areas that they state kept from the fill, merged where
-  the PDK asks it.
+  least, each a row of cells. `resolve`: each row named once. The expansion: the
+  rows' instances, its members (`Expanded.fill_exclusions`). The drawing step:
+  it states them as `Layout.exclude_fill` states placed blocks, which refuses
+  one whose own layout states no area. The fill: the areas that they state kept
+  from the fill, merged where the PDK asks it.
 
 ### The symmetry statements and their listed points
 
