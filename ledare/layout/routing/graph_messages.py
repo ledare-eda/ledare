@@ -20,8 +20,8 @@ records can't hold or what the lowering would read wrongly: a oneof or a
 required message left unset, an enum UNSPECIFIED or of a value that the
 file doesn't know, and a name repeated where the lowering asks for unique
 names (the nodes' and segments' together, and each of the
-correspondences', accesses', spacings', widths', same metals' and
-withins')."""
+correspondences', accesses', spacings', widths', same metals', withins'
+and distances')."""
 
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ from ledare.layout.routing.graph import (
     Boundary,
     Correspondence,
     Direction,
+    Distance,
     Export,
     Graph,
     Junction,
@@ -325,6 +326,12 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             for m in graph.same_metals
         ],
         withins=[_within_message(w) for w in graph.withins],
+        distances=[
+            graph_pb2.Distance(
+                name=d.name, first=d.first, second=d.second, most=d.most, label=d.label
+            )
+            for d in graph.distances
+        ],
     )
 
 
@@ -433,6 +440,9 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         )
         for i, w in enumerate(message.withins)
     )
+    distances = tuple(
+        Distance(d.name, d.first, d.second, d.most, d.label) for d in message.distances
+    )
     for field, named in (
         ("correspondences", correspondences),
         ("accesses", accesses),
@@ -440,6 +450,7 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         ("widths", widths),
         ("same_metals", same_metals),
         ("withins", withins),
+        ("distances", distances),
     ):
         _unique([item.name for item in named], field)
     return Graph(
@@ -456,6 +467,7 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         widths,
         same_metals,
         withins,
+        distances,
     )
 
 

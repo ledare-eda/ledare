@@ -290,6 +290,29 @@ such as a column held within a row whose metal of another net it must cross,
 raises `Unproven`, naming the pair (decisions/routing.md, "A column written
 within a band's ends is held there by the IR's own relation, ...").
 
+A distance holds two items at most a distance apart across x, by their points:
+graph.py's `Distance(name, first, second, most, label)`, which a client puts in
+the graph's `distances` (no client's word states one yet; Stick's `most_gap` is
+to, proposals/stick_column_places.md, step 4). Each item is a via or a junction,
+whose point it holds, or a vertical segment, whose two ends' points share an x;
+the solve holds each point's x at most `most` nm past the other's, `most`
+rounded down to the grid, on which the points stand, so
+`Distance("d", "a", "b", 1497)` holds them at most 1495 nm apart on a 5 nm grid.
+As a within by its points, it depends on no width and no room for a via's cuts,
+so every pass holds it alike, the discovery problem too, and the orders that the
+lowering completes take it into account; it keeps nothing apart, so the
+separation proof takes from it only what its differences prove. A bound that the
+drawing without it meets draws the same cell. The lowering refuses a distance
+whose name is empty or another shares, under 0, of one item twice, or of an item
+that is a horizontal segment, a pin, a boundary or none of the graph's. One that
+contradicts another relation, as a window that keeps one item further from the
+other, raises `ConstraintError`, whose rows name the two items, and the distance
+as their source (`Row.source`), its label in their reasons; one that leaves two
+shapes no relation that keeps them apart, as two columns held nearer than their
+metal's space, raises `Unproven`, naming the pair, the distance's row among the
+rows that rule out each relation (decisions/routing.md, "Two items of the graph
+are held at most a distance apart across x by the IR's own relation, ...").
+
 A spacing keeps two sets of nets further apart than the rules do, a statement of
 the layout's, `spacing("clk", ("outp", "outn"), times=2)`, or the graph's
 `Spacing`, named, `clock_apart`, which a picture's technique writes. This guide
@@ -985,81 +1008,81 @@ routing off the gates of a matched group that asks for no unrelated conductors
 
 ## Lowering boundary and limits
 
-The input graph has explicit connectivity, layers, directions, orders, withins
-and point correspondence. Lowering binds named terminals and objects to placed
-geometry. Coordinates are integer grid values. Difference constraints handle
-ordinary orders and withins, and a problem of them alone is solved exactly, past
-the metric's box too, without a solver: the least wire length, by the least-cost
-flow of its dual, and among its optima each coordinate as low as it can be,
-which is what the metric's tie-breaks below give (decisions/routing.md, "The
-lowering's objective is lexicographic: ..."). Reflected correspondence,
-boundaries and the same metal's choices use a bounded integer metric solve.
-Among its optima, it pulls in each edge that a boundary reaches as far as it
-goes, then breaks the remaining ties by minimising each variable in turn: the
-cell's edges and the reaching junctions' pulls first, then the coordinates in
-the graph's order, the order in which its client writes its things, which for a
-picture is kind by kind, each in reading order, and for a script the order of
-its calls, and then the rest by name; the binaries that place a coordinate break
-no tie, as the coordinates decide them. The decide pass's one solve breaks them
-after its rooms', orders', gaps' and sides', and the drawing draws its point,
-solving nothing (decisions/routing.md, "The lowering is a pure function from
-data to data, ..."). So renaming an object moves nothing; reordering what writes
-them may. Metric compaction and its tie-breaks may choose dimensions, but
-clearance proofs query the original constraints, with each choice's option that
-the point stands in (`Constraints::settle`), rather than treating a chosen
-optimum as an author order. The metric solver, CP-SAT on one worker with
-presolve but without its dual reductions, behind a native boundary
-(`routing/lowering/cpsat.h`), runs a solve's levels in one call, each solve
-after the first from the point before it, within 10 of its deterministic units
-and 100,000 conflicts a solve and 110 units a metric's solves in all, a build's
-limits, which only a tool that a designer runs raises ("Lowering a request"),
-and its point is checked with exact integer arithmetic before Ledare accepts
-geometry. Every metric solve and query ranges over a box: coordinates stand
-within ±2^31 grid units, so every drawing that it solves lies in it, and a
-clearance's minimum is over it, which bounds every drawing whatever its sign.
-Where nothing else bounds it, it is near the box's edge, which fails the
-clearance; where the box binds a variable through another, it may be anywhere,
-and still bounds every drawing. A solve whose ties or objective end beyond half
-the box is `Unanchored`. A separation proof is sought only in a pass that draws,
-and there only on the sides on which the chosen coordinates keep the two shapes
-apart, where a sound proof holds too. The single-cut pass draws nothing and
-proves nothing, so a work limit in a minimum, or the decks' 32 bits at a shape
-where it would stand it, is no failure of a lowering's, and the pass that draws
-meets one of the request's own values, as a layer's least width past the decks'
-32 bits; a room's request proves nothing either. Narrowing an infeasible solve's
-rows to a conflict shares the budget, and checks the sum that a conflict without
-binaries reports in exact arithmetic. A solve that meets a limit raises
-`metric.WorkLimit`, an `OutOfBudget` where the limit is the budget, which holds
-what spent the work: the pass whose metric met it (`pass_`, `"single_cut"`,
-`"decide"`, `"draw"` or `"room"`), the level or the query whose solve met a
-solve's limit (`what`), the limit at its value (`limit`, `failures.Limit`) and
-what each kind of the metric's calls of CP-SAT spent, the work that the metric
-carried in from those before it among it (`spent`, `failures.Spent`: solves,
-clearance queries, points within half the box and conflicts' narrowings, each
-with its calls and units). Where the pass's solve or its proof met it, it holds
-too what the pass left its solve to choose (`open_`, `failures.OpenChoices`,
-None where something else met it, as a room's search of its gaps), by the
-graph's names: the choices of vias' cuts that the solve keeps more than one
-option of, and how many are heuristic; each pair whose order the solve chooses,
-by its two items, with how many relations it had, in the graph's order, and the
-pairs grouped by the IR's kinds of their items, either way round (a node's kind,
-`"segment"`, or an object's role, `"bound"`, `"rail"`, `"metal"`, `"support"`,
-`"object"` for one of no row), the most pairs first; the gaps between rows and
-between frames that the solve widens; and the choices of its own: the pads'
-sides, the frame clearances (two frames' shapes' sides and a pinned gap's larger
-of the stated gap and the rules'), the places by a matched group's gates (a side
-of a gate kept off, or a place over the gates under equal coverage) and the
-latch-up step choices, which several rows may share. Its words say the same, the
-three largest groups of pairs and the others' count, and what to state, as the
-current DAC's diagram with every track freed (`stick_draw_report --free='*'`)
-says on gf180mcuD: "the decide pass's metric solve of the wire length reached
-its work limit, 10 of CP-SAT's deterministic units (its 1 solve spent 15.03 of
-them): it proves nothing of the layouts that the routing states; the pass left
-open 213 order choices (160 between a via and a segment, 20 between two
-segments, 16 between a via and a row's metal and 17 between other items), 81
-choices of vias' cuts, 15 gaps between rows, 848 pads' sides of shapes and 8
-places by matched groups' gates: state an order between two items, a via's cuts
-or a gap in nm".
+The input graph has explicit connectivity, layers, directions, orders, withins,
+distances and point correspondence. Lowering binds named terminals and objects
+to placed geometry. Coordinates are integer grid values. Difference constraints
+handle ordinary orders, withins and distances, and a problem of them alone is
+solved exactly, past the metric's box too, without a solver: the least wire
+length, by the least-cost flow of its dual, and among its optima each coordinate
+as low as it can be, which is what the metric's tie-breaks below give
+(decisions/routing.md, "The lowering's objective is lexicographic: ...").
+Reflected correspondence, boundaries and the same metal's choices use a bounded
+integer metric solve. Among its optima, it pulls in each edge that a boundary
+reaches as far as it goes, then breaks the remaining ties by minimising each
+variable in turn: the cell's edges and the reaching junctions' pulls first, then
+the coordinates in the graph's order, the order in which its client writes its
+things, which for a picture is kind by kind, each in reading order, and for a
+script the order of its calls, and then the rest by name; the binaries that
+place a coordinate break no tie, as the coordinates decide them. The decide
+pass's one solve breaks them after its rooms', orders', gaps' and sides', and
+the drawing draws its point, solving nothing (decisions/routing.md, "The
+lowering is a pure function from data to data, ..."). So renaming an object
+moves nothing; reordering what writes them may. Metric compaction and its
+tie-breaks may choose dimensions, but clearance proofs query the original
+constraints, with each choice's option that the point stands in
+(`Constraints::settle`), rather than treating a chosen optimum as an author
+order. The metric solver, CP-SAT on one worker with presolve but without its
+dual reductions, behind a native boundary (`routing/lowering/cpsat.h`), runs a
+solve's levels in one call, each solve after the first from the point before it,
+within 10 of its deterministic units and 100,000 conflicts a solve and 110 units
+a metric's solves in all, a build's limits, which only a tool that a designer
+runs raises ("Lowering a request"), and its point is checked with exact integer
+arithmetic before Ledare accepts geometry. Every metric solve and query ranges
+over a box: coordinates stand within ±2^31 grid units, so every drawing that it
+solves lies in it, and a clearance's minimum is over it, which bounds every
+drawing whatever its sign. Where nothing else bounds it, it is near the box's
+edge, which fails the clearance; where the box binds a variable through another,
+it may be anywhere, and still bounds every drawing. A solve whose ties or
+objective end beyond half the box is `Unanchored`. A separation proof is sought
+only in a pass that draws, and there only on the sides on which the chosen
+coordinates keep the two shapes apart, where a sound proof holds too. The
+single-cut pass draws nothing and proves nothing, so a work limit in a minimum,
+or the decks' 32 bits at a shape where it would stand it, is no failure of a
+lowering's, and the pass that draws meets one of the request's own values, as a
+layer's least width past the decks' 32 bits; a room's request proves nothing
+either. Narrowing an infeasible solve's rows to a conflict shares the budget,
+and checks the sum that a conflict without binaries reports in exact arithmetic.
+A solve that meets a limit raises `metric.WorkLimit`, an `OutOfBudget` where the
+limit is the budget, which holds what spent the work: the pass whose metric met
+it (`pass_`, `"single_cut"`, `"decide"`, `"draw"` or `"room"`), the level or the
+query whose solve met a solve's limit (`what`), the limit at its value (`limit`,
+`failures.Limit`) and what each kind of the metric's calls of CP-SAT spent, the
+work that the metric carried in from those before it among it (`spent`,
+`failures.Spent`: solves, clearance queries, points within half the box and
+conflicts' narrowings, each with its calls and units). Where the pass's solve or
+its proof met it, it holds too what the pass left its solve to choose (`open_`,
+`failures.OpenChoices`, None where something else met it, as a room's search of
+its gaps), by the graph's names: the choices of vias' cuts that the solve keeps
+more than one option of, and how many are heuristic; each pair whose order the
+solve chooses, by its two items, with how many relations it had, in the graph's
+order, and the pairs grouped by the IR's kinds of their items, either way round
+(a node's kind, `"segment"`, or an object's role, `"bound"`, `"rail"`,
+`"metal"`, `"support"`, `"object"` for one of no row), the most pairs first; the
+gaps between rows and between frames that the solve widens; and the choices of
+its own: the pads' sides, the frame clearances (two frames' shapes' sides and a
+pinned gap's larger of the stated gap and the rules'), the places by a matched
+group's gates (a side of a gate kept off, or a place over the gates under equal
+coverage) and the latch-up step choices, which several rows may share. Its words
+say the same, the three largest groups of pairs and the others' count, and what
+to state, as the current DAC's diagram with every track freed
+(`stick_draw_report --free='*'`) says on gf180mcuD: "the decide pass's metric
+solve of the wire length reached its work limit, 10 of CP-SAT's deterministic
+units (its 1 solve spent 15.03 of them): it proves nothing of the layouts that
+the routing states; the pass left open 213 order choices (160 between a via and
+a segment, 20 between two segments, 16 between a via and a row's metal and 17
+between other items), 81 choices of vias' cuts, 15 gaps between rows, 848 pads'
+sides of shapes and 8 places by matched groups' gates: state an order between
+two items, a via's cuts or a gap in nm".
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A
@@ -1283,20 +1306,20 @@ Its exit status is numbered as the solver's kernel numbers its own:
   layout's lowering raises as a `LayoutError` in those words
   (lowered_graphs_test's case), and so for each name that the lowering asks to
   be unique: the nodes' and segments' together, the correspondences', the native
-  accesses', the widths', the same metals' and the withins' (lowered_test's
-  cases). A layout's lowering refuses too, as a `LayoutError` in the message's
-  words, a graph's record that its message can't hold, a word that its enum
-  doesn't hold, as it encodes the request: a same metal's coverage "half" is
-  refused as `coverage 'half': not one of none, equal`, and so a segment's
-  direction, a boundary's or a native access's side, an order's direction, a
-  pin's native area, a correspondence's transform or free axis and a within's
-  end outside their words, an object's role outside its words, a pin shape's
-  source that is none of cell.proto's and a pair or a landing of other than two
-  names; and, in any value of a first request's, a drawing request's or a room's
-  but the statements', a whole number past the 64 bits in which its message
-  holds it, but a conflict's factors, or a str that doesn't encode to UTF-8, in
-  words that name the field and its bound (proposals/done/lowering_in_rust.md,
-  step 10b, lists each);
+  accesses', the widths', the same metals', the withins' and the distances'
+  (lowered_test's cases). A layout's lowering refuses too, as a `LayoutError` in
+  the message's words, a graph's record that its message can't hold, a word that
+  its enum doesn't hold, as it encodes the request: a same metal's coverage
+  "half" is refused as `coverage 'half': not one of none, equal`, and so a
+  segment's direction, a boundary's or a native access's side, an order's
+  direction, a pin's native area, a correspondence's transform or free axis and
+  a within's end outside their words, an object's role outside its words, a pin
+  shape's source that is none of cell.proto's and a pair or a landing of other
+  than two names; and, in any value of a first request's, a drawing request's or
+  a room's but the statements', a whole number past the 64 bits in which its
+  message holds it, but a conflict's factors, or a str that doesn't encode to
+  UTF-8, in words that name the field and its bound
+  (proposals/done/lowering_in_rust.md, step 10b, lists each);
 - 2: its command line is wrong;
 - 3: a bug, a panic, whose message names the failed invariant on stderr, and it
   wrote no result; so too where its result holds what no message may, a

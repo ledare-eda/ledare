@@ -248,6 +248,31 @@ py_test(
     ],
 )
 
+# The cases whose solve leaves rooms, orders and gaps open, drawn, then again
+# with two distances that the first drawing meets added to each graph that
+# they lower, each the same cell, choices, gaps and points; a class a case,
+# dealt to the shards. Small: the longer shard took 6.5 s at a load average of
+# 34 (2026-11-21); with the farther pair held 5 nm nearer than the drawing
+# stands it, every case drew otherwise or failed on both PDKs. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "distances_met_test",
+    size = "small",
+    srcs = ["distances_met_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    shard_count = 2,
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
 # A case drawn on a PDK at another tap distance than its descriptor's
 # (`fixture_pdk`, which three crossings and every width draw on) takes the
 # copy's figure through `DiagramLayout` as it stands: the rows refuse it at a

@@ -783,6 +783,7 @@ class LoweredTest(unittest.TestCase):
         pair = core.Correspondence("c", ((a.name, b.name),), (a.name, b.name))
         access = core.NativeAccess("acc", a.name, "a_lift", "up")
         held = core.Within("in", rise.name, "R0")
+        near = core.Distance("near", rise.name, "a_lift", 340)
         for edit, words in (
             ({"nodes": (*graph.nodes, a)}, "nodes and segments: the name 'a'"),
             (
@@ -799,6 +800,7 @@ class LoweredTest(unittest.TestCase):
             ({"widths": (width, width)}, "widths: the name 'wide'"),
             ({"same_metals": (metal, metal)}, "same_metals: the name 'off'"),
             ({"withins": (held, held)}, "withins: the name 'in'"),
+            ({"distances": (near, near)}, "distances: the name 'near'"),
             (
                 {"spacings": (replace(spacing, name=""),)},
                 "spacing '': spacings need unique, nonempty names without a $ prefix",

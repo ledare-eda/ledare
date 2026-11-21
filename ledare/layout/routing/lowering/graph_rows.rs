@@ -5,7 +5,7 @@
 //! their lanes (`Lanes`, `access_bounds`), the correspondences, the orders'
 //! differences (`OrderSpaces`, `order_differences`, `graph_orders`), the
 //! withins' (`within_differences`, `within_point_differences`), the
-//! anchors, the landings that the rules keep from their tracks' cuts
+//! distances' (`distance_differences`), the anchors, the landings that the rules keep from their tracks' cuts
 //! (`unstacked`), the cell's edges and the reaching ends' pulls (`reach`),
 //! which the assembly states. The graph is graph.proto's messages, its
 //! names unique, as the reading's check holds them (the crate `proofs`'
@@ -38,7 +38,7 @@ use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as OrderDirection;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Boundary, Graph, Junction, NativeAccess, Node, Segment, SpatialOrder, Via, Within,
+    Boundary, Distance, Graph, Junction, NativeAccess, Node, Segment, SpatialOrder, Via, Within,
 };
 use lowered_rows::{Frame, Object, Rows};
 use metric::{Held, Solver};
@@ -1669,6 +1669,54 @@ pub fn within_point_differences(
         });
     }
     out
+}
+
+/// The two differences that `distance` states of its items' points, at the
+/// variables `first` and `second`, its first item's x and its second's
+/// (`distance_differences`): each at most `most` past the other, `most`
+/// rounded down to `grid`, on which the points stand, so that a bound off
+/// the grid holds the points within it rather than past it; the first's
+/// row, then the second's, each naming both items, as `Constraints::add`
+/// takes them. Neither keeps anything apart: each is an upper bound of
+/// the points' distance, of either sign, which no separation reads but as
+/// the difference that it is (decisions/routing.md, "Two items of the
+/// graph are held at most a distance apart across x by the IR's own
+/// relation, ...").
+pub fn distance_differences(
+    distance: &Distance,
+    first: &str,
+    second: &str,
+    label: &str,
+    grid: i64,
+) -> Vec<Wide> {
+    let grid = i128::from(grid);
+    let most = floor_div_wide(i128::from(distance.most), grid) * grid;
+    let (a, b) = (&distance.first, &distance.second);
+    let names = vec![a.clone(), b.clone()];
+    let reason = |left: &str, right: &str| {
+        format!(
+            "{label}: {left} at most {} nm left of {right}, by their points",
+            distance.most
+        )
+    };
+    vec![
+        // first.x >= second.x - most: the first at most `most` left of
+        // the second.
+        Wide {
+            before: second.into(),
+            after: first.into(),
+            distance: -most,
+            reason: reason(a, b),
+            names: names.clone(),
+        },
+        Wide {
+            before: first.into(),
+            after: second.into(),
+            distance: -most,
+            reason: reason(b, a),
+            names,
+        },
+    ]
 }
 
 /// A coordinate that the graph's typed objects fix, rather than the solve:

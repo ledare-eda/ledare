@@ -26,6 +26,7 @@ message Graph {
   repeated Width widths = 8;
   repeated SameMetal same_metals = 9;
   repeated Within withins = 10;
+  repeated Distance distances = 11;
 }
 
 // A node of the graph, by its kind.
@@ -298,4 +299,22 @@ message Within {
   // UNSPECIFIED, which the graph refuses, where a message that leaves it
   // unset holds the item's shapes.
   bool points = 7;
+}
+
+// Two items of the graph held at most a distance apart across x, by their
+// points (graph.py's `Distance`): each point's x at most `most` nm past the
+// other's, `most` rounded down to the grid. An item is a via or a junction,
+// whose point it holds, or a vertical segment, whose two ends' points share
+// an x. It keeps nothing apart.
+message Distance {
+  // Nonempty: its rows name it as their source.
+  string name = 1;
+  // The two items, a via, a junction or a vertical segment each, by name.
+  string first = 2;
+  string second = 3;
+  // The most that their points' x stand apart, in nm, at least 0.
+  int64 most = 4;
+  // How the lowering names it in its reasons, as its client gives it;
+  // empty for its own.
+  string label = 5;
 }

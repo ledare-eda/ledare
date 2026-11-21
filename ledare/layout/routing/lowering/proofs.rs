@@ -168,7 +168,7 @@ pub struct Checked {
 /// the objects' own spaces, the names, the nodes, what the vias reach, the
 /// segments that continue a rail, the segments, the cuts that the pins'
 /// contacts refuse, the boundaries and the reaching junctions, the
-/// withins, and the nets.
+/// withins, the distances, and the nets.
 pub fn checked(
     request: &Request,
     graph: &Graph,
@@ -210,6 +210,7 @@ pub fn checked(
     no_cuts_checked(request, &graph, &nodes, &terminals, tech)?;
     let (boundaries, reaching) = ends_checked(&graph)?;
     withins_checked(&graph, &nodes, objects)?;
+    distances_checked(&graph, &nodes)?;
     let nets = nets(&nodes, &links, &terminals)?;
     Ok(Checked {
         graph,
@@ -857,6 +858,65 @@ fn withins_checked(
                 "{label}: {} is no object of the placement",
                 w.object
             )));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a distance of `graph`'s, the first in its order: one whose
+/// name, its rows' source, is empty; one under 0 nm, which no two points
+/// meet; one whose two items are one, which would state nothing; and one
+/// of an item that is no via, junction or vertical segment of the graph,
+/// of its first item before its second; the last three named by its label
+/// (`distance_labelled`). A distance holds its items by their points, as a
+/// within by its points does: a via's or a junction's point, and a
+/// vertical segment's, whose two ends share an x. A horizontal segment's
+/// two points span x, so that no one x stands for it, and a pin's point
+/// stands on its terminal, which the rows place, and a boundary's at the
+/// cell's edge, which no client holds by its point (decisions/routing.md,
+/// "Two items of the graph are held at most a distance apart across x by
+/// the IR's own relation, ...").
+fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(), Error> {
+    for d in &graph.distances {
+        if d.name.is_empty() {
+            return Err(Error::Layout(format!(
+                "distance {}: distances need nonempty names, which their rows name as their \
+                 source",
+                repr(&d.name)
+            )));
+        }
+        let label = routing_ir::distance_labelled(d);
+        if d.most < 0 {
+            return Err(Error::Layout(format!(
+                "{label}: at most {} nm apart, under 0, which no two points meet",
+                d.most
+            )));
+        }
+        if d.first == d.second {
+            return Err(Error::Layout(format!(
+                "{label}: holds {} at a distance from itself, which states nothing",
+                d.first
+            )));
+        }
+        for item in [&d.first, &d.second] {
+            let kind = nodes.get(item.as_str()).and_then(|n| n.kind.as_ref());
+            let segment = graph.segments.iter().find(|s| s.name == *item);
+            match (kind, segment) {
+                (Some(Kind::Via(_) | Kind::Junction(_)), _) => {}
+                (_, Some(s)) if !horizontal(s) => {}
+                (_, Some(_)) => {
+                    return Err(Error::Layout(format!(
+                        "{label}: {item} is a horizontal segment, whose two points span x, \
+                         where a distance holds a vertical one by its x"
+                    )));
+                }
+                _ => {
+                    return Err(Error::Layout(format!(
+                        "{label}: {item} is no via, junction or vertical segment of the graph, \
+                         which a distance holds by its point"
+                    )));
+                }
+            }
         }
     }
     Ok(())

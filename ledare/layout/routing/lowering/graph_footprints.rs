@@ -2,7 +2,7 @@
 //! (`assembled`): the pads at each node and of each choice (`Pads`), the
 //! segments' and the straight runs' footprints and what they join, the pins'
 //! windows, the anchors, the cell's edges, the extents, the withins, the
-//! orders and the accesses' bounds, each in the graph's order. Its mappings keep their order
+//! distances, the orders and the accesses' bounds, each in the graph's order. Its mappings keep their order
 //! of insertion (`exact::Ordered`), never a hash's, as the order reaches the
 //! solve's rows, its tie-breaks and the refusals (decisions.md, "Results are
 //! reproducible, ..."; decisions/routing.md, "The metric solve
@@ -2494,6 +2494,46 @@ fn withins<S: Solver + Clone>(
     Ok(())
 }
 
+/// The graph's distances, each held in the one solve as a within by its
+/// points is, after the withins and before the orders, its two differences
+/// naming its two items, and its distance by its name as their source, so
+/// that a conflict says which distance it holds
+/// (`graph_rows::distance_differences`). An item's point is a via's or a
+/// junction's, `<node>.x`, or a vertical segment's start's, which its end
+/// shares, as the run holds them equal; the reading has refused any other
+/// item (`proofs::checked`). A point depends on no room for a via's cuts, so
+/// every pass states them alike, the discovery problem's and the single-cut
+/// pass's too, and so the orders' candidates, the keep-off and the arrays'
+/// selection read them, as they read a within's; no statement changes them
+/// (decisions/routing.md, "Two items of the graph are held at most a
+/// distance apart across x by the IR's own relation, ...").
+fn distances<S: Solver + Clone>(
+    read: &Read,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    let point = |item: &str| match read.graph.segments.iter().find(|s| s.name == item) {
+        Some(s) => format!("{}.x", s.start),
+        None => format!("{item}.x"),
+    };
+    for distance in &read.graph.distances {
+        let label = routing_ir::distance_labelled(distance);
+        let (first, second) = (point(&distance.first), point(&distance.second));
+        for d in
+            graph_rows::distance_differences(distance, &first, &second, &label, read.tech.grid())
+        {
+            constraints.add(
+                &d.before,
+                &d.after,
+                d.distance,
+                &d.reason,
+                &d.names,
+                &distance.name,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// The graph's orders (`graph_orders`), its correspondences and its
 /// reaching ends' pulls, which break the solve's ties after the cell's
 /// edges; the space that a layerless object keeps, what the orders keep
@@ -2752,6 +2792,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         dry,
         &mut constraints,
     )?;
+    distances(read, &mut constraints)?;
     // What follows reads `read` alone, as what it gives borrows it.
     let read: &'a Read<'r> = read;
     let (default_space, order_spaces, stated_held) = orders(

@@ -252,6 +252,33 @@ class Within:
 
 
 @dataclass(frozen=True)
+class Distance:
+    """The items ``first`` and ``second`` held at most ``most`` nm apart
+    across x, by their points: each point's x at most ``most`` past the
+    other's, ``most`` rounded down to the grid, on which the points stand.
+    An item is a via or a junction, whose point it holds, or a vertical
+    segment, whose two ends' points share an x; a horizontal segment's
+    points span x, and a pin's and a boundary's points stand on their
+    terminal and at the cell's edge. It holds points, not shapes, so it
+    depends on no width and no room for a via's cuts, and it keeps nothing
+    apart, so it is no order (decisions/routing.md, "Two items of the graph
+    are held at most a distance apart across x by the IR's own relation,
+    ...")."""
+
+    name: str
+    first: str
+    second: str
+    most: int
+    # How the lowering names it in its reasons, as its client gives it;
+    # empty, ``distance <name>``. No part of its equality, as an order's
+    # label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
+
+
+@dataclass(frozen=True)
 class Graph:
     nodes: tuple[Node, ...]
     segments: tuple[Segment, ...]
@@ -263,11 +290,12 @@ class Graph:
     widths: tuple[Width, ...] = ()
     same_metals: tuple[SameMetal, ...] = ()
     withins: tuple[Within, ...] = ()
+    distances: tuple[Distance, ...] = ()
 
     def python(self) -> str:
         body = pformat(self, width=88, sort_dicts=False)
         return (
-            "from ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal, Within\n"
+            "from ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal, Within, Distance\n"
             "from ledare.layout.routing.orders import SpatialOrder\n\n"
             "def build() -> Graph:\n"
             + "\n".join("    " + line for line in ("return " + body).splitlines())

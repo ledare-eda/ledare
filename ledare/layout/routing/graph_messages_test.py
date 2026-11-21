@@ -6,7 +6,8 @@ textproto goes to a graph and back to the same message; every picture
 fixture's graph on both PDKs, as `draw` would lower it, goes both ways; and
 the way back refuses an unset oneof or required message, an enum
 UNSPECIFIED or unknown, and a repeated name where the lowering asks for
-unique ones, naming the field; and the way there refuses a within by its
+unique ones, the distances' among them, naming the field; and the way
+there refuses a within by its
 points at an end or on layers, in the lowering's words. The blocks' graphs
 were framework_tests/graph_messages_test.py's while layouts of Python's
 lowered, until the last picture's port (proposals/stick_blocks.md, step 7)."""
@@ -31,6 +32,7 @@ from ledare.layout.routing.graph import (
     AccessBound,
     Boundary,
     Correspondence,
+    Distance,
     Export,
     Graph,
     Junction,
@@ -112,6 +114,10 @@ def _every_kind() -> Graph:
             Within("flush", "w", "native.a.rail", "right", ("m1",), "flush(w)"),
             Within("first", "v", "row.a", "left", ("m1", "m2")),
             Within("axis", "s2", "row.a", points=True),
+        ),
+        distances=(
+            Distance("near", "v", "s2", 340),
+            Distance("steps", "landing", "turn", 0, "most_gap(a, b, 0)"),
         ),
     )
 
@@ -202,6 +208,7 @@ class GraphMessagesTest(unittest.TestCase):
             spacings=(Spacing("s", ("x",), ("y",), 2, "spacing(x, y)"),),
             widths=(Width("w", ("x",), 600, label="width(x)"),),
             withins=(Within("c", "s1", "row.a", label="c within row.a"),),
+            distances=(Distance("d", "v", "w", 340, "most_gap(v, w, 340)"),),
         )
         bare = Graph(
             nodes=(),
@@ -210,6 +217,7 @@ class GraphMessagesTest(unittest.TestCase):
             spacings=(Spacing("s", ("x",), ("y",), 2),),
             widths=(Width("w", ("x",), 600),),
             withins=(Within("c", "s1", "row.a"),),
+            distances=(Distance("d", "v", "w", 340),),
         )
         self.assertEqual(labelled, bare)
         self.assertNotEqual(
@@ -228,6 +236,9 @@ class GraphMessagesTest(unittest.TestCase):
             )
             self.assertEqual(
                 [w.label for w in back.withins], [w.label for w in graph.withins]
+            )
+            self.assertEqual(
+                [d.label for d in back.distances], [d.label for d in graph.distances]
             )
 
     def test_an_access_bound_goes_both_ways(self) -> None:
@@ -353,6 +364,18 @@ class GraphMessagesTest(unittest.TestCase):
                     setattr(m.same_metals[1], "name", "off"),
                 ),
                 r"graph\.same_metals: the name 'off' repeats",
+            ),
+            (
+                lambda m: setattr(m.distances[1], "name", "near"),
+                r"graph\.distances: the name 'near' repeats",
+            ),
+            (
+                # And the distances' names after the withins'.
+                lambda m: (
+                    setattr(m.distances[1], "name", "near"),
+                    setattr(m.withins[2], "name", "inside"),
+                ),
+                r"graph\.withins: the name 'inside' repeats",
             ),
         ):
             with self.subTest(refused=refused):

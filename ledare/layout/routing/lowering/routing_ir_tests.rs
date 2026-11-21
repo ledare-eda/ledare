@@ -5,7 +5,8 @@
 //! no item, one and three, with and without a name and a label; each side
 //! under each transform; and two orders the same as orders.py's
 //! `SpatialOrder` compares them, by each field but the label; and a
-//! within's name in the reasons, with a label and without.
+//! within's and a distance's name in the reasons, with a label and
+//! without.
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::boundary::Side;
@@ -193,5 +194,20 @@ fn a_within_is_named_by_its_label_else_by_its_name() {
     assert_eq!(
         within_labelled(&within("c", "c between left_end(r) and right_end(r)")),
         "c between left_end(r) and right_end(r)"
+    );
+}
+
+#[test]
+fn a_distance_is_named_by_its_label_else_by_its_name() {
+    // graph.py's `Distance.label`, as a within's.
+    let distance = |name: &str, label: &str| Distance {
+        name: name.into(),
+        label: label.into(),
+        ..Default::default()
+    };
+    assert_eq!(distance_labelled(&distance("d", "")), "distance d");
+    assert_eq!(
+        distance_labelled(&distance("d", "most_gap(a, b, 340)")),
+        "most_gap(a, b, 340)"
     );
 }

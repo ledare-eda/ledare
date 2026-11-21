@@ -32,7 +32,7 @@ def reversing(
 ) -> tuple[Graph, dict[str, Object]]:
     """``graph`` and ``objects`` with every name of a node, a segment, an
     object, a correspondence, an access, a spacing, a width, a statement
-    of the same metal and a within renamed so that the names sort in
+    of the same metal, a within and a distance renamed so that the names sort in
     reverse (`_reversed`), each object's record as it was; pins keep their
     native sources."""
     new = _reversed(graph, objects)
@@ -81,8 +81,8 @@ def reversing(
             )
             for a in graph.accesses
         ),
-        # A renamed spacing's, width's and within's reasons name them by
-        # their names.
+        # A renamed spacing's, width's, within's and distance's reasons name
+        # them by their names.
         spacings=tuple(replace(s, name=new[s.name], label="") for s in graph.spacings),
         widths=tuple(replace(w, name=new[w.name], label="") for w in graph.widths),
         same_metals=tuple(replace(m, name=new[m.name]) for m in graph.same_metals),
@@ -91,6 +91,16 @@ def reversing(
                 w, name=new[w.name], item=new[w.item], object=new[w.object], label=""
             )
             for w in graph.withins
+        ),
+        distances=tuple(
+            replace(
+                d,
+                name=new[d.name],
+                first=new[d.first],
+                second=new[d.second],
+                label="",
+            )
+            for d in graph.distances
         ),
     )
     return renamed, {new[k]: v for k, v in objects.items()}
@@ -105,6 +115,8 @@ def _reversed(graph: Graph, objects: Mapping[str, Object]) -> dict[str, str]:
     names |= {w.name for w in graph.widths} | {m.name for m in graph.same_metals}
     for within in graph.withins:
         names |= {within.name, within.item, within.object}
+    for distance in graph.distances:
+        names |= {distance.name, distance.first, distance.second}
     for order in graph.orders:
         names |= set(order.items)
     ordered = sorted(names)
