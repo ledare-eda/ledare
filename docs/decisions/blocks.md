@@ -3086,34 +3086,43 @@ gaps in Ledare (decision 17 of proposals/done/electromigration.md: the block
 states the fix); a width that sizes `m1` runs, a framework change that the block
 doesn't need.
 
-**The resistor-load preamplifier's stick diagram holds each crossing's steps
-within the quad's tail contacts second from its axis.** The picture drew each
-crossing's steps with their centres 0.14 µm from the axis, and the free ends of
-its outer tracks, the steps' mirror images, as near it, each step's `m2` 0.14 µm
-from the other net's free end across the axis, so that the outer tracks covered
-the middle ones' runs across the axis from above and below. A diagram's step
-stands where the lowering puts it: its place across is a tie of the wire length,
-which the graph's order broke 3.26 µm from the axis, and the outer tracks then
-left those runs open, the outputs' to the loads' body above them and the inputs'
-to the top tap's rail below, so that the inputs' and the outputs' capacitances
-to each other and to `vss` stood up to 5.0 times the symmetry test's tolerance
-apart. So the diagram orders each step right of the quad's upper row's left tail
-contact second from the axis, or left of its image (`left_of`), 0.66 µm from the
-axis; the lowering then stands each step's `m2` 0.14 µm from the other net's
-free end across the axis, as the picture drew them, the inputs' steps' centres
-0.14 µm from the axis and the outputs', 0.2 µm wide ("The resistor-load
-preamplifier's loads are left on `m2` by one landing of two cuts on each
-terminal, ..."), 0.17 µm from it; and the nearest of the 851 parasitics that the
-test compares is 19.1 % of its tolerance apart, the picture's 17.4 %, for 0.26
-µm of the cell's height. The diagram holds the outer tracks' free ends at the
-steps' images as the preamplifier's does, by a `mirror_x` over each outer track.
-*Rejected:* the innermost drains, 0.58 µm from the axis, which an input's step
-can't stand beside with its centre farther from the axis than 0.08 µm, where the
-free ends' room needs 0.14 µm (a contradiction); the steps as `m3` columns,
-ordered within the `vss` straps over the quad (which holds them no nearer the
-axis than the straps, 2.7 µm from it); a column of the steps' own on the axis (a
-column on another layer orders nothing, and one on theirs would cross the middle
-tracks); the steps where the lowering stood them (the symmetry test fails).
+**The resistor-load preamplifier's crossings' steps stand within the quad's tail
+contacts second from its axis, where the lowering's objective places them at K =
+100, which breaks even near K = 180.** The picture drew each crossing's steps
+with their centres 0.14 µm from the axis, and the free ends of its outer tracks,
+the steps' mirror images, as near it, each step's `m2` 0.14 µm from the other
+net's free end across the axis, so that the outer tracks covered the middle
+ones' runs across the axis from above and below. A diagram's step stands where
+the lowering puts it: under the objective's strict order, the rows' span before
+the wire length, it stood 3.26 µm from the axis, saving 260 nm of the span for
+47.5 µm of wire, which the port read as a tie of the wire length, and the outer
+tracks then left those runs open, the outputs' to the loads' body above them and
+the inputs' to the top tap's rail below, so that the inputs' and the outputs'
+capacitances to each other and to `vss` stood up to 5.0 times the symmetry
+test's tolerance apart. So the port ordered each step right of the quad's upper
+row's left tail contact second from the axis, or left of its image (`left_of`),
+0.66 µm from the axis; the lowering then stood each step's `m2` 0.14 µm from the
+other net's free end across the axis, as the picture drew them, the inputs'
+steps' centres 0.14 µm from the axis and the outputs', 0.2 µm wide ("The
+resistor-load preamplifier's loads are left on `m2` by one landing of two cuts
+on each terminal, ..."), 0.17 µm from it; and the nearest of the 851 parasitics
+that the test compared was 19.1 % of its tolerance apart, the picture's 17.4 %,
+for 0.26 µm of the cell's height. Since the lowering's lengths are one level at
+K = 100 (proposals/lowering_objective.md, step 7), the objective places the
+steps there unstated, the same cell, and the diagram states none of the four
+orders. The margin is K's: the place is worth 260 nm of height against 47.5 µm
+of wire, which breaks even near K = 180, so a change of K past that needs the
+orders again, or `most_gap`'s distance from the axis
+(proposals/stick_column_places.md, step 5). The diagram holds the outer tracks'
+free ends at the steps' images as the preamplifier's does, by a `mirror_x` over
+each outer track. *Rejected:* the innermost drains, 0.58 µm from the axis, which
+an input's step can't stand beside with its centre farther from the axis than
+0.08 µm, where the free ends' room needs 0.14 µm (a contradiction); the steps as
+`m3` columns, ordered within the `vss` straps over the quad (which holds them no
+nearer the axis than the straps, 2.7 µm from it); a column of the steps' own on
+the axis (a column on another layer orders nothing, and one on theirs would
+cross the middle tracks); the steps where the lowering stood them (the symmetry
+test fails).
 
 **On sky130A the resistor-load preamplifier's supply current may stand within
 12.5 % of its bias's, and `SAR_ADC`'s sky130A preamplifier may draw 507 µA, the

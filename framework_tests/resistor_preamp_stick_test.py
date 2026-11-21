@@ -17,8 +17,8 @@ from a copy changed in memory:
   net's metal over the quad;
 - its crossings, each net's step and the other net's free end on each
   outer track mirror images about the axis, which the diagram's
-  `mirror_x` over each outer track holds, and the steps by the axis, which
-  its `left_of`s hold;
+  `mirror_x` over each outer track holds, and the steps by the axis, where
+  the lowering's lengths stand them;
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell, as the picture's relabelled columns and lines and
   its objects' reversed names drew the same.
@@ -277,7 +277,9 @@ class ResistorPreampCrossingsTest(unittest.TestCase):
         # axis as the picture drew them, 140 nm apart across it, the steps'
         # centres 140 nm from it, or 170 nm for the outputs' wider m2: each
         # step stands within the quad's tail contacts second from the axis,
-        # which the diagram's `left_of`s hold. Without them the lowering
+        # where the lowering's lengths stand it unstated, as the port's
+        # `left_of`s held it (docs/proposals/lowering_objective.md, step 7).
+        # Without them, under the rows' span's strict order, the lowering
         # stood the steps 3.26 um from the axis, where the outer tracks left
         # the middle ones' runs across it open to the loads' body above the
         # outputs' crossing and to the inputs below it, and the inputs' and
