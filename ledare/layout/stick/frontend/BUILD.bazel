@@ -412,6 +412,8 @@ rust_test(
         "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
         "--passes=$(rlocationpath check_fixtures/passes.stk)",
         "--passes_parameters=$(rlocationpath check_fixtures/passes.binpb)",
+        "--listed_kinds=$(rlocationpath check_fixtures/listed_kinds.stk)",
+        "--listed_kinds_parameters=$(rlocationpath check_fixtures/listed_kinds.binpb)",
         "--order=$(rlocationpath check_fixtures/order.stk)",
         "--order_parameters=$(rlocationpath check_fixtures/order.binpb)",
         "--internal=$(rlocationpath check_fixtures/subcells_pin_internal.stk)",
@@ -420,6 +422,8 @@ rust_test(
     ],
     data = [
         "check_fixtures/circuit.binpb",
+        "check_fixtures/listed_kinds.binpb",
+        "check_fixtures/listed_kinds.stk",
         "check_fixtures/net_images.binpb",
         "check_fixtures/order.binpb",
         "check_fixtures/order.stk",
@@ -524,6 +528,12 @@ _EDIT_CASES = {
     # would make one track that holds both.
     "left_of": [
         "merge t1 t2 --order=upper,lower",
+    ],
+    # A diagram that lists a statement that pairs none and two free ends
+    # that no statement places, which an edit that keeps every image keeps
+    # listed, and passes.
+    "listed_before": [
+        "move t_tail --above=t_in",
     ],
     "mirror": [
         "move t1 --below=t2",

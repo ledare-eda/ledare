@@ -1,1 +1,13 @@
-# The points that strongarm.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
+# What strongarm.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
+strongarm.stk:50:46: the free end of a wire on "outp" on `high` is placed by no symmetry statement: the statement at line 223 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in strongarm_four_tracks on gf180mcuD, strongarm_four_tracks on sky130A)
+                    wire("outp", outp_gates, end()),
+                                             ^^^^^
+strongarm.stk:56:34: the free end of a wire on "outp" on `t_outn_outp` is placed by no symmetry statement: the statement at line 223 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in strongarm_four_tracks on gf180mcuD, strongarm_four_tracks on sky130A)
+                    wire("outp", end(), outp),
+                                 ^^^^^
+strongarm.stk:60:40: the free end of a wire on "outn" on `t_outn_outp_2` is placed by no symmetry statement: the statement at line 223 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in strongarm_four_tracks on gf180mcuD, strongarm_four_tracks on sky130A)
+                    wire("outn", outn, end()),
+                                       ^^^^^
+strongarm.stk:66:34: the free end of a wire on "outn" on `low` is placed by no symmetry statement: the statement at line 223 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in strongarm_four_tracks on gf180mcuD, strongarm_four_tracks on sky130A)
+                    wire("outn", end(), outn_gates),
+                                 ^^^^^

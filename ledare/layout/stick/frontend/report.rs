@@ -10,7 +10,7 @@ use crate::evaluate::{evaluate, switches};
 use crate::facts::Facts;
 use crate::read_resolved;
 use crate::resolve::{Scope, resolve};
-use crate::variant::Variant;
+use crate::variant::{Listed, Variant};
 
 /// A declared variant of a block on one of its PDKs.
 pub struct VariantFacts<'a> {
@@ -104,8 +104,9 @@ pub fn check_derived(
 }
 
 /// The points of `resolved`, resolved from `text` in the variant `name`,
-/// that the symmetry statements that compare them give no image, the block's
-/// own layout's and each subcell's, each a diagnostic at its place.
+/// that the symmetry statements that compare them give no image, and its
+/// free ends that they pair but none places, the block's own layout's and
+/// each subcell's, each a diagnostic at its place.
 fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic> {
     resolved
         .unpaired
@@ -118,17 +119,40 @@ fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic
                 .map(|range| line(text, range.start).to_string())
                 .collect();
             let s = if lines.len() == 1 { "" } else { "s" };
-            Diagnostic::new(
-                point.range,
-                format!(
-                    "{} has no image under the symmetry statement{s} at line{s} {} that \
-                     compare{} it",
+            let verb = if lines.len() == 1 { "s" } else { "" };
+            let said = match point.kind {
+                Listed::Unplaced => format!(
+                    "{} is placed by no symmetry statement: the statement{s} at line{s} {} \
+                     pair{verb} it with free ends alone, which places neither, so it stands as \
+                     near its last join as the rules allow",
                     point.point,
                     lines.join(", "),
-                    if lines.len() == 1 { "s" } else { "" }
                 ),
-            )
-            .in_variant(name)
+                Listed::NoImage => format!(
+                    "{} has no image under the symmetry statement{s} at line{s} {} that \
+                     compare{verb} it",
+                    point.point,
+                    lines.join(", "),
+                ),
+                Listed::PairsNone(compares) => format!(
+                    "this {} pairs none of the {compares} point{} that it compares, so it holds \
+                     nothing: none has an image, a point of the partner net at its mirror \
+                     place, on the same layers, with metal leaving it in the mirrored \
+                     directions{}",
+                    point.point,
+                    if compares == 1 { "" } else { "s" },
+                    if point.point == "mirror_x" {
+                        String::new()
+                    } else {
+                        format!(
+                            " (a {} turns up into down: metal that leaves a point downward \
+                             leaves its image upward)",
+                            point.point
+                        )
+                    }
+                ),
+            };
+            Diagnostic::new(point.range, said).in_variant(name)
         })
         .collect()
 }

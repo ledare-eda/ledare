@@ -203,6 +203,9 @@ picture's:
   towards the other's as near as the layout draws two nets apart;
 - own_image_set.stk: a column paired with itself and a set's middle
   contact, each its own image, on the rows' axis;
+- half_turn_track.stk: own_image_set.stk's rows under a `half_turn` over
+  the tail track alone, which pairs none of its points, as a half turn
+  turns up into down, and holds nothing: its column stands off the axis;
 - frames_mirrored.stk: two frames side by side, each with its own
   mirror_x, each pairing its own frame's points about its own axis;
 - frames_mirror_y.stk: a mirror_y in the second of two frames, which holds
@@ -1407,6 +1410,18 @@ class LoweredTest(unittest.TestCase):
                     self.assertEqual(points[own][0], 0)
                 self.assertEqual(points["tail_col.bottom"][0], 0)
 
+    def test_a_half_turn_that_pairs_nothing_holds_nothing(self) -> None:
+        # own_image_set's rows under a half_turn over the tail track alone:
+        # tail_col's join reaches down and the contacts' joins up, and a half
+        # turn turns up into down, so it pairs none of them, writes no
+        # correspondence, and nothing puts the column on the axis, where
+        # own_image_set's mirror_x holds it.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("half_turn_track", pdk, mirrored=True)
+                self.assertEqual(list(graph.correspondences), [])
+                self.assertNotEqual(points["tail_col@t_tail"][0], 0)
+
     def test_free_ends_reach_towards_their_images(self) -> None:
         # Each free end's wire reaches towards the other's, its image, as
         # near it as the layout draws two nets' m2 apart, about the axis
@@ -2451,6 +2466,7 @@ def main() -> None:
         "--pinned_images",
         "--ends",
         "--own_image_set",
+        "--half_turn_track",
         "--frames_mirrored",
         "--frames_mirror_y",
         "--image_gaps",

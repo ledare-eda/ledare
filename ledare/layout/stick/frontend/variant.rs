@@ -43,8 +43,10 @@ pub struct Variant {
     /// hold.
     pub statements: Vec<Statement>,
     /// The points that no symmetry statement gives an image, though one
-    /// compares them, in the order of the text (stick_format.md, "The
-    /// symmetry statements and their listed points").
+    /// compares them, the free ends that the statements pair but none
+    /// places, and the statements that compare points but pair none, in the
+    /// order of the text (stick_format.md, "The symmetry statements and
+    /// their listed points").
     pub unpaired: Vec<Unpaired>,
     /// The pairs that the written order binds, which the lowering keeps
     /// (stick_format.md, "What the order binds"), as `resolve` judges them,
@@ -1132,8 +1134,29 @@ pub struct Unpaired {
     pub range: Span,
     /// What the point is, in the diagram's names.
     pub point: String,
-    /// The statements that compare it, by their places in the text.
+    /// The statements that compare it, by their places in the text; of a
+    /// free end that no statement places, those that pair it, each with an
+    /// end; of a statement that pairs none, itself.
     pub statements: Vec<Span>,
+    /// Why it is listed.
+    pub kind: Listed,
+}
+
+/// Why a point or a statement is listed among a variant's points that the
+/// symmetry statements leave alone (stick_format.md, "The symmetry
+/// statements and their listed points").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listed {
+    /// A point that no statement that compares it gives an image.
+    NoImage,
+    /// A free end that the statements pair, but only with free ends, which
+    /// places neither: no statement gives it a join with a column as its
+    /// image, at whose mirror place it would stand (stick_format.md, "Free
+    /// ends"), so it stands as near its last join as the rules allow.
+    Unplaced,
+    /// A statement, `point` its word, that compares this many points and
+    /// pairs none, so that it holds nothing: none has an image.
+    PairsNone(usize),
 }
 
 /// An edge of the cell.

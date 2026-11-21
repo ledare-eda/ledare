@@ -1,9 +1,10 @@
-//! Runs `stick_check` on two of the check fixtures, as a block's diagram in
-//! its variants on gf180mcuD and sky130A: one that passes, which exits 0 and
-//! prints the points that its symmetry statements leave without an image,
-//! and one that fails, which exits 1 and prints each diagnostic once, with
-//! the variants that it holds in; and with an argument that doesn't read,
-//! which exits 2.
+//! Runs `stick_check` on three of the check fixtures, as a block's diagram
+//! in its variants on gf180mcuD and sky130A: two that pass, which exit 0 and
+//! print what their symmetry statements list, the points that none gives an
+//! image and, of `listed_kinds.stk`, the free ends that none places and a
+//! statement that pairs none; and one that fails, which exits 1 and prints
+//! each diagnostic once, with the variants that it holds in; and with an
+//! argument that doesn't read, which exits 2.
 //!
 //! And on the derived sources of a check fixture with a subcell
 //! (stick_format.md, "Subcells"), in one variant: the subcell's, given its
@@ -64,15 +65,34 @@ fn main() {
     let passes = run(&runfiles, "passes", true);
     let out = String::from_utf8_lossy(&passes.stdout);
     assert_eq!(passes.status.code(), Some(0), "{out}");
-    assert!(
-        out.contains("The points that no symmetry statement gives an image:"),
-        "{out}"
-    );
+    let heading = "What the symmetry statements list: the points that none gives an image, the free ends that none places, and the statements that pair none:";
+    assert!(out.contains(heading), "{out}");
     assert!(
         out.contains("(in fixture on gf180mcuD, fixture on sky130A)"),
         "{out}"
     );
     assert!(out.ends_with("passes.stk: 2 of 2 variants pass\n"), "{out}");
+
+    // Listed, not refused: two free ends that `mirror_x` pairs end to end,
+    // which places neither, and a `half_turn` that pairs none of its points.
+    let listed = run(&runfiles, "listed_kinds", true);
+    let out = String::from_utf8_lossy(&listed.stdout);
+    assert_eq!(listed.status.code(), Some(0), "{out}");
+    assert!(out.contains(heading), "{out}");
+    for said in [
+        "listed_kinds.stk:12:52: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
+         statement: the statement at line 22 pairs it with free ends alone",
+        "listed_kinds.stk:12:72: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
+         statement: the statement at line 22 pairs it with free ends alone",
+        "listed_kinds.stk:23:17: this half_turn pairs none of the 4 points that it compares, so it \
+         holds nothing",
+    ] {
+        assert_eq!(out.matches(said).count(), 1, "{said}\n{out}");
+    }
+    assert!(
+        out.ends_with("listed_kinds.stk: 2 of 2 variants pass\n"),
+        "{out}"
+    );
 
     let fails = run(&runfiles, "order", true);
     let out = String::from_utf8_lossy(&fails.stdout);

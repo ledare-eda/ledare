@@ -8,8 +8,9 @@
 //! (`DIAGRAM:PARAMETERS:CIRCUIT:IMAGES`), another block's, as the rows of
 //! cells' fixtures name cells_circuit.txtpb's; and the PDK's layers,
 //! check_fixtures/pdk.txtpb, a `ledare.Pdk`, all of which the build encodes
-//! in binary. Where every variant passes, the golden file holds the points
-//! that the symmetry statements leave without an image; else each
+//! in binary. Where every variant passes, the golden file holds what the
+//! symmetry statements list: the points that none gives an image, the free
+//! ends that none places, and the statements that pair none; else each
 //! diagnostic at its place, with the variants that it holds in.
 //!
 //! `bazel run //ledare/layout/stick/frontend:check_fixtures_test -- --update`
@@ -69,7 +70,7 @@ fn outcome(
         out.push_str(&diagnostic.render(name, text));
     }
     for point in &report.unpaired {
-        let _ = write!(out, "unpaired: {}", point.render(name, text));
+        let _ = write!(out, "listed: {}", point.render(name, text));
     }
     out
 }

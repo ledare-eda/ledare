@@ -96,7 +96,7 @@ pub use print::{WIDTH, derived, print};
 pub use read::{read, read_derived};
 pub use report::{Report, VariantFacts, check_derived, check_variants};
 pub use resolve::{Scope, resolve, resolve_derived};
-pub use variant::{Id, Unpaired, Variant};
+pub use variant::{Id, Listed, Unpaired, Variant};
 
 /// `text`, a stick diagram, read and resolved in the variant of
 /// `parameters` on `pdk`, of the block whose schematic and PDK `facts`

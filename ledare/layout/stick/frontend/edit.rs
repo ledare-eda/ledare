@@ -32,7 +32,7 @@ use crate::print::print;
 use crate::read::{self, read, read_shape};
 use crate::report::VariantFacts;
 use crate::resolve::{self, build, resolve};
-use crate::variant::{Id, Unpaired, Variant};
+use crate::variant::{Id, Listed, Unpaired, Variant};
 
 /// One of two neighbouring tracks: the upper or the lower.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -422,11 +422,7 @@ pub fn edit_in(
         };
         let switches = switches(document, variant.parameters, variant.pdk.clone());
         if let Ok(resolved) = resolve(document, &switches, &values, variant.facts) {
-            let points = unpaired_in(&resolved, subcell)
-                .iter()
-                .map(|p| (p.range, p.point.clone()))
-                .collect();
-            passed.push((variant, points));
+            passed.push((variant, without_image(&resolved, subcell)));
         }
     }
     let mut aliases: Vec<(String, String)> = Vec::new();
@@ -507,10 +503,7 @@ pub fn edit_in(
         match resolve(&current, &switches, &values, variant.facts) {
             Err(failed) => found.extend(failed.into_iter().map(|d| d.in_variant(&variant.name))),
             Ok(resolved) => {
-                let after: Vec<(Span, String)> = unpaired_in(&resolved, subcell)
-                    .iter()
-                    .map(|p| (p.range, p.point.clone()))
-                    .collect();
+                let after = without_image(&resolved, subcell);
                 for (range, point) in newly_unpaired(before, &after, &origin, &aliases) {
                     found.push(
                         Diagnostic::new(
@@ -578,7 +571,21 @@ fn newly_unpaired(
 }
 
 /// The points that the scope `subcell` of `resolved`, or the block's own
-/// layout, leaves without an image.
+/// layout, leaves without an image, each by the range that makes it and its
+/// words: its listed points of no image alone, as an edit judges an image
+/// lost, not its free ends that no statement places nor its statements that
+/// pair none, which are listed too, a statement by its own range, which
+/// makes no point.
+fn without_image(resolved: &Variant, subcell: Option<&str>) -> Vec<(Span, String)> {
+    unpaired_in(resolved, subcell)
+        .iter()
+        .filter(|p| p.kind == Listed::NoImage)
+        .map(|p| (p.range, p.point.clone()))
+        .collect()
+}
+
+/// What the scope `subcell` of `resolved`, or the block's own layout,
+/// lists of its symmetry.
 fn unpaired_in<'v>(resolved: &'v Variant, subcell: Option<&str>) -> &'v [Unpaired] {
     match subcell.map(|name| read::name(name).unwrap_or_else(|| name.to_string())) {
         None => &resolved.unpaired,

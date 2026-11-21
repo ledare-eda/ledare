@@ -1395,6 +1395,13 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     // Each point's statements that compare it, and whether one gives it an
     // image.
     let mut compared: BTreeMap<Key, (Vec<Span>, bool)> = BTreeMap::new();
+    // The free ends that a statement places: their image a join with a
+    // column, at whose mirror place each stands.
+    let mut placed: BTreeSet<Key> = BTreeSet::new();
+    // Each point's statements that give it an image, by their places.
+    let mut imaged_by: BTreeMap<Key, Vec<Span>> = BTreeMap::new();
+    // The statements that compare points but pair none.
+    let mut idle: Vec<Unpaired> = Vec::new();
     // The pairs of columns whose widths have been compared, the lesser
     // first, so that each is reported once.
     let mut widths_compared: BTreeSet<(Id, Id)> = BTreeSet::new();
@@ -1410,15 +1417,22 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
             // is found from either side, and a pin piece's end has as image
             // only another, which isn't asked the other way.
             let mut pairs: BTreeSet<(Key, Key)> = BTreeSet::new();
+            // How many points it compares.
+            let mut compares = 0;
             for (key, point) in &p.points {
                 if point.frame != f || !images.contains_key(&key.0) {
                     continue;
                 }
+                compares += 1;
                 let image = image(ix, &p, s, &images, key, point);
                 let entry = compared.entry(key.clone()).or_default();
                 entry.0.push(s.range);
                 if let Some(image_key) = image {
                     entry.1 = true;
+                    imaged_by.entry(key.clone()).or_default().push(s.range);
+                    if matches!(key.1, Place::End(..)) && matches!(image_key.1, Place::Column(_)) {
+                        placed.insert(key.clone());
+                    }
                     let pair = if *key <= image_key {
                         (key.clone(), image_key.clone())
                     } else {
@@ -1462,6 +1476,17 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     }
                 }
             }
+            // A statement that compares points but pairs none holds
+            // nothing: listed, as a point without an image is; one that
+            // compares none, as a variant's `when` may leave it, is not.
+            if compares > 0 && pairs.is_empty() {
+                idle.push(Unpaired {
+                    range: s.range,
+                    point: s.kind.word().to_string(),
+                    statements: vec![s.range],
+                    kind: Listed::PairsNone(compares),
+                });
+            }
             frame_judged.push(judge(ix, &p, f, s, &images, &pairs));
         }
         judged.push(frame_judged);
@@ -1479,6 +1504,16 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         point.what
                     ),
                 ));
+            } else if !placed.contains(key) {
+                // Paired only with free ends, which places neither: listed,
+                // with the statements that pair it, not those that compare
+                // it and give it no image.
+                unpaired.push(Unpaired {
+                    range: point.range,
+                    point: point.what.clone(),
+                    statements: imaged_by.get(key).cloned().unwrap_or_default(),
+                    kind: Listed::Unplaced,
+                });
             }
             continue;
         }
@@ -1487,9 +1522,11 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                 range: point.range,
                 point: point.what.clone(),
                 statements,
+                kind: Listed::NoImage,
             });
         }
     }
+    unpaired.extend(idle);
     unpaired.sort_by(|a, b| (a.range.start, &a.point).cmp(&(b.range.start, &b.point)));
     Checked {
         unpaired,

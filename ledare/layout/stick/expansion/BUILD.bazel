@@ -534,6 +534,7 @@ _LOWERED = [
     "gates_facing",
     "gates_facing_mirrored",
     "half_turn",
+    "half_turn_track",
     "half_turns",
     "image_gaps",
     "image_gaps_apart",

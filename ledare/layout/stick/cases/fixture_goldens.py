@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import re
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
@@ -135,9 +136,35 @@ def configured(argv: Sequence[str]) -> list[str]:
     return rest
 
 
+# An entry of what `stick_check` lists, a diagnostic at its place.
+_ENTRY = re.compile(r"(?m)^(?=\S+\.stk:\d+:\d+: )")
+
+
+def listed_points(printed: str) -> str:
+    """The points without an image in `printed`, what `stick_check` prints of
+    a diagram that passes, each entry as it prints it: those of its listing
+    (`_UNPAIRED`, which a line of the variants that pass follows) but the
+    free ends that no statement places, which have an image, an end that
+    their statements pair with them; empty where it lists none. A
+    RuntimeError where it prints entries under no listing that this reads,
+    as where the listing's heading changes, so that a missing image is never
+    read as none."""
+    _, listed, rest = printed.partition(_UNPAIRED)
+    if not listed:
+        if _ENTRY.search(printed):
+            raise RuntimeError(
+                f"stick_check printed entries under no listing that this reads:\n{printed}"
+            )
+        return ""
+    entries = _ENTRY.split(rest.rsplit("\n", 2)[0])
+    return "".join(
+        e for e in entries if " is placed by no symmetry statement: " not in e
+    )
+
+
 # What `stick_check` prints before the points that the symmetry statements
 # give no image, which a line of the variants that pass follows.
-_UNPAIRED = "The points that no symmetry statement gives an image:\n"
+_UNPAIRED = "What the symmetry statements list: the points that none gives an image, the free ends that none places, and the statements that pair none:\n"
 
 
 @dataclass(frozen=True)
@@ -274,7 +301,11 @@ class Fixture:
         the diagram, which it lists and doesn't refuse
         (stick_format.md, "The symmetry statements and their listed
         points"): empty where there are none, as a picture's
-        `Expansion.asymmetric` is. A RuntimeError where the check fails."""
+        `Expansion.asymmetric` is. A free end that no statement places,
+        which `stick_check` lists too, has an image, an end that its
+        statements pair with it end to end, and is left out
+        (stick_format.md, "Free ends"). A RuntimeError where the check
+        fails."""
         pdk = self.pdk(pdk_name)
         programs, check = _FILES.programs, _FILES.check
         assert programs is not None and check is not None, (
@@ -303,8 +334,7 @@ class Fixture:
             )
         if ran.returncode:
             raise RuntimeError(f"stick_check on {stick.name}: {ran.stdout}{ran.stderr}")
-        _, listed, rest = ran.stdout.partition(_UNPAIRED)
-        return rest.rsplit("\n", 2)[0] if listed else ""
+        return listed_points(ran.stdout)
 
     def _placed(
         self,
