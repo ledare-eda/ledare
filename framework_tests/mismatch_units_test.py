@@ -22,20 +22,18 @@ import sys
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TypeVar
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from blocks.buffer import buffer_parameters
-from blocks.buffer.buffer_layout import buffer_layout
+from blocks.buffer.buffer import buffer
 from blocks.inverter.inverter import inverter
 from blocks.preamp import preamp_parameters
 from blocks.preamp.preamp import preamp
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
-from ledare.layout.layout import LayoutGenerator
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, ground
@@ -43,8 +41,6 @@ from ledare.sim import mismatch, netlister
 from ledare.sim.mismatch import Dealer
 
 _PDK = "gf180mcuD"
-
-P = TypeVar("P", bound=Message)
 
 
 def _runfile(rlocation: str) -> Path:
@@ -56,16 +52,17 @@ def _runfile(rlocation: str) -> Path:
 
 
 class _Files:
-    """What draws the inverter and the preamplifier from their diagrams,
-    from the test's arguments."""
+    """What draws the buffer, the inverter and the preamplifier from their
+    diagrams, from the test's arguments."""
 
+    buffer: diagram.DiagramLayout
     inverter: diagram.DiagramLayout
     preamp: diagram.DiagramLayout
 
 
 def _identities(
-    layout: LayoutGenerator[P] | diagram.DiagramLayout,
-    p: P,
+    layout: diagram.DiagramLayout,
+    p: Message,
     children: Sequence[Drawer] = (),
 ) -> tuple[set[str], set[str]]:
     """The unit identities that the schematic's netlist deals, and those of
@@ -121,7 +118,7 @@ class MismatchUnitsTest(unittest.TestCase):
     def test_the_buffers_inverters(self) -> None:
         self._check(
             *_identities(
-                buffer_layout, buffer_parameters.parameters(_PDK), [_Files.inverter]
+                _Files.buffer, buffer_parameters.parameters(_PDK), [_Files.inverter]
             )
         )
 
@@ -149,6 +146,17 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+    )
+    path, descriptors = diagrams["buffer"]
+    _Files.buffer = diagram.DiagramLayout(
+        buffer,
+        diagram.Diagram(
+            _runfile(path),
+            _runfile(descriptors),
+            ("gf180mcuD", "sky130A"),
+            "//blocks/buffer:buffer",
+        ),
+        programs,
     )
     path, descriptors = diagrams["inverter"]
     _Files.inverter = diagram.DiagramLayout(

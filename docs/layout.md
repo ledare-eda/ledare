@@ -998,6 +998,12 @@ pins to the lowering though its base's files state them.
 
 ## Blocks of blocks
 
+A parent places its children in a row of cells of its stick diagram, as the
+buffer does ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)),
+or in Python, as the DAC comparator does until its port
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), steps 8 and 9).
+In Python, the buffer's layout, before its diagram, was:
+
 ```python
 @layout(schematic=buffer)
 def buffer_layout(p: BufferParameters, layout: Layout) -> None:
@@ -1014,13 +1020,14 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   layout actions drew, from the targets that it names in `children`; a tool or a
   test that draws a parent in its process, at sizes that no target declares,
   draws the children first with their own layout generators and gives their
-  cells to it, as `child_cells.draw(buffer_layout, p, pdk, [inverter])` does,
-  `inverter` the inverter's diagram's layout (`DiagramLayout`); a sweep and a
-  golden test that draws in its process draw them so with the layouts of the
-  children that the block's target declares, and theirs (`--child-layout`). The
-  matching check draws none: it reads the cells that the children's layout
-  actions drew. An instance whose cells aren't given fails, naming the instance
-  and the fix. A layout drawn on trial, to see what fits, is given the same:
+  cells to it, as `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer`
+  and `inverter` their diagrams' layouts (`DiagramLayout`), which a diagram
+  parent is given as a Python parent is; a sweep and a golden test that draws in
+  its process draw them so with the layouts of the children that the block's
+  target declares, and theirs (`--child-layout`). The matching check draws none:
+  it reads the cells that the children's layout actions drew. An instance whose
+  cells aren't given fails, naming the instance and the fix. A layout drawn on
+  trial, to see what fits, is given the same:
   `Layout(layout.schematic, layout.pdk, layout.children)`.
 - `side_by_side(*instances)` places them left to right, bottoms level, as close
   as the rules between their shapes allow (e.g. their wells' space).

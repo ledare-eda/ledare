@@ -3422,7 +3422,7 @@ them, and its supplies' pins are straps, not its rails.** Its schematic declares
 that a parent joins its input and its output at its top edge, and its picture
 draws each pin from what it joins up to that edge only: the input's from its
 gates, left of `vdd`'s strap, and the output's from its PMOS's drain. At one
-edge, a chain's pins overlap: the buffer's `connect` joins its first inverter's
+edge, a chain's pins overlap: the buffer's `mid` wire joins its first inverter's
 output to its second's input for the second inverters that `buffer_layout_test`
 measures, the range that its docstring gives, on sky130A with the well tap
 between the second's rows that inverter_x3 has there ("The inverter draws a well
@@ -3430,25 +3430,26 @@ tap between its rows where its parameters ask, ..."). `vdd`'s strap keeps the
 input's column from running beside the output's: in the extraction they couple
 0.10 fF on sky130A and 0.05 fF on gf180mcuD. The taps' rails go on to the left
 and right edges, which keep the boundary rule (`Layout.abut`) so that a parent
-may abut the cell there. None does yet: the buffer places its stages side by
-side, and the margins cost 0.26 µm of the cell's width on sky130A and 1.26 µm on
-gf180mcuD, for the buffer's port, which is to abut them. Each supply has a strap
-from the bottom edge to the top, its one pin: `connect` lands on every pin of a
-net at one height, and the rails of two stages of different sizes stand at
-different heights. *Rejected:* the input at the bottom edge and the output at
-the top (the input's pin is shorter and the buffer 0.4 to 0.9 % faster after
-layout, but its stages' pins overlap only from a second stage 3.0 times as wide
-as the first on sky130A and 2.25 times on gf180mcuD, and the input runs beside
-the output's column over the NMOS: 0.17 and 0.12 fF, the inverter 0.4 and 0.8 %
-slower); both at the bottom (no size joins: the overlap is under the first's
-NMOS drain, where `vss`'s and the input's wires already are); both at the top
-with the input's column beside the output's (0.29 and 0.24 fF; the inverter 1.8
-and 2.0 % and the buffer 1.2 to 1.5 % slower after layout); the input at the
-left edge and the output at the right (`connect` joins pins where they overlap
-in height, and side pins would stand at each stage's own gates' and drains'
-heights); the rails as pins too (`connect` couldn't join the buffer's supplies);
-the cell without margins at its sides (abutted, two inverters' straps would
-stand 0.07 µm apart on sky130A, where `m3` needs 0.3 µm).
+may abut the cell there. None does yet: the buffer's row of cells places its
+stages by the spaces between their shapes, and the margins cost 0.26 µm of the
+cell's width on sky130A and 1.26 µm on gf180mcuD, for the buffer's port, which
+is to abut them. Each supply has a strap from the bottom edge to the top, its
+one pin: a parent's wire lands on every pin of a net at one height, and the
+rails of two stages of different sizes stand at different heights. *Rejected:*
+the input at the bottom edge and the output at the top (the input's pin is
+shorter and the buffer 0.4 to 0.9 % faster after layout, but its stages' pins
+overlap only from a second stage 3.0 times as wide as the first on sky130A and
+2.25 times on gf180mcuD, and the input runs beside the output's column over the
+NMOS: 0.17 and 0.12 fF, the inverter 0.4 and 0.8 % slower); both at the bottom
+(no size joins: the overlap is under the first's NMOS drain, where `vss`'s and
+the input's wires already are); both at the top with the input's column beside
+the output's (0.29 and 0.24 fF; the inverter 1.8 and 2.0 % and the buffer 1.2 to
+1.5 % slower after layout); the input at the left edge and the output at the
+right (a parent's wire joins pins where they overlap in height, and side pins
+would stand at each stage's own gates' and drains' heights); the rails as pins
+too (the buffer's Python `connect` couldn't join its supplies); the cell without
+margins at its sides (abutted, two inverters' straps would stand 0.07 µm apart
+on sky130A, where `m3` needs 0.3 µm).
 
 **The inverter draws a well tap between its rows where its parameters ask, which
 inverter_x3 does on sky130A, so that its PMOS has a tap on each side.**
@@ -3532,6 +3533,39 @@ enclosure, G13, Not OK, 8 cuts each), the end pads' room that the lowering keeps
 since !801, where G13 is OK. *Rejected:* a track for each row's gates (above);
 two cuts along x at `y`'s vias, or single cuts there, which the README weighs
 ("End pads"), as the port changes no technique of the picture's.
+
+## Buffer
+
+**The buffer's layout is its stick diagram, `buffer.stk`: its stages in a row of
+cells under five `m4` tracks, its ports' from edge to edge, with `mid`'s track
+on top where the second stage's NMOS and PMOS widths together are no more than
+the first's, and third, below `y`'s and `vdd`'s, where they are more.** A track
+keeps its written order (stick_format.md, "What the order binds"), and each wire
+stands where every pin that it lands on reaches: `vdd`'s below the shorter
+stage's top, `y`'s on the second stage's output pin, from its PMOS's drain up,
+and `mid`'s on the first's, from its PMOS's drain up ("The inverter's signal
+pins reach its top edge, ..."). Where the second stage is the taller, `y`'s wire
+goes above the first's top, over `vdd`'s; where it is the shorter, its top
+stands below the first's output pin's lowest via plus a track's pitch, so
+`mid`'s wire goes on top and `y`'s and `vdd`'s within the second's height. A
+diagram reads no child's height, so the condition is a selection rule on the
+widths, not the geometry: over the range of second stages that the buffer draws,
+on a grid of 0.05 times the first's widths, measured in scratch code at this
+change: `mid` on top draws from the narrowest up to 2.3 times on sky130A and
+2.85 on gf180mcuD, and `y` on top from 0.75 times on sky130A up to the widest,
+and over the whole range on gf180mcuD, so the two overlap around the first's
+widths, where the rule switches. `buffer_layout_test` draws the range's ends and
+checks the order at the tie, just past it, and at 2.35 times on sky130A, where
+`mid` on top draws nothing, so that a switch moved out of the overlap fails it.
+*Rejected:* one order: the proposal's, `vdd` on top, draws only from 0.75 to 2.3
+times on sky130A and up to 2.95 on gf180mcuD, so not the buffer's own second
+stage there, 3 times, whose `vdd` wire, below the first stage's top, and `y`
+wire, on the second's output pin, can't stand a pitch apart in that order; `y`
+on top fails below 0.75 times on sky130A, and `mid` on top from 2.35 on sky130A
+and 2.9 on gf180mcuD; the ports' tracks on `m5` (no order with the `m4` tracks,
+but two vias on each pin, and `m5` over cells that would need to leave it open);
+keeping Python's `connect`, which searched each net's height
+(proposals/stick_hierarchy.md, step 7, a parent's wires the lowering's).
 
 ## Power switch
 
