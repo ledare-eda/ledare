@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -90,12 +89,10 @@ py_library(
         "__init__.py",
         "_design.py",
         "contacts.py",
-        "editing.py",
         "expansion.py",
         "glyphs.py",
         "naming.py",
         "picture.py",
-        "sources.py",
         "statements.py",
     ],
     deps = [
@@ -105,49 +102,6 @@ py_library(
         "//ledare/layout/routing",
         "//ledare/layout/rows:placement",
     ],
-)
-
-# The file I/O of `bazel run //:format` for pictures (tools/format), apart
-# from the library that block code imports.
-py_library(
-    name = "formatting",
-    srcs = ["formatting.py"],
-    deps = [":pictures"],
-)
-
-# The main module of a block's `<block>_picture_explain` binary (see
-# picture_explain in ledare/ledare.bzl).
-py_library(
-    name = "explain",
-    srcs = ["explain.py"],
-    deps = [
-        ":pictures",
-        "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare/layout",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The main module of each block's picture_explain_test (framework_tests).
-py_library(
-    name = "explain_check",
-    testonly = True,
-    srcs = ["explain_check.py"],
-    deps = [
-        ":explain",
-        "//ledare:arguments",
-    ],
-)
-
-# `bazel run //ledare/layout/routing/pictures:edit -- ...` reads and edits
-# the pictures in a block's source (see docs/pictures.md).
-py_binary(
-    name = "edit",
-    srcs = ["edit.py"],
-    deps = [":pictures"],
 )
 
 py_test(
@@ -163,7 +117,6 @@ py_test(
     srcs = ["contacts_test.py"],
     deps = [
         ":crossing_cases",
-        ":explain",
         ":pictures",
         "//ledare/layout",
         "//ledare/layout/routing",
@@ -171,48 +124,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "editing_test",
-    size = "small",
-    srcs = ["editing_test.py"],
-    deps = [":pictures"],
-)
-
-py_test(
-    name = "edit_test",
-    size = "small",
-    srcs = ["edit_test.py"],
-    deps = [
-        ":edit",
-        ":pictures",
-    ],
-)
-
-py_test(
-    name = "sources_test",
-    size = "small",
-    srcs = ["sources_test.py"],
-    deps = [
-        ":formatting",
-        ":pictures",
-    ],
-)
-
-# For tests of a block's pictures: every edit that the edit tools accept
-# keeps the block's routing graph, up to orders that the orders before
-# imply, and the orders that the picture states between drawn objects, or is
-# refused when the block composes its pictures. A block's test pins the
-# edits that change what its symmetry check finds (see pictures.md).
-py_library(
-    name = "testing",
-    testonly = True,
-    srcs = ["testing.py"],
-    deps = [
-        ":pictures",
-        "//ledare/layout/routing",
     ],
 )
 
@@ -344,31 +255,6 @@ py_test(
     ],
 )
 
-py_test(
-    name = "testing_test",
-    size = "small",
-    srcs = ["testing_test.py"],
-    deps = [
-        ":edits_fixtures",
-        ":pictures",
-        ":testing",
-        "//ledare/layout/routing",
-    ],
-)
-
-# Two modules' pictures, a default's and an alternative's that draws over
-# one of the default's, for testing_test's checks of `imported`, and of
-# `only` on the default's.
-py_library(
-    name = "edits_fixtures",
-    testonly = True,
-    srcs = [
-        "edits_fixture_alternative.py",
-        "edits_fixture_default.py",
-    ],
-    deps = [":pictures"],
-)
-
 # Blocks whose nets cross the axis of their mirrored rows, drawn from
 # pictures with four-track crossings and ends at nothing.
 py_library(
@@ -463,9 +349,8 @@ py_library(
 )
 
 # Passive terminals' labels: what they parse as, expand to and draw, what
-# they can't say, the layout's checks of resistor rows, and every edit of
-# the cases' pictures. Small: it draws the two cases a few times on each
-# PDK and expands every edit of their pictures, in about 3 s.
+# they can't say, and the layout's checks of resistor rows. Small: it draws
+# the two cases a few times on each PDK, in under 3 s.
 py_test(
     name = "terminals_test",
     size = "small",
@@ -473,7 +358,6 @@ py_test(
     deps = [
         ":pictures",
         ":resistor_cases",
-        ":testing",
         "//ledare/layout",
         "//ledare/layout/routing",
         "//ledare/pdk",
@@ -540,9 +424,8 @@ py_library(
 
 # A capacitor row's labels: what they expand to and what they can't say,
 # the lowering's space between its bottom plate and other metal of the
-# plate's layer, the layout's checks of capacitor rows, and every edit of
-# the cases' pictures. Small: it draws the cases a few times on each PDK
-# and expands every edit of their pictures, in about 3 s.
+# plate's layer, and the layout's checks of capacitor rows. Small: it draws
+# the cases a few times on each PDK, in under 3 s.
 py_test(
     name = "capacitor_terminals_test",
     size = "small",
@@ -550,7 +433,6 @@ py_test(
     deps = [
         ":capacitor_cases",
         ":pictures",
-        ":testing",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
@@ -628,9 +510,9 @@ py_library(
 
 # Frames side by side in a picture: the margin's fields, each row's rail,
 # what the expansion makes of the frames' rows, the lowering on them, the
-# gaps between them derived and the room between them in its error, and
-# every edit of frame_cases' pictures. Medium: it draws the cases a few
-# times on each PDK and expands every edit of their pictures, in about
+# gaps between them derived and the room between them in its error.
+# Medium: it draws the cases a few times on each PDK; with every edit of
+# their pictures expanded too, before the edit tools went, it took about
 # 25 s at a load of 35 and 50 s at 70, near a small test's 60 s.
 py_test(
     name = "frames_test",
@@ -640,7 +522,6 @@ py_test(
         ":derived_gaps",
         ":frame_cases",
         ":pictures",
-        ":testing",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout/routing",
@@ -921,7 +802,6 @@ py_test(
     srcs = ["widths_test.py"],
     deps = [
         ":crossing_cases",
-        ":edit",
         ":pictures",
         ":width_cases",
         "//ledare:units",
@@ -974,9 +854,8 @@ py_test(
     ]
 ]
 
-# Landings on a tap row's rail, within its brackets and beyond them, and
-# every edit of BEYOND. Small: it draws the cases a few times on each PDK
-# and expands every edit of BEYOND, in about 4 s.
+# Landings on a tap row's rail, within its brackets and beyond them.
+# Small: it draws the cases a few times on each PDK, in under 4 s.
 py_test(
     name = "landings_test",
     size = "small",
@@ -984,7 +863,6 @@ py_test(
     deps = [
         ":landing_cases",
         ":pictures",
-        ":testing",
         "//ledare/layout",
         "//ledare/layout/routing",
         "//ledare/pdk",
@@ -1026,10 +904,9 @@ py_test(
 )
 
 # Landings on a collector's track: what they draw, what the expansion and
-# the lowering refuse, a mirrored or turned collector with its landing, and
-# the edit tools on them. Small: it draws the TRACK case twice on each PDK,
-# lowers four transformed collectors and expands every edit of two
-# pictures: 23 tests in 2 s.
+# the lowering refuse, and a mirrored or turned collector with its landing.
+# Small: it draws the TRACK case twice on each PDK and lowers four
+# transformed collectors, in under 2 s.
 py_test(
     name = "track_landings_test",
     size = "small",
@@ -1037,7 +914,6 @@ py_test(
     deps = [
         ":landing_cases",
         ":pictures",
-        ":testing",
         "//ledare/layout",
         "//ledare/layout/routing",
         "//ledare/pdk",
@@ -1070,7 +946,6 @@ py_test(
     deps = [
         ":crossing_cases",
         ":pictures",
-        ":testing",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/pdk",
@@ -1086,7 +961,6 @@ py_test(
     srcs = ["edges_test.py"],
     deps = [
         ":pictures",
-        ":testing",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
@@ -1104,7 +978,6 @@ py_test(
     size = "small",
     srcs = ["statements_test.py"],
     deps = [
-        ":explain",
         ":pictures",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -1190,8 +1063,7 @@ py_proto_library(
 
 # Supplies that compose by abutment and straps: rails to the cell's edges,
 # straps exported whole, the boundary rule of an abutting cell, and pins at
-# stated places. Small: it draws a pair on both PDKs a few times, and
-# expands every edit of two small pictures.
+# stated places. Small: it draws a pair on both PDKs a few times.
 py_test(
     name = "supplies_test",
     size = "small",
@@ -1199,7 +1071,6 @@ py_test(
     deps = [
         ":pictures",
         ":supplies_test_py_pb2",
-        ":testing",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -1220,9 +1091,7 @@ py_test(
     size = "small",
     srcs = ["shared_tracks_test.py"],
     deps = [
-        ":explain",
         ":pictures",
-        ":testing",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout/routing",
@@ -1338,18 +1207,13 @@ py_library(
         ":drawn",
         ":dummy_cases",
         ":dummy_switch_cases",
-        ":edit",
-        ":edits_fixtures",
-        ":explain",
         ":fixture_goldens",
-        ":formatting",
         ":frame_cases",
         ":landing_cases",
         ":pictures",
         ":resistor_cases",
         ":ring_cases",
         ":supplies_test_py_pb2",
-        ":testing",
         ":width_cases",
         "//ledare:parameters_py_pb2",
         "//ledare:units",

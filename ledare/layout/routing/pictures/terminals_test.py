@@ -7,7 +7,6 @@ schematic's pairs, which they must mirror, and their strips, drawn once."""
 from __future__ import annotations
 
 import unittest
-from collections.abc import Sequence
 
 from ledare.layout.layout import (
     Layout,
@@ -19,27 +18,13 @@ from ledare.layout.layout import (
     tap,
 )
 from ledare.layout.routing import graph as core
-from ledare.layout.routing.pictures import (
-    Expansion,
-    Picture,
-    PictureError,
-    Symmetry,
-    draw,
-    expand,
-    parse,
-)
+from ledare.layout.routing.pictures import Expansion, PictureError, draw, expand, parse
 from ledare.layout.routing.pictures.resistor_cases import (
     CASES,
     CHAIN,
     PAIR,
     chain,
     pair,
-)
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import (
-    Composition,
-    edit_outcomes,
-    summary,
 )
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Mirrored, Symmetric
@@ -427,58 +412,6 @@ class LayoutTest(unittest.TestCase):
         layout, _ = _placed("pair")
         with self.assertRaisesRegex(LayoutError, "loads is a row of resistors"):
             layout.state(clear("loads", "pair"))
-
-
-# Every edit of the cases' pictures that the tools accept, on gf180mcuD:
-# none changes the routing. The loads' row is ordered against the outputs'
-# columns past vdd's column and via within its brackets on each of its
-# lines, so that deleting its blank line, the only one where nothing stands
-# between them, keeps the order.
-EDITS = {
-    "pair": """
-PAIR
-  PAIR: 22 same, 77 symmetry
-    moves and swaps: 19 symmetry
-    symmetry: insert_columns 12-34 37-59 61-79, delete_columns 12-14 35 36 43 53-55 76-78, move_column 19>(12-15 21-23) 45>(37 47 54) 71>(68-70 76-79), swap_columns 25>27 63>65
-""",
-    "chain": """
-CHAIN
-  CHAIN: 70 same
-    moves and swaps: 1 same
-""",
-    "between": """
-BETWEEN
-  BETWEEN: 21 same, 57 symmetry
-    moves and swaps: 3 symmetry
-    symmetry: insert_columns 12-30 35 41-50 57-71, delete_columns 12 13 21-24 58-61 69 70, move_column 41>(43), swap_columns 25>27 55>57
-""",
-}
-
-
-class EditTest(unittest.TestCase):
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        for name, case in CASES.items():
-            with self.subTest(name=name):
-                _, native = _placed(name)
-
-                def expanded(
-                    picture: Picture,
-                    symmetry: Sequence[Symmetry],
-                    native: NativeRows = native,
-                    name: str = name,
-                ) -> Expansion:
-                    return expand(picture, native, name=name, symmetry=symmetry)
-
-                composition = Composition((name.upper(),))
-                outcomes = edit_outcomes(
-                    [Source(name.upper(), case.text)],
-                    composition,
-                    expanded,
-                    case.symmetry,
-                )
-                self.assertEqual(
-                    summary(composition, outcomes), EDITS[name].lstrip("\n")
-                )
 
 
 if __name__ == "__main__":

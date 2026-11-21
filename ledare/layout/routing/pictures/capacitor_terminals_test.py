@@ -8,7 +8,6 @@ what the layout makes of capacitor rows (`Layout.place_rows`)."""
 from __future__ import annotations
 
 import unittest
-from collections.abc import Sequence
 from dataclasses import replace
 
 from ledare import units
@@ -27,15 +26,7 @@ from ledare.layout.routing import Unproven
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
-from ledare.layout.routing.pictures import (
-    Expansion,
-    Picture,
-    PictureError,
-    Symmetry,
-    draw,
-    expand,
-    parse,
-)
+from ledare.layout.routing.pictures import Expansion, PictureError, draw, expand, parse
 from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.capacitor_cases import (
     AMONG_GF180MCUD,
@@ -44,12 +35,6 @@ from ledare.layout.routing.pictures.capacitor_cases import (
     OVER_GF180MCUD,
     OVER_SKY130A,
     over,
-)
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import (
-    Composition,
-    edit_outcomes,
-    summary,
 )
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
@@ -470,47 +455,6 @@ class LayoutTest(unittest.TestCase):
             LayoutError, "cc is a row of a capacitor; it keeps"
         ):
             layout.state(clear("cc"))
-
-
-# Every edit of the cases' pictures that the tools accept, on each PDK.
-EDITS = {
-    "over": """
-OVER
-  OVER: 77 same
-    moves and swaps: 27 same
-""",
-    "among": """
-AMONG
-  AMONG: 66 same
-    moves and swaps: 22 same
-""",
-}
-
-
-class EditTest(unittest.TestCase):
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        for pdk in _PDKS:
-            for name, case in CASES.items():
-                with self.subTest(pdk=pdk, name=name):
-                    _, native = _placed(name, pdk)
-
-                    def expanded(
-                        picture: Picture,
-                        symmetry: Sequence[Symmetry],
-                        native: NativeRows = native,
-                        name: str = name,
-                    ) -> Expansion:
-                        return expand(picture, native, name=name, symmetry=symmetry)
-
-                    composition = Composition((name.upper(),))
-                    outcomes = edit_outcomes(
-                        [Source(name.upper(), case.texts[pdk])],
-                        composition,
-                        expanded,
-                    )
-                    self.assertEqual(
-                        summary(composition, outcomes), EDITS[name].lstrip("\n")
-                    )
 
 
 if __name__ == "__main__":

@@ -121,17 +121,6 @@ edited code.
 Fix the shorts and opens that `Layout.finish` names before running DRC and LVS;
 see [When a layout fails](docs/layout.md#when-a-layout-fails).
 
-## Editing a routing picture
-
-Edit a block's routing pictures (in its `*_layout.py`) with
-`bazel run //ledare/layout/routing/pictures:edit -- ...`: insert or delete
-columns and lines, move or swap columns, `check`, `ruler`. An edit that would
-change what the picture says is refused, but the tool checks only the constant
-it edits: after editing a stacked or overlaid picture, run `check` and the
-block's tests. After changing a block's picture, run
-`bazel test //framework_tests/...` too, whose tests pin what the blocks'
-pictures mean. See [docs/pictures.md](docs/pictures.md).
-
 ## Looking at a layout
 
 Look at a block's layout when working on it:

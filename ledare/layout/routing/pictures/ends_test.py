@@ -1,7 +1,6 @@
 """Runs that end at nothing (◦): read and kept, held where their
-images are under a symmetry declaration or refused, noted by explain,
-lowered as near their images as the orders allow, and kept by the edit
-tools."""
+images are under a symmetry declaration or refused, noted by explain, and
+lowered as near their images as the orders allow."""
 
 from __future__ import annotations
 
@@ -13,7 +12,6 @@ from ledare import units
 from ledare.layout.layout import Layout, NativeRows, row, tap
 from ledare.layout.routing.pictures import (
     Expansion,
-    Picture,
     PictureError,
     Symmetry,
     draw,
@@ -24,16 +22,7 @@ from ledare.layout.routing.pictures import (
     parse,
 )
 from ledare.layout.routing.pictures.crossing_cases import CASES
-from ledare.layout.routing.pictures.editing import (
-    delete_columns,
-    delete_lines,
-    insert_columns,
-    insert_lines,
-    move_column,
-)
 from ledare.layout.routing.pictures.expansion import ends_unheld
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import Composition, edit_outcomes
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -351,66 +340,6 @@ class LowerTest(unittest.TestCase):
             left.x0 + right.x1,
             at["pair.ina.gate.access.via"] + at["pair.inb.gate.access.via"],
         )
-
-
-def _sources(text: str) -> list[Source]:
-    return [Source("REACH", text, "m2", "m3")]
-
-
-class EditTest(unittest.TestCase):
-    """The edit tools keep an end as its run's last cell."""
-
-    def test_an_end_stays_its_runs_last_cell(self) -> None:
-        kept = KEPT.lstrip("\n")
-        # A line inserted before a column's end grows the column, not past
-        # its end; one inserted above an end pointing up is blank there.
-        self.assertEqual(
-            insert_lines("x   •\n    ║\n    ◦\n", 3),
-            "x   •\n    ║\n    ║\n    ◦\n",
-        )
-        beside = "y •━━━━━•\n        ║\nx   ◦   ║\n    ║   ║\n    •   •\n"
-        self.assertEqual(
-            insert_lines(beside, 3),
-            "y •━━━━━•\n        ║\n        ║\nx   ◦   ║\n    ║   ║\n    •   •\n",
-        )
-        grown = insert_columns(kept, 7)
-        self.assertEqual(
-            parse(grown).ends, {(0, 9): "r", (0, 13): "l", (2, 4): "d", (4, 17): "d"}
-        )
-        with self.assertRaisesRegex(PictureError, "ends at nothing"):
-            delete_columns(kept, 9)
-        with self.assertRaisesRegex(PictureError, "ends at nothing|picture says"):
-            delete_lines(kept, 3)
-
-    def test_a_moved_column_takes_its_ends_and_keeps_its_runs(self) -> None:
-        kept = KEPT.lstrip("\n")
-        moved = move_column(kept, 17, 15)
-        self.assertEqual(
-            moved,
-            "x   •━━━◦   ◦━•\n"
-            "    ║         ║\n"
-            "    ◦         •\n"
-            "              ║\n"
-            "              ◦\n",
-        )
-        self.assertEqual(
-            parse(moved).ends, {(0, 8): "r", (0, 12): "l", (2, 4): "d", (4, 14): "d"}
-        )
-
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        for pdk_name in _PDKS:
-            _, native = _placed(pdk_name)
-
-            def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-                return expand(picture, native, name="ends", symmetry=symmetry)
-
-            outcomes = edit_outcomes(
-                _sources(REACH), Composition(("REACH",)), expanded, [MIRROR]
-            )
-            with self.subTest(pdk=pdk_name):
-                self.assertTrue(outcomes)
-                wrong = [str(o) for o in outcomes if o.verdict in ("changed", "error")]
-                self.assertEqual(wrong, [])
 
 
 if __name__ == "__main__":

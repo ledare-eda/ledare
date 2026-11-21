@@ -2,8 +2,7 @@
 column lands on the track with ◆ (ASCII %) where it stands, anywhere along
 the track, its pad the track's metal, taking no contact; what the
 expansion and the lowering refuse, a process that doesn't stack vias
-among it; a mirrored collector with its landing; and the edit tools keep
-it, moving a landing's column along its track. Landing_cases.py's TRACK
+among it; and a mirrored collector with its landing. Landing_cases.py's TRACK
 draws it on the preamplifier's tail, which :landings_check_test_<pdk>
 checks with DRC and LVS."""
 
@@ -22,9 +21,7 @@ from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
-    Picture,
     PictureError,
-    Symmetry,
     draw,
     expand,
     overlay,
@@ -32,12 +29,6 @@ from ledare.layout.routing.pictures import (
 )
 from ledare.layout.routing.pictures._design import Design
 from ledare.layout.routing.pictures.landing_cases import CASES, TRACK
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import (
-    Composition,
-    edit_outcomes,
-    summary,
-)
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
 
@@ -458,62 +449,6 @@ class LowerTest(unittest.TestCase):
                         native.pins,
                         objects_of(native),
                     )
-
-
-# TRACK with room for L's and R's columns to move: their feeds three
-# columns long, the labels on their rows' lines clear of them, and the
-# tail's track drawn on past them.
-ROOM = """
-                        L                                               R
-upper   [ x.sd+g @x                                                                     ]  # M1 | M1
-                        •━━━• tail.sd↓ ━━━━━━━━━━━━━━━━━━━ tail.sd↓ •━━━•
-tail    [               ║         ibias.sd+g @ibias   vss.sd↓           ║               ]  # M5 M0 | M0 M5
-        tail.sd↓━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━tail.sd↓
-vss     [─────────────────────────────── @vss ──────────────────────────────────────────]
-"""
-
-# What the edit tools' every edit, and every move and swap of a column, do
-# to ROOM's routing, which none changes: L (column 25) moved to 20 to 28,
-# or R (73) to 71 to 79, takes its landing along the track, and, its image
-# staying, mirror_x's pairs with it; and so do columns inserted or deleted
-# beside the feeds, which move one of a pair and not its image. Without the
-# declaration, those are the same routing.
-ROOM_EDITS = """
-ROOM
-  ROOM: 89 same, 25 symmetry
-    moves and swaps: 14 symmetry
-    symmetry: insert_columns 26-40 70-73, delete_columns 26-28 70-72, move_column 25>(20-24 27 28) 73>(71 72 75-79)
-"""
-ROOM_EDITS_UNDECLARED = """
-ROOM
-  ROOM: 114 same
-    moves and swaps: 14 same
-"""
-
-
-class EditTest(unittest.TestCase):
-    def outcomes(
-        self, name: str, text: str, symmetry: Sequence[Symmetry] = _CASE.symmetry
-    ) -> str:
-        _, native = _placed(pdks.load("gf180mcuD"))
-
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="track", symmetry=symmetry)
-
-        composition = Composition((name,))
-        outcomes = edit_outcomes([Source(name, text)], composition, expanded, symmetry)
-        wrong = [str(o) for o in outcomes if o.verdict in ("changed", "error")]
-        self.assertEqual(wrong, [])
-        return summary(composition, outcomes)
-
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        self.assertTrue(self.outcomes("TRACK", TRACK))
-
-    def test_moving_a_landings_column_moves_the_landing(self) -> None:
-        self.assertEqual(self.outcomes("ROOM", ROOM), ROOM_EDITS.lstrip("\n"))
-        self.assertEqual(
-            self.outcomes("ROOM", ROOM, ()), ROOM_EDITS_UNDECLARED.lstrip("\n")
-        )
 
 
 if __name__ == "__main__":

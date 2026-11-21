@@ -234,7 +234,7 @@ class Expansion:
     # so that a test that pins them survives an edit.
     asymmetric_at: Mapping[str, Cell] = field(default_factory=dict)
     # The wire that each run of the picture became, by its index, where
-    # it became one: for following names through an edit (testing.py).
+    # it became one.
     wires: Mapping[int, str] = field(default_factory=dict)
     # Each statement of a technique (shield, clear), and whether the
     # picture draws it: `draw` states them to the layout, whose `finish`

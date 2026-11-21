@@ -31,7 +31,6 @@ from ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
     Explained,
-    Picture,
     PictureError,
     Symmetry,
     contacts,
@@ -43,12 +42,6 @@ from ledare.layout.routing.pictures import (
     supplies_test_pb2,
 )
 from ledare.layout.routing.pictures._design import Design, Layer
-from ledare.layout.routing.pictures.editing import (
-    delete_columns,
-    insert_columns,
-)
-from ledare.layout.routing.pictures.sources import Source
-from ledare.layout.routing.pictures.testing import Composition, edit_outcomes
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
@@ -296,49 +289,10 @@ class RailParseTest(unittest.TestCase):
                 (pin,) = _pins(layout, "vss")
                 self.assertEqual(pin.rect, _rail(native))
 
-    def test_an_edit_keeps_a_rails_arrows(self) -> None:
+    def test_an_arrow_apart_from_its_rail_ends_nothing(self) -> None:
         kept = RAILS.lstrip("\n")
-        # The rail grows, within its row's brackets or across one, between
-        # the bracket and an arrow, and its arrows stay its last cells.
-        for at in (12, 10):
-            edited = insert_columns(kept, at)
-            self.assertEqual(
-                parse(edited).rail_edges, {(7, 8): "left", (7, 47): "right"}
-            )
-        self.assertIn("←─[─", insert_columns(kept, 10))
-        # An arrow apart from its rail ends nothing.
         with self.assertRaisesRegex(PictureError, "→ ends no run"):
             parse(kept.replace("]→", "] →"))
-        # Nor can an arrow go.
-        with self.assertRaisesRegex(PictureError, "change what the picture says"):
-            delete_columns(kept, 9)
-
-    def test_every_accepted_edit_keeps_the_routing(self) -> None:
-        for name in _PDKS:
-            for label, picture in (("RAILS", RAILS), ("STRAP", STRAP)):
-                with self.subTest(pdk=name, picture=label):
-                    _, native = _placed(name)
-
-                    def expanded(
-                        drawn: Picture, declared: Sequence[Symmetry]
-                    ) -> Expansion:
-                        return expand(drawn, native, name="supplies", symmetry=declared)
-
-                    outcomes = edit_outcomes(
-                        [Source("PICTURE", picture)],
-                        Composition(("PICTURE",)),
-                        expanded,
-                        [_SYMMETRY] if picture == RAILS else [],
-                    )
-                    self.assertIn("same", {o.verdict for o in outcomes})
-                    self.assertEqual(
-                        [
-                            str(o)
-                            for o in outcomes
-                            if o.verdict not in ("same", "symmetry")
-                        ],
-                        [],
-                    )
 
 
 class RailLoweringTest(unittest.TestCase):

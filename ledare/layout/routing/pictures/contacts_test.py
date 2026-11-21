@@ -1,7 +1,6 @@
 """The contacts that explain lists, the picture's left-to-right claims
 checked against them before lowering, elements that it draws side by side
-at one x, what the picture means differently on each PDK, and the orders
-that draw adds from the lowering's proof.
+at one x, and the orders that draw adds from the lowering's proof.
 
 The rows are made up: MA (outp to z) and MB (z to vss) in one row over a
 tap, placed "MA MB", which puts outp's contact left of vss's, or "MB MA",
@@ -24,7 +23,6 @@ from ledare.layout.routing.lowering import Lack, Unproven
 from ledare.layout.routing.lowering.failures import Unseparated
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.routing.pictures import (
-    Expansion,
     Picture,
     PictureError,
     contacts,
@@ -35,7 +33,6 @@ from ledare.layout.routing.pictures import (
 )
 from ledare.layout.routing.pictures.crossing_cases import CASES
 from ledare.layout.routing.pictures.expansion import _said
-from ledare.layout.routing.pictures.explain import between
 from ledare.layout.rows.native import NativeRows
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, PortSpec
@@ -493,96 +490,6 @@ class ListingTest(unittest.TestCase):
             notes[(2, 9)],
             "• spine of latch.outp.sd.collect, rising on m3 at contact 1 of 1 "
             f"(x {x(native, 'outp')})",
-        )
-
-
-class BetweenTest(unittest.TestCase):
-    def test_contradicted_claims_are_listed_by_pdk(self) -> None:
-        natives = {pdk: placed("MB MA", pdk)[1] for pdk in PDKS}
-        explained: dict[str, Expansion | str] = {
-            pdk: expand(parse(COLUMNS), native, name="t")
-            for pdk, native in natives.items()
-        }
-        self.assertEqual(
-            between(explained),
-            f"Between PDKs ({', '.join(PDKS)}), apart from positions:\n"
-            + "".join(f"  {contradicted(n, pdk)}\n" for pdk, n in natives.items()),
-        )
-
-    def test_only_what_a_relation_absorbs_is_marked(self) -> None:
-        # Notes of the forms that the expansion writes.
-        _, native = placed("MA MB")
-        expansion = expand(parse(COLUMNS), native, name="t")
-        spine = "• spine of pair.tail.sd.collect, rising on m3 at "
-        collector = "tail.sd↓: collector pair.tail.sd.collect: pair's {} tail sd"
-        stub = "m1 stub from r4's outd.sd contact {} of 3 (x 1.00) to the via"
-        straps = "m1 straps from r1's clk.g contacts up to the facing ones: {}"
-        via = "• r5.vss.sd.collect's via at contact {0} of {0} (x 2.00)"
-        notes = {
-            "gf180mcuD": (
-                ((17, 29), spine + "the gap between contacts 1 and 2 of 2 (x 1 and 2)"),
-                ((17, 10), collector.format(2) + " contacts on m2, below them"),
-                ((20, 5), stub.format(1)),
-                ((21, 5), straps.format(1)),
-                ((22, 5), via.format(1)),
-            ),
-            "sky130A": (
-                ((17, 29), spine + "contact 2 of 3 (x 1.42)"),
-                ((17, 10), collector.format(3) + " contacts on m2, below them"),
-                ((20, 5), stub.format(2)),
-                ((21, 5), straps.format(2)),
-                ((22, 5), via.format(3)),
-            ),
-        }
-        explained: dict[str, Expansion | str] = {
-            pdk: replace(expansion, notes=texts) for pdk, texts in notes.items()
-        }
-        explained["other"] = "line 6, column 41: an even bundle has no middle contact"
-        self.assertEqual(
-            between(explained),
-            "Between PDKs (gf180mcuD, sky130A, other), apart from positions:\n"
-            "  L18C11  tail.sd↓: collector pair.tail.sd.collect: pair's "
-            "{gf180mcuD: 2 | sky130A: 3} tail sd contacts on m2, below them"
-            "  (only counts differ)\n"
-            "  L18C30  • spine of pair.tail.sd.collect, rising on m3 at "
-            "{gf180mcuD: the gap between contacts 1 and 2 of 2 | sky130A: contact 2 "
-            "of 3}\n"
-            "  L21C6  m1 stub from r4's outd.sd contact "
-            "{gf180mcuD: 1 | sky130A: 2} of 3 to the via\n"
-            "  L22C6  m1 straps from r1's clk.g contacts up to the facing ones: "
-            "{gf180mcuD: 1 | sky130A: 2}\n"
-            "  L23C6  • r5.vss.sd.collect's via at contact "
-            "{gf180mcuD: 1 of 1 | sky130A: 3 of 3}  (only counts differ)\n"
-            "  other: line 6, column 41: an even bundle has no middle contact\n",
-        )
-
-    def test_a_picture_that_means_the_same_says_so(self) -> None:
-        _, native = placed("MA MB")
-        expansion = expand(parse(COLUMNS), native, name="t")
-        # Two notes in one cell, which sort apart by their positions.
-        notes = {
-            "gf180mcuD": "• via at contact 1 of 2 (x {}) of {}",
-            "sky130A": "• via at contact 1 of 2 (x {}) of {}",
-        }
-        explained: dict[str, Expansion | str] = {
-            "gf180mcuD": replace(
-                expansion,
-                notes=(
-                    ((4, 4), notes["gf180mcuD"].format("1.00", "a")),
-                    ((4, 4), notes["gf180mcuD"].format("2.00", "b")),
-                ),
-            ),
-            "sky130A": replace(
-                expansion,
-                notes=(
-                    ((4, 4), notes["sky130A"].format("3.00", "a")),
-                    ((4, 4), notes["sky130A"].format("0.50", "b")),
-                ),
-            ),
-        }
-        self.assertEqual(
-            between(explained),
-            "Between PDKs (gf180mcuD, sky130A): the same, apart from positions\n",
         )
 
 
