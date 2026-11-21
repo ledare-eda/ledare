@@ -1688,8 +1688,11 @@ these judgements, which are of two kinds:
   row so that `columns` orders it there, or don't free the column that leaves
   the order unknown. Where nothing that it compares is involved, it reads the
   list as in a diagram without `unordered`, and refuses only what stands within
-  a row for certain, of a wire's joins alone: its free ends aren't taken into
-  its stretch there.
+  a row for certain, of a wire with no free end. A wire with a free end takes
+  the bound order's proof there too, its joins and its free ends on one side of
+  the row together, as the list's place of an image column proves nothing of
+  where it stands unless `columns` binds it against the row: run the image
+  column across the row, and the columns that the wire joins.
 
 Where the design needs one of the orders that nothing here binds, a statement
 holds it: `left_of(a, b)` or `above(a, b)` (see
@@ -2753,7 +2756,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   other nets out of its rows. Where a column's `unordered` leaves the order of a
   place against the rows' ends unknown, a column, wire or strap that what the
   order binds doesn't prove disjoint from each cleared row is refused, saying
-  what leaves it unknown (see [What the order binds](#what-the-order-binds)).
+  what leaves it unknown (see [What the order binds](#what-the-order-binds)). So
+  is a wire with a free end, with `unordered` or without: its free end stands
+  where its images put it, and what the order binds proves the wire's joins and
+  its free ends on one side of each cleared row together, or the wire is
+  refused, saying which of them it doesn't place.
 - **Spacings:** a `spacing`'s two lists each name a net at least, and share no
   net; `times` is at least 2; each list has metal from m2 up in the diagram, and
   the two on one such layer; it doesn't keep a net from the net that shields it.

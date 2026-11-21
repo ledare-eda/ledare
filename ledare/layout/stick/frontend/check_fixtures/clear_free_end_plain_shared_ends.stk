@@ -1,0 +1,30 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, gates),
+                right_end(pair, gates),
+                b := column("inn", to = ["top", "bottom"]),
+            ],
+            rows = [
+                pair := row(
+                    "M0",
+                    below = [
+                        t := track(
+                            wire("inp", end(), gate(left(gates), "inp")),
+                            wire("inn", gate(right(gates), "inn"), b),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                gates := row("M1 | M2", sd = "up"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn"}),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

@@ -1355,8 +1355,11 @@ impl<'a> Checker<'a> {
     /// joins and its free ends together, each wholly left of the row's left
     /// end or wholly right of its right end. A free end stands where its
     /// images put it ([`Checker::free_end`]). Where nothing that it compares
-    /// is involved, `None`: the list reads it as before the word, its free
-    /// ends aside.
+    /// is involved, a wire with no free end is the list's to read, as
+    /// before the word, and `None` here; one with a free end takes the same
+    /// proof, as the list's place of the image column proves nothing of
+    /// where the column stands unless `columns` binds it against the row,
+    /// and the free end's side proves nothing of its joins'.
     fn unproven_wire(
         &self,
         id: Id,
@@ -1387,13 +1390,37 @@ impl<'a> Checker<'a> {
                 .chain([l, r])
                 .chain(free.iter().flat_map(|f| f.places.iter().copied()))
                 .collect();
-            if !o.any_involved(places) {
+            let involved = o.any_involved(places);
+            if !involved && sides.is_empty() {
                 continue;
             }
             let left = extent.proven_left_of(o, l) && free.iter().all(|f| f.left);
             let right = extent.proven_right_of(o, r) && free.iter().all(|f| f.right);
             if left || right {
                 continue;
+            }
+            let joins_left = extent.proven_left_of(o, l);
+            let joins_right = extent.proven_right_of(o, r);
+            let free_left = !free.is_empty() && free.iter().all(|f| f.left);
+            let free_right = !free.is_empty() && free.iter().all(|f| f.right);
+            if (joins_left && free_right) || (joins_right && free_left) {
+                // Its joins proven on one side and its free end on the
+                // other: the wire runs across the row.
+                let images: Vec<String> =
+                    free.iter().flat_map(|f| f.images.iter().cloned()).collect();
+                let (joins_side, free_side) = if joins_left {
+                    ("left", "right")
+                } else {
+                    ("right", "left")
+                };
+                return Some(format!(
+                    "this wire on {:?} runs across {}'s ends, which a `clear` keeps clear of other \
+                     nets and the lowering doesn't hold: its joins stand {joins_side} of them and \
+                     its free end {free_side}, where its image puts it: {}",
+                    wire.net,
+                    self.name(row),
+                    images.join(", and ")
+                ));
             }
             if order::proven_disjoint(o, extent, l, r) {
                 // Its joins are proven clear, and a free end isn't.
@@ -1408,6 +1435,59 @@ impl<'a> Checker<'a> {
                     "this wire on {:?} has its joins proven clear of {}'s ends, which a `clear` \
                      keeps clear of other nets and the lowering doesn't hold, but not its free end, \
                      which stands where its image puts it: {images}",
+                    wire.net,
+                    self.name(row)
+                ));
+            }
+            if !involved {
+                let images: Vec<String> =
+                    free.iter().flat_map(|f| f.images.iter().cloned()).collect();
+                let images = if images.is_empty() {
+                    "no symmetry statement gives it an image that a column places".to_string()
+                } else {
+                    images.join(", and ")
+                };
+                let side = if free.iter().all(|f| f.left) {
+                    Some(("left", "written before the row's left end"))
+                } else if free.iter().all(|f| f.right) {
+                    Some(("right", "written after the row's right end"))
+                } else {
+                    None
+                };
+                // Its free ends proven on one side, its joins not: what
+                // they need is a bound of their own there.
+                if let Some((side, written)) = side {
+                    let named: Vec<String> = joins
+                        .iter()
+                        .filter_map(|j| match j {
+                            Join::Via(via) => Some(self.name(self.v.via(*via).column)),
+                            Join::Contacts(c) => {
+                                Some(format!("the contacts of {}", self.name(c.of.band)))
+                            }
+                            Join::Gate(g) => {
+                                Some(format!("the gate straps of {}", self.name(g.of.band)))
+                            }
+                            Join::End(_) => None,
+                        })
+                        .collect();
+                    return Some(format!(
+                        "this wire on {:?} has its free end proven {side} of {}'s ends, which a \
+                         `clear` keeps clear of other nets and the lowering doesn't hold, but not \
+                         its joins, {}, which the bound relations don't stand {side} of them with \
+                         it; the free end stands where its image puts it: {images}. Bound the \
+                         joins on that side: a column {written} and run across it, or a set of a \
+                         row whose ends `columns` writes there",
+                        wire.net,
+                        self.name(row),
+                        named.join(", ")
+                    ));
+                }
+                return Some(format!(
+                    "this wire on {:?} has a free end that the bound relations don't prove on one \
+                     side of {}'s ends with the rest of the wire, which a `clear` keeps clear of \
+                     other nets and the lowering doesn't hold; the free end stands where its image \
+                     puts it: {images}. Bound its image column against the row: write it outside \
+                     the row's ends and run it across them, so that `columns` orders it there",
                     wire.net,
                     self.name(row)
                 ));
@@ -1538,6 +1618,25 @@ impl<'a> Checker<'a> {
                 };
                 found.left |= left;
                 found.right |= right;
+                if left || right {
+                    // The image column's side, and the free end's, which a
+                    // mirror_y keeps and the others swap.
+                    let end = if left { "left" } else { "right" };
+                    let image = match (s.kind == SymmetryKind::MirrorY, left) {
+                        (true, _) => end,
+                        (false, true) => "right",
+                        (false, false) => "left",
+                    };
+                    found.images.push(format!(
+                        "under `{}` it stands at the mirror place of {}, which the bound \
+                         relations stand {image} of {}'s ends, so that the free end stands {end} \
+                         of them",
+                        s.text,
+                        self.name(c),
+                        self.name(row)
+                    ));
+                    continue;
+                }
                 let side = if s.kind == SymmetryKind::MirrorY {
                     "on the side of the wire's joins"
                 } else {
@@ -3125,10 +3224,13 @@ impl<'a> Checker<'a> {
         // compares, a column, wire or strap is accepted against a cleared
         // row only where the bound relations prove it disjoint from the
         // row, wholly left of its left end or wholly right of its right end,
-        // every link of the proof a bound relation. Where nothing that it
-        // compares is involved, it reads the list as before the word, and
-        // refuses what stands within the row for certain, so that a diagram
-        // without `unordered` is judged as it was.
+        // every link of the proof a bound relation. So too a wire with a
+        // free end, involved or not: the list's place of the free end's
+        // image column proves nothing of where it stands unless `columns`
+        // binds it, nor does the free end's side prove its joins'. Where
+        // nothing that it compares is involved, a column, a strap or a wire
+        // with no free end is read by the list as before the word, refused
+        // where it stands within the row for certain.
         let ends: Vec<(Place, Place)> = rows
             .iter()
             .filter_map(|&r| self.ix.ends_places(r))
