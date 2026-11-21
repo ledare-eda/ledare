@@ -3300,3 +3300,26 @@ py_test(
         "//ledare/schematic",
     ],
 )
+
+# Supplies' and edges' wires as the lowering takes them from a graph written by
+# hand (supply_wires_test.py): a rail continued to the edge, a wire as wide as
+# its terminal, a rail continued along it alone, a wire too narrow, a run's
+# export, a tie that takes the smaller cell, and runs and columns that end at
+# their ports alone or at the edge. Small: it took 2.4 s in a run of
+# //ledare/... and //framework_tests/... that started at a 1-minute load near
+# 34 on 32 cores (2026-11-21); four times that, 9.6 s, is within small's 60 s.
+py_test(
+    name = "supply_wires_test",
+    size = "small",
+    srcs = ["supply_wires_test.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)

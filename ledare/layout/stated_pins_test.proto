@@ -1,0 +1,17 @@
+// Parameters for abutting_pins_test: where the pins of a block's ports stand,
+// as a block that abuts its neighbours states them.
+
+edition = "2023";
+
+package ledare.stated_pins_test;
+
+import "ledare/parameters.proto";
+
+message Parameters {
+  repeated ledare.EdgePin pins = 1;
+}
+
+message TwoPins {
+  repeated ledare.EdgePin pins = 1;
+  repeated ledare.EdgePin others = 2;
+}

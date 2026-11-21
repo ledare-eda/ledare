@@ -464,7 +464,8 @@ rust_test(
 # own (lowered_test.py), its rows the diagram's declarations, which
 # stick_declarations writes and Layout.place_declarations places, a row of
 # cells' cells the child's (fixtures/library.txtpb): 2a's facing
-# contacts on shared vias, a shared track between its rows and two contacts
+# contacts on shared vias, columns and wires to the cell's edges, their pins
+# reaching them, under a mirror_x, a mirror_y and a half_turn too, a shared track between its rows and two contacts
 # on one too near for a via each, and facing gate straps on one, mirrored too, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
 # lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
@@ -485,12 +486,12 @@ rust_test(
 # ends and columns standing on a cell's pin on their own metal; and a
 # column unordered against a row, on a gate via less than half its width
 # outside the row's end, and one unordered against rows of cells, over
-# them on a layer that their cells leave open. Medium: with 7e5a's cases, the
-# longest that a run of many tests has timed it is 27.5 s, in a run of
-# //ledare/... and //framework_tests/... that started at a 1-minute load of 34
-# on 32 cores (2026-11-21); four times which, 110 s, is past small's 60 s. That
-# run's load was above the decision's 12, which slows a test, so the figure is
-# conservative. Before 7e4's cases, 14.4 s in such a run.
+# them on a layer that their cells leave open. Medium: in runs of
+# //ledare/... and //framework_tests/... on 32 cores (2026-11-21), it took 27.5
+# s with 7e5a's cases, at a 1-minute load of 34, 13.3 s with 7e5b's, at a load
+# near 26, and 22.8 s with its review's, at a load near 34; four times the
+# longest, 110 s, is past small's 60 s. Each load was above the decision's 12,
+# which slows a test, so the figure is conservative. Before 7e4's cases, 14.4 s in such a run.
 _LOWERED = [
     "above",
     "abut",
@@ -517,6 +518,13 @@ _LOWERED = [
     "contacts",
     "cuts",
     "cuts_shared",
+    "edges_both",
+    "edges_both_mirror_x",
+    "edges_half_turn",
+    "edges_mirror_y",
+    "edges_mirror_y_plain",
+    "edges_sides",
+    "edges_sides_mirror_x",
     "ends",
     "ends_when",
     "frames_mirror_y",
@@ -764,6 +772,7 @@ py_test(
         "//ledare/layout:abutment",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:pinning",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/fill:fill_exclusion",
         "//ledare/layout/routing",

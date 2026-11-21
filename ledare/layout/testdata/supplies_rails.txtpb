@@ -1,0 +1,273 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# abutting_pins_test's pair, M1 | M2, above its ground tap: the tap's rail
+# drawn on to the cell's left and right edges, vss's pin, the inputs' pins
+# columns up to the top edge and the outputs' down to the bottom, mirror
+# images, which the picture below declares (`mirror_x(ina="inb", outa="outb",
+# A="B")`). The picture's expansion, on every PDK.
+#
+# Written by `bazel run //ledare/layout/routing/pictures:kept_graphs`
+# (kept_graphs.py) and formatted by `bazel run //:format -- <this file>`;
+# don't edit it by hand. 7h deletes that program with the pictures, after
+# which this file is an author's graph.
+#
+#                      A               B
+#   top                ↑               ↑
+#                      ║@ina       @inb║
+#                      ║               ║
+#               ina.g↑ •               • inb.g↑
+#   pair     [  vss.sd↓                          ]  # M1 | M2
+#            [                                   ]
+#             outa.sd↓ •               • outb.sd↓
+#   ground  ←[─────────║────── @vss ───║─────────]→
+#                      ║@outa     @outb║
+#   bot                ↓               ↓
+
+nodes {
+  pin { name: "pair.ina.gate.0" source: "pair.ina.gate.0" native_area: AUTO }
+}
+nodes { via { name: "pair.ina.gate.access.via" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "pair.inb.gate.1" source: "pair.inb.gate.1" native_area: AUTO }
+}
+nodes { via { name: "pair.inb.gate.access.via" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "pair.outa.sd.2" source: "pair.outa.sd.2" native_area: AUTO }
+}
+nodes { via { name: "pair.outa.sd.access.via" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "pair.outb.sd.3" source: "pair.outb.sd.3" native_area: AUTO }
+}
+nodes { via { name: "pair.outb.sd.access.via" bottom: "m1" top: "m3" } }
+nodes {
+  pin { name: "pair.vss.sd.4" source: "pair.vss.sd.4" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.5" source: "pair.vss.sd.5" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.6" source: "pair.vss.sd.6" native_area: AUTO }
+}
+nodes { pin { name: "ground.rail.0" source: "ground.rail" native_area: OFF } }
+nodes { pin { name: "ground.rail.1" source: "ground.rail" native_area: OFF } }
+nodes { pin { name: "ground.rail.2" source: "ground.rail" native_area: OFF } }
+nodes {
+  pin { name: "ground.rail.left.end" source: "ground.rail" native_area: OFF }
+}
+nodes { boundary { name: "edge.ground.left" layer: "m1" side: LEFT } }
+nodes {
+  pin { name: "ground.rail.right.end" source: "ground.rail" native_area: OFF }
+}
+nodes { boundary { name: "edge.ground.right" layer: "m1" side: RIGHT } }
+nodes { boundary { name: "edge.A.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.B.top" layer: "m3" side: TOP } }
+nodes { boundary { name: "edge.A.bottom" layer: "m3" side: BOTTOM } }
+nodes { boundary { name: "edge.B.bottom" layer: "m3" side: BOTTOM } }
+segments {
+  name: "pair.ina.gate.access.escape"
+  layer: "m1"
+  start: "pair.ina.gate.0"
+  end: "pair.ina.gate.access.via"
+  direction: UP
+}
+segments {
+  name: "pair.inb.gate.access.escape"
+  layer: "m1"
+  start: "pair.inb.gate.1"
+  end: "pair.inb.gate.access.via"
+  direction: UP
+}
+segments {
+  name: "pair.outa.sd.access.escape"
+  layer: "m1"
+  start: "pair.outa.sd.2"
+  end: "pair.outa.sd.access.via"
+  direction: DOWN
+}
+segments {
+  name: "pair.outb.sd.access.escape"
+  layer: "m1"
+  start: "pair.outb.sd.3"
+  end: "pair.outb.sd.access.via"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap"
+  layer: "m1"
+  start: "pair.vss.sd.4"
+  end: "ground.rail.0"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap.2"
+  layer: "m1"
+  start: "pair.vss.sd.5"
+  end: "ground.rail.1"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap.3"
+  layer: "m1"
+  start: "pair.vss.sd.6"
+  end: "ground.rail.2"
+  direction: DOWN
+}
+segments {
+  name: "rail.ground.left"
+  layer: "m1"
+  start: "ground.rail.left.end"
+  end: "edge.ground.left"
+  direction: LEFT
+  continues: true
+}
+segments {
+  name: "rail.ground.right"
+  layer: "m1"
+  start: "ground.rail.right.end"
+  end: "edge.ground.right"
+  direction: RIGHT
+  continues: true
+}
+segments {
+  name: "wire.A.top-top+3"
+  layer: "m3"
+  start: "pair.ina.gate.access.via"
+  end: "edge.A.top"
+  direction: UP
+}
+segments {
+  name: "wire.B.top-top+3"
+  layer: "m3"
+  start: "pair.inb.gate.access.via"
+  end: "edge.B.top"
+  direction: UP
+}
+segments {
+  name: "wire.A.pair+2-bot"
+  layer: "m3"
+  start: "edge.A.bottom"
+  end: "pair.outa.sd.access.via"
+  direction: UP
+}
+segments {
+  name: "wire.B.pair+2-bot"
+  layer: "m3"
+  start: "edge.B.bottom"
+  end: "pair.outb.sd.access.via"
+  direction: UP
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "native.ground.rail"
+  items: "pair.outa.sd.access.via"
+  name: "order.native.ground.rail.pair.outa.sd.access.via"
+  label: "order.native.ground.rail.pair.outa.sd.access.via"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "native.ground.rail"
+  items: "pair.outb.sd.access.via"
+  name: "order.native.ground.rail.pair.outb.sd.access.via"
+  label: "order.native.ground.rail.pair.outb.sd.access.via"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "pair.outa.sd.access.via"
+  items: "row.pair"
+  name: "order.pair.outa.sd.access.via.row.pair"
+  label: "order.pair.outa.sd.access.via.row.pair"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "pair.outb.sd.access.via"
+  items: "row.pair"
+  name: "order.pair.outb.sd.access.via.row.pair"
+  label: "order.pair.outb.sd.access.via.row.pair"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pair"
+  items: "pair.ina.gate.access.via"
+  name: "order.row.pair.pair.ina.gate.access.via"
+  label: "order.row.pair.pair.ina.gate.access.via"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pair"
+  items: "pair.inb.gate.access.via"
+  name: "order.row.pair.pair.inb.gate.access.via"
+  label: "order.row.pair.pair.inb.gate.access.via"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.pair+2-bot"
+  items: "pair.outb.sd.access.via"
+  name: "order.wire.A.pair+2-bot.pair.outb.sd.access.via"
+  layers: "m3"
+  label: "order.wire.A.pair+2-bot.pair.outb.sd.access.via"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.pair+2-bot"
+  items: "wire.B.pair+2-bot"
+  name: "order.wire.A.pair+2-bot.wire.B.pair+2-bot"
+  layers: "m3"
+  label: "order.wire.A.pair+2-bot.wire.B.pair+2-bot"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.top-top+3"
+  items: "pair.inb.gate.access.via"
+  name: "order.wire.A.top-top+3.pair.inb.gate.access.via"
+  layers: "m3"
+  label: "order.wire.A.top-top+3.pair.inb.gate.access.via"
+}
+orders {
+  direction: LEFT_TO_RIGHT
+  items: "wire.A.top-top+3"
+  items: "wire.B.top-top+3"
+  name: "order.wire.A.top-top+3.wire.B.top-top+3"
+  layers: "m3"
+  label: "order.wire.A.top-top+3.wire.B.top-top+3"
+}
+exports { net: "ina" segment: "wire.A.top-top+3" }
+exports { net: "inb" segment: "wire.B.top-top+3" }
+exports { net: "outa" segment: "wire.A.pair+2-bot" }
+exports { net: "outb" segment: "wire.B.pair+2-bot" }
+exports { net: "vss" segment: "rail.ground.left" }
+exports { net: "vss" segment: "rail.ground.right" }
+correspondences {
+  name: "kept.mirror_x.0"
+  pairs { first: "edge.A.top" second: "edge.B.top" }
+  pairs { first: "pair.ina.gate.access.via" second: "pair.inb.gate.access.via" }
+  pairs { first: "pair.outa.sd.access.via" second: "pair.outb.sd.access.via" }
+  pairs { first: "edge.ground.left" second: "edge.ground.right" }
+  pairs { first: "edge.A.bottom" second: "edge.B.bottom" }
+  about { first: "pair.ina.gate.0" second: "pair.inb.gate.1" }
+  transform: MIRROR_X
+}
+accesses {
+  name: "pair.ina.gate.access"
+  pin: "pair.ina.gate.0"
+  landing: "pair.ina.gate.access.via"
+  side: UP
+}
+accesses {
+  name: "pair.inb.gate.access"
+  pin: "pair.inb.gate.1"
+  landing: "pair.inb.gate.access.via"
+  side: UP
+}
+accesses {
+  name: "pair.outa.sd.access"
+  pin: "pair.outa.sd.2"
+  landing: "pair.outa.sd.access.via"
+  side: DOWN
+}
+accesses {
+  name: "pair.outb.sd.access"
+  pin: "pair.outb.sd.3"
+  landing: "pair.outb.sd.access.via"
+  side: DOWN
+}

@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_in := track(
+                    wire("inp", gate(pair, "inp"), to = "left", pin = True),
+                    wire("inn", gate(pair, "inn"), to = "right", pin = True),
+                ),
+                pair := row("M1 | M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn"}),
+            ],
+        ),
+    ],
+)

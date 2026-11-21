@@ -1,0 +1,132 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# abutting_pins_test's pair as supplies_rails.txtpb's: the inputs leave their
+# gates' vias on m2 for the left and the right edges, their pins there; the
+# outputs have none, and the rail ends at the tap's ends. The picture's
+# expansion, on every PDK.
+#
+# Written by `bazel run //ledare/layout/routing/pictures:kept_graphs`
+# (kept_graphs.py) and formatted by `bazel run //:format -- <this file>`;
+# don't edit it by hand. 7h deletes that program with the pictures, after
+# which this file is an author's graph.
+#
+#                         A                   B
+#          ←━@ina━━━━━━━━━• ina.g↑     inb.g↑ •━━━━━━━━━@inb━→
+#   pair    [  vss.sd↓ @vss                                  ]  # M1 | M2
+#   ground  [──────────────────────── vss ───────────────────]
+
+nodes {
+  pin { name: "pair.ina.gate.0" source: "pair.ina.gate.0" native_area: AUTO }
+}
+nodes { via { name: "pair.ina.gate.access.via" bottom: "m1" top: "m2" } }
+nodes {
+  pin { name: "pair.inb.gate.1" source: "pair.inb.gate.1" native_area: AUTO }
+}
+nodes { via { name: "pair.inb.gate.access.via" bottom: "m1" top: "m2" } }
+nodes {
+  pin { name: "pair.vss.sd.4" source: "pair.vss.sd.4" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.5" source: "pair.vss.sd.5" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.6" source: "pair.vss.sd.6" native_area: AUTO }
+}
+nodes { pin { name: "ground.rail.0" source: "ground.rail" native_area: OFF } }
+nodes { pin { name: "ground.rail.1" source: "ground.rail" native_area: OFF } }
+nodes { pin { name: "ground.rail.2" source: "ground.rail" native_area: OFF } }
+nodes { boundary { name: "edge.L1.left" layer: "m2" side: LEFT } }
+nodes { boundary { name: "edge.L1.right" layer: "m2" side: RIGHT } }
+segments {
+  name: "pair.ina.gate.access.escape"
+  layer: "m1"
+  start: "pair.ina.gate.0"
+  end: "pair.ina.gate.access.via"
+  direction: UP
+}
+segments {
+  name: "pair.inb.gate.access.escape"
+  layer: "m1"
+  start: "pair.inb.gate.1"
+  end: "pair.inb.gate.access.via"
+  direction: UP
+}
+segments {
+  name: "pair.vss.sd.strap"
+  layer: "m1"
+  start: "pair.vss.sd.4"
+  end: "ground.rail.0"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap.2"
+  layer: "m1"
+  start: "pair.vss.sd.5"
+  end: "ground.rail.1"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap.3"
+  layer: "m1"
+  start: "pair.vss.sd.6"
+  end: "ground.rail.2"
+  direction: DOWN
+}
+segments {
+  name: "wire.L1.C8-A"
+  layer: "m2"
+  start: "edge.L1.left"
+  end: "pair.ina.gate.access.via"
+  direction: RIGHT
+}
+segments {
+  name: "wire.L1.B-B+15"
+  layer: "m2"
+  start: "pair.inb.gate.access.via"
+  end: "edge.L1.right"
+  direction: RIGHT
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pair"
+  items: "pair.ina.gate.access.via"
+  name: "order.row.pair.pair.ina.gate.access.via"
+  label: "order.row.pair.pair.ina.gate.access.via"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pair"
+  items: "pair.inb.gate.access.via"
+  name: "order.row.pair.pair.inb.gate.access.via"
+  label: "order.row.pair.pair.inb.gate.access.via"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pair"
+  items: "wire.L1.B-B+15"
+  name: "order.row.pair.wire.L1.B-B+15"
+  label: "order.row.pair.wire.L1.B-B+15"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.pair"
+  items: "wire.L1.C8-A"
+  name: "order.row.pair.wire.L1.C8-A"
+  label: "order.row.pair.wire.L1.C8-A"
+}
+exports { net: "ina" segment: "wire.L1.C8-A" }
+exports { net: "inb" segment: "wire.L1.B-B+15" }
+exports { net: "vss" segment: "pair.vss.sd.strap" }
+accesses {
+  name: "pair.ina.gate.access"
+  pin: "pair.ina.gate.0"
+  landing: "pair.ina.gate.access.via"
+  side: UP
+}
+accesses {
+  name: "pair.inb.gate.access"
+  pin: "pair.inb.gate.1"
+  landing: "pair.inb.gate.access.via"
+  side: UP
+}
