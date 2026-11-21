@@ -10,6 +10,7 @@ import math
 import unittest
 from collections.abc import Callable, Mapping, Sequence
 
+from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, union_area
@@ -27,6 +28,7 @@ from ledare.layout.rows.declarations import (
 )
 from ledare.layout.taps import taps as distance
 from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Netlist
 from ledare.signoff.u_shaped_diffusion import u_shaped_diffusion
@@ -473,6 +475,22 @@ class NativeTest(unittest.TestCase):
                     testing.place(tech, declarations, devices, gaps=gaps)
 
 
+def _switch(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
+    """An NMOS switch of 32 fingers, each 2 um wide, from out to vss, gated
+    by g: the widths' switch (stick/cases/widths.py)."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "M0",
+        core.nmos(w=64_000, l=core.min_length_nm, fingers=32),
+        d="out",
+        g="g",
+        s="vss",
+        b="vss",
+    )
+    return testing.devices(netlist)
+
+
 class RailWidthTest(unittest.TestCase):
     def test_declared_rail_widths_preserve_geometry_and_reconstruction(self) -> None:
         for pdk in testing.PDKS:
@@ -570,6 +588,86 @@ class RailWidthTest(unittest.TestCase):
                         )
                     self.assertEqual(str(declared.exception), str(legacy.exception))
                     self.assertIn("a rail_width of", str(declared.exception))
+
+    def test_a_wide_rail_keeps_the_wide_metals_space_from_the_row(self) -> None:
+        # With no gap, the rail's m1 and the row's set the rows' distance:
+        # the layer's space below its wide width, the wide space from it. On
+        # the widths' switch, whose rail is longer than the wide width too,
+        # so wide both ways, as a short row's, a mirror's, isn't.
+        tech = testing.tech("sky130A")
+        devices = _switch(tech.pdk)
+        apart: dict[int, int] = {}
+        for width in (3000, 3010):
+            placed = testing.place(
+                tech,
+                (
+                    row("M0", name="switch", sd="down"),
+                    tap("vss", name="ground", rail_width=width),
+                ),
+                devices,
+                gaps=(0,),
+            )
+            rail = placed.rows[1].rail
+            assert rail is not None
+            envelope = placed.rows[0].envelope
+            lowest = min(
+                s.rect.y0
+                for s in placed.shapes
+                if s.layer == "m1"
+                and s.net != "vss"
+                and envelope.y0 <= s.rect.y0 <= envelope.y1
+            )
+            apart[width] = lowest - rail.shape.rect.y1
+        m1 = tech.layer("m1")
+        self.assertGreater(3010, m1.wide_width_nm)
+        self.assertGreaterEqual(apart[3000], tech.space("m1"))
+        self.assertLess(apart[3000], m1.wide_space_nm)
+        self.assertGreaterEqual(apart[3010], m1.wide_space_nm)
+
+    def test_rows_placed_again_wider_keep_their_rail_widths(self) -> None:
+        # Placed again at a wider gap, as a lowering that widens the rows
+        # places them, the rail as tall as stated there too.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                devices = testing.mirror(tech.pdk)
+                first = testing.place(
+                    tech,
+                    (
+                        row("M1 M2", name="mirror", sd="down"),
+                        tap("vss", name="ground", rail_width=2400),
+                    ),
+                    devices,
+                )
+                again = testing.place(
+                    tech,
+                    [r.declaration for r in first.rows],
+                    devices,
+                    gaps=(
+                        first.rows[0].envelope.y0 - first.rows[1].envelope.y1 + 1000,
+                    ),
+                    stated=first.stated,
+                )
+                rails = [r.rail for r in again.rows if r.rail is not None]
+                self.assertEqual([r.shape.rect.height for r in rails], [2400])
+                self.assertFalse(again.rail_widths)
+                self.assertGreater(
+                    again.rows[0].envelope.y0 - again.rows[1].envelope.y1,
+                    first.rows[0].envelope.y0 - first.rows[1].envelope.y1,
+                )
+
+    def test_rail_widths_of_no_tap_are_refused(self) -> None:
+        tech = testing.tech("sky130A")
+        rows = (row("M1 M2", name="mirror", sd="down"), tap("vss", name="ground"))
+        for widths, message in (
+            ({"mirror": 2000}, "names 'mirror', which is no tap row's name"),
+            ({"ground": 0}, "a rail's width is a whole number of nanometres"),
+        ):
+            with self.subTest(widths=widths):
+                with self.assertRaisesRegex(RowsError, message):
+                    testing.place(
+                        tech, rows, testing.mirror(tech.pdk), rail_widths=widths
+                    )
 
 
 class ContactRowsTest(unittest.TestCase):

@@ -855,3 +855,36 @@ py_test(
         "sky130A",
     ]
 ]
+
+# What the widths' cases draw (widths_test.py), as the pictures' widths_test
+# holds their pictures: the wires' widths, the arrays where they meet, the
+# rail's height, wide metal's space, and finish's and the lowering's refusals
+# of a width that the cell doesn't hold, and a rail's width where the lowering
+# places the rows again. Medium, in four shards: its longest shard took 22.8 s
+# in a run of //ledare/... and //framework_tests/... that started at a 1-minute
+# load of 44 on 32 cores (2026-11-21), the longest that a run of many has
+# timed it at; four times which, 91 s, is past small's 60 s. The load, above
+# the decision's 12, slows it, so the figure is conservative; before the rails'
+# case, 14.3 s in such a run.
+py_test(
+    name = "widths_test",
+    size = "medium",
+    srcs = ["widths_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    shard_count = 4,
+    deps = [
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/devices",
+        "//ledare/layout/routing",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)

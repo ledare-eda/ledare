@@ -2246,10 +2246,11 @@ filegroup(
 # The statements of techniques as Layout's constructors make them and
 # Layout.state and finish hold them (stated_techniques_test.py), on cells routed
 # from graphs kept as text, which the pictures' kept_graphs writes until 7h.
-# Small: alone, it took 7.1 s and 6.7 s at a 1-minute load near 35 on 32 cores
-# (2026-11-21), which didn't fall below 12; by the decision's rule for a run
-# alone, up to 14.2 s in a run of many, four times which, 57 s, is within
-# small's 60 s.
+# Small: with the widths' cases, it took 11.7 s in a run of //ledare/... and
+# //framework_tests/... that started at a 1-minute load of 40 on 32 cores
+# (2026-11-21), above the decision's 12, which only slows it; four times which,
+# 47 s, is within small's 60 s. Before them, alone, 7.1 s and 6.7 s at a load
+# near 35.
 py_test(
     name = "stated_techniques_test",
     size = "small",

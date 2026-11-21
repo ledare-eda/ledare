@@ -297,5 +297,37 @@ class MatchedViaTest(unittest.TestCase):
                 self.assertEqual(sum(s.layer == "via1" for s in shapes), count)
 
 
+class PdkArraysTest(unittest.TestCase):
+    """Arrays of cuts on the PDKs' own rules, where wide wires meet: a
+    via's region filled, at the array's pitch where it is large enough
+    to keep the larger space of a large array (gf180mcuD's V*.2b), and a
+    small array at the cuts' least space."""
+
+    def test_a_via_fills_a_region_with_cuts(self) -> None:
+        for pdk, count, pitch in (("gf180mcuD", 16, 620), ("sky130A", 36, 400)):
+            with self.subTest(pdk=pdk):
+                tech = Tech(pdk_lib.load(pdk))
+                region = Rect(-1200, -1200, 1200, 1200)
+                shapes = primitives.via(
+                    tech, "m2", "m3", 0, 0, "n", regions={"via2": region}
+                )
+                cuts = [s.rect for s in shapes if s.layer == "via2"]
+                self.assertEqual(len(cuts), count)
+                xs = sorted({r.x0 for r in cuts})
+                self.assertEqual({b - a for a, b in zip(xs, xs[1:])}, {pitch})
+                for pad in (s.rect for s in shapes if s.layer in ("m2", "m3")):
+                    self.assertTrue(region.contains(pad))
+                single = primitives.via(tech, "m2", "m3", 0, 0, "n")
+                self.assertEqual(len([s for s in single if s.layer == "via2"]), 1)
+
+    def test_a_small_array_keeps_the_least_space(self) -> None:
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        cuts = primitives.cuts(tech, "via2", Rect(0, 0, 1300, 1300), "n")
+        # 3 x 3 at V2.2a's 0.26 um: no array of 4 x 4 or more.
+        self.assertEqual(len(cuts), 9)
+        xs = sorted({c.rect.x0 for c in cuts})
+        self.assertEqual({b - a for a, b in zip(xs, xs[1:])}, {520})
+
+
 if __name__ == "__main__":
     unittest.main()
