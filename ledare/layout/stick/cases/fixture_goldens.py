@@ -48,16 +48,25 @@ from ledare.layout.stick.cases import (
     dummy_switches,
     landings,
     resistors,
+    widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.
-FAMILIES = ("capacitors", "dummies", "dummy_switches", "landings", "resistors")
+FAMILIES = (
+    "capacitors",
+    "dummies",
+    "dummy_switches",
+    "landings",
+    "resistors",
+    "widths",
+)
 PDKS = ("gf180mcuD", "sky130A")
 
 # The package, which the cases' labels name.
@@ -140,7 +149,9 @@ class Steps:
 class Fixture:
     """One case: its name, its diagram's file, its schematic and its
     parameters, on the PDKs that its picture's case draws on, at the tests'
-    tap distance (`fixture_pdk`) where its picture's is."""
+    tap distance (`fixture_pdk`) where its picture's is; and where its
+    parameters follow from its PDK's figures, as a width's from its wide
+    metal, what fills them in on each (`tuned`, `on`)."""
 
     name: str
     diagram: str
@@ -148,6 +159,14 @@ class Fixture:
     parameters: CaseParameters
     pdks: tuple[str, ...] = PDKS
     at_fixture_tap_distance: bool = False
+    tuned: Callable[[CaseParameters, Tech], CaseParameters] | None = None
+
+    def on(self, pdk_name: str) -> CaseParameters:
+        """The case's parameters on ``pdk_name``: `parameters`, as `tuned`
+        fills them in from the PDK's figures where it does."""
+        if self.tuned is None:
+            return self.parameters
+        return self.tuned(self.parameters, Tech(self.pdk(pdk_name)))
 
     def pdk(self, pdk_name: str) -> pdk_lib.Pdk:
         """`pdk_name` as the case draws on it: a ValueError where its
@@ -160,7 +179,7 @@ class Fixture:
 
     def block(self, pdk_name: str) -> Block:
         """The case's schematic on `pdk_name`."""
-        return self.schematic(self.parameters, self.pdk(pdk_name))
+        return self.schematic(self.on(pdk_name), self.pdk(pdk_name))
 
     @property
     def label(self) -> str:
@@ -197,7 +216,7 @@ class Fixture:
         derived_gaps.py's `stated` pins its rows' gaps, and the lowering
         through `lowered.lower`, which its `lowerings` records."""
         pdk = self.pdk(pdk_name)
-        return self.layout().draw(self.parameters, pdk)
+        return self.layout().draw(self.on(pdk_name), pdk)
 
     def steps(self, pdk_name: str) -> Steps:
         """The case's first three steps on ``pdk_name``, as the drawing
@@ -207,11 +226,12 @@ class Fixture:
         programs = _FILES.programs
         assert programs is not None, "fixture_goldens.configured first"
         stick = self.stick()
-        block = self.schematic(self.parameters, pdk)
+        parameters = self.on(pdk_name)
+        block = self.schematic(parameters, pdk)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(
-                block, pdk, self.parameters, work, self.schematic.name
+                block, pdk, parameters, work, self.schematic.name
             )
             declared, statements = (
                 work / "declarations.binpb",
@@ -224,7 +244,8 @@ class Fixture:
                 expansion_pb2.Expanded(),
             )
             rows = work / "rows.binpb"
-            rows.write_bytes(diagram.rows_of(self._placed(Layout(block, pdk), found)))
+            native = self._placed(Layout(block, pdk), parameters, found)
+            rows.write_bytes(diagram.rows_of(native))
             output = work / "expanded.binpb"
             diagram.expand(programs, stick, variant, rows, output)
             expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
@@ -243,10 +264,11 @@ class Fixture:
             "fixture_goldens.configured first"
         )
         stick = self.stick()
-        block = self.schematic(self.parameters, pdk)
+        parameters = self.on(pdk_name)
+        block = self.schematic(parameters, pdk)
         with tempfile.TemporaryDirectory() as directory:
             variant = diagram.variant_files(
-                block, pdk, self.parameters, Path(directory), self.schematic.name
+                block, pdk, parameters, Path(directory), self.schematic.name
             )
             ran = subprocess.run(
                 [
@@ -267,11 +289,13 @@ class Fixture:
         _, listed, rest = ran.stdout.partition(_UNPAIRED)
         return rest.rsplit("\n", 2)[0] if listed else ""
 
-    def _placed(self, layout: Layout, steps: Steps) -> NativeRows:
-        """``steps``' rows placed on ``layout``, as the drawing step places
-        them (`diagram.place`)."""
+    def _placed(
+        self, layout: Layout, parameters: CaseParameters, steps: Steps
+    ) -> NativeRows:
+        """``steps``' rows placed on ``layout`` at ``parameters``, as the
+        drawing step places them (`diagram.place`)."""
         return diagram.place(
-            layout, self.parameters, steps.declared, steps.statements, self.label
+            layout, parameters, steps.declared, steps.statements, self.label
         )
 
     def renaming(
@@ -284,12 +308,13 @@ class Fixture:
         rows that its drawing placed again (`renaming.Drawn`): the case's
         steps (`steps`), drawn once as `diagram.draw` draws them."""
         pdk = self.pdk(pdk_name)
+        parameters = self.on(pdk_name)
         steps = self.steps(pdk_name)
         expanded = steps.expanded
 
         def placed() -> tuple[Layout, NativeRows]:
-            layout = Layout(self.schematic(self.parameters, pdk), pdk)
-            native = self._placed(layout, steps)
+            layout = Layout(self.schematic(parameters, pdk), pdk)
+            native = self._placed(layout, parameters, steps)
             if expanded.abut:
                 layout.abut(*(e for w in expanded.abut for e in SIDES if e == w))
             if expanded.pins_at:
@@ -297,9 +322,9 @@ class Fixture:
             layout.state(*(statement_of_message(m) for m in expanded.statements))
             return layout, native
 
-        layout = Layout(self.schematic(self.parameters, pdk), pdk)
-        native = self._placed(layout, steps)
-        diagram.draw(layout, self.parameters, native, expanded, self.stick())
+        layout = Layout(self.schematic(parameters, pdk), pdk)
+        native = self._placed(layout, parameters, steps)
+        diagram.draw(layout, parameters, native, expanded, self.stick())
         graph = graph_of_message(expanded.graph)
         fields = {f.name: getattr(graph, f.name) for f in dataclasses.fields(Graph)}
         final = layout.native_rows
@@ -386,6 +411,16 @@ def fixtures(family: str) -> Iterator[Fixture]:
             ("between", resistors.resistors_between),
         ):
             yield Fixture(name, f"resistors_{name}.stk", schematic, CaseParameters())
+    elif family == "widths":
+        for name, case in widths.CASES.items():
+            yield Fixture(
+                name,
+                f"widths_{name}.stk",
+                widths.width_switch,
+                CaseParameters(fingers=case.fingers),
+                at_fixture_tap_distance=True,
+                tuned=case.tuned,
+            )
     else:
         raise ValueError(f"unknown stick case family: {family}")
 

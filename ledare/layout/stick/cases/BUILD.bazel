@@ -121,6 +121,21 @@ py_library(
     ],
 )
 
+# The widths' schematic and figures, moved from the pictures'
+# width_cases.py.
+py_library(
+    name = "widths",
+    srcs = ["widths.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The cases, with the pictures' fixture_goldens.py's interface, and their
 # finished drawings through the shared golden format.
 py_library(
@@ -133,6 +148,7 @@ py_library(
         ":dummy_switches",
         ":landings",
         ":resistors",
+        ":widths",
         "//ledare/layout",
         "//ledare/layout:abutment",
         "//ledare/layout:golden",
@@ -166,11 +182,14 @@ py_test(
 # dummies' six draws, each a row and a lowering, took 3 s, the dummy
 # switches' four 3 s at a load near 40, the resistors' six 3 s at a load
 # near 30, the landings' ten 4 s at a load near 40 and, alone, the
-# capacitors' four 1.4 s at a load near 40 (2026-11-21).
+# capacitors' four 1.4 s at a load near 40 (2026-11-21). The widths' is
+# medium, as the pictures' is: alone, its 18 draws took 12.5 s at a load of
+# 53, by the decision's rule up to 25 s in a run of many, four times which,
+# 100 s, is past small's 60 s.
 [
     py_test(
         name = family + "_golden_test",
-        size = "small",
+        size = "medium" if family == "widths" else "small",
         srcs = ["fixture_golden_test.py"],
         args = [
             "--family=" + family,
@@ -194,6 +213,7 @@ py_test(
         "dummy_switches",
         "landings",
         "resistors",
+        "widths",
     ]
 ]
 
@@ -241,20 +261,22 @@ py_test(
 # their derived gaps stated, pinned and at least, a class a family; and
 # every case's first draw at its decide passes' wire length and bounded
 # edges, and its nodes at their points, as the pictures'
-# derived_gaps_test holds the pictures' fixtures. Medium: alone, the
-# capacitors', the dummies', the dummy switches', the landings' and the
-# resistors' 126 draws took 28.8 s at a 1-minute load of 26 on 32 cores
-# (2026-11-21), which didn't fall below 12; by the decision's rule that a run
-# alone takes a half to two thirds of a test's time in a run of many, that is
-# up to 58 s there, four times which, 230 s, medium's 300 s holds. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# derived_gaps_test holds the pictures' fixtures. Medium, in six shards, a
+# family's class each, as sharded_unittest deals classes: the longest, the
+# widths', nine cases on two PDKs drawn three times each, took 30.5 s
+# beside the other shards at a 1-minute load of 50 on 32 cores (2026-11-21),
+# which didn't fall below 12; by the decision's rule for a run alone or beside
+# a few, up to 61 s in a run of many, four times which, 244 s, medium's 300 s
+# holds, where the whole test alone, 65.6 s, would need large. A family that
+# its MR adds adds a shard. See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
 py_test(
     name = "derived_gaps_test",
     size = "medium",
     srcs = ["derived_gaps_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    shard_count = 6,
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
@@ -518,3 +540,47 @@ py_test(
         "//tools/python:sharded_unittest",
     ],
 )
+
+# DRC and LVS of the widths' cases, at the tests' tap distance, on each PDK,
+# their symmetry statements' points each with its image, and their names
+# reversed, each case's DRC and LVS and each one's names reversed a test of
+# its own. Medium, in ten shards, two tests each: the longest, gf180mcuD's
+# pads' and wide's DRC and LVS, took 7.5 s beside the other shards at a
+# 1-minute load of 41 on 32 cores (2026-11-21), which didn't fall below 12,
+# and sky130A's longest 4.5 s; by the decision's rule for a run alone or
+# beside a few, up to 15 s in a run of many, four times which, 60.2 s, is
+# past small's 60 s. The two PDKs' tests share the slower's size.
+[
+    py_test(
+        name = "widths_check_test_" + pdk,
+        size = "medium",
+        srcs = ["widths_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "widths_check_test.py",
+        shard_count = 10,
+        deps = [
+            ":fixture_goldens",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//tools/python:sharded_unittest",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

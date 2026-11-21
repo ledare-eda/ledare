@@ -17,6 +17,13 @@ from ledare.layout.stick.cases.fixture_goldens import (
 
 
 class FixtureGoldensTest(unittest.TestCase):
+    def test_the_widths_are_their_pictures_cases(self) -> None:
+        names = ["arrays", "wide", "layers", "stacked", "pads", "stacked_pads"]
+        names += ["neighbours", "square", "square_small"]
+        found = list(fixtures("widths"))
+        self.assertEqual([(f.name, f.pdks) for f in found], [(n, PDKS) for n in names])
+        self.assertTrue(all(f.at_fixture_tap_distance for f in found))
+
     def test_the_capacitors_are_their_pictures_cases(self) -> None:
         self.assertEqual(
             [(f.name, f.pdks) for f in fixtures("capacitors")],
