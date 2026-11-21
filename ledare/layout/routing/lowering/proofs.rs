@@ -166,8 +166,9 @@ pub struct Checked {
 /// layers and spaces of their own (`checked`); refused where it doesn't
 /// hold together, by the first of its checks that fails, in this order:
 /// the objects' own spaces, the names, the nodes, what the vias reach, the
-/// segments that continue a rail, the segments, the boundaries and the
-/// reaching junctions, the withins, and the nets.
+/// segments that continue a rail, the segments, the cuts that the pins'
+/// contacts refuse, the boundaries and the reaching junctions, the
+/// withins, and the nets.
 pub fn checked(
     request: &Request,
     graph: &Graph,
@@ -206,6 +207,7 @@ pub fn checked(
     check_reaches(tech, graph, &layers)?;
     let (graph, continued) = continuing(request, graph, &nodes, &terminals, tech)?;
     check_segments(tech, &graph, &nodes, &layers, &mut links)?;
+    no_cuts_checked(request, &graph, &nodes, &terminals, tech)?;
     let (boundaries, reaching) = ends_checked(&graph)?;
     withins_checked(&graph, &nodes, objects)?;
     let nets = nets(&nodes, &links, &terminals)?;
@@ -230,18 +232,21 @@ fn is_metal(tech: &Tech, layer: &str) -> bool {
 }
 
 /// Refuse a space of its own of an object on a layer that the object
-/// doesn't stand for, or not in nonnegative nm, positive only on a metal.
+/// doesn't stand for, or not in nonnegative nm, positive only on a metal
+/// or a cut, the routing's layers, as a row of cells' bound keeps a via's
+/// cut the space that a cell's shape on another layer asks of it.
 fn check_objects(tech: &Tech, objects: &Ordered<String, Object>) -> Result<(), Error> {
     for (name, o) in objects.iter() {
         for (layer, &nm) in o.spaces.iter() {
-            if (!is_metal(tech, layer) && (nm != 0 || !tech.has(layer)))
+            let routed = is_metal(tech, layer) || tech.is_cut(layer);
+            if (!routed && (nm != 0 || !tech.has(layer)))
                 || o.no_layers
                 || (!o.layers.is_empty() && !o.layers.contains(layer))
                 || nm < 0
             {
                 return Err(Error::Layout(format!(
                     "{name}: a space of its own is on a layer that it stands for, in \
-                     nonnegative nm (positive only on metals), not {nm} on {layer}"
+                     nonnegative nm (positive only on metals and cuts), not {nm} on {layer}"
                 )));
             }
         }
@@ -458,6 +463,212 @@ fn check_segments(
             .get_mut(&s.end)
             .expect("a node")
             .insert(s.start.clone());
+    }
+    Ok(())
+}
+
+/// Refuse a via that draws a cut that a pin's contact refuses
+/// (`Contact::no_cuts`, a cell's pin's, placed.proto's `Contact.no_cuts`)
+/// where the via joins the pin's metal on the pin's layer: at the pin, or
+/// on the routing's metal of that layer joined to it, through the segments
+/// of that layer, the vias at their ends, at the pin and at junctions of
+/// that layer, the landings on tracks of that layer and the accesses'
+/// landings, from node to node, so that a via at the end of a wire that
+/// runs on along the pin, within it, or of one that takes the pin's metal
+/// on beside the cell, as a wire joined to a gf180mcuD MIM capacitor's
+/// bottom plate on m4 is the plate to the decks (MIMTM.10), is refused as
+/// a via at the pin is: in the words of the via, the cut, the pin and the
+/// contact's why, at the route's source. A refused cut that is no cut of
+/// the rules is refused first. Every node and segment is checked before
+/// (`nodes_checked`, `check_segments`), so each end and each pin's
+/// terminal is there.
+fn no_cuts_checked(
+    request: &Request,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    terminals: &Ordered<String, Shape>,
+    tech: &Tech,
+) -> Result<(), Error> {
+    let refusing: HashMap<&str, &[(String, String)]> = request
+        .placed
+        .native_rows
+        .iter()
+        .flat_map(|native| native.rows.iter())
+        .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
+        .filter(|c| !c.no_cuts.is_empty())
+        .map(|c| (c.name.as_str(), c.no_cuts.as_slice()))
+        .collect();
+    if refusing.is_empty() {
+        return Ok(());
+    }
+    for (contact, cuts) in &refusing {
+        if let Some((cut, _)) = cuts.iter().find(|(cut, _)| !tech.is_cut(cut)) {
+            return Err(Error::Layout(format!(
+                "contact {}: refuses {} at its pin, which is no cut of {}'s",
+                repr(contact),
+                repr(cut),
+                tech.name()
+            )));
+        }
+    }
+    // The layer of a pin's terminal or a junction, what a via at it joins.
+    let layer_of = |node: &str| -> Option<&str> {
+        if let Some(t) = terminals.get(node) {
+            return Some(t.layer.as_str());
+        }
+        match nodes.get(node).and_then(|n| n.kind.as_ref()) {
+            Some(Kind::Junction(j)) => Some(j.layer.as_str()),
+            _ => None,
+        }
+    };
+    // What joins two nodes on a layer, both ways.
+    let mut pairs: Vec<(&str, &str, &str)> = graph
+        .segments
+        .iter()
+        .map(|s| (s.start.as_str(), s.end.as_str(), s.layer.as_str()))
+        .collect();
+    for n in &graph.nodes {
+        let Some(Kind::Via(via)) = &n.kind else {
+            continue;
+        };
+        if let Some(at) = &via.at
+            && let Some(layer) = layer_of(at)
+        {
+            pairs.push((&via.name, at, layer));
+        }
+        if let Some(on) = via.on.as_option() {
+            pairs.push((&via.name, &on.first, &via.bottom));
+            pairs.push((&via.name, &on.second, &via.bottom));
+        }
+    }
+    for access in &graph.accesses {
+        if let Some(t) = terminals.get(access.pin.as_str())
+            && nodes.contains_key(access.landing.as_str())
+        {
+            pairs.push((&access.pin, &access.landing, &t.layer));
+        }
+    }
+    let mut joins: HashMap<&str, Vec<(&str, &str)>> = HashMap::new();
+    for (a, b, layer) in pairs {
+        joins.entry(a).or_default().push((b, layer));
+        joins.entry(b).or_default().push((a, layer));
+    }
+    for (name, n) in nodes.iter() {
+        let Some(Kind::Pin(pin)) = &n.kind else {
+            continue;
+        };
+        let (Some(cuts), Some(terminal)) = (refusing.get(pin.source.as_str()), terminals.get(name))
+        else {
+            continue;
+        };
+        let layer = terminal.layer.as_str();
+        let mut seen: BTreeSet<&str> = [name.as_str()].into();
+        let mut next: Vec<&str> = vec![name.as_str()];
+        while let Some(at) = next.pop() {
+            if let Some(Kind::Via(via)) = nodes.get(at).and_then(|n| n.kind.as_ref()) {
+                let drawn = tech.stack(&via.bottom, &via.top)?;
+                for index in drawn {
+                    let cut = &tech.pdk().layout.cuts[index].name;
+                    if let Some((_, why)) = cuts.iter().find(|(c, _)| c == cut) {
+                        return Err(Error::Layout(format!(
+                            "{}: draws {cut}, joined on {layer} to {name}, a pin of {}, on whose \
+                             metal no via draws {cut}: {why}",
+                            via.name, pin.source
+                        )));
+                    }
+                }
+            }
+            for &(other, on) in joins.get(at).map_or(&[][..], Vec::as_slice) {
+                if on == layer && seen.insert(other) {
+                    next.push(other);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a drawn cut that a contact refuses (`Contact::no_cuts`) where it
+/// stands on metal of the contact's layer that the drawing joins to the
+/// contact's metal, as drawn (`no_cuts_drawn`): the drawn shapes, `drawn`,
+/// with the metal drawn before the routing, `base_shapes`, where the rows
+/// stand, the rows' shapes and the cells' among them, every pin's metal,
+/// `terminals`, by node, and every contact's metal of the rows, each piece
+/// of one net on one layer, the shapes that touch joined in turn
+/// ([`pieces`]); and a cut of the drawing that overlaps a shape of a
+/// refusing contact's piece, under the pad by which it stands on it. A
+/// contact's metal is its pin's terminal where the graph has a pin of it,
+/// else its shape where the rows stand. What [`no_cuts_checked`] refuses by
+/// the graph's joins, this refuses by the drawing's, where the routing's
+/// metal of a net meets the contact's with no join of the graph's: through
+/// metal drawn before it, another pin's or a contact's that the graph
+/// leaves out, a fill's, or two wires' that touch, as the decks merge it, a
+/// cut on a gf180mcuD MIM capacitor's bottom plate metal being on the plate
+/// by whatever metal joins it (MIMTM.10). In the words of the cut's owner,
+/// the cut, the contact and its why.
+pub fn no_cuts_drawn(
+    request: &Request,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    drawn: &[(String, Shape)],
+    base_shapes: &[Shape],
+) -> Result<(), Error> {
+    let Some(native) = request.placed.native_rows.as_ref() else {
+        return Ok(());
+    };
+    let contacts: Vec<&lowered_rows::Contact> = native
+        .rows
+        .iter()
+        .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
+        .collect();
+    if contacts.iter().all(|c| c.no_cuts.is_empty()) {
+        return Ok(());
+    }
+    // Each pin node's terminal by its source.
+    let mut pinned: HashMap<&str, &Shape> = HashMap::new();
+    let mut pins: Vec<&Shape> = Vec::new();
+    for n in &graph.nodes {
+        if let Some(Kind::Pin(pin)) = &n.kind
+            && let Some(terminal) = terminals.get(pin.name.as_str())
+        {
+            pinned.entry(pin.source.as_str()).or_insert(terminal);
+            pins.push(terminal);
+        }
+    }
+    let mut shapes: Vec<Shape> = drawn.iter().map(|(_, s)| s.clone()).collect();
+    shapes.extend(base_shapes.iter().cloned());
+    shapes.extend(pins.iter().map(|t| (*t).clone()));
+    // Each contact's metal, its pin's terminal where the graph has one.
+    let start = shapes.len();
+    for c in &contacts {
+        let metal = pinned.get(c.name.as_str()).copied().unwrap_or(&c.shape);
+        shapes.push(metal.clone());
+    }
+    let piece = pieces(&shapes);
+    for (k, c) in contacts.iter().enumerate() {
+        if c.no_cuts.is_empty() {
+            continue;
+        }
+        let layer = &shapes[start + k].layer;
+        let own = piece[start + k];
+        let metal: Vec<&Rect> = shapes
+            .iter()
+            .zip(&piece)
+            .filter(|(s, p)| **p == own && &s.layer == layer)
+            .map(|(s, _)| &s.rect)
+            .collect();
+        for (cut, why) in &c.no_cuts {
+            let on = drawn
+                .iter()
+                .find(|(_, s)| s.layer == *cut && metal.iter().any(|m| m.overlaps(&s.rect)));
+            if let Some((owner, _)) = on {
+                return Err(Error::Layout(format!(
+                    "{owner}: draws {cut} on {layer} joined as drawn to the metal of {}, on \
+                     which no via draws {cut}: {why}",
+                    c.name
+                )));
+            }
+        }
     }
     Ok(())
 }
@@ -1370,6 +1581,106 @@ pub type At<'a> = &'a dyn Fn(&Footprint) -> Result<Shape, String>;
 /// (`one_conductor`, with what the fills found it to read).
 pub type One<'a> = &'a dyn Fn(&Footprint, &Footprint) -> bool;
 
+/// The joints of each object of a net that keeps a space of its own
+/// (`Object::spaces`), by its name (`object_joints`): of the one piece of
+/// merged metal that a shape at its rectangle on its own layer, its first,
+/// is of, with the shapes drawn before the routing, `base_shapes`, of its net
+/// on that layer that touch in turn ([`pieces`]), each pin whose metal,
+/// `terminals`, overlaps a shape of that piece, by its point's alias, and
+/// the landing of each access from such a pin. So an object joined to a pin
+/// through metal drawn before, a bar of the pin's net that touches both,
+/// has the pin's joints, and one of the pin's net on another piece none of
+/// them, which [`native_joints`] would give it for an access's landing of
+/// its net on its layer: the proof takes a route as one conductor with the
+/// object only where it joins that piece.
+pub fn object_joints(
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    base_shapes: &[Shape],
+    objects: &Ordered<String, Object>,
+) -> Ordered<String, BTreeSet<String>> {
+    let netted: Vec<(&String, Shape)> = objects
+        .iter()
+        .filter(|(_, o)| {
+            !o.net.is_empty() && !o.layers.is_empty() && o.spaces.iter().any(|(_, &nm)| nm > 0)
+        })
+        .map(|(name, o)| (name, Shape::new(&o.layers[0], o.rect, &o.net)))
+        .collect();
+    let mut found = Ordered::new();
+    if netted.is_empty() {
+        return found;
+    }
+    let alias: HashMap<&str, &str> = graph
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Some(Kind::Via(via)) if via.at.is_some() => {
+                (via.name.as_str(), via.at.as_deref().expect("its pin"))
+            }
+            _ => (name(n), name(n)),
+        })
+        .collect();
+    let alias_of = |n: &str| -> String { (*alias.get(n).unwrap_or(&n)).to_string() };
+    let mut shapes: Vec<Shape> = base_shapes.to_vec();
+    shapes.extend(netted.iter().map(|(_, s)| s.clone()));
+    let piece = pieces(&shapes);
+    for (k, (object, shape)) in netted.iter().enumerate() {
+        let own = piece[base_shapes.len() + k];
+        let metal: Vec<&Rect> = shapes
+            .iter()
+            .zip(&piece)
+            .filter(|(s, p)| **p == own && s.layer == shape.layer)
+            .map(|(s, _)| &s.rect)
+            .collect();
+        let mut joints = BTreeSet::new();
+        let mut pins: BTreeSet<&str> = BTreeSet::new();
+        for (pin, t) in terminals.iter() {
+            if t.layer == shape.layer
+                && t.net == shape.net
+                && metal.iter().any(|m| m.overlaps(&t.rect))
+            {
+                joints.insert(alias_of(pin));
+                pins.insert(pin.as_str());
+            }
+        }
+        for access in &graph.accesses {
+            if pins.contains(access.pin.as_str()) {
+                joints.insert(alias_of(&access.landing));
+            }
+        }
+        found.insert((*object).clone(), joints);
+    }
+    found
+}
+
+/// The row that owns each of `base_shapes`, the shapes drawn before the
+/// routing, by its place among them, of the request's rows' owners
+/// (`Rows::owners`), a row of cells' cells' shapes among them; None of one
+/// that no row owns (`owned_rows`).
+pub fn owned_rows(request: &Request, base_shapes: &[Shape]) -> Vec<Option<String>> {
+    let owners = request.placed.native_rows.as_ref().map(|n| &n.owners);
+    base_shapes
+        .iter()
+        .map(|s| owners.and_then(|o| o.get(s)).cloned())
+        .collect()
+}
+
+/// Whether `a` and `b` are layers of one GDS layer, which the decks can't
+/// tell apart, as sky130A's via3 and a top plate's cut, `capm_via`; never
+/// where the descriptor gives either none.
+pub fn same_gds(tech: &Tech, a: &str, b: &str) -> bool {
+    let gds = |name: &str| {
+        tech.pdk()
+            .layout
+            .layers
+            .iter()
+            .find(|l| l.name == name)
+            .and_then(|l| l.gds.as_option())
+            .map(|g| (g.layer, g.datatype))
+    };
+    gds(a).is_some() && gds(a) == gds(b)
+}
+
 /// Every separation that the proof lacks (`lacks`), of two of `footprints`,
 /// and of one of them and a shape drawn before the routing, each with its
 /// `joints` (`native_joints`), but those that it takes as one conductor
@@ -1393,7 +1704,9 @@ pub fn lacks<S: Solver + Clone>(
     rooms: &[Footprint],
     base_shapes: &[Shape],
     joints: &[BTreeSet<String>],
+    owned: &[Option<String>],
     objects: &Ordered<String, Object>,
+    object_joints: &Ordered<String, BTreeSet<String>>,
     places: &Places,
     spaced: &Asked,
     clustered: &Clusters,
@@ -1484,6 +1797,24 @@ pub fn lacks<S: Solver + Clone>(
         pairs += usize::from(!found.is_empty());
         lacks.extend(found);
     }
+    let found = {
+        let mut apart = |a: &Footprint, b: &Footprint, gap: i64, r: &Rect, s: &Rect| {
+            Ok(separated(constraints, a, b, gap.into(), Some((r, s)))?)
+        };
+        declared(
+            tech,
+            footprints,
+            &base[..base_shapes.len()],
+            owned,
+            objects,
+            object_joints,
+            at,
+            one,
+            &mut apart,
+        )?
+    };
+    pairs += found.len();
+    lacks.extend(found);
     let given = Separation {
         spaced: Some(spaced),
         ..Separation::default()
@@ -1528,6 +1859,208 @@ pub fn lacks<S: Solver + Clone>(
     pairs += named.len();
     lacks.extend(found);
     Ok((lacks, pairs))
+}
+
+/// Whether two shapes, the first at `r`, the second at `s`, stand `gap`
+/// apart, which the proof finds by its differences and the drawing by the
+/// rectangles as drawn ([`declared`]).
+pub type Apart<'a> =
+    dyn FnMut(&Footprint, &Footprint, i64, &Rect, &Rect) -> Result<bool, Failed> + 'a;
+
+/// Whether `r` and `s` stand `gap` apart along x or along y, as drawn.
+pub fn apart_drawn(r: &Rect, s: &Rect, gap: i64) -> bool {
+    let w = i128::from;
+    let gap = w(gap);
+    w(s.x0) - w(r.x1) >= gap
+        || w(r.x0) - w(s.x1) >= gap
+        || w(s.y0) - w(r.y1) >= gap
+        || w(r.y0) - w(s.y1) >= gap
+}
+
+/// What the proof lacks of the spaces that objects declare (`declared`),
+/// which no rule between two layers by name asks, so that a missed or
+/// ruled-out order is refused, never drawn (decisions/routing.md, "An order
+/// keeps a shape's wide-metal space from what it faces on its layer, ..."):
+/// each of the routing's shapes, `footprints`, where the solve put it, at
+/// an object's space of its own on the shape's layer (`Object::spaces`)
+/// from the object's rectangle, but of an object that the proof takes the
+/// shape as one conductor with, by its joints (`object_joints`), and of a
+/// shape that overlaps an object of no net, a row's bound, whose inside its
+/// cells' own shapes answer; each of the routing's shapes against each
+/// cell's shape of a row of cells, a shape drawn before that the row owns
+/// (`owned`, by its index in `base`), as drawn, at the seam's space between
+/// their layers that the bound gives (`Object::crosses`), but one that the
+/// proof takes as one conductor with it, and a routing metal that merges, as
+/// drawn, with metal of its net and layer that overlaps the cell's shape, the
+/// metal that encloses it, as a landing's pad on a MIM capacitor's bottom
+/// plate's metal is under the top plate (capm.11 measures the m3 that the
+/// plate's doesn't enclose), so that a landing on a
+/// cell's pin, or a wire between two cells, passes where it keeps what the
+/// decks ask of the cells' shapes, and a cut that straddles the bound's
+/// edge, or lands too near a cell's top plate, is refused; and
+/// each of the routing's shapes at the larger of the two layers' own spaces
+/// from a shape drawn before it (`base`, each its holder's) on another
+/// layer of the same GDS layer ([`same_gds`]), where the object that holds
+/// it stands for the routing shape's layer too, as a cell's open top
+/// plate's cut, `capm_via`, stands for via3 on sky130A, but one that the
+/// proof takes as one conductor with it. Two shapes stand far enough apart
+/// where `apart` says so: the proof by its differences, the drawing by the
+/// final geometry, the cuts that the drawing fills among it. A lack names
+/// the shape and the object, or the shape drawn before.
+#[allow(clippy::too_many_arguments)]
+pub fn declared(
+    tech: &Tech,
+    footprints: &[Footprint],
+    base: &[Footprint],
+    owned: &[Option<String>],
+    objects: &Ordered<String, Object>,
+    object_joints: &Ordered<String, BTreeSet<String>>,
+    at: At,
+    one: One,
+    apart: &mut Apart<'_>,
+) -> Result<Vec<Lacked>, Failed> {
+    let mut found = Vec::new();
+    let lack = |found: &mut Vec<Lacked>, a: &Footprint, b: &Footprint, gap: i64| {
+        found.extend(lacked(
+            a,
+            b,
+            Lacking::Unseparated(Unseparated {
+                first: a.owner.clone(),
+                first_layer: a.layer.clone(),
+                first_net: a.net.clone(),
+                second: b.owner.clone(),
+                second_layer: b.layer.clone(),
+                second_net: b.net.clone(),
+                by: By::None,
+                gap,
+                statement: String::new(),
+                one_net: a.net == b.net,
+            }),
+        ));
+    };
+    for (name, o) in objects.iter() {
+        if o.no_layers || o.spaces.iter().all(|(_, &nm)| nm <= 0) {
+            continue;
+        }
+        for a in footprints {
+            let Some(&space) = o.spaces.get(a.layer.as_str()) else {
+                continue;
+            };
+            if space <= 0 || a.owner == *name {
+                continue;
+            }
+            let mut b = placing::fixed(name, &Shape::new(&a.layer, o.rect, &o.net));
+            if let Some(joints) = object_joints.get(name.as_str()) {
+                b.joins = joints.clone();
+            }
+            if one(a, &b) {
+                continue;
+            }
+            let r = at(a).map_err(Failed::Layout)?.rect;
+            // Inside a bound, the cells' own shapes answer (`crosses`).
+            if o.net.is_empty() && r.overlaps(&o.rect) {
+                continue;
+            }
+            if !apart(a, &b, space, &r, &o.rect)? {
+                lack(&mut found, a, &b, space);
+            }
+        }
+    }
+    // Each cell's shape of a row of cells, the shapes drawn before that its
+    // row owns, against the routing's shapes at the seam's spaces between
+    // their layers (`Object.crosses`); a routing metal that merges, as drawn,
+    // with metal of its net and layer that overlaps the cell's shape, as a
+    // landing's pad on a bottom plate's metal does under its top plate, is of
+    // that metal, which encloses the shape, and keeps nothing from it.
+    let drawn_base: Vec<Shape> = base
+        .iter()
+        .map(|b| at(b).map_err(Failed::Layout))
+        .collect::<Result<_, Failed>>()?;
+    let piece = pieces(&drawn_base);
+    for (name, o) in objects.iter() {
+        if o.crosses.is_empty() || o.row.is_empty() {
+            continue;
+        }
+        for (j, b) in base.iter().enumerate() {
+            if owned.get(j).and_then(|r| r.as_deref()) != Some(o.row.as_str()) {
+                continue;
+            }
+            let s = drawn_base[j].rect;
+            for a in footprints {
+                let Some((_, _, nm)) = o
+                    .crosses
+                    .iter()
+                    .find(|(l, other, _)| *l == b.layer && *other == a.layer)
+                else {
+                    continue;
+                };
+                if a.owner == *name || one(a, b) {
+                    continue;
+                }
+                let r = at(a).map_err(Failed::Layout)?.rect;
+                let encloses = tech.is_conductor(&a.layer)
+                    && drawn_base.iter().enumerate().any(|(k, m)| {
+                        m.layer == a.layer
+                            && m.net == a.net
+                            && m.rect.touches(&r)
+                            && drawn_base
+                                .iter()
+                                .zip(&piece)
+                                .any(|(n, p)| *p == piece[k] && n.rect.overlaps(&s))
+                    });
+                if encloses {
+                    continue;
+                }
+                if !apart(a, b, *nm, &r, &s)? {
+                    lack(&mut found, a, b, *nm);
+                }
+            }
+        }
+    }
+    for b in base {
+        let Some(holder) = objects.get(b.owner.as_str()) else {
+            continue;
+        };
+        for a in footprints {
+            if a.layer == b.layer
+                || !holder.layers.contains(&a.layer)
+                || !same_gds(tech, &a.layer, &b.layer)
+                || (a.net == b.net && one(a, b))
+            {
+                continue;
+            }
+            let gap = spacing::layer_space(tech, &a.layer, &a.layer)?
+                .max(spacing::layer_space(tech, &b.layer, &b.layer)?);
+            let (r, s) = (
+                at(a).map_err(Failed::Layout)?.rect,
+                at(b).map_err(Failed::Layout)?.rect,
+            );
+            if !apart(a, b, gap, &r, &s)? {
+                lack(&mut found, a, b, gap);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Each of `base_shapes`, a shape drawn before the routing, as a footprint
+/// of the object that holds it (`graph_order::holder`), with its `joints`
+/// (`base_footprints`), fixed where it stands.
+pub fn base_footprints(
+    base_shapes: &[Shape],
+    joints: &[BTreeSet<String>],
+    objects: &Ordered<String, Object>,
+    places: &Places,
+) -> Vec<Footprint> {
+    base_shapes
+        .iter()
+        .zip(joints)
+        .map(|(shape, j)| {
+            let mut f = placing::fixed(&holder(objects, shape, places), shape);
+            f.joins = j.clone();
+            f
+        })
+        .collect()
 }
 
 /// What the proof lacks where a net's merged metal on a conductor, its

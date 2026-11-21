@@ -2875,3 +2875,429 @@ fn a_mirrored_rows_every_seam_abuts_on_its_own_instances_nets() {
     assert_eq!(shorted[1], 0, "{shorted:?}");
     assert!(shorted[0] > 0 && shorted[2] == shorted[0], "{shorted:?}");
 }
+
+/// `library` with pins of its port n, each on a layer at a rectangle.
+fn with_pins(mut library: Library, pins: &[(&str, Rect)]) -> Library {
+    use cell_rust_proto::ledare::{Pin as PinMessage, Rect as RectMessage};
+    let Some(cell::Body::Geometry(geometry)) = library.cells[0].body.as_mut() else {
+        panic!("a cell of shapes");
+    };
+    for (layer, rect) in pins {
+        geometry.pins.push(PinMessage {
+            net: "n".to_string(),
+            layer: layer.to_string(),
+            rect: buffa::MessageField::some(RectMessage {
+                x0: rect.x0,
+                y0: rect.y0,
+                x1: rect.x1,
+                y1: rect.y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    library
+}
+
+/// `library`'s top placed alone, as instance A1, its port n on the net n,
+/// on `tech`'s rules, its module declaring no pairs, so that it stands
+/// centred on the row's axis.
+fn alone(tech: &Tech, library: Library) -> Drawn {
+    let instance = Instance {
+        name: "A1".to_string(),
+        module: library.top.clone(),
+        connections: vec![circuit_rust_proto::ledare::Connection {
+            port: "n".to_string(),
+            net: "n".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let instances: BTreeMap<String, Instance> = [("A1".to_string(), instance)].into();
+    let module = Module {
+        name: library.top.clone(),
+        ..Default::default()
+    };
+    let modules: BTreeMap<String, Module> = [(library.top.clone(), module)].into();
+    let cells: BTreeMap<String, Library> = [(library.top.clone(), library)].into();
+    let children = Children {
+        instances: &instances,
+        cells: &cells,
+        differing: &BTreeSet::new(),
+        modules: &modules,
+    };
+    drawn(
+        tech,
+        LeastRows::default(),
+        &children,
+        &row(&["A1"], &[], &[]),
+    )
+    .expect("placed")
+}
+
+/// Each pin's refused cuts, by its cut alone, in the cell's order of its
+/// pins.
+fn refused_cuts(found: &Drawn) -> Vec<Vec<&str>> {
+    found.cells[0]
+        .pins
+        .iter()
+        .map(|p| p.no_cuts.iter().map(|(cut, _)| cut.as_str()).collect())
+        .collect()
+}
+
+#[test]
+fn a_pin_refuses_the_cuts_that_its_cells_mim_plate_stands_too_near() {
+    // A sky130A MIM capacitor: its top plate, capm, 2 um square, its
+    // bottom plate's m3 around it by capm.3's 0.14 um, a strip of m3 on
+    // from it to the right, a top plate's cut, capm_via, and m4 over the
+    // plate. Pins of its port on the strip, 0.3, 0.1 and 0.6 um right of
+    // the top plate, and on the m4 over it. A via at a pin draws its cut
+    // within the pin's metal: sky130A's decks ask via3 0.4 um from the top
+    // plate (the capacitor's space from its top plate to its plate's cuts,
+    // capm_via, on via3's GDS layer) and via2 0.14 um (capm.8), which the
+    // rules' spaces between the layers, by which the proof keeps a via
+    // from the shapes drawn before it, don't ask. So the pin 0.3 um away
+    // refuses via3; 0.1 um away, via2 and via3; 0.6 um away, none; on the
+    // plate's m4, via2 and via3, as a via there down to m2 would draw them
+    // over the plate, while via4 over the plate asks nothing of it.
+    let sky = tech("sky130A");
+    let mim = with_pins(
+        drawing(
+            "sky130A",
+            "mim",
+            &[
+                ("capm", r(0, 0, 2000, 2000)),
+                ("m3", r(-140, -140, 2140, 2140)),
+                ("m3", r(2140, 0, 2900, 300)),
+                ("capm_via", r(900, 900, 1100, 1100)),
+                ("m4", r(0, 0, 2000, 2000)),
+            ],
+        ),
+        &[
+            ("m3", r(2300, 0, 2600, 300)),
+            ("m3", r(2100, 0, 2400, 300)),
+            ("m3", r(2600, 0, 2900, 300)),
+            ("m4", r(0, 0, 2000, 2000)),
+        ],
+    );
+    let found = alone(&sky, mim);
+    assert_eq!(
+        refused_cuts(&found),
+        [
+            vec!["via3"],
+            vec!["via2", "via3"],
+            vec![],
+            vec!["via2", "via3"]
+        ]
+    );
+    let words: Vec<&str> = found.cells[0].pins[1]
+        .no_cuts
+        .iter()
+        .map(|(_, why)| why.as_str())
+        .collect();
+    assert_eq!(
+        words,
+        [
+            "A1's capm stands 0.1 um from its metal, where capm asks 0.14 um of via2 \
+             (rows/seams.rs)",
+            "A1's capm stands 0.1 um from its metal, where capm asks 0.4 um of via3 \
+             (rows/seams.rs)",
+        ]
+    );
+}
+
+#[test]
+fn a_pin_on_a_mim_bottom_plate_refuses_a_via3_on_gf180mcu() {
+    // A gf180mcuD MIM capacitor: its top plate, capm, 5 um square, its
+    // bottom plate's m4 around it by MIMTM.3's 0.6 um, a top plate's cut
+    // and m5 over the plate, and m4 pins of its port: one on a strip that
+    // touches the bottom plate, 0.6 um right of the top plate; one on an
+    // island of m4 of its own, 2 um right of it; and one on the bottom
+    // plate, 0.1 um right of the top plate. The decks refuse via3 on the
+    // bottom plate's metal, Metal4 that interacts with FuseTop, outside
+    // FuseTop (MIMTM.10, as drc/gf180mcuD/sections/metal.drc codes it), so
+    // the pins of the plate's metal refuse via3, however far from the top
+    // plate, and the island none. The pin 0.1 um from the top plate refuses
+    // via4 too, which the seam's table holds 0.4 um from it (the
+    // capacitor's space from its top plate to its plate's cuts, on via4's
+    // GDS layer, for MIMTM.5's 0.4 um between the top plate and a Via4 on
+    // the bottom plate), bottom up.
+    let gf = tech("gf180mcuD");
+    let mim = with_pins(
+        drawing(
+            "gf180mcuD",
+            "mim",
+            &[
+                ("capm", r(0, 0, 5000, 5000)),
+                ("m4", r(-600, -600, 5600, 5600)),
+                ("m4", r(5600, 0, 6000, 400)),
+                ("m4", r(7000, 0, 7400, 400)),
+                ("capm_via", r(2000, 2000, 2260, 2260)),
+                ("m5", r(0, 0, 5000, 5000)),
+            ],
+        ),
+        &[
+            ("m4", r(5600, 0, 6000, 400)),
+            ("m4", r(7000, 0, 7400, 400)),
+            ("m4", r(5100, 0, 5500, 400)),
+        ],
+    );
+    let found = alone(&gf, mim);
+    assert_eq!(
+        refused_cuts(&found),
+        [vec!["via3"], vec![], vec!["via3", "via4"]]
+    );
+    assert_eq!(
+        found.cells[0].pins[0].no_cuts[0].1,
+        "its metal is of A1's MIM capacitor's bottom plate, on m4, which gf180mcuD's decks \
+         reach from above alone: no via3 on it (MIMTM.10)"
+    );
+    // sky130A's bottom plate takes via2 from below: no plate refuses a cut
+    // there by itself (`seams::plate_cuts`).
+    assert!(seams::plate_cuts("sky130A").is_empty());
+}
+
+#[test]
+fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
+    // A bound keeps, on each metal and cut of the routing that it stands
+    // for, the largest seam's space between a layer that its cells fill and
+    // the routing's (`seams::space`), less how far within the bound the
+    // cells' shapes on that layer come nearest an edge. A top plate flush
+    // with the cell's left edge, as no DRC-clean cell draws it, so that its
+    // spaces from other layers show: on sky130A, m3 deep inside, 0.9 um
+    // in, keeps the capacitor's bottom plate's 1.2 um less that, 0.3, m3's
+    // least space; the plate asks 0.5 um of m3 (capm.11) and 0.4
+    // of via3 (its space to its plate's cuts, which share via3's GDS layer),
+    // past their least spaces, 0.3 and 0.2, and 0.14 of via2 (capm.8),
+    // under via2's 0.2, which an order keeps from the bound anyway.
+    let sky = tech("sky130A");
+    let plate = drawing(
+        "sky130A",
+        "plate",
+        &[
+            ("capm", r(0, 0, 2000, 2000)),
+            ("m3", r(900, 900, 1100, 1100)),
+        ],
+    );
+    assert_eq!(
+        alone(&sky, plate).bound_spaces,
+        [("m3".to_string(), 500), ("via3".to_string(), 400)]
+    );
+    // On gf180mcuD, the plate's cuts 0.1 um in: the seam's table holds
+    // via4 0.4 um from the plate and 0.5 from its cuts, on via4's GDS layer
+    // (MIMTM.5 and MIMTM.9, conservatively, whatever the via4), less
+    // 0.1, past via4's 0.26; and its m5, flush, MT.2b's wide metal's 0.6,
+    // past m5's least, 0.46. A cell's via4 of its own, flush with an edge,
+    // asks no more of the routing's via4 than its space, though the seam
+    // reads it with the top plate's cuts: the proof keeps the two the cut's
+    // space, and the arrays' rule the arrays' (`array_rule`).
+    let gf = tech("gf180mcuD");
+    let plate = drawing(
+        "gf180mcuD",
+        "plate",
+        &[
+            ("capm", r(0, 0, 5000, 5000)),
+            ("capm_via", r(100, 2000, 360, 2260)),
+            ("m5", r(0, 0, 5000, 5000)),
+        ],
+    );
+    assert_eq!(
+        alone(&gf, plate).bound_spaces,
+        [("m5".to_string(), 600), ("via4".to_string(), 400)]
+    );
+    let cuts = drawing(
+        "gf180mcuD",
+        "cuts",
+        &[
+            ("m4", r(0, 0, 1000, 1000)),
+            ("via4", r(0, 0, 260, 260)),
+            ("m5", r(0, 0, 1000, 1000)),
+        ],
+    );
+    assert!(
+        !alone(&gf, cuts)
+            .bound_spaces
+            .iter()
+            .any(|(l, _)| l == "via4"),
+        "via4"
+    );
+}
+
+#[test]
+fn the_bound_stands_for_a_layer_that_the_decks_cant_tell_from_what_its_cells_draw() {
+    // A sky130A cell that draws a top plate's cut, capm_via, on via3's GDS
+    // layer, and leaves m3 and m4 open, and so via3: its bound stands for
+    // via3 all the same, as a parent's via3 over the cell would be a top
+    // plate's cut to the decks. A cell that draws no capm_via leaves via3
+    // open (`bound_layers`).
+    let sky = tech("sky130A");
+    let plate = leaving_open(
+        drawing(
+            "sky130A",
+            "plate",
+            &[
+                ("capm", r(0, 0, 2000, 2000)),
+                ("capm_via", r(900, 900, 1100, 1100)),
+            ],
+        ),
+        &["m3", "m4"],
+    );
+    let found = alone(&sky, plate);
+    assert!(found.cells[0].opened.contains("via3"));
+    assert!(!bound_layers(&sky, &found.cells).iter().any(|l| l == "via3"));
+    assert!(
+        found.layers.iter().any(|l| l == "via3"),
+        "{:?}",
+        found.layers
+    );
+    let bare = leaving_open(
+        drawing("sky130A", "bare", &[("m1", r(0, 0, 1000, 1000))]),
+        &["m3", "m4"],
+    );
+    assert!(!alone(&sky, bare).layers.iter().any(|l| l == "via3"));
+}
+
+#[test]
+fn a_pin_met_to_a_mim_bottom_plates_pin_refuses_what_the_plate_refuses() {
+    // gf180mcuD: a row above of a MIM capacitor, its top plate 5 um square,
+    // its bottom plate's m4 around it by 0.6 um and a strip of m4 down to
+    // its bottom edge, its pin of p there, 0.6 um from the top plate, which
+    // refuses via3 (MIMTM.10); and a row below of an m4 pad, its pin of p
+    // at its top edge, met to the plate's: the meet's pins touch, and the
+    // decks merge their metal, so the pad's pin is the plate too and
+    // refuses via3, saying whose pin it takes it from (`met_no_cuts`).
+    let pdk = "gf180mcuD";
+    let tech = tech(pdk);
+    let instance = |name: &str, module: &str| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: vec![circuit_rust_proto::ledare::Connection {
+            port: "n".to_string(),
+            net: "j".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let instances: BTreeMap<String, Instance> = [instance("XU", "plate"), instance("XL", "pad")]
+        .into_iter()
+        .map(|i| (i.name.clone(), i))
+        .collect();
+    let plate = with_pins(
+        drawing(
+            pdk,
+            "plate",
+            &[
+                ("capm", r(0, 1000, 5000, 6000)),
+                ("m4", r(-600, 400, 5600, 6600)),
+                ("m4", r(2300, 0, 2700, 400)),
+            ],
+        ),
+        &[("m4", r(2300, 0, 2700, 400))],
+    );
+    let pad = with_pins(
+        drawing(pdk, "pad", &[("m4", r(0, 0, 400, 400))]),
+        &[("m4", r(0, 0, 400, 400))],
+    );
+    let cells: BTreeMap<String, Library> = [plate, pad]
+        .into_iter()
+        .map(|l| (l.top.clone(), l))
+        .collect();
+    let modules: BTreeMap<String, Module> = ["plate", "pad"]
+        .into_iter()
+        .map(|name| {
+            (
+                name.to_string(),
+                Module {
+                    name: name.to_string(),
+                    ..Default::default()
+                },
+            )
+        })
+        .collect();
+    let children = Children {
+        differing: &BTreeSet::new(),
+        instances: &instances,
+        cells: &cells,
+        modules: &modules,
+    };
+    let (above, below) = (
+        named("above", &["XU"], None, &[], &[]),
+        named("below", &["XL"], None, &[], &[]),
+    );
+    let mut rows = Vec::new();
+    for row in [&above, &below] {
+        rows.push(Named {
+            name: row.name.str().expect("a name").to_string(),
+            declared: row,
+            drawn: drawn(&tech, LeastRows::default(), &children, row).expect("placed"),
+        });
+    }
+    let refused = |rows: &[Named<'_>]| -> Vec<Vec<String>> {
+        rows.iter()
+            .map(|r| {
+                r.drawn.cells[0].pins[0]
+                    .no_cuts
+                    .iter()
+                    .map(|(cut, _)| cut.clone())
+                    .collect()
+            })
+            .collect()
+    };
+    assert_eq!(refused(&rows), [vec!["via3".to_string()], vec![]]);
+    let meets = [meet(
+        pins("above", Half::Whole, "j"),
+        pins("below", Half::Whole, "j"),
+    )];
+    let pairs = met(&tech, LeastRows::default(), &mut rows, &meets).expect("met");
+    met_no_cuts(&tech, &mut rows, &meets, &pairs).expect("their cuts");
+    assert_eq!(
+        refused(&rows),
+        [vec!["via3".to_string()], vec!["via3".to_string()]]
+    );
+    assert_eq!(
+        rows[1].drawn.cells[0].pins[0].no_cuts[0].1,
+        "it meets above.XU.n, which refuses via3: its metal is of XU's MIM capacitor's bottom \
+         plate, on m4, which gf180mcuD's decks reach from above alone: no via3 on it \
+         (MIMTM.10)"
+    );
+}
+
+#[test]
+fn a_shape_on_an_open_layer_stands_for_what_the_decks_cant_tell_from_it() {
+    // A sky130A cell that draws a MIM top plate, capm, and its cut,
+    // capm_via, and leaves capm, m3 and m4 open, and so capm_via and via3:
+    // the cut's object stands for via3 too, on its GDS layer, at the cut's
+    // space, 0.2 um, which the completion tests a via3 at; the plate's
+    // stands for m3, via2 and via3, whose rules ask nothing of capm, at the
+    // decks' spaces from it: 0.5 um of m3 (capm.11), 0.4 of via3 and 0.14 of
+    // via2 (capm.8), under via2's own 0.2, which an order keeps from an
+    // object that stands for via2 anyway (`Open::also`).
+    let sky = tech("sky130A");
+    let plate = leaving_open(
+        drawing(
+            "sky130A",
+            "plate",
+            &[
+                ("capm", r(0, 0, 2000, 2000)),
+                ("capm_via", r(900, 900, 1100, 1100)),
+            ],
+        ),
+        &["capm", "m3", "m4"],
+    );
+    let found = alone(&sky, plate);
+    let also: Vec<(&str, Vec<(String, i64)>)> = found.cells[0]
+        .open
+        .iter()
+        .map(|o| (o.shape.layer.as_str(), o.also.clone()))
+        .collect();
+    let of = |pairs: &[(&str, i64)]| -> Vec<(String, i64)> {
+        pairs.iter().map(|(l, nm)| (l.to_string(), *nm)).collect()
+    };
+    assert_eq!(
+        also,
+        [
+            ("capm", of(&[("via2", 140), ("m3", 500), ("via3", 400)])),
+            ("capm_via", of(&[("via3", 200)])),
+        ]
+    );
+}

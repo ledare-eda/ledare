@@ -258,6 +258,7 @@ def _contact(c: Contact) -> placed_pb2.Contact:
         kind=_KINDS[c.kind],
         matched=c.matched,
         upright=c.upright,
+        no_cuts=[placed_pb2.NoCut(cut=cut, why=why) for cut, why in c.no_cuts],
     )
     if c.up is not None:
         message.up = c.up
@@ -289,6 +290,7 @@ def _contact_of(m: placed_pb2.Contact, field: str) -> Contact:
         m.up if m.HasField("up") else None,
         m.matched,
         m.upright,
+        tuple((n.cut, n.why) for n in m.no_cuts),
     )
 
 
@@ -342,6 +344,7 @@ def object_message(name: str, o: Object) -> placed_pb2.Object:
         role=_ROLES[o.role],
         net=o.net,
         no_layers=o.no_layers,
+        crosses=[placed_pb2.Cross(layer=a, other=b, nm=nm) for a, b, nm in o.crosses],
     )
 
 
@@ -366,6 +369,7 @@ def object_of_message(m: placed_pb2.Object, field: str = "object") -> Object:
         role,
         m.net,
         m.no_layers,
+        tuple((c.layer, c.other, c.nm) for c in m.crosses),
     )
 
 

@@ -1,0 +1,111 @@
+# proto-file: ledare/layout/rows/placed.proto
+# proto-message: ledare.rows.Rows
+#
+# A row of cells on gf180mcuD as the rows' placement gives it to the
+# lowering (rows/native.rs's `instance_row`), written by hand: one cell, X1,
+# a MIM capacitor 6.8 um wide and tall, from -3400 to 3400 and 0 to 6800.
+# Its top plate, capm, is 5 um square, from -2500 to 2500 and 900 to 5900,
+# under m5 of its net t; its bottom plate's m4 stands 0.6 um around it
+# (MIMTM.3), from -3100 to 3100 and 300 to 6500, with a strip of m4 on to
+# the cell's right edge, 3100 to 3400 by 300 to 900. Its pins: b, on the
+# strip, 3000 to 3400 by 300 to 700, 0.5 um right of the top plate, of the
+# bottom plate's metal, on which the decks refuse via3 (MIMTM.10), and
+# whose 0.5 um from the top plate is more than the 0.4 um that the seam's
+# table holds via4 from it (for MIMTM.5); and t, the m5 over the top plate, on
+# which via4 would stand within 0.4 um of it, as rows/instances.rs's `no_cuts`
+# gives them (`Contact.no_cuts`). The cell fills every layer, so its bound
+# stands for every conductor and cut that the row's cells don't leave open, and
+# keeps on m4 the bottom plate's space, 1.2 um (MIMTM.1), flush with the
+# strip at its right edge; the top plate, 0.9 um in, asks via4 0.4 um less
+# that, nothing. The lowering's tests refuse the cuts at the pins and on
+# the routing's metal joined to them (proofs_tests.rs, passes_tests.rs).
+
+rows {
+  name: "caps"
+  envelope { x0: -3400 y0: 0 x1: 3400 y1: 6800 }
+  contacts {
+    name: "caps.X1.t"
+    shape {
+      layer: "m5"
+      net: "t"
+      rect { x0: -2500 y0: 900 x1: 2500 y1: 5900 }
+    }
+    region { x0: -2500 y0: 900 x1: 2500 y1: 5900 }
+    kind: TERMINAL
+    no_cuts {
+      cut: "via4"
+      why: "X1's capm stands 0 um from its metal, where capm asks 0.4 um of via4 (rows/seams.rs)"
+    }
+  }
+  contacts {
+    name: "caps.X1.b"
+    shape {
+      layer: "m4"
+      net: "b"
+      rect { x0: 3000 y0: 300 x1: 3400 y1: 700 }
+    }
+    region { x0: 3000 y0: 300 x1: 3400 y1: 700 }
+    kind: TERMINAL
+    no_cuts {
+      cut: "via3"
+      why: "its metal is of X1's MIM capacitor's bottom plate, on m4, which gf180mcuD's decks reach from above alone: no via3 on it (MIMTM.10)"
+    }
+  }
+}
+pins {
+  name: "caps.X1.t"
+  shape {
+    layer: "m5"
+    net: "t"
+    rect { x0: -2500 y0: 900 x1: 2500 y1: 5900 }
+  }
+}
+pins {
+  name: "caps.X1.b"
+  shape {
+    layer: "m4"
+    net: "b"
+    rect { x0: 3000 y0: 300 x1: 3400 y1: 700 }
+  }
+}
+objects {
+  name: "native.caps.X1.t"
+  rect { x0: -2500 y0: 900 x1: 2500 y1: 5900 }
+  row: "caps"
+  role: SUPPORT
+  net: "t"
+}
+objects {
+  name: "native.caps.X1.b"
+  rect { x0: 3000 y0: 300 x1: 3400 y1: 700 }
+  row: "caps"
+  role: SUPPORT
+  net: "b"
+}
+objects {
+  name: "row.caps"
+  rect { x0: -3400 y0: 0 x1: 3400 y1: 6800 }
+  layers: "capm"
+  layers: "capm_via"
+  layers: "contact"
+  layers: "diff"
+  layers: "m1"
+  layers: "m2"
+  layers: "m3"
+  layers: "m4"
+  layers: "m5"
+  layers: "poly"
+  layers: "tap"
+  layers: "via1"
+  layers: "via2"
+  layers: "via3"
+  layers: "via4"
+  spaces { layer: "m4" nm: 1200 }
+  row: "caps"
+  role: BOUND
+}
+anchors { name: "caps.X1.t" row: "caps" }
+anchors { name: "native.caps.X1.t" row: "caps" }
+anchors { name: "caps.X1.b" row: "caps" }
+anchors { name: "native.caps.X1.b" row: "caps" }
+anchors { name: "row.caps" row: "caps" }

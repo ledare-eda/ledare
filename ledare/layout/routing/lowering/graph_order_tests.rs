@@ -173,6 +173,7 @@ fn metal(row: &str, net: &str, rect: Rect) -> Object {
         role: Some(Role::Metal),
         net: net.into(),
         no_layers: false,
+        crosses: Vec::new(),
     }
 }
 

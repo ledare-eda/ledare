@@ -199,7 +199,8 @@ py_test(
 
 # The lowering's rows through their message (rows/placed.proto) and back,
 # on the rows that every picture fixture places, on both PDKs, and on
-# messages written by hand (testdata/rows.txtpb, cells.txtpb); and the
+# messages written by hand (testdata/rows.txtpb, cells.txtpb,
+# mim_cells.txtpb); and the
 # messages that no rows give, refused (message_edits.py).
 py_test(
     name = "rows_messages_test",
@@ -207,6 +208,7 @@ py_test(
     srcs = ["rows_messages_test.py"],
     data = [
         "testdata/cells.txtpb",
+        "testdata/mim_cells.txtpb",
         "testdata/rows.txtpb",
     ],
     deps = [
@@ -1396,12 +1398,13 @@ native_clippy(
 )
 
 # The data that the tests of the passes, the reading and its checks read:
-# the hand-written drawing request, rows, row of cells and room's request,
+# the hand-written drawing request, rows, rows of cells and room's request,
 # and the PDKs' descriptors, by their places in the runfiles
 # (request_testing.rs).
 _REQUEST_TESTING_DATA = [
     ":cells_binpb",
     ":drawing_binpb",
+    ":mim_cells_binpb",
     ":room_request_binpb",
     ":rows_binpb",
     "//ledare/pdk:gf180mcuD_descriptor_binpb",
@@ -1412,6 +1415,7 @@ _REQUEST_TESTING_ENV = {
     "CELLS": "$(rlocationpath :cells_binpb)",
     "DRAWING": "$(rlocationpath :drawing_binpb)",
     "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    "MIM_CELLS": "$(rlocationpath :mim_cells_binpb)",
     "ROOM_REQUEST": "$(rlocationpath :room_request_binpb)",
     "ROWS": "$(rlocationpath :rows_binpb)",
     "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -2962,6 +2966,18 @@ binary_proto(
     testonly = True,
     src = "testdata/cells.txtpb",
     out = "cells.binpb",
+    compiler = ":lowering_compiler",
+    message = "ledare.layout.rows.placed_pb2.Rows",
+)
+
+# testdata/mim_cells.txtpb, a row of cells on gf180mcuD of a MIM capacitor
+# whose pins refuse cuts (`Contact.no_cuts`), for the tests of the
+# lowering's refusal of a via that draws one.
+binary_proto(
+    name = "mim_cells_binpb",
+    testonly = True,
+    src = "testdata/mim_cells.txtpb",
+    out = "mim_cells.binpb",
     compiler = ":lowering_compiler",
     message = "ledare.layout.rows.placed_pb2.Rows",
 )

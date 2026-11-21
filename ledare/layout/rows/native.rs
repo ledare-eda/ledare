@@ -276,6 +276,10 @@ pub struct Contact {
     /// Whether it is a rail that runs bottom to top, a cell's rail pin
     /// after a quarter turn (`instances::Pin::upright`).
     pub upright: bool,
+    /// The cuts that no via of the routing may draw on its metal or on
+    /// metal of its layer joined to it, each with why: a cell's pin's
+    /// (`instances::Pin::no_cuts`); none of any other contact.
+    pub no_cuts: Vec<(String, String)>,
 }
 
 impl Contact {
@@ -523,6 +527,10 @@ pub struct Placement {
     pub strips: ByName<i64>,
     pub plates: ByName<i64>,
     pub object_spaces: ByName<Vec<(String, i64)>>,
+    /// A row of cells' bound's spaces between a layer that its cells draw
+    /// and a layer of the routing, `(layer, other, nm)`, where the seam asks
+    /// more than the rules between them (`instances::Drawn::crosses`).
+    pub object_crosses: ByName<Vec<(String, String, i64)>>,
     /// The objects that stand for no layer, their `object_layers` empty: a
     /// row of cells' bound where every cell of it leaves every layer open,
     /// which keeps nothing from the routing.
@@ -1209,6 +1217,9 @@ struct Records {
     owners: ByShape<String>,
     /// A row of cells' objects' spaces of their own, by layer.
     object_spaces: ByName<Vec<(String, i64)>>,
+    /// A row of cells' bound's spaces between layers
+    /// (`Placement::object_crosses`).
+    object_crosses: ByName<Vec<(String, String, i64)>>,
     /// The objects that stand for no layer (`Placement::no_layers`).
     no_layers: BTreeSet<String>,
 }
@@ -1252,6 +1263,7 @@ fn passive_row(
                     up: None,
                     matched: false,
                     upright: false,
+                    no_cuts: Vec::new(),
                 });
             }
             continue;
@@ -1264,6 +1276,7 @@ fn passive_row(
             up: None,
             matched: t.matched,
             upright: false,
+            no_cuts: Vec::new(),
         });
     }
     if rail.is_none() != matches!(declaration, Native::Capacitors(_)) {
@@ -1330,14 +1343,17 @@ fn passive_row(
 /// from 0 in the cell's order), each a rail where it spans its cell edge to
 /// edge (`instances::Pin::rail`) and else a terminal, its window the pin's
 /// metal; its bound the box of its cells, standing for the layers that a
-/// cell of it doesn't leave open (`instances::bound_layers`), and for none
+/// cell of it doesn't leave open and those that the decks can't tell from
+/// what its cells draw there (`instances::Drawn::layers`), and for none
 /// where every cell leaves every layer open (`Placement::no_layers`); and
 /// each cell's shapes on the layers that it leaves open, cuts between two
 /// of them among them (`instances::open_layers`), objects of their nets
 /// and their layers, `metal.<row>.<instance>.<k>` (k from 0 in the cell's
 /// order of those), a metal's with the space that other shapes on its
 /// layer keep from it as its own (`object_spaces`), as the wide-metal rule
-/// asks more of a wide shape. Its nets are its instances' connections'.
+/// asks more of a wide shape, each standing too for the routing's layers
+/// that the decks can't tell from its own or ask more of than the rules,
+/// with their spaces (`instances::Open::also`). Its nets are its instances' connections'.
 fn instance_row(
     tech: &Tech,
     declaration: &Native,
@@ -1372,6 +1388,7 @@ fn instance_row(
                 up: None,
                 matched: false,
                 upright: pin.upright,
+                no_cuts: pin.no_cuts.clone(),
             });
         }
     }
@@ -1385,7 +1402,7 @@ fn instance_row(
     let bound_name = format!("row.{name}");
     records.objects.insert(&bound_name, bound);
     records.anchors.insert(&bound_name, name.clone());
-    let layers = cells::bound_layers(tech, &drawn.cells);
+    let layers = drawn.layers.clone();
     if layers.is_empty() {
         records.no_layers.insert(bound_name.clone());
     }
@@ -1395,6 +1412,11 @@ fn instance_row(
             .object_spaces
             .insert(&bound_name, drawn.bound_spaces.clone());
     }
+    if !drawn.crosses.is_empty() {
+        records
+            .object_crosses
+            .insert(&bound_name, drawn.crosses.clone());
+    }
     let mut metal = Vec::new();
     for cell in &drawn.cells {
         for (k, open) in cell.open.iter().enumerate() {
@@ -1402,11 +1424,16 @@ fn instance_row(
             let lot = format!("metal.{name}.{}.{k}", cell.instance);
             records.objects.insert(&lot, s.rect);
             records.anchors.insert(&lot, name.clone());
-            records.object_layers.insert(&lot, vec![s.layer.clone()]);
+            let mut layers = vec![s.layer.clone()];
+            layers.extend(open.also.iter().map(|(l, _)| l.clone()));
+            records.object_layers.insert(&lot, layers);
+            let mut spaces: Vec<(String, i64)> = Vec::new();
             if tech.is_metal(&s.layer) {
-                records
-                    .object_spaces
-                    .insert(&lot, vec![(s.layer.clone(), open.space)]);
+                spaces.push((s.layer.clone(), open.space));
+            }
+            spaces.extend(open.also.iter().cloned());
+            if !spaces.is_empty() {
+                records.object_spaces.insert(&lot, spaces);
             }
             metal.push((lot, s.net.clone()));
         }
@@ -2137,6 +2164,8 @@ fn place_frame(
         }
     }
     let pairs = cells::met(tech, given.least, &mut instance_rows, meets)?;
+    // A pin refuses what the pins that its meets join it to refuse.
+    cells::met_no_cuts(tech, &mut instance_rows, meets, &pairs)?;
     neighbours(rows, meets, &stated, &stated_words)?;
     let mut planned: Vec<planning::Row> = Vec::new();
     let mut built_cells: Vec<mos::Row> = Vec::new();
@@ -2411,6 +2440,7 @@ fn place_frame(
                 up: Some(terminal.strap.cy() > drawn.active.cy()),
                 matched: terminal.matched,
                 upright: false,
+                no_cuts: Vec::new(),
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), support);
@@ -2429,6 +2459,7 @@ fn place_frame(
                 up: None,
                 matched: false,
                 upright: false,
+                no_cuts: Vec::new(),
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), r);
@@ -2639,6 +2670,7 @@ fn place_frame(
         strips,
         plates,
         object_spaces,
+        object_crosses: records.object_crosses,
         no_layers: records.no_layers,
         frames: Vec::new(),
         frame_gaps: Vec::new(),
@@ -3621,6 +3653,7 @@ fn merged(
     let mut strips = ByName::default();
     let mut plates = ByName::default();
     let mut object_spaces = ByName::default();
+    let mut object_crosses = ByName::default();
     let mut no_layers = BTreeSet::new();
     let mut edges = ByShape::default();
     let mut dummies = Vec::new();
@@ -3638,6 +3671,7 @@ fn merged(
         strips.update(&native.strips);
         plates.update(&native.plates);
         object_spaces.update(&native.object_spaces);
+        object_crosses.update(&native.object_crosses);
         edges.update(&native.edges);
         dummies.extend(native.dummies.iter().cloned());
     }
@@ -3715,6 +3749,7 @@ fn merged(
         strips,
         plates,
         object_spaces,
+        object_crosses,
         no_layers,
         frames: placed_frames,
         frame_gaps: gaps,

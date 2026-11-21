@@ -32,7 +32,12 @@
 //! among them as drawn, but the metal within a meet's pins, which joins.
 //!
 //! The via arrays' reach is the cuts' own fixed point
-//! (`stacking::clear_of_arrays`), past these.
+//! (`stacking::clear_of_arrays`), past these. A row of cells' bound keeps
+//! these spaces from the routing too, by the routing's layer, and a cell's
+//! pin refuses a via's cut that its cell's shapes stand too near
+//! (`instances::bound_spaces`, `instances::no_cuts`); [`plate_cuts`] gives
+//! the cuts that a PDK's decks refuse on a MIM capacitor's bottom plate
+//! metal, which no space holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -177,6 +182,39 @@ pub fn extras(pdk: &str) -> &'static [Extra] {
     }
 }
 
+/// A cut that a PDK's decks refuse on a MIM capacitor's bottom plate metal,
+/// on `bottom`, and on all metal of that layer merged with it, outside the
+/// top plate, however far from the plate, as the plate is reached from
+/// above alone: `cut`, for the capacitor whose bottom plate is on `bottom`;
+/// `rules`, the rules that refuse it. No space holds it, as a parent's wire
+/// joined to the plate on its layer is the plate to the decks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlateCut {
+    pub bottom: &'static str,
+    pub cut: &'static str,
+    pub rules: &'static [&'static str],
+}
+
+/// gf180mcuD's: its own deck's coding of MIMTM.10, Via3 on Metal4 that
+/// touches FuseTop, outside FuseTop (drc/gf180mcuD/sections/metal.drc), as
+/// the manual says that the plate is reached through Via4 alone.
+const GF180MCUD_PLATE_CUTS: &[PlateCut] = &[PlateCut {
+    bottom: "m4",
+    cut: "via3",
+    rules: &["MIMTM.10"],
+}];
+
+/// The cuts that `pdk`'s decks refuse on a MIM capacitor's bottom plate
+/// metal ([`PlateCut`]); none for a PDK that has no table here, as
+/// sky130A, whose bottom plate takes via2 from below, held 0.14 um from
+/// the top plate (capm.8, in [`extras`]).
+pub fn plate_cuts(pdk: &str) -> &'static [PlateCut] {
+    match pdk {
+        "gf180mcuD" => GF180MCUD_PLATE_CUTS,
+        _ => &[],
+    }
+}
+
 /// The GDS layer of `layer` as the decks read it, `None` where the
 /// descriptor gives none, and so the layer by its name alone.
 fn gds(tech: &Tech, layer: &str) -> Option<(i32, i32)> {
@@ -192,7 +230,7 @@ fn gds(tech: &Tech, layer: &str) -> Option<(i32, i32)> {
 /// `layer` and every layer of the descriptor on its GDS layer, which the
 /// decks can't tell apart from it: gf180mcuD's diff and tap on COMP, a
 /// resistor's body on poly, a top plate's cuts among the vias.
-fn aliases<'a>(tech: &'a Tech, layer: &'a str) -> Vec<&'a str> {
+pub fn aliases<'a>(tech: &'a Tech, layer: &'a str) -> Vec<&'a str> {
     let Some(found) = gds(tech, layer) else {
         return vec![layer];
     };

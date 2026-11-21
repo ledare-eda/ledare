@@ -2,8 +2,8 @@
 //! hand-written drawing request's first request (testdata/drawing.txtpb),
 //! its rules a PDK's descriptor, which each test edits as a message and
 //! converts as the program does (`messages::request_of_message`), and the
-//! hand-written native rows (testdata/rows.txtpb) and row of cells
-//! (testdata/cells.txtpb), each read from its
+//! hand-written native rows (testdata/rows.txtpb) and rows of cells
+//! (testdata/cells.txtpb, mim_cells.txtpb), each read from its
 //! binary by its place in the runfiles. Each case's answers are recorded
 //! values.
 
@@ -58,6 +58,28 @@ pub fn cells() -> placed::Rows {
 /// caller gives them (lowered.py's `objects_of`).
 pub fn with_cells(m: &mut lowering::Request) {
     let cells = cells();
+    m.pins.extend(cells.pins.iter().cloned());
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .extend(cells.objects.iter().cloned());
+    m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(cells);
+}
+
+/// The hand-written row of cells on gf180mcuD (testdata/mim_cells.txtpb):
+/// X1, a MIM capacitor, its pin `caps.X1.b` on its bottom plate's m4,
+/// which refuses via3 (MIMTM.10), and `caps.X1.t` on the m5 over its top
+/// plate, which refuses via4.
+pub fn mim_cells() -> placed::Rows {
+    placed::Rows::decode_from_slice(&bytes("MIM_CELLS")).expect("the row of cells")
+}
+
+/// `m` with the row of MIM cells ([`mim_cells`]) as its native rows, their
+/// pins among its pins and their objects among its objects, its rules
+/// gf180mcuD's.
+pub fn with_mim_cells(m: &mut lowering::Request) {
+    let cells = mim_cells();
+    m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
     m.pins.extend(cells.pins.iter().cloned());
     m.objects
         .get_or_insert_default()

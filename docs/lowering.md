@@ -217,16 +217,38 @@ nothing: an order keeps nothing from it, and an order on a layer finds no shape
 of it there. A row of cells' bound is such an object where every cell of it
 leaves every layer open: the bound keeps nothing out, while the cells' own
 shapes on the layers that they leave open, objects of their layers, still keep
-routes their spaces ([layout.md, Rows of cells](layout.md#rows-of-cells)). With
-`layers=["m2"]` an order separates only their shapes on the same one of those
-layers, and any of their shapes from a layerless object such as a rail: where
-they face. The layer names may include cuts, for example `layers=["via1"]`, to
-order the cuts while allowing their metal pads to overlap. An item with no shape
-on the order's layers is refused, since the order would separate nothing. Shapes
-the order no longer separates are still checked, and an unproven separation is
-still an error. A shape drawn before the routing is held by the smallest object
-whose rectangle contains it of those that stand for its layer, none of no layer,
-and completion orders a route against that holder.
+routes their spaces ([layout.md, Rows of cells](layout.md#rows-of-cells)). An
+object's space of its own is by the layer of the route's shape that faces it, a
+metal's or a cut's: a row of cells' bound keeps a route's via3 the 0.4 um that a
+MIM top plate flush with its edge asks of it on sky130A, as it keeps its m3 the
+plate's 0.5 um, and the order completion makes a candidate of each route's shape
+that no difference proves that far from such an object, but one that the proof
+takes it as one conductor with, as a landing is with its pin's metal, and of
+each route's shape and a shape drawn before it on the same GDS layer where the
+shape's object stands for the route's layer, as a cell's open `capm_via` does
+for via3; and the separation proof measures both, so that where every order of
+such a pair is ruled out the lowering refuses the drawing, naming the pair,
+rather than draw it, and the drawing checks them again on its final geometry,
+the cuts that it fills after the solve among it. A cell's pin, inside the bound,
+refuses the cuts that a via there would draw too near the cell's shapes, or that
+the PDK refuses on a MIM capacitor's bottom plate, as gf180mcuD's MIMTM.10
+refuses via3 on its m4 (`Contact.no_cuts`): the lowering refuses a via that
+draws one where it joins the pin's metal on the pin's layer, at the pin or at
+the end of the routing's wires of that layer joined to it, whatever else of the
+routing it joins, before it solves anything, and a drawn cut on metal that the
+drawing joins to the pin's, through metal drawn before the routing, a contact
+that the graph leaves out, a fill or a touching wire, as drawn; a pin that a
+meet joins to another refuses what the other refuses (decisions/routing.md, "A
+via joined to a cell's pin on the pin's layer draws no cut that the pin refuses,
+..."). With `layers=["m2"]` an order separates only their shapes on the same one
+of those layers, and any of their shapes from a layerless object such as a rail:
+where they face. The layer names may include cuts, for example
+`layers=["via1"]`, to order the cuts while allowing their metal pads to overlap.
+An item with no shape on the order's layers is refused, since the order would
+separate nothing. Shapes the order no longer separates are still checked, and an
+unproven separation is still an error. A shape drawn before the routing is held
+by the smallest object whose rectangle contains it of those that stand for its
+layer, none of no layer, and completion orders a route against that holder.
 
 A within holds an item within an object across x, which no order can, as an
 order keeps two things apart: graph.py's
@@ -652,21 +674,21 @@ gf180mcuD), as its length is free, from another shape of its layer and from an
 object that stands for that layer, alone, as a child's shape on a layer that the
 child leaves open does, or among others, as a row's bound does; an object keeps
 its own space (`Object.spaces`), a child's shape the wide metal's where it is
-wide, and a row of cells' bound, on each metal that its cells fill, the largest
-space any rule asks of that layer, as at a seam between two cells, less its
-metal's inset from the bound's edge; and the proof measures the shapes as drawn.
-Where the wider wires need more room between native rows, the lowering's solve
-widens the gaps that are `auto` or `at_least` as far as they need, and `lower`
-places the rows again there, as for any construction; where a gap is pinned, or
-no gaps would do, the constraints contradict, and the conflict's lines say what
-the widths make of their items: a segment's width
-(`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end of one
-(`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
-(`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
-stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's pin
-window `in a rail 0.33 um tall`), as a rail's height is native placement's, or
-how wide a cell's rail pin that stands upright is (`0.34 um wide`), as its width
-is the child's.
+wide, and a row of cells' bound, on each metal and cut of the routing that it
+stands for, the largest space any rule asks between a layer that its cells fill
+and that one, as at a seam between two cells, less that layer's inset from the
+bound's edge; and the proof measures the shapes as drawn. Where the wider wires
+need more room between native rows, the lowering's solve widens the gaps that
+are `auto` or `at_least` as far as they need, and `lower` places the rows again
+there, as for any construction; where a gap is pinned, or no gaps would do, the
+constraints contradict, and the conflict's lines say what the widths make of
+their items: a segment's width (`wire.mid.A-B 1.5 um wide by width supplies`), a
+via at the end of one (`at the end of a wire 1.5 um wide by ...`) or its arrays'
+pads (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths
+are stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's
+pin window `in a rail 0.33 um tall`), as a rail's height is native placement's,
+or how wide a cell's rail pin that stands upright is (`0.34 um wide`), as its
+width is the child's.
 
 The lowering refuses a width without a unique name, of no net, of a net that
 nothing in the graph, its pins or what is drawn before it has, of a net that

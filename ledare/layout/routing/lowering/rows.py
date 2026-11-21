@@ -49,8 +49,13 @@ class Object:
     place of the object's name. One that no row holds has no row, role or
     net. ``no_layers`` says that it stands for no layer at all, which empty
     ``layers`` can't say: a row of cells' bound where every cell leaves
-    every layer open, from which an order keeps nothing. Its layers are a
-    tuple and its spaces a read-only copy, whatever it is given."""
+    every layer open, from which an order keeps nothing. ``crosses``, of a
+    row of cells' bound, are the seam's spaces between a layer that its cells
+    draw and a layer of the routing, (layer, other, nm), where they are more
+    than the rules' between the two, by which the separation proof measures
+    the routing against the cells' shapes inside the bound. Its layers and
+    crosses are tuples and its spaces a read-only copy, whatever it is
+    given."""
 
     rect: Rect
     layers: tuple[str, ...] = ()
@@ -59,10 +64,14 @@ class Object:
     role: Role | None = None
     net: str = ""
     no_layers: bool = False
+    crosses: tuple[tuple[str, str, int], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "layers", tuple(self.layers))
         object.__setattr__(self, "spaces", MappingProxyType(dict(self.spaces)))
+        object.__setattr__(
+            self, "crosses", tuple((a, b, nm) for a, b, nm in self.crosses)
+        )
 
 
 @dataclass(frozen=True)
@@ -72,8 +81,11 @@ class Contact:
     tap's whole rail or a passive device's terminal's metal; its region; its
     kind; its native escape's direction, None for a tap's rail and a
     terminal; whether its metal is a matched device's, whose first via
-    the lowering encloses by the PDK's figure; and whether it is a rail that
-    runs bottom to top, a cell's rail pin after a quarter turn."""
+    the lowering encloses by the PDK's figure; whether it is a rail that
+    runs bottom to top, a cell's rail pin after a quarter turn; and the cuts
+    that no via of the routing may draw on its metal or on metal of its
+    layer joined to it, each with why, a cell's pin's (placed.proto's
+    `Contact.no_cuts`)."""
 
     name: str
     shape: Shape
@@ -82,6 +94,12 @@ class Contact:
     up: bool | None
     matched: bool = False
     upright: bool = False
+    no_cuts: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "no_cuts", tuple((cut, why) for cut, why in self.no_cuts)
+        )
 
     @property
     def obstacle(self) -> str:

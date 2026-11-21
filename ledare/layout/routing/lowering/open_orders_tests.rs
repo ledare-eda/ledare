@@ -1191,6 +1191,9 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
                 relations: &relation,
                 run_ends: &Ordered::new(),
                 places: &places(&[("w", 0)]),
+                objects: &Ordered::new(),
+                extents: &Ordered::new(),
+                object_joints: &Ordered::new(),
             },
         )
         .unwrap();
@@ -1274,6 +1277,9 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
                 relations: &relations,
                 run_ends: &Ordered::new(),
                 places: &places,
+                objects: &Ordered::new(),
+                extents: &Ordered::new(),
+                object_joints: &Ordered::new(),
             },
         )
         .unwrap();

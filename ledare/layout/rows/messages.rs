@@ -653,6 +653,15 @@ fn contact_view(c: &native::Contact) -> view::Contact {
         up: c.up,
         matched: c.matched,
         upright: c.upright,
+        no_cuts: c
+            .no_cuts
+            .iter()
+            .map(|(cut, why)| view::NoCut {
+                cut: cut.clone(),
+                why: why.clone(),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
 }
@@ -756,6 +765,20 @@ fn placed_message(p: &Placement) -> message::Placed {
                             by.iter()
                                 .map(|(layer, nm)| view::Space {
                                     layer: layer.clone(),
+                                    nm: *nm,
+                                    ..Default::default()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    crosses: p
+                        .object_crosses
+                        .get(name)
+                        .map(|by| {
+                            by.iter()
+                                .map(|(layer, other, nm)| view::Cross {
+                                    layer: layer.clone(),
+                                    other: other.clone(),
                                     nm: *nm,
                                     ..Default::default()
                                 })

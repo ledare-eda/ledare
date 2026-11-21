@@ -1400,6 +1400,7 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
