@@ -61,19 +61,30 @@ def variant(family: str, name: str, diagram: str) -> fixture_goldens.Fixture:
 
 
 def prepared(
-    family: str, name: str, pdk: str, on: pdk_lib.Pdk | None = None
+    family: str,
+    name: str,
+    pdk: str,
+    on: pdk_lib.Pdk | None = None,
+    placing: Placing | None = None,
+    fixture: fixture_goldens.Fixture | None = None,
 ) -> tuple[Layout, NativeRows, Graph]:
     """The case ``name`` of ``family`` on ``pdk``, as the drawing step has
     it before it lowers: its layout, its rows placed and its statements
     stated, the rows, and the graph that it would lower, which a test
     lowers itself, changed, or with the rows' objects changed
-    (`lowered.apply_lowering`), on ``on`` where given."""
-    fixture = case(family, name)
+    (`lowered.apply_lowering`), on ``on`` where given, its rows'
+    declarations as ``placing`` changes them; ``fixture``, where given, a
+    variant of the case (`variant`)."""
+    fixture = fixture or case(family, name)
     steps = fixture.steps(pdk)
     expanded = steps.expanded
+    declared = Declarations()
+    declared.CopyFrom(steps.declared)
+    if placing is not None:
+        placing(declared)
     layout = Layout(fixture.block(pdk), on or fixture.pdk(pdk))
     native = diagram.place(
-        layout, fixture.on(pdk), steps.declared, steps.statements, fixture.label(pdk)
+        layout, fixture.on(pdk), declared, steps.statements, fixture.label(pdk)
     )
     if expanded.abut:
         layout.abut(*(e for w in expanded.abut for e in SIDES if e == w))

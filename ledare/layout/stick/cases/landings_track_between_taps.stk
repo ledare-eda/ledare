@@ -1,0 +1,37 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                v_col := column("vss"),
+                left_end(top, upper, tail, taps),
+                l_col := column("tail"),
+                r_col := column("tail"),
+                right_end(top, upper, tail, taps),
+                w_col := column("vss"),
+            ],
+            rows = [
+                top := rail("vss", v_col, w_col),
+                upper := row(
+                    "M1 | M1",
+                    below = [t_x := track(wire("x", contacts(upper, "x"), pin = True))],
+                    sd = "down",
+                ),
+                t_upper := track(wire("tail", l_col, contacts(upper, "tail"), r_col)),
+                tail := row(
+                    "M5 M0 | M0 M5",
+                    below = [t_ibias := track(wire("ibias", contacts(tail, "ibias"), pin = True))],
+                    sd = "down",
+                ),
+                t_tail := track(wire("tail", [contacts(tail, "tail"), l_col, r_col])),
+                taps := rail("vss", contacts(tail, "vss"), v_col, w_col, pin = True),
+            ],
+            straps = [
+                strap("x", contacts(upper, "x"), gate(upper, "x")),
+                strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
+            ],
+            symmetry = [
+                mirror_x(columns = {l_col: r_col, v_col: w_col}),
+            ],
+        ),
+    ],
+)

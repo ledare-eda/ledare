@@ -2187,6 +2187,23 @@ py_test(
     ],
 )
 
+# A layout's statement of an order, held by the lowering or refused at finish
+# (stated_orders_test.py). Small: it took 0.5 s in a run of //ledare/... and
+# //framework_tests/... that started at a 1-minute load near 27 on 32 cores
+# (2026-11-21); four times that, 2 s, is within small's 60 s.
+py_test(
+    name = "stated_orders_test",
+    size = "small",
+    srcs = ["stated_orders_test.py"],
+    deps = [
+        ":layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:segment_cases",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 # Parameters that state single cuts, for layout_test.
 proto_library(
     name = "layout_test_proto",
