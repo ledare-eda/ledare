@@ -1207,7 +1207,8 @@ impl<'a> Checker<'a> {
     /// Checks that each port which the schematic says a parent joins at an
     /// edge, and which the diagram makes a pin of, has a pin that reaches
     /// that edge: `pin = edge`, or `pin = True` on a thing whose `to` runs
-    /// it on to the edge, as a picture's `draw` checked (`_check_edges`). A
+    /// it on to the edge, as a picture's `draw` checked (`_check_edges`); a
+    /// strap's pin, which reaches none, is refused unless another does. A
     /// port of which the diagram makes no pin is `Layout.finish`'s, which
     /// checks the pins whoever draws them.
     fn port_edges(&mut self) {
@@ -1238,11 +1239,41 @@ impl<'a> Checker<'a> {
                 .or_default()
                 .push((Id(id as u32), reaches));
         }
+        // A strap's pin reaches no edge, as a strap runs on to none.
+        let mut straps: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+        for strap in all_straps(self.v) {
+            if strap.pin.is_some()
+                && self
+                    .facts
+                    .ports
+                    .get(strap.net.as_str())
+                    .and_then(|port| port.edge)
+                    .and_then(Edge::new)
+                    .is_some()
+            {
+                straps
+                    .entry(strap.net.as_str())
+                    .or_default()
+                    .push(strap.range);
+                pins.entry(strap.net.as_str()).or_default();
+            }
+        }
         for (net, found) in pins {
             if found.iter().any(|&(_, reaches)| reaches) {
                 continue;
             }
             let edge = self.facts.ports[net].edge.unwrap_or_default();
+            for &range in straps.get(net).into_iter().flatten() {
+                self.fail(
+                    range,
+                    format!(
+                        "this strap's pin of {net:?} reaches no edge, as a strap runs on to none, \
+                         where the schematic says that a parent joins {net:?} at the {edge} edge, \
+                         and no other pin of {net:?} that the diagram makes does: run a wire or a \
+                         column on to that edge (`to`) and make it, or its piece there, the pin"
+                    ),
+                );
+            }
             for (id, _) in found {
                 self.fail(
                     self.v.thing(id).range,
@@ -2160,6 +2191,43 @@ impl<'a> Checker<'a> {
 
     fn strap(&mut self, strap: &Strap) {
         let what = "the strap's joins";
+        // A pin between two columns is the strap's piece between two of
+        // its own: a strap side by side that joins both.
+        if let Some(Pin::Between(a, b)) = strap.pin
+            && a == b
+        {
+            self.fail(
+                strap.range,
+                format!(
+                    "the strap on {:?}'s pin is between two columns, and it names {} twice",
+                    strap.net,
+                    self.name(a)
+                ),
+            );
+        } else if let Some(Pin::Between(a, b)) = strap.pin {
+            let columns: Vec<Id> = strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .filter_map(|join| match join {
+                    StrapJoin::Via(via) => Some(self.v.via(*via).column),
+                    _ => None,
+                })
+                .collect();
+            for end in [a, b] {
+                if !columns.contains(&end) {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "the strap on {:?}'s pin is between two columns that it joins, and \
+                             it joins no {}",
+                            strap.net,
+                            self.name(end)
+                        ),
+                    );
+                }
+            }
+        }
         for join in strap.joins.iter().flat_map(Item::joins) {
             match join {
                 StrapJoin::Rail(Landing { rail, .. }) => {

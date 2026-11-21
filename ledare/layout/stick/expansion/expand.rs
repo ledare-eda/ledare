@@ -219,6 +219,7 @@ pub fn expand_freeing(
         placed,
         lines,
         metals: &facts.pdk.metals,
+        pads: &facts.pdk.pads,
         stations: BTreeMap::new(),
         made: BTreeSet::new(),
         vias: BTreeSet::new(),
@@ -392,6 +393,9 @@ pub(crate) struct Expander<'a> {
     placed: Placed<'a>,
     lines: Lines,
     metals: &'a [String],
+    /// Of each metal but the top one, the pad on it of a via from the metal
+    /// above (`PdkLayers::pads`).
+    pads: &'a BTreeMap<String, (i64, i64)>,
     /// Where each column joins a line, by the column and the line.
     stations: BTreeMap<(Id, Id), Station>,
     /// The stations whose nodes the graph holds.

@@ -186,6 +186,7 @@ fn built(
         bodies: BTreeSet::new(),
         placed: BTreeMap::new(),
         placing: None,
+        strap_pins: BTreeSet::new(),
         frame_exists: true,
         diagnostics: Vec::new(),
     };
@@ -245,6 +246,9 @@ struct Builder<'a> {
     /// The subcell that the row of cells being built places, which its
     /// `mirrored` and `turned` name as they would its instances.
     placing: Option<String>,
+    /// The nets that a strap built so far pins, which a `pass_through`
+    /// passes none of.
+    strap_pins: BTreeSet<String>,
     /// Whether the frame that the first pass is in exists: one that
     /// doesn't takes every entry of its lists with it.
     frame_exists: bool,
@@ -1863,10 +1867,26 @@ impl<'a> Builder<'a> {
             });
         }
         let layer = self.layer(&strap.layer, "m1");
+        let layer_written = self.keyword(&strap.layer).is_some();
+        let pin = match &strap.pin {
+            None => None,
+            Some(doc::Pin::Formula(formula)) => {
+                (self.value(formula).flatten() == Some(true)).then_some(Pin::Whole)
+            }
+            Some(doc::Pin::Between { a, b, .. }) => {
+                let (a, b) = (self.reference(a), self.reference(b));
+                Some(Pin::Between(a?, b?))
+            }
+        };
+        if pin.is_some() {
+            self.strap_pins.insert(net.clone());
+        }
         Some(Strap {
             net,
             joins: items,
             layer,
+            layer_written,
+            pin,
             range: strap.range,
         })
     }
@@ -1998,7 +2018,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The ports that `pass_through` of `rows` passes, sorted: each port of
-    /// the schematic that no wire, column or rail of the variant pins and
+    /// the schematic that no wire, column, rail or strap of the variant pins and
     /// that an instance of `rows` joins.
     fn passed(&self, rows: &[Id]) -> Vec<String> {
         let mut pinned: BTreeSet<&str> = BTreeSet::new();
@@ -2013,6 +2033,7 @@ impl<'a> Builder<'a> {
                 pinned.insert(net);
             }
         }
+        pinned.extend(self.strap_pins.iter().map(String::as_str));
         let mut joined: BTreeSet<&str> = BTreeSet::new();
         for &row in rows {
             if let Some(Def::Cells(cells)) = &self.things[row.index()].3 {

@@ -352,6 +352,10 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
         for pair in nodes.windows(2) {
             link(pair[0], pair[1]);
         }
+        // A strap that is `by`'s pin is a root, as a pinned wire is.
+        if strap.pin.is_some() {
+            roots.extend(nodes.iter().copied());
+        }
     }
     for statement in &v.statements {
         if let StatementKind::PassThrough { rows, ports } = &statement.kind

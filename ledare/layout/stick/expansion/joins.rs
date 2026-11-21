@@ -28,13 +28,17 @@
 //!   rail's piece to its one edge, or the rail itself where it runs to
 //!   none; `pin = edge` the piece that ends at that edge;
 //!   and `pin = [a, b]` each piece between the two things
-//!   (`Design.export`, `_exports`, `_rail_exports`).
+//!   (`Design.export`, `_exports`, `_rail_exports`). A strap's `pin = True`
+//!   exports each straight run of a strap side by side and each piece of a
+//!   strap one above the other or of a diode, and on one terminal alone the
+//!   terminal's own pin, with no segment (`Expander::lone_pin`).
 
 use std::collections::BTreeMap;
 
 use graph_rust_proto::ledare::routing::{Junction, node, segment};
+use stick_frontend::Span;
 use stick_frontend::variant::{
-    Edge, Id, Item, Join, Landing, Line, Pin, Place, Point, RailJoin, Set, Strap, StrapJoin,
+    Def, Edge, Id, Item, Join, Landing, Line, Pin, Place, Point, RailJoin, Set, Strap, StrapJoin,
 };
 
 use super::run::{Made, Part, Run};
@@ -110,7 +114,8 @@ impl<'a> Expander<'a> {
             return;
         };
         if let Some(pin) = &wire.pin {
-            self.run_pin(id, &wire.net, pin, &run, &made);
+            let range = variant.thing(id).range;
+            self.run_pin(range, variant.name(id), &wire.net, pin, &run, &made);
         }
         self.wires_made.insert(id, made);
     }
@@ -120,8 +125,8 @@ impl<'a> Expander<'a> {
     /// them, one where it continues no cell's rail pin, and on each side of
     /// one that it continues, and past a continuation's end, as a rail's two
     /// sides taken on are two (`Made.runs`).
-    fn run_pin(&mut self, id: Id, net: &str, pin: &Pin, run: &Run, made: &Made) {
-        let range = self.variant.thing(id).range;
+    /// `range` and `who` are the wire's or the strap's place and name.
+    fn run_pin(&mut self, range: Span, who: String, net: &str, pin: &Pin, run: &Run, made: &Made) {
         let pieces = match pin {
             Pin::Whole => {
                 let runs: Vec<String> = made
@@ -158,17 +163,14 @@ impl<'a> Expander<'a> {
                     // A column that lands among the sets in its brackets is
                     // no stop of the run: the pin is a span of its own on
                     // the run's layer, from the one left to the other.
-                    _ => self.span(id, run, *a, *b).into_iter().collect(),
+                    _ => self.span(range, run, *a, *b).into_iter().collect(),
                 }
             }
         };
         if pieces.is_empty() {
             self.fail(
                 range,
-                format!(
-                    "{}'s pin is no piece of its run as the expansion draws it",
-                    self.variant.name(id)
-                ),
+                format!("{who}'s pin is no piece of its run as the expansion draws it"),
             );
         }
         for piece in pieces {
@@ -176,17 +178,16 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The span of wire `id`'s run, `run`, between the joins of columns `a`
-    /// and `b`, left to right as `columns` places them, which a pin
-    /// between them asks for where either lands among the sets in its
-    /// brackets: its name.
-    fn span(&mut self, id: Id, run: &Run, a: Id, b: Id) -> Option<String> {
+    /// The span of a wire's or a strap's run, `run`, written at `range`,
+    /// between the joins of columns `a` and `b`, left to right as `columns`
+    /// places them, which a pin between them asks for where either lands
+    /// among the sets in its brackets: its name.
+    fn span(&mut self, range: Span, run: &Run, a: Id, b: Id) -> Option<String> {
         let place = |column: Id| self.lines.column.get(&column).copied();
         let (left, right) = if place(a) <= place(b) { (a, b) } else { (b, a) };
         let start = self.stations.get(&(left, run.line))?.name.clone();
         let end = self.stations.get(&(right, run.line))?.name.clone();
         let piece = format!("{}/{}-{}", run.name, self.label(left), self.label(right));
-        let range = self.variant.thing(id).range;
         if !self.claim(&piece, range) {
             return None;
         }
@@ -563,7 +564,11 @@ impl<'a> Expander<'a> {
         if !self.claim(&name, strap.range) {
             return;
         }
-        match strap_kind(self.variant, strap) {
+        if strap.pin.is_some() && self.lone_pin(strap) {
+            return;
+        }
+        let who = format!("the strap {name}");
+        let pieces = match strap_kind(self.variant, strap) {
             StrapKind::Diode => self.diode(strap, &name),
             StrapKind::Rows => self.rows_strap(strap, &name),
             StrapKind::Beside(line) => {
@@ -635,10 +640,112 @@ impl<'a> Expander<'a> {
                     }
                 }
                 if let Some(made) = self.run(&run) {
+                    if let Some(pin) = &strap.pin {
+                        self.run_pin(strap.range, who, &strap.net, pin, &run, &made);
+                    }
                     self.straps_made.push(StrapMade { name, bands, made });
+                }
+                return;
+            }
+        };
+        // A strap between things one above the other, or a diode: each of
+        // its pieces a pin of its own, as `pin = True` makes them, its pin
+        // between two columns, which `resolve` refuses on a strap that joins
+        // none.
+        if let Some(pin) = &strap.pin {
+            if pieces.is_empty() {
+                self.fail(
+                    strap.range,
+                    format!("{who}'s pin is no piece of it as the expansion draws it"),
+                );
+            }
+            if matches!(pin, Pin::Whole) {
+                for piece in &pieces {
+                    self.export(&strap.net, piece, false);
                 }
             }
         }
+    }
+
+    /// Where `strap`, a pin, takes one terminal alone, one contact or gate
+    /// strap of one set, and nothing else: the terminal's pin, on its own
+    /// metal, is the strap's pin, with no segment, as a pin of the graph
+    /// that an export names (decisions/routing.md, "A strap's `pin` ...").
+    /// Only a terminal whose metal holds the pad of a via from the metal
+    /// above, by the PDK's cut and enclosures (`PdkLayers::pads`), as a
+    /// resistor's terminals do; one that holds none, as a transistor's
+    /// contact window or sky130A's MIM capacitor's bottom terminal, is
+    /// refused, and so is a cell's pin, which draws nothing of the block's
+    /// own and is its pin by `pass_through`. A layer written otherwise than the terminal's is
+    /// refused. Whether it was such a strap, which it then expands whole.
+    fn lone_pin(&mut self, strap: &Strap) -> bool {
+        let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
+            return false;
+        };
+        let (of, net, gate, range) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.range),
+            StrapJoin::Gate(g) => (g.of, &g.net, true, g.range),
+            _ => return false,
+        };
+        let taken = self.take(None, &of, net, gate, &[], range, 0, 0);
+        let [t] = &taken[..] else {
+            return false;
+        };
+        let refusal = match &self.variant.thing(of.band).def {
+            Def::Cells(_) => Some(format!(
+                "{} are a child's pin, which a strap on it alone draws nothing of the block's own \
+                 around: make it the block's pin by `pass_through({})`",
+                t.set,
+                self.variant.name(of.band).trim_matches('`')
+            )),
+            // Its metal holds a parent's via from the metal above only where
+            // it holds that via's pad, either way round: by the PDK's cut
+            // and enclosures, not by the kind of device.
+            _ => {
+                let own = layer_of(t.contact);
+                let w = window(t.contact);
+                let (across, along) = (w.x1 - w.x0, w.y1 - w.y0);
+                match self.pads.get(own) {
+                    Some(&(a, b))
+                        if !((across >= a && along >= b) || (across >= b && along >= a)) =>
+                    {
+                        Some(format!(
+                            "{} are {across} by {along} nm of {own}, which holds no pad of a via \
+                             from the metal above, {a} by {b} nm: make the pin a piece of its \
+                             own, a strap on a layer above it to a column, or a pin column",
+                            t.set
+                        ))
+                    }
+                    _ => None,
+                }
+            }
+        };
+        if let Some(why) = refusal {
+            let name = self.strap_name(strap);
+            self.fail(
+                strap.range,
+                format!("the strap {name} takes one terminal alone as its pin, and {why}"),
+            );
+            return true;
+        }
+        let own = layer_of(t.contact).to_string();
+        if strap.layer_written && strap.layer != own {
+            self.fail(
+                strap.range,
+                format!(
+                    "the strap {} takes one of {} alone, its pin, which stands on the terminal's \
+                     own metal, {own}, not on {}: leave its `layer` out, or write {own:?}",
+                    self.strap_name(strap),
+                    t.set,
+                    strap.layer
+                ),
+            );
+            return true;
+        }
+        self.pin(t);
+        let node = t.contact.name.clone();
+        self.export(&strap.net, &node, false);
+        true
     }
 
     /// What a strap takes of each of its sets, by its band, in the order
@@ -707,7 +814,10 @@ impl<'a> Expander<'a> {
 
     /// A strap between things one above the other: each contact of a set
     /// joined to the one of the next set below that faces it.
-    fn rows_strap(&mut self, strap: &Strap, name: &str) {
+    /// Joins a strap's things one above the other, each pair of facing
+    /// contacts by a piece up: the pieces made.
+    fn rows_strap(&mut self, strap: &Strap, name: &str) -> Vec<String> {
+        let mut made: Vec<String> = Vec::new();
         let bands = self.strap_sets(strap);
         for pair in bands.windows(2) {
             let (upper, lower) = (&pair[0].1, &pair[1].1);
@@ -802,21 +912,24 @@ impl<'a> Expander<'a> {
                         low.set, high.set
                     ),
                 );
+                made.push(piece);
             }
         }
+        made
     }
 
     /// A diode: each contact of the row joined on metal 1 to the gate strap
     /// beside it, or to a joint where none overlaps it, and the straps and
-    /// joints by one bus.
-    fn diode(&mut self, strap: &Strap, name: &str) {
+    /// joints by one bus: the pieces made.
+    fn diode(&mut self, strap: &Strap, name: &str) -> Vec<String> {
+        let mut made: Vec<String> = Vec::new();
         let bands = self.strap_sets(strap);
         let Some((_, taken)) = bands.first() else {
-            return;
+            return made;
         };
         let (sd, gates): (Vec<&Taken>, Vec<&Taken>) = taken.iter().partition(|t| t.sd);
         let (Some(first_sd), Some(first_gate)) = (sd.first(), gates.first()) else {
-            return;
+            return made;
         };
         let y = |t: &Taken| {
             let w = window(t.contact);
@@ -884,6 +997,7 @@ impl<'a> Expander<'a> {
                     t.set
                 ),
             );
+            made.push(piece);
         }
         points.sort();
         for pair in points.windows(2) {
@@ -901,6 +1015,8 @@ impl<'a> Expander<'a> {
                 strap.range,
                 format!("a piece of the diode {name}'s bus"),
             );
+            made.push(piece);
         }
+        made
     }
 }

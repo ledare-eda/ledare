@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc),
+                right_end(cc),
+            ],
+            rows = [
+                cc := capacitors("C1", contacts = "left"),
+            ],
+            straps = [
+                strap("vss", contacts(cc, "vss"), pin = True),
+            ],
+        ),
+    ],
+)

@@ -156,6 +156,9 @@ cells_schematic_nets_refused.stk:15:33: `schematic()` gives no pair here: the sc
 == cells_shield_pass_through.stk
 passes on: gf180mcuD, sky130A
 
+== cells_shield_strap_pin.stk
+passes on: gf180mcuD, sky130A
+
 == cells_shield_subcell.stk
 passes on: gf180mcuD, sky130A
 
@@ -1232,6 +1235,48 @@ strap_ends.stk:22:17: this strap lists `top` between joins written before it and
 strap_ends.stk:23:17: this strap lists `top` alone, but lands on a rail's end on the one side where its other joins stand: list what it joins the rail to (in gf180mcuD, sky130A)
                 strap("vdd", top, layer = "m2"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_pins.stk
+passes on: gf180mcuD, sky130A
+
+== strap_pins_halves_paired.stk
+passes on: gf180mcuD, sky130A
+
+== strap_pins_halves_unpaired.stk
+passes on: gf180mcuD, sky130A
+unpaired: strap_pins_halves_unpaired.stk:12:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unpaired: strap_pins_halves_unpaired.stk:16:55: "tail" at `tail_r` on `pair` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+                strap("tail", contacts(pair, "tail"), tail_r, pin = True),
+                                                      ^^^^^^
+
+== strap_pins_paired.stk
+passes on: gf180mcuD, sky130A
+
+== strap_pins_refused.stk
+passes on: 
+strap_pins_refused.stk:15:17: the strap on "vss"'s pin is between two columns that it joins, and it joins no `c` (in gf180mcuD, sky130A)
+                strap("vss", body, a, b, layer = "m2", pin = [a, c]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_pins_refused.stk:16:17: the strap on "vss"'s pin is between two columns, and it names `a` twice (in gf180mcuD, sky130A)
+                strap("vss", body, a, b, layer = "m2", pin = [a, a]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_pins_refused.stk:16:17: this strap lands on `body`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)
+                strap("vss", body, a, b, layer = "m2", pin = [a, a]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_pins_refused.stk:17:17: this strap's pin of "outp" reaches no edge, as a strap runs on to none, where the schematic says that a parent joins "outp" at the top edge, and no other pin of "outp" that the diagram makes does: run a wire or a column on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
+                strap("outp", contacts(chain, "outp"), pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_pins_unpaired.stk
+passes on: gf180mcuD, sky130A
+unpaired: strap_pins_unpaired.stk:16:30: "vss" at `a` on `ground` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+                strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
+                             ^
+unpaired: strap_pins_unpaired.stk:16:33: "vss" at `b` on `ground` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
+                strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
+                                ^
 
 == subcells.stk
 passes on: gf180mcuD, sky130A

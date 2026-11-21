@@ -70,7 +70,7 @@ pub struct Subcell {
 
 impl Variant {
     /// The nets of the pins that this layout makes, each once, sorted: those
-    /// that a wire, a column or a rail pins, and the ports that a
+    /// that a wire, a column, a rail or a strap pins, and the ports that a
     /// `pass_through` passes, its rows' cells' pins; a subcell's exports,
     /// which the row of cells that calls it takes as its contacts.
     pub fn exports(&self) -> Vec<String> {
@@ -94,6 +94,19 @@ impl Variant {
             if let StatementKind::PassThrough { ports, .. } = &statement.kind {
                 nets.extend(ports.iter().cloned());
             }
+        }
+        // A strap that is a pin, of the layout's or of a frame's.
+        let frames = self.things.iter().filter_map(|thing| match &thing.def {
+            Def::Frame(frame) => Some(&frame.straps),
+            _ => None,
+        });
+        for straps in std::iter::once(&self.straps).chain(frames) {
+            nets.extend(
+                straps
+                    .iter()
+                    .filter(|s| s.pin.is_some())
+                    .map(|s| s.net.clone()),
+            );
         }
         nets.sort();
         nets.dedup();
@@ -599,6 +612,14 @@ pub struct Strap {
     pub joins: Vec<Item<StrapJoin>>,
     /// Its layer.
     pub layer: String,
+    /// Whether the text writes its layer, rather than taking m1 by default:
+    /// a strap that is the pin of one terminal alone stands on the
+    /// terminal's own metal, and a layer written otherwise is refused.
+    pub layer_written: bool,
+    /// The piece of it that is a pin: [`Pin::Whole`], all of it, or
+    /// [`Pin::Between`] two columns that it joins; never an edge, as a
+    /// strap runs on to none.
+    pub pin: Option<Pin>,
     /// The call.
     pub range: Span,
 }
@@ -1070,8 +1091,8 @@ pub enum StatementKind {
         /// The rows of cells, in the order written.
         rows: Vec<Id>,
         /// The ports that it passes, sorted: each port of the schematic
-        /// that no wire, column or rail of the diagram pins and that an
-        /// instance of `rows` joins.
+        /// that no wire, column, rail or strap of the diagram pins and that
+        /// an instance of `rows` joins.
         ports: Vec<String>,
     },
     /// `exclude_fill(row, ...)`: these rows of cells' cells stated as

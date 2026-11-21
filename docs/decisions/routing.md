@@ -7289,6 +7289,53 @@ their blocks' goldens move); a child's pin drawn a pad's length across too (a
 column then is wider than a parent needs while upright, and every turned child's
 column a parameter of its turn).
 
+**A strap's `pin` makes it, or its piece between two columns, a pin, as a wire's
+does; a strap on one terminal alone is the terminal's own metal as its pin, with
+no via, segment or pad, only where that metal holds the pad of a via from the
+metal above, and on a cell's pin is refused.** Step 12 of
+[proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md): a block's pin,
+and most often a subcell's, is a device's terminal, which Stick couldn't state
+(the current mirror's `iin` and the OTA's `ibias` drew a column and a wire to
+it). `pin = True` exports each straight run of a strap side by side, as a
+wire's, and each piece of a strap one above the other or of a diode;
+`pin = [a, b]` the piece between two of its columns, two that differ. Its ends
+are the symmetry statements' pin ends, as a wire's are, a whole row's set at an
+end being the half's at that end. A strap's pin reaches no edge: on a port that
+a parent joins at an edge, another pin must reach it.
+
+- **The lone terminal's own metal is a parent's landing only where it holds a
+  via's pad,** as the pin columns above are drawn a pad wide, checked by
+  geometry, not by the kind of device: the expansion takes the terminal's metal
+  as the rows placed it, and the pad of a via from that metal up to the next,
+  the cut and the metal's enclosure of it on two sides and its end enclosure on
+  the other two, by the PDK's descriptor (`PdkLayers::pads`), and refuses the
+  strap unless the metal holds the pad either way round, pointing at a strap on
+  a layer above to a column, a real piece, or a pin column. Every resistor's
+  terminals hold one ("A row of resistors' terminals hold a via's pad either
+  way"), and so do a MIM capacitor's top terminal and gf180mcuD's bottom one;
+  sky130A's bottom terminal, a 330 nm strip of m4 against a via4's 1,180 nm pad,
+  holds none, nor does a transistor's contact or gate strap window, 140 nm on
+  sky130A's m1 against via1's 260 nm.
+- **A cell's pin alone** would export the child's rectangle with no metal of the
+  parent's, which `finish` checks a pin against: it is refused, pointing at
+  `pass_through`, by which a child's pin is the block's.
+- **No segment:** the expansion exports the terminal's pin node and draws
+  nothing else, and its layer is the terminal's. The lowering takes an export of
+  a terminal already (`check_exports` admits "a selected segment or pin", and
+  `at_edges` draws the terminal's shape as the pin): the expansion's lowered
+  test lowers one on both PDKs, its pin the terminal as the rows placed it,
+  where the same pin unexported is refused as one that nothing meets, and
+  `strap_pins_drawn_test` draws each kept form through `finish` on both.
+
+*Rejected:* a via up to the strap's layer and a pad-sized piece there (metal and
+a via that join nothing, on a layer that the terminal's own doesn't need, each a
+DRC and an extraction to keep, and a segment that ends at nothing); the lone
+form on every terminal (a transistor's window holds no pad, and a cell's pin no
+parent metal); the rule by the kind of device (sky130A's MIM bottom terminal is
+a passive's that holds no pad: the numbers are the PDK's); `pin` on a wire on
+one terminal alone (a wire is a track's, which the terminal alone doesn't need);
+a pin at an edge on a strap (a strap runs on to none).
+
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**
 `cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail or strap of

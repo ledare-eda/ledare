@@ -38,6 +38,12 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   above them;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
   a rail on m2 to columns beyond it;
+- strap_pin_mim.stk: a strap on a MIM capacitor's bottom terminal alone,
+  its pin, whose metal holds a via's pad from the metal above on gf180mcuD
+  and not on sky130A, where `stick_expand` refuses it;
+- strap_pins.stk: straps that are pins: a diode's and a strap between two
+  rows' pieces, a strap beside a rail's piece between two columns, and a
+  strap on one terminal alone, whose pin is the terminal's own metal;
 - rail_landings.stk: a strap landing on each end of a rail, and one
   landing on a rail's end where its metal is taken on to a column beyond
   it, each held at its end;
@@ -1762,6 +1768,78 @@ class LoweredTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, r"above\(t_bias, wide\)"):
             self.lowered("cells_reserved", "gf180mcuD")
 
+    def test_straps_that_are_pins_lower_their_pieces_and_a_lone_terminals_metal(
+        self,
+    ) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("strap_pins", pdk)
+                self.assertEqual(
+                    sorted((e.net, e.segment) for e in graph.exports if e.net != "vdd"),
+                    [
+                        ("mid", "chain.R1.b"),
+                        ("outn", "strap.outn.load-load.gate/load.outn.sd.1"),
+                        (
+                            "outn",
+                            "strap.outn.load-load.gate/load.outn.sd.1-load.outn.gate.0",
+                        ),
+                        ("outp", "strap.outp.load-pair/pair.outp.sd.3-load.outp.sd.2"),
+                        ("vss", "strap.vss.ground-vss_b/vss_a-vss_b"),
+                    ],
+                )
+                # A strap beside a rail, `pin = True`, is a pin of its whole
+                # straight run, as a wire's is.
+                self.assertEqual(
+                    [(e.segment, e.run) for e in graph.exports if e.net == "vdd"],
+                    [("strap.vdd.top-vdd_a/top-vdd_a", True)],
+                )
+                pins = dict(self.drawn.routed.pins)
+                # The lone terminal's pin is its own metal, with no segment:
+                # the terminal as the rows placed it.
+                terminal = self.rows.pins["chain.R1.b"]
+                self.assertEqual(
+                    (pins["mid"].layer, pins["mid"].rect),
+                    (terminal.layer, terminal.rect),
+                )
+                self.assertEqual(
+                    {net for net, _ in self.drawn.routed.pins},
+                    {"mid", "outn", "outp", "vdd", "vss"},
+                )
+
+    def test_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad(
+        self,
+    ) -> None:
+        # gf180mcuD's MIM bottom terminal holds a via's pad from the metal
+        # above, and is the pin; sky130A's, a 330 nm strip of m4 where a
+        # via4's pad is 1180 nm, holds none, and the strap is refused.
+        layout, native = self.placed("strap_pin_mim", "gf180mcuD")
+        with tempfile.TemporaryDirectory() as work:
+            ran = expand("strap_pin_mim", "gf180mcuD", layout, native, Path(work))
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            expanded = expansion_pb2.Expanded.FromString(
+                (Path(work) / "expanded.binpb").read_bytes()
+            )
+        graph = graph_of_message(expanded.graph)
+        self.assertEqual(
+            [(e.net, e.segment) for e in graph.exports], [("vss", "cc.C1.b")]
+        )
+        # It draws no shape, its pin the terminal as the rows placed it.
+        drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
+        terminal = native.pins["cc.C1.b"]
+        self.assertEqual(
+            [(net, pin.layer, pin.rect) for net, pin in drawn.routed.pins],
+            [("vss", terminal.layer, terminal.rect)],
+        )
+        layout, native = self.placed("strap_pin_mim", "sky130A")
+        with tempfile.TemporaryDirectory() as work:
+            ran = expand("strap_pin_mim", "sky130A", layout, native, Path(work))
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn(
+            "are 330 by 5130 nm of m4, which holds no pad of a via from the metal above, "
+            "1180 by 1180 nm",
+            ran.stdout,
+        )
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -1800,6 +1878,8 @@ def main() -> None:
         "--rails",
         "--rail_gates",
         "--straps",
+        "--strap_pins",
+        "--strap_pin_mim",
         "--rail_landings",
         "--rail_landing_brackets",
         "--rail_landing_cuts",

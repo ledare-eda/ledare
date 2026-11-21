@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                tail_l := column("tail"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                tail_r := column("tail"),
+            ],
+            rows = [
+                top := rail("vss"),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail("vss"),
+            ],
+            straps = [
+                strap("tail", contacts(pair, "tail"), tail_r, pin = True),
+                strap("tail", tail_l, contacts(pair, "tail"), pin = True),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), columns = {tail_l: tail_r}),
+            ],
+        ),
+    ],
+)
