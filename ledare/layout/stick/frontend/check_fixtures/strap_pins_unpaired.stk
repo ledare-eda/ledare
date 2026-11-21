@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss"),
+                b := column("vss"),
+                left_end(ground),
+                right_end(ground),
+                c := column("vss"),
+                d := column("vss"),
+            ],
+            rows = [
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
+                strap("vss", ground, c, d, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(columns = {a: d, b: c}),
+            ],
+        ),
+    ],
+)

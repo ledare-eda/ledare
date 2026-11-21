@@ -832,6 +832,26 @@ fn words(parts: &[Part]) -> Words {
 fn strap_points(p: &mut Points, strap: &Strap) {
     let v = p.ix.variant;
     let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+    // A strap that is a pin and stands along no line, one above the other,
+    // a diode or on one terminal alone, is a pin at each of its sets, which
+    // so has as image only a set where a pin ends too.
+    let along = !Index::vertical(strap)
+        && !(joins
+            .iter()
+            .all(|j| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_)))
+            && (joins.len() == 1 || joins.iter().any(|j| matches!(j, StrapJoin::Gate(_)))));
+    if !along && strap.pin.is_some() {
+        for join in &joins {
+            let (of, net, gate) = match join {
+                StrapJoin::Contacts(c) => (c.of, &c.net, false),
+                StrapJoin::Gate(g) => (g.of, &g.net, true),
+                _ => continue,
+            };
+            for of in p.row_sets(of) {
+                p.pin_end(&set_key(of, net, gate));
+            }
+        }
+    }
     // A strap's join on contacts or gate straps makes a via at each, in its
     // row, whatever the strap's line: a `no_end_pads` that names it releases
     // them at the set's point, whose image's join it compares.
@@ -896,6 +916,9 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         StrapJoin::Via(_) => Unit::Column,
         StrapJoin::Rail(_) => Unit::Other,
     });
+    // Each join's point, by its place among the joins, whose first and
+    // last, or whose two columns, a pin ends at.
+    let mut keys: Vec<(usize, Key)> = Vec::new();
     for (i, join) in joins.iter().enumerate() {
         let mut dirs = horizontal[i].clone();
         match join {
@@ -917,6 +940,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                     Some(*cuts),
                 );
                 p.release(&key, Vec::new(), *range);
+                keys.push((i, key));
             }
             StrapJoin::Via(via) => {
                 let column = v.via(*via).column;
@@ -934,6 +958,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                     Some(v.via(*via).cuts),
                 );
                 p.release(&key, Vec::new(), v.thing(*via).range);
+                keys.push((i, key));
             }
             StrapJoin::Contacts(c) => {
                 for of in p.row_sets(c.of) {
@@ -943,9 +968,55 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                         point.layers.insert(strap.layer.clone());
                     }
                 }
+                keys.push((i, set_key(c.of, &c.net, false)));
             }
-            StrapJoin::Gate(_) => {}
+            StrapJoin::Gate(g) => keys.push((i, set_key(g.of, &g.net, true))),
         }
+    }
+    // Its pin's ends, as a wire's: of `pin = True` its first join and its
+    // last, a bracket's set where it stands at an end, and a whole row's
+    // set of a row with halves its left half's at the start and its right
+    // half's at the end, as those are the points that the row's halves
+    // have; of `pin = [a, b]` its joins of the two columns.
+    let end_of = |item: Option<&Item<StrapJoin>>, last: bool| -> Option<Key> {
+        let written = item?.joins();
+        let set = |j: &&StrapJoin| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_));
+        let join = if last {
+            written.iter().rev().find(set).or(written.last())?
+        } else {
+            written.iter().find(set).or(written.first())?
+        };
+        let (of, net, gate) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false),
+            StrapJoin::Gate(g) => (g.of, &g.net, true),
+            _ => {
+                let i = joins.iter().position(|j| std::ptr::eq(*j, join))?;
+                return keys
+                    .iter()
+                    .find(|(k, _)| *k == i)
+                    .map(|(_, key)| key.clone());
+            }
+        };
+        let sets = p.row_sets(of);
+        let of = if last { sets.last() } else { sets.first() }.copied()?;
+        Some(set_key(of, net, gate))
+    };
+    let ends: Vec<Key> = match strap.pin {
+        Some(Pin::Whole) => end_of(strap.joins.first(), false)
+            .into_iter()
+            .chain(end_of(strap.joins.last(), true))
+            .collect(),
+        Some(Pin::Between(a, b)) => keys
+            .iter()
+            .filter(|(i, _)| {
+                matches!(joins[*i], StrapJoin::Via(via) if [a, b].contains(&v.via(*via).column))
+            })
+            .map(|(_, key)| key.clone())
+            .collect(),
+        _ => Vec::new(),
+    };
+    for key in ends {
+        p.pin_end(&key);
     }
 }
 

@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tie),
+                right_end(tie),
+            ],
+            rows = [
+                tie := cells("XT"),
+            ],
+            straps = [
+                strap("bias", contacts(tie, "bias"), pin = True),
+            ],
+        ),
+    ],
+)

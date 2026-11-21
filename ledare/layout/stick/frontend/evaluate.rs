@@ -398,6 +398,7 @@ impl Walker<'_, '_> {
         }
         self.optional(&strap.layer);
         self.optional(&strap.cuts);
+        self.pin(&strap.pin);
     }
 
     fn statement(&mut self, statement: &Statement) {

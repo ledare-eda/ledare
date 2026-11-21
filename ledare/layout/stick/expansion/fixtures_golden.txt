@@ -6896,6 +6896,103 @@ provenance:
   row.pair: spacing.stk:9:17: the bound of `pair`, as the rows place it
   row.tail: spacing.stk:13:17: the bound of `tail`, as the rows place it
 
+== strap_pin_cell.stk
+refused: strap_pin_cell.stk:12:17: the strap strap.bias.tie takes one terminal alone as its pin, and `tie`'s pins of "bias" are a child's pin, which a strap on it alone draws nothing of the block's own around: make it the block's pin by `pass_through(tie)`
+                strap("bias", contacts(tie, "bias"), pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_pin_layer.stk
+refused: strap_pin_layer.stk:12:17: the strap strap.mid.chain takes one of `chain`'s terminals of "mid" alone, its pin, which stands on the terminal's own metal, m1, not on m3: leave its `layer` out, or write "m1"
+                strap("mid", contacts(chain, "mid"), layer = "m3", pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_pin_mim.stk
+nodes:
+  pin cc.C1.b source cc.C1.b native_area off
+segments:
+accesses:
+exports:
+  vss at cc.C1.b
+provenance:
+  cc.C1.b: strap_pin_mim.stk:12:30: one of `cc`'s terminals of "vss"
+
+== strap_pin_transistor.stk
+refused: strap_pin_transistor.stk:13:17: the strap strap.bias.tail.gate takes one terminal alone as its pin, and `tail`'s gate straps of "bias" are 230 by 260 nm of m1, which holds no pad of a via from the metal above, 260 by 380 nm: make the pin a piece of its own, a strap on a layer above it to a column, or a pin column
+                strap("bias", gate(tail, "bias"), pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+refused: strap_pin_transistor.stk:14:17: the strap strap.tail.tail takes one terminal alone as its pin, and `tail`'s contacts of "tail" are 230 by 810 nm of m1, which holds no pad of a via from the metal above, 260 by 380 nm: make the pin a piece of its own, a strap on a layer above it to a column, or a pin column
+                strap("tail", contacts(tail, "tail"), pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_pins.stk
+nodes:
+  pin load.outn.sd.1 source load.outn.sd.1 native_area auto
+  pin load.outn.gate.0 source load.outn.gate.0 native_area auto
+  junction strap.outn.load-load.gate/load.outn.sd.1.joint on m1
+  pin load.outp.sd.2 source load.outp.sd.2 native_area auto
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  pin strap.vss.ground-vss_b/ground.pin source ground.rail native_area off
+  via strap.vss.ground-vss_b/ground m1 to m2 at strap.vss.ground-vss_b/ground.pin
+  via vss_a@strap.vss.ground-vss_b m2 to m3
+  via vss_b@strap.vss.ground-vss_b m2 to m3
+  pin strap.vdd.top-vdd_a/top.pin source top.rail native_area off
+  via strap.vdd.top-vdd_a/top m1 to m2 at strap.vdd.top-vdd_a/top.pin
+  via vdd_a@strap.vdd.top-vdd_a m2 to m3
+  pin chain.R1.b source chain.R1.b native_area off
+segments:
+  strap.outn.load-load.gate/load.outn.sd.1 on m1: load.outn.sd.1 up to strap.outn.load-load.gate/load.outn.sd.1.joint
+  strap.outn.load-load.gate/load.outn.sd.1-load.outn.gate.0 on m1: strap.outn.load-load.gate/load.outn.sd.1.joint right to load.outn.gate.0
+  strap.outp.load-pair/pair.outp.sd.3-load.outp.sd.2 on m1: pair.outp.sd.3 up to load.outp.sd.2
+  strap.vss.ground-vss_b/ground-vss_a on m2: strap.vss.ground-vss_b/ground right to vss_a@strap.vss.ground-vss_b
+  strap.vss.ground-vss_b/vss_a-vss_b on m2: vss_a@strap.vss.ground-vss_b right to vss_b@strap.vss.ground-vss_b
+  strap.vdd.top-vdd_a/top-vdd_a on m2: strap.vdd.top-vdd_a/top right to vdd_a@strap.vdd.top-vdd_a
+accesses:
+exports:
+  outn at strap.outn.load-load.gate/load.outn.sd.1
+  outn at strap.outn.load-load.gate/load.outn.sd.1-load.outn.gate.0
+  outp at strap.outp.load-pair/pair.outp.sd.3-load.outp.sd.2
+  vss at strap.vss.ground-vss_b/vss_a-vss_b
+  vdd at strap.vdd.top-vdd_a/top-vdd_a, its whole straight run
+  mid at chain.R1.b
+orders:
+  left_of(vss_a, vss_b)/vss_a@strap.vss.ground-vss_b/vss_b@strap.vss.ground-vss_b: vss_a@strap.vss.ground-vss_b left of vss_b@strap.vss.ground-vss_b on m3, own, labelled left_of(vss_a, vss_b)
+  left_of(ground, vss_a)/row.ground/vss_a@strap.vss.ground-vss_b: row.ground left of vss_a@strap.vss.ground-vss_b, own, labelled left_of(ground, vss_a)
+  left_of(ground, vss_b)/row.ground/vss_b@strap.vss.ground-vss_b: row.ground left of vss_b@strap.vss.ground-vss_b, own, labelled left_of(ground, vss_b)
+  left_of(top, vdd_a)/row.top/vdd_a@strap.vdd.top-vdd_a: row.top left of vdd_a@strap.vdd.top-vdd_a, own, labelled left_of(top, vdd_a)
+withins:
+  right_end(ground)/strap.vss.ground-vss_b/ground: strap.vss.ground-vss_b/ground within native.ground.rail, at its right end on m1, labelled right_end(ground)
+  right_end(top)/strap.vdd.top-vdd_a/top: strap.vdd.top-vdd_a/top within native.top.rail, at its right end on m1, labelled right_end(top)
+provenance:
+  load.outn.sd.1: strap_pins.stk:19:31: one of `load`'s contacts of "outn"
+  load.outn.gate.0: strap_pins.stk:19:55: one of `load`'s gate straps of "outn"
+  strap.outn.load-load.gate/load.outn.sd.1.joint: strap_pins.stk:19:31: the joint of the diode strap.outn.load-load.gate beside one of `load`'s contacts of "outn", at its gate straps' height
+  load.outp.sd.2: strap_pins.stk:20:31: one of `load`'s contacts of "outp"
+  pair.outp.sd.3: strap_pins.stk:20:55: one of `pair`'s contacts of "outp"
+  strap.vss.ground-vss_b/ground.pin: strap_pins.stk:21:17: the pin where the strap strap.vss.ground-vss_b lands on `ground`
+  strap.vss.ground-vss_b/ground: strap_pins.stk:21:17: the via where the strap strap.vss.ground-vss_b lands on `ground`
+  vss_a@strap.vss.ground-vss_b: strap_pins.stk:21:38: the via where `vss_a` joins the strap strap.vss.ground-vss_b
+  vss_b@strap.vss.ground-vss_b: strap_pins.stk:21:45: the via where `vss_b` joins the strap strap.vss.ground-vss_b
+  strap.vdd.top-vdd_a/top.pin: strap_pins.stk:22:17: the pin where the strap strap.vdd.top-vdd_a lands on `top`
+  strap.vdd.top-vdd_a/top: strap_pins.stk:22:17: the via where the strap strap.vdd.top-vdd_a lands on `top`
+  vdd_a@strap.vdd.top-vdd_a: strap_pins.stk:22:35: the via where `vdd_a` joins the strap strap.vdd.top-vdd_a
+  chain.R1.b: strap_pins.stk:34:30: one of `chain`'s terminals of "mid"
+  strap.outn.load-load.gate/load.outn.sd.1: strap_pins.stk:19:31: the diode strap.outn.load-load.gate's strap from one of `load`'s contacts of "outn" to its gate straps
+  strap.outn.load-load.gate/load.outn.sd.1-load.outn.gate.0: strap_pins.stk:19:17: a piece of the diode strap.outn.load-load.gate's bus
+  strap.outp.load-pair/pair.outp.sd.3-load.outp.sd.2: strap_pins.stk:20:17: the piece of the strap strap.outp.load-pair from one of `pair`'s contacts of "outp" up to the one of `load`'s contacts of "outp" that faces it
+  strap.vss.ground-vss_b/ground-vss_a: strap_pins.stk:21:17: a piece of the strap strap.vss.ground-vss_b
+  strap.vss.ground-vss_b/vss_a-vss_b: strap_pins.stk:21:17: a piece of the strap strap.vss.ground-vss_b
+  strap.vdd.top-vdd_a/top-vdd_a: strap_pins.stk:22:17: a piece of the strap strap.vdd.top-vdd_a
+  left_of(vss_a, vss_b)/vss_a@strap.vss.ground-vss_b/vss_b@strap.vss.ground-vss_b: strap_pins.stk:8:17: the order of `vss_a` left of `vss_b`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground, vss_a)/row.ground/vss_a@strap.vss.ground-vss_b: strap_pins.stk:7:17: the order of `vss_a` right of the right end of `ground`, as `columns` writes them
+  left_of(ground, vss_b)/row.ground/vss_b@strap.vss.ground-vss_b: strap_pins.stk:8:17: the order of `vss_b` right of the right end of `ground`, as `columns` writes them
+  left_of(top, vdd_a)/row.top/vdd_a@strap.vdd.top-vdd_a: strap_pins.stk:9:17: the order of `vdd_a` right of the right end of `top`, as `columns` writes them
+  right_end(ground)/strap.vss.ground-vss_b/ground: strap_pins.stk:21:17: the landing strap.vss.ground-vss_b/ground held at `ground`'s right end, as the rows place it
+  right_end(top)/strap.vdd.top-vdd_a/top: strap_pins.stk:22:17: the landing strap.vdd.top-vdd_a/top held at `top`'s right end, as the rows place it
+  native.ground.rail: strap_pins.stk:16:17: the rail of `ground`, as the rows place it
+  native.top.rail: strap_pins.stk:12:17: the rail of `top`, as the rows place it
+  row.ground: strap_pins.stk:16:17: the bound of `ground`, as the rows place it
+  row.top: strap_pins.stk:12:17: the bound of `top`, as the rows place it
+
 == straps.stk
 nodes:
   boundary vss_col.bottom on m3 side BOTTOM

@@ -126,6 +126,13 @@ pub struct PdkLayers {
     pub min_widths: BTreeMap<String, i64>,
     /// The manufacturing grid in nm; 0 where the descriptor states none.
     pub grid: i64,
+    /// Of each metal but the top one, the least pad on it of a via from it
+    /// up to the metal above, in nm: the cut and the metal's enclosure of
+    /// it on two sides, and its end enclosure, or the enclosure where the
+    /// descriptor states none, on the other two, as the descriptor's cuts
+    /// and rules give them. A terminal holds a parent's via where its metal
+    /// holds this pad either way round.
+    pub pads: BTreeMap<String, (i64, i64)>,
 }
 
 impl PdkLayers {
@@ -171,6 +178,63 @@ impl PdkLayers {
         }
         if found.metals.is_empty() {
             return Err("the PDK's descriptor names no metals".to_string());
+        }
+        // Each metal's enclosures of each cut, by the rules of a metal over
+        // a cut: its sides', and its ends' where stated.
+        let mut enclosures: BTreeMap<(String, String), (i64, Option<i64>)> = BTreeMap::new();
+        if let Some(Field::List(rules)) = field(&layout, "rules") {
+            for rule in rules {
+                let Field::Message(rule) = rule else { continue };
+                let (Some(Field::String(layer)), Some(Field::String(other))) =
+                    (field(&rule, "layer"), field(&rule, "other"))
+                else {
+                    continue;
+                };
+                let Some(Field::I64(enclosure)) = field(&rule, "enclosure_nm") else {
+                    continue;
+                };
+                let end = match field(&rule, "end_enclosure_nm") {
+                    Some(Field::I64(end)) => Some(end),
+                    _ => None,
+                };
+                enclosures.insert((layer, other), (enclosure, end));
+            }
+        }
+        if let Some(Field::List(cuts)) = field(&layout, "cuts") {
+            for cut in cuts {
+                let Field::Message(cut) = cut else { continue };
+                let (Some(Field::String(name)), Some(Field::String(above)), Some(Field::I64(size))) = (
+                    field(&cut, "name"),
+                    field(&cut, "above"),
+                    field(&cut, "size_nm"),
+                ) else {
+                    continue;
+                };
+                let below: Vec<String> = match field(&cut, "below") {
+                    Some(Field::List(below)) => below
+                        .into_iter()
+                        .filter_map(|b| match b {
+                            Field::String(b) => Some(b),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for pair in found.metals.windows(2) {
+                    let (metal, up) = (&pair[0], &pair[1]);
+                    if *up != above || !below.contains(metal) {
+                        continue;
+                    }
+                    let (side, end) = enclosures
+                        .get(&(metal.clone(), name.clone()))
+                        .copied()
+                        .unwrap_or((0, None));
+                    let end = end.unwrap_or(side);
+                    found
+                        .pads
+                        .insert(metal.clone(), (size + 2 * side, size + 2 * end));
+                }
+            }
         }
         Ok(found)
     }

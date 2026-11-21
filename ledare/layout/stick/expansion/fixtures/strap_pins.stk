@@ -1,0 +1,39 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, tail, ground),
+                right_end(top, load, pair, tail, ground),
+                vss_a := column("vss"),
+                vss_b := column("vss"),
+                vdd_a := column("vdd"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                load := row("M3 M4", sd = "down"),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("outn", contacts(load, "outn"), gate(load, "outn"), pin = True),
+                strap("outp", contacts(load, "outp"), contacts(pair, "outp"), pin = True),
+                strap("vss", ground, vss_a, vss_b, layer = "m2", pin = [vss_a, vss_b]),
+                strap("vdd", top, vdd_a, layer = "m2", pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(chain, body),
+                right_end(chain, body),
+            ],
+            rows = [
+                chain := resistors("R1", body := rail("vss")),
+            ],
+            straps = [
+                strap("mid", contacts(chain, "mid"), pin = True),
+            ],
+        ),
+    ],
+    align = "top",
+)

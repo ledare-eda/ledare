@@ -141,6 +141,9 @@ fn main() {
                 .map(|l| (l.name.clone(), l.min_width_nm))
                 .collect(),
             grid: pdk.grid_nm,
+            // The vias' pads, which only a strap on one terminal alone as
+            // its pin reads, as no case here writes one.
+            pads: Default::default(),
         };
         let facts = Facts::new(&package, &NetImages::default(), layers).expect("the facts");
         let process = stick_frontend::Pdk::new(name);

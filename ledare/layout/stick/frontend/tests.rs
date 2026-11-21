@@ -984,6 +984,8 @@ fn strap_of(joins: Vec<variant::Item<variant::StrapJoin>>) -> variant::Strap {
         net: "vss".to_string(),
         joins,
         layer: "m2".to_string(),
+        layer_written: true,
+        pin: None,
         range: Span::default(),
     }
 }
@@ -2296,5 +2298,46 @@ layout(
             .any(|c| (c.a == set("topp") && c.b == set("topn"))
                 || (c.a == set("topn") && c.b == set("topp"))),
         "the subcell's pins of topp and topn give a centre: {centres:?}"
+    );
+}
+
+/// A port that a strap pins is the diagram's pin, which `pass_through`
+/// passes none of: of the comparator's ports, it passes every one but clk.
+#[test]
+fn pass_through_passes_no_port_that_a_strap_pins() {
+    let text = "\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator),
+                clk_col := column(\"clk\"),
+                right_end(comparator),
+            ],
+            rows = [
+                comparator := cells(\"XC\"),
+            ],
+            straps = [
+                strap(\"clk\", [contacts(comparator, \"clk\"), clk_col], layer = \"m2\", pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(comparator),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let passed: Vec<&Vec<String>> = variant
+        .statements
+        .iter()
+        .filter_map(|s| match &s.kind {
+            variant::StatementKind::PassThrough { ports, .. } => Some(ports),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        passed,
+        [&["outn", "outp", "vdd", "vss"].map(String::from).to_vec()]
     );
 }

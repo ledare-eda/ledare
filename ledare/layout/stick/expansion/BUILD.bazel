@@ -281,7 +281,16 @@ rust_test(
 # Each fixture's parameters in binary, as the build writes a block's
 # (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
 # beside it.
-_FIXTURES = [fixture.removesuffix(".stk") for fixture in glob(["fixtures/*.stk"])]
+# The fixtures that fixtures_test expands on gf180mcuD, each with its
+# parameters; strap_pins_drawn.stk, a diagram of both PDKs that its own test
+# draws on each, isn't one.
+_FIXTURES = [
+    fixture.removesuffix(".stk")
+    for fixture in glob(
+        ["fixtures/*.stk"],
+        exclude = ["fixtures/strap_pins_drawn.stk"],
+    )
+]
 
 [
     genrule(
@@ -530,6 +539,8 @@ _LOWERED = [
     "single_cuts",
     "spacing",
     "straps",
+    "strap_pins",
+    "strap_pin_mim",
     "substrate_tie",
     "terminals",
     "unordered",
@@ -677,6 +688,41 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Straps that are pins drawn to `Layout.finish` in the test's process, on
+# gf180mcuD and sky130A (strap_pins_drawn_test.py): a capacitor's and a
+# resistor's terminal each alone, a strap between them one above the other,
+# a diode and a strap beside a rail, each the block's pin. Small: two
+# drawings of a few devices.
+py_test(
+    name = "strap_pins_drawn_test",
+    size = "small",
+    srcs = ["strap_pins_drawn_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--stick_expand=$(rlocationpath :stick_expand)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--diagram=$(rlocationpath fixtures/strap_pins_drawn.stk)",
+    ],
+    data = [
+        "fixtures/strap_pins_drawn.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
         "@rules_python//python/runfiles",
     ],
 )

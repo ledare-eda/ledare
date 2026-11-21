@@ -1600,6 +1600,7 @@ strap(
     *joins: Ref<Column | Rail> | Via | contacts(...) | gate(...) | [ ... ],
     layer: F<Layer>? = "m1",
     cuts: F<Cuts>? = None,
+    pin: F<Bool>? | [Ref<Column>, Ref<Column>] = None,
 ) -> Strap
 
 via(rail: Ref<Rail>, *, cuts: F<Cuts>? = None)   # in a strap's joins
@@ -1637,6 +1638,29 @@ with none, has no such end, and a strap is written for each side. One end of a
 rail takes one strap: a second would put its via where the first's stands, so
 the joins of both are listed in one strap.
 
+A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
+(see [Edges and pins](#edges-and-pins)): `pin = True` all of it, each straight
+run of a strap side by side and each piece of a strap one above the other or of
+a diode, and `pin = [a, b]` its piece between two columns that it joins, two
+that differ. Its ends are the symmetry statements' pin ends, as a wire's are. A
+strap runs on to no edge, so it takes no edge as its pin, and on a port that a
+parent joins at an edge another pin must reach it.
+
+A strap whose one join is one terminal alone,
+`strap("y", contacts(rz, "y"), pin = True)`, draws nothing but its pin, which is
+the terminal's own metal: no via, segment or pad. It is allowed only where that
+metal holds the pad of a via from the metal above, by the PDK's cut and
+enclosures, as every resistor's terminals and a MIM capacitor's top terminal do;
+it is refused where the metal holds none, as a transistor's contact or gate
+strap window, or sky130A's MIM bottom terminal, a strip of m4 narrower than a
+via4's pad: a strap on a layer above it to a column, or a pin column, is the
+pin. Its `layer` is the terminal's, which is left out or written as that metal;
+another is refused. On a cell's pin it is refused too, as it would draw nothing
+of the block's own: `pass_through` makes a child's pin the block's. Without
+`pin`, a strap on one terminal alone draws nothing beyond it and is refused, as
+a wire that takes one terminal alone is. This is how a subcell's pin is often
+written, a device's terminal that its block joins (see [Subcells](#subcells)).
+
 `via(rail, cuts = )` among a strap's joins is that landing, written so where it
 says something of its own via, the room for its cuts, as `via(column, cuts = )`
 is a join with a column (see [Stating a choice](#stating-a-choice)): the voltage
@@ -1655,9 +1679,9 @@ column; `"left"`, `"right"` or both on a rail or a wire.
 
 | Written | The pin is |
 | -- | -- |
-| `pin = True` | The whole column, wire or rail. |
+| `pin = True` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
 | `pin = "top"` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
-| `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire or rail. |
+| `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. |
 
 A rail's `pin = True` with both edges in its `to` is one pin from the cell's
 left edge to its right, at the rail's height and as wide as it is across: its
@@ -2422,11 +2446,14 @@ schematic; a row of cells that calls a subcell places no instance, and its
   statement pairs joined in parts, each part's `cuts` and its image part's alike
   (see [Symmetry](#symmetry)).
 - **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
-  to the thing; each pin of `pins_at` is of a port of the schematic that
-  declares an edge, with a place, and no port's twice; of a port that the
-  schematic says a parent joins at an edge, and that the diagram makes a pin of,
-  one pin reaches that edge: `pin = edge`, or `pin = True` on a thing whose `to`
-  has the edge.
+  to the thing, of a strap two columns among its joins; each pin of `pins_at` is
+  of a port of the schematic that declares an edge, with a place, and no port's
+  twice; of a port that the schematic says a parent joins at an edge, and that
+  the diagram makes a pin of, one pin reaches that edge: `pin = edge`, or
+  `pin = True` on a thing whose `to` has the edge; a strap's pin, which reaches
+  no edge, is refused there unless another pin of the port reaches it. A strap's
+  `pin = [a, b]` names two columns that differ. A port that a strap pins is the
+  diagram's pin, which no `pass_through` passes, and a subcell's export.
 - **Widths:** a `width`'s `nets` name a net at least; its value is more than 0
   nm, and its `layers` are metals from m2 up, at least one where it is written
   (`layers = []` would read as every metal, so it is refused); one `width` sizes

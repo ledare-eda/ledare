@@ -1,0 +1,29 @@
+"""
+    A clk column shielded by two vss columns that a strap joins, which is vss's pin: they are
+    grounded through it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator),
+                sl := column("vss", layer = "m3"),
+                clk_col := column("clk", layer = "m3"),
+                sr := column("vss", layer = "m3"),
+                right_end(comparator),
+            ],
+            rows = [
+                comparator := cells("XC"),
+                t := track(wire("clk", [contacts(comparator, "clk"), clk_col])),
+                t_vss := track(wire("vss", sl, sr)),
+            ],
+            straps = [
+                strap("vss", [sl, contacts(comparator, "vss"), sr], layer = "m2", pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        shield("clk", by = "vss"),
+    ],
+)

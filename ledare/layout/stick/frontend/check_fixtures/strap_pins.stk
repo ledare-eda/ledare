@@ -1,0 +1,44 @@
+"""
+    The Miller compensation's form: a subcell whose straps on lone terminals are its pins, which its
+    block joins by the subcell's row's contacts.
+"""
+
+
+def network():
+    """C1 and R1: outp joined between them, mid and vss their pins."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cc, chain, body),
+                    right_end(cc, chain, body),
+                ],
+                rows = [
+                    cc := capacitors("C1", contacts = "left"),
+                    chain := resistors("R1", body := rail("vss")),
+                ],
+                straps = [
+                    strap("outp", contacts(cc, "outp"), contacts(chain, "outp"), layer = "m5"),
+                    strap("mid", contacts(chain, "mid"), pin = True),
+                    strap("vss", contacts(cc, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(net_row),
+                mid_col := column("mid", to = "bottom", pin = "bottom"),
+                right_end(net_row),
+            ],
+            rows = [
+                net_row := cells(network()),
+                t_mid := track(wire("mid", [contacts(net_row, "mid"), mid_col])),
+            ],
+        ),
+    ],
+)

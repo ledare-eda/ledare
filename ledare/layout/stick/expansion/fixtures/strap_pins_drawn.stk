@@ -1,0 +1,42 @@
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                cb_col := column(
+                    "cb",
+                    layer = "m4",
+                    to = "bottom",
+                    pin = "bottom",
+                    when = not gf180,
+                ),
+                left_end(cc, chain, body, diode_row, ground),
+                vc := column("vss"),
+                right_end(cc, chain, body, diode_row, ground),
+                va := column("vss"),
+                vb := column("vss"),
+            ],
+            rows = [
+                cc := capacitors("C1", contacts = "left"),
+                chain := resistors("R1", body := rail("vss", vc)),
+                diode_row := row("MD", sd = "down"),
+                ground := rail("vss", contacts(diode_row, "vss"), vc),
+            ],
+            straps = [
+                strap(
+                    "outp",
+                    contacts(cc, "outp"),
+                    contacts(chain, "outp"),
+                    layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
+                    pin = True,
+                ),
+                strap("cb", contacts(cc, "cb"), pin = True, when = gf180),
+                strap("cb", cb_col, contacts(cc, "cb"), layer = "m4", when = not gf180),
+                strap("mid", contacts(chain, "mid"), pin = True),
+                strap("x", contacts(diode_row, "x"), gate(diode_row, "x"), pin = True),
+                strap("vss", ground, va, vb, layer = "m2", pin = [va, vb]),
+            ],
+        ),
+    ],
+)

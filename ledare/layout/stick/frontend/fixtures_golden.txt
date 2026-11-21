@@ -757,6 +757,20 @@ statements_outside_the_format.stk:2:1: a stick diagram is its note, named formul
 if True:
 ^^^^^^^^
 
+== strap_pins.stk
+reads, and prints back to itself
+
+== strap_pins_refused.stk
+strap_pins_refused.stk:13:59: `strap`'s `pin` is of type `Bool?`, and this formula is of type `"left"`
+                strap("vss", body, a, layer = "m2", pin = "left"),
+                                                          ^^^^^^
+strap_pins_refused.stk:14:59: `strap`'s `pin = [a, b]` names two things, the ends of the pin
+                strap("vss", body, a, layer = "m2", pin = [a]),
+                                                          ^^^
+strap_pins_refused.stk:15:63: `body` is a rail, and this position takes a Column
+                strap("vss", body, a, layer = "m2", pin = [a, body]),
+                                                              ^^^^
+
 == string_escapes.stk
 string_escapes.stk:6:31: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
                 vss := column("\udfff"),
