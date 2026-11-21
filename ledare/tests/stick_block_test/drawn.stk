@@ -2,7 +2,6 @@ opened = p().open
 railed = p().rail
 tapped = p().tap_pin
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
-sky130 = pdk() == "sky130A"
 
 layout(
     frames = [
@@ -21,20 +20,8 @@ layout(
                         280 nm across, m3's least
                     """,
                 ),
-                g_col := column("g", to = "bottom", pin = "bottom", when = not sky130),
+                g_col := column("g", width = pin_width, to = "bottom", pin = "bottom"),
                 right_end(ground, m1),
-                g_col := column(
-                    "g",
-                    width = pin_width,
-                    to = ["top", "bottom"],
-                    pin = True,
-                    why = """
-                        on sky130A a via3's pad is 380 nm tall on m3, more than the piece of the
-                        column below its gate's track, so its pin spans the cell, as s's does,
-                        beside s's beyond the row, where no column of d's stands
-                    """,
-                    when = sky130,
-                ),
                 s_col := column(
                     "s",
                     width = pin_width,
