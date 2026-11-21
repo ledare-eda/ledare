@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, s_rail),
+                a_col := column("a", to = "top", pin = "top"),
+                g_col := column("g", to = "top", pin = "top"),
+                b_col := column("b", to = "top", pin = "top"),
+                right_end(pair, s_rail),
+                s_col := column("s", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_g := track(wire("g", [gate(pair, "g"), g_col])),
+                pair := row("M1 M2", sd = "down"),
+                t_drains := track(
+                    wire("a", [contacts(pair, "a"), a_col]),
+                    wire("b", [contacts(pair, "b"), b_col]),
+                ),
+                s_rail := rail("s", contacts(pair, "s"), s_col),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["a", "b"]),
+    ],
+)

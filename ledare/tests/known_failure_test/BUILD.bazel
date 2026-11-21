@@ -11,6 +11,7 @@ load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
+load("//ledare/tests/known_failure_test:parent.bzl", "NOTHING_TO_READ", "PARENT_SINGLE_CUTS")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
 package(default_testonly = True)
@@ -48,78 +49,8 @@ _SINGLE_CUT_DECLINES = {
             },
         },
     },
-    "mismatched_parent": {
-        "gf180mcuD": {"redundant_cuts": {
-            "a: via1": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "a: via2": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "a: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-            "b: via1": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "b: via2": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "b: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-            "g: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-            "s: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-        }},
-    },
-    "mismatched_parent_kept": {
-        "gf180mcuD": {"redundant_cuts": {
-            "a: via1": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "a: via2": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "a: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-            "b: via1": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "b: via2": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "b: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-            "g: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-            "s: via3": {
-                "at_most": 1,
-                "why": "connect joins the ports by one cut, as the fixture draws it",
-            },
-        }},
-    },
+    "mismatched_parent": PARENT_SINGLE_CUTS,
+    "mismatched_parent_kept": PARENT_SINGLE_CUTS,
     "unfinished": {
         "gf180mcuD": {
             # Its source, at its row's end, which no tap butts.
@@ -148,10 +79,9 @@ _SINGLE_CUT_DECLINES = {
     },
 }
 
-# Why a test block's electromigration and voltage tests check nothing: its
-# spec declares no DC state and no activity (no_operating_point,
-# no_activity), so each test requires its target to say so.
-_NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec declares no DC state and no activity"
+# Why a test block's electromigration and voltage tests check nothing
+# (parent.bzl, which ./elsewhere's variant of the parent reads too).
+_NOTHING_TO_READ = NOTHING_TO_READ
 
 proto_library(
     name = "unfinished_proto",
@@ -320,7 +250,7 @@ ledare_block(
         "matching": {item: entry for item, entry in _MISMATCHES["matching"].items() if not item.endswith(": non-minimum size")},
         "symmetry": _MISMATCHES["symmetry"],
     }},
-    layout_py = "mismatched:mismatched_layout",
+    layout = "mismatched.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = spec_of_data(
         bench = "mismatched.bench",
@@ -345,7 +275,6 @@ ledare_block(
         "poly_currents": _NO_VOLTAGES,
         "voltages": _NO_VOLTAGES,
     },
-    deps = ["//ledare/layout/routing/pictures"],
 )
 
 # The tests of the block's checks, on the reports that its actions wrote,
@@ -460,6 +389,8 @@ ledare_block(
         "poly_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,
     },
+    # For ./elsewhere's variant of it.
+    visibility = ["//ledare/tests/known_failure_test/elsewhere:__pkg__"],
     deps = [":mismatched_parent_py_pb2"],
 )
 
@@ -728,20 +659,24 @@ fails_to_build_test(
 
 # A block's layout and what checks it, which rules build from the block's
 # LedareBlockInfo and the layout's LedareLayoutInfo: of a block that lists
-# shortfalls, and of the unfinished block, whose provider comes from its
-# library but whose layout names `name`.
+# shortfalls, drawn from its stick diagram by the diagram's drawing step,
+# and of the unfinished block, whose provider comes from its library but
+# whose layout names `name`.
 layout_action_test(
     name = "mismatched_layout_test",
     arguments = [
-        "--layout=ledare.tests.known_failure_test.mismatched:mismatched_layout",
+        "draw",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     block = "//ledare/tests/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/tests/known_failure_test/mismatched_layout_generator",
+    executable = "ledare/layout/stick/stick_layout",
     gds = "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds",
-    inputs = {"--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"},
+    inputs = {
+        "--diagram": "ledare/tests/known_failure_test/mismatched.stk",
+        "--parameters-text": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+    },
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
@@ -1119,7 +1054,9 @@ check_arguments_test(
     target_under_test = ":mismatched_gf180mcuD_symmetry_arguments",
 )
 
-# A block that places none reads no other block's cells.
+# A block that places none reads no other block's cells. Its layout's
+# reference is its diagram's, each file by its path among the action's
+# inputs.
 layout_action_test(
     name = "mismatched_matching_report_test",
     absent = [
@@ -1128,7 +1065,6 @@ layout_action_test(
     ],
     arguments = [
         "report",
-        "--layout=ledare.tests.known_failure_test.mismatched:mismatched_layout",
         "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
@@ -1139,6 +1075,7 @@ layout_action_test(
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
+    reference = "--layout=stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=ledare/tests/known_failure_test/mismatched.stk;descriptors=ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb",
     target_under_test = ":mismatched_gf180mcuD_matching_report",
 )
 
@@ -2052,7 +1989,7 @@ check_arguments_test(
         "--requirements-file=gf180mcuD=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
-        "--child-layout=mismatched|ledare.tests.known_failure_test.mismatched:mismatched_layout",
+        "--child-layout=mismatched|stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=_main/ledare/tests/known_failure_test/mismatched.stk;descriptors=_main/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb",
         "--layout=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
@@ -2091,6 +2028,46 @@ ledare_variant(
         "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}}},
     parameters = {"gf180mcuD": {}},
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "hot_carriers": _NOTHING_TO_READ,
+        "narrow_poly": _NOTHING_TO_READ,
+        "poly_currents": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
+)
+
+# What the variant's `name` returns of its block's layout of Python's,
+# which needs no routing, as it places its child: the block's layout
+# generator's reference and its binary, which a variant takes from its block.
+block_info_test(
+    name = "mismatched_parent_kept_block_info_test",
+    binaries = {
+        "circuit_writer": "ledare/tests/known_failure_test/mismatched_parent_circuit_writer",
+        "layout_generator": "ledare/tests/known_failure_test/mismatched_parent_layout_generator",
+        "parameters_encoder": "ledare/tests/known_failure_test/mismatched_parent_parameters_encoder",
+        "parameters_merger": "ledare/tests/known_failure_test/mismatched_parent_merged_parameters",
+        "requirements_checker": "ledare/tests/known_failure_test/mismatched_parent_requirements_check",
+    },
+    block = "//ledare/tests/known_failure_test:mismatched_parent_kept",
+    children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
+    generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
+    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
+        "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
+    }}}}),
+    layout = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
+    parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.txtpb"},
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ledare/tests/known_failure_test/mismatched.py",
+        "ledare/tests/known_failure_test/mismatched_parent.py",
+    ],
+    # The block's spec of data's hooks, which a variant takes from it.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":mismatched_parent_kept",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "hot_carriers": _NOTHING_TO_READ,

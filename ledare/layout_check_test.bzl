@@ -23,6 +23,36 @@ def _passes(argv, flag, path, joined = False):
         if argument == lead + path or (argument.startswith(lead + "bazel-out/") and argument.endswith("/" + path))
     ]
 
+def _check_reference(env, label, action, entry):
+    """Checks the layout reference that `action` passes, as `entry` states it.
+
+    `entry` is "<flag>=<kind>:<field>=<value>;...", a diagram's or a
+    script's reference (ledare.bzl, `_drawer_reference`). The one argument
+    that passes it has the same fields in the same order, each value the
+    same, but a short path of one of the action's inputs, which the argument
+    names by the input's path, with or without its configuration's
+    bazel-out prefix.
+
+    Args:
+      env: The analysis test's environment.
+      label: The target under test's label, for the messages.
+      action: The action that passes the reference.
+      entry: The reference expected, with short paths for its files.
+    """
+    flag, _, reference = entry.partition("=")
+    kind, _, fields = reference.partition(":")
+    lead = flag + "=" + kind + ":"
+    passed = [argument for argument in action.argv if argument.startswith(lead)]
+    asserts.equals(env, 1, len(passed), "%s passes a %s reference as %s" % (label, kind, flag))
+    if len(passed) != 1:
+        return
+    paths = {file.short_path: file.path for file in action.inputs.to_list()}
+    expected = [field.partition("=") for field in fields.split(";")]
+    found = [field.partition("=") for field in passed[0][len(lead):].split(";")]
+    asserts.equals(env, [key for key, _, _ in expected], [key for key, _, _ in found], "%s's %s reference's fields" % (label, flag))
+    for (key, _, value), (_, _, actual) in zip(expected, found):
+        asserts.equals(env, paths.get(value, value), actual, "%s's %s reference's %s" % (label, flag, key))
+
 def _layout_action_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -53,6 +83,8 @@ def _layout_action_test_impl(ctx):
         prefix, bar, path = value.rpartition("|")
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s" % (target.label, entry))
+    if ctx.attr.reference:
+        _check_reference(env, target.label, action, ctx.attr.reference)
     if ctx.attr.spec_hooks:
         # A spec of data's class is its hooks' file, which the action reads
         # (block_info.bzl, `spec_arguments`).
@@ -102,7 +134,10 @@ def _layout_action_test_impl(ctx):
 # passes several or one with a prefix, and not reading `unread`, short
 # paths, passing `tools`, a dict from the flag to the end of the tool's
 # path, in `environment`; of a block whose spec is data, passing the short
-# path of its hooks' file, `spec_hooks`, as its spec. Of a layout, it also tests its LedareLayoutInfo:
+# path of its hooks' file, `spec_hooks`, as its spec; and passing the layout
+# reference that `reference` states, "<flag>=stick:<field>=<value>;..." with
+# the short paths of the files that it names (`_check_reference`). Of a
+# layout, it also tests its LedareLayoutInfo:
 # `block`, `pdk` and the files that `outputs` names, the GDS as `gds` names
 # it where the fill action writes it; of an extraction,
 # its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
@@ -126,6 +161,9 @@ layout_action_test = analysistest.make(
         "mnemonic": attr.string(mandatory = True),
         "outputs": attr.string_dict(mandatory = True),
         "pdk": attr.string(),
+        # A layout reference that it passes, a diagram's or a script's,
+        # with short paths for its files' paths.
+        "reference": attr.string(),
         "spec_hooks": attr.string(),
         "tools": attr.string_dict(),
         # Short paths of files that it doesn't read.

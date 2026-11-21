@@ -58,13 +58,12 @@ block's bench and spec are data, ...";
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
 searches live outside block code. A purity test (an import allowlist, which
-admits the routing pictures' package and no other layout module beside
-`layout.layout`, and banned calls), a determinism test and ty enforce it. A
-schematic script's purity is its host's, which gives it no file, clock or
-environment, so it has no purity test, nor has a procedural layout, whose host
-gives it no more, nor a drawn schematic's file, data that calls nothing.
-[Details](decisions/blocks.md#all-blocks), "Strict scope, ..." and "Optimizers
-live outside generators".
+admits no layout module but `layout.layout`, and banned calls), a determinism
+test and ty enforce it. A schematic script's purity is its host's, which gives
+it no file, clock or environment, so it has no purity test, nor has a procedural
+layout, whose host gives it no more, nor a drawn schematic's file, data that
+calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict scope, ..."
+and "Optimizers live outside generators".
 
 **Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
 read or write the file, and binary, named `.binpb`, where only programs do.

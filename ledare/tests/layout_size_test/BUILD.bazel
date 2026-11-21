@@ -55,7 +55,7 @@ ledare_block(
     srcs = ["measured.py"],
     generator = "measured:measured",
     guideline_declines = _SINGLE_CUT_DECLINES["measured"],
-    layout_py = "measured:measured_layout",
+    layout = "measured.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = spec_of_data(
         bench = "measured.bench",
@@ -72,10 +72,7 @@ ledare_block(
         "poly_currents": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
         "voltages": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
     },
-    deps = [
-        "//ledare/layout/routing/pictures",
-        "//ledare/quantity",
-    ],
+    deps = ["//ledare/quantity"],
 )
 
 # The descriptors of its messages and the condition's, which its spec of

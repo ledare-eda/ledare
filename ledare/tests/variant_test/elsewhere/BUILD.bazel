@@ -161,20 +161,22 @@ layout_action_test(
     target_under_test = ":sized_wide_gf180mcuD_requirements",
 )
 
-# What its `name` returns: the block's code, entry points and binaries, and
-# the schedule that the block states, as the variant states none.
+# What its `name` returns: the block's code, entry points, binaries and
+# stick diagram, and no layout generator, in another package than the
+# block's, and the schedule that the block states, as the variant states
+# none.
 block_info_test(
     name = "sized_wide_block_info_test",
     binaries = {
         "circuit_writer": "ledare/tests/variant_test/sized_circuit_writer",
-        "layout_generator": "ledare/tests/variant_test/sized_layout_generator",
         "parameters_encoder": "ledare/tests/variant_test/sized_parameters_encoder",
         "parameters_merger": "ledare/tests/variant_test/sized_merged_parameters",
         "requirements_checker": "ledare/tests/variant_test/sized_requirements_check",
     },
     block = "//ledare/tests/variant_test/elsewhere:sized_wide",
+    diagram = "ledare/tests/variant_test/sized.stk",
     generator = "ledare.tests.variant_test.sized:sized",
-    layout = "ledare.tests.variant_test.sized:sized_layout",
+    layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.txtpb"},
