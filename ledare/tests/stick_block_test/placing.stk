@@ -1,0 +1,38 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+                s_col := column("s", pin = True),
+                d_col := column("d", pin = True),
+                g_col := column("g", pin = True),
+            ],
+            rows = [
+                upper := cells(
+                    "X1 | X2",
+                    mirrored = ["X1"],
+                    turned = ["X1", "X2"],
+                    above = [t_ug := track(wire("g", contacts(upper, "g"), g_col, layer = "m4"))],
+                    below = [
+                        t_ud := track(wire("d", contacts(upper, "d"), d_col, layer = "m4")),
+                        t_us := track(wire("s", contacts(upper, "s"), s_col)),
+                    ],
+                ),
+                t_s := track(wire("s", s_col, to = "left", pin = "left")),
+                lower := cells(
+                    "X3 | X4",
+                    mirrored = ["X3"],
+                    above = [
+                        t_ls := track(wire("s", contacts(lower, "s"), s_col)),
+                        t_ld := track(wire("d", contacts(lower, "d"), d_col, layer = "m4")),
+                    ],
+                    below = [t_lg := track(wire("g", contacts(lower, "g"), g_col, layer = "m4"))],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "g"]),
+    ],
+)

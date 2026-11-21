@@ -84,15 +84,31 @@ a rail, which a wire on its layer continues
 ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)). Ledare's
 fixtures are `ledare/tests/stick_block_test`'s `parent_drawn`, a diagram that
 places the fixture's own diagram block, `drawn_opened`, which leaves m4 and m5
-open, its three ports' tracks on m4 over it, each pinned from edge to edge; and
+open, its three ports' tracks on m4 over it, each pinned from edge to edge;
 `grandparent_drawn`, a diagram that places `parent_drawn` twice side by side and
-continues each of its m4 rails from one to the other. A tool that draws such a
-diagram in its process, as a sweep does, draws its children first, by the
-layouts of the children that its target declares, and gives their cells to the
-parent's drawing (`DiagramLayout`'s `children`, as `child_cells.drawn` draws
-them), which refuses a parent drawn without them; `parent_drawn_drawn_golden`
-and `grandparent_drawn_drawn_golden` hold such drawings to the cells that the
-build drew.
+continues each of its m4 rails from one to the other; and `placing`, a diagram
+that places `drawn_railed`, whose source's pin is an m2 rail, four times in two
+mirrored rows of cells,
+`cells("X1 | X2", mirrored = ["X1"], turned = ["X1", "X2"])` above
+`cells("X3 | X4", mirrored = ["X3"])`, the upper pair flipped top to bottom, its
+tracks over each row on m4, its wires on m2 continuing the cells' rails, and a
+track of its own on m2 between the rows, which the cells fill, so that its
+lowering widens the gap between them and the cells move with their rows
+(`placing_widened_test`). Of its sign-off checks, those that read its turned
+children's geometry, flattened through each placement, are the tap distance, the
+redundant cuts and the contact coverage, its children's diffusion and cuts, on
+both PDKs (gf180mcuD's coverage against Ledare's default estimate), and
+gf180mcuD's tap contacts, its children's contacts and channels: the well bias
+reads the circuit's body connections, wherever a cell stands; the butted taps
+read the parent's own fingers and taps, and the guard rings its own rings, of
+which it has none; and the source taps find no transistor of its own to measure.
+Its child has no matched group either, so the matching test measures nothing of
+a turned cell. A tool that draws such a diagram in its process, as a sweep does,
+draws its children first, by the layouts of the children that its target
+declares, and gives their cells to the parent's drawing (`DiagramLayout`'s
+`children`, as `child_cells.drawn` draws them), which refuses a parent drawn
+without them; `parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden` and
+`placing_drawn_golden` hold such drawings to the cells that the build drew.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions

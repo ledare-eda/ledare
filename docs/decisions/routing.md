@@ -3879,42 +3879,60 @@ via's second cut, which the lowering makes room for, is the next entry's).
 **The lowering makes room for a second cut at every via that would make a
 connection by one, but on the nets that the block states keep single cuts and at
 the vias that it names, and keeps one cut only where its solve finds no room;
-and it draws as many cuts as fit where a via's shapes hold more, placed by the
-redundant cuts' check's rule and by no order of the graph's.** The redundant
-cuts hold every connection to two cuts (verification.md, "The redundant cuts
-hold every connection to two cuts ..."), and the lowering makes room for the
-second by default, so that a single via is a choice that a block states
-(`single_cuts`, lowering.md, "Single cuts"), never what the routing left. Its
-single-cut pass solves the graph first with every via at one cut's room, proving
-nothing of what it would draw ("A clearance proof is sought only where ..."),
-which finds the vias whose cut a connection has alone
-(`cut_connections.connections`, as the check reads one), but on the nets stated
-whole and at the vias that a statement names (`at`, `stated_vias`): it refuses a
-name of its graph's that isn't a via, a via that isn't on the statement's nets,
-and one whose mirror image among those vias, by the groups of "A via's group
-follows from the IR by a fixed rule, ...", isn't named too, and records the cuts
-that the named vias draw, by their owner, for the check (`Cell.named_cuts`),
-`finish` refusing a name that no lowering that drew found. The single-cut pass
-reads the discovery problem's bounds ("The lowering's input, the IR and the
-statements, ..."), every gap at least the least that placement gives it with no
-statement, with the rules between frames' shapes, and no statement of a gap: so
-which vias are choices is the IR's and the statements' that change the problem
-(`single_cuts`), never a gap statement's, as the pins' guarantee asks. Each such
-via is then a choice of the one solve, with its group: room for two cuts side by
-side along x, along y, or one cut's (`via_choices::cut_choices`), each option's
-pads sized for it at every cut of the via's stack that a connection has alone
-(`via_rows::two_cuts`), so that the solve keeps each option's pads apart from
-everything as it keeps any pad, and takes the fewest connections by one cut
-first ("The lowering's objective is lexicographic: ..."). An option whose pads a
-native pin's window or the native metal in an access's lane can't hold is out
-before the solve, and a choice whose every option is out is an error naming what
-rules each out, never a room without its bounds. A via of two cuts that lands on
-a rail stands at the rail's middle across it, as its one cut's pad, which filled
-the rail, did, so that images that no correspondence pairs stand alike.
-`cut_choices("heuristic")` narrows each group by the heuristic's rule ("The
-lowering's objective is lexicographic: ...", the line ends);
-`two_cuts(at, along=...)` states a room. The connections by one cut that the
-solve counted must be the drawn layout's (`check_single_cuts`).
+and it draws as many cuts as fit where a via's shapes hold more, within the pin
+that holds the via where one does, placed by the redundant cuts' check's rule
+and by no order of the graph's.** The redundant cuts hold every connection to
+two cuts (verification.md, "The redundant cuts hold every connection to two cuts
+..."), and the lowering makes room for the second by default, so that a single
+via is a choice that a block states (`single_cuts`, lowering.md, "Single cuts"),
+never what the routing left. Its single-cut pass solves the graph first with
+every via at one cut's room, proving nothing of what it would draw ("A clearance
+proof is sought only where ..."), which finds the vias whose cut a connection
+has alone (`cut_connections.connections`, as the check reads one), but on the
+nets stated whole and at the vias that a statement names (`at`, `stated_vias`):
+it refuses a name of its graph's that isn't a via, a via that isn't on the
+statement's nets, and one whose mirror image among those vias, by the groups of
+"A via's group follows from the IR by a fixed rule, ...", isn't named too, and
+records the cuts that the named vias draw, by their owner, for the check
+(`Cell.named_cuts`), `finish` refusing a name that no lowering that drew found.
+The single-cut pass reads the discovery problem's bounds ("The lowering's input,
+the IR and the statements, ..."), every gap at least the least that placement
+gives it with no statement, with the rules between frames' shapes, and no
+statement of a gap: so which vias are choices is the IR's and the statements'
+that change the problem (`single_cuts`), never a gap statement's, as the pins'
+guarantee asks. Each such via is then a choice of the one solve, with its group:
+room for two cuts side by side along x, along y, or one cut's
+(`via_choices::cut_choices`), each option's pads sized for it at every cut of
+the via's stack that a connection has alone (`via_rows::two_cuts`), so that the
+solve keeps each option's pads apart from everything as it keeps any pad, and
+takes the fewest connections by one cut first ("The lowering's objective is
+lexicographic: ..."). An option whose pads a native pin's window or the native
+metal in an access's lane can't hold is out before the solve, and a choice whose
+every option is out is an error naming what rules each out, never a room without
+its bounds. A via of two cuts that lands on a rail stands at the rail's middle
+across it, as its one cut's pad, which filled the rail, did, so that images that
+no correspondence pairs stand alike. `cut_choices("heuristic")` narrows each
+group by the heuristic's rule ("The lowering's objective is lexicographic: ...",
+the line ends); `two_cuts(at, along=...)` states a room. The connections by one
+cut that the solve counted must be the drawn layout's (`check_single_cuts`). The
+cuts drawn where a via's shapes hold more stand within the shapes of its net
+that its one cut lands on, and at a pin whose metal holds the via, a passive
+row's or a cell's terminal or a row of cells' rail pin (`Rows::within`), within
+that pin's window as the rows moved it alone, every cut and its enclosure by the
+pin's layer, where that layer is one of the first cut's conductors, the via's
+bottom or the metal right above the cut, the other conductor as at any via
+(`cuts::pin_windows`): a child's metal of the net beside its pin is the child's,
+and the solve held the via's pad within the pin (stick_format.md, "Rows of
+cells"); where two don't fit there, the solved cut stays. A stacked via whose
+pin stands above its first cut's conductors fills that cut freely. `placing`'s
+gf180mcuD g landings drew two cuts on the child's own m3 beside its pin, none
+over it, where its m4 track ran on past the pin, until the fill kept within it
+(the review of !931). *Rejected:* the fill on the net's whole metal at a pin
+(above); the pin's window only for a cell's pins (a passive row's terminal holds
+the via's pad as a cell's pin does, and its metal is its window already); the
+window on the via's bottom whatever the pin's layer (an m1 to m3 via at an m3
+terminal lost the via1 cuts that its m1 and m2 held, and a pin above the cut
+read the enclosure below it: the re-check of !931).
 
 **The lowering keeps the room of the end pad that the PDK's guideline asks at
 each of its vias' cuts, on the metals above the PDK's first, unless the block
