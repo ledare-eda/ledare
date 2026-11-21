@@ -142,7 +142,49 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:pins",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement",
+    ],
+)
+
+# derived_gaps.py's `discovered` on both paths that a lowering takes: Ledare's
+# own block drawn from its stick diagram, //ledare/tests/stick_block_test's
+# drawn.stk, in the test's process as a tool draws it, through
+# `lowered.lower`, and a picture fixture, the widths' `square_small`, through
+# `expansion.lower`, each lowering's discovery listed once and in order, not
+# empty, and the same with the gaps pinned (discovered_test.py). Small: its
+# twelve draws, each a lowering or two of a few rows, took 1.5 s.
+py_test(
+    name = "discovered_test",
+    size = "small",
+    srcs = ["discovered_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //ledare/tests/stick_block_test:drawn_diagram)",
+        "--descriptors=$(rlocationpath //ledare/layout/stick:drawn_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "//ledare/layout/stick:drawn_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/tests/stick_block_test:drawn_diagram",
+    ],
+    deps = [
+        ":derived_gaps",
+        ":fixture_goldens",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/tests/stick_block_test:drawn",
+        "//ledare/tests/stick_block_test:drawn_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1182,11 +1224,17 @@ py_test(
 
 # The pictures' tests as a library, which the corpus's recorder
 # (//framework_tests:lowering_requests_record) runs in its process to
-# record their requests; nothing else depends on it.
+# record their requests; nothing else depends on it. But discovered_test.py,
+# a test of derived_gaps.py's recording, whose diagram is drawn by Stick's
+# programs that its arguments give, which the recorder doesn't, and whose
+# picture fixture derived_gaps_test.py lowers too.
 py_library(
     name = "tests",
     testonly = True,
-    srcs = glob(["*_test.py"]),
+    srcs = glob(
+        ["*_test.py"],
+        exclude = ["discovered_test.py"],
+    ),
     data = [
         "capacitors_golden.txtpb",
         "crossings_golden.txtpb",

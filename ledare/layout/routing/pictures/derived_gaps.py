@@ -13,11 +13,16 @@ whole choice together or alone: a group's room, an order or a gap
 (`stated`'s ``only``); what the two drawings differ in (`compared`), and
 the ways and the orders that each took (`ways_taken`, `orders_taken`);
 and what the lowerings found in their discovery problems (`discovered`),
-which no statement of a gap changes; and what each lowering drew
-(`lowerings`), of which each drawing's two levels of the objective that
+which no statement of a gap changes, with how many orders' candidates and
+vias held apart that holds (`candidates_found`, `vias_held`), which a test
+that compares discoveries asserts positive; and what each lowering drew
+(`lowerings`), a picture's and a stick diagram's or a procedural
+layout's alike, of which each drawing's two levels of the objective that
 differ from its decide pass's (`levels_unlike`). So the tests that use it
 test the lowering's report itself (`Layout.lowered_choices`).
 
+discovered_test.py here holds the recording of the discovery on both
+paths, on a stick diagram of Ledare's own and a picture fixture;
 derived_gaps_test.py here holds Ledare's picture fixtures to it, and
 framework_tests/derived_gaps_test.py the blocks' layouts, which
 `//ledare/...` doesn't run. They complement each other: an order that
@@ -40,7 +45,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.layout import Layout, Stated
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import DrawnGraph
-from ledare.layout.routing.lowering import Discovery
+from ledare.layout.routing.lowering.results import Candidates, Clusters
 from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.routing.pictures import expansion
 from ledare.layout.routing.pins import Pins, pinning
@@ -153,23 +158,6 @@ def orders_taken(layout: Layout) -> list[str]:
 
 
 @contextmanager
-def _discoveries() -> Iterator[list[Discovery]]:
-    """What each lowering that `draw` makes within it found in its
-    discovery problem, in the order drawn: read from the result that its
-    `lower` returns (`DrawnGraph.discovery`)."""
-    found: list[Discovery] = []
-    lower = expansion.lower
-
-    def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
-        drawn = lower(*args, **kwargs)
-        found.append(drawn.discovery)
-        return drawn
-
-    with mock.patch.object(expansion, "lower", lowering):
-        yield found
-
-
-@contextmanager
 def lowerings() -> Iterator[list[DrawnGraph]]:
     """What each lowering drawn within it drew, in the order drawn: a
     picture's (`expansion.lower`), and a stick diagram's or a procedural
@@ -248,16 +236,41 @@ def discovered() -> Iterator[list[tuple[str, object]]]:
     statements, ..."), in the order found (`Discovery.passes`): each pass's
     vias that the arrays' rule holds apart, the decide pass's ("arrays"),
     and its orders' candidates, the forced and those of two relations
-    ("orders"). The list is filled as it exits."""
+    ("orders"). The list is filled as it exits. It reads each lowering
+    that `lowerings` records, on both of its paths: a picture's, and a
+    stick diagram's or a procedural layout's, each once and in the order
+    drawn (`DrawnGraph.discovery`)."""
     said: list[tuple[str, object]] = []
-    with _discoveries() as found:
+    with lowerings() as drawn:
         yield said
-    for discovery in found:
-        for f in discovery.passes:
+    for lowering in drawn:
+        for f in lowering.discovery.passes:
             if f.clusters is not None:
                 said.append(("arrays", f.clusters))
             if f.candidates is not None:
                 said.append(("orders", f.candidates))
+
+
+def candidates_found(said: Sequence[tuple[str, object]]) -> int:
+    """How many orders' candidates ``said``, as `discovered` lists it,
+    holds: the forced and those of two relations, every pass's. A test
+    that compares two discoveries asserts it positive where its lowerings
+    find candidates, so that a recording that lists nothing fails."""
+    return sum(
+        len(f.forced) + len(f.pairs)
+        for kind, f in said
+        if kind == "orders" and isinstance(f, Candidates)
+    )
+
+
+def vias_held(said: Sequence[tuple[str, object]]) -> int:
+    """How many pairs of vias, each on its cut layer, ``said``, as
+    `discovered` lists it, holds apart by the arrays' rule
+    (`Clusters.pairs`), every pass's. A test that compares the arrays' selections asserts it
+    positive, as `candidates_found`."""
+    return sum(
+        len(f.pairs) for kind, f in said if kind == "arrays" and isinstance(f, Clusters)
+    )
 
 
 @contextmanager
