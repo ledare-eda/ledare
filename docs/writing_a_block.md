@@ -1227,12 +1227,10 @@ lists (DRC's test prints it instead), as textproto to its outputs,
 change to what the block lists reruns only its tests, and a check runs once for
 its test and whatever else reads its report. Of a block that draws from a
 routing picture, `picture_explain`, from the same file, makes
-`:<block>_picture_explain`, which prints what each element of the picture became
-(`blocks/resistor_preamp/BUILD.bazel`). The test that it explains on every PDK
-checks Ledare rather than the block, so `picture_explain_test` declares it in
-`framework_tests` (`:resistor_preamp_picture_explain_test`), with the other
-tests of Ledare that use real blocks (see its
-[README](../framework_tests/README.md)).
+`:<block>_picture_explain`, which prints what each element of the picture
+became; no block draws one since the resistor-load preamplifier's port, and the
+macro goes with the pictures
+([proposals/stick_blocks.md](proposals/stick_blocks.md), step 7).
 
 A block's spec is optional, as work before its spec: leave out `spec`
 (`blocks/dac_comparator`, which has no spec yet of what the DAC and the

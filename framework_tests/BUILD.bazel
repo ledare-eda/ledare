@@ -4,7 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
+load("//ledare:ledare.bzl", "layout_golden_test", "rules_for_tests")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -611,28 +611,38 @@ py_test(
     ],
 )
 
-# The resistor-load preamplifier's picture (blocks/resistor_preamp).
-# Large: the routing checks draw the layout repeatedly, and expand the
-# picture again for each edit, move and swap of columns that the edit tools
-# accept, in it and its two overlays, some 6,800 tries, most of them an
-# overlay's, which composing refuses at once: 108 to 168 s at a load
-# average of 5 to 40 on 32 cores, which a medium test's 300 s wouldn't
-# leave room for under a heavy load.
+# The resistor-load preamplifier, which draws from its own stick diagram:
+# the counterparts on Stick of what its picture's test held
+# (resistor_preamp_stick_test.py), each draw in the test's process, of its
+# diagram or of a copy changed in memory. Medium: its four draws and the
+# front end's refusal took 26 s at a load average of 20 (2026-11-21).
 py_test(
-    name = "resistor_preamp_picture_test",
-    size = "large",
-    srcs = ["resistor_preamp_picture_test.py"],
+    name = "resistor_preamp_stick_test",
+    size = "medium",
+    srcs = ["resistor_preamp_stick_test.py"],
+    args = [
+        "--diagram=$(rlocationpath //blocks/resistor_preamp:resistor_preamp_diagram)",
+        "--descriptors=$(rlocationpath :resistor_preamp_code_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        ":resistor_preamp_code_descriptors",
+        "//blocks/resistor_preamp:resistor_preamp_diagram",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         "//blocks/resistor_preamp",
         "//blocks/resistor_preamp:resistor_preamp_parameters",
         "//blocks/resistor_preamp:resistor_preamp_py_pb2",
         "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:renaming",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -692,86 +702,19 @@ _DOUBLE_TAIL_SCRIPT = [
     "//ledare/layout/procedural:script_layout",
 ]
 
-# The lowering's first request of every block's and variant's layout that
-# lowers, each stopped there, before any solve, for the tests of its
-# messages.
-py_library(
-    name = "lowering_requests",
-    testonly = True,
-    srcs = ["lowering_requests.py"],
-    deps = [
-        "//blocks/buffer:inverter_x3_parameters",
-        "//blocks/double_tail",
-        "//blocks/double_tail:double_tail_parameters",
-        "//blocks/inverter",
-        "//blocks/inverter:inverter_parameters",
-        "//blocks/miller_ota",
-        "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/resistor_preamp",
-        "//blocks/resistor_preamp:resistor_preamp_parameters",
-        "//blocks/strongarm",
-        "//blocks/strongarm:strongarm_four_tracks_parameters",
-        "//blocks/strongarm:strongarm_parameters",
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//tools/python:protobuf",
-    ],
-)
-
-# Every block's routing graph, of each layout that lowers, on each of its
-# PDKs, through its message and back (graph_messages_test.py).
-py_test(
-    name = "graph_messages_test",
-    size = "small",
-    srcs = ["graph_messages_test.py"],
-    deps = [
-        ":lowering_requests",
-        "//ledare/layout/routing:ir",
-    ],
-)
-
 # Records the lowering's requests, on demand, as the program is handed them
-# (lowering_requests_record.py): every layout's and every test's of the
-# lowering's and the pictures' packages, outside the source tree.
+# (lowering_requests_record.py): every test's of the lowering's and the
+# pictures' packages, outside the source tree.
 py_binary(
     name = "lowering_requests_record",
     testonly = True,
     srcs = ["lowering_requests_record.py"],
     deps = [
-        ":lowering_requests",
         "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/routing/lowering:recording",
         "//ledare/layout/routing/lowering:tests",
         "//ledare/layout/routing/pictures:tests",
-    ],
-)
-
-# Every block's first request, of each layout that lowers, on each of its
-# PDKs, through its message and back (lowering_messages_test.py).
-py_test(
-    name = "lowering_messages_test",
-    size = "small",
-    srcs = ["lowering_messages_test.py"],
-    deps = [
-        ":lowering_requests",
-        "//ledare/layout/routing/lowering",
-    ],
-)
-
-# Every block's statements, of each layout that lowers, on each of its PDKs,
-# through their messages and back (statements_messages_test.py).
-py_test(
-    name = "statements_messages_test",
-    size = "small",
-    srcs = ["statements_messages_test.py"],
-    deps = [
-        ":lowering_requests",
-        "//ledare/layout:statements",
     ],
 )
 
@@ -814,6 +757,7 @@ py_test(
         "--diagram=ota_low_offset:$(rlocationpath //blocks/ota:ota_low_offset_diagram):$(rlocationpath :ota_low_offset_code_descriptors)",
         "--diagram=power_switch:$(rlocationpath //blocks/power_switch:power_switch_diagram):$(rlocationpath :power_switch_code_descriptors)",
         "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
+        "--diagram=resistor_preamp:$(rlocationpath //blocks/resistor_preamp:resistor_preamp_diagram):$(rlocationpath :resistor_preamp_code_descriptors)",
         "--diagram=strongarm:$(rlocationpath //blocks/strongarm:strongarm_diagram):$(rlocationpath :strongarm_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
@@ -832,6 +776,7 @@ py_test(
         ":ota_low_offset_code_descriptors",
         ":power_switch_code_descriptors",
         ":preamp_code_descriptors",
+        ":resistor_preamp_code_descriptors",
         ":strongarm_code_descriptors",
         "//blocks/current_dac:current_dac_diagram",
         "//blocks/current_mirror:current_mirror_diagram",
@@ -844,6 +789,7 @@ py_test(
         "//blocks/ota:ota_low_offset_diagram",
         "//blocks/power_switch:power_switch_diagram",
         "//blocks/preamp:preamp_diagram",
+        "//blocks/resistor_preamp:resistor_preamp_diagram",
         "//blocks/strongarm:strongarm_diagram",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
@@ -1678,14 +1624,6 @@ check_arguments_test(
     target_under_test = ":double_tail_procedural_size_variants_golden_arguments",
 )
 
-# Each picture layout's explanation on every PDK, as its block's
-# `<block>_picture_explain` binary prints it.
-picture_explain_test(
-    name = "resistor_preamp_picture_explain_test",
-    layout_py = "resistor_preamp_layout:resistor_preamp_layout",
-    parameters = "//blocks/resistor_preamp:resistor_preamp_parameters",
-)
-
 # The sweep (ledare/sweep) of a real block, the inverter, through layout
 # and post-layout simulation. Medium: 10 to 20 s at a low load
 # (2026-11-01). See decisions/netlists_and_simulation.md, "A test's size
@@ -1911,17 +1849,20 @@ _STICK_DIAGRAMS = {
         "blocks.preamp.PreampParameters",
         ["gf180mcuD"],
     ),
+    # Written from its picture for its port (proposals/stick_blocks.md,
+    # step 5), as the block had no diagram.
+    "resistor_preamp": (
+        "blocks.resistor_preamp.ResistorPreampParameters",
+        ["sky130A"],
+    ),
     "strongarm": ("blocks.strongarm.StrongArmParameters", _PDKS),
     "voltage_divider": ("blocks.voltage_divider.VoltageDividerParameters", _PDKS),
 }
 
-# Each diagram's file: in stick/, but a block's that draws from its own
-# diagram, which its package holds (proposals/stick_blocks.md, steps 4 and
-# 5), and which the tests here draw and check as the others.
+# Each diagram's file, its block's own, which its package holds and the
+# block draws from (proposals/stick_blocks.md, steps 4 and 5), and which the
+# tests here draw and check.
 _STICK_FILES = {
-    block: "stick/%s.stk" % block
-    for block in _STICK_DIAGRAMS
-} | {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
     "current_dac": "//blocks/current_dac:current_dac_diagram",
     "current_mirror": "//blocks/current_mirror:current_mirror_diagram",
@@ -1934,19 +1875,10 @@ _STICK_FILES = {
     "ota_low_offset": "//blocks/ota:ota_low_offset_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
     "preamp": "//blocks/preamp:preamp_diagram",
+    "resistor_preamp": "//blocks/resistor_preamp:resistor_preamp_diagram",
     "strongarm": "//blocks/strongarm:strongarm_diagram",
     "voltage_divider": "//blocks/voltage_divider:voltage_divider_diagram",
 }
-
-# The blocks whose layout is still their picture, which the tests that hold
-# a diagram to its block's Python compare it with: a block that draws from
-# its own diagram has no picture or Python layout to hold it to, and leaves
-# them (proposals/stick_blocks.md, "A port, steps 4 and 5").
-_STICK_PICTURE_BLOCKS = [
-    block
-    for block in _STICK_DIAGRAMS
-    if block not in ("buck_stage", "current_dac", "current_mirror", "double_tail", "folded_cascode", "inverter", "miller_ota", "mirror_bank", "ota", "ota_low_offset", "power_switch", "preamp", "strongarm", "voltage_divider")
-]
 
 # The package of each diagram's block that another package than its
 # own name's declares, by the block's name: the low-offset OTA in the OTA's,
@@ -1994,6 +1926,7 @@ _STICK_VARIANTS = {
     "ota_low_offset": ["ota_low_offset"],
     "power_switch": ["power_switch"],
     "preamp": ["preamp"],
+    "resistor_preamp": ["resistor_preamp"],
     "strongarm": [
         "strongarm",
         "strongarm_four_tracks",
@@ -2217,61 +2150,6 @@ _STICK_DECLARATIONS = {
     for (block, variant, pdk), files in _STICK_DECLARATIONS.items()
 ]
 
-# That each diagram's rows' declarations, in each declared variant of its
-# block that it passes in, are what the block's Python declares, but for
-# the differences that stick_declarations_test.py pins with their reasons
-# (proposals/stick_blocks.md, step 1), of the blocks whose layout is still
-# Python's (`_STICK_PICTURE_BLOCKS`). Each layout is drawn only as far as
-# its rows' placement's request, which it stops at, as lowering_requests.py
-# stops at the lowering's, the voltage divider's authored variants' too,
-# which place the pictures' row of resistors (proposals/done/
-# procedural_layouts.md, step 5a), so that their declarations are compared
-# with the diagram's as the others' are: small, as the 20 draws took 0.8 s
-# in all (2026-11-14), when those two were drawn whole, before the mirror
-# bank's two, the buck stage's two and the current DAC's two left it, and
-# the 26 with the current mirror's 12 took 0.9 s (2026-11-19), before the
-# power switch's two and the current mirror's twelve left it; with the
-# OTA's four, 22 took 1.2 s, and the 7 with the low-offset OTA's two
-# 0.4 s (2026-11-20).
-py_test(
-    name = "stick_declarations_test",
-    size = "small",
-    srcs = ["stick_declarations_test.py"],
-    args = [
-        "--declarations=%s:%s:%s:$(rlocationpath stick/%s_%s_declarations.binpb)" % (
-            block,
-            variant,
-            pdk,
-            variant,
-            pdk,
-        )
-        for (block, variant, pdk) in _STICK_DECLARATIONS
-        if block in _STICK_PICTURE_BLOCKS
-    ],
-    data = [
-        "stick/%s_%s_declarations.binpb" % (variant, pdk)
-        for (block, variant, pdk) in _STICK_DECLARATIONS
-        if block in _STICK_PICTURE_BLOCKS
-    ],
-    deps = [
-        "//blocks/miller_ota",
-        "//blocks/miller_ota:miller_ota_parameters",
-        "//blocks/strongarm",
-        "//blocks/strongarm:strongarm_four_tracks_parameters",
-        "//blocks/strongarm:strongarm_parameters",
-        "//ledare/layout",
-        "//ledare/layout/rows:declared",
-        "//ledare/layout/rows:inputs",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The harness that draws the diagrams end to end, in each declared
 # variant of their blocks that they pass in (proposals/stick_blocks.md,
 # "The harness"): the rows placed from step 1's declarations, the graph
@@ -2283,7 +2161,6 @@ py_library(
     name = "stick_layouts",
     testonly = True,
     srcs = [
-        "graph_parts.py",
         "stick_layouts.py",
         "stick_layouts_failures.py",
     ],
@@ -2412,6 +2289,9 @@ _STICK_CHECK_SIZES = {
     # Its one variant took 2.8 s, DRC and LVS included (2026-11-20), so
     # small.
     "preamp": "small",
+    # Its one variant took 13 s to lower and 2 s for DRC and LVS at a load
+    # average of 20 (2026-11-21), so medium.
+    "resistor_preamp": "medium",
     "strongarm": "large",
     "voltage_divider": "small",
 }
@@ -2535,130 +2415,6 @@ py_test(
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
 )
 
-# What a stick diagram and its block's picture ask of the lowering, in one
-# normal form, and the differences between the two that
-# stick_pictures_test pins (stick_pictures.py).
-py_library(
-    name = "stick_pictures",
-    testonly = True,
-    srcs = ["stick_pictures.py"],
-    deps = [
-        ":stick_layouts",
-        "//ledare/layout:cells",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/pictures",
-        "//ledare/pdk",
-    ],
-)
-
-# The stick harness's programs and the variants of the diagrams whose
-# blocks still draw a picture (`_STICK_PICTURE_BLOCKS`), by their
-# rlocation paths, as stick_pictures_test and its normal form's test read
-# them, with the files that they read.
-_STICK_PICTURES_ARGS = [
-    "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
-    "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-] + [
-    "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
-        block,
-        _STICK_FILES[block],
-        block,
-        message,
-        ",".join(pdks),
-    )
-    for block, (message, pdks) in _STICK_DIAGRAMS.items()
-    if block in _STICK_PICTURE_BLOCKS
-] + [
-    "--variant=%s:%s:%s:%s" % (
-        block,
-        variant,
-        pdk,
-        ":".join(["$(rlocationpath %s)" % f for f in files]),
-    )
-    for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
-    if block in _STICK_PICTURE_BLOCKS
-]
-
-_STICK_PICTURES_DATA = [
-    "//ledare/layout/stick/expansion:stick_expand",
-    "//ledare/layout/stick/frontend:pdk_descriptors",
-] + [
-    _STICK_FILES[block]
-    for block in _STICK_PICTURE_BLOCKS
-] + [
-    ":%s_parameters_descriptors" % block
-    for block in _STICK_PICTURE_BLOCKS
-] + depset([
-    f
-    for (block, _, _), files in _STICK_LAYOUT_FILES.items()
-    if block in _STICK_PICTURE_BLOCKS
-    for f in files
-]).to_list()
-
-# That each diagram whose block still draws a picture says what the
-# picture says, in each declared variant of its block that it passes in,
-# but for the differences that stick_pictures.py pins with their reasons
-# and the golden file holds line for line: their statements, abutting
-# edges, pins' places and their routing's connectivity, of the lowering's
-# first request of each, stopped there before any solve. A block that
-# draws from its own diagram has no picture to hold it to, and leaves the
-# test (proposals/stick_blocks.md, "A port, steps 4 and 5"). Small: its 26
-# variants, 22 of them drawn from both their diagram and their picture,
-# took 2.3 s in all (2026-11-19); with the OTA's four, 22 took 3.5 s, and
-# the 7 with the low-offset OTA's two 2.5 s (2026-11-20). `bazel run` with
-# `-- --update` writes the golden file.
-py_test(
-    name = "stick_pictures_test",
-    size = "small",
-    srcs = ["stick_pictures_test.py"],
-    args = _STICK_PICTURES_ARGS + [
-        "--golden=$(rlocationpath golden/stick_pictures.txt)",
-    ],
-    data = _STICK_PICTURES_DATA + ["golden/stick_pictures.txt"],
-    deps = [
-        ":stick_layouts",
-        ":stick_pictures",
-        "//ledare/layout/routing",
-        "//ledare/pdk",
-        "@rules_python//python/runfiles",
-    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
-)
-
-# That stick_pictures_test's normal form tells apart what it should and
-# reads alike what it should, on the lowering's first requests of some of
-# the blocks' pictures, changed in memory: a via of a single cut taken
-# away, an access moved to another layer, one of two like exports taken
-# away, a difference pinned for one PDK shown on another; a segment split
-# in two, the graph's names renamed, a stack drawn as two vias. Small:
-# its six pictures' requests took 3 s (2026-11-19), and the folded
-# cascode's and the resistor preamplifier's 2 s (2026-11-20).
-py_test(
-    name = "stick_pictures_normal_form_test",
-    size = "small",
-    srcs = ["stick_pictures_normal_form_test.py"],
-    args = _STICK_PICTURES_ARGS,
-    data = _STICK_PICTURES_DATA,
-    deps = [
-        ":stick_layouts",
-        ":stick_pictures",
-        # The resistor preamplifier, whose picture it probes on sky130A,
-        # which has no diagram.
-        "//blocks/resistor_preamp",
-        "//blocks/resistor_preamp:resistor_preamp_parameters",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk",
-        "@rules_python//python/runfiles",
-    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
-)
-
 # The descriptor set of the protos of each diagram's block's code, as a
 # block drawn from its diagram gets it (`name_parameters_descriptors`): the
 # double tail's is `double_tail_code_descriptors` above, which the tests of
@@ -2752,63 +2508,6 @@ py_test(
     ],
 )
 
-# The comparison of each variant's layout drawn from its diagram with its
-# block's picture layout, of the blocks that still draw one
-# (`_STICK_PICTURE_BLOCKS`): the cell's area, and per net the graph's vias
-# and segments by layer (stick_layouts_compare.py). No test: run it with
-# `bazel run`, and give its table in the MR's description.
-py_binary(
-    name = "stick_layouts_compare",
-    testonly = True,
-    srcs = ["stick_layouts_compare.py"],
-    args = [
-        "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-    ] + [
-        "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
-            block,
-            _STICK_FILES[block],
-            block,
-            message,
-            ",".join(pdks),
-        )
-        for block, (message, pdks) in _STICK_DIAGRAMS.items()
-        if block in _STICK_PICTURE_BLOCKS
-    ] + [
-        "--variant=%s:%s:%s:%s" % (
-            block,
-            variant,
-            pdk,
-            ":".join(["$(rlocationpath %s)" % f for f in files]),
-        )
-        for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
-        if block in _STICK_PICTURE_BLOCKS
-    ],
-    data = [
-        "//ledare/layout/stick/expansion:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ] + [
-        _STICK_FILES[block]
-        for block in _STICK_PICTURE_BLOCKS
-    ] + [
-        ":%s_parameters_descriptors" % block
-        for block in _STICK_PICTURE_BLOCKS
-    ] + depset([
-        f
-        for (block, _, _), files in _STICK_LAYOUT_FILES.items()
-        if block in _STICK_PICTURE_BLOCKS
-        for f in files
-    ]).to_list(),
-    deps = [
-        ":stick_layouts",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing/lowering",
-        "//ledare/pdk",
-        "@rules_python//python/runfiles",
-    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
-)
-
 # The harness's own functions, without a block, on real reports of netgen
 # (netgen_reports/), and that the failure list names only the variants that
 # it draws (stick_layouts_test.py).
@@ -2823,9 +2522,6 @@ py_test(
     data = glob(["netgen_reports/*.report"]),
     deps = [
         ":stick_layouts",
-        ":stick_layouts_compare",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
         "@rules_python//python/runfiles",
     ],
 )

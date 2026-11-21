@@ -327,12 +327,10 @@ sweeps, even though the blocks’ declared targets still work:
 - **Counts named by a picture or a diagram:** the mirror bank's stick diagram
   requires four reference fingers, one per place, the current DAC's four
   reference fingers and two of each LSB switch, and the preamplifier's eight
-  fingers of each input transistor, and the folded cascode's the parameter
-  file's counts of every device (`require`); the resistor-load preamplifier
-  rejects unsupported finger counts in `drawable`. The resistor-load
-  preamplifier also fixes its tail ratio and requires at least two strips per
-  load. These are restrictions of the blocks' pictures and diagrams, not a
-  native-placement limit. [Mirror bank][mirror-bank],
+  fingers of each input transistor, and the folded cascode's and the
+  resistor-load preamplifier's the parameter file's counts of every device, the
+  latter's tail ratio among them (`require`). These are restrictions of the
+  blocks' diagrams, not a native-placement limit. [Mirror bank][mirror-bank],
   [current DAC][current-dac], [preamplifier][preamp],
   [folded cascode][folded-cascode] and [resistor preamp][resistor-preamp]
   contain the guards. A collector of one side of a bundle
@@ -357,8 +355,8 @@ procedural layout's `export` can export a native terminal directly. A picture
 also cannot join a passive terminal straight to its row’s rail on M1: the rail
 takes a via landing, requiring another layer. The divider’s authored example
 draws that direct M1 connection; its kept picture adds routes and vias. Two M1
-runs leaving one passive terminal on the same line are also ordered apart,
-contributing to the resistor-load preamplifier’s minimum of two strips per load.
+runs leaving one passive terminal on the same line are also ordered apart, which
+held the resistor-load preamplifier’s picture to two strips a load or more.
 These are concrete remaining notation gaps, with costs in area and parasitics,
 rather than missing underlying wire primitives. [Framework feedback][feedback]
 records the last two.
@@ -489,7 +487,7 @@ implemented.
 [primitives]: ../ledare/layout/devices/primitives.py
 [rail-landings]: pictures.md#landings-on-a-rail
 [resistor-cases]: ../ledare/layout/routing/pictures/resistor_cases.py
-[resistor-preamp]: ../blocks/resistor_preamp/resistor_preamp_layout.py
+[resistor-preamp]: ../blocks/resistor_preamp/resistor_preamp.stk
 [resistor-preamp-readme]: ../blocks/resistor_preamp/README.md
 [ring-tests]: ../ledare/layout/routing/pictures/rings_check_test.py
 [room-decision]: decisions/routing.md#the-lowering

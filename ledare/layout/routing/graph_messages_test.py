@@ -8,7 +8,8 @@ the way back refuses an unset oneof or required message, an enum
 UNSPECIFIED or unknown, and a repeated name where the lowering asks for
 unique ones, naming the field; and the way there refuses a within by its
 points at an end or on layers, in the lowering's words. The blocks' graphs
-are framework_tests/graph_messages_test.py's."""
+were framework_tests/graph_messages_test.py's while layouts of Python's
+lowered, until the last picture's port (proposals/stick_blocks.md, step 7)."""
 
 from __future__ import annotations
 

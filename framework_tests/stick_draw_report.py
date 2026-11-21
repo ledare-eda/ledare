@@ -89,6 +89,7 @@ PDKS = {
     "ota_low_offset": ("gf180mcuD", "sky130A"),
     "power_switch": ("gf180mcuD", "sky130A"),
     "preamp": ("gf180mcuD",),
+    "resistor_preamp": ("sky130A",),
     "strongarm": ("gf180mcuD", "sky130A"),
     "voltage_divider": ("gf180mcuD", "sky130A"),
 }
@@ -115,6 +116,7 @@ VARIANTS = {
     "ota_low_offset": ("ota_low_offset",),
     "power_switch": ("power_switch",),
     "preamp": ("preamp",),
+    "resistor_preamp": ("resistor_preamp",),
     "strongarm": ("strongarm", "strongarm_four_tracks"),
     "voltage_divider": ("voltage_divider", "voltage_divider_units2_2"),
 }

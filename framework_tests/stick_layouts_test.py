@@ -1,10 +1,9 @@
 """The stick diagrams' harness's own functions, without a block
-(stick_layouts.py, stick_layouts_compare.py): what it takes of netgen's
-reports of LVS that fails, real ones, of netlists that don't match and of
-property errors; the vias and segments that the comparison counts per net,
-on a graph whose pins' names differ from their terminals'; and that the failure list (stick_layouts_failures.py)
-names only variants that the harness draws, each of its block, whose keys
-the test's arguments give, `--variant=block:name:pdk` each."""
+(stick_layouts.py): what it takes of netgen's reports of LVS that fails,
+real ones, of netlists that don't match and of property errors; and that
+the failure list (stick_layouts_failures.py) names only variants that the
+harness draws, each of its block, whose keys the test's arguments give,
+`--variant=block:name:pdk` each."""
 
 from __future__ import annotations
 
@@ -24,19 +23,7 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
-from framework_tests.stick_layouts_compare import counts
 from framework_tests.stick_layouts_failures import FAILURES
-from ledare.layout.cell import Shape
-from ledare.layout.geometry import Rect
-from ledare.layout.routing.graph import (
-    Export,
-    Graph,
-    Junction,
-    NativeAccess,
-    Pin,
-    Segment,
-    Via,
-)
 
 # The test's arguments: each variant that the harness draws, by its block,
 # its name and its PDK.
@@ -57,10 +44,6 @@ def _report(name: str) -> str:
     found = files.Rlocation(f"{_REPORTS}/{name}.report")
     assert found is not None, name
     return Path(found).read_text()
-
-
-def _box(net: str) -> Shape:
-    return Shape("m1", Rect(0, 0, 100, 100), net)
 
 
 class StickLayoutsTest(unittest.TestCase):
@@ -111,55 +94,6 @@ class StickLayoutsTest(unittest.TestCase):
         # Another size is another failure, which the list tells apart.
         self.assertIn("r_width = 2e-06\n", wider)
         self.assertNotEqual(wider, both)
-
-    def test_counts_join_the_graphs_nodes_and_its_pins_to_their_terminals(
-        self,
-    ) -> None:
-        # Each pin's name differs from its source, the terminal that it
-        # stands for, as the expansion's names do; a via stands at a pin
-        # and an access joins one, by their names in the graph.
-        terminals = {
-            "pair.x.sd.1": _box("x"),
-            "pair.x.sd.2": _box("x"),
-            "pair.y.gate.1": _box("y"),
-        }
-        graph = Graph(
-            nodes=(
-                Pin("t.x/pair.x.sd.1", "pair.x.sd.1"),
-                Pin("t.x/pair.x.sd.2", "pair.x.sd.2"),
-                Pin("t.y/pair.y.gate.1", "pair.y.gate.1"),
-                Via("t.x/pair.x.sd.1.via", "m1", "m2"),
-                Via("t.x/pair.x.sd.2.via", "m1", "m2", at="t.x/pair.x.sd.2"),
-                Junction("t.y.left", "m2"),
-                Via("col@t.y", "m2", "m3"),
-                Junction("col.top", "m3"),
-                Via("lone", "m2", "m3"),
-                Junction("lone.top", "m3"),
-            ),
-            segments=(
-                Segment("a", "m1", "t.x/pair.x.sd.1", "t.x/pair.x.sd.1.via", "up"),
-                Segment(
-                    "b", "m2", "t.x/pair.x.sd.1.via", "t.x/pair.x.sd.2.via", "right"
-                ),
-                Segment("c", "m2", "t.y.left", "col@t.y", "right"),
-                Segment("d", "m3", "col@t.y", "col.top", "up"),
-                Segment("e", "m3", "lone", "lone.top", "up"),
-            ),
-            accesses=(NativeAccess("t.y/acc", "t.y/pair.y.gate.1", "t.y.left", "up"),),
-            exports=(Export("y", "d"),),
-        )
-        found = {
-            net: (c.vias, dict(c.segments))
-            for net, c in counts(graph, terminals).items()
-        }
-        self.assertEqual(
-            found,
-            {
-                "x": (2, {"m1": 1, "m2": 1}),
-                "y": (1, {"m2": 1, "m3": 1}),
-                "(no pin)": (1, {"m3": 1}),
-            },
-        )
 
     def test_a_lowering_past_its_cpu_deadline_is_stopped(self) -> None:
         # A loop of Python's, as the folded cascode's discovery is, stopped

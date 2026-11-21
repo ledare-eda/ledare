@@ -187,11 +187,11 @@ rust_test(
 
 # The rows' declarations that a layout places, captured at the rows'
 # placement's request, and their normal form (declared.py), by which tests
-# compare a stick diagram's declarations with those of rows written in
-# Python, framework_tests's stick_declarations_test, and the
-# declarations of rows written in Python with those that
+# compare the declarations of rows written in Python with those that
 # Layout.place_declarations places of their message
-# (ledare/layout:place_declarations_test).
+# (ledare/layout:place_declarations_test), as framework_tests' comparison of
+# a stick diagram's declarations with its block's Python's did until the
+# last picture's port.
 py_library(
     name = "declared",
     testonly = True,

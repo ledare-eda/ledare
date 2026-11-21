@@ -1764,10 +1764,12 @@ As built (5b):
   keeps by wrapping the drawing step's `apply_lowering`, as the Python's test
   read them from its own lowering); a parent's `connect` of each; and a leg
   without units refused at the script's `fail`, its line named.
-- **The lowering's request corpus (framework_tests' lowering_requests.py) lists
-  the block no longer,** as it lists none of the diagram blocks: its graph is
-  written as a message already, which the corpus's round trips test; its count
-  of layouts goes from 26 to 22.
+- **The lowering's request corpus (framework_tests' lowering_requests.py) listed
+  the block no longer,** as it listed none of the diagram blocks: its graph is
+  written as a message already, which the corpus's round trips tested; its count
+  of layouts went from 26 to 22. The corpus has since been removed with the
+  pictures' comparisons (stick_blocks.md, step 7, whose first piece came with
+  the resistor preamp's port).
 
 ### The double tail
 
@@ -1881,9 +1883,10 @@ byte. The two tests take the names of the new block at 6b.
   `script:` reference; `derived_gaps_test` keeps the procedural layout among its
   layouts, drawing it on rows that it places itself (`_Script`), as the drawing
   step holds its rows to the host's, which its pinned gaps would part; and
-  `lowering_requests.py` leaves it out, as it lowers in no Python layout, 16
-  layouts on their PDKs since the inverter's port, which its three counting
-  tests hold.
+  `lowering_requests.py` left it out, as it lowers in no Python layout, 16
+  layouts on their PDKs after the inverter's port, which its three counting
+  tests held, until step 7 of stick_blocks.md removed the corpus with the
+  pictures' comparisons.
 - **The size variants' golden keeps its 22 drawn entries byte for byte; its 20
   failures name the script's places:** the 12 conflicts in the same words, each
   thing's name followed by its place and the script's lines after them; the 4

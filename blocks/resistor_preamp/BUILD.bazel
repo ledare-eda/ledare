@@ -3,26 +3,34 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "picture_explain", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# The routing parameters state why these single cuts remain; the BUILD
-# pins each guideline item and count for sign-off review.
+# Why the single cuts that its stick diagram states remain
+# (`single_cuts`, resistor_preamp.stk), each with its item's exact count,
+# which the sign-off table gives as the reason (decisions/routing.md, "A
+# stick diagram states cuts in the forms of today's statements, ...").
+# Measured on its diagram's cell, 772.99 um^2, on 2026-11-21: without its
+# `single_cuts` the cell is 781.52 um^2, and its checks and its spec's
+# matching hold as with them, M1/M2's compactness 2.88 um either way, where
+# the picture's second cuts took it to 5.26 against 5 um.
+_CUTS_VSS = "the room for second cuts on vss's vias, its straps' landings on the tap rails and the loads' body and the reference's sources' track, makes the cell 0.48 um taller, 781.52 um^2 rather than 772.99 um^2, measured on its diagram's cell"
+
 _REDUNDANT_CUT_DECLINES = {
     "sky130A": {
         "vss: mcon": {
             "at_most": 12,
-            "why": "two cuts on its vias make M1/M2's compactness 5.26 against 5",
+            "why": _CUTS_VSS,
         },
         "vss: via1": {
             "at_most": 16,
-            "why": "two cuts on its vias make M1/M2's compactness 5.26 against 5",
+            "why": _CUTS_VSS,
         },
         "vss: via2": {
             "at_most": 16,
-            "why": "two cuts on its vias make M1/M2's compactness 5.26 against 5",
+            "why": _CUTS_VSS,
         },
     },
 }
@@ -32,7 +40,7 @@ _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.txtpb"}
 # SKY130's preferred 100 uA per um of res_high_po, a guideline beside its
 # 500 uA, which the loads meet (README.md, "Resistor current"; decided by
 # the user, proposals/done/signoff.md, decision 17).
-_PREFERRED = "steered, a load carries the whole tail, about 385 uA per um of its three strips, within the 500 uA that its models hold; the 100 uA that SKY130 prefers would take twelve strips a load, of 23.18 um each, matching the former 2.19 kOhm loads; its picture cannot draw that alternative, whose capacitance was estimated to take the former design to about 625 MHz after layout, below the 732 MHz that its use requires"
+_PREFERRED = "steered, a load carries the whole tail, about 385 uA per um of its three strips, within the 500 uA that its models hold; the 100 uA that SKY130 prefers would take twelve strips a load, of 23.18 um each, matching the former 2.19 kOhm loads; no layout of that alternative was drawn, whose capacitance was estimated, on the picture's layout, to take the former design to about 625 MHz after layout, below the 732 MHz that its use then required"
 
 proto_library(
     name = "resistor_preamp_proto",
@@ -105,9 +113,7 @@ ledare_block(
         "R1/R2: dummies": {"why": "the loads' row has no dummy strips at its ends, which would be resistors of the schematic (layout_coverage.md, \"Dummy resistors\")"},
         "R1/R2: interdigitation": {"why": "each load is three strips of one device, which a row of resistors keeps together, so R1's and R2's centroids are three strips apart, 0.60 of the row's extent; interleaving them would need a statement that the rows don't have (layout_coverage.md, \"Interdigitation and common centroid\")"},
     }}},
-    layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_py = "resistor_preamp_layout:resistor_preamp_layout",
-    layout_py_srcs = ["resistor_preamp_layout.py"],
+    layout = "resistor_preamp.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.resistor_preamp.ResistorPreampParameters",
     # What the SAR ADC states about the preamplifier in front of its
@@ -145,42 +151,47 @@ ledare_block(
     ],
 )
 
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //blocks/resistor_preamp:resistor_preamp_picture_explain`.
-picture_explain(
-    name = "resistor_preamp_picture_explain",
-    layout_py = "resistor_preamp_layout:resistor_preamp_layout",
-    parameters = ":resistor_preamp_parameters",
-)
-
-# The picture's kept form, its pins and the edges that they reach, a
-# parent's connections, the loads' landings and vdd's run and its width,
-# what the picture refuses (other tail ratios, finger counts, one strip a
-# load and parameters without a vdd width) and other sizes that it draws.
-# The tests of Ledare on the picture are
-# //framework_tests:resistor_preamp_picture_test.
+# The cells that its layout actions drew from its diagram, each port's pin
+# at the edges that its schematic declares, the loads' landings and vdd's
+# strap, and other parameters drawn from its diagram in the test's process:
+# a parent's connections, vdd's width, what its `require`s refuse and other
+# sizes (resistor_preamp_layout_test.py). The tests of Ledare on the diagram
+# are //framework_tests:resistor_preamp_stick_test. Medium: its eleven
+# draws in its process took 66 s at a load average of 20 (2026-11-21).
 py_test(
     name = "resistor_preamp_layout_test",
-    # It draws the layout eight times, each deriving its gaps (auto): 46 s
-    # alone on 2026-11-01, 29 s of it drawing three other sizes
-    # (test_draws_other_sizes), each lowered again for second cuts;
-    # 64 to 89 s at a low load, and 296 s, of medium's 300 s, in a `bazel
-    # test //...` that started at a load average of 30. See
-    # decisions/netlists_and_simulation.md, "A test's size is the least
-    # whose timeout ...".
-    size = "large",
+    size = "medium",
     srcs = ["resistor_preamp_layout_test.py"],
+    args = [
+        "--cells=$(rlocationpath :resistor_preamp_sky130A_cells.binpb)",
+        "--diagram=$(rlocationpath resistor_preamp.stk)",
+        "--descriptors=$(rlocationpath :resistor_preamp_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = [
+        "resistor_preamp.stk",
+        ":resistor_preamp_parameters_descriptors",
+        ":resistor_preamp_sky130A_cells.binpb",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":resistor_preamp",
         ":resistor_preamp_parameters",
         ":resistor_preamp_py_pb2",
         "//ledare:units",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -244,4 +255,14 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it, stick_diagrams_test pins the points that its
+# symmetry statements leave without an image, and resistor_preamp_stick_test
+# holds what its picture's test held on it (framework_tests/README.md).
+filegroup(
+    name = "resistor_preamp_diagram",
+    srcs = ["resistor_preamp.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )

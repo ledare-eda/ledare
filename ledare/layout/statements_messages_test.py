@@ -6,8 +6,9 @@ layers, its message holding them; so does a hand-written textproto of every
 kind; so do the statements of every picture fixture on both PDKs, as their
 lowering's request holds them; and the way back refuses an unset kind, an
 enum UNSPECIFIED or unknown, naming the field, and a statement that
-`Layout.state` refuses, in its words. The blocks' statements are
-framework_tests/statements_messages_test.py's."""
+`Layout.state` refuses, in its words. The blocks' statements were
+framework_tests/statements_messages_test.py's while layouts of Python's
+lowered, until the last picture's port (proposals/stick_blocks.md, step 7)."""
 
 from __future__ import annotations
 

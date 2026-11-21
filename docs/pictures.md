@@ -10,14 +10,13 @@ routing construction (see [lowering.md](lowering.md)).
 `parse` reads a picture, `expand` turns it into the routing IR on the block's
 placed rows (its things and spatial orders), and `draw` lowers that as a
 diagram's or a script's ([lowering.md](lowering.md)). Block code imports them
-from `ledare.layout.routing.pictures`. The blocks drawn so far are the examples:
-`blocks/resistor_preamp/resistor_preamp_layout.py`; the mirror bank's, the first
-ported, the buck stage's, the current DAC's, the power switch's, the current
-mirror's, the preamplifier's, the OTA's, the inverter's, the Miller OTA's, the
-voltage divider's, the StrongARM's, the double tail's, the low-offset OTA's and
-the folded cascode's draw from their stick diagrams
-([proposals/stick_blocks.md](proposals/stick_blocks.md)). The design and its
-history are in [proposals/routing_pictures.md](proposals/routing_pictures.md).
+from `ledare.layout.routing.pictures`. No block draws a picture: every block
+that did draws from its stick diagram, the mirror bank first and the
+resistor-load preamplifier last, and the pictures go
+([proposals/stick_blocks.md](proposals/stick_blocks.md), steps 5 and 7);
+Ledare's own fixtures, in `ledare/layout/routing/pictures`, are the examples.
+The design and its history are in
+[proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
 Unicode, which `bazel run //:format` writes column for column but for labels'
@@ -336,27 +335,27 @@ chain     [ R0.a•   R1.b ──────────•──────�
 The pair of the same file stands a mirrored row of loads above a pair's row, its
 upper terminals joined on `m1` to a via on the axis, `vdd`'s, and its lower ones
 run out of the row to the outputs' columns. `:resistors_check_test_<pdk>` checks
-both with DRC and LVS. The resistor-load preamplifier's loads are such a row
-above its quad (`blocks/resistor_preamp/resistor_preamp_layout.py`): their upper
-terminals joined to each other and to `vdd`'s straps at the cell's edges by one
-`m2` run, which a width sizes, landing on each terminal by two vias, one each
-side of its label, which an overlay joins over the label, as the divider's below
-on gf180mcuD; their lower ones, each landed on by two vias too, run out to the
-outputs' pins on two `m2` runs, one from each landing, on lines of their own;
-and their rail landed at its ends and fed on `m2` to `vss`'s straps. The voltage
-divider's units were such a row alone, in its pictures until its port to a stick
-diagram (`blocks/voltage_divider/voltage_divider.stk`), a chain like the one
-above but with its last unit upright, and its pins `m3`, which a parent's
-`connect` joins, where it joins no `m1` run at a resistor's head: on sky130A,
-the first unit's free terminal and the last unit's end run on `m1` out of the
-row to straps beside it; on gf180mcuD, whose electromigration limits neither an
-`m1` run from a head nor one cut meets, two vias land on each terminal, one each
-side of its label, which an overlay joins over the label on `m2`, and at the
-chain's ends a second overlay on `m3` (see
-[Composing pictures](#composing-pictures)), and the chain runs on `m2`. Its
-rail, landed at its end, is fed on `m2` to the ground's strap. A picture names
-each resistor, so it draws one number of them: the divider has a picture of each
-chain that its targets declare, on each PDK.
+both with DRC and LVS. The resistor-load preamplifier's loads were such a row
+above its quad, in its picture until its port to a stick diagram
+(`blocks/resistor_preamp/resistor_preamp.stk`): their upper terminals joined to
+each other and to `vdd`'s straps at the cell's edges by one `m2` run, which a
+width sizes, landing on each terminal by two vias, one each side of its label,
+which an overlay joins over the label, as the divider's below on gf180mcuD;
+their lower ones, each landed on by two vias too, run out to the outputs' pins
+on two `m2` runs, one from each landing, on lines of their own; and their rail
+landed at its ends and fed on `m2` to `vss`'s straps. The voltage divider's
+units were such a row alone, in its pictures until its port to a stick diagram
+(`blocks/voltage_divider/voltage_divider.stk`), a chain like the one above but
+with its last unit upright, and its pins `m3`, which a parent's `connect` joins,
+where it joins no `m1` run at a resistor's head: on sky130A, the first unit's
+free terminal and the last unit's end run on `m1` out of the row to straps
+beside it; on gf180mcuD, whose electromigration limits neither an `m1` run from
+a head nor one cut meets, two vias land on each terminal, one each side of its
+label, which an overlay joins over the label on `m2`, and at the chain's ends a
+second overlay on `m3` (see [Composing pictures](#composing-pictures)), and the
+chain runs on `m2`. Its rail, landed at its end, is fed on `m2` to the ground's
+strap. A picture names each resistor, so it draws one number of them: the
+divider has a picture of each chain that its targets declare, on each PDK.
 
 A row of a capacitor (`capacitors("CC", name="cc", contacts="left")`, see
 [layout.md](layout.md#rows)) is a band too. Its labels are its capacitor's
@@ -1807,12 +1806,6 @@ else.
 
 ## Reading and editing
 
-A block that has a stick diagram in `framework_tests/stick/`, which is to
-replace its pictures (proposals/stick_blocks.md, steps 4 and 5), says the same
-in both until its port: a change to its pictures, or to what its layout or
-parameters state, is made in its diagram too, or
-`//framework_tests:stick_pictures_test` fails, printing what each says.
-
 Positions count as the parser's messages do, `line L, column C`: lines from the
 first line below the header, columns from the left edge, both from 1. In stacked
 pictures, lines run on through all of them.
@@ -1846,7 +1839,7 @@ pictures, lines run on through all of them.
   `--over` draws the constant `TOP` over them, each with its call's layer
   defaults, as explain shows an overlay, with where it covers them; each further
   `--over` draws another over those before it, in order:
-  `ruler blocks/resistor_preamp/resistor_preamp_layout.py ROUTING --over COLUMNS --over HEADS`
+  `ruler ledare/layout/routing/pictures/edits_fixture_default.py BASE --over TOP`
   counts lines as explain does.
 - `... :edit -- check FILE...` reads every picture in the files and reports
   errors and pictures not in their kept form.

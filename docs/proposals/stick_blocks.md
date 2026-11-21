@@ -1,15 +1,16 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2, 3, 4, 6b and 8 are built, and step 5 has
-ported every block but the resistor preamp, which waits for Stick's hierarchy
-([stick_hierarchy.md](stick_hierarchy.md)); step 6's reports in the diagram's
-names and step 7 remain. Step 2 is done, the harness's list empty since a
-frame's tracks keep their written order strictly (2f, below), step 3 built the
-framework's build actions that draw a leaf block from its diagram, and step 4
-ported the first block, the mirror bank, which draws from its own. Step 2 is
-detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)),
-and step 3 in one ([Step 3 in detail](#step-3-in-detail)); steps 4 to 7 are to
-be detailed as they come. What step 2 needs has landed: Stick's front end
+Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b and 8 are built, step 5 having
+ported every block, the resistor preamp last; step 6's reports in the diagram's
+names and step 7 remain, of which the comparisons of the diagrams with the
+pictures went with the last picture. Step 2 is done, the harness's list empty
+since a frame's tracks keep their written order strictly (2f, below), step 3
+built the framework's build actions that draw a leaf block from its diagram, and
+step 4 ported the first block, the mirror bank, which draws from its own. Step 2
+is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)), and step 3 in one
+([Step 3 in detail](#step-3-in-detail)); steps 4 to 7 are to be detailed as they
+come. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
@@ -188,12 +189,12 @@ against their blocks.
    - Built: `stick_expansion::declarations` (`ledare/layout/stick/expansion/`,
      decisions/routing.md, "Stick's expansion writes a variant's rows'
      declarations as Python's API writes them, ..."), and
-     `//framework_tests:stick_declarations_test`, which holds each of the
-     seven's declarations, in every declared variant of its block on each PDK,
-     to its Python's. One difference stays, which it pins: the buck stage's
-     rings are named by their top rails, as a diagram names no ring. The voltage
-     divider's authored variants were compared from when their Python placed the
-     pictures' row of resistors
+     `//framework_tests:stick_declarations_test`, which held each of the seven's
+     declarations, in every declared variant of its block on each PDK, to its
+     Python's, until step 7's first piece removed it. One difference stayed,
+     which it pinned: the buck stage's rings are named by their top rails, as a
+     diagram names no ring. The voltage divider's authored variants were
+     compared from when their Python placed the pictures' row of resistors
      ([done/procedural_layouts.md](done/procedural_layouts.md), step 5a), where
      it had drawn its units with `layout.resistors` and declared no rows, until
      they became a block of their own (Decided, 8). The Miller OTA on sky130A
@@ -222,7 +223,7 @@ against their blocks.
 
    - Built: `capacitors(..., contacts = "left")` in stick_format.md, the front
      end and the expansion, and in the Miller OTA's diagram, whose rows
-     stick_declarations_test now holds equal to its Python's on gf180mcuD.
+     stick_declarations_test then held equal to its Python's on gf180mcuD.
 
 2. **The graph,** graph.proto from a `Variant` and the placed rows, with the
    statements and the provenance, in six MRs: 2a the wires, contacts and gates
@@ -336,13 +337,13 @@ against their blocks.
      layout module stated beside its picture, the guard ring's vss landing left
      of the outer ring's vdd landing on `m2` and `m3`
      (`left_of(ring_landing, outer_landing)` under `second_ring`), which
-     `stick_pictures_test` didn't compare, as it leaves orders out: without it,
+     `stick_pictures_test` didn't compare, as it left orders out: without it,
      vss's `m1` rail on gf180mcuD carried 1.03 of its electromigration limit.
      Its cell is 3.8 % smaller on gf180mcuD and 0.7 % on sky130A; its checks and
      its spec pass with the same shortfalls, the guard rings' named by their top
      rails, and gf180mcuD's sign-off rates DMF.5's route end pads Not OK, 13
      landings without a pad; its MR gives the tables. It left the comparisons
-     with its Python, and `stick_declarations_test` pins no difference now.
+     with its Python, and `stick_declarations_test` pinned no difference since.
      `buck_stage_stick_test` holds the counterparts of its pictures' test: its
      rings as its parameters choose them, and labels renamed drawing the same
      cell; its proof's soundness test draws its diagram through `references`.
@@ -417,7 +418,7 @@ against their blocks.
      carrying 0.91 of their electromigration limit against the picture's 0.82.
      Three `mirror_x` statements over the crossings' outer tracks hold their
      free ends at the other net's steps' images, as the picture's mirror image
-     held them, which `stick_pictures_test` doesn't compare: without them the
+     held them, which `stick_pictures_test` didn't compare: without them the
      inputs' capacitances to the outputs differed by 0.75 of the symmetry test's
      tolerance. Its cell is 0.77 % smaller; its checks and its spec pass with
      the same shortfalls, the symmetry test's nearest at 0.49 of its tolerance
@@ -491,7 +492,7 @@ against their blocks.
      that levels the core's ground rail with RZ's tap's lands on the ground
      rail's end by a via stack of its own, as on gf180mcuD on m2, which leaves
      out's m3 column no room within the rail. Its declarations equal its
-     Python's, `stick_pictures_test` pins that landing as gf180mcuD's, and
+     Python's, `stick_pictures_test` pinned that landing as gf180mcuD's, and
      `_STICK_FAILURES` is empty.
 
    - Built, the Miller OTA, its second MR: `blocks/miller_ota/miller_ota.stk`,
@@ -534,8 +535,8 @@ against their blocks.
      lowered test draws on both PDKs, one cut at one landing and two along the
      rail at the other's and its column's. The divider's diagram states vss's
      single cut at its landing on the body on gf180mcuD, and
-     `stick_pictures_test` pins that difference no longer; its heads' two
-     landings stay pinned, as `cuts` is room in one via.
+     `stick_pictures_test` pinned that difference no longer; its heads' two
+     landings stayed pinned, as `cuts` is room in one via.
 
    - Built, before the StrongARM's port: a diagram's `no_end_pads` of the vias
      of joins that it names by their labels, `at = [...]`, today's `at` of the
@@ -550,8 +551,8 @@ against their blocks.
      the folded cascode's the facing ends of f1's and f2's, and the low-offset
      OTA's its four m3 landings between its pair's gates and the six collector
      ends over its upper pair row, where they had released every via of those
-     nets on those layers, and `stick_pictures_test` compares `at`, stack by
-     stack, which all three meet with no difference pinned. The fixtures
+     nets on those layers, and `stick_pictures_test` compared `at`, stack by
+     stack, which all three met with no difference pinned. The fixtures
      no_end_pads_at (read, and refused), released and released_landing
      (checked), and the expansion's no_end_pads_at, which the lowered test draws
      on gf180mcuD, the rooms released at the named vias and kept at their wires'
@@ -741,6 +742,54 @@ against their blocks.
      the normal form's test took the resistor preamplifier's picture for the six
      cases that used its picture.
 
+   - Built, the resistor preamplifier, the last: its diagram, written from its
+     picture and its two overlays, `ROUTING`, `COLUMNS` and `HEADS`, held to
+     them by `stick_pictures_test` with two kinds of difference pinned: each of
+     the loads' terminals landed once where the picture landed it twice, one
+     each side of its label, which no diagram can say, and the outputs' `m2` 0.2
+     µm wide, as each output's one strap carries the whole tail (below); then
+     moved to `blocks/resistor_preamp/resistor_preamp.stk` as the block's
+     `layout`, its layout module and `picture_explain` gone, and its parameters'
+     single cuts its `single_cuts`, the field reserved. It places no child
+     block, so it needed nothing of Stick's hierarchy. It keeps what the Python
+     stated beside its picture: `clear` over the quad, `vdd`'s width, `vss`'s
+     single cuts, re-measured, as two make the cell 0.48 µm taller where M1/M2's
+     compactness, the picture's reason, holds either way, and its `drawable`'s
+     refusals of other tail ratios and finger counts as a `require`, but one
+     strip a load, which it draws. Beyond its picture it states two things that
+     the picture's drawing held: each crossing's steps within the quad's tail
+     contacts second from the axis (`left_of`), without which the lowering stood
+     them 3.26 µm from the axis, a tie of its wire length, and the inputs' and
+     outputs' capacitances stood up to 5.0 times the symmetry test's tolerance
+     apart, with them each step's `m2` 0.14 µm from the other net's free end
+     across the axis, as the picture drew them, the inputs' steps' centres 0.14
+     µm from it and the outputs', 0.2 µm wide, 0.17 µm, and 19.1 % (the
+     picture's 17.4 %); and the outputs' `m2` 0.2 µm wide (`width`), without
+     which each output's one strap carried 1.03 of its electromigration limit,
+     with it 0.72, where the picture's two runs carried 0.55
+     (decisions/blocks.md, "The resistor-load preamplifier's loads are left on
+     `m2` by one landing of two cuts on each terminal, ..." and "The
+     resistor-load preamplifier's stick diagram holds each crossing's steps
+     ..."). Its cell is 12.6 % smaller (772.99 µm²); its checks and its spec
+     pass with the same shortfalls and ratings, the bandwidth after layout 1.2 %
+     lower, 730.1 MHz, the worst of electromigration 0.72 where it was 0.62; its
+     MR gives the tables. Of its size variants it draws one of six where its
+     picture drew two: bias devices twice as long widen the reference's row past
+     the replica's, which the diagram writes the tail's columns within and
+     beside the reference, the follow-up that the Miller OTA's port left
+     (done/stick.md, "Open questions", "A column between two bands' ends, whose
+     order the rows' placement decides"). No block places it.
+     `resistor_preamp_stick_test` holds the counterparts of its picture's test
+     (its rows, the gaps that its one lowering derives, `clear` refused at its
+     place by the front end and in the drawn cell by `finish`, each crossing's
+     outer tracks mirrored by the axis, labels renamed drawing the same cell),
+     its layout test its pins, its landings and widths, a parent's connections
+     and the parameters that it refuses, `stick_diagrams_test` its unpaired
+     points, none, as its picture's `Expansion.asymmetric` had none, and
+     `derived_gaps_test` and its proof's soundness test draw it from its
+     diagram. With the last picture went the comparisons of the diagrams with
+     the pictures (step 7, below).
+
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 
@@ -859,6 +908,18 @@ against their blocks.
    final status. concepts.md and decisions.md name stick diagrams where they
    name pictures. Not before each test of what a statement or a symmetry does on
    a picture has its counterpart on Stick ([Acceptance](#acceptance)).
+
+   - Begun, with the resistor preamplifier's port, the last picture's: the tests
+     that held a diagram to its block's picture or its Python had nothing left
+     to compare, and went: `stick_pictures_test`, its normal form's test,
+     `stick_pictures.py` and its golden, `stick_declarations_test`,
+     `stick_layouts_compare` and `graph_parts.py`, the harness's `GENERATORS` of
+     picture layouts, and `lowering_requests.py` with the three tests of the
+     blocks' requests through their messages that read its layouts, as no layout
+     of Python's lowers since (the messages' own tests in ledare hold them on
+     Ledare's fixtures); the recorder,
+     `//framework_tests:lowering_requests_record`, records the lowering's and
+     the pictures' packages' tests alone. The rest of the step stays.
 
 8. **A column held within its bands' ends, and a strap's landing at its rail's
    end,** once the lowering's IR holds the two relations, which the lowering
@@ -1265,7 +1326,8 @@ seven from theirs, which 2c builds and every later MR runs:
   segments by layer, drawn from the diagram and from the block's picture as the
   layout action draws it, whose graph it takes as lowering_requests.py takes a
   layout's first request; a net's are those that join its pins. Each MR from 2c
-  on gives its table in its description.
+  on gave its table in its description, until the last picture's port removed
+  the comparison, the first piece of step 7 (step 7, "Begun").
 
 The harness reaches the lowering only through routing/lowered.py, whose `lower`
 builds the request from the layout's snapshot and sends it to the Rust `lower`
@@ -1414,9 +1476,9 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   comparison's table and the tests' measured times. Built:
   `Layout.place_declarations` (ledare/layout/rows/from_message.py), tested in
   `//ledare/layout:place_declarations_test`, by which lowered_test.py now places
-  its rows, rows/declared.py staying for stick_declarations_test;
-  `expand_leaving_out` and `stick_expand --leave-out` (2a, above); and in
-  `framework_tests` the harness (stick_layouts.py), its tests
+  its rows, rows/declared.py staying for stick_declarations_test until step 7's
+  first piece; `expand_leaving_out` and `stick_expand --leave-out` (2a, above);
+  and in `framework_tests` the harness (stick_layouts.py), its tests
   `stick_<block>_check_test_<pdk>`, the list (stick_layouts_failures.py), the
   goldens of the cells that lower, which those tests hold, and of the expansions
   as text, without lowering (`stick_expansions_golden`), and
@@ -1790,16 +1852,17 @@ of the text alone, as before. A variant's own build checks it.
   for byte. So the harness's lowered layouts, which pass `finish`, DRC and LVS,
   stand for the actions' on the real diagrams without a port.
 - `table_test`, of the reasons from the BUILD.
-- **`//framework_tests:stick_pictures_test`:** for the seven diagrams' variants
-  that a picture draws, what each diagram says, held to what its block's picture
-  says today, but for the differences that it pins with their reasons, by
-  variant, and its golden file line for line: the statements, the abutting edges
-  and the pins' places, and the routing's connectivity, each via and export
-  placed by the rows' terminals nearest it, of each layout's first request of
-  the lowering, before any solve; the orders left out ([Decided](#decided), 2).
-  So a picture that moves before its port fails it until its diagram moves too,
-  and a port starts from a diagram that states what its picture states
-  ([A port, steps 4 and 5](#a-port-steps-4-and-5)).
+- **`//framework_tests:stick_pictures_test`,** until the last picture's port
+  removed it, the first piece of step 7 (step 7, "Begun"): for the seven
+  diagrams' variants that a picture drew, what each diagram said, held to what
+  its block's picture said, but for the differences that it pinned with their
+  reasons, by variant, and its golden file line for line: the statements, the
+  abutting edges and the pins' places, and the routing's connectivity, each via
+  and export placed by the rows' terminals nearest it, of each layout's first
+  request of the lowering, before any solve; the orders left out
+  ([Decided](#decided), 2). So a picture that moved before its port failed it
+  until its diagram moved too, and a port started from a diagram that stated
+  what its picture stated ([A port, steps 4 and 5](#a-port-steps-4-and-5)).
 
 The harness keeps its own draw: its stages' times and outcomes, its limit on a
 lowering's CPU and the search's modes (`free`, `limits`), which no build gives,
@@ -1853,7 +1916,9 @@ A port is done when:
   draws from its own diagram, it has no picture to hold the diagram to: the MR
   takes the block out of the test, with its pinned differences and their lines
   in the test's golden file, and the block's own diagram is then what its
-  goldens and checks hold.
+  goldens and checks hold. Every port met it; the resistor preamplifier's, the
+  last, removed the test with the other comparisons, as no picture remained
+  (step 7, "Begun").
 
 ### The pictures' removal, step 7
 
@@ -1894,7 +1959,13 @@ a block's, and in the crate's fixtures or the lowering's tests for Ledare's own
 
 The mirror bank's have theirs since step 4, in
 `framework_tests/mirror_bank_stick_test.py` and `stick_diagrams_test`'s unpaired
-points; its picture's test is gone with its picture.
+points; its picture's test is gone with its picture. So have the other blocks'
+since their ports in step 5, the resistor preamplifier's last, in
+`framework_tests/resistor_preamp_stick_test.py` (`clear` refused at its place
+and checked by `finish` in the drawn cell, the gaps that its lowering derives)
+and in `stick_diagrams_test`'s unpaired points, none, as its picture had none;
+its technique of `vdd`'s width, which `test_states_its_techniques` held, its
+layout test holds on the drawn cell.
 
 A test of what only a picture has, an edit tool's or a picture's text, goes with
 the pictures.

@@ -1,5 +1,0 @@
-# The differences between the stick diagrams and their blocks' pictures that
-# stick_pictures_test pins, each variant's by the kind that explains it
-# (stick_pictures.py, EXPECTED, which gives the reasons). Written by
-#   bazel run //framework_tests:stick_pictures_test -- --update
-# which writes only lines that a kind pinned for the variant explains.

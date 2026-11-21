@@ -57,7 +57,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout.layout import Layout, LayoutGenerator
+from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.pictures.derived_gaps import (
     chosen,
@@ -76,12 +76,11 @@ from tools.python import sharded_unittest
 
 @dataclass(frozen=True)
 class Target:
-    """A block's or a variant's layout on a PDK: its name, its layout
-    generator (module:attribute) and its parameters library (module); or,
-    where it draws from its stick diagram, its block's schematic generator
-    (module:function) and the package whose diagram the test's arguments
-    give (`diagram`); or, where it draws from its procedural layout, its
-    schematic generator and the name of the block whose script they give
+    """A block's or a variant's layout on a PDK: its name, its block's
+    schematic generator (module:function) and its parameters library
+    (module), and where it draws from its stick diagram, the package whose
+    diagram the test's arguments give (`diagram`), or where it draws from
+    its procedural layout, the name of the block whose script they give
     (`script`)."""
 
     name: str
@@ -126,13 +125,13 @@ def _scripts(package: str, *names: str, schematic: str) -> list[Target]:
     ]
 
 
-# Every block's and variant's layout whose rows' gaps derive. The blocks
+# Every block's and variant's layout whose rows' gaps derive: the blocks
 # that draw from their stick diagrams, the current DAC, the current mirror,
 # the double tail, the folded cascode, the inverter, the Miller OTA, the
 # mirror bank, the OTA, the low-offset OTA, the power switch, the
-# preamplifier and the StrongARM, are here too (`_diagrams`), the folded
-# cascode in a group of its own, as its draws take a group's time,
-# inverter_x3 among the inverter's, the buffer's: their
+# preamplifier, the resistor-load preamplifier and the StrongARM
+# (`_diagrams`), the folded cascode in a group of its own, as its draws take
+# a group's time, inverter_x3 among the inverter's, the buffer's: their
 # rows are placed by `place_rows`, as a Python layout's are, which `stated`
 # pins the gaps in, and the test's arguments in BUILD.bazel give their
 # diagrams; and the double tail's procedural layout (`_scripts`), whose
@@ -169,12 +168,7 @@ LAYOUTS: dict[str, list[Target]] = {
         *_diagrams("ota", "ota", "ota_fast"),
     ],
     "D": [
-        *_layouts(
-            "resistor_preamp",
-            "resistor_preamp.resistor_preamp_layout:resistor_preamp_layout",
-            "resistor_preamp",
-            pdks=("sky130A",),
-        ),
+        *_diagrams("resistor_preamp", "resistor_preamp", pdks=("sky130A",)),
         *_diagrams("mirror_bank", "mirror_bank", pdks=("gf180mcuD",)),
         *_diagrams("strongarm", "strongarm", "strongarm_four_tracks"),
         *_scripts("double_tail", "double_tail_procedural", schematic="double_tail"),
@@ -284,11 +278,11 @@ class _Script:
         return layout
 
 
-def _drawer(
-    target: Target,
-) -> LayoutGenerator[Message] | diagram.DiagramLayout | _Script:
-    """What draws ``target``: its layout generator, or its diagram or its
-    procedural layout, drawn in the test's process as a tool draws it."""
+def _drawer(target: Target) -> diagram.DiagramLayout | _Script:
+    """What draws ``target``: its diagram or its procedural layout, drawn in
+    the test's process as a tool draws it. No block's layout is Python's
+    since the resistor-load preamplifier's port, the last picture's
+    (proposals/stick_blocks.md, step 5)."""
     if target.script:
         package, file, descriptors = _Diagrams.scripts[target.script]
         processes = importlib.import_module(target.parameters).PROCESSES
@@ -305,24 +299,19 @@ def _drawer(
                 _Diagrams.host,
             )
         )
-    if target.diagram:
-        file, descriptors = _Diagrams.files[target.diagram]
-        processes = importlib.import_module(target.parameters).PROCESSES
-        return diagram.DiagramLayout(
-            diagram.schematic_generator(target.generator),
-            diagram.Diagram(
-                file,
-                descriptors,
-                tuple(processes),
-                f"//blocks/{target.diagram}:{target.name}",
-            ),
-            _Diagrams.programs,
-        )
-    module, _, attribute = target.generator.partition(":")
-    found = getattr(importlib.import_module(module), attribute)
-    assert isinstance(found, LayoutGenerator)
-    generator: LayoutGenerator[Message] = found
-    return generator
+    assert target.diagram, f"{target.name}: no diagram or script draws it"
+    file, descriptors = _Diagrams.files[target.diagram]
+    processes = importlib.import_module(target.parameters).PROCESSES
+    return diagram.DiagramLayout(
+        diagram.schematic_generator(target.generator),
+        diagram.Diagram(
+            file,
+            descriptors,
+            tuple(processes),
+            f"//blocks/{target.diagram}:{target.name}",
+        ),
+        _Diagrams.programs,
+    )
 
 
 class DerivedGapsTest(unittest.TestCase):

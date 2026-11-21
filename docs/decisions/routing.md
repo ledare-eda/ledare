@@ -465,13 +465,16 @@ widths', same metals' and withins'. So a client in either language, Python's
 records through graph_messages.py or Rust through buffa, builds the graph that
 the lowering reads, with no value that only one side holds; the conversions'
 tests take hand-built graphs of every field, a hand-written textproto to the
-same bytes in both languages, every picture fixture's graph and every block's
-(framework_tests/graph_messages_test.py). *Rejected:* the graph in
-lowering.proto (the IR is its clients', which build it without the lowering); a
-node's kind as a field of one message for all (each kind's fields apart, and an
-unset kind not refused); an unset enum read as its default (a hand-written
-message that leaves a direction out would draw something); `native_area` as an
-optional bool and a flag for "auto" (two fields for one value).
+same bytes in both languages, and every picture fixture's graph; every block's
+too while layouts of Python's lowered (framework_tests/graph_messages_test.py,
+which went with the last picture, proposals/stick_blocks.md, step 7), as a
+diagram's block's graph reaches the lowering through these messages in its build
+actions. *Rejected:* the graph in lowering.proto (the IR is its clients', which
+build it without the lowering); a node's kind as a field of one message for all
+(each kind's fields apart, and an unset kind not refused); an unset enum read as
+its default (a hand-written message that leaves a direction out would draw
+something); `native_area` as an optional bool and a flag for "auto" (two fields
+for one value).
 
 **A layout's statements' message (statements.proto, beside statements.py) is a
 oneof of `Stated`'s nineteen kinds, in its order, each field for field, and
@@ -491,13 +494,15 @@ value that the file doesn't know, naming the field, and a statement that
 that the API wouldn't take. So a client in either language, Python's records
 through statements_messages.py or Rust through buffa, states what the lowering
 reads; the conversions' tests take every kind, a hand-written textproto to the
-same bytes in both languages, every picture fixture's statements and every
-block's (framework_tests/statements_messages_test.py). *Rejected:* messages of
-their own for the kinds that the parameters and the cell hold (two messages for
-one statement); the statements in lowering.proto (every client states them, not
-the lowering alone); a package of their own (one message for one statement, in
-the package of the code that owns it); the relaxations as one message with a
-kind (the oneof's field says it, as the cell's records do).
+same bytes in both languages, and every picture fixture's statements; every
+block's too while layouts of Python's lowered
+(framework_tests/statements_messages_test.py, which went with the last picture,
+proposals/stick_blocks.md, step 7). *Rejected:* messages of their own for the
+kinds that the parameters and the cell hold (two messages for one statement);
+the statements in lowering.proto (every client states them, not the lowering
+alone); a package of their own (one message for one statement, in the package of
+the code that owns it); the relaxations as one message with a kind (the oneof's
+field says it, as the cell's records do).
 
 **The lowering's requests and its results, a decision, a drawing, a room or a
 failure, are messages (lowering.proto, in the lowering's package), each record
@@ -742,57 +747,60 @@ rows placed again in other frames than the first request's would, whose gap no
 statement of the layout's gives. So a program in another language, Rust through
 buffa, reads and writes the requests and the results with no value that only one
 side holds; the conversions' tests take a hand-written drawing request to the
-same bytes in both languages, every picture fixture's first request and every
-block's (framework_tests/lowering_messages_test.py), and the decisions and
-drawing requests of requests_test, which draw the same through their messages;
-and the drawings of some picture fixtures, a failed lowering's room's request
-and its room, and rooms, conflicts and failures of every kind
-(results_messages_test). *Rejected:* proto maps (their order isn't defined, and
-the errors read it); a set in the order that Python iterates it (a hash's order,
-so bytes that differ from run to run); an empty message read as None (none of
-the objects, or an empty selection, would come back as None); an edge enum of
-the lowering's own (the port's edge is the schematic's, which circuit.proto
-holds); the offsets by the lowering's variables, which the drawing request read
-back by building each row's and frame's key (a message of the lowering's names,
-which a reader in another language would build as the lowering does); one field
-of the rows' and the frames' offsets by name (a row and a frame may share a
-name, as request_testing's `frames_rows`' do, and each would take the other's
-offset); an offset of a row or a frame that the rows don't hold taken, as a
-chosen option of no choice is (the drawing would pass over part of its decision
-without a word); an option read with `int()`'s grammar (Unicode's decimal
-digits, its whitespace, signs and underscores, which a Rust decoder would have
-to copy, for names that the lowering never writes); the rail's height past 64
-bits, and a shape moved with its row past them, as known differences, the Rust
-panicking where the Python went on (a request that decodes would fail in one
-program alone); the 32 bits of the decks' coordinates alone, without the checks'
-reach (KLayout answers wrongly or never within it); the width as an i128 through
-the graph's crates (graph.proto's width is 64 bits, and every crate that reads a
-segment would carry the wider one for a rail that no layout has); such a value
-carried in 128 bits through the Constraints and the metric (the solver takes 64
-bits, so it could only fault there or be dropped as a constant), and a fault in
-both (a bug's exit on a request that decodes); an exact condition for a via's
-pads (it would copy `devices::primitives::via`'s sums, which change with it); a
-grid that isn't positive refused at each first division by it and at
-`least_length`'s loop, where one below 0 grew a run's length for ever (exact,
-but at 26 or more sites in each program, across the port's steps 4 to 8); a
-raster whose size doesn't depend on the reach (it removes the limit but changes
-the closing's algorithm, better done in the Rust after the swap); no limit on
-the raster (a reach large against the grid fails without a result where the
-request decodes, an unplanned error on accepted input); the ways of the vias'
-cuts by via and the orders taken as fields of their own beside the choices'
-values (two records of one value, which their readers could take apart, as a
-via's way that its room's contradicts); and a room's mode of one way read as a
-statement's (a drawing request's decision of one option, which no statement
-gives, would go unpinned, and stated back draw another way).
+same bytes in both languages, every picture fixture's first request, and every
+block's while layouts of Python's lowered
+(framework_tests/lowering_messages_test.py, which went with the last picture,
+proposals/stick_blocks.md, step 7), and the decisions and drawing requests of
+requests_test, which draw the same through their messages; and the drawings of
+some picture fixtures, a failed lowering's room's request and its room, and
+rooms, conflicts and failures of every kind (results_messages_test). *Rejected:*
+proto maps (their order isn't defined, and the errors read it); a set in the
+order that Python iterates it (a hash's order, so bytes that differ from run to
+run); an empty message read as None (none of the objects, or an empty selection,
+would come back as None); an edge enum of the lowering's own (the port's edge is
+the schematic's, which circuit.proto holds); the offsets by the lowering's
+variables, which the drawing request read back by building each row's and
+frame's key (a message of the lowering's names, which a reader in another
+language would build as the lowering does); one field of the rows' and the
+frames' offsets by name (a row and a frame may share a name, as
+request_testing's `frames_rows`' do, and each would take the other's offset); an
+offset of a row or a frame that the rows don't hold taken, as a chosen option of
+no choice is (the drawing would pass over part of its decision without a word);
+an option read with `int()`'s grammar (Unicode's decimal digits, its whitespace,
+signs and underscores, which a Rust decoder would have to copy, for names that
+the lowering never writes); the rail's height past 64 bits, and a shape moved
+with its row past them, as known differences, the Rust panicking where the
+Python went on (a request that decodes would fail in one program alone); the 32
+bits of the decks' coordinates alone, without the checks' reach (KLayout answers
+wrongly or never within it); the width as an i128 through the graph's crates
+(graph.proto's width is 64 bits, and every crate that reads a segment would
+carry the wider one for a rail that no layout has); such a value carried in 128
+bits through the Constraints and the metric (the solver takes 64 bits, so it
+could only fault there or be dropped as a constant), and a fault in both (a
+bug's exit on a request that decodes); an exact condition for a via's pads (it
+would copy `devices::primitives::via`'s sums, which change with it); a grid that
+isn't positive refused at each first division by it and at `least_length`'s
+loop, where one below 0 grew a run's length for ever (exact, but at 26 or more
+sites in each program, across the port's steps 4 to 8); a raster whose size
+doesn't depend on the reach (it removes the limit but changes the closing's
+algorithm, better done in the Rust after the swap); no limit on the raster (a
+reach large against the grid fails without a result where the request decodes,
+an unplanned error on accepted input); the ways of the vias' cuts by via and the
+orders taken as fields of their own beside the choices' values (two records of
+one value, which their readers could take apart, as a via's way that its room's
+contradicts); and a room's mode of one way read as a statement's (a drawing
+request's decision of one option, which no statement gives, would go unpinned,
+and stated back draw another way).
 
 **The lowering's recording holds each request whole, as the program reads it,
 and none of it is checked in.** An entry (lowering_corpus.proto's `CorpusEntry`)
 is the requests that one case's lowerings made, in their order, each a
 `LoweringRequest`: a drawing request holds its first request again, and a room's
 request its failed one, so that each can be given to `lower` as it is. The
-recording of every layout's and test's requests is made on demand, outside the
-source tree, at the caller's side's call of the program (routing/lowered.py's
-`result_of`; `//framework_tests:lowering_requests_record`). The program's paths
+recording of the tests' requests is made on demand, outside the source tree, at
+the caller's side's call of the program (routing/lowered.py's `result_of`;
+`//framework_tests:lowering_requests_record`), and of every layout's while
+layouts of Python's lowered, until the last picture's port. The program's paths
 are held by reasoned tests on small, readable inputs, which say what each result
 must hold and why (proposals/done/lowering_in_rust.md, Decided 07). *Rejected:*
 a curated corpus of recordings checked in, which held the Python library to its
@@ -6403,16 +6411,16 @@ language, and the expansion writes the layers as written. The field is the
 cell's message, which says nothing of Stick's, so that whatever writes an
 `Expanded`, a layout script among them (proposals/done/procedural_layouts.md),
 states its open layers in it; the drawing step's `mark` applies it, which the
-harness of framework_tests calls too, so that `stick_pictures_test` compares a
-diagram's open layers with its picture's Python. *Rejected:* a kind of
-statements.proto's `Statement` in the `Expanded`'s `statements` (no statement of
-the lowering's or of `Layout.state`, which `finish` checks against the drawn
-shapes: leaving a layer open changes the fill alone); an attribute of the
-block's BUILD (what a parent may route over is a fact of the layout, which its
-layout states, as the Python did, and which variants may differ in); one reason
-for every layer left open (each call of Python's carries its own, which the cell
-records); the mark's closure in Rust (a second copy of `Layout.leave_open`'s,
-which reads the PDK's marks).
+harness of framework_tests calls too, so that `stick_pictures_test` compared a
+diagram's open layers with its picture's Python while the pictures drew the
+blocks. *Rejected:* a kind of statements.proto's `Statement` in the `Expanded`'s
+`statements` (no statement of the lowering's or of `Layout.state`, which
+`finish` checks against the drawn shapes: leaving a layer open changes the fill
+alone); an attribute of the block's BUILD (what a parent may route over is a
+fact of the layout, which its layout states, as the Python did, and which
+variants may differ in); one reason for every layer left open (each call of
+Python's carries its own, which the cell records); the mark's closure in Rust (a
+second copy of `Layout.leave_open`'s, which reads the PDK's marks).
 
 **A block whose pins a parent lands on draws its pin columns a via's pad wide,
 by `column(..., width = ...)`: the greater of the layer's least width and the
@@ -6520,19 +6528,20 @@ inner parts of each half's set, the folded cascode's the facing ends of f1's and
 f2's collectors, and the low-offset OTA's the six collector ends over its upper
 pair row, where a release of the nets on the layer released every other end too:
 the folded cascode's DMF.5 findings rose from 110 to 174 so (!801).
-`stick_pictures_test` holds each diagram's `at` to its picture's, stack by
-stack. *Rejected:* a keyword on a join, `end_pads = False`, as `cuts` is written
-on its join (the release carries its metals and its reason, which a keyword
-would repeat at each join and its image, where `cuts` takes no reason and names
-one via's room; one statement states them once and names its joins, as `left_of`
-names its things); the vias by the expansion's names as strings (they come from
-the rows' names of contacts, counted, which an edit or another finger count
-moves, "The expansion names what it makes of the graph and the statements from
-the diagram's labels, ..."); `at` beside `nets` (a join's net is its own, and
-two that disagreed would be a second way to say one thing); a release of a wire,
-by its label (it releases the vias of every join of the wire, the middle of a
-collector too, which no picture's `at` names); and a landing that stays
-unlabelled (a release at a strap's landing would have no form).
+`stick_pictures_test` held each diagram's `at` to its picture's, stack by stack,
+until each block's port. *Rejected:* a keyword on a join, `end_pads = False`, as
+`cuts` is written on its join (the release carries its metals and its reason,
+which a keyword would repeat at each join and its image, where `cuts` takes no
+reason and names one via's room; one statement states them once and names its
+joins, as `left_of` names its things); the vias by the expansion's names as
+strings (they come from the rows' names of contacts, counted, which an edit or
+another finger count moves, "The expansion names what it makes of the graph and
+the statements from the diagram's labels, ..."); `at` beside `nets` (a join's
+net is its own, and two that disagreed would be a second way to say one thing);
+a release of a wire, by its label (it releases the vias of every join of the
+wire, the middle of a collector too, which no picture's `at` names); and a
+landing that stays unlabelled (a release at a strap's landing would have no
+form).
 
 **A diagram's orders narrow the lowering's choices and never keep a layout
 legal; a frame's tracks keep their written order strictly, top to bottom; the
@@ -7602,20 +7611,21 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
   power switch's `vss_tie`: the drawing step draws nothing that the expansion's
   IR and statements don't hold (proposals/stick_blocks.md, Decided, 7).
 
-For the seven example diagrams, the declarations are their blocks' Python's but
-for what framework_tests' `stick_declarations_test` pins with its reasons,
-comparing the whole messages. They are the expansion's, not the front end's
-("Stick's expansion depends on its front end, never the reverse, ...").
-*Rejected:* a check of its own in the expansion of what the rows' crate checks
-(a diagram's declaration and Python's would agree only by care, not by
-construction); a ring named by its bottom rail (which may have no label); a
-frame without a label refused (a diagram may not label it where no statement
-names it); one named by its place among the frames (`frame1`, a count, which a
-label may equal, and which moves when a frame is added before it); a body's tap
-options carried to the placement (the rows' placement draws a row of resistors'
-tap itself, and Python's `resistors(...)` states none); a substrate tap as a
-statement of the diagram's that the drawing step draws after the lowering, a
-field of `Expanded` (rows.md, "Taps are rows. ...", gives why).
+For each diagram written from its block's picture, the declarations were its
+block's Python's but for what framework_tests' `stick_declarations_test` pinned
+with its reasons, comparing the whole messages, until the last picture's port.
+They are the expansion's, not the front end's ("Stick's expansion depends on its
+front end, never the reverse, ..."). *Rejected:* a check of its own in the
+expansion of what the rows' crate checks (a diagram's declaration and Python's
+would agree only by care, not by construction); a ring named by its bottom rail
+(which may have no label); a frame without a label refused (a diagram may not
+label it where no statement names it); one named by its place among the frames
+(`frame1`, a count, which a label may equal, and which moves when a frame is
+added before it); a body's tap options carried to the placement (the rows'
+placement draws a row of resistors' tap itself, and Python's `resistors(...)`
+states none); a substrate tap as a statement of the diagram's that the drawing
+step draws after the lowering, a field of `Expanded` (rows.md, "Taps are rows.
+...", gives why).
 
 ## Procedural layouts
 
