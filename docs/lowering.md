@@ -154,6 +154,35 @@ block's parameters state the port's pin (`layout.pins_at`): the lowering puts
 the boundary there, in its own solve, and a place that the other relations can't
 meet makes it infeasible. No other coordinate is stated rather than solved.
 
+An exported pin is long enough for a parent to land on, wherever it is wide
+enough. The lowering holds each export's piece, its segment or with `run` its
+straight run, at least as long along it as the pad on its layer of a via of one
+cut from the conductor next above, as a parent lands on it, wherever the piece
+is wide enough to hold that pad across: the pad's length, laid along the piece,
+where the piece is at least as wide as the pad is across, as the lowering lays a
+parent's pad on a child's pin where only so it fits; the pad's width where the
+piece is as wide as the pad is long, which it then holds either way round. On
+gf180mcuD m2's least width, 280 nm, holds a via2's pad across, and the pad is
+380 nm along: a stub from the cell's edge to its join, which its metal alone
+would draw 285 nm long, is drawn 380 nm long, its join or the cell's edge 95 nm
+further. On sky130A m3's least width, 300 nm, holds no via3's pad, 320 nm
+across, so a pin column that a parent lands on states its `width`
+([stick_format.md, Columns](stick_format.md#columns)), and at 330 nm is held 380
+nm long. It is one difference between the piece's two ends along it, whose
+reason begins `pin of <net>, <segments>:`, in every pass, with no level and no
+tie, which a drawing request's check holds as any other row; no statement
+changes it. An export with `parts`, a rail's pin and the segments that continue
+it, is held so as the one pin that it draws: from its outer end on one side of
+the rail to its outer end on the other, each the far edge of the last segment
+that goes that way, or the rail's own end where none does, which moves with the
+rail's row and frame, wherever the rail is a pad wide across. A pin of the rows
+alone, a terminal or a rail that no segment continues, takes none, as the
+lowering draws none of it, nor does a piece narrower than the pad either way,
+which no parent's via lands on whatever its length. Where the piece's ends can't
+stand that far apart, the solve's conflict names the row (decisions/routing.md,
+"A block whose pins a parent lands on draws its pin columns a via's pad wide,
+...").
+
 A reaching junction is the end of one wire at nothing, which only its
 counterparts under a correspondence hold. Lowering leaves that wire out of the
 length objective and draws the junction as near each counterpart as the other

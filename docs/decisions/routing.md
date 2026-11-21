@@ -7194,46 +7194,84 @@ second copy of `Layout.leave_open`'s, which reads the PDK's marks).
 
 **A block whose pins a parent lands on draws its pin columns a via's pad wide,
 by `column(..., width = ...)`: the greater of the layer's least width and the
-widest pad, measured across the pin, of a via that lands on it.** The lowering
-holds a via's pad on a terminal's layer within the terminal, and a parent's via
-on a child's pin is no exception. A pad's width across the pin is its cut and
-the enclosure on the two sides along the pin, with the cut's end enclosure along
-it. On sky130A m3's least width is 300 nm; the buffer and inverter_x3 land on
-the inverter's m3 pins from m4, by via3, whose pad on m3 is 320 nm across, and a
-via2 from m2 below has a pad of 330 nm on m3, so the inverter states its pin
-columns 330 nm wide there (proposals/stick_hierarchy.md, "The pad on a pin"). On
-gf180mcuD a via2 or via3 pad on m3, a 260 nm cut and 10 nm each side, is 280 nm
-across, m3's least width, and fits exactly, its 60 nm end enclosures along the
-pin; the column states nothing there. The width is a length, a formula, so a PDK
-table writes it. The front end refuses one under the layer's least width, and
-one that isn't a multiple of twice the PDK's grid, as the lowering refuses a
-`width` statement's: a wire centred on its points is drawn a whole even number
-of grid steps wide, and another width would be drawn wider than the room that
-the lowering keeps for its end pads. It refuses two columns that a symmetry
-statement pairs and that are drawn at different widths, each its `width`, else
-that of a `width` statement that sizes its net on its layer, else its layer's
-least. The expansion gives the width to the column's segments as
-`Segment.width`. A net's `width` statement on the column's layer must agree with
-it: the lowering refuses a segment whose own width differs from its net's
-(widths.rs); the statement also lets the lowering stand vias in arrays, which
-the column's `width` doesn't change. Python's `Layout.column` draws its columns
-at the widest pad so (`_column_width`), and native placement a row of resistors'
-terminals ("A row of resistors' terminals hold a via's pad either way"). A
-quarter turn lays a child's pin column across its layer's direction, and a pad
-on a layer runs as the layer does (`primitives::default_horizontal`): on sky130A
-a via3's pad on m3 is 380 nm along m3, taller than a turned 330 nm pin. So the
-lowering lays a via's pads on a pin's layer along the pin where they fit only
-so, each of its ways alike, one cut and two along either axis, as the solve
-chooses among them: where that way's pad on the pin's layer, as its layer runs,
-is wider or taller than the pin and the pad turned a quarter isn't
-(graph_footprints.rs, `fits_pin`, its spans in 128 bits, as a pin's edges within
-64 bits may span past them), and `pads_drawable` reads the way that it chose;
-else as its layer runs, so that no pad that fits its pin today turns, and the
-pin's width across, which the column states, holds it either way. So a gf180mcuD
-m3 pin 380 nm wide and 800 nm tall holds a via3's one cut as m3 runs and its two
-cuts along y turned, 380 by 800 where m3's way is 280 by 900. `quartered`,
-Ledare's fixture of children turned a quarter, lands so on sky130A. *Rejected:*
-a parent's pad that overhangs the child's pin, which the lowering proves apart
+widest pad, measured across the pin, of a via that lands on it; the lowering
+holds each exported pin piece that is a pad wide a pad long, with no statement
+of the child's.** The lowering holds a via's pad on a terminal's layer within
+the terminal, and a parent's via on a child's pin is no exception. A pad's width
+across the pin is its cut and the enclosure on the two sides along the pin, with
+the cut's end enclosure along it. On sky130A m3's least width is 300 nm; the
+buffer and inverter_x3 land on the inverter's m3 pins from m4, by via3, whose
+pad on m3 is 320 nm across, and a via2 from m2 below has a pad of 330 nm on m3,
+so the inverter states its pin columns 330 nm wide there
+(proposals/stick_hierarchy.md, "The pad on a pin"). On gf180mcuD a via2 or via3
+pad on m3, a 260 nm cut and 10 nm each side, is 280 nm across, m3's least width,
+and fits exactly, its 60 nm end enclosures along the pin; the column states
+nothing there. The width is a length, a formula, so a PDK table writes it. The
+front end refuses one under the layer's least width, and one that isn't a
+multiple of twice the PDK's grid, as the lowering refuses a `width` statement's:
+a wire centred on its points is drawn a whole even number of grid steps wide,
+and another width would be drawn wider than the room that the lowering keeps for
+its end pads. It refuses two columns that a symmetry statement pairs and that
+are drawn at different widths, each its `width`, else that of a `width`
+statement that sizes its net on its layer, else its layer's least. The expansion
+gives the width to the column's segments as `Segment.width`. A net's `width`
+statement on the column's layer must agree with it: the lowering refuses a
+segment whose own width differs from its net's (widths.rs); the statement also
+lets the lowering stand vias in arrays, which the column's `width` doesn't
+change. Python's `Layout.column` draws its columns at the widest pad so
+(`_column_width`), and native placement a row of resistors' terminals ("A row of
+resistors' terminals hold a via's pad either way"). A quarter turn lays a
+child's pin column across its layer's direction, and a pad on a layer runs as
+the layer does (`primitives::default_horizontal`): on sky130A a via3's pad on m3
+is 380 nm along m3, taller than a turned 330 nm pin. So the lowering lays a
+via's pads on a pin's layer along the pin where they fit only so, each of its
+ways alike, one cut and two along either axis, as the solve chooses among them:
+where that way's pad on the pin's layer, as its layer runs, is wider or taller
+than the pin and the pad turned a quarter isn't (graph_footprints.rs,
+`fits_pin`, its spans in 128 bits, as a pin's edges within 64 bits may span past
+them), and `pads_drawable` reads the way that it chose; else as its layer runs,
+so that no pad that fits its pin today turns, and the pin's width across, which
+the column states, holds it either way. So a gf180mcuD m3 pin 380 nm wide and
+800 nm tall holds a via3's one cut as m3 runs and its two cuts along y turned,
+380 by 800 where m3's way is 280 by 900. `quartered`, Ledare's fixture of
+children turned a quarter, lands so on sky130A. The child writes no length: the
+lowering holds each exported pin piece, a column's or a wire's, the export's
+segment or with `run` its straight run, at least as long along it as the pad on
+its layer of a via of one cut from the conductor next above, wherever the piece
+is wide enough to hold that pad across, laid along it, and as long as the pad is
+wide where the piece is as wide as the pad is long, which it then holds either
+way round (graph_footprints.rs, `pin_length`, `pin_lengths`). The length is the
+PDK's figure, as the pad is, which the lowering reads; the expansion and
+`stick_check` read none of it. It is one difference between the piece's two ends
+along it, the pad's length less the piece's width, as the wire stands half its
+width past each end, stated in every pass, the discovery problem's, the
+single-cut pass's, the decide pass's and the drawing request's, whose check
+holds it as any row: a row of the model, with no level and no tie. Each piece's
+own width says whether it applies, so two pins that a symmetry statement pairs
+are held alike. An export with `parts`, a rail's pin and its continuations, is
+held whole, as the one rectangle that it draws: its outer ends along the rail,
+each the far edge of the last member segment that goes that way, or the rail's
+own end, which moves with the rail's row and frame, at least the pad's length
+apart wherever the rail is a pad wide across (`rail_pin_length`), as Sol's
+review of !969 found a gf180mcuD m2 rail 285 nm long, continued 5 nm, drawn a
+pin 290 nm long that no parent's via2 lands on. A pin of the rows alone, a
+terminal or a rail that no segment continues, takes none, as the lowering draws
+none of it. Where the piece lacks length, its join or the cell's edge moves a nm
+for each nm: on gf180mcuD, where m2's least width is a via2 pad's width across,
+the input pins' m2 stubs of the OTA, the fast OTA and the double tail, 285 nm
+from the cell's edge to their joins, grew 95 nm, to 380 nm; no column's pin
+piece moved, nor anything on sky130A, where no pin at its layer's least width
+holds a pad across (proposals/stick_column_places.md, step 6). On sky130A
+Ledare's fixture `drawn` takes its `g` pin column across the cell, as its piece
+below its gate's track was 335 nm, shorter than a via3's pad; at its 330 nm the
+rule holds that piece 380 nm long, so the fixture can write it `pin = "bottom"`.
+*Rejected:* a length that the diagram states (each child's tables gain a figure
+of the PDK's via rules, which the lowering knows, and a lack shows only in the
+parent's lowering, as a conflict); every exported pin piece held a pad long,
+whatever its width (it asks 1.18 um of every sky130A m4 pin for a via4 whose pad
+a 300 nm pin can't hold across, and moves the input stubs of the three blocks on
+both PDKs and a fixture's m4 pins, where no parent's via could land on them); a
+parent's pad that overhangs the child's pin, which the lowering proves apart
 from what faces it (the entry on resistors' terminals rejects it for the same
 proof; `connect`'s overhanging pad on the inverter's pin failed met3.2,
 layout_library.md's "Blocks side by side are as close as the rules between their
