@@ -1,0 +1,61 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                d1_col := column("d1", to = "top", pin = "top"),
+                d2_col := column("d2", to = "top", pin = "top"),
+                d_col := column("d", pin = True),
+                left_end(xm, own, xt, ring_top, m6, ring_bottom),
+                right_end(xm, own, xt, ring_top, m6, ring_bottom),
+                s_col := column("s", pin = True),
+                g_col := column("g", pin = True),
+                n_col := column("n", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                xm := cells(
+                    "XM",
+                    turned = {"XM": 90},
+                    above = [
+                        t_ms := track(wire("s", contacts(xm, "s"), s_col, layer = "m4")),
+                        t_mg := track(wire("g", contacts(xm, "g"), g_col, layer = "m4")),
+                        t_md2 := track(wire("d2", d2_col, contacts(xm, "d2"), layer = "m4")),
+                        t_md1 := track(wire("d1", d1_col, contacts(xm, "d1"), layer = "m4")),
+                    ],
+                ),
+                own := row(
+                    "M5",
+                    above = [
+                        t_5 := track(
+                            wire("d", d_col, contacts(own, "d")),
+                            wire("n", contacts(own, "n"), n_col),
+                        ),
+                    ],
+                    below = [t_5g := track(wire("g", gate(own, "g"), g_col))],
+                    sd = "up",
+                ),
+                xt := cells(
+                    "XT",
+                    turned = {"XT": 90},
+                    above = [
+                        t_ts := track(wire("s", contacts(xt, "s"), s_col, layer = "m4")),
+                        t_t := track(
+                            wire("d", d_col, contacts(xt, "d"), layer = "m4"),
+                            wire("g", contacts(xt, "g"), g_col, layer = "m4"),
+                        ),
+                    ],
+                ),
+                ring_top := rail("s", s_col),
+                m6 := row(
+                    "M6",
+                    above = [t_6g := track(wire("g", gate(m6, "g"), g_col))],
+                    below = [t_6 := track(wire("d", d_col, contacts(m6, "d")))],
+                    sd = "down",
+                ),
+                ring_bottom := rail("s", contacts(m6, "s"), s_col, ring = ring_top),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "d1", "d2", "g", "n", "s"]),
+    ],
+)

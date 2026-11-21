@@ -6914,20 +6914,38 @@ it: the lowering refuses a segment whose own width differs from its net's
 (widths.rs); the statement also lets the lowering stand vias in arrays, which
 the column's `width` doesn't change. Python's `Layout.column` draws its columns
 at the widest pad so (`_column_width`), and native placement a row of resistors'
-terminals ("A row of resistors' terminals hold a via's pad either way").
-*Rejected:* a parent's pad that overhangs the child's pin, which the lowering
-proves apart from what faces it (the entry on resistors' terminals rejects it
-for the same proof; `connect`'s overhanging pad on the inverter's pin failed
-met3.2, layout_library.md's "Blocks side by side are as close as the rules
-between their shapes allow."; and `over_reserved`, the fill exclusion, refuses a
-parent's metal over a child, on a layer that the child fills, that stands in the
-fillable interior of its box, beyond the ring at its edge that its fill keeps
-clear and beyond its own shapes and pins, so an overhang into that interior
-fails, as one from a pin inside the StrongARM's m3 would); every `pin` column at
-least a pad wide, as Python's are (it would move the sky130A goldens of ten
-blocks and two framework diagrams that no parent lands on); the `width`
-statement on the pins' nets (it sizes all of a net's metal on a layer, and is
-the lowering's technique, where this is a pin's drawn width).
+terminals ("A row of resistors' terminals hold a via's pad either way"). A
+quarter turn lays a child's pin column across its layer's direction, and a pad
+on a layer runs as the layer does (`primitives::default_horizontal`): on sky130A
+a via3's pad on m3 is 380 nm along m3, taller than a turned 330 nm pin. So the
+lowering lays a via's pads on a pin's layer along the pin where they fit only
+so, each of its ways alike, one cut and two along either axis, as the solve
+chooses among them: where that way's pad on the pin's layer, as its layer runs,
+is wider or taller than the pin and the pad turned a quarter isn't
+(graph_footprints.rs, `fits_pin`, its spans in 128 bits, as a pin's edges within
+64 bits may span past them), and `pads_drawable` reads the way that it chose;
+else as its layer runs, so that no pad that fits its pin today turns, and the
+pin's width across, which the column states, holds it either way. So a gf180mcuD
+m3 pin 380 nm wide and 800 nm tall holds a via3's one cut as m3 runs and its two
+cuts along y turned, 380 by 800 where m3's way is 280 by 900. `quartered`,
+Ledare's fixture of children turned a quarter, lands so on sky130A. *Rejected:*
+a parent's pad that overhangs the child's pin, which the lowering proves apart
+from what faces it (the entry on resistors' terminals rejects it for the same
+proof; `connect`'s overhanging pad on the inverter's pin failed met3.2,
+layout_library.md's "Blocks side by side are as close as the rules between their
+shapes allow."; and `over_reserved`, the fill exclusion, refuses a parent's
+metal over a child, on a layer that the child fills, that stands in the fillable
+interior of its box, beyond the ring at its edge that its fill keeps clear and
+beyond its own shapes and pins, so an overhang into that interior fails, as one
+from a pin inside the StrongARM's m3 would); every `pin` column at least a pad
+wide, as Python's are (it would move the sky130A goldens of ten blocks and two
+framework diagrams that no parent lands on); the `width` statement on the pins'
+nets (it sizes all of a net's metal on a layer, and is the lowering's technique,
+where this is a pin's drawn width); a pad always along its pin's longer side
+(resistors' heads and other pins that hold today's pads would turn theirs, and
+their blocks' goldens move); a child's pin drawn a pad's length across too (a
+column then is wider than a parent needs while upright, and every turned child's
+column a parameter of its turn).
 
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**

@@ -566,15 +566,15 @@ ledare_variant(
     unchecked = _UNCHECKED,
 )
 
-# `placing`'s own single cuts, which its diagram states, its tracks landing
-# on its children's pins, within each of which no second cut fits, and on
-# its columns by one via3 each, six of d's and six of g's; and its four
-# children's, which their cells state, each of theirs four times.
+# `placing`'s own single cuts, which its diagram states of d and g, its
+# tracks landing on its children's pins and on its columns by one via3 each,
+# six of d's and six of g's; and its four children's, which their cells
+# state, each of theirs four times.
 _PLACING_DECLINES = {
     pdk: {"redundant_cuts": {
         "%s: via3" % net: {
             "at_most": 6,
-            "why": "its tracks land on its children's pins, which hold one cut, and on its columns by one cut each, as the fixture draws them",
+            "why": "its diagram states d's and g's cuts single (`single_cuts([\"d\", \"g\"])`), so its tracks land on its children's pins and on its columns by one cut each, where a pin may hold two",
         }
         for net in ("d", "g")
     } | {
@@ -726,6 +726,25 @@ layout_golden_test(
     ],
 )
 
+# The diagram parents whose children are turned a quarter, `quartered`,
+# `turned_checks` and `capped`, drawn in the test's process as their builds
+# drew them.
+[
+    layout_golden_test(
+        name = name + "_drawn_golden",
+        block = ":" + name,
+        processes = [
+            "gf180mcuD",
+            "sky130A",
+        ],
+    )
+    for name in (
+        "capped",
+        "quartered",
+        "turned_checks",
+    )
+]
+
 # The parent drawn in the test's process, its cache keyed by its children's
 # cells and every call checked (parent_drawn_cache_test.py), from the
 # golden test's arguments, which name its layout, its child's and its
@@ -833,5 +852,536 @@ descriptor_set(
         ":placing_proto",
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
+    ],
+)
+
+proto_library(
+    name = "quartered_proto",
+    srcs = ["quartered.proto"],
+    deps = [":drawn_proto"],
+)
+
+py_proto_library(
+    name = "quartered_py_pb2",
+    deps = [":quartered_proto"],
+)
+
+# The descriptors of quartered's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "quartered_descriptors",
+    deps = [
+        ":quartered_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# `quartered`'s own single cuts, which its diagram states of every net, its
+# tracks landing on its children's pins and on its columns by one via3 each,
+# a choice of the fixture's, as a turned drain pin on sky130A, 995 by 330 nm,
+# could hold two; and its four children's, which their cells state, each of
+# theirs four times.
+_QUARTERED_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: via3" % net: {
+            "at_most": cuts,
+            "why": "the fixture's diagram states every net's cuts single (`single_cuts`), so its tracks land on its children's pins and on its columns by one cut each, where a pin may hold two",
+        }
+        for net, cuts in own
+    } | {
+        item: entry | {"at_most": 4 * entry["at_most"]}
+        for item, entry in _GUIDELINE_DECLINES[pdk]["redundant_cuts"].items()
+    }}
+    for pdk, own in (
+        (
+            "gf180mcuD",
+            (
+                ("d", 8),
+                ("g", 10),
+                ("s", 8),
+            ),
+        ),
+        (
+            "sky130A",
+            (
+                ("d", 10),
+                ("g", 10),
+                ("s", 8),
+            ),
+        ),
+    )
+}
+
+# A block drawn from its stick diagram that places the block drawn from its
+# own diagram, `drawn_opened`, four times turned a quarter, quartered.stk:
+# each alone in a row of cells, turned 90, turned 270, mirrored and turned
+# 90, and mirrored and turned 270, its pins m3 bars across after the turn,
+# which its tracks land on from m4, each running to the side of the cell
+# where its pin stands, to a column there, as the child's d and g columns,
+# 255 nm apart on gf180mcuD, leave no room for a track of one to pass the
+# other's pad. Its layout's checks, DRC, LVS and the sign-off among them,
+# and golden read it as any block's.
+ledare_block(
+    name = "quartered",
+    srcs = [
+        "quartered.py",
+    ],
+    children = {"drawn": ":drawn_opened"},
+    generator = "quartered:quartered",
+    guideline_declines = _QUARTERED_DECLINES,
+    layout = "quartered.stk",
+    # None of its own: its children's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "quartered.bench",
+        descriptors = ":quartered_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.QuarteredParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "quartered.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":quartered_py_pb2"],
+)
+
+# `matched`'s single cuts, which its diagram states, its drains' and its
+# sources', from their contacts up to via2, as narrow as `drawn`'s; and on
+# gf180mcuD its two transistors at its row's outer ends, their drains there,
+# which the rows could turn to butt a tap to their source, shared on the
+# axis instead.
+_MATCHED_DECLINES = {
+    pdk: {
+        "redundant_cuts": {
+            "%s: %s" % (net, layer): {
+                "at_most": 1,
+                "why": "the narrow transistors' sources and drains hold one contact each",
+            }
+            for net, layers in (
+                (
+                    "d1",
+                    (contact, "via1", "via2"),
+                ),
+                (
+                    "d2",
+                    (contact, "via1", "via2"),
+                ),
+                (
+                    "s",
+                    (contact, "via1", "via2"),
+                ),
+            )
+            for layer in layers
+        },
+    } | extra
+    for pdk, contact, extra in (
+        (
+            "gf180mcuD",
+            "contact",
+            {"butted_taps": {
+                device: {"why": "each stands at an outer end of its row with its drain there, where the rows could turn it to butt a tap to its source; the pair shares its source on the axis instead, tied to its body by the tap row above"}
+                for device in ("M1", "M2")
+            }},
+        ),
+        (
+            "sky130A",
+            "mcon",
+            {},
+        ),
+    )
+}
+
+# A block drawn from its stick diagram whose two transistors are a matched
+# group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s
+# sizes, leaving m4 and m5 open for a parent's tracks: `turned_checks`'
+# child, which it turns a quarter, so that its group's gates run across
+# where its parent reads them.
+ledare_block(
+    name = "matched",
+    srcs = [
+        "matched.py",
+    ],
+    generator = "matched:matched",
+    guideline_declines = _MATCHED_DECLINES,
+    layout = "matched.stk",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "matched.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "matched.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":drawn_py_pb2"],
+)
+
+proto_library(
+    name = "mim_proto",
+    srcs = ["mim.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "mim_py_pb2",
+    deps = [":mim_proto"],
+)
+
+# The descriptors of mim's messages and the condition's, which its spec of
+# data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "mim_descriptors",
+    deps = [
+        ":mim_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# `mim`'s single cuts, which its diagram states, of its substrate tie s:
+# its dummy transistor's contacts, three, and the vias up to its s column,
+# two of each.
+_MIM_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "s: %s" % layer: {
+            "at_most": cuts,
+            "why": "the dummy transistor, which only ties the substrate, and its column hold one cut each",
+        }
+        for layer, cuts in (
+            (contact, 3),
+            ("via1", 2),
+            ("via2", 2),
+        )
+    }}
+    for pdk, contact in (
+        ("gf180mcuD", "contact"),
+        ("sky130A", "mcon"),
+    )
+}
+
+# A block drawn from its stick diagram of one MIM capacitor, mim.stk, 5 um
+# wide and 8 um long, so that a reference with the two swapped is told
+# apart, and a dummy NMOS whose tap ties the substrate to s: `capped`'s
+# child, which it turns a quarter.
+ledare_block(
+    name = "mim",
+    srcs = [
+        "mim.py",
+    ],
+    generator = "mim:mim",
+    guideline_declines = _MIM_DECLINES,
+    layout = "mim.stk",
+    parameters = {pdk: {
+        "l": {"um": 8},
+        "w": {"um": 5},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "mim.bench",
+        descriptors = ":mim_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.MimParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "mim.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":mim_py_pb2"],
+)
+
+proto_library(
+    name = "capped_proto",
+    srcs = ["capped.proto"],
+    deps = [":mim_proto"],
+)
+
+py_proto_library(
+    name = "capped_py_pb2",
+    deps = [":capped_proto"],
+)
+
+# The descriptors of capped's messages and the condition's, which its spec
+# of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "capped_descriptors",
+    deps = [
+        ":capped_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# A block drawn from its stick diagram that places `mim`, a MIM capacitor 5
+# um wide and 8 um long, turned a quarter, capped.stk, its pins passed
+# through as its own (`pass_through`), so that its LVS compares the
+# capacitor of a turned child with nothing of the parent's own drawn: the
+# proposal expects LVS, which compares the child's cell on its own, width
+# along x, not to see the turn (proposals/stick_hierarchy.md, "Mirrored and
+# turned cells").
+ledare_block(
+    name = "capped",
+    srcs = [
+        "capped.py",
+    ],
+    children = {"mim": ":mim"},
+    generator = "capped:capped",
+    guideline_declines = _MIM_DECLINES,
+    layout = "capped.stk",
+    # None of its own: its child's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "capped.bench",
+        descriptors = ":capped_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.CappedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "capped.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":capped_py_pb2"],
+)
+
+proto_library(
+    name = "turned_checks_proto",
+    srcs = ["turned_checks.proto"],
+    deps = [
+        ":drawn_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "turned_checks_py_pb2",
+    deps = [":turned_checks_proto"],
+)
+
+# The descriptors of turned_checks' messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "turned_checks_descriptors",
+    deps = [
+        ":turned_checks_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# `turned_checks`' single cuts, which its diagram states, its own and its
+# children's alike on both PDKs; and on gf180mcuD the guidelines that its
+# fixture falls short of where it puts each check under its turned children,
+# which turned_checks_test.py holds: M5's source, off its body, as far from
+# its nearest tap, the turned matched pair's, as the fixture stands it; M6's
+# ring, as narrow as the rows draw it, with room for another row of
+# contacts on its left and right, but none on its top, which the turned
+# child above it fills; and M6, a single finger at both ends of its row,
+# its one source at the left, where no tap butts it.
+_TURNED_CHECKS_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: %s" % (net, layer): {
+            "at_most": cuts,
+            "why": "a fixture of the checks under turned children, which states every net's cuts single",
+        }
+        for net, by_layer in (
+            (
+                "d",
+                (
+                    (contact, 3),
+                    ("via1", 3),
+                    ("via2", 3),
+                    ("via3", 2),
+                ),
+            ),
+            (
+                "d1",
+                (
+                    (contact, 1),
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 2),
+                ),
+            ),
+            (
+                "d2",
+                (
+                    (contact, 1),
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 2),
+                ),
+            ),
+            (
+                "g",
+                (
+                    (contact, 2),
+                    ("via1", 2),
+                    ("via2", 2),
+                    ("via3", 4),
+                ),
+            ),
+            (
+                "n",
+                (
+                    (contact, 1),
+                    ("via1", 1),
+                    ("via2", 1),
+                ),
+            ),
+            (
+                "s",
+                (
+                    (contact, 3),
+                    ("via1", 4),
+                    ("via2", 4),
+                    ("via3", 4),
+                ),
+            ),
+        )
+        for layer, cuts in by_layer
+    }} | extra
+    for pdk, contact, extra in (
+        (
+            "gf180mcuD",
+            "contact",
+            {
+                "butted_taps": {"M6": {"why": "a single finger, it stands at both ends of its row, its one source at the left, where the rows could butt a tap; the guard ring around it ties its body instead"}},
+                "guard_rings": {
+                    "ring_top: %s width" % side: {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
+                    for side in ("top", "bottom", "left", "right")
+                } | {
+                    "ring_top: %s room" % side: {"why": "the ring has room for another row of contacts beside its %s side, which the fixture leaves, its top side's filled by the turned child above it" % side}
+                    for side in ("left", "right")
+                },
+                "source_tap_distance": {"M5": {"why": "a fixture of the source taps' check under turned children, whose source stands between two of them, their taps its nearest"}},
+            },
+        ),
+        (
+            "sky130A",
+            "mcon",
+            {},
+        ),
+    )
+}
+
+# A block drawn from its stick diagram that puts the sign-off checks that
+# read placed blocks' geometry under children turned a quarter,
+# turned_checks.stk: `matched` turned 90, alone in its row, which stands by
+# its box's middle, whose group the matching test reads where it stands; M5,
+# its own transistor, its source on a net of its own, between two turned
+# children whose taps are its nearest, which the source taps' check
+# measures; `drawn_opened` turned 90; and M6 in a guard ring right below that
+# child, whose room the guard rings' check reads among the child's shapes
+# (turned_checks_test.py).
+ledare_block(
+    name = "turned_checks",
+    srcs = [
+        "turned_checks.py",
+    ],
+    children = {
+        "drawn": ":drawn_opened",
+        "matched": ":matched",
+    },
+    generator = "turned_checks:turned_checks",
+    guideline_declines = _TURNED_CHECKS_DECLINES,
+    layout = "turned_checks.stk",
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 560}},
+        "sky130A": {"w": {"nm": 420}},
+    },
+    spec = spec_of_data(
+        bench = "turned_checks.bench",
+        descriptors = ":turned_checks_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.TurnedChecksParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "turned_checks.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":turned_checks_py_pb2"],
+)
+
+# The sign-off checks that read placed blocks' geometry, on `turned_checks`'
+# cells as its layout action drew them, on both PDKs
+# (turned_checks_test.py): the lone turned cell by its box's middle, the
+# matching test's gate direction of the turned group, and on gf180mcuD the
+# source taps' and the guard rings' checks, which read the turned children.
+py_test(
+    name = "turned_checks_test",
+    size = "small",
+    srcs = ["turned_checks_test.py"],
+    args = [
+        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
+            "turned_checks_%s_cells.binpb" % pdk,
+            "turned_checks_%s_circuit.binpb" % pdk,
+            "turned_checks_%s_matching_report" % pdk,
+            "matched_%s_matching_report" % pdk,
+        )])
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":%s_%s_%s" % (name, pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for name, output in (
+            ("turned_checks", "cells.binpb"),
+            ("turned_checks", "circuit.binpb"),
+            ("turned_checks", "matching_report"),
+            ("matched", "matching_report"),
+        )
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:fingers",
+        "//ledare/layout/taps",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff/guard_rings",
+        "//ledare/signoff/matching",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "//ledare/signoff/source_taps",
+        "//ledare/signoff/tap_distance",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What LVS and the extraction make of `capped`'s MIM capacitor, in a child
+# turned a quarter, on both PDKs (capped_turn_test.py): LVS matches, and the
+# flat extraction swaps its width and its length.
+py_test(
+    name = "capped_turn_test",
+    size = "small",
+    srcs = ["capped_turn_test.py"],
+    args = [
+        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
+            "capped_%s_lvs_report.binpb" % pdk,
+            "capped_%s_extracted.spice" % pdk,
+            "mim_%s_extracted.spice" % pdk,
+        )])
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":%s_%s_%s" % (name, pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for name, output in (
+            ("capped", "lvs_report.binpb"),
+            ("capped", "extracted.spice"),
+            ("mim", "extracted.spice"),
+        )
+    ],
+    deps = [
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )

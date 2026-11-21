@@ -1,0 +1,19 @@
+// The parameters of the block that puts the sign-off checks under children
+// turned a quarter: its children's, which the build fills in from their
+// targets (`children` in BUILD.bazel), and its own transistors' width.
+
+edition = "2023";
+
+package ledare.tests.stick_block_test;
+
+import "ledare/tests/stick_block_test/drawn.proto";
+import "ledare/units.proto";
+
+message TurnedChecksParameters {
+  // The block of a matched pair, placed as XM.
+  DrawnParameters matched = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The block drawn from its diagram, placed as XT.
+  DrawnParameters drawn = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The width of its own transistors, M5 and M6.
+  ledare.Length w = 3 [features.field_presence = LEGACY_REQUIRED];
+}

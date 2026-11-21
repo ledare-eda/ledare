@@ -530,6 +530,18 @@ fn pads_held(
     Ok(())
 }
 
+/// [`pads_drawable_as`] of pads that run as their layers do, as the tests
+/// read it.
+#[cfg(test)]
+fn pads_drawable(
+    tech: &Tech,
+    n: &Via,
+    regions: &[(String, Rect)],
+    around: Option<&Around>,
+) -> Result<(), Error> {
+    pads_drawable_as(tech, n, regions, around, &[])
+}
+
 /// Refuse via `n` whose pads `primitives::via` would draw empty, or whose
 /// cuts in a region it would count at a pitch of 0, its own errors, which the
 /// lowering takes as a bug's, before it draws them, a request's descriptor
@@ -544,11 +556,15 @@ fn pads_held(
 /// in its order, and every rule that it reads before is read in turn, so that
 /// its rules' error comes first where it would (a conductor of no least width
 /// before a later pad left empty).
-fn pads_drawable(
+///
+/// Its pads run as `horizontal` says on its layers, as `primitives::via`
+/// draws them (`Stack.horizontal`), and else as their layers run.
+fn pads_drawable_as(
     tech: &Tech,
     n: &Via,
     regions: &[(String, Rect)],
     around: Option<&Around>,
+    horizontal: &[(String, bool)],
 ) -> Result<(), Error> {
     let layout = &tech.pdk().layout;
     let conductors = tech.conductors();
@@ -590,7 +606,11 @@ fn pads_drawable(
         for &layer in &layers {
             let enclosure = tech.enclosure(layer, &cut.name)?;
             let (sides, ends) = (i128::from(enclosure.sides), i128::from(enclosure.ends));
-            let (across_x, across_y) = if primitives::default_horizontal(tech, layer) {
+            let along_x = horizontal
+                .iter()
+                .find(|(l, _)| l == layer)
+                .map_or_else(|| primitives::default_horizontal(tech, layer), |&(_, x)| x);
+            let (across_x, across_y) = if along_x {
                 (ends, sides)
             } else {
                 (sides, ends)
@@ -818,19 +838,40 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         around,
     )?;
     let landed: Vec<String> = landed.into_iter().collect();
+    // The pin that it stands at, which holds its pads on its layer.
+    let pin = n.at.as_deref().and_then(|at| read.terminals.get(at));
+    // Each way's pads, one cut or two along either axis: as their layers
+    // run, else, at a pin that they don't fit as their layer runs, on the
+    // pin's layer along the pin, where only so they fit (`fits_pin`).
     let drawn = |regions: &Ordered<String, Region>| -> Result<Vec<Shape>, Error> {
         let regions = regions_held(n, regions)?;
         pads_held(tech, n, &regions, around)?;
-        pads_drawable(tech, n, &regions, around)?;
-        let stack = Stack {
-            landed: landed.clone(),
-            regions,
-            around: around.cloned().unwrap_or_default(),
-            ..Stack::default()
+        let draw = |horizontal: primitives::Horizontal| -> Result<Vec<Shape>, Error> {
+            pads_drawable_as(tech, n, &regions, around, &horizontal)?;
+            let stack = Stack {
+                horizontal,
+                landed: landed.clone(),
+                regions: regions.clone(),
+                around: around.cloned().unwrap_or_default(),
+                ..Stack::default()
+            };
+            Ok(shapes_of(primitives::via(
+                tech, &n.bottom, &n.top, 0, 0, net, &stack,
+            )?))
         };
-        Ok(shapes_of(primitives::via(
-            tech, &n.bottom, &n.top, 0, 0, net, &stack,
-        )?))
+        let pads = draw(Vec::new())?;
+        let Some(pin) = pin else {
+            return Ok(pads);
+        };
+        if fits_pin(&pads, pin) {
+            return Ok(pads);
+        }
+        let turned = vec![(
+            pin.layer.clone(),
+            !primitives::default_horizontal(tech, &pin.layer),
+        )];
+        let along = draw(turned)?;
+        Ok(if fits_pin(&along, pin) { along } else { pads })
     };
     let mut pads = drawn(&regions)?;
     if let Some((choice, mine)) = pad_sets.chosen_of.get(n.name.as_str()).cloned() {
@@ -875,6 +916,24 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         pad_sets.option_within.insert(n.name.clone(), within);
     }
     Ok((pads, sized, regions))
+}
+
+/// Whether `pads`, a via's at `pin`, its point at the origin, fit the pin on
+/// its layer, as wide and as tall as the pin or less (`fits_pin`): each of
+/// its pads on the pin's layer, by its spans in i128, where a pin's edges
+/// within 64 bits may span past them. Its pads on other layers aren't the
+/// pin's to hold; a via with none on the pin's layer fits it. The way that a
+/// pad runs is chosen by it (`via_pads`), as the window that holds the pads
+/// within the pin (`window`) reads the same pads.
+fn fits_pin(pads: &[Shape], pin: &Shape) -> bool {
+    let span = |low: i64, high: i64| i128::from(high) - i128::from(low);
+    let (width, height) = (
+        span(pin.rect.x0, pin.rect.x1),
+        span(pin.rect.y0, pin.rect.y1),
+    );
+    pads.iter()
+        .filter(|p| p.layer == pin.layer)
+        .all(|p| span(p.rect.x0, p.rect.x1) <= width && span(p.rect.y0, p.rect.y1) <= height)
 }
 
 /// The area of `r`, exact: the product of its two spans, each below 2^64,
