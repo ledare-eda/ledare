@@ -1069,13 +1069,16 @@ and a diagram that it can't draw fails at the diagram's places.
 `:inverter_stick_edit` edits the diagram's tracks
 ([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
 
-- `layout.instance` and `layout.connect` place and join other blocks' layouts
-  (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
-  `layout.capacitor` draw PDK resistors and MIM capacitors (see
-  [blocks/rc_lowpass](../blocks/rc_lowpass)), and a row of resistors or of a
-  capacitor among a diagram's rows (`resistors(...)`, `capacitors(...)`), a
-  script's or `layout.place_rows`', draws them where the routing takes their
-  terminals; `layout.add`, `via` and `pin` draw shapes directly.
+- `layout.cell.place` places another block's cell, the one that its own layout
+  drew, which the layout is given (`layout.children.cell`), for wires of the
+  layout's own to join; a block made of blocks places them in its diagram's row
+  of cells instead (see [Blocks of blocks](#blocks-of-blocks));
+  `layout.resistors` and `layout.capacitor` draw PDK resistors and MIM
+  capacitors (see [blocks/rc_lowpass](../blocks/rc_lowpass)), and a row of
+  resistors or of a capacitor among a diagram's rows (`resistors(...)`,
+  `capacitors(...)`), a script's or `layout.place_rows`', draws them where the
+  routing takes their terminals; `layout.add`, `via` and `pin` draw shapes
+  directly.
 - A layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 - The layout is one cell named after the schematic's module, with the cells of
@@ -2118,9 +2121,11 @@ layout(
   rule's switch lies within the overlap, as a probe of the range, at 0.05 times
   the first's widths, found, and `buffer_layout_test` checks at the switch and
   within each side ([decisions/blocks.md](decisions/blocks.md), "The buffer's
-  layout is its stick diagram, ..."). A Python parent joins its children with
-  `layout.instance`, `side_by_side` and `connect`, as the DAC comparator does
-  today (see [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
+  layout is its stick diagram, ..."). A layout in Python that places a child's
+  cell places it with `Cell.place` and joins it with wires of its own; the DAC
+  comparator's layout places its children with `layout.instance` until its port,
+  and joins them by abutment and by metal and vias of its own (see
+  [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
 - Blocks can also meet edge to edge, their pins joined by abutment: a block
   whose layout states where it abuts its neighbours (`layout.abut(side, ...)`)
   keeps its shapes from its edges but for its pins and rails there, and states

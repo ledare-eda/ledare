@@ -697,7 +697,7 @@ def _block_impl(ctx):
             ctx.attr.layout,
         ))
     if ctx.file.layout_script and ctx.attr.children:
-        fail("%s: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"%s\"`, which draws a leaf block alone: draw it in Python with `layout_py` and `layout_py_srcs`, placing its children with `Layout.instance`, until a script can place them" % (
+        fail("%s: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"%s\"`, which draws a leaf block alone: draw it from a stick diagram, whose row of cells (`cells(...)`) places its children, or in Python with `layout_py` and `layout_py_srcs`, placing each child's cell with `Cell.place`, until a script can place them" % (
             ctx.attr.block,
             ctx.file.layout_script.basename,
         ))

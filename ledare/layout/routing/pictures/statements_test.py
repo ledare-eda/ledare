@@ -957,7 +957,10 @@ class FinishTest(unittest.TestCase):
             row("M1", name="pair", sd="down"), tap("vss", name="ground"), gaps=[1000]
         )
         layout.state(spacing("vdd", "z", times=20))
-        layout.instance("X1")
+        layout.cell.place(
+            "X1",
+            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
+        )
         with self.assertRaisesRegex(
             LayoutError,
             r'spacing\("vdd", "z", times=20\): (vdd|z)\'s m\d at \(.*?\)-\(.*?\) um '
@@ -989,7 +992,10 @@ class FinishTest(unittest.TestCase):
             row("M1", name="pair", sd="down"), tap("vss", name="ground"), gaps=[1000]
         )
         layout.state(clear("pair"))
-        child = layout.instance("X1")
+        child = layout.cell.place(
+            "X1",
+            layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
+        )
         pair, box = native.rows[0].active, child.cell.bbox
         grid = layout.tech.grid
         child.move((pair.cx - box.cx) // grid * grid, (pair.cy - box.cy) // grid * grid)

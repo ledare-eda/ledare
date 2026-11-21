@@ -1974,7 +1974,9 @@ def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 @layout(schematic=holder)
 def holder_layout(p: NoParameters, layout: Layout) -> None:
     """The routed pair, placed, its pins the holder's."""
-    x1 = layout.instance("X1")
+    x1 = layout.cell.place(
+        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
+    )
     _export(layout, x1, *(port.name for port in _PAIR_PORTS))
 
 
