@@ -3280,3 +3280,23 @@ py_test(
         "//ledare/schematic",
     ],
 )
+
+# A rail's landings as the lowering takes them from a graph written by hand
+# (rail_continues_test.py): a pad that the rail holds beside its straps, and
+# a wire that continues the rail to a landing and the edge, and the refusals of
+# one, in the crate's words. Small: it took 0.5 s alone at a 1-minute load near
+# 40 on 32 cores (2026-11-21); no run of many has timed it, as its result was
+# cached in the full runs since, and small's 60 s is 120 times that.
+py_test(
+    name = "rail_continues_test",
+    size = "small",
+    srcs = ["rail_continues_test.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)

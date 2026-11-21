@@ -1,7 +1,8 @@
 # proto-file: ledare/circuit/circuit.proto
 # proto-message: ledare.Package
 # The block that every fixture's diagram is of, on gf180mcuD, which copies
-# no block: a differential pair M1 and M2 on a tail M0, their loads M3 and
+# no block: a differential pair M1 and M2 on a tail M0, or on M9, a tail of
+# one finger beside it (shared_too_near.stk), their loads M3 and
 # M4, resistors R1 from outp to mid and R2 from mid to vss, a MIM capacitor
 # C1 from outp to vss, and three matched pairs of NMOS from outp and outn to
 # vss, the centroids' fixtures', which ask for a common centroid (MA, MB),
@@ -60,6 +61,22 @@ modules {
         finger_width_nm: 1000
         length_nm: 500
         fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M9"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
         multiplier: 1
       }
     }

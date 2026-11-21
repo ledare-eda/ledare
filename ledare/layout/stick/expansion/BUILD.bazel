@@ -458,7 +458,8 @@ rust_test(
 # own (lowered_test.py), its rows the diagram's declarations, which
 # stick_declarations writes and Layout.place_declarations places, a row of
 # cells' cells the child's (fixtures/library.txtpb): 2a's facing
-# contacts on shared vias, and facing gate straps on one, mirrored too, a capacitor's and a resistor's terminals, and a
+# contacts on shared vias, a shared track between its rows and two contacts
+# on one too near for a via each, and facing gate straps on one, mirrored too, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
 # lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
 # diode, edges with their pins and passive terminals joined by straps; 2d's
@@ -478,12 +479,12 @@ rust_test(
 # ends and columns standing on a cell's pin on their own metal; and a
 # column unordered against a row, on a gate via less than half its width
 # outside the row's end, and one unordered against rows of cells, over
-# them on a layer that their cells leave open. Medium: with 7e4's cases, the
-# longest that a run of many tests has timed it is 22.3 s, in a run of
-# //ledare/... and //framework_tests/... on 32 cores (2026-11-21); four times
-# which, 89 s, is past small's 60 s. That run's load was above the decision's
-# 12, which slows a test, so the figure is conservative. Before them, 14.4 s in
-# such a run that started at a load of 44.
+# them on a layer that their cells leave open. Medium: with 7e5a's cases, the
+# longest that a run of many tests has timed it is 27.5 s, in a run of
+# //ledare/... and //framework_tests/... that started at a 1-minute load of 34
+# on 32 cores (2026-11-21); four times which, 110 s, is past small's 60 s. That
+# run's load was above the decision's 12, which slows a test, so the figure is
+# conservative. Before 7e4's cases, 14.4 s in such a run.
 _LOWERED = [
     "above",
     "abut",
@@ -562,6 +563,8 @@ _LOWERED = [
     "rail_landing_cuts",
     "rail_landings",
     "rails",
+    "shared_too_near",
+    "shared_too_near_mirrored",
     "shield",
     "single_cuts",
     "spacing",

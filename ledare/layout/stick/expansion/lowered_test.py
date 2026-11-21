@@ -8,6 +8,12 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 
 - contacts.stk: two rows whose contacts face each other on one track,
   sharing their vias, and a wire that takes one contact;
+- shared_too_near.stk: contacts.stk's track on a tail of one finger,
+  whose drain stands beside the pair's middle source, too near for a via
+  each, which the lowering's proof refuses;
+- shared_too_near_mirrored.stk: its track's column over the tail's drain,
+  under a mirror_x that pairs the column with itself, which the drain holds
+  off the axis, a conflict that the lowering names;
 - gates_facing.stk, gates_facing_mirrored.stk: two rows whose gate straps
   face each other on one track, sharing their via, and the same under a
   `mirror_x`, whose via on the axis is its own image;
@@ -244,6 +250,7 @@ from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of, room
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import (
     Alike,
@@ -312,6 +319,14 @@ def block(
     pmos = core.pmos(w=units.um(2), l=units.nm(500), fingers=2)
     netlist = Netlist()
     netlist.add("M0", nmos, d="tail", g="bias", s="vss", b="vss")
+    netlist.add(
+        "M9",
+        core.nmos(w=units.um(1), l=units.nm(500)),
+        d="tail",
+        g="bias",
+        s="vss",
+        b="vss",
+    )
     netlist.add("M1", nmos, d="outn", g="inp", s="tail", b="vss")
     netlist.add("M2", nmos, d="outp", g="inn", s="tail", b="vss")
     netlist.add("M3", pmos, d="outn", g="outn", s="vdd", b="vdd")
@@ -614,6 +629,64 @@ class LoweredTest(unittest.TestCase):
                 landings = [a.landing for a in graph.accesses]
                 # Two contacts share a via.
                 self.assertLess(len(set(landings)), len(landings))
+
+    def test_contacts_too_near_for_a_via_each_on_one_track_are_refused(
+        self,
+    ) -> None:
+        # The tail's one drain next to the pair's middle source, on one
+        # track: their windows apart, but too near for a via each, which the
+        # lowering's proof finds, as the contacts fix their x and no order
+        # can part them.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                with self.assertRaisesRegex(
+                    Unproven,
+                    r"^t_tail\.tail/pair\.tail\.sd\.5\.via \((via1|m1), tail\) and "
+                    r"t_tail\.tail/tail\.tail\.sd\.1\.via \((via1|m1), tail\) lack a "
+                    "proven separation",
+                ):
+                    self.lowered("shared_too_near", pdk)
+
+    def test_a_shared_track_lowers_between_its_rows(self) -> None:
+        # Its vias on one line, between the rows; each escape reaches from
+        # its contact to the track, from above or below: the pair's three,
+        # and the tail's one, where it doesn't share the pair's via.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, _, points = self.lowered("contacts", pdk)
+                vias = [
+                    y
+                    for name, (_, y) in points.items()
+                    if name.startswith("t_tail.tail/") and name.endswith(".via")
+                ]
+                self.assertEqual(len(set(vias)), 1)
+                pair, tail = (self.rows.objects[f"row.{r}"] for r in ("pair", "tail"))
+                self.assertLess(tail.y1, vias[0])
+                self.assertLess(vias[0], pair.y0)
+                escapes = [
+                    s.rect
+                    for owner, s in self.drawn.shapes
+                    if owner.startswith("t_tail.tail/")
+                    and owner.endswith(".escape")
+                    and s.layer == "m1"
+                ]
+                self.assertTrue(any(r.y1 > pair.y0 for r in escapes), escapes)
+                self.assertTrue(any(r.y0 < tail.y1 for r in escapes), escapes)
+
+    def test_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror(
+        self,
+    ) -> None:
+        # The shared track's column over the tail's one drain, which stands
+        # right of the axis, under a mirror_x that pairs the column with
+        # itself and so holds it on the axis: the lowering says the two
+        # can't both hold, before its proof could find the contacts too
+        # near.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                with self.assertRaisesRegex(
+                    ConstraintError, r"(?s)contradictory geometry constraints.*mirror_x"
+                ):
+                    self.lowered("shared_too_near_mirrored", pdk, mirrored=True)
 
     def test_facing_gate_straps_lower_on_their_shared_via(self) -> None:
         # The upper row's gate strap and the lower row's, which face each
@@ -2135,6 +2208,8 @@ def main() -> None:
         "--gf180mcuD",
         "--sky130A",
         "--contacts",
+        "--shared_too_near",
+        "--shared_too_near_mirrored",
         "--gates_facing",
         "--gates_facing_mirrored",
         "--capacitor",
