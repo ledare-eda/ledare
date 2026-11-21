@@ -7798,6 +7798,356 @@ mod distances {
     }
 }
 
+/// An exported pin piece held a pad long wherever it is a pad wide
+/// (decisions/routing.md, "A block whose pins a parent lands on draws its
+/// pin columns a via's pad wide, ..."): a child's stub to its cell's edge
+/// lengthened in every pass, a parent's via landing on it, which the
+/// stub as short as its metal allows refuses, and the drawing request's
+/// check of the row.
+mod pin_lengths {
+    use super::withins::{bare, box_of, drawn, first_of};
+    use super::*;
+    use request_testing::graph::{
+        self,
+        boundary::Side,
+        pin::NativeArea,
+        segment::Direction::{DOWN, LEFT},
+    };
+    use request_testing::{boundary, descriptor, pin, request_pin, shape, via};
+
+    /// A child on `pdk`: its port x's m2 pin p, 800 by 400 nm about the
+    /// origin, on metal drawn before the routing, which holds the stub's
+    /// area and is the cell's extent so far,
+    /// from which the m2 stub, `width` wide (0: m2's least), runs down to
+    /// the cell's bottom edge, x's pin where `exported`. Nothing but the
+    /// stub's metal, its one grid step of length and the rule holds the
+    /// edge below p's point, which the objective pulls in.
+    pub(super) fn child(pdk: &str, width: i64, exported: bool) -> lowering::Request {
+        let mut m = bare(&["x"]);
+        m.rules = buffa::MessageField::some(descriptor(pdk));
+        let module = m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default();
+        module.ports.push(circuit_rust_proto::ledare::Port {
+            name: "x".into(),
+            direction: circuit_rust_proto::ledare::port::Direction::INOUT.into(),
+            ..Default::default()
+        });
+        let metal = shape("m2", "x", rect(-400, -200, 400, 200));
+        m.pins.push(request_pin("p", metal.clone()));
+        let placed = m.placed.get_or_insert_default();
+        placed.shapes.push(metal);
+        placed.extent = buffa::MessageField::some(rect(-400, -200, 400, 200));
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::REQUIRED),
+            boundary("edge", "m2", Side::BOTTOM),
+        ];
+        g.segments = vec![segment("stub", "m2", "p", "edge", DOWN, width, false)];
+        if exported {
+            g.exports.push(graph::Export {
+                net: "x".into(),
+                segment: "stub".into(),
+                ..Default::default()
+            });
+        }
+        m
+    }
+
+    /// The stub's m2 as `d` draws it.
+    fn stub(d: &lowering::Drawn) -> (i64, i64, i64, i64) {
+        box_of(d, "stub", "m2")
+    }
+
+    #[test]
+    fn a_pin_piece_a_pad_wide_is_held_a_pad_long_and_one_narrower_isnt() {
+        // On gf180mcuD m2's least width, 280 nm, is a via2's pad on m2
+        // across, its 260 nm cut and 10 nm each side, and the pad is
+        // 380 nm along, its 60 nm end enclosures. Not exported, the stub is
+        // as short as its metal and its one grid step of length allow,
+        // 285 nm, as the gf180mcuD blocks' input stubs were: the cell's
+        // edge at its extent's, -200, and p's point 145 nm above it, at
+        // -55. Exported, it is 380 nm long, as wide as before: the edge
+        // where it was, p's point 95 nm further up.
+        let free = stub(&drawn(&child("gf180mcuD", 0, false)));
+        let held = stub(&drawn(&child("gf180mcuD", 0, true)));
+        assert_eq!(free, (-400, -200, -120, 85));
+        assert_eq!(held, (-400, -200, -120, 180));
+        // On sky130A m2's least, 140 nm, holds no via2's pad across, 280
+        // by 370 nm, so its pin no parent's via lands on is drawn as it
+        // was, exported or not.
+        assert_eq!(
+            stub(&drawn(&child("sky130A", 0, true))),
+            stub(&drawn(&child("sky130A", 0, false)))
+        );
+        // At 380 nm wide on gf180mcuD it holds the pad either way round,
+        // and so needs only the pad's 280 nm along, which its own width
+        // and a grid step already exceed: as drawn without the rule.
+        assert_eq!(
+            stub(&drawn(&child("gf180mcuD", 380, true))),
+            stub(&drawn(&child("gf180mcuD", 380, false)))
+        );
+    }
+
+    #[test]
+    fn every_pass_states_the_pin_pieces_length() {
+        // Each pass's assembly holds the row, in the differences that its
+        // discovery and its solve read: the single-cut pass's and the
+        // decide pass's, which draws, as nothing is open. Of the stub, its
+        // edge 100 nm below p's point, the pad's 380 nm less its own 280;
+        // of the rail's pin, c's end at most -45 nm, the rail's right end,
+        // 285, less the pad's 380, less half c's width, 140.
+        use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+        for (m, row) in [
+            (child("gf180mcuD", 0, true), ("edge.y", "p.y", 100)),
+            (rail_child(true), ("w.x", "$zero", -45)),
+        ] {
+            let mut events: Vec<trace::Event> = Vec::new();
+            let found = first(&request(&m), Limits::DEFAULT, &mut events);
+            assert!(matches!(found, Ok(Lowered::Drawn(_))), "{found:?}");
+            let rows: Vec<Vec<(String, String, i64)>> = events
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    Some(Kind::Assembled(a)) => Some(
+                        a.constraints
+                            .differences
+                            .iter()
+                            .filter(|d| d.reason.starts_with("pin of x"))
+                            .map(|d| (d.before.clone(), d.after.clone(), d.distance))
+                            .collect(),
+                    ),
+                    _ => None,
+                })
+                .collect();
+            let row = vec![(row.0.to_string(), row.1.to_string(), row.2)];
+            assert_eq!(rows, vec![row.clone(), row]);
+        }
+    }
+
+    /// A parent on gf180mcuD that lands on `at`, a child's m2 pin as
+    /// placed, by a via vc from m3 at it, from which an m3 wire runs up to
+    /// the parent's top edge.
+    fn parent(at: (i64, i64, i64, i64)) -> lowering::Request {
+        let mut m = child("gf180mcuD", 0, false);
+        let metal = shape("m2", "x", rect(at.0, at.1, at.2, at.3));
+        m.pins = vec![request_pin("c", metal.clone())];
+        let placed = m.placed.get_or_insert_default();
+        placed.shapes = vec![metal];
+        placed.extent = buffa::MessageField::some(rect(at.0, at.1, at.2, at.3));
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("c", "c", NativeArea::OFF),
+            via("vc", "m2", "m3", Some("c"), None),
+            boundary("top", "m3", Side::TOP),
+        ];
+        g.segments = vec![segment("up", "m3", "vc", "top", UP, 0, false)];
+        m
+    }
+
+    #[test]
+    fn a_parent_lands_on_the_lengthened_pin_and_not_on_the_short_one() {
+        // The child's pin, held 380 nm long, holds the parent's via2 pad
+        // on m2 along it, 280 by 380 nm, turned a quarter from m2's way
+        // (`fits_pin`); the stub that the child draws without the rule,
+        // 285 nm long, holds it neither way, and the parent's lowering
+        // refuses the landing: the pad's rows within the pin's window
+        // contradict.
+        let held = stub(&drawn(&child("gf180mcuD", 0, true)));
+        let d = drawn(&parent(held));
+        let pad = box_of(&d, "vc", "m2");
+        assert_eq!((pad.2 - pad.0, pad.3 - pad.1), (280, 380));
+        assert!(pad.0 >= held.0 && pad.1 >= held.1 && pad.2 <= held.2 && pad.3 <= held.3);
+        let short = stub(&drawn(&child("gf180mcuD", 0, false)));
+        let found = first_of(&parent(short));
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a conflict: {found:?}")
+        };
+        assert!(matches!(*f, Failure::Constraint(_)), "{f:?}");
+    }
+
+    /// The drawing request of `first`, its decision the point of
+    /// `decided`'s draw pass, on its own rows, or where it has none on a
+    /// row above the cells that no edge reads, as a drawing request carries
+    /// native rows.
+    fn drawn_at(
+        first: &lowering::Request,
+        decided: &lowering::Request,
+    ) -> Result<Lowered, Stopped> {
+        let rowed = |m: &lowering::Request| {
+            let mut m = m.clone();
+            let rows = &mut m
+                .placed
+                .get_or_insert_default()
+                .native_rows
+                .get_or_insert_default()
+                .rows;
+            if rows.is_empty() {
+                rows.push(placed::Row {
+                    name: "base".into(),
+                    envelope: buffa::MessageField::some(rect(-2000, 1000, 2000, 2000)),
+                    ..Default::default()
+                });
+            }
+            m
+        };
+        let message = |m: lowering::Request| lowering::Drawing {
+            native_rows: m.placed.native_rows.clone(),
+            shapes: m.placed.shapes.clone(),
+            extent: m.placed.extent.clone(),
+            decision: buffa::MessageField::some(lowering::Decision {
+                clusters: buffa::MessageField::some(lowering::Clusters::default()),
+                discovery: buffa::MessageField::some(lowering::Discovery::default()),
+                work: buffa::MessageField::some(lowering::Work::default()),
+                levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
+                bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
+                ..Default::default()
+            }),
+            first: buffa::MessageField::some(m),
+            ..Default::default()
+        };
+        let mut given = pointed(message(rowed(decided)));
+        assert!(!given.decision.point.is_empty(), "a decided point");
+        given.first = buffa::MessageField::some(rowed(first));
+        let asked = messages::drawing_of_message(&given).expect("a drawing request");
+        drawing(&asked, Limits::DEFAULT, &mut traces::Untraced)
+    }
+
+    #[test]
+    fn the_drawing_request_checks_the_decided_point_against_the_pin_pieces_length() {
+        // The drawing of the exported child at its own decided point draws
+        // its stub 380 nm long, as its first request does; at the point
+        // decided without the export, the stub 285 nm long, its check
+        // finds the row broken, a fault that names it: the decide pass's
+        // model held what the drawing's holds, and the drawing solves
+        // nothing to mend it.
+        let held = child("gf180mcuD", 0, true);
+        let found = drawn_at(&held, &held);
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}")
+        };
+        assert_eq!(stub(&messages::drawn_message(&d)), stub(&drawn(&held)));
+        // And the rail's pin, at its own decided point, as its first
+        // request draws it.
+        let rail = rail_child(true);
+        let found = drawn_at(&rail, &rail);
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}")
+        };
+        assert_eq!(only_pin(&messages::drawn_message(&d)), (-95, 0, 285, 280));
+        let found = drawn_at(&held, &child("gf180mcuD", 0, false));
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a fault: {found:?}")
+        };
+        let Failure::Refused {
+            kind: RefusedKind::Fault,
+            text,
+        } = *f
+        else {
+            panic!("a fault: {f:?}")
+        };
+        assert!(
+            text.contains("pin of x, stub: 0.38 um long at least")
+                && text.contains(": the decision's point breaks it on the rows as placed, "),
+            "{text}"
+        );
+    }
+
+    /// A child on gf180mcuD whose one tap row's rail, its port x's, is m2,
+    /// 285 nm along x by 280 across, from 0 to 285, as Sol's review of !969
+    /// drew it, continued left by c to the cell's left edge, and exported
+    /// with c as one pin where `exported`. The rail stands on m2 drawn
+    /// before the routing, 400 nm deeper, which holds the run's area, so
+    /// that nothing but c's metal, its one grid step of length and the rule
+    /// holds the edge, which the objective pulls in.
+    fn rail_child(exported: bool) -> lowering::Request {
+        let mut m = bare(&["x"]);
+        m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+        let module = m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default();
+        module.ports.push(circuit_rust_proto::ledare::Port {
+            name: "x".into(),
+            direction: circuit_rust_proto::ledare::port::Direction::INOUT.into(),
+            ..Default::default()
+        });
+        let rail = shape("m2", "x", rect(0, 0, 285, 280));
+        let placed = m.placed.get_or_insert_default();
+        placed.native_rows = buffa::MessageField::some(placed::Rows {
+            rows: vec![placed::Row {
+                name: "tap".into(),
+                envelope: buffa::MessageField::some(rect(0, 0, 285, 280)),
+                rail: buffa::MessageField::some(placed::Contact {
+                    name: "tap.rail".into(),
+                    shape: buffa::MessageField::some(rail.clone()),
+                    region: buffa::MessageField::some(rect(0, 0, 285, 280)),
+                    kind: buffa::EnumValue::from(placed::contact::Kind::RAIL),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        placed
+            .shapes
+            .push(shape("m2", "x", rect(0, -400, 285, 280)));
+        placed.extent = buffa::MessageField::some(rect(0, -400, 285, 280));
+        m.pins.push(request_pin("tap.rail", rail));
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("r", "tap.rail", NativeArea::REQUIRED),
+            boundary("w", "m2", Side::LEFT),
+        ];
+        g.segments = vec![segment("c", "m2", "r", "w", LEFT, 0, true)];
+        if exported {
+            g.exports.push(graph::Export {
+                net: "x".into(),
+                segment: "r".into(),
+                parts: vec!["c".into()],
+                ..Default::default()
+            });
+        }
+        m
+    }
+
+    /// The one pin that `d` draws, its left, bottom, right and top edges.
+    fn only_pin(d: &lowering::Drawn) -> (i64, i64, i64, i64) {
+        assert_eq!(d.pins.len(), 1, "{:?}", d.pins);
+        let r = &d.pins[0].shape.rect;
+        (r.x0, r.y0, r.x1, r.y1)
+    }
+
+    #[test]
+    fn a_rails_pin_and_its_continuation_are_held_a_pad_long_together() {
+        // rail_child's rail, 285 by 280 nm on gf180mcuD's m2, holds a via2's
+        // pad across, 280 nm, which is 380 nm along. Continued left by c
+        // and exported with it, the rail and c are one pin, which the rule
+        // holds 380 nm long from c's far edge to the rail's right end: c
+        // runs to -95, where its metal and its grid step alone take it to
+        // -5, 290 nm in all, as Sol's review of !969 found it. Not
+        // exported, c is drawn as short as before, no pin.
+        let held = drawn(&rail_child(true));
+        assert_eq!(only_pin(&held), (-95, 0, 285, 280));
+        assert_eq!(box_of(&held, "c", "m2").0, -95);
+        let free = drawn(&rail_child(false));
+        assert_eq!(box_of(&free, "c", "m2").0, -5);
+        // A parent's via2 lands on the 380 nm pin, its pad on m2 as m2
+        // runs, 380 by 280; on the 290 nm one it can't, its pad's rows in
+        // the pin's window contradicting.
+        let d = drawn(&parent(only_pin(&held)));
+        let pad = box_of(&d, "vc", "m2");
+        assert_eq!(pad, (-95, 0, 285, 280));
+        let found = first_of(&parent((-5, 0, 285, 280)));
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a conflict: {found:?}")
+        };
+        assert!(matches!(*f, Failure::Constraint(_)), "{f:?}");
+    }
+}
+
 /// A cell's rail pin continued through the passes (decisions/routing.md,
 /// "A wire that continues a rail ..."), on the row of cells written by hand
 /// (testdata/cells.txtpb): a rail pin as drawn and one turned a quarter,

@@ -577,15 +577,31 @@ class LoweringTest(unittest.TestCase):
         wire's length, which the lowering's solve makes least, places it, as
         near its via as the wire can be, as it places inb's end right of its
         via (decisions/routing.md, "A run may end at a port alone ..."). So
-        each pin stands on its gate's via, on the run's m2."""
+        on sky130A each pin stands on its gate's via, on the run's m2. On
+        gf180mcuD the pin, m2's least width, 280 nm, holds a via2's pad
+        across, so the lowering holds it the pad's 380 nm long, from the
+        via outward ("A block whose pins a parent lands on draws its pin
+        columns a via's pad wide, ..."): it stands from within the via's
+        pad to past its outer edge, as short as that allows."""
         alone = SIDES.replace("←━@ina", "  @ina").replace("@inb━→", "@inb  ")
-        for name in _PDKS:
-            with self.subTest(pdk=name):
-                layout, drawn = _drawn(name, alone)
-                for net in ("ina", "inb"):
-                    self._within_pad(
-                        layout, drawn, net, f"pair.{net}.gate.access.via", "m2"
-                    )
+        for net in ("ina", "inb"):
+            layout, drawn = _drawn("sky130A", alone)
+            self._within_pad(layout, drawn, net, f"pair.{net}.gate.access.via", "m2")
+        layout, drawn = _drawn("gf180mcuD", alone)
+        for net, outward in (("ina", -1), ("inb", 1)):
+            with self.subTest(net=net):
+                pin = _pin(layout, net).rect
+                (pad,) = [
+                    s.rect
+                    for o, s in drawn.lowered.shapes
+                    if o == f"pair.{net}.gate.access.via" and s.layer == "m2"
+                ]
+                self.assertEqual((pin.x1 - pin.x0, pin.y1 - pin.y0), (380, 280))
+                self.assertTrue(pad.y0 <= pin.y0 and pin.y1 <= pad.y1, f"{pin} {pad}")
+                if outward < 0:
+                    self.assertTrue(pin.x0 < pad.x0 < pin.x1 <= pad.x1, f"{pin} {pad}")
+                else:
+                    self.assertTrue(pad.x0 <= pin.x0 < pad.x1 < pin.x1, f"{pin} {pad}")
 
     def test_an_end_that_the_lowering_leaves_free_is_named_where_the_picture_draws_it(
         self,

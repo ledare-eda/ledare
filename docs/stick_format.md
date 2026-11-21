@@ -985,11 +985,11 @@ both: a pin narrower or shorter than the pad can't take the via. The front end
 and the expansion read no pad, so the lowering refuses it: as a conflict of its
 solve that names the pin's window and the pad, at the join's place, as on
 sky130A, where a via3's pad on m3 is 320 nm across a column and 380 nm along it,
-which a pin column at m3's least width, or a piece of one between its edge and a
-join 335 nm away, can't hold; or, where a statement requires a via's two cuts
-whose pad the pin can't hold, as geometry that it can't draw, which names the
-via but no line of the diagram. A child whose pins a parent lands on draws them
-a pad wide and long (a pin column's `width`, see [Columns](#columns)). The other
+which a pin column at m3's least width can't hold, however long; or, where a
+statement requires a via's two cuts whose pad the pin can't hold, as geometry
+that it can't draw, which names the via but no line of the diagram. A child
+whose pins a parent lands on draws them a pad wide (a pin column's `width`, see
+[Columns](#columns)), and its lowering holds such a pin a pad long. The other
 joins that a cell can't take are refused sooner: a cell that no child gives, by
 the rows' placement, and a join's net with no pin in the row and a landing from
 below, by the expansion (see [Each variant checks](#each-variant-checks)).
@@ -1420,7 +1420,11 @@ via2 from below is 330 nm there, where m3's least width is 300 nm; on gf180mcuD
 both pads are 280 nm across, m3's least, and fit exactly. So the inverter writes
 `width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`
 ([decisions/routing.md](decisions/routing.md#stick-diagrams), "A block whose
-pins a parent lands on draws its pin columns a via's pad wide, ...").
+pins a parent lands on draws its pin columns a via's pad wide, ..."). Its length
+the column doesn't write: the lowering holds each exported pin piece that is a
+pad wide a pad long, the piece from a `pin = "bottom"` column's edge to its
+nearest join too, moving the join or the cell's edge as far as it lacks
+([the lowering](lowering.md#the-graphs-things)).
 
 The `width` statement sizes a net's metal on a layer, its columns' too, and lets
 the lowering stand its vias in arrays; a column's `width` sizes that column
