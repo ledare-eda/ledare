@@ -151,17 +151,19 @@ drew, on both PDKs at both chains, joining every pin, and
 `voltage_divider_procedural_layout_test` draws the same parent over the cells
 that the script drew.
 
-The diagram states the cuts that the design needs, each where the lowering would
-otherwise choose, and keeps no single cut:
+The diagram states the cuts that the design needs where the lowering would
+otherwise choose others, and keeps no single cut:
 
 - **Two cuts where `vss`'s `m2` strap feeds the body.** On GF180MCU it lands on
   the body with two side by side, `via(body, cuts = "two_x")`; on SKY130 it
-  meets `vss`'s column with two one above the other, `cuts = "two_y"`. The
-  pictures' parameters kept one cut at each, the landing's second pad said not
-  to fit its pin's window and the column's second cut to take the 2 + 1 cell
-  past its area limit: on the diagram's cells both fit, and pass DRC and LVS,
-  the SKY130 2 + 1 cell 155 nm taller, 87.69 µm², so the redundant cuts' check
-  finds none short.
+  meets `vss`'s column with two one above the other, which the lowering takes
+  unstated since its lengths are one level
+  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
+  where the diagram stated `cuts = "two_y"`. The pictures' parameters kept one
+  cut at each, the landing's second pad said not to fit its pin's window and the
+  column's second cut to take the 2 + 1 cell past its area limit: on the
+  diagram's cells both fit, and pass DRC and LVS, the SKY130 2 + 1 cell 155 nm
+  taller, 87.69 µm², so the redundant cuts' check finds none short.
 - **Two cuts at each head on GF180MCU,** `cuts = "two_x"` on the heads' joins,
   for electromigration (see [Electromigration](#electromigration)): the pictures
   left each head by two landings of one cut each, one each side of its label,
@@ -169,9 +171,14 @@ otherwise choose, and keeps no single cut:
   for two cuts carries the same, and the lowering drew it so without the
   statement, which now holds it.
 - **Two cuts one above the other on SKY130** where the heads' `m1` straps join
-  `vin`'s and `vss`'s columns, `cuts = "two_y"`, as the pictures' drawing had
-  them: left to the lowering, it stood them side by side, and the cell grew
-  wider, past the area limit at 2 + 1 (below).
+  `vin`'s and `vss`'s columns, as the pictures' drawing had them. While the
+  lowering ranked the rows' span before the wire length, and weighed the cell's
+  width in no level, it stood them side by side, and the cell grew wider, past
+  the area limit at 2 + 1 (below), so the diagram stated `cuts = "two_y"`. Since
+  the lowering's lengths are one level
+  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7)
+  it takes them one above the other unstated, and draws the same cells, at both
+  chains.
 
 What the port found, by class (proposals/stick_blocks.md, "What a picture says
 that a stick diagram can't"):
@@ -193,7 +200,11 @@ that a stick diagram can't"):
   chose two cuts side by side, 155 nm of wire less (23780 against 23935 nm) for
   200 nm of width that no level counts, which stating that via's axis too takes
   to 4.44 µm, 155 nm taller. The cells are 3.61 × 24.29 µm, 87.69 µm², and 4.44
-  × 19.29 µm, 85.65 µm², both smaller than the pictures'.
+  × 19.29 µm, 85.65 µm², both smaller than the pictures'. Since the lowering's
+  lengths are one level
+  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
+  which count the cell's width, it chooses both axes so unstated, the same
+  cells, and the diagram states neither.
 - **An expressivity gap, class (c), that costs nothing here: a head left by two
   landings.** gf180mcuD's pictures left each head by two separately placed
   landing stacks, a cut of `via1` each side of its label, joined over it by an

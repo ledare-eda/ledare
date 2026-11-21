@@ -621,17 +621,19 @@ against their blocks.
      µm², past its 93 µm² limit; at 2 + 2 the heads took 200 nm of the 400 nm
      that the cell lost, and the wire length's level chose two cuts side by side
      at `vss`'s feed of the body, 155 nm of wire for the other 200 nm of width.
-     The diagram states them one above the other (`cuts = "two_y"`), as the
-     pictures' drawing had them. Its cells are 3.7 and 3.0 % smaller on
-     gf180mcuD and 5.4 and 4.9 % on sky130A; its checks and its spec pass with
-     the same shortfalls but the redundant cuts', now none; its MR gives the
-     tables. `voltage_divider_stick_test` holds the counterparts of its
-     pictures' test (the row and the units turned over, no single cut, labels
-     renamed drawing the same cell); its layout test draws it from its diagram,
-     a parent's connect of each pin among it; its proof's soundness tests draw
-     it from its diagram; it left the comparisons with its Python, and the
-     normal form's test took the StrongARM's picture for the case that used its
-     picture.
+     The port stated them one above the other (`cuts = "two_y"`), as the
+     pictures' drawing had them, a workaround that
+     [lowering_objective.md](lowering_objective.md)'s step 7 removed, as its
+     lengths, which count the cell's width, take them so unstated. Its cells are
+     3.7 and 3.0 % smaller on gf180mcuD and 5.4 and 4.9 % on sky130A; its checks
+     and its spec pass with the same shortfalls but the redundant cuts', now
+     none; its MR gives the tables. `voltage_divider_stick_test` holds the
+     counterparts of its pictures' test (the row and the units turned over, no
+     single cut, labels renamed drawing the same cell); its layout test draws it
+     from its diagram, a parent's connect of each pin among it; its proof's
+     soundness tests draw it from its diagram; it left the comparisons with its
+     Python, and the normal form's test took the StrongARM's picture for the
+     case that used its picture.
 
    - Built, the double tail: `blocks/double_tail/double_tail.stk`, written from
      its six pictures, its constructions with the dummy switches and without
