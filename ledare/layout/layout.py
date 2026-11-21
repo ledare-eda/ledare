@@ -127,6 +127,7 @@ from ledare.layout.devices import mos, passives, primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
+from ledare.layout.geometry import covered as rects_cover
 from ledare.layout.rows import declarations_pb2 as rows_declarations_pb2
 from ledare.layout.rows import from_message as rows_from_message
 from ledare.layout.rows import inputs as rows_inputs
@@ -3214,8 +3215,8 @@ class Layout:
         return areas, problems
 
     def pin(self, net: str, layer: str, rect: Rect) -> None:
-        """Marks port `net` on `rect`, which must be on a shape of the net on
-        conductor `layer`, one that has pin layers (a metal)."""
+        """Marks port `net` on `rect`, which the net's shapes on conductor
+        `layer`, one that has pin layers (a metal), must cover."""
         if net not in self._ports:
             raise LayoutError(f"{self.schematic.name} has no port {net!r}")
         if not self.tech.has(layer) or not self.tech.layer(layer).HasField("pin"):
@@ -3338,10 +3339,19 @@ class Layout:
                     f"{device.name} has {expected} {what} in the schematic but "
                     f"{drawn} in the layout"
                 )
+        # A pin is on its net's metal, which may be several shapes: a tap
+        # row's rail exported to both edges is one pin over the pieces to
+        # the edges and the rail between.
         for pin in self.cell.pins:
-            if not any(
-                s.layer == pin.layer and s.net == pin.net and s.rect.contains(pin.rect)
-                for s in self.cell.shapes
+            if not rects_cover(
+                pin.rect,
+                [
+                    s.rect
+                    for s in self.cell.shapes
+                    if s.layer == pin.layer
+                    and s.net == pin.net
+                    and s.rect.overlaps(pin.rect)
+                ],
             ):
                 problems.append(
                     f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of "

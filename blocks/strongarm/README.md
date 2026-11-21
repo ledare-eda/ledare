@@ -748,6 +748,14 @@ the bottom, with one pin per output, as the picture's pins reach now. The
 clock's pin spanned the cell, as its column ran from the tail's gates to the
 PMOS row's anyway.
 
+Each supply's pin is its tap rail, `vdd`'s at the top and `vss`'s at the bottom,
+one pin from the cell's left edge to its right, as the diagram exports each rail
+to both edges (`to = ["left", "right"]`, `pin = True`): a parent's rows read it
+as a rail and continue it at its width, as the DAC comparator takes the rails on
+to its own edges (decisions/routing.md, "A tap rail's `pin = True` with both
+edges in its `to` is one pin ..."). Before, each rail's pins were its two pieces
+to the edges, which a parent read as terminals; the cell's metal is the same.
+
 ### Two-track crossing experiment
 
 The rows-engine layout offered `outputs_crossing: FOUR_TRACKS` or `TWO_TRACKS`,

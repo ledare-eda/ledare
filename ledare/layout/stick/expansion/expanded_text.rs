@@ -119,7 +119,12 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             } else {
                 ""
             };
-            let _ = writeln!(out, "  {} at {}{run}", e.net, e.segment);
+            let parts = if e.parts.is_empty() {
+                String::new()
+            } else {
+                format!(", with {}", e.parts.join(", "))
+            };
+            let _ = writeln!(out, "  {} at {}{run}{parts}", e.net, e.segment);
         }
     }
     if !graph.orders.is_empty() {
@@ -600,11 +605,12 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         })
         .collect();
     for e in &graph.exports {
-        if !segments.contains(e.segment.as_str()) && !pins.contains(e.segment.as_str()) {
-            found.push(format!(
-                "an export names {:?}, which no segment or pin is",
-                e.segment
-            ));
+        for at in std::iter::once(&e.segment).chain(&e.parts) {
+            if !segments.contains(at.as_str()) && !pins.contains(at.as_str()) {
+                found.push(format!(
+                    "an export names {at:?}, which no segment or pin is"
+                ));
+            }
         }
     }
     let names: Vec<&str> = nodes

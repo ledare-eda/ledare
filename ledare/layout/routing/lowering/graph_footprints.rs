@@ -1969,12 +1969,13 @@ fn windows<S: Solver + Clone>(
         (read.tech, &read.terminals, &read.rails, &read.widened_by);
     // Every pin is a landing window, shrunk by its selected native
     // footprints. An exported pin needs no routing of its own: its point is
-    // in its window.
+    // in its window, whether the export names it first or among its parts.
     let exported: BTreeSet<String> = read
         .graph
         .exports
         .iter()
-        .map(|e| e.segment.clone())
+        .flat_map(|e| std::iter::once(&e.segment).chain(&e.parts))
+        .cloned()
         .collect();
     // How far a rail is across its length where a via of a stated width's
     // arrays lands on it, how tall or how wide, as a conflict says, as the

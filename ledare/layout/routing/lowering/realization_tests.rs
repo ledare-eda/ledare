@@ -1205,3 +1205,53 @@ fn an_access_draws_a_join_within_its_pin_bar_and_landing_windows() {
         .unwrap()
     );
 }
+
+/// The pin that an export's parts make (`one_rectangle`): the box of its
+/// members' shapes where they cover it on one layer, a rail's pieces and
+/// its metal end to end; refused where a gap parts them, where they make
+/// an L, or where they stand on two layers, whatever the order of the
+/// members.
+#[test]
+fn an_exports_parts_make_one_rectangle_on_one_layer_or_are_refused() {
+    let export = Export {
+        net: NET.into(),
+        segment: "left".into(),
+        parts: vec!["rail".into(), "right".into()],
+        ..Default::default()
+    };
+    let m1 = |x0, y0, x1, y1| Shape::new("m1", Rect::new(x0, y0, x1, y1), NET);
+    let refusal = "export Export(net='n', segment='left', run=False, parts=('rail', 'right')): \
+                   its parts make no one rectangle on one layer, which a pin is";
+    let refused = |parts: &[Shape]| match one_rectangle(&export, parts) {
+        Err(Error::Layout(text)) => assert_eq!(text, refusal),
+        other => panic!("{other:?}"),
+    };
+    // The rail, -1000 to 1000 by 0 to 340, and its pieces on to -3000 and
+    // 3000, touching it end to end and overlapping it, in either order.
+    let (left, rail, right) = (
+        m1(-3000, 0, -900, 340),
+        m1(-1000, 0, 1000, 340),
+        m1(1000, 0, 3000, 340),
+    );
+    for parts in [
+        vec![left.clone(), rail.clone(), right.clone()],
+        vec![right.clone(), left.clone(), rail.clone()],
+    ] {
+        assert_eq!(
+            one_rectangle(&export, &parts).unwrap(),
+            m1(-3000, 0, 3000, 340)
+        );
+    }
+    // A gap between the right piece and the rail, its box uncovered there.
+    refused(&[left.clone(), rail.clone(), m1(1100, 0, 3000, 340)]);
+    // The right piece lower than the rail, so that the box, 0 to 340
+    // across the rail's, takes in metal that none of them has: an L.
+    refused(&[left.clone(), rail.clone(), m1(1000, -340, 3000, 0)]);
+    refused(&[left.clone(), rail.clone(), m1(1000, -200, 3000, 340)]);
+    // The right piece on m2, over the rail's line: one box, two layers.
+    refused(&[
+        left,
+        rail,
+        Shape::new("m2", Rect::new(1000, 0, 3000, 340), NET),
+    ]);
+}

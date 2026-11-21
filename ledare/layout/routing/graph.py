@@ -96,11 +96,17 @@ class Export:
     With ``run``, the pin is the whole straight run that the segment is in,
     as the lowering draws it: a column through vias, a strap that spans the
     cell or a column from a contact to an edge, is one pin, not one per
-    segment."""
+    segment. ``parts`` are the pin's other members, which with the segment
+    make one pin, the rectangle that their shapes cover: pins of one rail
+    and segments that continue it, each from a pin of the rail or from the
+    end of another member, as the lowering holds them. A tap row's rail
+    exported to both edges is so one pin from edge to edge, its pin on the
+    rail and its pieces to the edges."""
 
     net: str
     segment: str
     run: bool = False
+    parts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -1326,31 +1326,40 @@ fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
         .collect();
     for export in &given.graph.exports {
         let shown = export_text(export);
-        let segment = export.segment.as_str();
-        if !ports.contains(export.net.as_str())
-            || (!segments.contains(segment) && !given.terminals.contains_key(segment))
-        {
+        if !ports.contains(export.net.as_str()) {
             return Err(Error::Layout(format!(
                 "export {shown}: needs a selected segment or pin and module port"
             )));
         }
-        // The membership check above admits only a terminal or a segment;
-        // graph_footprints constructs a local footprint for every segment.
-        let net = match given.terminals.get(segment) {
-            Some(terminal) => &terminal.net,
-            None => {
-                &given
-                    .local_segments
-                    .get(segment)
-                    .unwrap_or_else(|| panic!("segment {} has no local footprint", repr(segment)))
-                    .net
+        for segment in std::iter::once(&export.segment).chain(&export.parts) {
+            let segment = segment.as_str();
+            if !segments.contains(segment) && !given.terminals.contains_key(segment) {
+                return Err(Error::Layout(format!(
+                    "export {shown}: needs a selected segment or pin and module port"
+                )));
             }
-        };
-        if *net != export.net {
-            return Err(Error::Layout(format!(
-                "export {shown}: {segment} is on {net}"
-            )));
+            // The membership check above admits only a terminal or a
+            // segment; graph_footprints constructs a local footprint for
+            // every segment.
+            let net = match given.terminals.get(segment) {
+                Some(terminal) => &terminal.net,
+                None => {
+                    &given
+                        .local_segments
+                        .get(segment)
+                        .unwrap_or_else(|| {
+                            panic!("segment {} has no local footprint", repr(segment))
+                        })
+                        .net
+                }
+            };
+            if *net != export.net {
+                return Err(Error::Layout(format!(
+                    "export {shown}: {segment} is on {net}"
+                )));
+            }
         }
+        let segment = export.segment.as_str();
         if export.run && !segments.contains(segment) {
             return Err(Error::Layout(format!(
                 "export {shown}: a run's export names one of its segments"
@@ -1363,11 +1372,21 @@ fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
 /// An export as Python's `repr` writes graph.py's `Export`, as the
 /// refusals' words name it.
 fn export_text(export: &Export) -> String {
+    let run = if export.run { "True" } else { "False" };
+    if export.parts.is_empty() {
+        return format!(
+            "Export(net={}, segment={}, run={run})",
+            repr(&export.net),
+            repr(&export.segment),
+        );
+    }
+    let parts: Vec<String> = export.parts.iter().map(|p| repr(p)).collect();
+    let comma = if parts.len() == 1 { "," } else { "" };
     format!(
-        "Export(net={}, segment={}, run={})",
+        "Export(net={}, segment={}, run={run}, parts=({}{comma}))",
         repr(&export.net),
         repr(&export.segment),
-        if export.run { "True" } else { "False" }
+        parts.join(", ")
     )
 }
 
@@ -1422,6 +1441,24 @@ fn at_edges(
             meeting.insert(segment);
             at(segment)?
         };
+        let shape = if export.parts.is_empty() {
+            shape
+        } else {
+            // The pin's other parts, which with the segment's make one
+            // rectangle on its layer: a tap row's rail exported to both
+            // edges, from edge to edge.
+            let mut parts = vec![shape];
+            for part in &export.parts {
+                parts.push(match given.terminals.get(part.as_str()) {
+                    Some(terminal) => terminal.clone(),
+                    None => {
+                        meeting.insert(part.as_str());
+                        at(part)?
+                    }
+                });
+            }
+            one_rectangle(export, &parts)?
+        };
         check_open(given.request)?;
         exported.push((export.net.clone(), shape));
     }
@@ -1440,6 +1477,28 @@ fn at_edges(
         }
     }
     Ok((exported, to_edges, meets))
+}
+
+/// The pin that an export's `parts`, `parts` its shapes, make: the box of
+/// them, which they cover on one layer. A refusal where they don't, as a
+/// pin is one rectangle.
+fn one_rectangle(export: &Export, parts: &[Shape]) -> Result<Shape, Error> {
+    let first = &parts[0];
+    let rect = Rect::bounding(parts.iter().map(|p| p.rect)).expect("a pin's parts");
+    let held = covered(
+        &rect,
+        parts
+            .iter()
+            .map(|p| Ok::<Rect, std::convert::Infallible>(p.rect)),
+    )
+    .unwrap_or_else(|never| match never {});
+    if parts.iter().any(|p| p.layer != first.layer) || !held {
+        return Err(Error::Layout(format!(
+            "export {}: its parts make no one rectangle on one layer, which a pin is",
+            export_text(export)
+        )));
+    }
+    Ok(Shape::new(&first.layer, rect, &first.net))
 }
 
 /// A boundary's side as the cell's edge. Panics on one that graph.proto

@@ -1685,7 +1685,8 @@ pub type Anchor = (String, &'static str, i128, String);
 /// pass otherwise; and a boundary that ends an exported
 /// wire at the edge where the schematic joins the port stands where the
 /// parameters state the port's pin along that edge, as does the boundary of
-/// the run that a run's export makes the pin.
+/// the run that a run's export makes the pin, or of a segment among an
+/// export's parts, whether its first member is a segment or a pin.
 pub fn anchors(
     request: &Request,
     graph: &Graph,
@@ -1739,23 +1740,36 @@ pub fn anchors(
         .map(|s| (s.name.as_str(), s))
         .collect();
     for export in &graph.exports {
-        let (Some(&position), Some(edge), Some(&segment)) = (
+        let (Some(&position), Some(edge)) = (
             positions.get(export.net.as_str()),
             edges.get(export.net.as_str()),
-            named.get(export.segment.as_str()),
         ) else {
             continue;
         };
-        let exported: Vec<&Segment> = if export.run {
+        // The export's segments, its first member's (its run's, with
+        // `run`) where it is one, a pin's being none.
+        let mut exported: Vec<&Segment> = match named.get(export.segment.as_str()) {
             // The runs hold every segment; one that none holds is a bug.
-            runs.iter()
+            Some(_) if export.run => runs
+                .iter()
                 .find(|r| r.iter().any(|s| s.name == export.segment))
                 .expect("a run of every segment")
                 .iter()
-                .collect()
-        } else {
-            vec![segment]
+                .collect(),
+            Some(&segment) => vec![segment],
+            None => Vec::new(),
         };
+        // The pin's other members that are segments, a rail's pieces to
+        // the edges among them, whatever its first member is: each
+        // continues the pin's rail on its middle line (`Export.parts`, as
+        // the reading holds them), so its boundary at the edge stands at the
+        // pin's centre along it.
+        exported.extend(
+            export
+                .parts
+                .iter()
+                .filter_map(|p| named.get(p.as_str()).copied()),
+        );
         let edge = edge.name();
         for s in exported {
             for end in [&s.start, &s.end] {

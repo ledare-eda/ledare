@@ -271,7 +271,9 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
         ],
         orders=[order_message(o) for o in graph.orders],
         exports=[
-            graph_pb2.Export(net=e.net, segment=e.segment, run=e.run)
+            graph_pb2.Export(
+                net=e.net, segment=e.segment, run=e.run, parts=list(e.parts)
+            )
             for e in graph.exports
         ],
         correspondences=[
@@ -447,7 +449,7 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
             order_of_message(o, f"graph.orders[{i}]")
             for i, o in enumerate(message.orders)
         ),
-        tuple(Export(e.net, e.segment, e.run) for e in message.exports),
+        tuple(Export(e.net, e.segment, e.run, tuple(e.parts)) for e in message.exports),
         correspondences,
         accesses,
         spacings,

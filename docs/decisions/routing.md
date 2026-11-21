@@ -3983,6 +3983,42 @@ whose only purpose is to carry the pin; pinning the terminal with `Layout.pin`
 outside the routing graph, which would leave the graph without the complete port
 interface.
 
+**An export's `parts` are pins of one rail and segments that continue it, each
+from a pin of the rail or from the end of another member, which with the
+export's segment make one pin, the rectangle that their shapes cover; the
+lowering refuses any other parts as it reads the graph, before any solve, and
+checks the drawn union again.** A graph `Export` names its first member in
+`segment` and the others in `parts`. A pin of a rail, a tap row's or a row of
+cells' (`Rows::rails`), is all of the rail's metal, and a segment that continues
+it runs on its own layer along its middle line, as wide as it is across, from
+its end or from the end of the one before ("A wire that continues a rail
+continues a tap row's rail or a row of cells' rail pin, ..."), so such members,
+one pin of the rail among them, each on the export's net and none twice, with no
+`run` (which would take in a straight run that the parts don't name), cover one
+rectangle wherever the solve puts the rail and its pieces, with no relation of
+their own. The reading refuses any other members (reading.rs's `check_parts`),
+in every pass, the single-cut pass's too, which draws nothing and so meets no
+check of the drawing's; the drawing checks each member's net and draws the box
+of their shapes, refused where they don't cover it on one layer
+(realization.rs's `one_rectangle`), which the form keeps from happening. Every
+member is the export's: a pin among the parts needs no wire of its own, as one
+that an export names first doesn't ("Export a native terminal as a port without
+a wire"), and where the schematic puts the port at an edge and the parameters
+state its place along it (`pins_at`), each member segment's boundary at that
+edge is held there, whatever the first member, as a continued rail's piece
+stands at the pin's middle across: the rows that `assembled`, the one assembly
+of every pass, states of any export's boundary, no others. A native access still
+lands on a terminal that one shape of its net covers, its bar, which its fill
+between the pad and the bar needs (graph_rows.rs's `access_lane`,
+realization.rs's `native_joins`): a native row draws each terminal on one bar,
+and an access lands on no export's pin. *Rejected:* any members, their union
+held rectangular in the solve (rows of their own for a rectangle that the rail's
+relations already hold, for the one form that uses it); any members checked only
+on the drawn shapes (a lowering would solve before the refusal, and pieces free
+to stand apart could make no rectangle where a common height would have); an
+access on a covered window of several shapes (no access lands on one, and its
+fill would need the bar that holds the pad).
+
 **A boundary ends a wire at the cell's edge, which the lowering finds.** A graph
 `Boundary` (a script's `boundary(name, layer =, side =)`) ends one segment,
 which runs to it toward its side. Lowering adds one variable per side used
@@ -6666,29 +6702,55 @@ lowering's own rule, the crate `straight_runs`'s, on its pieces as the lowering
 sizes them, a continued piece as wide as its rail is across: so the rail parts
 the route into two runs, and a continuation's end at a pin that it doesn't
 continue parts it again, where the route goes on at its own width. `pin = True`
-exports each run whole, as a rail's pieces to its edges are each exported, the
-orders take each, and a column landed in brackets among the route's sets between
-two nodes that two runs hold is refused at the column, as the lowering finds a
-landing's run by its two nodes (`Via.on`). A route that takes a rail pin alone,
-with nothing beyond it, is refused, as one that takes a terminal alone is. A
-rail pin that a quarter turn stands upright is crossed by a wire on a track,
-which joins it at a pin where it passes, and continued by nothing, as the
-lowering continues an upright rail up or down alone and no column takes a pin.
-*Rejected:* a keyword that asks for the continuation (a route on a rail pin's
-own layer means nothing else, and a plain piece from the pin is the unmarked
-wire that the lowering's entry rejects); a piece through the rail, across the
-cell (the rail is the cell's metal, which the parent doesn't draw again, and the
-lowering continues a rail from its ends); a piece between two rail pins
-continuing each from its own end to a point between (two continuations would
-meet at a point that neither rail holds, its place the lowering's choice for
-nothing); refusing two rail pins on one route (two stages side by side join
-their rails so); a continuation through a terminal on its layer, its pieces
-marked beyond it (the lowering refuses a continued piece that starts at a pin of
-no rail, and one across an upright rail); a landing narrowed to one of the runs
-that a rail parts (which one, the text doesn't say); runs found by the pieces'
-shared ends alone (a continuation's end parts a run where its width changes,
-which the lowering's runs hold and the expansion's wouldn't, so a landing, a pin
-or an order would name a run that the lowering doesn't have).
+exports each run whole, the orders take each, and a column landed in brackets
+among the route's sets between two nodes that two runs hold is refused at the
+column, as the lowering finds a landing's run by its two nodes (`Via.on`). A
+route that takes a rail pin alone, with nothing beyond it, is refused, as one
+that takes a terminal alone is. A rail pin that a quarter turn stands upright is
+crossed by a wire on a track, which joins it at a pin where it passes, and
+continued by nothing, as the lowering continues an upright rail up or down alone
+and no column takes a pin. *Rejected:* a keyword that asks for the continuation
+(a route on a rail pin's own layer means nothing else, and a plain piece from
+the pin is the unmarked wire that the lowering's entry rejects); a piece through
+the rail, across the cell (the rail is the cell's metal, which the parent
+doesn't draw again, and the lowering continues a rail from its ends); a piece
+between two rail pins continuing each from its own end to a point between (two
+continuations would meet at a point that neither rail holds, its place the
+lowering's choice for nothing); refusing two rail pins on one route (two stages
+side by side join their rails so); a continuation through a terminal on its
+layer, its pieces marked beyond it (the lowering refuses a continued piece that
+starts at a pin of no rail, and one across an upright rail); a landing narrowed
+to one of the runs that a rail parts (which one, the text doesn't say); runs
+found by the pieces' shared ends alone (a continuation's end parts a run where
+its width changes, which the lowering's runs hold and the expansion's wouldn't,
+so a landing, a pin or an order would name a run that the lowering doesn't
+have).
+
+**A tap rail's `pin = True` with both edges in its `to` is one pin from the
+cell's left edge to its right, at the rail's height and as wide as it is across,
+of kind `RAIL` to a parent's rows; with one edge, its piece to that edge.** The
+expansion exports the rail's piece at its left edge with the rest as its parts
+(graph `Export.parts`): its other pieces beyond either end and its pin at its
+left end, which is all of the rail's metal; the lowering draws the rectangle
+that their shapes cover as the pin ("An export's `parts` are pins of one rail
+and segments that continue it, ..."), and `finish` holds a pin to its net's
+metal on its layer, which may be several shapes (layout_library.md, "Pins are
+the ports of a block's cell, ..."). A parent's rows read a pin that spans its
+cell edge to edge as a rail ("A row of cells places the schematic's instances
+..."), whose wire on its layer the lowering continues at its width ("A wire or a
+strap on a cell's rail pin's own layer continues the rail from its ends, ..."):
+so a parent continues a child's supply at the rail's width with no statement, as
+the DAC comparator's diagram is to continue the StrongARM's
+(proposals/stick_hierarchy.md, "A child's rail goes on at its own width"), where
+the parent's m1 ran at m1's least width over the rail when its pins were the two
+pieces. A rail to one edge keeps its piece's pin, which spans no cell and is no
+rail. *Rejected:* the split export, a pin for each piece to an edge (no pin
+spans the cell, so a parent's rows read two terminals, and its continuation runs
+at its own width, 140 nm on sky130A against the Python parent's 320 to 500 nm
+rails); a form in the diagram per block that asks for one pin (`pin = True` to
+both edges means nothing else, and each block that a parent places would have to
+write it); a segment drawn over the rail from end to end, whose run would be the
+pin (the rail is the rows' metal, which the routing doesn't draw again).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a

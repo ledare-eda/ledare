@@ -367,10 +367,8 @@ exports:
   inn at inn/bottom-t_inp_inn_pair
   outp at outp/t_outp-top
   clkb at clkb_right/t_clkb_pmos-top
-  vdd at vdd/left_end-left
-  vdd at vdd/right_end-right
-  vss at vss/vss_left-left, its whole straight run
-  vss at vss/vss_right-right, its whole straight run
+  vdd at vdd/left_end-left, with vdd.left_end, vdd/right_end-right
+  vss at vss/vss_left-left, with vss/left_end-vss_left, vss.left_end, vss/right_end-vss_right, vss/vss_right-right
 orders:
   left_of(vss_left, m1d_trunk)/vss_left/vss-vss2/m1d_trunk@t_M1_d_M10_d_pair: vss_left/vss-vss2 left of m1d_trunk@t_M1_d_M10_d_pair on m2, own, labelled left_of(vss_left, m1d_trunk)
   left_of(vss_left, clk_left)/vss_left/vss-vss2/clk_left@t_clk_tail: vss_left/vss-vss2 left of clk_left@t_clk_tail on m2, own, labelled left_of(vss_left, clk_left)

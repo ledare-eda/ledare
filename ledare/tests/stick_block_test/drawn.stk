@@ -1,5 +1,6 @@
 opened = p().open
 railed = p().rail
+tapped = p().tap_pin
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 sky130 = pdk() == "sky130A"
 
@@ -34,10 +35,21 @@ layout(
                     """,
                     when = sky130,
                 ),
-                s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = not railed),
+                s_col := column(
+                    "s",
+                    width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = not railed and not tapped,
+                ),
             ],
             rows = [
-                ground := rail("s", contacts(m1, "s"), s_col),
+                ground := rail(
+                    "s",
+                    contacts(m1, "s"),
+                    s_col,
+                    to = ["left", "right"] if tapped else None,
+                    pin = tapped,
+                ),
                 t_rail := track(
                     wire("s", s_col, to = ["left", "right"], pin = True),
                     when = railed,
