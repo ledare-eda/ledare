@@ -27,7 +27,7 @@ target declares its children, and theirs in turn.
 from __future__ import annotations
 
 import importlib
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -355,9 +355,13 @@ def _layout(reference: str) -> LayoutGenerator[Any]:
     return found
 
 
-# Which layout draws a block that a parent places, and with which the
-# blocks that it places in turn: given the parent's block and the child's.
-type _Choose = Callable[[Block, Block], tuple[Drawer, _Choose] | None]
+# Which layout draws a block that a parent places, with which the blocks
+# that it places in turn, and the children that its target declares, if
+# its layout is a declared child's: given the parent's block and the
+# child's.
+type _Choose = Callable[
+    [Block, Block], tuple[Drawer, _Choose, tuple[ChildLayout, ...]] | None
+]
 
 
 def drawn(
@@ -384,12 +388,16 @@ def drawn(
     different layouts, as a block and its low-offset variant have, by the
     one whose field of the parent's parameters holds the parameters that
     made the block (a ValueError where none does, or two do with different
-    layouts). An instance whose generator none of `layouts` lays out gets
-    no cells, which placing it then names."""
+    layouts). A declared child that no instance is drawn from, but whose
+    generator made a block that `block` places, is drawn at its field's
+    parameters too, and given by its module where it draws one that
+    `block` places, as the build gives a parent every declared child's
+    cells (`_unplaced`). An instance whose generator none of `layouts` lays
+    out gets no cells, which placing it then names."""
     found = list(layouts)
     declared = [c for c in found if isinstance(c, ChildLayout)]
     if len(declared) == len(found):
-        return _drawn(block, pdk, _declared(tuple(declared)))
+        return _drawn(block, pdk, _declared(tuple(declared)), tuple(declared))
     if declared:
         raise TypeError("layouts are either ChildLayouts or layout generators")
     by_schematic: dict[int, Drawer] = {}
@@ -408,10 +416,12 @@ def _any(layouts: dict[int, Drawer]) -> _Choose:
     """Any of `layouts`, by the schematic generator that it lays out, at
     any depth."""
 
-    def choose(parent: Block, child: Block) -> tuple[Drawer, _Choose] | None:
+    def choose(
+        parent: Block, child: Block
+    ) -> tuple[Drawer, _Choose, tuple[ChildLayout, ...]] | None:
         assert child.origin is not None
         layout = layouts.get(id(child.origin.generator))
-        return None if layout is None else (layout, choose)
+        return None if layout is None else (layout, choose, ())
 
     return choose
 
@@ -420,7 +430,9 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
     """The layout of the one of `children`, declared by the parent's
     target, that draws a block that the parent places (`drawn`)."""
 
-    def choose(parent: Block, child: Block) -> tuple[Drawer, _Choose] | None:
+    def choose(
+        parent: Block, child: Block
+    ) -> tuple[Drawer, _Choose, tuple[ChildLayout, ...]] | None:
         origin = child.origin
         assert origin is not None
         found = [c for c in children if c.layout.schematic is origin.generator]
@@ -443,12 +455,20 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
             found = held
         if not found:
             return None
-        return found[0].layout, _declared(found[0].children)
+        return found[0].layout, _declared(found[0].children), found[0].children
 
     return choose
 
 
-def _drawn(block: Block, pdk: Pdk, choose: _Choose) -> ChildCells:
+def _drawn(
+    block: Block,
+    pdk: Pdk,
+    choose: _Choose,
+    declared: tuple[ChildLayout, ...] = (),
+) -> ChildCells:
+    """The cells of the blocks that `block` places, drawn by `choose`, and
+    those of `declared`, the children that `block`'s target declares, that
+    the build would give too (`_unplaced`)."""
     found: dict[tuple[int, bytes], ChildCell] = {}
     for child in block.blocks.values():
         origin = child.origin
@@ -460,15 +480,79 @@ def _drawn(block: Block, pdk: Pdk, choose: _Choose) -> ChildCells:
         chosen = choose(block, child)
         if chosen is None:
             continue
-        layout, inner = chosen
-        cell = layout(origin.parameters, pdk, _drawn(child, pdk, inner))
+        layout, inner, children = chosen
+        cell = layout(origin.parameters, pdk, _drawn(child, pdk, inner, children))
         found[key] = ChildCell(
             origin.generator,
             origin.parameters,
             cell.library(pdk.name),
             f"{layout.name}, drawn in this process",
         )
-    return ChildCells(found.values())
+    return ChildCells([*found.values(), *_unplaced(block, pdk, declared, found)])
+
+
+def _unplaced(
+    block: Block,
+    pdk: Pdk,
+    declared: tuple[ChildLayout, ...],
+    found: Mapping[tuple[int, bytes], ChildCell],
+) -> list[ChildCell]:
+    """The cells of the children in `declared` that no instance of `block`
+    was drawn from (`found`), but whose generator made one of the blocks
+    that it places, drawn at the parameters of their fields of `block`'s,
+    each given by its module alone, where it is one that `block` places.
+    The build gives a parent's draw step every declared child's cells, and
+    a row of cells refuses two different cells of one module
+    (`ChildCells.of_module`): a child declared at parameters that draw a
+    module's other cells, beside the one that the schematic places, is
+    refused in a tool's process too, as the build refuses it."""
+    given = block.origin.parameters if block.origin is not None else None
+    if given is None or not declared:
+        return []
+    placed = {
+        id(child.origin.generator)
+        for child in block.blocks.values()
+        if child.origin is not None
+    }
+    modules = {child.name for child in block.blocks.values()}
+    extra: list[ChildCell] = []
+    for declared_child in declared:
+        generator = declared_child.layout.schematic
+        if id(generator) not in placed:
+            continue
+        descriptor = given.DESCRIPTOR
+        assert descriptor is not None
+        field = descriptor.fields_by_name.get(declared_child.field)
+        if (
+            field is None
+            or field.message_type is not generator.parameters_type.DESCRIPTOR
+            or not given.HasField(declared_child.field)
+        ):
+            continue
+        parameters = getattr(given, declared_child.field)
+        if _key(generator, parameters) in found:
+            continue
+        child = generator(parameters, pdk)
+        cell = declared_child.layout(
+            parameters,
+            pdk,
+            _drawn(
+                child,
+                pdk,
+                _declared(declared_child.children),
+                declared_child.children,
+            ),
+        )
+        library = cell.library(pdk.name)
+        if library.top in modules:
+            extra.append(
+                ChildCell.of_library(
+                    library,
+                    f"{declared_child.layout.name}, drawn in this process "
+                    f"({declared_child.field})",
+                )
+            )
+    return extra
 
 
 def draw(

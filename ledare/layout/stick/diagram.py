@@ -42,14 +42,17 @@ the build gives, and the schematic is the circuit that the block's
 `name_<pdk>_schematic_circuit` wrote.
 
 A tool or a test that draws the block at parameters that no target
-declares, as a sweep does, or a child of a Python parent there, runs the
-same steps in its process, Stick's programs as processes of their own,
-through `DiagramLayout`, which the build names to it by a reference
-(`DiagramLayout.of`, ledare/layout/references.py).
+declares, as a sweep does, or a child of a parent there, runs the same
+steps in its process, Stick's programs as processes of their own, through
+`DiagramLayout`, which the build names to it by a reference
+(`DiagramLayout.of`, ledare/layout/references.py); a parent's diagram
+given its children's cells, which the tool draws first, as the build's
+draw step is given those that its children's layout actions drew.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import subprocess
 import tempfile
@@ -711,16 +714,19 @@ class DiagramLayout:
     (`child_cells.Drawer`): `schematic`, the block's schematic generator,
     `diagram` and `programs`. It draws the variant's files from the
     schematic and the parameters, runs the build's four steps on them
-    (`drawn`), and finishes. It draws a leaf block alone, which places no
-    other block: the build's actions draw a diagram's parent, given its
-    children's cells (stick_layout.py), and a tool's process doesn't yet
-    (proposals/stick_hierarchy.md, step 5). Cells are cached by the
-    parameters and the Pdk's identity, as a layout generator's are."""
+    (`drawn`), and finishes. A diagram that places blocks, in its rows of
+    cells, is given their cells, as a layout generator is
+    (`child_cells.drawn`, which draws them first in the process): its
+    `Layout` is made with them, and its rows of cells find each by its
+    module, as the build's draw step finds the cells that its children's
+    layout actions drew (stick_layout.py), so the two draw one cell. Cells
+    are cached by the parameters and the Pdk's identity, as a layout
+    generator's are."""
 
     schematic: Generator[Any]
     diagram: Diagram
     programs: Programs
-    _cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = field(
+    _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
 
@@ -769,9 +775,16 @@ class DiagramLayout:
     def __call__(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Cell:
-        """The cell drawn from `parameters` on `pdk`, as `draw` draws it,
-        once."""
-        key = (parameters.SerializeToString(deterministic=True), id(pdk))
+        """The cell drawn from `parameters` on `pdk`, given `children`, as
+        `draw` draws it, once for each set of children's cells, which a
+        parent's cell is drawn from too: every call is checked as `draw`
+        checks it, a drawn cell or not."""
+        self._check(self.schematic(parameters, pdk), children)
+        key = (
+            parameters.SerializeToString(deterministic=True),
+            id(pdk),
+            _children_digest(children),
+        )
         entry = self._cache.get(key)
         if entry is None:
             entry = (pdk, self.draw(parameters, pdk, children).cell)
@@ -782,9 +795,10 @@ class DiagramLayout:
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Layout:
         """The layout drawn afresh from the diagram at `parameters` on
-        `pdk`, and finished: a LayoutError for children given, or a
-        schematic that places blocks, which only the build's actions draw
-        from a diagram yet."""
+        `pdk`, and finished, given `children`, the cells of the blocks that
+        its schematic places: a LayoutError, naming what to pass, for a
+        schematic that places blocks without the cells of each of their
+        modules."""
         return self.drawn(parameters, pdk, children).layout
 
     def drawn(
@@ -793,16 +807,40 @@ class DiagramLayout:
         """The layout drawn afresh as `draw` draws it, with what the
         lowering drew, for a tool or a test that inspects the routes."""
         block = self.schematic(parameters, pdk)
-        if block.blocks or (children is not None and len(children)):
-            raise LayoutError(
-                f"{self.diagram.block}: in a tool's process, a stick diagram draws "
-                f"a leaf block alone, which places no other block, but {block.name} "
-                f"places {', '.join(sorted(block.blocks)) or 'the blocks given'}: "
-                "the build's actions draw a diagram that places blocks, given the "
-                "cells that their own layouts drew"
-            )
-        layout = Layout(block, pdk)
+        self._check(block, children)
+        # The schematic's block, whose instances' blocks the rows of cells
+        # flatten (`Block.instance`), as the draw step's `Block.of_package`.
+        layout = Layout(block, pdk, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = variant_files(block, pdk, parameters, work, self.schematic.name)
             return drawn(self.programs, self.diagram, variant, layout, parameters, work)
+
+    def _check(self, block: Block, children: ChildCells | None) -> None:
+        """A LayoutError, naming what to pass, where `children` lack the
+        cells of a module that `block` places."""
+        given = {c.library.top for c in children or ()}
+        missing = sorted({b.name for b in block.blocks.values()} - given)
+        if missing:
+            raise LayoutError(
+                f"{self.diagram.block}: {block.name} places {', '.join(missing)}, "
+                "whose cells a stick diagram drawn in a tool's process is given, "
+                "as the build gives its draw step the cells that the children's "
+                "layout actions drew: pass `children`, the children's cells drawn "
+                "first (ledare.layout.child_cells.drawn, by the layouts of the "
+                "children that the block's target declares)"
+            )
+
+
+def _children_digest(children: ChildCells | None) -> bytes:
+    """What of `children` a parent's cell is drawn from, for its cache: the
+    SHA-256 of their Libraries' bytes, in a fixed order, however they were
+    given."""
+    libraries = sorted(
+        c.library.SerializeToString(deterministic=True) for c in children or ()
+    )
+    digest = hashlib.sha256()
+    for library in libraries:
+        digest.update(len(library).to_bytes(8, "little"))
+        digest.update(library)
+    return digest.digest()

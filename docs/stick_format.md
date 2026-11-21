@@ -968,9 +968,8 @@ each `exclude_fill` as `Layout.exclude_fill`, which keeps the fill out of the
 areas that the cells state, merged over the gaps between them where the PDK asks
 it, and refuses a cell that states none.
 
-Not drawn yet: a tool that draws a diagram in its process, as a sweep does,
-draws a leaf alone
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Steps", step 5).
+A tool that draws a diagram parent in its process, as a sweep does, draws its
+children first and gives their cells to the parent's drawing.
 
 #### Rails
 
