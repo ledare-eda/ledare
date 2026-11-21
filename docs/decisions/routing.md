@@ -127,50 +127,55 @@ not coordinates).
 
 **Two items of the graph are held at most a distance apart across x by the IR's
 own relation, a distance, by their points; it keeps nothing apart.**
-graph.proto's `Distance`, graph.py's, holds `first` and `second`, each a via or
-a junction, whose point it holds, or a vertical segment, whose two ends share an
-x, at most `most` nm apart. In the solve it is two differences, each point's x
-at most `most` past the other's, `most` rounded down to the grid, so that the
-points, which stand on it, stand within the bound (graph_rows.rs,
-`distance_differences`). It depends on no width and no room for a via's cuts, so
-every pass states it alike, the discovery problem and the single-cut pass too,
-after the withins and before the orders, as a within by its points is stated
-(graph_footprints.rs, `distances`): the orders' completion, the keep-off, the
-arrays' selection and the decide pass's model read it with no code of their own,
-and the drawing request checks the decided point against it as against every row
-of its model. It keeps nothing apart, so the separation proof takes from it only
-what its differences prove: a bound on a distance proves no two shapes apart by
-itself, and may close a path of differences that does. A bound that the free
-drawing meets draws the same cell, as the best of a set is the best of any part
-of it that holds it; one that contradicts another relation, a window or an
-order, is the solve's conflict, its rows naming the two items and the distance
-as their source, by its label in their reasons; one that leaves two shapes no
-relation that keeps them apart, as two columns held nearer than their metal's
-space, fails as `Unproven`, naming the pair, the distance among the rows that
-rule out each relation, as a within that leaves a pair no relation does ("A
-column written within a band's ends is held there by the IR's own relation,
-..."). That one stays `Unproven` until the model holds the two items' shapes
-apart exactly: requiring an object-level order of them, which can be stricter
-than the shapes' legality, could make a legal layout a false conflict
-(proposals/stick_column_places.md, step 9). The conversions refuse a name that
-two distances share ("The routing graph's message (graph.proto, ..."); the
-reading (proofs.rs, `distances_checked`) an empty name, its rows' source, a
-bound under 0, one item twice, which states nothing, and an item that is a
-horizontal segment, whose two points span x, a pin, whose point stands on its
-terminal, a boundary, at the cell's edge, or no item of the graph's. Its first
-client is Stick's `most_gap` (proposals/stick_column_places.md, step 4): the
-resistor preamp's two pairs of steps, held by it at 340 and 280 nm, or both at
-600, draw the cell that its four `left_of`s against unrelated contacts draw,
-every track and column in its place, and at 335 nm the outputs' is the solve's
-conflict. *Rejected:* a least or an exact bound beside the most (no client needs
-one; a field when a block does, as `least_gap` and `exact_gap` between columns
-would be); a distance across y (no client: a track held near a pin is a later
-pass's, that proposal's "Scope"); the items' shapes, as a within's other form
-holds them (the bound would depend on their widths, and a designer means centre
-lines); a pin as an item (the kin's `most_gap` against a contact takes a pin's
-point when a block needs it); two nodes, as the probe held (a column's run piece
-is a segment, which the expansion names, and its two ends share its x); a bound
-off the grid refused (a client doesn't know the PDK's grid, and rounded down it
+graph.proto's `Distance`, graph.py's, holds `first` and `second`, each a via, a
+junction or a pin, whose point it holds, `<node>.x`, a pin's where the graph's
+segments meet it, which its window holds within its terminal in every pass, or a
+vertical segment, whose two ends share an x, at most `most` nm apart. In the
+solve it is two differences, each point's x at most `most` past the other's,
+`most` rounded down to the grid, so that the points, which stand on it, stand
+within the bound (graph_rows.rs, `distance_differences`). It depends on no width
+and no room for a via's cuts, so every pass states it alike, the discovery
+problem and the single-cut pass too, after the withins and before the orders, as
+a within by its points is stated (graph_footprints.rs, `distances`): the orders'
+completion, the keep-off, the arrays' selection and the decide pass's model read
+it with no code of their own, and the drawing request checks the decided point
+against it as against every row of its model. It keeps nothing apart, so the
+separation proof takes from it only what its differences prove: a bound on a
+distance proves no two shapes apart by itself, and may close a path of
+differences that does. A bound that the free drawing meets draws the same cell,
+as the best of a set is the best of any part of it that holds it; one that
+contradicts another relation, a window or an order, is the solve's conflict, its
+rows naming the two items and the distance as their source, by its label in
+their reasons; one that leaves two shapes no relation that keeps them apart, as
+two columns held nearer than their metal's space, fails as `Unproven`, naming
+the pair, the distance among the rows that rule out each relation, as a within
+that leaves a pair no relation does ("A column written within a band's ends is
+held there by the IR's own relation, ..."). That one stays `Unproven` until the
+model holds the two items' shapes apart exactly: requiring an object-level order
+of them, which can be stricter than the shapes' legality, could make a legal
+layout a false conflict (proposals/stick_column_places.md, step 9). The
+conversions refuse a name that two distances share ("The routing graph's message
+(graph.proto, ..."); the reading (proofs.rs, `distances_checked`) an empty name,
+its rows' source, a bound under 0, one item twice, which states nothing, and an
+item that is a horizontal segment, whose two points span x, a boundary, at the
+cell's edge, or no item of the graph's. Its first client is Stick's `most_gap`
+(proposals/stick_column_places.md, step 4): the resistor preamp's two pairs of
+steps, held by it at 340 and 280 nm, or both at 600, draw the cell that its four
+`left_of`s against unrelated contacts draw, every track and column in its place,
+and at 335 nm the outputs' is the solve's conflict. A pin is an item because a
+Stick column may have no via, junction or vertical piece, only a station that is
+a child's pin, as a strap that stops on the pin through a bracketed column and
+goes on (!979): its point is the column's x, free within the pin's window, which
+its terminal and what lands on it give. *Rejected:* a least or an exact bound
+beside the most (no client needs one; a field when a block does, as `least_gap`
+and `exact_gap` between columns would be); a distance across y (no client: a
+track held near a pin is a later pass's, that proposal's "Scope"); the items'
+shapes, as a within's other form holds them (the bound would depend on their
+widths, and a designer means centre lines); a pin by its terminal's extent (the
+terminal is where the rows place it, and the column stands where the segments
+meet it, its point); two nodes, as the probe held (a column's run piece is a
+segment, which the expansion names, and its two ends share its x); a bound off
+the grid refused (a client doesn't know the PDK's grid, and rounded down it
 holds the points within it).
 
 **The routing IR denotes the set of layouts that have what it states, and the

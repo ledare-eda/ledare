@@ -866,14 +866,14 @@ fn withins_checked(
 /// Refuse a distance of `graph`'s, the first in its order: one whose
 /// name, its rows' source, is empty; one under 0 nm, which no two points
 /// meet; one whose two items are one, which would state nothing; and one
-/// of an item that is no via, junction or vertical segment of the graph,
-/// of its first item before its second; the last three named by its label
-/// (`distance_labelled`). A distance holds its items by their points, as a
-/// within by its points does: a via's or a junction's point, and a
-/// vertical segment's, whose two ends share an x. A horizontal segment's
-/// two points span x, so that no one x stands for it, and a pin's point
-/// stands on its terminal, which the rows place, and a boundary's at the
-/// cell's edge, which no client holds by its point (decisions/routing.md,
+/// of an item that is no via, junction, pin or vertical segment of the
+/// graph, of its first item before its second; the last three named by its
+/// label (`distance_labelled`). A distance holds its items by their points:
+/// a via's, a junction's or a pin's point, a pin's where the graph's
+/// segments meet it, within its terminal's window, and a vertical
+/// segment's, whose two ends share an x. A horizontal segment's two points
+/// span x, so that no one x stands for it, and a boundary's point stands at
+/// the cell's edge, which no client holds by its point (decisions/routing.md,
 /// "Two items of the graph are held at most a distance apart across x by
 /// the IR's own relation, ...").
 fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(), Error> {
@@ -902,7 +902,7 @@ fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(),
             let kind = nodes.get(item.as_str()).and_then(|n| n.kind.as_ref());
             let segment = graph.segments.iter().find(|s| s.name == *item);
             match (kind, segment) {
-                (Some(Kind::Via(_) | Kind::Junction(_)), _) => {}
+                (Some(Kind::Via(_) | Kind::Junction(_) | Kind::Pin(_)), _) => {}
                 (_, Some(s)) if !horizontal(s) => {}
                 (_, Some(_)) => {
                     return Err(Error::Layout(format!(
@@ -912,8 +912,8 @@ fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(),
                 }
                 _ => {
                     return Err(Error::Layout(format!(
-                        "{label}: {item} is no via, junction or vertical segment of the graph, \
-                         which a distance holds by its point"
+                        "{label}: {item} is no via, junction, pin or vertical segment of the \
+                         graph, which a distance holds by its point"
                     )));
                 }
             }

@@ -2499,10 +2499,11 @@ fn withins<S: Solver + Clone>(
 /// points is, after the withins and before the orders, its two differences
 /// naming its two items, and its distance by its name as their source, so
 /// that a conflict says which distance it holds
-/// (`graph_rows::distance_differences`). An item's point is a via's or a
-/// junction's, `<node>.x`, or a vertical segment's start's, which its end
-/// shares, as the run holds them equal; the reading has refused any other
-/// item (`proofs::checked`). A point depends on no room for a via's cuts, so
+/// (`graph_rows::distance_differences`). An item's point is a via's, a
+/// junction's or a pin's, `<node>.x`, a pin's where the graph's segments
+/// meet it, which its window holds within its terminal (`windows`), or a
+/// vertical segment's start's, which its end shares, as the run holds them
+/// equal; the reading has refused any other item (`proofs::checked`). A point depends on no room for a via's cuts, so
 /// every pass states them alike, the discovery problem's and the single-cut
 /// pass's too, and so the orders' candidates, the keep-off and the arrays'
 /// selection read them, as they read a within's; no statement changes them
