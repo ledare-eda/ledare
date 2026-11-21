@@ -1048,6 +1048,24 @@ against the whole row can't spare the pin's part of the row alone, and `finish`
 refuses it; land on such a pin from a layer that the cell leaves open instead,
 by a via up from it.
 
+A column written outside a row of cells' ends is ordered against its bound, as
+against a row of transistors' (see [Row ends](#row-ends)). One that is unordered
+against a row of cells reads by its layer, as the row's bound stands for the
+layers that a cell of the row doesn't leave open:
+
+- **On a layer that every cell leaves open,** the bound is no obstacle: the
+  column may stand over the cells, as a track does there, kept its space from
+  the cells' own shapes on that layer.
+- **On a layer that a cell fills,** its metal must stay off the row's bound, as
+  a track's does, beside the cells and never over them. Nothing in the lowering
+  holds that yet but a written order, so the expansion refuses such a column at
+  its place, whether it could stand beside the cells or its joins fix it over
+  them: write its side of the row.
+- **On a pin of the row, on the pin's own layer,** the pin holds the column, as
+  above, whatever is unordered, and the expansion refuses it where the pin
+  doesn't reach the row's edge and the column goes on from it, as it refuses an
+  ordered one.
+
 Three statements of the layout's `statements` speak of rows of cells alone (see
 [Other statements](#other-statements)):
 
@@ -1337,6 +1355,7 @@ column(
     over: ContactSet? = None,
     layer: F<Layer>? = "m3",
     width: F<Int>? = None,          # None: the layer's least
+    unordered: [Ref<Band>] = [],
     to: F<VEdges>? = None,
     pin: F<Bool | VEdge>? | [Ref<Track | Rail>, Ref<Track | Rail>] = None,
 ) -> Column
@@ -1421,6 +1440,48 @@ height of `r` stands within `r`'s width: its centre line stands within it, and
 its wire may stand past the end by up to half its width. One written before the
 `left_end` or after the `right_end` stands outside.
 
+A column's `unordered` names bands against which `columns` orders it on neither
+side: it stands left of the band, over its end, within it or right of it, as its
+joins, its other orders and the lowering put it. It frees the column against
+both of the band's ends, and nothing else: the column keeps its place in the
+list against the other columns and the other bands' ends. Where the text is
+judged against `columns`, the order of a wire's joins and the stretch that a
+wire or a strap certainly runs (see
+[Each variant checks](#each-variant-checks)), its place and that band's ends are
+ordered only through what the order binds (see
+[What the order binds](#what-the-order-binds)). So in brackets with the band's
+contacts or gate straps it needn't be written within the band's ends. So it
+keeps its lane among the band's columns too, in the list's order: `columns`
+orders it against each column whose metal overlaps its own in height, those that
+pass the band and those within it, as before, so that a column within one band
+and beside a narrower one keeps its neighbours on both sides at every size.
+
+| Written | Says |
+| -- | -- |
+| `c := column("clk", unordered = [input])` | `c` passes `input` where its gate via stands, on either side of the row's end or on it. |
+| `vdd_left := column("vdd", unordered = [tail])`, before `left_end(load)` | Outside `load`, at any sizes; against `tail`, wherever the input's dummy gate puts it. |
+
+A band's end that `columns` binds a column against follows from the rows'
+widths, which the parameters change, so a side that the design doesn't need is
+true at the block's own sizes and false at others, where the expansion refuses a
+column written between two ends that the rows place the other way. `unordered`
+says that the side isn't meant. It names bands of the column's frame whose
+height it reaches, whether it passes them or stands among their contacts or gate
+straps: a row of transistors, a passive row, a row of cells (see
+[Rows of cells](#rows-of-cells)), or a rail that it doesn't join. It names no
+rail that it lands on, or that a strap joins to it: its side of that rail's end
+is how the two join, by a landing within the rail's ends or by the rail's metal
+taken on beyond one, which `columns` says.
+
+**A rule of thumb for a size that sweeps:** write a column within the ends of
+the rows whose contacts or gate straps it lands among, outside the rows that it
+must stay off, as a `clear`'s, and unordered against the rest. A column whose
+joins give it one place, an `over`, or brackets with one gate via or one
+contact, stands there whatever is unordered. One whose joins give it a range
+stands, once unordered, where the lowering's objective puts it, and where the
+objective is indifferent, where a tie does: give it an `over` or keep the order
+that held it, and say in the merge request which columns moved.
+
 #### What the order binds
 
 An order that the lowering keeps narrows what it may choose, and is never what
@@ -1435,7 +1496,8 @@ Left to right, the lowering keeps the written order between
 - two columns whose metal on one layer overlaps in height. A column has metal on
   its own layer along its run and, at each landing, on every layer from the
   thing it lands on up to its own;
-- a column and the end of a band that it passes or joins.
+- a column and the end of a band that it passes or joins, but a band that its
+  `unordered` names (see [Row ends](#row-ends)).
 
 Between anything else the order says only how a view draws them. Against
 contacts and gate vias a column is placed only by `over`, by the wires and
@@ -1472,10 +1534,55 @@ place in the order.
 
 A column that passes a wire or strap of its own layer without joining it passes
 beyond one of that wire's ends. `columns` says which where the column stands
-outside the rows that the wire joins (by `left_end` and `right_end`), or where
-the wire's end on that side is a column. Where that end is a contact or a gate
-via within a row, nothing written binds the side: the lowering chooses it, and
-`left_of` states it.
+outside the rows that the wire joins (by `left_end` and `right_end`), and isn't
+unordered against them, or where the wire's end on that side is a column. Where
+that end is a contact or a gate via within a row, nothing written binds the
+side: the lowering chooses it, and `left_of` states it.
+
+Once a column is unordered against a band, the order among a frame's places, its
+columns' and its bands' ends, is partial, and the front end's judgements of the
+text read it so: the order of a wire's or a strap's joins, a `clear`'s wires and
+straps and the track edits. A place is involved where it is a column unordered
+against a band, or an end of a band that a column is unordered against. A
+comparison with an involved place at either end reads only what the order binds,
+as above, and what follows from it through other places: each two columns' order
+where their metal overlaps in height, each column's side of each band that it
+reaches and isn't unordered against, and each band's left end before its right,
+never a place in the list. Two uninvolved places are compared by their places in
+the list, as in a diagram without `unordered`. So a column that doesn't reach a
+band that some column is unordered against stands on no side of that band for
+these judgements, which are of two kinds:
+
+- **A conflict check** refuses what can't hold, only where every placement that
+  the order allows breaks it, and accepts where the order is unknown, as the
+  lowering and `finish` hold the rest: the order of a wire's or a strap's joins
+  and its brackets, two rails' ends against a strap's order, and the track
+  edits' merges.
+- **A safety check** refuses what might break what nothing later holds, unless
+  the order proves it safe, and says what would prove it: `clear`, whose rows
+  the lowering doesn't keep other nets out of. Where a place that it compares is
+  involved, it accepts a column of another net, or a wire or a strap of another
+  net on the cleared rows' lines, only where what the order binds proves it
+  disjoint from each cleared row: its rightmost possible extent left of the
+  row's left end, or its leftmost right of its right end, each link of the proof
+  a bound relation, two columns related only where their metal overlaps in
+  height. So it refuses a partial overlap, and a band whose end one entry names
+  with the row's. A wire's free end counts with its joins: a symmetry statement
+  holds it at its transform of the end's image, a column (see
+  [Symmetry](#symmetry)), so it is proven clear of a row only where that maps
+  the row onto itself: under `mirror_y`, which keeps x, where the image column
+  is proven outside the row on the side of the wire's joins; under `mirror_x`,
+  or a `half_turn` about the frame's axis that pairs the row with itself, where
+  it is proven outside the row on the opposite side. A `half_turn` about two
+  sets, or one that pairs the row with another, and an image that is another
+  free end prove nothing. One statement that proves it is enough, as the
+  lowering holds every statement's images at once; where none does, it is
+  refused. To prove it, write the column's side of the row, run it across the
+  row so that `columns` orders it there, or don't free the column that leaves
+  the order unknown. Where nothing that it compares is involved, it reads the
+  list as in a diagram without `unordered`, and refuses only what stands within
+  a row for certain, of a wire's joins alone: its free ends aren't taken into
+  its stretch there.
 
 Where the design needs one of the orders that nothing here binds, a statement
 holds it: `left_of(a, b)` or `above(a, b)` (see
@@ -1730,6 +1837,19 @@ along the line:
   at each other's mirror places, as many as each other; of two sets that it
   pairs joined in parts, it pairs the contacts at mirror places, whatever their
   parts, and `resolve` compares no part's `cuts`.
+
+- Two columns that a `mirror_x` or a `half_turn` makes each other's images are
+  unordered against each other's bands' images (see [Row ends](#row-ends)), and
+  a column that is its own image against the images of its own, which `resolve`
+  checks: the correspondence carries the bound one's order to its image, so the
+  text would say less than the lowering holds. A `mirror_y` holds a column and
+  its image at one x and leaves the bands' widths apart, so it asks nothing of
+  them: a column may stand within a wide band and beside its narrow image. Under
+  `mirror_x` every band is its own image, a row of cells that spans the axis
+  too, whose mirrored halves are each other's; under a `half_turn` the bands
+  pair off in reverse order, a row of cells with its image row of cells, or with
+  itself where it is the middle one. A band beyond the statement's `first` and
+  `last` has no image, and isn't compared.
 
 Only points between `first` and `last` are compared. A column that passes
 through takes part with the joins and ends that it has there and with nothing
@@ -2225,6 +2345,8 @@ those checks in some variants.
   computed one, each variant refuses);
 - a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
   with `nets`;
+- a column's `unordered` that isn't a list of bands' labels, or is empty, or
+  names a band twice;
 - strings written side by side, which Python joins, and an escape of a lone
   surrogate (`\ud800` to `\udfff`), which a string can't hold;
 - an integer literal beyond 64 bits, and a number that isn't an integer;
@@ -2276,7 +2398,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   [Counted references](#counted-references)).
 - **Order:** the order of a wire's or strap's joins; the columns in a wire's
   list in the order of `columns`; `contacts` and `gate` before columns inside
-  brackets; `end()` first or last.
+  brackets; `end()` first or last. A column and the contacts or gate straps of a
+  band that it is unordered against are compared only through what the order
+  binds (see [Row ends](#row-ends)), and the order of joins is refused only
+  where every placement that it allows breaks it: in brackets with contacts of
+  that band and of another, the column needn't stand within the other's ends.
 - **Ends:** two `left_end` entries, or two `right_end` entries, never
   neighbours.
 - **Nets:** a wire, rail or strap lists only columns of its own net, and its
@@ -2314,6 +2440,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   least its layer's least width and a multiple of twice the PDK's grid; two
   columns that a symmetry statement pairs are drawn as wide as each other.
 - **Gaps:** `a` and `b` are neighbours.
+- **Unordered:** a column's `unordered` names bands of its own frame, each one
+  whose height the column reaches, as against any other it frees nothing, and no
+  rail that the column joins, one that lists it or that a strap joins to it (see
+  [Row ends](#row-ends)). A band that doesn't exist in the variant counts for
+  nothing, as in a `left_end`.
 - **Rows of cells' statements:** a `meet`'s sets are of rows of cells or halves
   of them, each of which exists, of one net, `b` a half where its row has an
   axis, the layout of one frame, `a`'s row right above `b`'s in its `rows`, with
@@ -2356,35 +2487,40 @@ schematic; a row of cells that calls a subcell places no instance, and its
   between two columns that it doesn't list itself, or that don't both stand
   beyond one of its ends, as only there is a piece of its metal between them.
   What needs the placed rows is the expansion's to refuse: a column written
-  between two bands' ends that the rows place the other way, contacts between
-  two columns that the rows place against the written order, a contact of a
-  strap between rows that faces none or two, a landing among terminals on a
-  run's own metal, a wire's pin that is no piece of its run, a row of cells'
-  pins of a join's net that the rows place none of, a pin above its route's
-  layer, which a via up from it can't reach, a wire that takes a cell's rail pin
-  alone on its own layer, which continues it nowhere, a column in brackets with
-  sets whose first and last contacts a continued rail pin stands between, and a
-  column on its run's own layer with two pins or more in its brackets and no
-  part of its `over` to choose one, a column that stands on a pin of its own
-  layer, which a cell of the row fills, that doesn't reach the row's edge where
-  the column goes on from it, a second column over a contact below their layer,
-  as a via at the contact rises to one alone, and a column `over` a transistor's
-  contacts that a strap takes where they are odd in number as placed, as it
-  would rise from a via on the middle one, which its window can't hold; over an
-  even number, it rises from a via of the strap between the middle two. And of
-  the parts of sets, a part that takes more contacts than its set has as placed,
-  or with `n` negative as many, and two columns that a `half_turn` with `about`
-  pairs, one of them over a part, whose `over`s don't name contacts at each
-  other's mirror places; a part's join that takes more contacts or gate straps
-  than its set has as placed, or with `n` negative as many; and an `over` of a
-  part that names contacts that the joins in the column's brackets don't take as
-  placed.
+  between two bands' ends that the rows place the other way, of the bands that
+  it isn't unordered against, a column unordered against a row of cells on its
+  own layer where a cell of the row fills it, but where it stands on one of the
+  row's pins there (see [Rows of cells](#rows-of-cells)), contacts between two
+  columns that the rows place against the written order, a contact of a strap
+  between rows that faces none or two, a landing among terminals on a run's own
+  metal, a wire's pin that is no piece of its run, a row of cells' pins of a
+  join's net that the rows place none of, a pin above its route's layer, which a
+  via up from it can't reach, a wire that takes a cell's rail pin alone on its
+  own layer, which continues it nowhere, a column in brackets with sets whose
+  first and last contacts a continued rail pin stands between, and a column on
+  its run's own layer with two pins or more in its brackets and no part of its
+  `over` to choose one, a column that stands on a pin of its own layer, which a
+  cell of the row fills, that doesn't reach the row's edge where the column goes
+  on from it, a second column over a contact below their layer, as a via at the
+  contact rises to one alone, and a column `over` a transistor's contacts that a
+  strap takes where they are odd in number as placed, as it would rise from a
+  via on the middle one, which its window can't hold; over an even number, it
+  rises from a via of the strap between the middle two. And of the parts of
+  sets, a part that takes more contacts than its set has as placed, or with `n`
+  negative as many, and two columns that a `half_turn` with `about` pairs, one
+  of them over a part, whose `over`s don't name contacts at each other's mirror
+  places; a part's join that takes more contacts or gate straps than its set has
+  as placed, or with `n` negative as many; and an `over` of a part that names
+  contacts that the joins in the column's brackets don't take as placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).
 - **Symmetry:** a free end has an image; two columns that a `mirror_x`, or a
   `half_turn` without `about`, pairs stand over parts alike, of the same words
-  and counts, or neither over a part; the points that no statement gives an
+  and counts, or neither over a part; two columns that a `mirror_x` or a
+  `half_turn` makes each other's images, or a column that is its own, are
+  unordered against each other's bands' images, of the bands between its `first`
+  and `last` (see [Symmetry](#symmetry)); the points that no statement gives an
   image are listed (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).
 - **Shields:** a `shield`'s `by` is a supply or ground port of the schematic,
@@ -2413,7 +2549,13 @@ schematic; a row of cells that calls a subcell places no instance, and its
   rightmost places to the greatest of their leftmost, meets a cleared row's
   ends, or where the places of one of its sets lie strictly within them. A set
   of a band whose ends one `left_end` or `right_end` names together with the
-  row's may be the wider, so it isn't within them.
+  row's may be the wider, so it isn't within them. No column of a net that isn't
+  theirs is unordered against one of their rows of transistors, wherever it is
+  written: the lowering holds no `clear`, and the written orders are what keep
+  other nets out of its rows. Where a column's `unordered` leaves the order of a
+  place against the rows' ends unknown, a column, wire or strap that what the
+  order binds doesn't prove disjoint from each cleared row is refused, saying
+  what leaves it unknown (see [What the order binds](#what-the-order-binds)).
 - **Spacings:** a `spacing`'s two lists each name a net at least, and share no
   net; `times` is at least 2; each list has metal from m2 up in the diagram, and
   the two on one such layer; it doesn't keep a net from the net that shields it.

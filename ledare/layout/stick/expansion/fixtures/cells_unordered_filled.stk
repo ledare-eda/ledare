@@ -1,0 +1,14 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                c := column("vss", unordered = [wide], to = ["top", "bottom"]),
+                left_end(wide),
+                right_end(wide),
+            ],
+            rows = [
+                wide := cells("X5"),
+            ],
+        ),
+    ],
+)

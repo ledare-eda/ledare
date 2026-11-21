@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, tail),
+                short := column("inp", unordered = [tail]),
+                landed := column("vss", unordered = [top], to = "bottom"),
+                right_end(top, pair, tail),
+                strapped := column("vss", unordered = [top], to = "bottom"),
+                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"]),
+            ],
+            rows = [
+                top := rail("vss", landed),
+                pair := row("M1 M2", sd = "down"),
+                t := track(wire("inp", [gate(pair, "inp"), short])),
+                tail := row("M0", sd = "up"),
+            ],
+            straps = [
+                strap("vss", top, strapped, layer = "m2"),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

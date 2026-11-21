@@ -369,6 +369,24 @@ subcell_mirror.stk:43:29: the order writes the wire on "vss" of `t1` after the w
                 t1 := track(wire("vss", a, b)),
                             ^^^^^^^^^^^^^^^^^
 
+== unordered.stk: merge t1 t2 --order=lower,upper
+edits:
+- 14                 t1 := track(wire("outn", contacts(pair, "outn"), d)),
+- 15                 t2 := track(wire("inp", e, a, b)),
++ 14                 t1 := track(wire("inp", e, a, b), wire("outn", contacts(pair, "outn"), d)),
+
+== unordered_involved.stk: merge t1 t2 --order=lower,upper
+edits:
+- 13                 t1 := track(wire("outn", contacts(pair, "outn"), d)),
+- 14                 t2 := track(wire("inp", a, b)),
++ 13                 t1 := track(wire("inp", a, b), wire("outn", contacts(pair, "outn"), d)),
+
+== unordered_overlap.stk: merge t1 t2 --order=upper,lower
+refused:
+unordered_overlap.stk:15:29: the wire on "inp" of `t2` and the wire on "outn" of `t1` pass each other on m2, as the written order stands them: two tracks merge only where their wires on a common layer can stand side by side (in gf180mcuD, sky130A)
+                t2 := track(wire("inp", x, y)),
+                            ^^^^^^^^^^^^^^^^^
+
 == unpaired_before.stk: merge t1 t2 --order=upper,lower
 edits:
 - 12                 t1 := track(wire("vss", a, b, layer = "m2")),

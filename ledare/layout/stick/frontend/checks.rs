@@ -19,6 +19,7 @@ use formulas::Diagnostic;
 
 use crate::document::Span;
 use crate::facts::{DeviceKind, Facts};
+use crate::order::{self, Extent, Kind, Order, Place, Spot};
 use crate::variant::*;
 
 /// A place left to right: a frame's index, then an index in its `columns`.
@@ -64,6 +65,19 @@ pub(crate) struct Index<'v> {
     pub maybe: BTreeMap<String, BTreeSet<String>>,
     /// The PDK's metals, bottom up.
     pub metals: Vec<String>,
+    /// The pairs that the written order binds of a column and a band whose
+    /// height it reaches, but one that it is unordered against, and where
+    /// `columns` puts it: [`Bound::End`]'s, which [`bound`] gives the
+    /// `Variant`.
+    pub end_pairs: Vec<(Id, Id, Against)>,
+    /// The pairs of columns that the written order binds, frame by frame
+    /// in the order of `columns`: two columns of one frame whose metal on
+    /// one layer overlaps in height, the first written left of the second,
+    /// and those layers, [`Bound::Columns`]'s.
+    pub column_pairs: Vec<(Id, Id, Vec<String>)>,
+    /// The order of the variant's places, from its bound relations
+    /// ([`order`]).
+    pub order: Order,
 }
 
 impl<'v> Index<'v> {
@@ -80,6 +94,9 @@ impl<'v> Index<'v> {
             layers: BTreeMap::new(),
             maybe: BTreeMap::new(),
             metals: facts.pdk.metals.clone(),
+            end_pairs: Vec::new(),
+            column_pairs: Vec::new(),
+            order: Order::new(&BTreeMap::new(), &[], &[], BTreeSet::new()),
         };
         for (f, &frame) in variant.frames.iter().enumerate() {
             let frame = variant.frame(frame);
@@ -214,6 +231,75 @@ impl<'v> Index<'v> {
                 index.span.insert(id, (top, bottom));
             }
         }
+        // Each column against each band of its frame whose height it
+        // reaches, but one that it is unordered against: frame by frame,
+        // in the order of `columns`, each column's bands top to bottom.
+        let mut end_pairs = Vec::new();
+        let mut released = BTreeSet::new();
+        let written: Vec<Id> = variant
+            .frames
+            .iter()
+            .flat_map(|&f| variant.frame(f).columns.iter())
+            .filter_map(|entry| match entry {
+                ColumnsEntry::Column(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        for column in written {
+            let Some(&at) = index.column.get(&column) else {
+                continue;
+            };
+            let unordered = &variant.column(column).unordered;
+            for &band in unordered {
+                released.insert((column, band));
+            }
+            for &band in &index.bands[at.0] {
+                if unordered.contains(&band) {
+                    continue;
+                }
+                let (Some(&(_, line)), Some(&(left, right))) =
+                    (index.line.get(&band), index.ends.get(&band))
+                else {
+                    continue;
+                };
+                if !index.reaches(column, line as isize) {
+                    continue;
+                }
+                let against = if at < left {
+                    Against::Left
+                } else if at > right {
+                    Against::Right
+                } else {
+                    Against::Within
+                };
+                end_pairs.push((column, band, against));
+            }
+        }
+        // Each two columns of a frame whose metal overlaps in height.
+        let mut column_pairs = Vec::new();
+        for &frame in &variant.frames {
+            let columns: Vec<Id> = variant
+                .frame(frame)
+                .columns
+                .iter()
+                .filter_map(|entry| match entry {
+                    ColumnsEntry::Column(id) => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            for (i, &left) in columns.iter().enumerate() {
+                for &right in &columns[i + 1..] {
+                    let layers = index.overlap(&index.metal_of(left), &index.metal_of(right), None);
+                    if !layers.is_empty() {
+                        column_pairs.push((left, right, layers));
+                    }
+                }
+            }
+        }
+        let ordered: Vec<(Id, Id)> = column_pairs.iter().map(|(l, r, _)| (*l, *r)).collect();
+        index.order = Order::new(&index.ends, &ordered, &end_pairs, released);
+        index.column_pairs = column_pairs;
+        index.end_pairs = end_pairs;
         index
     }
 
@@ -427,7 +513,10 @@ impl<'v> Index<'v> {
     fn wire_extent(&self, wire: &Wire, frame: usize) -> Extent {
         let mut items: Vec<Vec<Spot>> = Vec::new();
         if wire.to.contains(&Edge::Left) {
-            items.push(vec![Spot::At((frame, 0))]);
+            items.push(vec![Spot::At(Place {
+                at: (frame, 0),
+                kind: Kind::LeftEdge,
+            })]);
         }
         for item in &wire.joins {
             items.push(
@@ -435,46 +524,66 @@ impl<'v> Index<'v> {
                     .iter()
                     .filter_map(|join| match join {
                         Join::Via(via) => self
-                            .column
-                            .get(&self.variant.via(*via).column)
-                            .map(|&x| Spot::At(x)),
-                        Join::Contacts(Contacts { of, .. }) | Join::Gate(Gate { of, .. }) => self
-                            .ends
-                            .get(&of.band)
-                            .copied()
-                            .map(|(l, r)| Spot::Within(l, r)),
+                            .column_place(self.variant.via(*via).column)
+                            .map(Spot::At),
+                        Join::Contacts(Contacts { of, .. }) | Join::Gate(Gate { of, .. }) => {
+                            self.ends_places(of.band).map(|(l, r)| Spot::Within(l, r))
+                        }
                         Join::End(_) => None,
                     })
                     .collect(),
             );
         }
         if wire.to.contains(&Edge::Right) {
-            items.push(vec![Spot::At((frame, usize::MAX))]);
+            items.push(vec![Spot::At(Place {
+                at: (frame, usize::MAX),
+                kind: Kind::RightEdge,
+            })]);
         }
-        extent(&items)
+        Extent::of(&items)
     }
 
-    /// The stretch that wire `id` certainly runs, as the written order puts
-    /// it (`Index::wire_extent`): from the least of its joins' rightmost
-    /// places to the greatest of their leftmost; `None` where no stretch is
-    /// certain, as of one set of contacts alone, or of a wire whose track
-    /// stands in no frame's lines.
-    pub(crate) fn run(&self, id: Id) -> Option<(X, X)> {
+    /// Where column `column` stands, as a place of the [`Order`].
+    pub(crate) fn column_place(&self, column: Id) -> Option<Place> {
+        self.column.get(&column).map(|&at| Place {
+            at,
+            kind: Kind::Column(column),
+        })
+    }
+
+    /// Where `band`'s ends stand, as places of the [`Order`].
+    pub(crate) fn ends_places(&self, band: Id) -> Option<(Place, Place)> {
+        self.ends.get(&band).map(|&(l, r)| {
+            (
+                Place {
+                    at: l,
+                    kind: Kind::Left(band),
+                },
+                Place {
+                    at: r,
+                    kind: Kind::Right(band),
+                },
+            )
+        })
+    }
+
+    /// Where the written order puts wire `id` ([`Index::wire_extent`]);
+    /// `None` for a wire whose track stands in no frame's lines.
+    pub(crate) fn extent(&self, id: Id) -> Option<Extent> {
         let wire = self.variant.wire(id);
         let &(frame, _) = self.line.get(&wire.track)?;
-        self.wire_extent(wire, frame).run
+        Some(self.wire_extent(wire, frame))
     }
 
     /// Each wire of track `x` and wire of track `y` that pass each other on
     /// one layer, and the layer: the stretches that the two certainly run
-    /// ([`Index::run`]) overlap, more than at one place. Where one of them
-    /// has no certain stretch, whether they pass needs the placed rows.
+    /// overlap, more than at one place ([`order::overlap`]). Where one of
+    /// them has no certain stretch, whether they pass needs the placed rows.
     pub(crate) fn passing(&self, x: Id, y: Id) -> Vec<(Id, Id, String)> {
         let mut found = Vec::new();
         for (w1, w2, layer) in self.sharing(x, y, None) {
-            if let (Some((a1, b1)), Some((a2, b2))) = (self.run(w1), self.run(w2))
-                && a1 < b2
-                && a2 < b1
+            if let (Some(a), Some(b)) = (self.extent(w1), self.extent(w2))
+                && order::overlap(&self.order, &a, &b)
             {
                 found.push((w1, w2, layer));
             }
@@ -486,70 +595,6 @@ impl<'v> Index<'v> {
     pub(crate) fn level(facts: &Facts, layer: &str) -> Option<usize> {
         facts.pdk.metals.iter().position(|m| m == layer)
     }
-}
-
-/// Where a join stands left to right, as `clear` reads a wire's or a
-/// strap's: at a place, or somewhere between two.
-#[derive(Clone, Copy)]
-enum Spot {
-    At(X),
-    Within(X, X),
-}
-
-/// Where the written order puts a wire or a strap, as `clear` reads it.
-struct Extent {
-    /// The places from and to which it certainly runs: from the least of
-    /// its joins' rightmost places to the greatest of their leftmost; `None`
-    /// where no stretch is certain, as of one set of contacts alone.
-    run: Option<(X, X)>,
-    /// Each of its sets of contacts or gate straps, by the places between
-    /// which it stands: its band's ends, on its side of the columns written
-    /// before and after it. A set whose places lie within a row's ends is
-    /// certainly within them, whatever its width.
-    sets: Vec<(X, X)>,
-}
-
-/// The extent of a wire or a strap whose joins stand at `items`, in the
-/// order written.
-fn extent(items: &[Vec<Spot>]) -> Extent {
-    let columns: Vec<Vec<X>> = items
-        .iter()
-        .map(|item| {
-            item.iter()
-                .filter_map(|spot| match spot {
-                    Spot::At(x) => Some(*x),
-                    Spot::Within(..) => None,
-                })
-                .collect()
-        })
-        .collect();
-    let mut lows = Vec::new();
-    let mut highs = Vec::new();
-    let mut sets = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        let before = columns[..i].iter().flatten().max().copied();
-        let after = columns[i + 1..].iter().flatten().min().copied();
-        for spot in item {
-            let (lo, hi) = match *spot {
-                Spot::At(x) => (x, x),
-                Spot::Within(l, r) => {
-                    let set = (
-                        before.map_or(l, |b| b.max(l)),
-                        after.map_or(r, |a| a.min(r)),
-                    );
-                    sets.push(set);
-                    set
-                }
-            };
-            lows.push(lo);
-            highs.push(hi);
-        }
-    }
-    let run = match (highs.iter().min(), lows.iter().max()) {
-        (Some(&from), Some(&to)) if from <= to => Some((from, to)),
-        _ => None,
-    };
-    Extent { run, sets }
 }
 
 /// A statement's layers as a set: their order and repeats mean nothing.
@@ -600,18 +645,59 @@ pub(crate) fn all_symmetry(variant: &Variant) -> impl Iterator<Item = (usize, &S
 
 /// Where a join stands left to right, as its order reads it.
 #[derive(Clone, Copy, Debug)]
-enum Place {
+enum JoinAt {
     /// A column, at its place.
-    Column(X),
+    Column(Place),
     /// Contacts or gate straps of a band, or a rail's end: within its ends.
     Band {
         band: Id,
-        left: X,
-        right: X,
+        left: Place,
+        right: Place,
         rail: bool,
     },
     /// Something whose place the order doesn't read: `end()`.
     Free,
+}
+
+/// What the bound relations prove of a free end's side of a cleared row
+/// ([`Checker::free_end`]).
+#[derive(Default)]
+struct FreeEnd {
+    /// Whether they prove it left of the row.
+    left: bool,
+    /// Whether they prove it right of it.
+    right: bool,
+    /// The places that its images' proofs compare, which may be involved.
+    places: Vec<Place>,
+    /// Each image that places it, in the diagram's words.
+    images: Vec<String>,
+}
+
+/// The band of a band's end, or `None` for another place.
+fn band_of(place: Place) -> Option<Id> {
+    match place.kind {
+        Kind::Left(band) | Kind::Right(band) => Some(band),
+        _ => None,
+    }
+}
+
+/// A route's columns and bands, from its joins, each a column (`Ok`) or a
+/// band (`Err`), with `rows`, a `clear`'s rows, among the bands: what a
+/// refusal of it names.
+fn route_things(joins: impl Iterator<Item = Result<Id, Id>>, rows: &[Id]) -> (Vec<Id>, Vec<Id>) {
+    let mut columns = Vec::new();
+    let mut bands: Vec<Id> = rows.to_vec();
+    for join in joins {
+        match join {
+            Ok(column) => columns.push(column),
+            Err(band) => {
+                if !bands.contains(&band) {
+                    bands.push(band);
+                }
+            }
+        }
+    }
+    (columns, bands)
 }
 
 pub(crate) fn check(variant: &Variant, facts: &Facts) -> Vec<Diagnostic> {
@@ -979,6 +1065,10 @@ impl<'a> Checker<'a> {
             }
             let c = v.column(*column);
             let rail = matches!(v.thing(*line).def, Def::Rail(_));
+            // The list's places classify a landing on a rail within its ends
+            // or beyond one: the column joins the rail, so its pair with the
+            // rail is bound (`unordered` names no rail that a column joins),
+            // and the list is what the order binds there.
             let within = match (self.ix.column.get(column), self.ix.ends.get(line)) {
                 (Some(at), Some((left, right))) => left < at && at < right,
                 _ => false,
@@ -1081,6 +1171,9 @@ impl<'a> Checker<'a> {
                             }
                         }
                         let own = id;
+                        // Each column that the rail lists joins it, so its
+                        // pair with the rail is bound, and its place in the
+                        // list is what the order binds of it there.
                         let side = |column: Id| {
                             let at = self.ix.column.get(&column)?;
                             let (left, right) = self.ix.ends.get(&own)?;
@@ -1165,9 +1258,257 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The place of a band's ends, or a diagnostic.
-    fn ends(&self, band: Id) -> Option<(X, X)> {
-        self.ix.ends.get(&band).copied()
+    /// `ids` in the diagram's words, joined by "and".
+    fn names(&self, ids: &[Id]) -> String {
+        let names: Vec<String> = ids.iter().map(|&id| self.name(id)).collect();
+        names.join(" and ")
+    }
+
+    /// What leaves `columns` and `bands` ordered by the bound relations
+    /// alone, in the diagram's words: each column of `columns` that is
+    /// unordered against a band, and each column unordered against a band
+    /// of `bands`, "`l` is unordered against `tail`", joined by "and".
+    fn released_words(&self, columns: &[Id], bands: &[Id]) -> String {
+        let mut pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
+        for (i, thing) in self.v.things.iter().enumerate() {
+            let Def::Column(c) = &thing.def else {
+                continue;
+            };
+            let id = Id(i as u32);
+            for &band in &c.unordered {
+                if columns.contains(&id) || bands.contains(&band) {
+                    pairs.insert((id, band));
+                }
+            }
+        }
+        let words: Vec<String> = pairs
+            .iter()
+            .map(|&(c, b)| format!("{} is unordered against {}", self.name(c), self.name(b)))
+            .collect();
+        words.join(" and ")
+    }
+
+    /// Why a `clear` refuses wire `id`, whose extent is `extent`, on its
+    /// lines, against the cleared rows whose ends are `ends`, `rows` among
+    /// them, as a safety check where an involved place takes part: `None`
+    /// where the bound relations prove it disjoint from each such row, its
+    /// joins and its free ends together, each wholly left of the row's left
+    /// end or wholly right of its right end. A free end stands where its
+    /// images put it ([`Checker::free_end`]). Where nothing that it compares
+    /// is involved, `None`: the list reads it as before the word, its free
+    /// ends aside.
+    fn unproven_wire(
+        &self,
+        id: Id,
+        extent: &Extent,
+        ends: &[(Place, Place)],
+        rows: &[Id],
+    ) -> Option<String> {
+        let o = &self.ix.order;
+        let wire = self.v.wire(id);
+        let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
+        let mut sides = Vec::new();
+        if matches!(joins.first(), Some(Join::End(_))) {
+            sides.push(Half::Left);
+        }
+        if joins.len() > 1 && matches!(joins.last(), Some(Join::End(_))) {
+            sides.push(Half::Right);
+        }
+        for &(l, r) in ends {
+            let Some(row) = band_of(l) else {
+                continue;
+            };
+            let free: Vec<FreeEnd> = sides
+                .iter()
+                .map(|&side| self.free_end(id, side, row))
+                .collect();
+            let places: Vec<Place> = extent
+                .places()
+                .chain([l, r])
+                .chain(free.iter().flat_map(|f| f.places.iter().copied()))
+                .collect();
+            if !o.any_involved(places) {
+                continue;
+            }
+            let left = extent.proven_left_of(o, l) && free.iter().all(|f| f.left);
+            let right = extent.proven_right_of(o, r) && free.iter().all(|f| f.right);
+            if left || right {
+                continue;
+            }
+            if order::proven_disjoint(o, extent, l, r) {
+                // Its joins are proven clear, and a free end isn't.
+                let images: Vec<String> =
+                    free.iter().flat_map(|f| f.images.iter().cloned()).collect();
+                let images = if images.is_empty() {
+                    "no symmetry statement gives it an image that a column places".to_string()
+                } else {
+                    images.join(", and ")
+                };
+                return Some(format!(
+                    "this wire on {:?} has its joins proven clear of {}'s ends, which a `clear` \
+                     keeps clear of other nets and the lowering doesn't hold, but not its free end, \
+                     which stands where its image puts it: {images}",
+                    wire.net,
+                    self.name(row)
+                ));
+            }
+            let (columns, bands) = route_things(
+                joins.iter().filter_map(|j| match j {
+                    Join::Via(via) => Some(Ok(self.v.via(*via).column)),
+                    Join::Contacts(c) => Some(Err(c.of.band)),
+                    Join::Gate(g) => Some(Err(g.of.band)),
+                    Join::End(_) => None,
+                }),
+                rows,
+            );
+            return Some(self.unproven_route("wire", &wire.net, &columns, &bands));
+        }
+        None
+    }
+
+    /// What the bound relations prove of where wire `wire`'s free end at
+    /// its `side` stands against `row`. A symmetry statement holds a free
+    /// end at T(image), its transform of the image that it gives the end, a
+    /// column of the image track that it doesn't pair (stick_format.md,
+    /// "Symmetry"); the order knows places as written, so it proves where
+    /// T(image) stands against the row only where T maps the row onto
+    /// itself across x:
+    ///
+    /// - a `mirror_y` keeps x, so the free end stands left of the row where
+    ///   the image column does;
+    /// - a `mirror_x`, or a `half_turn` about the frame's own axis that
+    ///   pairs the row with itself, mirrors x about the axis, about which
+    ///   the row's ends are each other's images, so the free end stands left
+    ///   of the row where the image column stands right of it;
+    /// - anything else proves nothing: a `half_turn` about two sets, which
+    ///   may turn off the axis, or one that pairs the row with another,
+    ///   whose width may differ, or with none.
+    ///
+    /// Any one statement's proof holds: the expansion writes each existing
+    /// statement's correspondence, the free end's pair with its image among
+    /// them, or refuses the diagram, and the lowering holds every pair of
+    /// every correspondence as a hard constraint, refusing a layout where it
+    /// can't (the expansion's `correspond`, the lowering's
+    /// `graph_rows::correspondences`), so the
+    /// free end stands at each statement's transform of its image at once.
+    ///
+    /// Whatever the statement's lines cover, the image column is a place
+    /// that the proof compares, and so may make the judgement involved.
+    /// An image that is another free end proves nothing.
+    fn free_end(&self, wire: Id, side: Half, row: Id) -> FreeEnd {
+        let o = &self.ix.order;
+        let mut found = FreeEnd::default();
+        let end = crate::variant::Place::End(wire, side);
+        let Some((l, r)) = self.ix.ends_places(row) else {
+            return found;
+        };
+        for (_, s) in all_symmetry(self.v) {
+            for (a, b) in &s.judged.images {
+                let image = if a.place == end {
+                    b
+                } else if b.place == end {
+                    a
+                } else {
+                    continue;
+                };
+                let crate::variant::Place::Column(c) = image.place else {
+                    let what = match image.place {
+                        crate::variant::Place::End(other, half) => {
+                            let w = self.v.wire(other);
+                            let side = if half == Half::Left { "left" } else { "right" };
+                            format!(
+                                "the free end at the {side} of the wire on {:?} on {}",
+                                w.net,
+                                self.name(w.track)
+                            )
+                        }
+                        _ => "no column".to_string(),
+                    };
+                    found.images.push(format!(
+                        "under `{}` its image is {what}, which places it nowhere",
+                        s.text
+                    ));
+                    continue;
+                };
+                let Some(at) = self.ix.column_place(c) else {
+                    continue;
+                };
+                found.places.extend([at, l, r]);
+                let own_image = s.judged.lines.iter().any(|&(x, y)| x == row && y == row);
+                let (left, right) = match s.kind {
+                    SymmetryKind::MirrorY => (o.forced(at, l), o.forced(r, at)),
+                    SymmetryKind::MirrorX => (o.forced(r, at), o.forced(at, l)),
+                    SymmetryKind::HalfTurn if s.about.is_none() && own_image => {
+                        (o.forced(r, at), o.forced(at, l))
+                    }
+                    SymmetryKind::HalfTurn => {
+                        let partner = s.judged.lines.iter().find_map(|&(x, y)| {
+                            if x == row {
+                                Some(y)
+                            } else if y == row {
+                                Some(x)
+                            } else {
+                                None
+                            }
+                        });
+                        let why = if s.about.is_some() {
+                            "it turns about two sets, which may stand off the frame's axis"
+                                .to_string()
+                        } else if let Some(other) = partner {
+                            format!(
+                                "it pairs {} with {}, whose width may differ",
+                                self.name(row),
+                                self.name(other)
+                            )
+                        } else {
+                            format!(
+                                "its lines don't take {}, which it so pairs with no row",
+                                self.name(row)
+                            )
+                        };
+                        found.images.push(format!(
+                            "under `{}` it stands at the mirror place of {}, which proves nothing \
+                             of its side of {}, as {why}",
+                            s.text,
+                            self.name(c),
+                            self.name(row)
+                        ));
+                        continue;
+                    }
+                };
+                found.left |= left;
+                found.right |= right;
+                let side = if s.kind == SymmetryKind::MirrorY {
+                    "on the side of the wire's joins"
+                } else {
+                    "on the side opposite the wire's joins"
+                };
+                found.images.push(format!(
+                    "under `{}` it stands at the mirror place of {}, which the bound relations \
+                     would have to stand outside {}'s ends, {side}",
+                    s.text,
+                    self.name(c),
+                    self.name(row)
+                ));
+            }
+        }
+        found
+    }
+
+    /// Why a `clear` refuses a wire or a strap on its lines that the order
+    /// allows within the rows' ends but doesn't stand there for certain:
+    /// the columns and bands of its joins, and the cleared rows, that a
+    /// column's `unordered` leaves ordered by the bound relations alone.
+    fn unproven_route(&self, what: &str, net: &str, columns: &[Id], bands: &[Id]) -> String {
+        format!(
+            "this {what} on {net:?} isn't proven clear of the rows' ends over the bands that a \
+             `clear` keeps clear of other nets, which the lowering doesn't hold: {}, so the \
+             written order relates its joins to the rows' ends only through what `columns` \
+             binds; stand a column that it joins on its side of the rows, written outside their \
+             ends and run across them, so that `columns` orders it against their ends, or don't \
+             free the column there",
+            self.released_words(columns, bands)
+        )
     }
 
     /// Checks whose contacts or gate straps: a half only of a row whose
@@ -1398,15 +1739,15 @@ impl<'a> Checker<'a> {
     }
 
     /// Where `band`'s ends stand, as a place of contacts or a rail's end.
-    fn band_place(&self, band: Id, rail: bool) -> Place {
-        match self.ends(band) {
-            Some((left, right)) => Place::Band {
+    fn band_place(&self, band: Id, rail: bool) -> JoinAt {
+        match self.ix.ends_places(band) {
+            Some((left, right)) => JoinAt::Band {
                 band,
                 left,
                 right,
                 rail,
             },
-            None => Place::Free,
+            None => JoinAt::Free,
         }
     }
 
@@ -1414,14 +1755,17 @@ impl<'a> Checker<'a> {
     /// brackets, each with where it stands and its range, agrees with
     /// `columns`: columns in their order; a column after a band's contacts
     /// right of its left end, before them left of its right end, among them
-    /// within its ends; a rail's end beyond the columns before and after it.
-    fn order(&mut self, what: &str, items: &[Vec<(Place, Span)>]) {
+    /// within their ends; a rail's end beyond the columns before and after
+    /// it. A column against a band that it is unordered against is judged
+    /// by the bound relations alone ([`Order`]), and refused only where
+    /// every placement that they allow breaks the join's order.
+    fn order(&mut self, what: &str, items: &[Vec<(JoinAt, Span)>]) {
         let mut last_column: Option<(X, Span)> = None;
         for (i, item) in items.iter().enumerate() {
             for &(place, range) in item {
-                if let Place::Column(x) = place {
+                if let JoinAt::Column(x) = place {
                     if let Some((before, _)) = last_column
-                        && before >= x
+                        && before >= x.at
                     {
                         self.fail(
                             range,
@@ -1431,27 +1775,31 @@ impl<'a> Checker<'a> {
                             ),
                         );
                     }
-                    last_column = Some((x, range));
+                    last_column = Some((x.at, range));
                 }
             }
-            // Within brackets: columns among the contacts and gate straps,
-            // all their bands' taken together.
-            let bands: Vec<(Id, X, X)> = item
+            // Within brackets: each column among the contacts and gate
+            // straps, all their bands' taken together, which fails only
+            // where it stands at or left of every band's left end, or at or
+            // right of every band's right end.
+            let bands: Vec<(Id, Place, Place)> = item
                 .iter()
                 .filter_map(|&(place, _)| match place {
-                    Place::Band {
+                    JoinAt::Band {
                         band, left, right, ..
                     } => Some((band, left, right)),
                     _ => None,
                 })
                 .collect();
-            if let (Some(left), Some(right)) = (
-                bands.iter().map(|b| b.1).min(),
-                bands.iter().map(|b| b.2).max(),
-            ) {
+            if !bands.is_empty() {
+                let o = &self.ix.order;
                 for &(place, range) in item {
-                    let Place::Column(x) = place else { continue };
-                    if !(left < x && x < right) {
+                    let JoinAt::Column(x) = place else {
+                        continue;
+                    };
+                    let left_of_all = bands.iter().all(|&(_, l, _)| o.not_after(x, l));
+                    let right_of_all = bands.iter().all(|&(_, _, r)| o.not_after(r, x));
+                    if left_of_all || right_of_all {
                         let names: Vec<String> = bands.iter().map(|b| self.name(b.0)).collect();
                         self.fail(
                             range,
@@ -1474,13 +1822,16 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks that `b`, written after `a`, may stand right of it.
-    fn before(&mut self, what: &str, a: Place, b: Place, range: Span) {
+    /// Checks that `b`, written after `a`, may stand right of it, refused
+    /// where the order puts it at or left of where it must stand right of
+    /// ([`Order::not_after`]).
+    fn before(&mut self, what: &str, a: JoinAt, b: JoinAt, range: Span) {
+        let o = &self.ix.order;
         let problem = match (a, b) {
-            (Place::Column(_), Place::Column(_)) | (Place::Free, _) | (_, Place::Free) => None,
-            (Place::Column(x), Place::Band { band, left, right, rail }) => {
-                let fits = if rail { x < left } else { x < right };
-                (!fits).then(|| {
+            (JoinAt::Column(_), JoinAt::Column(_)) | (JoinAt::Free, _) | (_, JoinAt::Free) => None,
+            (JoinAt::Column(x), JoinAt::Band { band, left, right, rail }) => {
+                let fails = if rail { o.not_after(left, x) } else { o.not_after(right, x) };
+                fails.then(|| {
                     if rail {
                         format!("a column written before {} stands right of its left end", self.name(band))
                     } else {
@@ -1491,9 +1842,9 @@ impl<'a> Checker<'a> {
                     }
                 })
             }
-            (Place::Band { band, left, right, rail }, Place::Column(x)) => {
-                let fits = if rail { x > right } else { x > left };
-                (!fits).then(|| {
+            (JoinAt::Band { band, left, right, rail }, JoinAt::Column(x)) => {
+                let fails = if rail { o.not_after(x, right) } else { o.not_after(x, left) };
+                fails.then(|| {
                     if rail {
                         format!(
                             "this column, written after {}, stands left of its right end",
@@ -1509,9 +1860,9 @@ impl<'a> Checker<'a> {
                 })
             }
             (
-                Place::Band { band: x, right: xr, rail: true, .. },
-                Place::Band { band: y, left: yl, rail: true, .. },
-            ) => (xr >= yl).then(|| {
+                JoinAt::Band { band: x, right: xr, rail: true, .. },
+                JoinAt::Band { band: y, left: yl, rail: true, .. },
+            ) => o.not_after(yl, xr).then(|| {
                 format!(
                     "{} is written after {}, but its left end doesn't stand right of {}'s right end",
                     self.name(y),
@@ -1564,8 +1915,8 @@ impl<'a> Checker<'a> {
                         let column = self.v.via(*via).column;
                         let range = self.v.thing(*via).range;
                         self.same_net(&wire.net, column, range, "a wire");
-                        if let Some(&x) = self.ix.column.get(&column) {
-                            places.push((Place::Column(x), range));
+                        if let Some(x) = self.ix.column_place(column) {
+                            places.push((JoinAt::Column(x), range));
                         }
                         seen_column = true;
                         runs.push(Vec::new());
@@ -1590,7 +1941,7 @@ impl<'a> Checker<'a> {
                         if i != 0 && i + 1 != count {
                             self.fail(*range, "`end()` is a wire's first join or its last");
                         }
-                        places.push((Place::Free, *range));
+                        places.push((JoinAt::Free, *range));
                     }
                 }
             }
@@ -1748,6 +2099,63 @@ impl<'a> Checker<'a> {
             }
         }
         self.pin(id, column.pin.as_ref(), &column.to);
+        self.unordered(id, column);
+    }
+
+    /// Checks a column's `unordered` (stick_format.md, "Row ends"): each
+    /// band is one whose height the column reaches, as against any other
+    /// `columns` binds nothing to free, and no rail that the column joins,
+    /// one that lists it or that a strap joins to it, as its side of that
+    /// rail's end is how the two join, by a landing within the rail's ends
+    /// or by the rail's metal taken on beyond one. `resolve` refuses a band
+    /// of another frame.
+    fn unordered(&mut self, id: Id, column: &Column) {
+        let range = self.v.thing(id).range;
+        for &band in &column.unordered {
+            let reaches = self
+                .ix
+                .line
+                .get(&band)
+                .is_some_and(|&(_, line)| self.ix.reaches(id, line as isize));
+            if !reaches {
+                self.fail(
+                    range,
+                    format!(
+                        "{} is unordered against {}, whose height it doesn't reach, which says \
+                         nothing: `columns` orders a column only against the bands that it \
+                         passes or stands among",
+                        self.name(id),
+                        self.name(band)
+                    ),
+                );
+                continue;
+            }
+            let Def::Rail(rail) = &self.v.thing(band).def else {
+                continue;
+            };
+            let via_of = |join: &StrapJoin| matches!(join, StrapJoin::Via(via) if self.v.via(*via).column == id);
+            let lists = rail
+                .joins
+                .iter()
+                .any(|j| matches!(j, RailJoin::Via(via) if self.v.via(*via).column == id));
+            let strapped = all_straps(self.v).any(|strap| {
+                let joins = || strap.joins.iter().flat_map(Item::joins);
+                joins().any(|j| matches!(j, StrapJoin::Rail(Landing { rail, .. }) if *rail == band))
+                    && joins().any(via_of)
+            });
+            if lists || strapped {
+                self.fail(
+                    range,
+                    format!(
+                        "{} is unordered against {}, a rail that it joins: its side of the rail's \
+                         end is how the two join, by a landing within its ends or by its metal \
+                         taken on beyond one, which `columns` says",
+                        self.name(id),
+                        self.name(band)
+                    ),
+                );
+            }
+        }
     }
 
     fn strap(&mut self, strap: &Strap) {
@@ -1803,7 +2211,7 @@ impl<'a> Checker<'a> {
             }
             return;
         }
-        let items: Vec<Vec<(Place, Span)>> = strap
+        let items: Vec<Vec<(JoinAt, Span)>> = strap
             .joins
             .iter()
             .map(|item| {
@@ -1816,9 +2224,9 @@ impl<'a> Checker<'a> {
                         StrapJoin::Via(via) => {
                             let column = self.v.via(*via).column;
                             let range = self.v.thing(*via).range;
-                            match self.ix.column.get(&column) {
-                                Some(&x) => (Place::Column(x), range),
-                                None => (Place::Free, range),
+                            match self.ix.column_place(column) {
+                                Some(x) => (JoinAt::Column(x), range),
+                                None => (JoinAt::Free, range),
                             }
                         }
                         StrapJoin::Contacts(c) => (self.band_place(c.of.band, false), c.range),
@@ -2614,28 +3022,65 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        let within: Vec<(X, X)> = rows.iter().filter_map(|&r| self.ends(r)).collect();
-        let inside = |x: X| within.iter().any(|&(l, r)| l < x && x < r);
-        let overlaps = |a: X, b: X| within.iter().any(|&(l, r)| a < r && l < b);
-        // Where a wire or a strap certainly runs over the rows' ends, or one
+        // `clear` is a safety check ([`order`]): the lowering holds no
+        // `clear`, so where a column's `unordered` involves a place that it
+        // compares, a column, wire or strap is accepted against a cleared
+        // row only where the bound relations prove it disjoint from the
+        // row, wholly left of its left end or wholly right of its right end,
+        // every link of the proof a bound relation. Where nothing that it
+        // compares is involved, it reads the list as before the word, and
+        // refuses what stands within the row for certain, so that a diagram
+        // without `unordered` is judged as it was.
+        let ends: Vec<(Place, Place)> = rows
+            .iter()
+            .filter_map(|&r| self.ix.ends_places(r))
+            .collect();
+        let o = &self.ix.order;
+        // Where a wire or a strap certainly runs over a row's ends, or one
         // of its sets stands wholly within them. Strictly within: a set's
         // place equals a row's end only where one `left_end` or `right_end`
         // names both bands, which doesn't order their ends ("Row ends"), so
         // the set's band may be the wider.
-        let stands_within = |extent: &Extent| {
-            extent.run.is_some_and(|(a, b)| overlaps(a, b))
-                || extent
-                    .sets
-                    .iter()
-                    .any(|&(lo, hi)| within.iter().any(|&(l, r)| l < lo && hi < r))
+        let within_row = |extent: &Extent, l: Place, r: Place| {
+            (extent.runs(o) && extent.starts_left_of(o, r) && extent.ends_right_of(o, l))
+                || extent.sets.iter().any(|set| order::inside(o, set, l, r))
         };
-        // Columns over the lines.
+        let stands_within = |extent: &Extent| ends.iter().any(|&(l, r)| within_row(extent, l, r));
+        // The rows that a wire or a strap is to be proven clear of, as an
+        // involved place takes part, and isn't.
+        let unproven_rows = |extent: &Extent| -> Vec<Id> {
+            ends.iter()
+                .filter(|&&(l, r)| {
+                    o.any_involved(extent.places().chain([l, r]))
+                        && !order::proven_disjoint(o, extent, l, r)
+                })
+                .filter_map(|&(l, _)| band_of(l))
+                .collect()
+        };
+        // Columns over the lines. A column of another net that is unordered
+        // against one of the rows may stand over it, which no written order
+        // keeps it from: the lowering holds no `clear`, whose rows the
+        // written orders keep other nets out of (stick_format.md, "Each
+        // variant checks", "Clears").
         for (&column, &x) in &self.ix.column {
-            if x.0 != ff || !inside(x) {
+            if x.0 != ff {
                 continue;
             }
-            let net = &self.v.column(column).net;
+            let c = self.v.column(column);
+            let net = &c.net;
             if allowed.contains(net) {
+                continue;
+            }
+            if let Some(&row) = rows.iter().find(|r| c.unordered.contains(r)) {
+                self.fail(
+                    self.v.thing(column).range,
+                    format!(
+                        "{} on {net:?} is unordered against {}, which a `clear` keeps clear of \
+                         other nets, so nothing keeps it off the row: write its side of the row",
+                        self.name(column),
+                        self.name(row)
+                    ),
+                );
                 continue;
             }
             let crosses = self
@@ -2643,16 +3088,52 @@ impl<'a> Checker<'a> {
                 .span
                 .get(&column)
                 .is_some_and(|&(t, b)| t <= bottom as isize && b >= top as isize);
-            if crosses {
-                self.fail(
-                    self.v.thing(column).range,
-                    format!(
-                        "{} on {net:?} stands within the rows' ends over the bands that a `clear` \
-                         keeps clear of other nets",
-                        self.name(column)
-                    ),
-                );
+            let Some(at) = self.ix.column_place(column) else {
+                continue;
+            };
+            if !crosses {
+                continue;
             }
+            // Outside each row: left of its left end or right of its right
+            // end, by the list where neither is involved, else proven by the
+            // bound relations.
+            let unproven: Vec<(Place, Place)> = ends
+                .iter()
+                .copied()
+                .filter(|&(l, r)| {
+                    if o.any_involved([at, l, r]) {
+                        !(o.forced(at, l) || o.forced(r, at))
+                    } else {
+                        !(o.before(at, l) || o.before(r, at))
+                    }
+                })
+                .collect();
+            if unproven.is_empty() {
+                continue;
+            }
+            let certain = unproven
+                .iter()
+                .any(|&(l, r)| o.before(l, at) && o.before(at, r));
+            let message = if certain {
+                format!(
+                    "{} on {net:?} stands within the rows' ends over the bands that a `clear` \
+                     keeps clear of other nets",
+                    self.name(column)
+                )
+            } else {
+                let bands: Vec<Id> = unproven.iter().filter_map(|(l, _)| band_of(*l)).collect();
+                format!(
+                    "{} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+                     clear of other nets, and which the lowering doesn't hold: {}, so the \
+                     written order relates them only through what `columns` binds; run the \
+                     column across the row, so that `columns` orders it against the row's \
+                     ends, or write its side of the row and don't free it there",
+                    self.name(column),
+                    self.names(&bands),
+                    self.released_words(&[column], &bands)
+                )
+            };
+            self.fail(self.v.thing(column).range, message);
         }
         // Wires and straps on the lines.
         for &line in &range_lines {
@@ -2664,7 +3145,8 @@ impl<'a> Checker<'a> {
                 if allowed.contains(&wire.net) {
                     continue;
                 }
-                if stands_within(&self.ix.wire_extent(wire, ff)) {
+                let extent = self.ix.wire_extent(wire, ff);
+                if stands_within(&extent) {
                     self.fail(
                         self.v.thing(wire_id).range,
                         format!(
@@ -2673,6 +3155,8 @@ impl<'a> Checker<'a> {
                             wire.net
                         ),
                     );
+                } else if let Some(message) = self.unproven_wire(wire_id, &extent, &ends, &rows) {
+                    self.fail(self.v.thing(wire_id).range, message);
                 }
             }
         }
@@ -2686,7 +3170,8 @@ impl<'a> Checker<'a> {
             if !range_lines.contains(&line) {
                 continue;
             }
-            if stands_within(&self.strap_extent(strap)) {
+            let extent = self.strap_extent(strap);
+            if stands_within(&extent) {
                 self.fail(
                     strap.range,
                     format!(
@@ -2694,6 +3179,20 @@ impl<'a> Checker<'a> {
                          `clear` keeps clear of other nets",
                         strap.net
                     ),
+                );
+            } else if !unproven_rows(&extent).is_empty() {
+                let (columns, bands) = route_things(
+                    strap.joins.iter().flat_map(Item::joins).map(|j| match j {
+                        StrapJoin::Via(via) => Ok(self.v.via(*via).column),
+                        StrapJoin::Rail(Landing { rail, .. }) => Err(*rail),
+                        StrapJoin::Contacts(c) => Err(c.of.band),
+                        StrapJoin::Gate(g) => Err(g.of.band),
+                    }),
+                    &rows,
+                );
+                self.fail(
+                    strap.range,
+                    self.unproven_route("strap", &strap.net, &columns, &bands),
                 );
             }
         }
@@ -2715,17 +3214,13 @@ impl<'a> Checker<'a> {
                     .filter_map(|join| {
                         let (band, rail) = match join {
                             StrapJoin::Via(via) => {
-                                return self
-                                    .ix
-                                    .column
-                                    .get(&self.v.via(*via).column)
-                                    .map(|&x| Spot::At(x));
+                                return self.ix.column_place(self.v.via(*via).column).map(Spot::At);
                             }
                             StrapJoin::Rail(Landing { rail, .. }) => (*rail, true),
                             StrapJoin::Contacts(c) => (c.of.band, false),
                             StrapJoin::Gate(g) => (g.of.band, false),
                         };
-                        let (l, r) = self.ends(band)?;
+                        let (l, r) = self.ix.ends_places(band)?;
                         Some(match (rail, i) {
                             (true, 0) => Spot::At(r),
                             (true, i) if i + 1 == count => Spot::At(l),
@@ -2735,7 +3230,7 @@ impl<'a> Checker<'a> {
                     .collect()
             })
             .collect();
-        extent(&items)
+        Extent::of(&items)
     }
 
     /// Checks a `meet(a, b)` (stick_format.md, "Rows of cells"): two sets
@@ -2977,30 +3472,19 @@ impl<'a> Checker<'a> {
 /// checks of `left_of` and `above` judge them: of each frame, each two of
 /// its columns whose metal overlaps in height on one layer, each two of its
 /// tracks, a row's own among them, on each layer where both have wires, and
-/// each column against each band whose height it reaches.
+/// each column against each band whose height it reaches but those that its
+/// `unordered` names, against which `columns` orders it on neither side.
 pub(crate) fn bound(variant: &Variant, facts: &Facts) -> Vec<Bound> {
     let ix = Index::new(variant, facts);
     let mut found = Vec::new();
-    for (f, &frame) in variant.frames.iter().enumerate() {
-        let columns: Vec<Id> = variant
-            .frame(frame)
-            .columns
-            .iter()
-            .filter_map(|entry| match entry {
-                ColumnsEntry::Column(id) => Some(*id),
-                _ => None,
-            })
-            .collect();
-        for (i, &left) in columns.iter().enumerate() {
-            for &right in &columns[i + 1..] {
-                let layers = ix.overlap(&ix.metal_of(left), &ix.metal_of(right), None);
-                if !layers.is_empty() {
-                    found.push(Bound::Columns {
-                        left,
-                        right,
-                        layers,
-                    });
-                }
+    for f in 0..variant.frames.len() {
+        for (left, right, layers) in &ix.column_pairs {
+            if ix.column[left].0 == f {
+                found.push(Bound::Columns {
+                    left: *left,
+                    right: *right,
+                    layers: layers.clone(),
+                });
             }
         }
         let tracks: Vec<Id> = ix.lines[f]
@@ -3020,24 +3504,8 @@ pub(crate) fn bound(variant: &Variant, facts: &Facts) -> Vec<Bound> {
                 }
             }
         }
-        for &column in &columns {
-            let at = ix.column[&column];
-            for &band in &ix.bands[f] {
-                let (Some(&(_, line)), Some(&(left, right))) =
-                    (ix.line.get(&band), ix.ends.get(&band))
-                else {
-                    continue;
-                };
-                if !ix.reaches(column, line as isize) {
-                    continue;
-                }
-                let against = if at < left {
-                    Against::Left
-                } else if at > right {
-                    Against::Right
-                } else {
-                    Against::Within
-                };
+        for &(column, band, against) in &ix.end_pairs {
+            if ix.column[&column].0 == f {
                 found.push(Bound::End {
                     column,
                     band,

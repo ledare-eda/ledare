@@ -18,6 +18,7 @@ rust_library(
         "evaluate.rs",
         "facts.rs",
         "lib.rs",
+        "order.rs",
         "print.rs",
         "read.rs",
         "report.rs",
@@ -440,6 +441,30 @@ _EDIT_CASES = {
     # them, and refused.
     "subcell_mirror": [
         "merge t1 t2 --order=lower,upper; merge t3 t4 --order=upper,lower",
+    ],
+    # `a` and `b` are unordered against `pair`, so the written order doesn't
+    # stand them right of its contacts: `t2`'s wire may stand left of
+    # `t1`'s, and the merge keeps both. `e`, `t2`'s first join, after
+    # `pair`'s right end, doesn't reach `pair`, whose ends, involved, are
+    # compared with it by the bound relations alone, which relate them to
+    # nothing of `t2`'s.
+    "unordered": [
+        "merge t1 t2 --order=lower,upper",
+    ],
+    # `a` and `b`, after `pair`'s right end, don't reach `pair`, and are
+    # unordered against `tail` alone: being involved, they are compared with
+    # `pair`'s ends by the bound relations alone, which relate them to
+    # nothing of `pair`'s, so the list's place of `pair`'s right end before
+    # them doesn't stand `t2`'s wire over `t1`'s, and the merge keeps both.
+    "unordered_involved": [
+        "merge t1 t2 --order=lower,upper",
+    ],
+    # `x` and `b` are unordered against `pair`, and `b` stands right of `x`
+    # by the columns' order, so `t1`'s wire from `a` to `b` and `t2`'s from
+    # `x` to `y` overlap from `x` to `b` wherever `pair` stands: the merge
+    # is refused.
+    "unordered_overlap": [
+        "merge t1 t2 --order=upper,lower",
     ],
     "unpaired_before": [
         "merge t1 t2 --order=upper,lower",

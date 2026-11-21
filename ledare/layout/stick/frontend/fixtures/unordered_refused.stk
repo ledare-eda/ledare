@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("inp", unordered = pair),
+                b := column("inp", unordered = []),
+                c := column("inp", unordered = [pair, pair]),
+                d := column("inp", unordered = [t]),
+                e := column("inp", unordered = [left(pair)]),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire("inp", gate(pair, "inp"), a, b, c, d, e)),
+                pair := row("M1 M2", sd = "up"),
+            ],
+        ),
+    ],
+)

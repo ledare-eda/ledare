@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail),
+                l := column("vss", unordered = [tail], to = ["top", "bottom"]),
+                right_end(pair),
+                r := column("vss", to = ["top", "bottom"]),
+                right_end(tail),
+            ],
+            rows = [
+                pair := row(
+                    "M1 | M2",
+                    below = [t := track(wire("bias", gate(tail, "bias")))],
+                    sd = "up",
+                ),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

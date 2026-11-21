@@ -1440,6 +1440,55 @@ impl<'a> Expander<'a> {
     /// own cell's edge in a row of taller cells is refused too. Checked
     /// once every column is made, in whatever order the text writes the
     /// frame's keywords.
+    /// Refuses at the column each column unordered against a row of cells,
+    /// on its own layer where the row's bound stands for it, a layer that a
+    /// cell of the row fills, but where it stands on one of the row's pins
+    /// on that layer ([`Flush`]), which holds it as an ordered one, and
+    /// which [`Expander::check_flush`] checks: the lowering keeps a wire
+    /// off a child's reserved metal only by a stated order, which an
+    /// unordered column lacks, so it could return the column over the
+    /// cells, which `finish` refuses (fill_exclusion.py's
+    /// `over_reserved`), whether the column could stand beside them or
+    /// is fixed over them (proposals/stick_column_places.md, "A row of
+    /// cells is a band too"). Run before `check_flush`, which takes the
+    /// flush stations.
+    pub(super) fn check_unordered_cells(&mut self) {
+        let variant = self.variant;
+        for (i, thing) in variant.things.iter().enumerate() {
+            let Def::Column(column) = &thing.def else {
+                continue;
+            };
+            let id = Id(i as u32);
+            for &band in &column.unordered {
+                if !matches!(variant.thing(band).def, Def::Cells(_)) {
+                    continue;
+                }
+                let name = variant.thing(band).label.clone().unwrap_or_default();
+                let Some(bound) = self.placed.object(&name, Role::BOUND) else {
+                    continue;
+                };
+                let fills = !bound.no_layers
+                    && (bound.layers.is_empty() || bound.layers.contains(&column.layer));
+                if !fills || self.flush.iter().any(|f| f.column == id && f.row == band) {
+                    continue;
+                }
+                self.fail(
+                    thing.range,
+                    format!(
+                        "{} is unordered against {}, a row of cells, on {}, which a cell of the \
+                         row fills: nothing keeps a column off a child's reserved metal but its \
+                         written side of the row, so write it, before the row's `left_end` or \
+                         after its `right_end`, or stand the column on one of the row's pins on \
+                         its own metal",
+                        variant.name(id),
+                        variant.name(band),
+                        column.layer
+                    ),
+                );
+            }
+        }
+    }
+
     pub(super) fn check_flush(&mut self) {
         let variant = self.variant;
         for flush in std::mem::take(&mut self.flush) {

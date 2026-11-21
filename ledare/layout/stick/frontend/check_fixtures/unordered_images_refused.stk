@@ -1,0 +1,34 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail),
+                left_col := column("vss", unordered = [tail], to = ["top", "bottom"]),
+                right_col := column("vss", to = ["top", "bottom"]),
+                right_end(pair, tail),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "down"),
+                tail := row("M0", sd = "up"),
+            ],
+            symmetry = [
+                mirror_x(columns = {left_col: right_col}),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(upper, bottom),
+                a := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                b := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                right_end(upper, bottom),
+            ],
+            rows = [
+                upper := row("M3 | M4", sd = "up"),
+                bottom := rail("vdd"),
+            ],
+            symmetry = [
+                half_turn(columns = {a: b}),
+            ],
+        ),
+    ],
+)

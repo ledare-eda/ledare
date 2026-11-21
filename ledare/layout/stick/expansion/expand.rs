@@ -262,6 +262,7 @@ pub fn expand_freeing(
             Entry::Strap(strap) => expander.strap(strap),
         }
     }
+    expander.check_unordered_cells();
     expander.check_flush();
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);

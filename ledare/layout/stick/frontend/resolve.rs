@@ -116,7 +116,9 @@ fn checked(
 ) -> (Variant, Vec<Diagnostic>) {
     let (mut variant, mut diagnostics) = built(layout, switches, values, facts, exports);
     if diagnostics.is_empty() {
-        diagnostics.extend(checks::check(&variant, facts));
+        // The symmetry statements are judged first, so that the checks read
+        // their images: `clear` places a wire's free end where its image
+        // puts it.
         let checked = symmetry::check(&variant, facts);
         diagnostics.extend(checked.diagnostics);
         variant.unpaired = checked.unpaired;
@@ -128,6 +130,7 @@ fn checked(
                 }
             }
         }
+        diagnostics.extend(checks::check(&variant, facts));
     }
     if diagnostics.is_empty() {
         variant.bound = checks::bound(&variant, facts);
@@ -1206,7 +1209,8 @@ impl<'a> Builder<'a> {
                         continue;
                     }
                     let id = self.defined(column.range);
-                    let built = self.column(&column.thing);
+                    let mut built = self.column(&column.thing);
+                    built.unordered = self.unordered(&column.thing.unordered, &rows);
                     self.define(id, Def::Column(built));
                     columns.push(ColumnsEntry::Column(id));
                 }
@@ -1503,9 +1507,40 @@ impl<'a> Builder<'a> {
             over,
             layer,
             width,
+            unordered: Vec::new(),
             to,
             pin,
         }
+    }
+
+    /// A column's `unordered`, of a frame whose bands are `rows`: each band
+    /// that exists, in the order written; a band that doesn't exist counts
+    /// for nothing, as in a `left_end`, and one of another frame is refused.
+    fn unordered(&mut self, bands: &[Ref<kinds::Band>], rows: &[Id]) -> Vec<Id> {
+        let mut found = Vec::new();
+        for band in bands {
+            let Some(id) = self
+                .labels
+                .get(&band.name)
+                .and_then(|slots| slots.iter().find_map(|&s| self.slots[s].id))
+            else {
+                continue;
+            };
+            if !rows.contains(&id) {
+                self.fail(
+                    band.range,
+                    format!(
+                        "`{}` is a band of another frame than this column's: a column is \
+                         unordered against the bands of its own frame, which `columns` orders \
+                         it against",
+                        band.name
+                    ),
+                );
+                continue;
+            }
+            found.push(id);
+        }
+        found
     }
 
     fn rail(&mut self, rail: &Labelled<doc::Rail>, frame: Option<usize>) -> Option<Id> {

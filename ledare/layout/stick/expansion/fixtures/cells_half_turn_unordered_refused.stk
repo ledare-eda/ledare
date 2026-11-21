@@ -1,0 +1,28 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                b := column("mid", layer = "m4", unordered = [upper], to = "top"),
+                a := column("mid", layer = "m4", unordered = [upper], to = "bottom"),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(
+                    "XV",
+                    above = [t_up := track(wire("mid", [contacts(upper, "mid"), a], layer = "m4"))],
+                ),
+                lower := cells(
+                    "XW",
+                    turned = {"XW": 180},
+                    below = [
+                        t_low := track(wire("mid", [contacts(lower, "mid"), b], layer = "m4")),
+                    ],
+                ),
+            ],
+            symmetry = [
+                half_turn(columns = {a: b}),
+            ],
+        ),
+    ],
+)

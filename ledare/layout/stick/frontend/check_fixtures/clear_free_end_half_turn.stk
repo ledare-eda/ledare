@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("bias", to = ["top", "bottom"]),
+                left_end(wide),
+                l := column("vss", unordered = [wide], to = ["top", "bottom"]),
+                left_end(narrow),
+                right_end(narrow),
+                c := column("tail", to = ["top", "bottom"]),
+                right_end(wide),
+            ],
+            rows = [
+                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
+                narrow := row("M0", above = [t2 := track(wire("tail", c, end()))], sd = "down"),
+            ],
+            symmetry = [
+                half_turn(nets = {"bias": "tail"}),
+            ],
+        ),
+    ],
+    statements = [
+        clear(wide),
+    ],
+)

@@ -7431,30 +7431,30 @@ from the `Variant`, ..."): of two columns, on each layer where their metal
 overlaps, a piece of each where both run on it, or a join on it against the
 other's piece where its run reaches the join's height, a column's run reaching
 from its highest join or edge in its frame to its lowest, whatever joins of
-another frame stand between; of a column outside a band's ends, its piece
-against the row's bound, or a tap's rail for metal on m1, as a picture's
-`_obstacle_for`; of every two tracks of a frame, on each layer where both have
-wires, the first piece of each wire there, or its one stop, every pair; and each
-track against the nearest band above and below it, as the rows keep their order,
-a track in `rows` against its neighbours there and one of a row's `above` or
-`below`, which may lie over its row, against the nearest band beyond the row on
-each side, and against each strap between things side by side on that band's
-line, which stands at the band's height, in the same order. A bound order keeps
-the two items' own shapes apart (`SpatialOrder.own`), as a completed order does,
-a run being straight, its pieces of one place across it; a join's pads are named
-where its layer alone is bound. A run's stops stand in the written order by its
-pieces, each of positive length in its direction, so a wire's columns against
-its contacts take no order, two joins on one run's or rail's metal none on its
-layer, as two vias that one column joins take none ("An order may name the
-layers it separates, ..."), and two columns whose runs meet at one line alone,
-where a path of a run's pieces leads from the first's join to the second's,
-through any stops between, as a trunk and its landing, none at all: an order of
-their runs kept the layer's space between them, more than the contacts that they
-land among left (the StrongARM's on gf180mcuD). Two that are only both on a
-run's or rail's metal there, as two landings among the sets in a wire's
-brackets, no path of pieces orders, so their order is stated. A `left_of` or an
-`above` orders, on each of its layers, every join of each thing with metal on
-the layer, an interior one's too, and its piece there nearest the other, with
+another frame stand between; of a column outside a band's ends, but one
+unordered against the band, its piece against the row's bound, or a tap's rail
+for metal on m1, as a picture's `_obstacle_for`; of every two tracks of a frame,
+on each layer where both have wires, the first piece of each wire there, or its
+one stop, every pair; and each track against the nearest band above and below
+it, as the rows keep their order, a track in `rows` against its neighbours there
+and one of a row's `above` or `below`, which may lie over its row, against the
+nearest band beyond the row on each side, and against each strap between things
+side by side on that band's line, which stands at the band's height, in the same
+order. A bound order keeps the two items' own shapes apart (`SpatialOrder.own`),
+as a completed order does, a run being straight, its pieces of one place across
+it; a join's pads are named where its layer alone is bound. A run's stops stand
+in the written order by its pieces, each of positive length in its direction, so
+a wire's columns against its contacts take no order, two joins on one run's or
+rail's metal none on its layer, as two vias that one column joins take none ("An
+order may name the layers it separates, ..."), and two columns whose runs meet
+at one line alone, where a path of a run's pieces leads from the first's join to
+the second's, through any stops between, as a trunk and its landing, none at
+all: an order of their runs kept the layer's space between them, more than the
+contacts that they land among left (the StrongARM's on gf180mcuD). Two that are
+only both on a run's or rail's metal there, as two landings among the sets in a
+wire's brackets, no path of pieces orders, so their order is stated. A `left_of`
+or an `above` orders, on each of its layers, every join of each thing with metal
+on the layer, an interior one's too, and its piece there nearest the other, with
 its pads; where it names the same items as a bound order, its own keeps, with
 its label and provenance, as it holds the pads too. A `left_of` between a column
 and contacts orders the column against each contact's support, on no layer,
@@ -7639,60 +7639,233 @@ the within as their source, as whether it contradicts depends on the rectangles,
 the pads, the spaces and the grid; one that leaves a pair of shapes no relation
 that keeps them apart, as a column held within a row whose metal of another net
 it must cross, fails as `Unproven`, naming the pair. The expansion states one
-for every such column, of each band whose height it reaches (`Bound::End`,
-`Against::Within`; orders.rs, `within`): its run's piece, or where it has none,
-its join at the band, a via or a junction, within the object that an order
-against the band would name, the row's bound, or its tap's rail for metal on m1,
-at neither end and by its points, as "Row ends" places the column's centre line
-within the band's width, its wire free to stand past an end by up to half its
-width; labelled `left_end(r), c, right_end(r)`, as `columns` writes the column
-between the band's ends, and named by its label and its item, as a strap's
-landing's within is. One function says how a column is held (orders.rs,
-`column_within`). A rail is never taken on to a column within its ends, which
-lands at a pin of the rail, so no within meets the rail's metal taken on.
-*Rejected:* orders against the outermost contacts' supports of each band, which
-the IR's orders can state, but which are stricter than the width that the format
-says; an object of zero width at each end of each row, which the rows' placement
-would give, exact within a grid, but which changes the rows' output and needs
-the lowering to take it for no obstacle; stick_format.md's rule loosened, so
-that a diagram would no longer mean what it shows; a direction of `SpatialOrder`
-(what reads an order reads it as a separation: the graph's orders as given to
-the completion, the stated orders that a pass holds, their sameness, the orders
-that the solve took and the arrays' rule's restating of them); the item's every
-shape, its ends' pads too (stricter than its wire, and unlike what an order of
-its own shapes keeps apart, at a cost in area by a band's end; a column is held
-by its centre line alone, as "Row ends" places it, above); an axis, y too (no
-client holds a thing within another across y, and a graph's message is never
-stored, so a field costs its builders alone when one does); a client's word for
-it, before a block needs one; one form for every pass, of each pass's pads (the
-single-cut pass, at one cut's room, had no point where only two cuts along x
-meet both ends of a band, and failed the request, which a later pass would have
-drawn); the node's extent, as an order of a via's own shapes reads it (it holds
-the square of a wire's end that meets the via, which is the wire's: a 500 nm
-wire's in a 400 nm band where the via's own 320 nm m2 pad fits); a choice's
-footprints, its pads' edges rounded out to the grid, by which the separation
-proof bounds them (a pad whose offsets stand off the grid fits nowhere in a band
-that its exact edges fit). *Rejected for the points' form:* an enum of what the
-within holds (its zero would be UNSPECIFIED, which the graph refuses, where
-every message that leaves the field unset holds the item's shapes); a message of
-its own (every reader of a within would read two); a client that widens the
-object by half the item's width (the object is the rows', which the client
-doesn't place, and the width is the PDK's or a block's, which the mode is to
-depend on none of); `LEFT` and `RIGHT` defined now (no client needs them, and a
-point flush with an edge would put half the item past the end, which no format
-asks). *Rejected for a junction:* a junction held by its shapes (it has none of
-its own, only the vias' and the wires' ends' that stand at it, which are theirs
-to hold); the strap's segment held by its points in its place (its other end may
-lie beyond the band, which would hold that end within it too); no within where
-the join is a junction (the column would lose the format's guarantee there).
-*Rejected for a column:* its wire within the band, by the item's shapes
-(stricter than the width that a designer reads in the format: the Miller OTA's
-`vdd_right`, written between the load's and the tail's right ends, which stand
-0.5 µm apart on gf180mcuD, has a 0.9 µm `vdd` wire by its `width`, which no
-place there holds; and on sky130A an m3 column on a row's outermost contact
-stands 25 nm past the row's bound, its wire's half width, 150 nm, more than the
-125 nm from the contact's centre to the bound's edge, so that no column on a
-band's end contact could be written within its ends).
+for every such column, of each band whose height it reaches but one that its
+`unordered` names, which takes none, as it takes no order either ("A column's
+`unordered` names the bands that `columns` orders it on neither side of, ...")
+(`Bound::End`, `Against::Within`; orders.rs, `within`): its run's piece, or
+where it has none, its join at the band, a via or a junction, within the object
+that an order against the band would name, the row's bound, or its tap's rail
+for metal on m1, at neither end and by its points, as "Row ends" places the
+column's centre line within the band's width, its wire free to stand past an end
+by up to half its width; labelled `left_end(r), c, right_end(r)`, as `columns`
+writes the column between the band's ends, and named by its label and its item,
+as a strap's landing's within is. One function says how a column is held
+(orders.rs, `column_within`). A rail is never taken on to a column within its
+ends, which lands at a pin of the rail, so no within meets the rail's metal
+taken on. *Rejected:* orders against the outermost contacts' supports of each
+band, which the IR's orders can state, but which are stricter than the width
+that the format says; an object of zero width at each end of each row, which the
+rows' placement would give, exact within a grid, but which changes the rows'
+output and needs the lowering to take it for no obstacle; stick_format.md's rule
+loosened, so that a diagram would no longer mean what it shows; a direction of
+`SpatialOrder` (what reads an order reads it as a separation: the graph's orders
+as given to the completion, the stated orders that a pass holds, their sameness,
+the orders that the solve took and the arrays' rule's restating of them); the
+item's every shape, its ends' pads too (stricter than its wire, and unlike what
+an order of its own shapes keeps apart, at a cost in area by a band's end; a
+column is held by its centre line alone, as "Row ends" places it, above); an
+axis, y too (no client holds a thing within another across y, and a graph's
+message is never stored, so a field costs its builders alone when one does); a
+client's word for it, before a block needs one; one form for every pass, of each
+pass's pads (the single-cut pass, at one cut's room, had no point where only two
+cuts along x meet both ends of a band, and failed the request, which a later
+pass would have drawn); the node's extent, as an order of a via's own shapes
+reads it (it holds the square of a wire's end that meets the via, which is the
+wire's: a 500 nm wire's in a 400 nm band where the via's own 320 nm m2 pad
+fits); a choice's footprints, its pads' edges rounded out to the grid, by which
+the separation proof bounds them (a pad whose offsets stand off the grid fits
+nowhere in a band that its exact edges fit). *Rejected for the points' form:* an
+enum of what the within holds (its zero would be UNSPECIFIED, which the graph
+refuses, where every message that leaves the field unset holds the item's
+shapes); a message of its own (every reader of a within would read two); a
+client that widens the object by half the item's width (the object is the rows',
+which the client doesn't place, and the width is the PDK's or a block's, which
+the mode is to depend on none of); `LEFT` and `RIGHT` defined now (no client
+needs them, and a point flush with an edge would put half the item past the end,
+which no format asks). *Rejected for a junction:* a junction held by its shapes
+(it has none of its own, only the vias' and the wires' ends' that stand at it,
+which are theirs to hold); the strap's segment held by its points in its place
+(its other end may lie beyond the band, which would hold that end within it
+too); no within where the join is a junction (the column would lose the format's
+guarantee there). *Rejected for a column:* its wire within the band, by the
+item's shapes (stricter than the width that a designer reads in the format: the
+Miller OTA's `vdd_right`, written between the load's and the tail's right ends,
+which stand 0.5 µm apart on gf180mcuD, has a 0.9 µm `vdd` wire by its `width`,
+which no place there holds; and on sky130A an m3 column on a row's outermost
+contact stands 25 nm past the row's bound, its wire's half width, 150 nm, more
+than the 125 nm from the contact's centre to the bound's edge, so that no column
+on a band's end contact could be written within its ends).
+
+**A column's `unordered` names the bands that `columns` orders it on neither
+side of, both of each band's ends, and frees it of nothing else: the `Variant`
+binds no pair of the column and such a band, so that the expansion states no
+order and no within for it, and its refusal of ends that the rows place the
+other way leaves it out.** `columns` binds a column's side of every band whose
+height it reaches, and those sides follow from the rows' widths, which a diagram
+doesn't know: the Miller OTA drew 3 of its 24 size variants, 8 of the others
+refused for a column between two ends that a wider row placed the other way, and
+the double tail's clk risers, on gate vias 0.115 µm outside the input row's end
+on sky130A, could be written neither within, its centre line held inside, nor
+outside, its wire held clear by its half width, so its diagram defines each
+twice under `when`, an m2 jog between
+([proposals/stick_column_places.md](../proposals/stick_column_places.md), gaps 2
+and 3). Freed against the bands that they only pass, the Miller OTA's probe drew
+11 of the 24, and the risers stand on their vias. `resolve` leaves the pairs out
+of `Variant.bound` (checks.rs, `bound`), which the expansion's orders, its
+withins and its refusal of ends placed the other way read (orders.rs, `orders`
+and `ends_as_placed`), so none of them changes. The column keeps its place in
+the list against the other columns and the other bands' ends, and so its lane
+among a band's columns: two columns whose metal overlaps in height keep their
+order, which `shield`'s judgement and the track merges' read, so that a column
+within one band and beside a narrower one keeps its neighbours at every size.
+Once a pair is released, the order among a frame's places is partial, and every
+other judgement of the text that compares a column's place with a band's end
+reads it so (order.rs): the order of a wire's or a strap's joins against
+`columns`, and the stretch that a wire or a strap certainly runs, which `clear`
+and the track merges read. A place is involved where it is a column that is
+unordered against a band, or an end of a band that a column is unordered
+against. Every comparison with an involved place at either end reads the bound
+order alone, the transitive closure of the bound relations, the `Variant`'s
+bound pairs of two columns whose metal overlaps in height and of a column and a
+band, each band's left end before its right, the frames and the cell's edges,
+never a place in the list, directly or through a chain, so that two columns that
+share no metal, or a column and a band that it doesn't reach, take no relation
+from the list; a comparison of two uninvolved places reads their places in
+`columns`, as before the word, so that a diagram without `unordered` is judged
+as it was. A comparison that mixed the two, a band's end before a column by the
+list and the column before another by the columns' order, let a released order
+back into the track merges (!951's third review). The judgements are of two
+kinds, and an order that the text doesn't give goes opposite ways in them. A
+conflict check refuses what can't hold, and only where the order proves the
+conflict, so that an unknown order accepts: the track merges, whose wires must
+not overlap, the order of a wire's or a strap's joins against `columns`, its
+brackets among them, and two rails' ends against a strap's order. A column in
+brackets with the contacts of a band that it is unordered against and of a
+narrower one may so be written outside the narrower's ends, and a column that
+doesn't reach a band that another column is unordered against loses the list's
+refusals against that band: permissive, as the lowering, which keeps every two
+things apart that the rules ask, and `finish` hold what such a check leaves
+open. A safety check refuses what might break what nothing later holds, and
+accepts only where the order proves it safe, so that an unknown order refuses,
+saying what would prove it: `clear`, whose rows the lowering doesn't keep other
+nets out of, and which `finish` holds only over a row's diffusion
+(techniques.py), not over its own tracks. What `clear` proves, per cleared row:
+of a column of another net, or a wire or a strap of another net on the row's
+lines, where a place that it compares is involved, a column's or a band's end of
+its joins' or the row's ends, that the bound relations prove it disjoint from
+the row, its rightmost possible extent left of the row's left end or its
+leftmost right of its right end, every link of the proof a bound relation, the
+links between columns included, which are the pairs whose metal overlaps in
+height (`Bound::Columns`), never two columns' places in the list; else it
+refuses, naming the column whose `unordered` leaves the order unknown, a partial
+overlap and a band whose end one entry names with the row's too. A wire's extent
+there is its joins' and its free ends': a free end stands at T(image), a
+symmetry statement's transform of the image that it gives the end, a column of
+the image track that the statement doesn't pair, the wire's own other end or the
+partner wire's. The order knows places as written, so it proves where T(image)
+stands against the row only where T maps the row's bounds onto themselves across
+x: under `mirror_y`, which keeps x, the image column itself must be proven
+outside the row, on the side of the wire's joins; under `mirror_x`, or a
+`half_turn` about the frame's own axis that pairs the row with itself, which
+mirror x about the axis, about which the row's ends are each other's images, the
+image column must be proven outside the row on the opposite side. Anything else
+proves nothing: a `half_turn` about two sets, which may turn off the axis, one
+that pairs the row with another row, whose width may differ, and an image that
+is another free end. A free end is proven clear by any supported statement that
+proves it, and refused, naming each image and its statement, where none does:
+the expansion writes every existing statement's correspondence, the free end's
+pair with its image among its pairs, or refuses the diagram (its `correspond`),
+and the lowering holds every pair of every correspondence as a hard constraint
+in every pass, refusing a layout that can't meet it
+(`graph_rows::correspondences`), so the free end stands at each statement's
+transform of its image at once, and one supported statement's proof places it.
+The image column is a place that the proof compares whatever the statement's
+lines cover, so that it involves the judgement where it is involved. A column,
+wire or strap on another line's height entirely is no concern of it, as before.
+What it doesn't prove: where nothing that it compares is involved, it reads the
+list as before the word, and refuses only what stands within a row for certain,
+so a lone set of a band wider than the row, or of one whose end one entry names
+with the row's, a column that the list stands beside the row but that doesn't
+reach it, and a wire whose free end's image stands within the row, as the list's
+reading takes no free end into a wire's stretch, pass as they did, holes of the
+check before the word, left to a change of its own; requiring the bound order's
+proof there too would refuse such texts in Ledare's own fixtures (`clears.stk`'s
+`beside` column and its wire, `clear_shared_ends.stk`'s wire), a change to
+`clear` of its own, not `unordered`'s. Nor does it prove anything of the drawn
+cell, which `finish` checks only over the rows' diffusion. A wire's or a strap's
+extent keeps each of its joins' bounds, so that two that the order compares to
+no side are both kept: two stretches overlap where a bound of each forces it,
+and one stands wholly left of another where every pair of their bounds does. It
+names bands of its frame whose height it reaches, `resolve` refusing one of
+another frame and one that it doesn't reach, which would say nothing, and no
+rail that it joins, one that lists it or that a strap joins to it, as its side
+of that rail's end is how the two join, by a landing within the rail's ends or
+by the rail's metal taken on beyond one, which the expansion reads from
+`columns` itself (stations.rs, `beyond`). Three checks keep the text saying no
+less than the lowering holds:
+
+- **`clear`** refuses a column of a net that isn't the cleared rows' own,
+  unordered against one of their rows: the lowering holds no `clear`, the
+  written orders keep other nets out, and freed so on sky130A the Miller OTA's
+  `out` and `vdd` columns moved over the rows that it clears, for 6.4 µm of
+  wire, and `finish` refused the cell.
+- **Symmetry:** two columns that a `mirror_x` or a `half_turn` makes each
+  other's images, or one that is its own, are unordered against each other's
+  bands' images, which `resolve` refuses otherwise, as the correspondence would
+  carry the bound one's order to its image: under `mirror_x` each band is its
+  own image, under a `half_turn` the bands pair off in reverse order, a row of
+  cells with its image row of cells, and a band beyond the statement's lines
+  isn't compared. A `mirror_y` asks nothing: its correspondence equates the
+  columns' points across x and leaves the bands' widths apart, so that one
+  column may stand within a wide band and beside its narrow image, ordered
+  against the one and unordered against the other.
+- **A row of cells' filled layer:** the expansion refuses, at the column, a
+  column unordered against a row of cells on its own layer where the row's bound
+  stands for it, a layer that a cell of the row fills, but where it stands on
+  one of the row's pins on that layer, which holds it, and which the check of a
+  pin short of the row's edge reads as it reads an ordered one (run.rs,
+  `check_unordered_cells`, reading the placed bound's layers as `check_flush`
+  does). The lowering keeps a wire off a child's reserved metal only by a stated
+  order: its completion takes a pair as a candidate only where the object keeps
+  a space of its own on the wire's layer (open_orders.rs, `order_candidates`),
+  which a row of cells' bound keeps only where a seam asks more than the layer's
+  least. On a layer that every cell leaves open the column may stand over the
+  cells, as a track does there.
+
+A column that nothing places once it is unordered isn't refused: it stands where
+the objective puts it, and where the objective is indifferent, where a tie does,
+which stick_format.md's rule of thumb says what to do about, as the text can't
+tell where the objective is indifferent and a draw can. The user's decisions
+(2026-11-21, proposals/stick_column_places.md, "Decided"). *Rejected:* group
+brackets in `columns`, `[left_end(tail), vdd_left, inn_left]`, the entries
+standing among each other as a wire's joins do (positional, and no new word, but
+one group frees all its columns against all its ends alike, and no list of
+groups says what the Miller OTA's sky130A core needs: `out`'s column outside the
+input row, `vdd`'s unordered against it and the inputs' within it, all three
+unordered against the source row, which two of its regained size variants need);
+`unordered` of one of a band's ends alone (a within with an open edge in the IR,
+for a side that a column left of the axis never meets, as the rows stand centred
+on it); "outside" meaning the column's centre line at or beyond the end, as
+"within" holds its centre line (it would close the half width unstated, but
+could move every block's columns that stand beside a row, and wouldn't serve a
+size that swaps two ends); a side chosen by a formula of the sizes under `when`
+(the diagram would repeat the rows' placement's arithmetic, per PDK); the
+expansion choosing each side from the placed rows where a column's joins place
+it (the text would no longer mean what it shows); a column bound only against
+the bands that it joins, by default (a supply column would be free to stand over
+the rows that it passes, and `clear` rests on those orders); a refusal of an
+unordered column that no join places (it wouldn't catch the resistor preamp's
+tail columns, which moved within their contacts' range on a tie, and one wide
+enough to would refuse the Miller OTA's `vdd` and `out` columns, which didn't
+move); a space of a row of cells' bound of its own on each layer that it stands
+for, in place of the refusal (!943's review: the completion can find each of the
+four relations between a column that `over` fixes and the bound contradicted,
+and leave the pair without one, and the proof of the objects' own spaces passes
+over a shape on a bound of no net, so the lowering returns the column across the
+reserved interior and `finish` refuses it); the refusal in the front end (it
+doesn't read which layers a child fills, which the placed bound gives); the
+lowering holding the reserved layers now (it is the lowering's thread's, its
+proposal's step 7, which lifts the refusal).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between

@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                c := column("vdd", unordered = [bottom], to = ["top", "bottom"]),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                bottom := rail("vss"),
+            ],
+            straps = [
+                strap("vss", top, bottom, layer = "m2"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(upper, lower),
+                d := column("vdd", to = ["top", "bottom"]),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := rail("vss"),
+                lower := rail("vss"),
+            ],
+            straps = [
+                strap("vss", upper, lower, layer = "m2"),
+            ],
+        ),
+    ],
+)

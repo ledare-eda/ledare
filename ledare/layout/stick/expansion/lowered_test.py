@@ -117,7 +117,23 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   there, so that it takes no order against its row;
 - cells_outside_ends.stk: columns before the left end and after the right
   end of two rows of cells, at their heights, in a diagram of no wire to
-  an edge, which a solve of differences alone stands beyond the rows.
+  an edge, which a solve of differences alone stands beyond the rows;
+- cells_unordered_open.stk: a column unordered against a row of cells, on
+  m3, which its cell leaves open and draws nothing on, which its wire to
+  the cell's pin stands over the cell's edge, as no order keeps it beside
+  the cell;
+- cells_half_turn_unordered.stk: two columns on m4, which the strips
+  leave open, on XV's and the turned XW's pins of mid, which a `half_turn`
+  pairs, each unordered against its own row and held within the other, the
+  bands' images, lowered at mirror places;
+- cells_flush_unordered.stk: cells_flush.stk's column on its pin, unordered
+  against the pin's row and written before its left end, which the pin
+  holds as it holds the ordered one;
+- unordered.stk: a column on a gate via, unordered against the row below,
+  whose end the via stands outside by less than half the column's width:
+  no order and no within hold it against that row, and it lowers on the
+  via, its wire over the row's end, a place that neither side of `columns`
+  admits.
 
 A column over an even set of a transistor's contacts that an m1 strap
 takes (over_strap_even.stk) expands but doesn't lower here: the strap
@@ -306,6 +322,8 @@ def block(
 # `cells_block`'s layout.
 _CELLS = (
     "cells_flush",
+    "cells_flush_unordered",
+    "cells_half_turn_unordered",
     "cells_flush_both",
     "cells_flush_both_open",
     "cells_flush_pair",
@@ -316,6 +334,7 @@ _CELLS = (
     "cells_reserved",
     "cells_over_terminal",
     "cells_outside_ends",
+    "cells_unordered_open",
 )
 
 
@@ -327,8 +346,8 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     as X2 from mid to tail; `plug`, `bar` and `tab`, of a port vss, placed
     as X3, X4 and X6; `big`, of a port p, placed as X5 on bias; `twin`, of
     ports l, r, p and q, placed as X7 on outp, outn, inp and inn; `strip`,
-    of ports s, h, d and o, placed as XS, XU and XV on vss, mid, tail and
-    bias, XS and XU a pair; and
+    of ports s, h, d and o, placed as XS, XU, XV and XW on vss, mid, tail
+    and bias, XS and XU a pair; and
     `turn`, of ports u and w, and `tie`, of a port c, which the expansion's
     fixtures alone place.
     Each child's devices are its own business: the parent's rows place its
@@ -378,6 +397,7 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     netlist.add("XS", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
     netlist.add("XU", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
     netlist.add("XV", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
+    netlist.add("XW", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
     # The two strips a pair of the schematic's, which a row mirrors.
     netlist.add_intents(Symmetric(("XS", "XU")))
     parent = netlist.build(
@@ -1506,6 +1526,52 @@ class LoweredTest(unittest.TestCase):
         [refused] = fill_exclusion.over_reserved(layout.cell, rings)
         self.assertIn("is over XV", refused)
 
+    def test_a_column_unordered_against_its_pins_row_lowers_on_the_pin(
+        self,
+    ) -> None:
+        # cells_flush's `up`, unordered against XV's row and written before
+        # its left end, in brackets with the pin: the pin holds it on the
+        # same legal metal as the ordered column, which no within holds.
+        graph, layout, _ = self.lowered("cells_flush_unordered", "sky130A")
+        self.assertFalse([o for o in graph.orders if "row.strips" in o.items])
+        self.assertFalse(graph.withins)
+        pin = self.rows.pins["strips.XV.s"].rect
+        x0, _, x1, _ = self.box("up/strips-top", "m3")
+        self.assertTrue(pin.x0 <= x0 and x1 <= pin.x1, (x0, x1, pin))
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+
+    def test_columns_unordered_against_image_rows_of_cells_lower_at_mirror_places(
+        self,
+    ) -> None:
+        # `a` on XV's h pin, unordered against XV's row and within XW's,
+        # and `b` on the turned XW's, unordered against XW's row and within
+        # XV's: the half_turn's images, each against the other's band's
+        # image, which it pairs at mirror places about the two pins.
+        graph, _, at = self.lowered("cells_half_turn_unordered", "gf180mcuD")
+        self.assertEqual(
+            {(w.item.split("/")[0], w.object) for w in graph.withins},
+            {("a", "row.lower"), ("b", "row.upper")},
+        )
+        for o in graph.orders:
+            self.assertFalse(
+                {"row.upper"} & set(o.items)
+                and any(i.startswith("a/") for i in o.items),
+                o,
+            )
+            self.assertFalse(
+                {"row.lower"} & set(o.items)
+                and any(i.startswith("b/") for i in o.items),
+                o,
+            )
+        xs, xu = self.rows.pins["upper.XV.h"].rect, self.rows.pins["lower.XW.h"].rect
+        a, b = at["a@t_up"], at["b@t_low"]
+        self.assertEqual(a[0] + b[0], (xs.x0 + xs.x1 + xu.x0 + xu.x1) // 2)
+        self.assertEqual(a[1] + b[1], (xs.y0 + xs.y1 + xu.y0 + xu.y1) // 2)
+        self.assertTrue(xs.x0 <= a[0] <= xs.x1 and xu.x0 <= b[0] <= xu.x1)
+
     def test_two_columns_on_one_cells_pin_lower_within_it(self) -> None:
         # `up` to the top edge and `down` to the bottom, both on XV's s pin
         # on m3, each its station a pin of its own on the pin, which the
@@ -1641,6 +1707,53 @@ class LoweredTest(unittest.TestCase):
                         else:
                             self.assertGreater(r.x0, bound.x1)
 
+    def test_a_column_unordered_against_rows_of_cells_lowers_over_them(
+        self,
+    ) -> None:
+        # The column of vss on m3, which X3 leaves open and draws nothing on,
+        # unordered against its row and run on to the bottom edge across it:
+        # no order keeps it beside the cell, and its wire to X3's pin of vss
+        # stands it over the cell's edge, where a column written before the
+        # row's left end would stand with its wire clear of the row.
+        graph, _, _ = self.lowered("cells_unordered_open", "gf180mcuD")
+        for o in graph.orders:
+            if any(i.startswith("vss_left") for i in o.items):
+                self.assertNotIn("row.plugs", o.items)
+        self.assertFalse(graph.withins)
+        run = [
+            s.rect
+            for o, s in self.drawn.shapes
+            if o.startswith("vss_left/") and s.layer == "m3"
+        ]
+        self.assertTrue(run, "vss_left draws nothing on m3")
+        bound = self.rows.objects["row.plugs"]
+        self.assertTrue(any(bound.x0 < r.x1 and r.x0 < bound.x1 for r in run), run)
+
+    def test_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end(
+        self,
+    ) -> None:
+        # inp_col stands on M1's gate via, which the rows place outside the
+        # lower row's left end, by less than half the column's 3.2 um width,
+        # 1.48 um on gf180mcuD and 1.18 um on sky130A:
+        # written within that row's ends, its centre line couldn't stand
+        # there, and written before them, its wire couldn't either.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("unordered", pdk)
+                self.assertFalse(
+                    [
+                        o
+                        for o in graph.orders
+                        if any(i.startswith("inp_col") for i in o.items)
+                    ]
+                )
+                self.assertFalse(graph.withins)
+                tail = objects_of(self.rows)["row.tail"].rect
+                x = at["inp_col.bottom"][0]
+                self.assertEqual(x, at["inp_col@t_inp"][0])
+                self.assertLess(x, tail.x0)
+                self.assertLess(tail.x0, x + 1600)
+
     def test_a_track_over_metal_that_a_child_fills_is_kept_off_it(self) -> None:
         # X5 fills m3 and has two pins of bias on m2 deep inside it: the
         # track of bias on m3 between them would stand over its reserved m3,
@@ -1745,6 +1858,10 @@ def main() -> None:
         "--cells_reserved",
         "--cells_over_terminal",
         "--cells_outside_ends",
+        "--cells_unordered_open",
+        "--cells_flush_unordered",
+        "--cells_half_turn_unordered",
+        "--unordered",
         "--library",
     ]
     for flag in flags:

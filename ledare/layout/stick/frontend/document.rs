@@ -597,6 +597,9 @@ pub struct Column {
     pub layer: Option<Formula<Option<types::Layer>>>,
     /// Its width; the layer's least without one.
     pub width: Option<Formula<Option<types::Int>>>,
+    /// The bands that `columns` orders it on neither side of, in the order
+    /// written, each once; empty where `unordered` is left out.
+    pub unordered: Vec<Ref<kinds::Band>>,
     /// The edges that it runs on to.
     pub to: Option<Formula<Option<types::VEdges>>>,
     /// The piece of it that is a pin.

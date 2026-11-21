@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("outn", to = "bottom"),
+                left_end(pair),
+                x := column("inp", unordered = [pair], to = "top"),
+                b := column("outn", unordered = [pair], to = ["top", "bottom"]),
+                y := column("inp", to = "bottom"),
+                right_end(pair),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t1 := track(wire("outn", a, contacts(pair, "outn"), b)),
+                t2 := track(wire("inp", x, y)),
+            ],
+        ),
+    ],
+)
