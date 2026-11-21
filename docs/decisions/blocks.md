@@ -3172,35 +3172,37 @@ units turn over (`turned`): the last unit upright for every chain length, the
 first turned over when the chain is even. Its `require` refuses another chain,
 naming `voltage_divider_procedural`, as each picture drew one chain and the user
 accepted that (!213): it draws the chains that its targets' whole suites
-qualify. It states the cuts that the design needs, and keeps no single cut: two
-where `vss`'s strap feeds the body, landing on it side by side on GF180MCU
-(`two_x`) and meeting `vss`'s column one above the other on SKY130 (`two_y`),
-where the pictures' parameters kept one at each for reasons that its cells don't
-bear out, both fitting and passing DRC and LVS; two at each head's landing on
-GF180MCU (`two_x`), which the pictures drew as two landings, a gap that no
-diagram can say and that costs nothing here; and two one above the other on
-SKY130 (`two_y`) where the heads' straps join `vin`'s and `vss`'s columns, as
-the pictures' drawing had them: left to the lowering, which no level of its
-objective weighs the cell's width for, the solve stood them side by side, and
-the 2 + 1 cell was 96.78 µm², past its 93 µm² limit (the README's "Layout"). It
-is ported from its pictures (proposals/stick_blocks.md, step 5): it draws cells
-3.6 and 2.9 % smaller on gf180mcuD (50.89 against 52.77 µm², 63.28 against
-65.15, 10 nm taller since the lowering keeps the room of DMF.5's end pads) and
-5.4 and 4.9 % on sky130A (87.69 against 92.68, 85.65 against 90.08), with the
-same shortfalls of the matching check and the same electromigration ratios,
-every connection two cuts, and passes DRC, LVS and the unchanged spec after
-layout on both PDKs; its MR gives the tables. The pictures, with their layout
-module and `picture_explain`, are gone. `voltage_divider.stk.star` places the
-units in the pictures' row of resistors (`place_rows`, as `place_divider` does),
-joins them on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the
-routing IR, which the framework's drawing step lowers on the row's pins and
-objects, with no Python of the block's (proposals/done/procedural_layouts.md,
-step 5b); it draws a chain of any length. The authored construction in Python
-that it replaced, `voltage_divider_authored_layout.py`, which wrote the same
-graph since it placed its units on the row (step 5a), was the block's test code
-(`testonly`), whose parity test held the script's graph, rows and statements to
-it byte for byte until step 8 deleted it with `Design`. The script is the layout
-of a block of its own, `voltage_divider_procedural`, with its variant
+qualify. It keeps no single cut, with two where `vss`'s strap feeds the body,
+landing on it side by side on GF180MCU (`two_x`) and meeting `vss`'s column one
+above the other on SKY130, where the pictures' parameters kept one at each for
+reasons that its cells don't bear out, both fitting and passing DRC and LVS; two
+at each head's landing on GF180MCU (`two_x`), which the pictures drew as two
+landings, a gap that no diagram can say and that costs nothing here; and two one
+above the other on SKY130 where the heads' straps join `vin`'s and `vss`'s
+columns, as the pictures' drawing had them. It states the two on GF180MCU. On
+SKY130 it stated both axes (`two_y`) while the lowering weighed the cell's width
+in no level: the solve stood them side by side, and the 2 + 1 cell was 96.78
+µm², past its 93 µm² limit (the README's "Layout"); since the lowering's lengths
+are one level, which count the width, it takes them one above the other
+unstated, the same cells (proposals/lowering_objective.md, step 7). It is ported
+from its pictures (proposals/stick_blocks.md, step 5): it draws cells 3.6 and
+2.9 % smaller on gf180mcuD (50.89 against 52.77 µm², 63.28 against 65.15, 10 nm
+taller since the lowering keeps the room of DMF.5's end pads) and 5.4 and 4.9 %
+on sky130A (87.69 against 92.68, 85.65 against 90.08), with the same shortfalls
+of the matching check and the same electromigration ratios, every connection two
+cuts, and passes DRC, LVS and the unchanged spec after layout on both PDKs; its
+MR gives the tables. The pictures, with their layout module and
+`picture_explain`, are gone. `voltage_divider.stk.star` places the units in the
+pictures' row of resistors (`place_rows`, as `place_divider` does), joins them
+on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR,
+which the framework's drawing step lowers on the row's pins and objects, with no
+Python of the block's (proposals/done/procedural_layouts.md, step 5b); it draws
+a chain of any length. The authored construction in Python that it replaced,
+`voltage_divider_authored_layout.py`, which wrote the same graph since it placed
+its units on the row (step 5a), was the block's test code (`testonly`), whose
+parity test held the script's graph, rows and statements to it byte for byte
+until step 8 deleted it with `Design`. The script is the layout of a block of
+its own, `voltage_divider_procedural`, with its variant
 `voltage_divider_units2_2_procedural` at the even chain, over the divider's
 schematic, spec and parameters' message, whose files its BUILD names rather than
 copies, as the low-offset OTA names the OTA's, its parameters the divider's with

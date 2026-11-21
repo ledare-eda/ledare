@@ -3,7 +3,6 @@ two_below = p().bottom_units == 2
 out_edge = "bottom" if two_below else "top"
 chain_layer = {"gf180mcuD": "m2", "sky130A": "m1"}[pdk()]
 end_layer = {"gf180mcuD": "m3", "sky130A": "m1"}[pdk()]
-head_cuts = None if gf180 else "two_y"
 landing_cuts = "two_x" if gf180 else None
 
 layout(
@@ -31,7 +30,7 @@ layout(
             straps = [
                 strap(
                     "vin",
-                    via(vin_pin, cuts = head_cuts),
+                    vin_pin,
                     contacts(chain, "vin", cuts = landing_cuts),
                     layer = end_layer,
                 ),
@@ -50,15 +49,10 @@ layout(
                 strap(
                     "vss",
                     contacts(chain, "vss", cuts = landing_cuts),
-                    via(vss_pin, cuts = head_cuts),
+                    vss_pin,
                     layer = end_layer,
                 ),
-                strap(
-                    "vss",
-                    via(body, cuts = "two_x" if gf180 else None),
-                    via(vss_pin, cuts = None if gf180 else "two_y"),
-                    layer = "m2",
-                ),
+                strap("vss", via(body, cuts = "two_x" if gf180 else None), vss_pin, layer = "m2"),
             ],
         ),
     ],
