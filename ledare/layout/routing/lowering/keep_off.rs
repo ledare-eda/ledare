@@ -31,7 +31,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, intent, match_group, module};
-use constraints::{Chooses, Constraints, Edge, in_64_bits};
+use constraints::{Chooses, Constraints, Edge, Placing, in_64_bits};
 use differences::Growing;
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
@@ -275,6 +275,9 @@ impl<S: Solver + Clone> Keeping<'_, S> {
         let deepest = self.depth(covers);
         let name = format!("$crossing.{}", self.crossed.len());
         self.crossed.push(name.clone());
+        // A variable of the solve's own, which places no shape, numbered as
+        // this pass makes it (`Constraints.slack`).
+        self.constraints.slack.insert(name.clone());
         let (deep, shallow) = if into {
             (deepest, BigInt::zero())
         } else {
@@ -2124,6 +2127,15 @@ fn crossing_stated<S: Solver + Clone>(
             .collect(),
         places.iter().chain(&inside).cloned().collect(),
     ));
+    // So the drawing's check reads them (`Constraints::check`).
+    constraints.placings.push(Placing {
+        at,
+        reference,
+        first,
+        points,
+        inside,
+        past: places,
+    });
     Ok(())
 }
 

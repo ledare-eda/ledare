@@ -10,6 +10,11 @@ held to a golden:
   listed variant that passes, fails at another stage or with anything
   else, and an entry of the block on the PDK for a variant that the test
   doesn't draw, fail it.
+- **The decided point.** Each variant whose lowering's decide pass solved
+  draws each node at that pass's point (`points_unlike`,
+  docs/proposals/lowering_objective.md, "The invariant"), with no list of
+  exceptions, whether or not its rows' gaps derive: the buck stage's and
+  the voltage divider's among them, which derived_gaps_test doesn't draw.
 - **The golden.** Each variant that the lowering draws, finished or not,
   is an entry, `<variant> <pdk>`, of the test's golden file
   (golden/stick_<block>_<pdk>_layouts.txtpb), as the size variants'
@@ -58,6 +63,8 @@ from python.runfiles import runfiles
 from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
 from ledare.layout import block_golden, fingers, golden
+from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.routing.pictures.derived_gaps import points_unlike
 
 # What the test says where a variant differs from the list, which a change
 # that is meant to change it edits by hand.
@@ -102,6 +109,19 @@ def listed(outcome: stick_layouts.Outcome) -> str:
     )
 
 
+def decided(variant: stick_layouts.Variant, drawn: DrawnGraph) -> str:
+    """What is wrong of `drawn`, what `variant` lowered, against its decide
+    pass's point, "" for nothing: each node drawn elsewhere than that pass
+    put it, where it solved (`points_unlike`)."""
+    unlike = points_unlike([drawn])
+    if not unlike:
+        return ""
+    return (
+        f"{variant.label}: nodes drawn elsewhere than at its decide pass's "
+        f"point, each by where it drew and where the pass put it: {unlike}\n"
+    )
+
+
 def stale(variants: Sequence[stick_layouts.Variant]) -> str:
     """The list's entries of the variants' block on their PDK that name no
     variant of them, "" for none."""
@@ -140,6 +160,8 @@ def main(argv: Sequence[str]) -> int:
     for variant in variants:
         outcome = stick_layouts.draw(variant, diagram, programs)
         outcomes.append(outcome)
+        if outcome.lowered is not None and not args.update:
+            wrong.append(decided(variant, outcome.lowered))
         layout = outcome.layout
         if outcome.drawn and layout is not None:
             name = f"{variant.name} {variant.pdk}"

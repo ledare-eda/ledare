@@ -8,7 +8,10 @@
 //! leaves open (`orders_opened`), whose `discovered` event it writes; the
 //! one solve of a pass with no choices of cuts (`solved`): what joins the
 //! solve after the discovery, the accesses' bounds, the solve under the
-//! objective (`decide`) and the coordinates settled; and the realization
+//! objective (`decide`), whose ties a decide pass's are every coordinate's
+//! too, in the draw pass the decide pass's point checked against every row
+//! in its place (`Constraints::check`), and the coordinates settled; and
+//! the realization
 //! from the solved geometry (`realized`): what the single-cut pass moves
 //! with the rows and the fills (the crate `realization`), which give what a
 //! pass that draws nothing would draw (`FirstPass`), with no proof; and
@@ -266,9 +269,11 @@ impl From<proofs::Failed> for Error {
 /// that a drawing reports leaves out (`single_cuts`, `objective_at`), none
 /// where it names none; and in the draw pass, the bounds that the decide
 /// pass read before its solve, which it holds as read rather than reading
-/// them again (`bounds`, `held`), and the sides that the decide pass took,
+/// them again (`bounds`, `held`), the sides that the decide pass took,
 /// which it holds as statements of them would (`sides`, `held_sides`), so
-/// that it chooses none.
+/// that it chooses none, and the decide pass's point, which it checks
+/// against every row of its model and draws, solving nothing (`point`,
+/// `Constraints::check`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct How<'a> {
     pub build_only: bool,
@@ -285,6 +290,7 @@ pub struct How<'a> {
     pub single_cuts: Option<&'a BTreeSet<String>>,
     pub bounds: Option<&'a DecidedBounds>,
     pub sides: &'a [SideDecided],
+    pub point: Option<&'a Ordered<String, i64>>,
 }
 
 impl How<'_> {
@@ -981,8 +987,10 @@ fn solve_choices(
 /// the solve under the objective's terms in their order, which in the
 /// single-cut pass (`dry`) fixes the rows where it put them, with the
 /// variables of its own that place them (`own_variables`); else each
-/// choice's one option. A decide pass ends at its solve, with what it
-/// decided (`Chosen::Decided`, `decided_pass`). Refused where the rows'
+/// choice's one option. A decide pass ends at its solve, which breaks the
+/// coordinates' ties too, after the sides', so that its point is final,
+/// with what it decided and that point (`Chosen::Decided`, `decided_pass`,
+/// `decided_point`); nothing is settled before it. Refused where the rows'
 /// span can't be held (`row_places::span_held`).
 #[allow(clippy::too_many_arguments)]
 fn decide<S: Solver + Clone>(
@@ -1054,10 +1062,13 @@ fn decide<S: Solver + Clone>(
     for (_, sides) in &decision.sides {
         ties.extend(sides.iter().skip(1).rev().map(|(_, b)| b.clone()));
     }
-    let decided: HashMap<String, i128> = constraints
-        .decide(&levels, &preference, &ties)?
-        .into_iter()
-        .collect();
+    // A decide pass's solve breaks the coordinates' ties after them, in the
+    // graph's order and then by name, as a draw pass broke them, so that its
+    // point is the drawing's (docs/proposals/lowering_objective.md, "The
+    // decide pass decides everything"); the single-cut pass's first solve
+    // places the rows alone, its second the rest.
+    let solved = constraints.decide(&levels, &preference, &ties, !dry)?;
+    let decided: HashMap<String, i128> = solved.iter().cloned().collect();
     for c in choices {
         let options = decision.options.get(&c.name).expect("a choice's options");
         if let Some((k, _)) = options
@@ -1068,12 +1079,13 @@ fn decide<S: Solver + Clone>(
         }
     }
     if !dry {
-        // The decide pass ends here: the draw pass draws on the rows where
-        // it put them, which the lowering's caller places again where it
-        // moved them, each choice as decided, the arrays' rule holding its
-        // selection.
+        // The decide pass ends here: the draw pass draws its point on the
+        // rows where it put them, which the lowering's caller places again
+        // where it moved them, each choice as decided, the arrays' rule
+        // holding its selection.
         let levels = decided_levels(constraints, &decided)?;
-        let found = decided_pass(chosen, &decided, levels, opened, held_rows, discovered)?;
+        let mut found = decided_pass(chosen, &decided, levels, opened, held_rows, discovered)?;
+        found.point = decided_point(constraints, &solved, free_rows, own_variables);
         return Ok(Chosen::Decided(Box::new(found), decided));
     }
     // The single-cut pass solves the rest with the rows fixed where they
@@ -1092,6 +1104,42 @@ fn decide<S: Solver + Clone>(
     );
     constraints.release(&[], &[], &held)?;
     Ok(Chosen::Options(chosen))
+}
+
+/// The decide pass's point as its decision carries it (`decided_point`):
+/// of `solved`, its solve's point, the value of each coordinate, in nm, by
+/// its variable's name, in the variables' order, but the origin's, the
+/// choices' binaries and the solve's own variables, which the coordinates
+/// determine (`Constraints.auxiliary`, `Constraints.slack`), and the rows'
+/// and the frames' offsets that it
+/// frees (`free_rows`) and the variables of the rows' span
+/// (`own_variables`), which the decision's offsets and gaps give. The draw
+/// pass draws it, a coordinate of its model that it lacks a fault
+/// (`Constraints::check`).
+fn decided_point<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    solved: &[(String, i128)],
+    free_rows: &[String],
+    own_variables: &[String],
+) -> Ordered<String, i64> {
+    let mut point = Ordered::new();
+    for (name, value) in solved {
+        let rows = free_rows.contains(name) || own_variables.contains(name);
+        if name == "$zero"
+            || metric::binary(name)
+            || constraints.auxiliary.contains(name)
+            || constraints.slack.contains(name)
+            || rows
+        {
+            continue;
+        }
+        // A solve's value, which the metric's 64 bits hold.
+        point.insert(
+            name.clone(),
+            i64::try_from(*value).expect("a solve's value"),
+        );
+    }
+    point
 }
 
 /// What the solve chose (`decide`'s outcome): each choice's option, or, in
@@ -1114,8 +1162,9 @@ enum Chosen {
 /// which the draw pass holds (`decided_bounds`); what it found in the
 /// discovery problem: the vias that the arrays' rule holds apart, its
 /// selection, the shapes that cross a matched band, and what `lower` gives
-/// it; and the sides that its solve took, which the draw pass holds
-/// (`sides_decided`).
+/// it; the sides that its solve took, which the draw pass holds
+/// (`sides_decided`); and its point, which the draw pass draws
+/// (`decided_point`).
 pub struct Decided {
     pub chosen: Ordered<String, usize>,
     pub row_offsets: Ordered<String, i128>,
@@ -1129,6 +1178,7 @@ pub struct Decided {
     pub crossings: BTreeSet<Crossing>,
     pub found: Found,
     pub sides: Vec<SideDecided>,
+    pub point: Ordered<String, i64>,
 }
 
 /// What a decide pass decided: `chosen`, each choice's option; the offsets
@@ -1192,6 +1242,7 @@ fn decided_pass(
         crossings: discovered.1.clone(),
         found: Found::of(Pass::Decide),
         sides: Vec::new(),
+        point: Ordered::new(),
     })
 }
 
@@ -1204,7 +1255,9 @@ fn decided_pass(
 /// draw pass those that the decide pass took (`held_sides`), the choices as
 /// rows of the solve (`choose_cuts`), each near pair's side among them but
 /// where a statement holds it, and the solve under the objective
-/// (`decide`), then the coordinates, settled. A decide pass ends at its
+/// (`decide`), or in the draw pass the decide pass's point, checked against
+/// every row, solving nothing (`Constraints::check`), then the coordinates,
+/// settled. A decide pass ends at its
 /// solve, with what it decided, the bounds that it read
 /// (`decided_bounds`) and the sides that it took (`sides_decided`). The
 /// draw pass chooses no side: a pad that its chosen way brings near a shape
@@ -1361,10 +1414,20 @@ fn solved<S: Solver + Clone>(
         }
     }
     let open = open(&assembled.constraints);
-    let solution = assembled
-        .constraints
-        .solve()
-        .map_err(|error| limited(Error::from(error), || open.clone()))?;
+    // The draw pass draws the decide pass's point, checked against every
+    // row of its model, a row that it breaks a fault that names it: it
+    // minimises nothing, breaks no tie and calls no solver
+    // (`Constraints::check`). The single-cut pass solves the rest with the
+    // rows fixed, and a decide pass where nothing is open draws its own.
+    let solution = if how.drawing {
+        let point = how.point.expect("a draw pass's decided point");
+        assembled.constraints.check(point).map_err(Error::from)?
+    } else {
+        assembled
+            .constraints
+            .solve()
+            .map_err(|error| limited(Error::from(error), || open.clone()))?
+    };
     // The objective's levels of the coordinates, at its point, which a
     // drawing reports.
     let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();

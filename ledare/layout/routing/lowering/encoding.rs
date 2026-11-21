@@ -128,6 +128,15 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
                 ..Default::default()
             })
             .collect(),
+        point: decision
+            .point
+            .iter()
+            .map(|(variable, &value)| lowering::Coordinate {
+                variable: variable.clone(),
+                value,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
 }
@@ -436,6 +445,16 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
             Some(levels) => MessageField::some(levels_message(levels)),
             None => MessageField::none(),
         },
+        decided_points: drawn
+            .decided_points
+            .iter()
+            .map(|(name, x, y)| lowering::DrawnPoint {
+                name: name.clone(),
+                x: *x,
+                y: *y,
+                ..Default::default()
+            })
+            .collect(),
         work: MessageField::some(work_message(&drawn.work)),
         choices: MessageField::some(choices_message(&drawn.choices)),
         ..Default::default()

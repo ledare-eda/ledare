@@ -1427,6 +1427,7 @@ fn drawn_single_cuts_are_checked_against_targets_and_statements() {
             discovery: Default::default(),
             objective: Default::default(),
             decided: None,
+            decided_points: Vec::new(),
             work: Default::default(),
             // Each via chosen its room of its own, as its report gives it.
             choices: results::Choices {

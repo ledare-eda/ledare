@@ -253,6 +253,7 @@ class ResultsMessagesTest(unittest.TestCase):
             ),
             objective=Objective(1, 2, 3000, 4000, 5000, -600, 7),
             decided=DecidedLevels(5060, -610),
+            decided_points=(("u", -150, 1800), ("v", 250, 1850)),
             work=Work(
                 (
                     PassWork(
@@ -332,10 +333,15 @@ class ResultsMessagesTest(unittest.TestCase):
         # The written drawing's decide pass's levels are these, as the
         # program reads them too (messages_tests.rs).
         self.assertEqual(messages.drawn_of_message(written).decided, drawn.decided)
-        # The decide pass's levels and the work outside the drawing's
-        # equality, the levels and the choices within it.
+        # And so its decide pass's points.
+        self.assertEqual(
+            messages.drawn_of_message(written).decided_points, drawn.decided_points
+        )
+        # The decide pass's levels and points and the work outside the
+        # drawing's equality, the levels and the choices within it.
         self.assertEqual(drawn, replace(drawn, work=Work()))
         self.assertEqual(drawn, replace(drawn, decided=None))
+        self.assertEqual(drawn, replace(drawn, decided_points=()))
         self.assertNotEqual(drawn, replace(drawn, objective=Objective()))
         self.assertNotEqual(drawn, replace(drawn, choices=Choices()))
         # A span left None is left unset, apart from one of 0.

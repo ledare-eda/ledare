@@ -851,6 +851,10 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
             lowering_pb2.SideDecided(side=_side_message(d.side), open=d.open)
             for d in decision.sides
         ],
+        point=[
+            lowering_pb2.Coordinate(variable=v, value=x)
+            for v, x in decision.point.items()
+        ],
     )
     present(message.clusters, _clusters_message(decision.clusters))
     present(message.discovery, _discovery_message(decision.discovery))
@@ -902,6 +906,7 @@ def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
         levels=_levels_of(message.levels),
         bounds=_bounds_of(message.bounds, f"{field}.bounds"),
         sides=_sides_decided_of(message.sides, f"{field}.sides"),
+        point=unique(f"{field}.point", ((c.variable, c.value) for c in message.point)),
     )
 
 
@@ -1790,6 +1795,9 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
     present(message.objective, _objective_message(drawn.objective))
     if drawn.decided is not None:
         present(message.decided, _levels_message(drawn.decided))
+    message.decided_points.extend(
+        lowering_pb2.DrawnPoint(name=n, x=x, y=y) for n, x, y in drawn.decided_points
+    )
     present(message.work, _work_message(drawn.work))
     present(message.choices, _choices_message(drawn.choices))
     return message
@@ -1882,6 +1890,7 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
         objective=_objective_of(message.objective),
         decided=(_levels_of(message.decided) if message.HasField("decided") else None),
+        decided_points=tuple((p.name, p.x, p.y) for p in message.decided_points),
         work=_work_of(message.work, f"{field}.work"),
         choices=_choices_of(message.choices, f"{field}.choices"),
     )

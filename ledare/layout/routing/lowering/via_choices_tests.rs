@@ -547,6 +547,7 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         discovery: Default::default(),
         objective: Default::default(),
         decided: None,
+        decided_points: Vec::new(),
         work: Default::default(),
         choices: Default::default(),
     };
