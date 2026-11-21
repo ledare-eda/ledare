@@ -3259,3 +3259,24 @@ py_library(
         "@rules_python//python/runfiles",
     ],
 )
+
+# A graph's widths as the lowering takes them from a graph written by hand
+# (widths_test.py): its refusals of a width, in the crate's words, one
+# statement sizing a net that two lowerings draw, and no array at a via's
+# terminal. Small: it took 0.9 s alone at a 1-minute load near 44 on 32 cores
+# (2026-11-21); no run of many has timed it, as its result was cached in the
+# full runs since, and small's 60 s is 66 times that.
+py_test(
+    name = "widths_test",
+    size = "small",
+    srcs = ["widths_test.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:techniques",
+        "//ledare/layout/routing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
