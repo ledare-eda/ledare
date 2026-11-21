@@ -1,8 +1,10 @@
 use super::*;
 use circuit_rust_proto::ledare::{
-    Device, Intent, MatchGroup, Mosfet, Netlist, Polarity, Port, device, intent, module,
+    Device, Intent, MatchGroup, Mosfet, Netlist, Polarity, Port, SymmetryPair, device, intent,
+    module,
 };
 use parameters_rust_proto::ledare as parameters;
+use part_rust_proto::ledare::stick::Part;
 use rows::declarations::{CellRow, Half, Meet, Pins, Taps, Transistors};
 use rows::messages::row_message;
 use rows::native::Native;
@@ -120,7 +122,7 @@ fn a_refusal_names_the_block_its_process_and_its_diagram() {
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
     assert_eq!(
-        refusal(&flags, "why"),
+        refusal(&flags, None, "why"),
         format!(
             "The layout of {BLOCK} on gf180mcuD can't be drawn from its stick diagram, \
              drawn.stk (step rows): nothing that reads the layout can be built until it \
@@ -252,6 +254,93 @@ fn place(
     place_with(package, declarations, parameters, statements, &[])
 }
 
+/// A `ledare.EdgePin` of port `port` at `um`, a `ledare.Length`'s `um`.
+fn pin(port: &str, um: f64) -> Vec<u8> {
+    let mut length = vec![0x11];
+    length.extend_from_slice(&um.to_le_bytes());
+    let mut found = field(1, port.as_bytes());
+    found.extend(field(2, &length));
+    found
+}
+
+/// [`place`]'s rows of a subcell's, whose part is `part`, where given.
+fn place_of(
+    package: &Package,
+    declarations: &Declarations,
+    parameters: DynamicMessage,
+    part: Option<&Part>,
+) -> Result<Rows, Failed> {
+    let rules = Pdk::decode_from_slice(&runfile("GF180MCUD")).expect("the descriptor decodes");
+    placement(&Inputs {
+        block: BLOCK,
+        parameters: &parameters,
+        package,
+        rules: &rules,
+        declarations,
+        statements: &Statements::default(),
+        cells: &[],
+        part,
+        subcells: &[],
+    })
+    .map(|(_, rows)| rows)
+}
+
+/// The part of a subcell `core` that owns `devices`.
+fn core(devices: &[&str]) -> Part {
+    Part {
+        name: "core".to_string(),
+        devices: strings(devices),
+        ports: strings(&["inn", "inp", "outn", "outp", "tail", "vb", "vss"]),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_subcells_rows_are_placed_without_the_blocks_stated_pins() {
+    // A pin that the block's parameters state at 0.5 nm, no whole number:
+    // the block's rows are refused it, and a subcell's, whose pins are its
+    // part's ports, aren't.
+    let declared = declarations(&[row("tail", &["M0"], None), tap("vss")]);
+    let pinned = || parameters("Pinned", &[(1, pin("vb", 0.0005))]);
+    assert_eq!(
+        place_of(&pair(), &declared, pinned(), None),
+        Err(Failed::Refused(
+            "0.0005 um is not a whole number of nanometers".to_string()
+        ))
+    );
+    assert!(place_of(&pair(), &declared, pinned(), Some(&core(&["M0"]))).is_ok());
+}
+
+#[test]
+fn a_subcells_rows_are_checked_against_the_whole_circuits_pairs() {
+    // The schematic pairs M1 with M2, and the subcell's rows mirror M1 to
+    // M0: refused, as the block's rows would be, its part a cut of the
+    // circuit, whose pairs it is checked against.
+    let package = intended(vec![Intent {
+        kind: Some(intent::Kind::from(SymmetryPair {
+            a: "M1".to_string(),
+            b: "M2".to_string(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    }]);
+    let declared = declarations(&[
+        row("core", &["M1"], Some(&["M0"])),
+        row("other", &["M2"], None),
+        tap("vss"),
+    ]);
+    let part = core(&["M0", "M1", "M2"]);
+    let Err(Failed::Refused(words)) =
+        place_of(&package, &declared, parameters("Pinned", &[]), Some(&part))
+    else {
+        panic!("a subcell's rows that mirror a pair to the wrong image are placed");
+    };
+    assert!(
+        words.contains("M1 is mirrored to M0, but the schematic pairs it with M2"),
+        "{words}"
+    );
+}
+
 /// [`place`]'s rows, with the children's `cells`.
 fn place_with(
     package: &Package,
@@ -262,7 +351,7 @@ fn place_with(
 ) -> Result<Rows, Failed> {
     let parameters = parameters.unwrap_or_else(|| self::parameters("Pinned", &[]));
     let rules = Pdk::decode_from_slice(&runfile("GF180MCUD")).expect("the descriptor decodes");
-    placed(&Inputs {
+    placement(&Inputs {
         block: BLOCK,
         parameters: &parameters,
         package,
@@ -273,7 +362,10 @@ fn place_with(
             ..Default::default()
         },
         cells,
+        part: None,
+        subcells: &[],
     })
+    .map(|(_, rows)| rows)
 }
 
 /// testdata/cells_circuit.txtpb's package, its top a layout of instances.

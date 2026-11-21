@@ -1,0 +1,120 @@
+# proto-file: ledare/layout/cell.proto
+# proto-message: ledare.Library
+#
+# A subcell's cells, for the rows of cells' tests of a subcell
+# (messages_tests.rs, instance_rows_test.py; stick_format.md, "Subcells"),
+# drawn by hand as cells.txtpb's are, as its own drawing would draw it: the
+# subcell `chain` of cells_circuit.txtpb's layout top, whose part owns X1
+# and X2, so that mid, which they alone join, is inside its cut, and in,
+# out, vdd and vss, top's ports, cross it, its pins. Its cell is named
+# top/chain, as no module is; a test sets `pdk` to the PDK that it places
+# on.
+#
+# top/chain, 4500 by 2800 nm, as cells.txtpb's double: unit as X1 at the
+# origin and as X2 2500 nm to its right, X1's y on mid, which X2's a is
+# too; an m4 wire of mid over both, from its left edge to its right, mid
+# being the layout's own net, no pin; X1's a pin as its in pin, X2's y pin
+# as its out pin, and X1's rails' ends as its vss and vdd pins. It leaves m3
+# and m4 open, as its units do.
+
+cells {
+  name: "top/chain"
+  geometry {
+    shapes {
+      layer: "m4"
+      net: "mid"
+      rect { x0: 0 y0: 2500 x1: 4500 y1: 2800 }
+    }
+    placements { name: "X1" cell: "unit" }
+    placements { name: "X2" cell: "unit" x: 2500 }
+    pins {
+      net: "in"
+      layer: "m2"
+      rect { x0: 0 y0: 900 x1: 300 y1: 1100 }
+    }
+    pins {
+      net: "out"
+      layer: "m3"
+      rect { x0: 4000 y0: 1800 x1: 4300 y1: 2100 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: 0 y0: 0 x1: 300 y1: 300 }
+    }
+    pins {
+      net: "vdd"
+      layer: "m1"
+      rect { x0: 0 y0: 2100 x1: 300 y1: 2400 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's joins run over it"
+    }
+  }
+}
+cells {
+  name: "unit"
+  geometry {
+    shapes {
+      layer: "nwell"
+      rect { x0: 0 y0: 1200 x1: 2000 y1: 2400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 0 y0: 0 x1: 2000 y1: 300 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vdd"
+      rect { x0: 0 y0: 2100 x1: 2000 y1: 2400 }
+    }
+    shapes {
+      layer: "m2"
+      net: "a"
+      rect { x0: 0 y0: 900 x1: 600 y1: 1100 }
+    }
+    shapes {
+      layer: "m2"
+      net: "n"
+      rect { x0: 700 y0: 900 x1: 1300 y1: 1100 }
+    }
+    shapes {
+      layer: "m3"
+      net: "n"
+      rect { x0: 900 y0: 1300 x1: 1200 y1: 1600 }
+    }
+    shapes {
+      layer: "m3"
+      net: "y"
+      rect { x0: 1500 y0: 300 x1: 1800 y1: 2100 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: 0 y0: 0 x1: 2000 y1: 300 }
+    }
+    pins {
+      net: "vdd"
+      layer: "m1"
+      rect { x0: 0 y0: 2100 x1: 2000 y1: 2400 }
+    }
+    pins {
+      net: "a"
+      layer: "m2"
+      rect { x0: 0 y0: 900 x1: 300 y1: 1100 }
+    }
+    pins {
+      net: "y"
+      layer: "m3"
+      rect { x0: 1500 y0: 1800 x1: 1800 y1: 2100 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's joins run over it"
+    }
+  }
+}
+top: "top/chain"
+pdk: "sky130A"

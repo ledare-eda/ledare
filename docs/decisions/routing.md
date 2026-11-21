@@ -1814,15 +1814,16 @@ space (the deck permits abutment); silently detouring an authored wire (its path
 is stated).
 
 **A row of cells places the schematic's instances as the cells that their
-blocks' own layouts drew, each mirrored and turned as the row states, side by
-side at the clearance between their shapes and centred on the axis; its cells'
-pins are its contacts, its bound stands for the layers that a cell of it doesn't
-leave open, and its cells' shapes are the instances', none the rows'.** It is
-declarations.proto's `Instances`, Stick's `cells` and Python's
-`instances("X1 X2", name="stages", mirrored=..., turned=...)`, which the crates
-call a row of instances, as their `CellRow` is a row of transistors or taps
-already. The request carries the children's cells, each the Library that a
-child's own layout drew, found by its `top`, the module that an instance names
+blocks' own layouts drew, or a subcell of the layout's stick diagram as the cell
+that its own drawing drew, transparent, each mirrored and turned as the row
+states, side by side at the clearance between their shapes and centred on the
+axis; its cells' pins are its contacts, its bound stands for the layers that a
+cell of it doesn't leave open, and its cells' shapes are the instances', none
+the rows'.** It is declarations.proto's `Instances`, Stick's `cells` and
+Python's `instances("X1 X2", name="stages", mirrored=..., turned=...)`, which
+the crates call a row of instances, as their `CellRow` is a row of transistors
+or taps already. The request carries the children's cells, each the Library that
+a child's own layout drew, found by its `top`, the module that an instance names
 (`PlaceRequest.cells`), and the modules below the layout's (`modules`), which
 the rows' step takes from the circuit's package and `--cells`; the placement
 never draws a child again (layout_library.md, "A placed block's cell is the one
@@ -1919,41 +1920,82 @@ placement's request beside the rows in `Layout` too
 the drawing step places a diagram's rows as `place_rows` does, byte for byte,
 and again with the rows that a lowering moves. Two cells stand edge to edge
 where both abut there ("Two cells of a row of cells stand edge to edge where
-both abut there, ..."). *Rejected:* the placements in placed.proto's `Row` (the
-lowering never looks inside a cell, and its input holds nothing that only the
-placement's caller reads: proposals/done/rows_in_rust.md, "Not chosen"); the
-cells' shapes among the rows', as a passive row's are (a cell is drawn once, in
-its own cell, which the parent places; the drawing step would draw them again in
-the parent's); a bound that stands for every layer, as an object of no layers
-does (a parent's wire couldn't pass over a block on a layer that it leaves open,
-as the buffer's joins pass over the inverters' `m3` and `m4`), and a bound of no
-layers as empty `layers` (every layer to the lowering, a keep-out of the whole
-row) or as no bound (an order that names the row would name nothing); a cut open
-only where a cell names it (`leave_open` names the layers that a block fills,
-and a cut between two that it leaves open would be in neither its bound nor its
-objects); a box of each net's metal on the open layers, as a passive row's
-`metal.<row>.<net>` (an L-shaped wire's box would keep the routing off where
-nothing is drawn); only the arrays' space between two cells' cuts (a cluster at
-the ordinary space within the reach of another cell's array joins it, and its
-cuts are then held to the arrays' space, at which no cell drew them); the array
-rule in `spacing::clearance` (`Layout.side_by_side` would move the blocks that
-parents in Python place, which go at the proposal's step 9); an object's wide
-metal by the merged metal in `spacing` (its other callers' layouts, Python's
-`Layout.side_by_side` goldens among them, would move) or by the merged metal's
-own width (a reading of its own, which could fall short of the decks'), or by
-each cell's widest shape (wide metal of several rectangles would read as
-narrow); the arrays' reach wherever two cells' cuts face (two facing pairs of
-cuts, which can't make an array, would stand 385 nm apart where 310 nm holds);
-one check at the ordinary place (the move that it asks for can make an array on
-another layer, its cuts then under the arrays' space); the decks' closing
-modelled (a reading of the cores of its own, which could fall short of the
-decks' wherever it read them otherwise, for a few nanometres on clusters that
-cells rarely draw); finding a cell by its generator and parameters, as
-`Layout.instance` does (a diagram's chain has neither, and the module names the
-cell); a pin's net as the child's own port (the routing joins the layout's
-nets); `turned` as a proto map (its entries' order is no message's, where a
-mapping is a repeated field of entries in its order, as placed.proto keeps
-them).
+both abut there, ..."). A row of cells places a subcell of the layout's own
+stick diagram too, alone in its row (stick_format.md, "Subcells"). The request
+carries each subcell, sorted by name, with its part, the cut of the circuit that
+the front end found, and the Library that its own drawing drew
+(`PlaceRequest.subcells`). The rows' step reads them from `stick_declarations`'
+directory and from the subcells' drawings' (`place_rows --subcells`,
+`--subcell-cells`), and `Layout` from what it is given
+(`Layout(..., subcells=...)`, `diagram.subcells`). The two send one request,
+byte for byte, where they list the children's cells in one order; in another,
+the request's bytes differ but the rows' don't, as the placement finds each
+child's cells by its top and the seams and indices follow the placed rows, and
+the rows' bytes are what the drawing step holds to `place_rows`'
+(stick_layout.py), so neither canonicalizes the order. A subcell stands alone in
+its row, refused among other cells before the placement, by the rows' crate and
+by `Layout`, as the row's centring would move its own axis off the row's. The
+placement places a subcell as an instance of its part's name, whose cell is its
+Library's top, named as no module is, its ports each joined to the layout's net
+of its name, and reads its cell as transparent: each net of its shapes is the
+layout's own, unprefixed; a block that it places stands at its own path, `X1/n`,
+as it would were the layout to place it, through a module of the part's
+instances joined as the circuit joins them; and its pins are of the nets that
+cross its cut alone (`messages::subcells_of`, `instances::own`). It stands on
+its own axis, its x = 0, where its part has one, its rows' real one, as a
+block's cell does where its module declares pairs, and turns 180 or not at all,
+its quarter turns refused until its scopes' frames turn a quarter. A name that
+would mean two things is refused: a subcell named as an instance or another
+subcell, its cell named as a module or a block's cells, and a part that owns an
+instance that the circuit lacks. The pairs' check reads it as transparent too
+(`rows_inputs::check_pairs_among`): its row draws what its part owns, each pair
+of it mirrored where its part has an axis, and a part without one that owns a
+device of a pair is refused, whatever its own rows' check found of rows without
+an axis, which checks no common centroid row. A subcell's own rows are placed of
+the block's whole circuit and checked against its whole symmetry, its part being
+a cut of it, not a circuit, but not of the block's stated pins
+(`place_rows --part`). Until a layout holds a subcell through its checks, its
+drawing places the subcell's cell where the rows put it, and `finish` refuses
+it. *Rejected:* the placements in placed.proto's `Row` (the lowering never looks
+inside a cell, and its input holds nothing that only the placement's caller
+reads: proposals/done/rows_in_rust.md, "Not chosen"); a subcell's nets named
+after it, `<def>/<net>`, as a block's private nets are (they are the block's
+own, which its wires join outside the subcell); a circuit of the subcell's own
+in the request (a part is a cut, never a circuit, and the instance and module
+that the placement makes of it are the request's alone); a subcell's axis by a
+module's pairs (it has no module; its part says whether its rows have a real
+axis); the cells' shapes among the rows', as a passive row's are (a cell is
+drawn once, in its own cell, which the parent places; the drawing step would
+draw them again in the parent's); a bound that stands for every layer, as an
+object of no layers does (a parent's wire couldn't pass over a block on a layer
+that it leaves open, as the buffer's joins pass over the inverters' `m3` and
+`m4`), and a bound of no layers as empty `layers` (every layer to the lowering,
+a keep-out of the whole row) or as no bound (an order that names the row would
+name nothing); a cut open only where a cell names it (`leave_open` names the
+layers that a block fills, and a cut between two that it leaves open would be in
+neither its bound nor its objects); a box of each net's metal on the open
+layers, as a passive row's `metal.<row>.<net>` (an L-shaped wire's box would
+keep the routing off where nothing is drawn); only the arrays' space between two
+cells' cuts (a cluster at the ordinary space within the reach of another cell's
+array joins it, and its cuts are then held to the arrays' space, at which no
+cell drew them); the array rule in `spacing::clearance` (`Layout.side_by_side`
+would move the blocks that parents in Python place, which go at the proposal's
+step 9); an object's wide metal by the merged metal in `spacing` (its other
+callers' layouts, Python's `Layout.side_by_side` goldens among them, would move)
+or by the merged metal's own width (a reading of its own, which could fall short
+of the decks'), or by each cell's widest shape (wide metal of several rectangles
+would read as narrow); the arrays' reach wherever two cells' cuts face (two
+facing pairs of cuts, which can't make an array, would stand 385 nm apart where
+310 nm holds); one check at the ordinary place (the move that it asks for can
+make an array on another layer, its cuts then under the arrays' space); the
+decks' closing modelled (a reading of the cores of its own, which could fall
+short of the decks' wherever it read them otherwise, for a few nanometres on
+clusters that cells rarely draw); finding a cell by its generator and
+parameters, as `Layout.instance` does (a diagram's chain has neither, and the
+module names the cell); a pin's net as the child's own port (the routing joins
+the layout's nets); `turned` as a proto map (its entries' order is no message's,
+where a mapping is a repeated field of entries in its order, as placed.proto
+keeps them).
 
 **At a seam between two cells, each pair of their shapes keeps the largest space
 that any rule asks between their layers, whatever their widths, nets, overlaps

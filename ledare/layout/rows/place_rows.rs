@@ -30,6 +30,8 @@
 //!     --circuit=<the schematic's circuit> --pdk-descriptor=<the PDK's, binary>
 //!     --declarations=<declarations.binpb> --statements=<statements.binpb>
 //!     [--cells=<a child's cells.binpb> ...] --output=<rows.binpb>
+//!     [--part=<part.binpb> | --subcells=<directory> --subcell-cells=<directory>]
+//!     [--request=<request.binpb>]
 //! ```
 //!
 //! Each `--cells`, given once for each child, none for a leaf, is a binary
@@ -37,6 +39,24 @@
 //! diagram's rows of cells place (rows/instances.rs); the request carries
 //! them, and the modules that the circuit's instances name, as it carries
 //! the rest (`PlaceRequest.cells`, `modules`).
+//!
+//! A diagram with subcells (stick_format.md, "Subcells") has its rows
+//! placed per scope, each of the declarations that `stick_declarations`
+//! wrote of the scope's derived source. `--part=<part.binpb>`, a subcell's
+//! part, places that subcell's own rows: of the block's whole circuit, as
+//! its part is a cut of it, not a circuit, their pairs checked against
+//! the whole circuit's symmetry; but not of the block's stated pins, which
+//! are the block's, its subcells' pins being the nets that cross their
+//! cuts; and a refusal names the subcell. `--subcells=<dir>`, the
+//! directory that `stick_declarations` wrote, places the block's own rows,
+//! whose rows of cells place each subcell of `<dir>/level_1/<def>/`, its
+//! part in `part.binpb`, as the cells that its drawing drew,
+//! `--subcell-cells`' `<def>/cells.binpb`: the request carries each,
+//! sorted by name (`PlaceRequest.subcells`), and its pairs are checked
+//! among them (`rows_inputs::check_pairs_among`). A directory without
+//! `level_1` holds none, as the build gives none for a level that no
+//! subcell reaches. `--request` writes the request that the step placed,
+//! in binary, which a test holds the drawing step's to, byte for byte.
 //!
 //! The diagram is named, never read: its name is in what a refusal says.
 //! The parameters' message is the one that the head of their text names
@@ -46,18 +66,22 @@
 //! read.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Module, Package};
+use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::failure::Kind;
-use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
+use placement_rust_proto::ledare::rows::{
+    self as message, Declarations, PlaceRequest, place_result,
+};
 use python_format::{is_space, repr};
 use stated_parameters::{
     message_of, parameters_no_matched_enclosures, parameters_single_cuts, stated_pins,
@@ -83,6 +107,11 @@ const FLAGS: [&str; 11] = [
 /// The flag that the step reads once for each child, none for a leaf.
 const CELLS: &str = "--cells";
 
+/// The flags that the step reads once each where they are given: a
+/// subcell's part, or the subcells of the block and their cells, and where
+/// to write the request.
+const OPTIONAL: [&str; 4] = ["--part", "--subcells", "--subcell-cells", "--request"];
+
 fn main() -> ExitCode {
     let (flags, cells) = match flags(std::env::args().skip(1)) {
         Ok(found) => found,
@@ -94,7 +123,11 @@ fn main() -> ExitCode {
     match run(&flags, &cells) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failed::Refused(words)) => {
-            eprintln!("{}", refusal(&flags, &words));
+            let subcell = flags
+                .get("--part")
+                .and_then(|path| decoded::<Part>(path).ok())
+                .map(|part| part.name);
+            eprintln!("{}", refusal(&flags, subcell.as_deref(), &words));
             ExitCode::FAILURE
         }
         Err(Failed::Unreadable(error)) => {
@@ -116,7 +149,9 @@ pub(crate) enum Failed {
 }
 
 /// Each flag's value, `--flag=value`, by its flag: every one of [`FLAGS`],
-/// once, and no other; and the values of [`CELLS`], in the order given.
+/// once, those of [`OPTIONAL`] given at most once, `--part` without
+/// `--subcells`, as a subcell's rows place no subcell, and `--subcell-cells`
+/// with it, and no other; and the values of [`CELLS`], in the order given.
 pub(crate) fn flags(
     args: impl IntoIterator<Item = String>,
 ) -> Result<(BTreeMap<String, String>, Vec<String>), String> {
@@ -130,7 +165,7 @@ pub(crate) fn flags(
             cells.push(value.to_string());
             continue;
         }
-        if !FLAGS.contains(&flag) {
+        if !FLAGS.contains(&flag) && !OPTIONAL.contains(&flag) {
             return Err(format!("{flag} is no flag of place_rows"));
         }
         if found.insert(flag.to_string(), value.to_string()).is_some() {
@@ -140,20 +175,38 @@ pub(crate) fn flags(
     if let Some(missing) = FLAGS.iter().find(|f| !found.contains_key(**f)) {
         return Err(format!("{missing} is required"));
     }
+    if found.contains_key("--part") && found.contains_key("--subcells") {
+        return Err(
+            "--part and --subcells: a subcell's rows place no subcell, as a subcell inside a \
+             subcell isn't built yet"
+                .to_string(),
+        );
+    }
+    if found.contains_key("--subcells") != found.contains_key("--subcell-cells") {
+        return Err("--subcells and --subcell-cells are given together".to_string());
+    }
     Ok((found, cells))
 }
 
 /// What the step prints where it refuses, as the Python step printed it:
 /// which block's layout on which process can't be drawn from which
-/// diagram, at which step, and why.
-pub(crate) fn refusal(flags: &BTreeMap<String, String>, words: &str) -> String {
+/// diagram, at which step, and why; of the block's subcell `subcell`, where
+/// the step places a subcell's rows.
+pub(crate) fn refusal(
+    flags: &BTreeMap<String, String>,
+    subcell: Option<&str>,
+    words: &str,
+) -> String {
     let flag = |name: &str| flags.get(name).map(String::as_str).unwrap_or_default();
     let diagram = flag("--diagram");
     let name = diagram.rsplit('/').next().unwrap_or(diagram);
+    let of = match subcell {
+        Some(subcell) => format!("{}'s subcell {subcell}", flag("--block")),
+        None => flag("--block").to_string(),
+    };
     format!(
-        "The layout of {} on {} can't be drawn from its stick diagram, {name} (step rows): \
+        "The layout of {of} on {} can't be drawn from its stick diagram, {name} (step rows): \
          nothing that reads the layout can be built until it can.\n{words}",
-        flag("--block"),
         flag("--pdk"),
     )
 }
@@ -190,7 +243,12 @@ fn run(flags: &BTreeMap<String, String>, cells: &[String]) -> Result<(), Failed>
         .iter()
         .map(|path| decoded(path))
         .collect::<Result<_, _>>()?;
-    let rows = placed(&Inputs {
+    let part: Option<Part> = flags.get("--part").map(|p| decoded(p)).transpose()?;
+    let subcells = match (flags.get("--subcells"), flags.get("--subcell-cells")) {
+        (Some(directory), Some(cells)) => subcells_of(Path::new(directory), Path::new(cells))?,
+        _ => Vec::new(),
+    };
+    let (request, rows) = placement(&Inputs {
         block: flag("--block"),
         parameters: &found,
         package: &decoded(flag("--circuit"))?,
@@ -198,16 +256,70 @@ fn run(flags: &BTreeMap<String, String>, cells: &[String]) -> Result<(), Failed>
         declarations: &decoded(flag("--declarations"))?,
         statements: &decoded(flag("--statements"))?,
         cells: &cells,
+        part: part.as_ref(),
+        subcells: &subcells,
     })?;
     let output = flag("--output");
     std::fs::write(output, rows.encode_to_vec())
-        .map_err(|e| Failed::Unreadable(format!("{output}: {e}")))
+        .map_err(|e| Failed::Unreadable(format!("{output}: {e}")))?;
+    if let Some(path) = flags.get("--request") {
+        std::fs::write(path, request.encode_to_vec())
+            .map_err(|e| Failed::Unreadable(format!("{path}: {e}")))?;
+    }
+    Ok(())
+}
+
+/// The subcells that `stick_declarations` wrote in `directory`, each of
+/// `level_1/<def>/`, its part (`part.binpb`), with the cells that its own
+/// drawing drew, `cells`' `<def>/cells.binpb`, sorted by name, as the
+/// request carries them (`PlaceRequest.subcells`); none where `level_1`
+/// isn't there, as the build gives no directory for a level that no
+/// subcell reaches, but every subcell that it holds with its cells, and its
+/// part named after its directory.
+fn subcells_of(directory: &Path, cells: &Path) -> Result<Vec<message::Subcell>, Failed> {
+    let level = directory.join("level_1");
+    let unreadable =
+        |path: &Path, e: std::io::Error| Failed::Unreadable(format!("{}: {e}", path.display()));
+    let entries = match std::fs::read_dir(&level) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(unreadable(&level, e)),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let at = entry.map_err(|e| unreadable(&level, e))?.path();
+        let name = at
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let part: Part = decoded(&at.join("part.binpb").to_string_lossy())?;
+        if part.name != name {
+            return Err(Failed::Unreadable(format!(
+                "{}: the part of {}, in {name}'s directory",
+                at.display(),
+                repr(&part.name)
+            )));
+        }
+        let library: Library = decoded(&cells.join(&name).join("cells.binpb").to_string_lossy())?;
+        found.push(message::Subcell {
+            part: MessageField::some(part),
+            cells: MessageField::some(library),
+            ..Default::default()
+        });
+    }
+    found.sort_by(|a, b| {
+        let name = |s: &message::Subcell| s.part.as_option().map(|p| p.name.clone());
+        name(a).cmp(&name(b))
+    });
+    Ok(found)
 }
 
 /// What the rows are placed of: the block's label, which refusals name,
 /// its parameters, its schematic's circuit, the PDK's descriptor, the
 /// rows' declarations and statements that the front end wrote, and the
-/// cells that its children's own layouts drew.
+/// cells that its children's own layouts drew; and the part of the subcell
+/// whose rows these are, if they are a subcell's, or the subcells that the
+/// block's rows of cells place.
 pub(crate) struct Inputs<'a> {
     pub block: &'a str,
     pub parameters: &'a DynamicMessage,
@@ -216,6 +328,8 @@ pub(crate) struct Inputs<'a> {
     pub declarations: &'a Declarations,
     pub statements: &'a Statements,
     pub cells: &'a [Library],
+    pub part: Option<&'a Part>,
+    pub subcells: &'a [message::Subcell],
 }
 
 /// The rows that `inputs` declare, placed as the drawing step places them
@@ -226,8 +340,11 @@ pub(crate) struct Inputs<'a> {
 /// on a layout of nothing drawn yet (`stating`); the rows placed by the
 /// request that those derive, with the children's cells and the modules
 /// that the circuit's instances name, and their pairs checked against the
-/// schematic's symmetry. Each refusal in the words that the Python raised.
-pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
+/// schematic's symmetry, among the subcells that their rows of cells
+/// place. A subcell's rows aren't refused of the block's stated pins. Each
+/// refusal in the words that the Python raised. With the request that it
+/// placed, which `--request` writes.
+pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Failed> {
     let block = inputs.block;
     let parameters = inputs.parameters;
     let package = inputs.package;
@@ -251,7 +368,11 @@ pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
         bare: true,
         lowerings: 0,
     };
-    stated_pins(parameters, block).map_err(Failed::Refused)?;
+    // The pins that the block's parameters state are the block's: a
+    // subcell's are its part's ports, which its own rows pin.
+    if inputs.part.is_none() {
+        stated_pins(parameters, block).map_err(Failed::Refused)?;
+    }
     if !parameters_single_cuts(parameters)
         .map_err(Failed::Refused)?
         .is_empty()
@@ -283,6 +404,7 @@ pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
     let mut request = rows_inputs::request(inputs.rules, inputs.declarations, module, &stated);
     request.cells = inputs.cells.to_vec();
     request.modules = rows_inputs::modules(package, module);
+    request.subcells = inputs.subcells.to_vec();
     let found = match rows::messages::place(&request).result {
         Some(place_result::Result::Placed(found)) => found,
         Some(place_result::Result::Problems(problems)) => {
@@ -294,8 +416,8 @@ pub(crate) fn placed(inputs: &Inputs<'_>) -> Result<Rows, Failed> {
             ));
         }
     };
-    checked_pairs(block, package, module, inputs.declarations)?;
-    Ok(found.rows.as_option().cloned().unwrap_or_default())
+    checked_pairs(block, package, module, inputs.declarations, inputs.subcells)?;
+    Ok((request, found.rows.as_option().cloned().unwrap_or_default()))
 }
 
 /// The statements of `layout`, `before` and then `call`, as `Layout.state`
@@ -359,8 +481,9 @@ fn failed(
     }
 }
 
-/// Checks the rows' pairs against the schematic's symmetry
-/// (`rows_inputs::check_pairs`), refused as `Layout.place_rows` raised: a
+/// Checks the rows' pairs against the schematic's symmetry, among the
+/// subcells that their rows of cells place
+/// (`rows_inputs::check_pairs_among`), refused as `Layout.place_rows` raised: a
 /// `RowsError` after the module's name, the circuit's `SymmetryError` and
 /// a circuit that the check doesn't take in their own words; a part that
 /// the package lacks, a `KeyError`, a fault of Ledare's.
@@ -369,10 +492,11 @@ fn checked_pairs(
     package: &Package,
     module: &Module,
     declarations: &Declarations,
+    subcells: &[message::Subcell],
 ) -> Result<(), Failed> {
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
-    match rows_inputs::check_pairs(package, module, declarations) {
+    match rows_inputs::check_pairs_among(package, module, declarations, subcells) {
         Ok(()) => Ok(()),
         Err(Failure::Rows(words)) => Err(Failed::Refused(unplaced(
             block,

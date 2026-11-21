@@ -30,6 +30,7 @@ use circuit::modules::Modules;
 use circuit::symmetry::{self, Choices, Map};
 use circuit::{Missing, intents};
 use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, match_group, module};
+use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, PlaceRequest};
 use python_format::repr;
@@ -239,6 +240,32 @@ pub fn check_pairs(
     module: &Module,
     declarations: &Declarations,
 ) -> Result<(), Failure> {
+    check_pairs_among(package, module, declarations, &[])
+}
+
+/// [`check_pairs`] of rows among which rows of cells place `subcells`, the
+/// subcells of the layout's own stick diagram (rows/placement.proto,
+/// `Subcell`), each by its part's name: a subcell is transparent, so that
+/// its row draws the devices and the instances that its part owns, each its
+/// own mirror image but those that the schematic pairs or mirrors with
+/// another that it owns, which its own rows mirror about its axis where its
+/// part has one, a real one, at its x = 0, on which it stands on its row's
+/// (`instances::Subcell`). A subcell that owns a device of a pair and has no
+/// axis is refused, as a row without one is, whatever the subcell's own
+/// rows' check found of rows without one, which checks no common centroid
+/// row; and the rest is checked against the whole circuit, as a subcell's
+/// own rows are, its part being a cut of the circuit, not a circuit.
+pub fn check_pairs_among(
+    package: &Package,
+    module: &Module,
+    declarations: &Declarations,
+    subcells: &[message::Subcell],
+) -> Result<(), Failure> {
+    let parts: BTreeMap<&str, &Part> = subcells
+        .iter()
+        .filter_map(|s| s.part.as_option())
+        .map(|p| (p.name.as_str(), p))
+        .collect();
     let rows: Vec<Native> = declarations
         .frames
         .iter()
@@ -281,11 +308,53 @@ pub fn check_pairs(
     for (k, row) in passive.iter().enumerate() {
         let images = match row {
             Native::Resistors(resistors) => resistor_images(resistors),
-            Native::Instances(instances) => instance_images(instances),
+            Native::Instances(instances) => instance_images(instances)
+                .into_iter()
+                .filter(|(name, _)| !parts.contains_key(name.as_str()))
+                .collect(),
             _ => Vec::new(),
         };
         for (device, image) in images {
             pictured.entry(device).or_insert((image, cells.len() + k));
+        }
+    }
+    // A subcell with an axis mirrors each pair of what it owns about it,
+    // its own rows' check having held them to the schematic's, where it
+    // stands alone in its row, on the row's axis: one among other cells is
+    // refused, as the placement refuses it.
+    if !parts.is_empty() {
+        let pairs = symmetry::pairs(module)?;
+        let mirrors = symmetry::mirrored(module)?;
+        for (k, row) in passive.iter().enumerate() {
+            let Native::Instances(instances) = row else {
+                continue;
+            };
+            let names = instances.names();
+            if names.len() > 1
+                && let Some(name) = names.iter().find(|n| parts.contains_key(n.as_str()))
+            {
+                let listed = &Native::Instances(instances.clone());
+                return Err(Failure::Rows(located(
+                    &listed.source().map(str::to_string),
+                    &format!(
+                        "{}: the subcell {name} {}",
+                        listed.code(),
+                        rows::instances::ALONE
+                    ),
+                )));
+            }
+            for name in names {
+                let Some(part) = parts.get(name.as_str()).filter(|p| p.axis) else {
+                    continue;
+                };
+                for (a, b) in pairs.iter().chain(&mirrors) {
+                    if owns(part, a) && owns(part, b) {
+                        pictured
+                            .entry(a.clone())
+                            .or_insert((b.clone(), cells.len() + k));
+                    }
+                }
+            }
         }
     }
     if pictured.is_empty() && passive.is_empty() {
@@ -333,7 +402,19 @@ pub fn check_pairs(
             }
             Native::Resistors(r) => r.names(),
             Native::Capacitors(c) => c.names.clone(),
-            Native::Instances(i) => i.names(),
+            Native::Instances(i) => i
+                .names()
+                .into_iter()
+                .flat_map(|name| match parts.get(name.as_str()) {
+                    Some(part) => part
+                        .devices
+                        .iter()
+                        .chain(&part.instances)
+                        .cloned()
+                        .collect(),
+                    None => vec![name],
+                })
+                .collect(),
             _ => Vec::new(),
         };
         for name in names {
@@ -348,7 +429,20 @@ pub fn check_pairs(
             if pictured.contains_key(device) {
                 continue;
             }
-            let why = if matches!(listed[k], Native::Capacitors(_)) {
+            let owner = parts.values().find(|p| owns(p, device));
+            let why = if let Some(part) = owner {
+                if part.axis {
+                    format!(
+                        "{device} is in the subcell {}, and {paired} isn't",
+                        part.name
+                    )
+                } else {
+                    format!(
+                        "{device} is in the subcell {}, which has no axis",
+                        part.name
+                    )
+                }
+            } else if matches!(listed[k], Native::Capacitors(_)) {
                 "a row of a capacitor has no axis: draw paired capacitors with Layout.capacitor"
                     .to_string()
             } else {
@@ -583,6 +677,14 @@ fn turned(
         }
     }
     Ok(problems)
+}
+
+/// Whether subcell `part` owns the device or instance `name`.
+fn owns(part: &Part, name: &str) -> bool {
+    part.devices
+        .iter()
+        .chain(&part.instances)
+        .any(|d| d == name)
 }
 
 /// The pairs that the rows mirror, `pair` among them, which with the

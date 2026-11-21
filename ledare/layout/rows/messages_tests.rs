@@ -786,6 +786,368 @@ mod rows_of_cells {
     }
 }
 
+mod subcells {
+    //! A row of cells that places a subcell of the layout's stick diagram
+    //! (stick_format.md, "Subcells"): placed, mirrored and turned half, as
+    //! its cell, transparent, of the layout's nets and with the blocks that
+    //! it places at their own paths; on its axis where its part has one;
+    //! refused where it turns a quarter or its names would mean two things;
+    //! and placed again at a widened gap.
+
+    use super::*;
+    use crate::fixtures::{cell_modules, libraries, subcell_chain, subcell_core, tech};
+    use crate::instances::{self, Drawn};
+    use part_rust_proto::ledare::stick::Part;
+
+    /// A subcell of the request: its part, named `name`, owning `devices`
+    /// and `instances`, `ports` crossing its cut, with an axis where
+    /// `axis`, and the cells that its drawing drew.
+    fn subcell(
+        name: &str,
+        devices: &[&str],
+        instances: &[&str],
+        ports: &[&str],
+        axis: bool,
+        cells: Library,
+    ) -> message::Subcell {
+        let strings = |items: &[&str]| items.iter().map(|i| i.to_string()).collect();
+        message::Subcell {
+            part: MessageField::some(Part {
+                name: name.to_string(),
+                devices: strings(devices),
+                instances: strings(instances),
+                ports: strings(ports),
+                axis,
+                ..Default::default()
+            }),
+            cells: MessageField::some(cells),
+            ..Default::default()
+        }
+    }
+
+    /// testdata/subcell_chain.txtpb's subcell of top, `chain`, which owns
+    /// X1 and X2, so that mid is inside its cut, on `pdk`.
+    fn chain(pdk: &str) -> message::Subcell {
+        subcell(
+            "chain",
+            &[],
+            &["X1", "X2"],
+            &["in", "out", "vdd", "vss"],
+            false,
+            subcell_chain(pdk),
+        )
+    }
+
+    /// testdata/subcell_core.txtpb's subcell of latch, `core`, which owns
+    /// its pair, M1 and M2, with an axis where `axis`, on `pdk`.
+    fn core(pdk: &str, axis: bool) -> message::Subcell {
+        subcell(
+            "core",
+            &["M1", "M2"],
+            &[],
+            &["inn", "inp", "vss"],
+            axis,
+            subcell_core(pdk),
+        )
+    }
+
+    /// A row of cells of `names`, mirrored and turned as given.
+    fn cells_row(names: &[&str], mirrored: &[&str], turned: &[(&str, i64)]) -> Instances {
+        let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
+        Instances {
+            left: strings(names),
+            right: None,
+            name: Value::from("cells"),
+            mirrored: strings(mirrored),
+            turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
+            source: Some("cut.stk:3".into()),
+        }
+    }
+
+    /// `row` placed on `pdk`, of testdata/cells_circuit.txtpb's `module`,
+    /// among the subcells `given`, as the request's (`subcells_of`), or the
+    /// RowsError's words.
+    fn among(
+        pdk: &str,
+        module: &str,
+        given: &[message::Subcell],
+        row: &Instances,
+    ) -> Result<Drawn, String> {
+        let mut modules = cell_modules();
+        let circuit = modules[module].clone();
+        let mut instances: BTreeMap<String, Instance> = match &circuit.body {
+            Some(module::Body::Netlist(netlist)) => netlist
+                .instances
+                .iter()
+                .map(|i| (i.name.clone(), i.clone()))
+                .collect(),
+            _ => BTreeMap::new(),
+        };
+        let mut cells = libraries(pdk);
+        let subcells = subcells_of(given, &circuit, &mut instances, &mut cells, &mut modules)?;
+        let children = Children {
+            instances: &instances,
+            cells: &cells,
+            differing: &BTreeSet::new(),
+            modules: &modules,
+            subcells: &subcells,
+        };
+        instances::drawn(&tech(pdk), LeastRows::default(), &children, row).map_err(|e| match e {
+            Error::Rows(words) => words,
+            other => format!("{other:?}"),
+        })
+    }
+
+    #[test]
+    fn a_subcell_stands_as_its_cell_on_the_layouts_own_nets() {
+        // sky130A: chain alone in its row, as its cell: its m4 of mid,
+        // inside its cut, on the layout's mid, not chain/mid; the blocks
+        // that it places at their own paths, X1/n and X2/n, as were the
+        // layout to place X1 and X2 itself; its pins on in, out, vdd and
+        // vss, which cross its cut; and, of no axis, centred by its box.
+        let found = among(
+            "sky130A",
+            "top",
+            &[chain("sky130A")],
+            &cells_row(&["chain"], &[], &[]),
+        )
+        .expect("placed");
+        let [placed] = found.cells.as_slice() else {
+            panic!("one cell: {:?}", found.cells.len());
+        };
+        assert_eq!(
+            (placed.instance.as_str(), placed.cell.as_str()),
+            ("chain", "top/chain")
+        );
+        let nets: BTreeSet<&str> = placed.shapes.iter().map(|s| s.net.as_str()).collect();
+        for net in ["mid", "X1/n", "X2/n", "in", "out", "vdd", "vss"] {
+            assert!(nets.contains(net), "{net}: {nets:?}");
+        }
+        assert!(!nets.iter().any(|n| n.starts_with("chain/")), "{nets:?}");
+        let pins: BTreeSet<&str> = placed.pins.iter().map(|p| p.shape.net.as_str()).collect();
+        assert_eq!(pins, BTreeSet::from(["in", "out", "vdd", "vss"]));
+        assert!(!found.axis);
+        assert_eq!(placed.bbox.x0, -placed.bbox.x1, "{:?}", placed.bbox);
+    }
+
+    #[test]
+    fn a_subcell_mirrored_or_turned_half_stands_as_its_image() {
+        // chain mirrored left to right, a mirror about x and a half turn,
+        // and turned 180, each its cell's image, of the same box, its in
+        // pin then on its right; a quarter turn is refused, as its
+        // scopes' frames don't turn a quarter yet.
+        let pdk = "sky130A";
+        let placed = |row: &Instances| among(pdk, "top", &[chain(pdk)], row);
+        let upright = placed(&cells_row(&["chain"], &[], &[])).expect("placed");
+        let width = |d: &Drawn| d.cells[0].bbox.x1 - d.cells[0].bbox.x0;
+        let pin = |d: &Drawn, net: &str| {
+            d.cells[0]
+                .pins
+                .iter()
+                .find(|p| p.shape.net == net)
+                .map(|p| p.shape.rect)
+                .expect("the pin")
+        };
+        for (row, rotation, mirror) in [
+            (cells_row(&["chain"], &["chain"], &[]), 180, true),
+            (cells_row(&["chain"], &[], &[("chain", 180)]), 180, false),
+        ] {
+            let found = placed(&row).expect("placed");
+            let t = found.cells[0].transform;
+            assert_eq!((t.rotation, t.mirror), (rotation, mirror), "{row:?}");
+            assert_eq!(width(&found), width(&upright));
+            assert!(pin(&found, "in").x0 > pin(&found, "out").x0, "{row:?}");
+        }
+        assert!(pin(&upright, "in").x0 < pin(&upright, "out").x0);
+        for turn in [90, 270] {
+            let words = placed(&cells_row(&["chain"], &[], &[("chain", turn)]))
+                .expect_err("a quarter turn is refused");
+            assert_eq!(
+                words,
+                format!(
+                    "cut.stk:3: instances('chain', name='cells', turned={{'chain': {turn}}}): \
+                     the subcell chain is turned {turn}: a subcell is turned 180, or not at all, \
+                     as its quarter turns aren't built yet"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_subcell_with_an_axis_stands_on_it() {
+        // core, its box from -1500 to 2000: with its part's axis, its x = 0
+        // stands on the row's, which has an axis then, and so turned 180;
+        // without, it is centred by its box, 250 nm left.
+        let pdk = "sky130A";
+        let row = cells_row(&["core"], &[], &[]);
+        let paired = among(pdk, "latch", &[core(pdk, true)], &row).expect("placed");
+        assert!(paired.axis);
+        assert_eq!(paired.cells[0].transform.x, 0);
+        let turned = among(
+            pdk,
+            "latch",
+            &[core(pdk, true)],
+            &cells_row(&["core"], &[], &[("core", 180)]),
+        )
+        .expect("placed");
+        assert!(turned.axis);
+        assert_eq!(turned.cells[0].transform.x, 0);
+        let lone = among(pdk, "latch", &[core(pdk, false)], &row).expect("placed");
+        assert!(!lone.axis);
+        assert_eq!(lone.cells[0].transform.x, -250);
+    }
+
+    #[test]
+    fn a_subcell_stands_alone_in_its_row() {
+        // chain beside X4, and chain in a mirrored row's half: refused
+        // before either is placed, as the row's centring would move a
+        // subcell's own axis off the row's.
+        let pdk = "sky130A";
+        for (row, code) in [
+            (
+                cells_row(&["chain", "X4"], &[], &[]),
+                "instances('chain X4', name='cells')",
+            ),
+            (
+                Instances {
+                    right: Some(vec!["X4".to_string()]),
+                    ..cells_row(&["chain"], &[], &[])
+                },
+                "instances('chain | X4', name='cells')",
+            ),
+        ] {
+            assert_eq!(
+                among(pdk, "top", &[chain(pdk)], &row).unwrap_err(),
+                format!("cut.stk:3: {code}: the subcell chain {}", instances::ALONE)
+            );
+        }
+    }
+
+    #[test]
+    fn a_subcells_names_each_mean_one_thing() {
+        let pdk = "sky130A";
+        let row = cells_row(&["chain"], &[], &[]);
+        let refused = |given: &[message::Subcell]| among(pdk, "top", given, &row).unwrap_err();
+        let mut named = chain(pdk);
+        named.part.as_option_mut().expect("its part").name = "X1".to_string();
+        assert_eq!(
+            refused(&[named]),
+            "the subcell X1 is named as an instance of the schematic is: a row of cells names \
+             each by its name, which can mean one of them alone"
+        );
+        assert_eq!(
+            refused(&[chain(pdk), chain(pdk)]),
+            "the subcell chain is named as another subcell is: a row of cells names each by \
+             its name, which can mean one of them alone"
+        );
+        let mut celled = chain(pdk);
+        celled.cells.as_option_mut().expect("its cells").top = "unit".to_string();
+        assert_eq!(
+            refused(&[celled]),
+            "the cell of the subcell chain is named 'unit', as a module or a block's cells \
+             are: a subcell's cell is named as no module is"
+        );
+        let mut owning = chain(pdk);
+        owning
+            .part
+            .as_option_mut()
+            .expect("its part")
+            .instances
+            .push("X9".to_string());
+        assert_eq!(
+            refused(&[owning]),
+            "the subcell chain owns 'X9', which is no instance of the schematic"
+        );
+        // A pin of a net that doesn't cross its cut, as out would be were
+        // X2 not its.
+        let mut short = chain(pdk);
+        short
+            .part
+            .as_option_mut()
+            .expect("its part")
+            .ports
+            .retain(|p| p != "out");
+        assert_eq!(
+            refused(&[short]),
+            "cut.stk:3: instances('chain', name='cells'): its cell has a pin of 'out', which \
+             doesn't cross its cut: a subcell's pins are of the nets that cross it, its part's \
+             ports"
+        );
+    }
+
+    /// The request that places chain over X4 on sky130A, of top, placed
+    /// again at a gap of `again` nm between them where given.
+    fn request(again: Option<i64>) -> message::PlaceRequest {
+        let pdk = "sky130A";
+        let modules = cell_modules();
+        let rows = [
+            cells_row(&["chain"], &[], &[]),
+            cells_row(&["X4"], &[], &[]),
+        ]
+        .map(|mut r| {
+            r.name = Value::from(r.left[0].as_str());
+            row_message(&Native::Instances(r))
+        });
+        message::PlaceRequest {
+            rules: MessageField::some(crate::fixtures::descriptor(pdk)),
+            declarations: MessageField::some(message::Declarations {
+                frames: vec![message::DeclaredFrame {
+                    rows: rows.to_vec(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            circuit: MessageField::some(modules["top"].clone()),
+            cells: libraries(pdk).into_values().collect(),
+            modules: modules.into_values().filter(|m| m.name != "top").collect(),
+            subcells: vec![chain(pdk)],
+            again: match again {
+                Some(nm) => MessageField::some(message::Again {
+                    at: MessageField::some(message::At {
+                        frames: vec![message::Gaps {
+                            nm: vec![nm],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                None => MessageField::default(),
+            },
+            ..Default::default()
+        }
+    }
+
+    /// Each placement of `request`'s rows, by name: its cell, x and y.
+    fn placements(request: &message::PlaceRequest) -> BTreeMap<String, (String, i64, i64)> {
+        let found = place(request);
+        let Some(message::place_result::Result::Placed(placed)) = found.result else {
+            panic!("the rows are placed: {found:?}");
+        };
+        placed
+            .placed_rows
+            .iter()
+            .flat_map(|r| r.placements.iter())
+            .map(|p| (p.name.clone(), (p.cell.clone(), p.x, p.y)))
+            .collect()
+    }
+
+    #[test]
+    fn a_subcell_is_placed_again_at_a_widened_gap() {
+        // chain over X4 through the request, the subcell as its cell, and
+        // placed again at gaps 10 and then 11 um: X4, the bottom row,
+        // stands where it stood, and chain 1 um higher, its x kept.
+        let first = placements(&request(None));
+        assert_eq!(first["chain"].0, "top/chain");
+        let near = placements(&request(Some(10_000)));
+        let far = placements(&request(Some(11_000)));
+        assert_eq!(far["X4"], near["X4"]);
+        let (cell, x, y) = &near["chain"];
+        assert_eq!(far["chain"], (cell.clone(), *x, *y + 1000));
+        assert_eq!(near["chain"].1, first["chain"].1);
+    }
+}
+
 #[test]
 fn a_bound_of_no_layer_says_so_in_its_message() {
     // unit's cells leave every layer open: the row's bound stands for none,

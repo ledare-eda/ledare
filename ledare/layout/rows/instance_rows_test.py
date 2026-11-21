@@ -8,9 +8,12 @@ it; rows that a meet joins edge to edge, their pins touching; their pins as
 the row's contacts, on the layout's nets, rails where they span their cells
 edge to edge; their bound by layer and their shapes on the layers that they
 leave open; their placements; their place among the rows, outside wells;
-the row read from its message, and a message's meets as given; and a
+the row read from its message, and a message's meets as given; a
 layout's request of them, which carries its children's cells and the
-modules below its own (inputs.py)."""
+modules below its own (inputs.py); and a subcell of the layout's stick
+diagram, alone in its row (testdata/subcell_chain.txtpb and
+subcell_core.txtpb), which the request carries and the pairs' check reads
+through its part."""
 
 from __future__ import annotations
 
@@ -23,9 +26,17 @@ from google.protobuf import text_format
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.rows import declarations_pb2, from_message, inputs, native, testing
+from ledare.layout.rows import (
+    declarations_pb2,
+    from_message,
+    inputs,
+    native,
+    placement_pb2,
+    testing,
+)
 from ledare.layout.rows.declarations import RowsError, row, tap
 from ledare.layout.rows.placed import Gap
+from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech
 
 _TESTDATA = os.path.join(os.path.dirname(__file__), "testdata")
@@ -627,6 +638,90 @@ class LayoutsRequestTest(unittest.TestCase):
             "are named unit",
         ):
             placed([unit, changed])
+
+
+def _subcell(
+    file: str, part: part_pb2.Part, pdk: str = "sky130A"
+) -> placement_pb2.Subcell:
+    """The subcell of ``part``, its cells testdata's ``file``, on ``pdk``."""
+    library = cell_pb2.Library()
+    _text(file, library)
+    library.pdk = pdk
+    return placement_pb2.Subcell(part=part, cells=library)
+
+
+def _chain() -> placement_pb2.Subcell:
+    """top's subcell chain, which owns X1 and X2, mid inside its cut."""
+    return _subcell(
+        "subcell_chain.txtpb",
+        part_pb2.Part(
+            name="chain", instances=["X1", "X2"], ports=["in", "out", "vdd", "vss"]
+        ),
+    )
+
+
+def _core(axis: bool) -> placement_pb2.Subcell:
+    """latch's subcell core, which owns its pair, with an axis where
+    ``axis``."""
+    return _subcell(
+        "subcell_core.txtpb",
+        part_pb2.Part(
+            name="core", devices=["M1", "M2"], ports=["inn", "inp", "vss"], axis=axis
+        ),
+    )
+
+
+class SubcellTest(unittest.TestCase):
+    """A row of cells that places a subcell (stick_format.md, "Subcells"),
+    through a layout's request (rows/inputs.py) as `place_rows` fills it:
+    the request carries its part and cells, and the pairs' check reads its
+    part."""
+
+    def test_a_layouts_request_carries_its_subcells(self) -> None:
+        # chain above X4, placed as its cell, its pins the row's contacts on
+        # the layout's nets; without it in the request, the row names no
+        # instance of the schematic.
+        tech = testing.tech("sky130A")
+        rows = (
+            native.instances("chain", name="cells"),
+            native.instances("X4", name="wide"),
+        )
+        package = _package()
+        top = _modules()["top"]
+
+        def placed(subcells: Sequence[placement_pb2.Subcell]) -> native.NativeRows:
+            return inputs.place(
+                tech,
+                top,
+                (),
+                rows=rows,
+                cells=_libraries(tech.pdk.name),
+                children=inputs.modules(package, top),
+                subcells=subcells,
+            )
+
+        found = placed([_chain()])
+        assert found.placed is not None
+        (placement, *_) = found.placed.placed_rows[0].placements
+        self.assertEqual((placement.name, placement.cell), ("chain", "top/chain"))
+        self.assertLessEqual(
+            {"cells.chain.in", "cells.chain.out"}, {p for p in found.pins}
+        )
+        self.assertEqual(found.pins["cells.chain.in"].net, "in")
+        with self.assertRaisesRegex(RowsError, "chain is no instance of the schematic"):
+            placed([])
+
+    def test_a_subcells_pairs_are_checked_through_its_part(self) -> None:
+        # latch's pair drawn by core, alone in its row: with an axis, its
+        # pairs mirrored; without, refused, as a row of them without one is.
+        package = _package()
+        latch = _modules()["latch"]
+        rows = [native.instances("core", name="pair")]
+        inputs.check_pairs(package, latch, rows, [_core(True)])
+        with self.assertRaisesRegex(
+            RowsError, "M1 is in the subcell core, which has no axis"
+        ):
+            inputs.check_pairs(package, latch, rows, [_core(False)])
 
 
 if __name__ == "__main__":

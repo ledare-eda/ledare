@@ -12,6 +12,7 @@ import "ledare/circuit/circuit.proto";
 import "ledare/layout/cell.proto";
 import "ledare/layout/rows/declarations.proto";
 import "ledare/layout/rows/placed.proto";
+import "ledare/layout/stick/frontend/part.proto";
 import "ledare/pdk/pdk.proto";
 
 message PlaceRequest {
@@ -50,6 +51,26 @@ message PlaceRequest {
   // of the layout's, through the instances' connections, and, of a child
   // with pairs of its own, its axis.
   repeated ledare.Module modules = 11;
+  // The subcells of the layout's own stick diagram that its rows of cells
+  // place, sorted by name, each alone in its row as the cell that its own
+  // drawing drew (`Subcell`). None where the diagram has none.
+  repeated Subcell subcells = 12;
+}
+
+// A subcell of the layout's stick diagram, `def <name>():`, which a row of
+// cells places alone as a cell of no circuit (stick_format.md, "Subcells";
+// decisions/routing.md, "A row of cells places blocks ..."): its part, a cut
+// of `circuit` that its front end found, by whose name the row names it,
+// and the Library of the cells that its own drawing drew, whose top is its
+// cell, named as no module of `modules` or `cells` is, with the cells of
+// the blocks that it places. The placement places it as an instance of its
+// part's name, its ports each joined to the layout's net of its name, and
+// reads its cell as the layout's own, transparent: every net of its shapes
+// is the layout's, unprefixed, and a block that it places stands at its
+// own path, as an instance of `circuit` joined as `circuit` joins it.
+message Subcell {
+  ledare.stick.Part part = 1;
+  ledare.Library cells = 2;
 }
 
 message Members {

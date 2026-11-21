@@ -1,0 +1,40 @@
+"""
+    The rows' fixture's top with X1 drawn apart, as a subcell, whose pins pass X1's through; mid,
+    which X2 joins outside it, crosses its cut.
+"""
+
+
+def first():
+    """X1, whose pins `pass_through` passes as the subcell's."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(one),
+                    right_end(one),
+                ],
+                rows = [
+                    one := cells("X1"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(one),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(f, rest),
+                right_end(f, rest),
+            ],
+            rows = [
+                f := cells(first()),
+                rest := cells("X2 X3 X4"),
+            ],
+        ),
+    ],
+)

@@ -129,6 +129,7 @@ proto_library(
         ":placed_proto",
         "//ledare/circuit:circuit_proto",
         "//ledare/layout:cell_proto",
+        "//ledare/layout/stick/frontend:part_proto",
         "//ledare/pdk:pdk_proto",
     ],
 )
@@ -145,6 +146,7 @@ buffa_rust_library(
         ":placed_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
     ],
 )
@@ -303,6 +305,7 @@ py_test(
 # places too (//ledare/layout/stick/expansion:meets_test).
 exports_files(
     [
+        "testdata/cells.txtpb",
         "testdata/cells_circuit.txtpb",
         "testdata/half.txtpb",
         "testdata/latch.txtpb",
@@ -324,6 +327,8 @@ py_test(
         "testdata/cells_circuit.txtpb",
         "testdata/half.txtpb",
         "testdata/latch.txtpb",
+        "testdata/subcell_chain.txtpb",
+        "testdata/subcell_core.txtpb",
     ],
     deps = [
         ":inputs",
@@ -333,6 +338,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -493,6 +499,8 @@ descriptor_set(
         ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("half", "ledare.Library", "ledare/layout/cell.proto"),
         ("latch", "ledare.Library", "ledare/layout/cell.proto"),
+        ("subcell_chain", "ledare.Library", "ledare/layout/cell.proto"),
+        ("subcell_core", "ledare.Library", "ledare/layout/cell.proto"),
     ]
 ]
 
@@ -503,6 +511,8 @@ _CELLS = [
     "testdata/cells_circuit.binpb",
     "testdata/half.binpb",
     "testdata/latch.binpb",
+    "testdata/subcell_chain.binpb",
+    "testdata/subcell_core.binpb",
 ]
 
 _CELLS_ENV = {
@@ -510,6 +520,8 @@ _CELLS_ENV = {
     "CELLS_CIRCUIT": "$(rlocationpath testdata/cells_circuit.binpb)",
     "HALF": "$(rlocationpath testdata/half.binpb)",
     "LATCH": "$(rlocationpath testdata/latch.binpb)",
+    "SUBCELL_CHAIN": "$(rlocationpath testdata/subcell_chain.binpb)",
+    "SUBCELL_CORE": "$(rlocationpath testdata/subcell_core.binpb)",
 }
 
 rust_test(
@@ -525,6 +537,7 @@ rust_test(
         for pdk in PDKS
     } | _CELLS_ENV,
     deps = [
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         # Python's random's seeding of a str, for the random pictures and
@@ -558,6 +571,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:statements_rust",
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
@@ -639,6 +653,7 @@ rust_binary(
         "//ledare/layout:statements_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

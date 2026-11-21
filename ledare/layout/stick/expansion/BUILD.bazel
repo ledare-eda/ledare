@@ -659,6 +659,56 @@ py_test(
     ],
 )
 
+# A row of cells that places a subcell, testdata/subcells.stk's `first`,
+# before a layout holds one through `finish`: the subcell's rows and the
+# block's, placed by the build's rows step, place_rows, and again in a
+# Layout as the drawing step places them, through requests equal byte for
+# byte, and so rows; the subcell drawn as its cell, placed again at a
+# widened gap, and refused by `finish` (subcells_rows_test.py). Small: one
+# variant's front end and two placements, as processes, and three in
+# Python.
+py_test(
+    name = "subcells_rows_test",
+    size = "small",
+    srcs = ["subcells_rows_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--diagram=$(rlocationpath testdata/subcells.stk)",
+        "--circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
+        "--cells=$(rlocationpath //ledare/layout/rows:testdata/cells.txtpb)",
+        "--stated=$(rlocationpath //ledare/layout/stick:stated_descriptors)",
+    ],
+    data = [
+        "testdata/subcells.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/rows:testdata/cells.txtpb",
+        "//ledare/layout/rows:testdata/cells_circuit.txtpb",
+        "//ledare/layout/stick:stated_descriptors",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_test(
     name = "lowered_test",
     size = "small",

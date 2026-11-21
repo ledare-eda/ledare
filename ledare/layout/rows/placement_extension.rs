@@ -685,23 +685,33 @@ mod _placement {
 
         /// Checks the pairs of the rows that the `Declarations` of
         /// `declarations`' bytes declare against those of the module of
-        /// `module`'s bytes, in the package of `package`'s: a `RowsError`
-        /// of what is wrong with them, a `SymmetryError` where the
-        /// module's pairs are no pairs, a `KeyError` of a part that it
-        /// lacks, and a `ValueError` of a circuit that no caller gives.
+        /// `module`'s bytes, in the package of `package`'s, rows of cells
+        /// placing the subcells of `subcells`' bytes, each a `Subcell`
+        /// (`rows_inputs::check_pairs_among`): a `RowsError` of what is
+        /// wrong with them, a `SymmetryError` where the module's pairs are
+        /// no pairs, a `KeyError` of a part that it lacks, and a
+        /// `ValueError` of a circuit that no caller gives.
+        #[pyo3(signature = (package, module, declarations, subcells = Vec::new()))]
         fn check(
             &self,
             py: Python<'_>,
             package: &[u8],
             module: &[u8],
             declarations: &[u8],
+            subcells: Vec<Vec<u8>>,
         ) -> PyResult<()> {
             use circuit::symmetry::Failure as Symmetry;
             use rows_inputs::Failure;
             let package = decoded::<Package>(package, "package")?;
             let module = decoded::<Module>(module, "module")?;
             let declarations = decoded::<placement::Declarations>(declarations, "declarations")?;
-            let found = py.detach(|| rows_inputs::check_pairs(&package, &module, &declarations));
+            let subcells = subcells
+                .iter()
+                .map(|bytes| decoded::<placement::Subcell>(bytes, "subcell"))
+                .collect::<PyResult<Vec<_>>>()?;
+            let found = py.detach(|| {
+                rows_inputs::check_pairs_among(&package, &module, &declarations, &subcells)
+            });
             found.map_err(|failure| match failure {
                 Failure::Rows(words) => PyErr::from_type(self.rows_error.bind(py).clone(), words),
                 Failure::Circuit(Symmetry::Symmetry(words)) => {

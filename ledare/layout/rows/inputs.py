@@ -115,6 +115,7 @@ def place(
     children: Sequence[circuit_pb2.Module] = (),
     meets: Sequence[declarations_pb2.Meet] = (),
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
+    subcells: Sequence[placement_pb2.Subcell] = (),
 ) -> NativeRows:
     """The rows that `place_rows` places, ``rows`` with ``gaps`` between
     them, or else ``frames`` side by side as `place_frames` places them,
@@ -129,7 +130,10 @@ def place(
     meets between them, ``meets``, which only a stick diagram states, in
     the request's declarations (`Declarations.meets`), as its groups of
     their instances whose fill exclusions merge, ``fill_groups``
-    (`Declarations.fill_groups`)."""
+    (`Declarations.fill_groups`); and the subcells of the layout's stick
+    diagram that its rows of cells place, ``subcells``, each its part and
+    the cells that its own drawing drew, sorted by name
+    (`PlaceRequest.subcells`), as `place_rows` carries them."""
     declared = native.declared(
         rows=rows,
         frames=frames,
@@ -151,6 +155,7 @@ def place(
     found.modules.extend(children)
     found.declarations.meets.extend(meets)
     found.declarations.fill_groups.extend(fill_groups)
+    found.subcells.extend(subcells)
     return native.placed(
         found,
         rows=rows,
@@ -164,6 +169,7 @@ def check_pairs(
     package: circuit_pb2.Package,
     module: circuit_pb2.Module,
     rows: Sequence[Native],
+    subcells: Sequence[placement_pb2.Subcell] = (),
 ) -> None:
     """Checks that rows with an axis mirror each of the symmetric and
     mirrored pairs of `module`, a schematic's module in `package`, that
@@ -183,10 +189,15 @@ def check_pairs(
     is symmetric another way; but a device or an instance that the
     schematic pairs, in a passive row or a row of cells without an axis, is
     refused whatever the other rows, as such a row names each once and so
-    one without an axis mirrors no pair. Raises a RowsError, or the
+    one without an axis mirrors no pair. Rows of cells that place
+    ``subcells``, the subcells of the layout's stick diagram, draw what
+    their parts own, a subcell with an axis mirroring each pair of it, and
+    one without refused where it owns one
+    (`rows_inputs::check_pairs_among`). Raises a RowsError, or the
     circuit's `SymmetryError` where its pairs are no pairs."""
     _PAIRS.check(
         package.SerializeToString(),
         module.SerializeToString(),
         native.declarations(rows).SerializeToString(),
+        [s.SerializeToString() for s in subcells],
     )
