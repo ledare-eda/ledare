@@ -28,7 +28,7 @@ class TapDistanceTest(unittest.TestCase):
         with self.assertRaisesRegex(
             diagram.DiagramError, r"tap rows that reach it.*sky130A allows 0.5 um"
         ) as refused:
-            two.layout().draw(two.parameters, near)
+            two.layout("sky130A").draw(two.parameters, near)
         self.assertEqual(refused.exception.stage, "placement")
         at = dataclasses.replace(two, at_fixture_tap_distance=True)
         self.assertIs(at.pdk("sky130A"), fixture_pdk("sky130A"))

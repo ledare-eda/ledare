@@ -1,0 +1,116 @@
+gap = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
+resets_gap = {"gf180mcuD": 1850, "sky130A": 1950}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss", to = ["top", "bottom"], pin = "top"),
+                vdd_left := column("vdd", to = ["top", "bottom"], pin = "top"),
+                qb_left := column("qb"),
+                q_pin := column("q", to = ["top", "bottom"], pin = "top"),
+                left_end(resets, pmos, vdd, nmos, vss),
+                q_step := column("q", layer = "m2"),
+                clk_pin := column("clk", to = ["top", "bottom"], pin = "top"),
+                qb_step := column("qb", layer = "m2"),
+                right_end(resets, pmos, vdd, nmos, vss),
+                qb_pin := column("qb", to = ["top", "bottom"], pin = "top"),
+                q_right := column("q"),
+                vdd_right := column("vdd", to = ["top", "bottom"], pin = "top"),
+                vss_right := column("vss", to = ["top", "bottom"], pin = "top"),
+            ],
+            rows = [
+                high := track(wire("q", q_pin, end()), wire("qb", qb_step, qb_pin)),
+                t_high := track(wire("qb", qb_left, qb_step), wire("q", end(), q_right)),
+                t_low := track(wire("qb", qb_left, end()), wire("q", q_step, q_right)),
+                low := track(wire("q", q_pin, q_step), wire("qb", end(), qb_pin)),
+                resets := row(
+                    "M7 | M8",
+                    above = [t_clk := track(wire("clk", [gate(resets, "clk"), clk_pin]))],
+                    sd = "down",
+                ),
+                t_resets := track(
+                    wire("q", q_pin, contacts(resets, "q")),
+                    wire("qb", contacts(resets, "qb"), qb_pin),
+                ),
+                t_vdd := track(
+                    wire(
+                        "vdd",
+                        vdd_left,
+                        contacts(resets, "vdd"),
+                        contacts(pmos, "vdd"),
+                        vdd_right,
+                    ),
+                ),
+                t_pmos := track(
+                    wire("q", q_pin, contacts(pmos, "q")),
+                    wire("qb", contacts(pmos, "qb"), qb_pin),
+                ),
+                pmos := row("M3 | M4", sd = "up"),
+                t_pmos_gates := track(
+                    wire("qb", qb_left, gate(pmos, "qb")),
+                    wire("q", gate(pmos, "q"), q_right),
+                ),
+                vdd := rail("vdd"),
+                t_nmos_gates := track(
+                    wire("qb", qb_left, gate(nmos, "qb")),
+                    wire("q", gate(nmos, "q"), q_right),
+                ),
+                nmos := row("M1 | M2", sd = "down"),
+                t_nmos := track(
+                    wire("q", q_pin, contacts(nmos, "q")),
+                    wire("qb", contacts(nmos, "qb"), qb_pin),
+                ),
+                vss := rail("vss", contacts(nmos, "vss")),
+            ],
+            straps = [
+                strap("vdd", vdd_left, vdd, layer = "m2"),
+                strap("vdd", vdd, vdd_right, layer = "m2"),
+                strap("vss", vss_left, vss, layer = "m2"),
+                strap("vss", vss, vss_right, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"q": "qb"},
+                    columns = {
+                        vss_left: vss_right,
+                        vdd_left: vdd_right,
+                        qb_left: q_right,
+                        q_pin: qb_pin,
+                        q_step: qb_step,
+                        clk_pin: clk_pin,
+                    },
+                ),
+                mirror_x(
+                    nets = {"q": "qb"},
+                    columns = {q_pin: qb_pin},
+                    within = [high, high],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                mirror_x(
+                    nets = {"q": "qb"},
+                    columns = {q_pin: qb_pin},
+                    within = [low, low],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                ),
+                half_turn(
+                    nets = {"q": "qb"},
+                    columns = {qb_left: q_right, q_pin: qb_pin, q_step: qb_step},
+                    within = [high, low],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(resets, pmos, resets_gap),
+        exact_gap(pmos, vdd, gap),
+        exact_gap(vdd, nmos, gap),
+        exact_gap(nmos, vss, gap),
+    ],
+)

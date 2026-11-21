@@ -69,6 +69,8 @@ CHOICE_BUCKETS = 24
 # measured on each case. A changed solve must not silently remove the
 # individual-choice coverage.
 CASES = (
+    ("crossings", "latch", "gf180mcuD", True, EVERY, (14, 134, 0)),
+    ("crossings", "latch", "sky130A", True, EVERY, (14, 134, 0)),
     ("capacitors", "over", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 1)),
     ("capacitors", "over", "sky130A", False, frozenset({"gaps"}), (0, 0, 1)),
     ("capacitors", "among", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 4)),
