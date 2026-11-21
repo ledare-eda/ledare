@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, first, upper, lower, last, bottom),
+                outp_col := column("outp"),
+                right_end(top, first, upper, lower, last, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                t_first := track(wire("outp", [contacts(first, "outp"), outp_col])),
+                first := row("MC", sd = "up"),
+                upper := row("MA MB MA", sd = "up"),
+                lower := row("MB", sd = "down"),
+                last := row("MC", sd = "down"),
+                t_last := track(wire("outp", [contacts(last, "outp"), outp_col])),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)

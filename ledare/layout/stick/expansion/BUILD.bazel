@@ -465,7 +465,9 @@ rust_test(
 # orders that the text binds, a `left_of` and an `above`, each drawn as it
 # orders; 2e's mirror_x, mirror_y and half_turn, a written `about`, a
 # strap's vias on terminals, pinned images and free ends, with their
-# correspondences; 2f's statements, the joins' cuts and the abutting edges,
+# correspondences, a column on the axis, free ends reaching towards their
+# images, two frames' statements each about its own frame, and gaps that are
+# images held equal, pinned, apart and refused; 2f's statements, the joins' cuts and the abutting edges,
 # stated on the layout, those that the rows draw by before they are placed;
 # step 8's straps held at their rails' ends and columns held within their
 # bands' ends; a column over a part of a set and columns ordered against
@@ -476,12 +478,15 @@ rust_test(
 # ends and columns standing on a cell's pin on their own metal; and a
 # column unordered against a row, on a gate via less than half its width
 # outside the row's end, and one unordered against rows of cells, over
-# them on a layer that their cells leave open. Small: its
-# 45 lowerings of 2d took 5.0 s in all, at a load average
-# of 19 on 32 cores (2026-11-15), and 2e's 31 took 3.0 s.
+# them on a layer that their cells leave open. Medium: with 7e4's cases, the
+# longest that a run of many tests has timed it is 22.3 s, in a run of
+# //ledare/... and //framework_tests/... on 32 cores (2026-11-21); four times
+# which, 89 s, is past small's 60 s. That run's load was above the decision's
+# 12, which slows a test, so the figure is conservative. Before them, 14.4 s in
+# such a run that started at a load of 44.
 _LOWERED = [
-    "abut",
     "above",
+    "abut",
     "capacitor",
     "cells_flush",
     "cells_flush_both",
@@ -497,6 +502,8 @@ _LOWERED = [
     "cells_reserved",
     "cells_through",
     "cells_unordered_open",
+    "centroids_off_middle",
+    "centroids_unlike",
     "clear",
     "column_within",
     "columns",
@@ -504,12 +511,19 @@ _LOWERED = [
     "cuts",
     "cuts_shared",
     "ends",
-    "gates_facing",
-    "gates_facing_mirrored",
+    "ends_when",
+    "frames_mirror_y",
+    "frames_mirrored",
     "frames_ordered",
     "frames_per_variant",
+    "gates_facing",
+    "gates_facing_mirrored",
     "half_turn",
     "half_turns",
+    "image_gaps",
+    "image_gaps_apart",
+    "image_gaps_pinned",
+    "image_gaps_pinned_short",
     "junction_within",
     "landings",
     "layer_change",
@@ -518,6 +532,9 @@ _LOWERED = [
     "left_of_bound",
     "left_of_layers",
     "lone_terminal",
+    "mirror_x",
+    "mirror_y",
+    "no_end_pads_at",
     "order_columns",
     "order_ends",
     "order_frames",
@@ -530,11 +547,9 @@ _LOWERED = [
     "order_tracks",
     "order_trunk",
     "order_unpassing",
-    "mirror_x",
-    "mirror_y",
-    "no_end_pads_at",
     "over",
     "over_shared",
+    "own_image_set",
     "part_cuts_lowered",
     "part_left_of_supports",
     "part_over_outer",
@@ -550,10 +565,9 @@ _LOWERED = [
     "shield",
     "single_cuts",
     "spacing",
-    "straps",
-    "ends_when",
-    "strap_pins",
     "strap_pin_mim",
+    "strap_pins",
+    "straps",
     "substrate_tie",
     "terminals",
     "unordered",
@@ -711,7 +725,7 @@ py_test(
 
 py_test(
     name = "lowered_test",
-    size = "small",
+    size = "medium",
     srcs = ["lowered_test.py"],
     args = [
         "--stick_expand=$(rlocationpath :stick_expand)",

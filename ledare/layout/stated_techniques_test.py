@@ -2,7 +2,8 @@
 `Layout.state` and `finish` hold them, whoever drew the cell: shield,
 clear, spacing, the same metal, the waiver of unrelated conductors and a
 width, whose check of the cell's wires (`techniques.narrow_wires`) is
-held on shapes of the test's own. Their texts, their normal forms and the constructors' refusals, each a
+held on shapes of the test's own, and gaps held equal (`alike`). Their
+texts, their normal forms and the constructors' refusals, each a
 LayoutError; what `Layout.state` refuses of the layout's schematic and rows,
 and that it states none of several if one can't hold; and `finish`'s checks
 of the drawn cell against them, on cells routed from graphs kept as text
@@ -490,6 +491,40 @@ class StateTest(unittest.TestCase):
         self.assertEqual(
             back.allow_unrelated_conductors, cell.allow_unrelated_conductors
         )
+
+
+class AlikeTest(unittest.TestCase):
+    """Gaps held equal (`Layout`'s `alike`), as a diagram's symmetry
+    statements state the gaps that they keep each other's images: each gap
+    named by two adjacent rows, the row above it and the row below, two
+    gaps or more, each once, for a reason."""
+
+    def test_gaps_held_equal_are_two_adjacent_rows_each(self) -> None:
+        layout, _ = _placed("gf180mcuD")
+        why = "the test's subject"
+        for gaps, refused in (
+            (
+                (("top", "pair"), ("top", "other")),
+                "top and other aren't two adjacent rows",
+            ),
+            (
+                (("top", "pair"), ("other", "pair")),
+                "other and pair aren't two adjacent rows",
+            ),
+            ((("top", "pair"), ("pair", "e")), "pair and e aren't two adjacent rows"),
+        ):
+            with self.subTest(gaps=gaps):
+                with self.assertRaisesRegex(LayoutError, re.escape(refused)):
+                    layout.state(layout_lib.alike(*gaps, why=why))
+        for gaps, said, refused in (
+            ((("top", "pair"),), why, "name two gaps or more"),
+            ((("top", "pair"), ("top", "pair")), why, "names top to pair twice"),
+            ((("top", "pair"), ("pair", "other")), " ", "say why"),
+        ):
+            with self.subTest(gaps=gaps, why=said):
+                with self.assertRaisesRegex(LayoutError, re.escape(refused)):
+                    layout_lib.alike(*gaps, why=said)
+        layout.state(layout_lib.alike(("top", "pair"), ("pair", "other"), why=why))
 
 
 class LoweringTest(unittest.TestCase):
