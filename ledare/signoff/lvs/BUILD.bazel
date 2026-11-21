@@ -15,8 +15,32 @@ py_library(
     srcs = ["lvs_check.py"],
     deps = [
         ":lvs_report_py_pb2",
+        ":mim_sizes",
         "//ledare/layout:eda",
         "//ledare/pdk",
+    ],
+)
+
+# The MIM capacitors' sizes that LVS compares itself, as netgen's setups
+# take the MIM cells for black boxes.
+py_library(
+    name = "mim_sizes",
+    srcs = ["mim_sizes.py"],
+    deps = [
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "mim_sizes_test",
+    size = "small",
+    srcs = ["mim_sizes_test.py"],
+    deps = [
+        ":mim_sizes",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
     ],
 )
 

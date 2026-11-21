@@ -629,6 +629,8 @@ def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
     print(f"LVS of {report.cell} on {report.pdk}: {report.result}")
     if not report.properties_match:
         print("Device sizes differ")
+    for unlike in report.unlike_sizes:
+        print(f"  {unlike}")
     passed = report.netlists_match and report.properties_match
     if not passed:
         print("See netgen's report, lvs.report in the test's outputs")

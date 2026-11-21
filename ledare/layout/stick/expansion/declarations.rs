@@ -331,6 +331,7 @@ impl Expansion<'_> {
             name,
             flipped: Value::Tuple(flipped.iter().map(|n| Value::from(n.as_str())).collect()),
             flipped_names: flipped,
+            turned: Vec::new(),
             source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_resistors(&found) {
@@ -354,6 +355,7 @@ impl Expansion<'_> {
             names,
             name,
             contacts,
+            turned: Vec::new(),
             source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_capacitors(&found) {

@@ -459,6 +459,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             name: named,
             flipped: Given::Tuple(flipped.iter().map(|n| Given::from(n.as_str())).collect()),
             flipped_names: flipped,
+            turned: Vec::new(),
             source: Some(source(&call)),
         };
         declared::check_resistors(&found)
@@ -524,6 +525,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             names,
             name: named,
             contacts,
+            turned: Vec::new(),
             source: Some(source(&call)),
         };
         declared::check_capacitors(&found)

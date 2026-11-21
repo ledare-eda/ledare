@@ -11,8 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ledare.layout import cell_pb2, extracted, extraction, turned
 from ledare.layout import dummies as dummies_lib
-from ledare.layout import extracted, extraction
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
@@ -38,18 +38,27 @@ def extract_verified(
     schematic: Block,
     workdir: Path,
     dummies: dummies_lib.ByModule | None = None,
+    cells: cell_pb2.Library | None = None,
 ) -> PostLayout:
     """Runs LVS of `gds` against `schematic` and extracts its parasitics,
     within the worker budget, in `workdir` (`schematic.spice`, `lvs/`, `pex/`), with
     the `dummies` that the layout's cells report (by module, as
     `dummies.by_module` gives them), which LVS compares as devices of their
-    modules and the extraction's names check takes as dummies. Raises
+    modules and the extraction's names check takes as dummies, and the
+    MIM capacitors that the layout's `cells` turn a quarter, which LVS's
+    reference states swapped and the extraction keeps as the schematic has
+    them (`turned.py`). Raises
     extracted.UnverifiedError, with the LVS report, if it doesn't pass
     LVS."""
     workdir.mkdir(parents=True, exist_ok=True)
     spice = workdir / "schematic.spice"
     spice.write_text(
-        dummies_lib.netlist(schematic.package, dummies or {}, pdk.descriptor)
+        dummies_lib.netlist(
+            schematic.package,
+            dummies or {},
+            pdk.descriptor,
+            turned.by_module(cells) if cells is not None else None,
+        )
     )
 
     def run_lvs() -> lvs_report_pb2.LvsReport:
@@ -60,7 +69,13 @@ def extract_verified(
 
     def run_pex() -> Path:
         return extraction.extract_parasitics(
-            magic, pdk, gds, workdir / "pex", schematic.package, dummies
+            magic,
+            pdk,
+            gds,
+            workdir / "pex",
+            schematic.package,
+            dummies,
+            turned.standing(cells, pdk.descriptor) if cells is not None else (),
         )
 
     tasks: list[Callable[[], lvs_report_pb2.LvsReport | Path]] = [run_lvs, run_pex]

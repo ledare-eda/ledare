@@ -836,10 +836,10 @@ too: a name written twice is refused, never merged. The formatter keeps either
 as written. A row of resistors takes half turns only, a list or a dict whose
 turns are all 180, which stand a unit upside down (today's `flipped`), and each
 variant refuses a quarter turn: a resistor's unit stands upright, its ends at
-its top and its bottom, and a unit lying across is not drawn yet. A resistor's
-half turn is the same geometry as its flip top to bottom only because its strip
-is symmetric left to right; `turned` means the turn, which for another kind of
-unit differs from the flip
+its top and its bottom, and a diagram doesn't lay a unit across yet, as the
+rows' own declaration does. A resistor's half turn is the same geometry as its
+flip top to bottom only because its strip is symmetric left to right; `turned`
+means the turn, which for another kind of unit differs from the flip
 ([decisions/routing.md, "`turned` turns a row's units counterclockwise, ..."](decisions/routing.md#stick-diagrams)).
 `contacts` is the side of the capacitor's top plates on which its bottom plate's
 cuts stand, `"left"` or `"right"`, today's `capacitors(..., contacts=)`
@@ -848,8 +848,8 @@ one, as the side that terminal b leaves from is the routing's choice, and the
 diagram's straps and columns are written on that side. It is the orientation
 that a row of capacitors supports: a row of capacitors takes no `turned`, which
 reading refuses where it is written, `turned = None`, `[]` and a dict too: a row
-of capacitors chooses the side of its bottom plate's cuts by `contacts`, and
-doesn't turn its units yet
+of capacitors chooses the side of its bottom plate's cuts by `contacts`, and a
+diagram doesn't turn its unit yet, as the rows' own declaration does
 ([decisions/routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
 A terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.

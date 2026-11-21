@@ -117,27 +117,28 @@ the turned pair's, and the guard rings read the turned child right above M6's
 ring, which leaves its top side no room for another row of contacts. `capped`
 places `mim`, a MIM capacitor 5 um wide and 8 um long, turned a quarter, its
 pins passed through: its LVS matches, as netgen compares the child's cell on its
-own, but the flat extraction gives the capacitor 8 um wide and 5 um long, its
-width along the parent's x (`capped_turn_test`). A tool that draws such a
-diagram in its process, as a sweep does, draws its children first, by the
-layouts of the children that its target declares, and gives their cells to the
-parent's drawing (`DiagramLayout`'s `children`, as `child_cells.drawn` draws
-them), which refuses a parent drawn without them; `parent_drawn_drawn_golden`,
-`grandparent_drawn_drawn_golden` and `placing_drawn_golden` hold such drawings
-to the cells that the build drew. Ledare's tests that need a parent of blocks
-share `ledare/tests/chain_fixture`'s `chain`, a diagram that places two stages,
-each a diagram of two NMOS joined by an internal net, 2 and 1 µm wide, the
-second mirrored: their ground rails continued on m1, and a track on m4 over them
-for each other net, mid's where the first's output's pin, from its drain up to
-its top edge, and the second's input's, from its bottom edge up to its gate,
-overlap (`cell_rows_test`). Its `testing` library gives a test what the chain's
-build wrote and draws the chain in the test's process, at its parameters or at
-others. Its `vias` places the stage under via stacks up to m5, from its ground
-rail continued out beside it and from its output's pin continued up above it.
-`ledare/tests/passives_fixture` holds blocks of passives drawn by Python, an RC
-and a diode, under diagram parents: two RCs joined over their capacitors, an RC
-beside the parent's own resistor, and two diodes, whose extraction
-`passives_check_test` reads.
+own, and Magic reads the flat extraction with the capacitor 8 um wide and 5 um
+long, its width along the parent's x, which the extraction swaps back to its own
+5 by 8, as the placements compose its turn (`capped_turn_test`; see
+[Checks](#checks)). A tool that draws such a diagram in its process, as a sweep
+does, draws its children first, by the layouts of the children that its target
+declares, and gives their cells to the parent's drawing (`DiagramLayout`'s
+`children`, as `child_cells.drawn` draws them), which refuses a parent drawn
+without them; `parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden` and
+`placing_drawn_golden` hold such drawings to the cells that the build drew.
+Ledare's tests that need a parent of blocks share `ledare/tests/chain_fixture`'s
+`chain`, a diagram that places two stages, each a diagram of two NMOS joined by
+an internal net, 2 and 1 µm wide, the second mirrored: their ground rails
+continued on m1, and a track on m4 over them for each other net, mid's where the
+first's output's pin, from its drain up to its top edge, and the second's
+input's, from its bottom edge up to its gate, overlap (`cell_rows_test`). Its
+`testing` library gives a test what the chain's build wrote and draws the chain
+in the test's process, at its parameters or at others. Its `vias` places the
+stage under via stacks up to m5, from its ground rail continued out beside it
+and from its output's pin continued up above it. `ledare/tests/passives_fixture`
+holds blocks of passives drawn by Python, an RC and a diode, under diagram
+parents: two RCs joined over their capacitors, an RC beside the parent's own
+resistor, and two diodes, whose extraction `passives_check_test` reads.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions
@@ -600,7 +601,8 @@ right, each once, as `Layout.resistors` draws matched resistors (one size, side
 by side at the descriptor's strip space, merging each marker where its gap is
 narrower than its layer's minimum space, each multiplier a strip, a substrate
 tap below them whose `m1` rail is their body terminal), with those that
-`flipped` names turned over, terminal b at the top:
+`flipped` names turned over, terminal b at the top, and those that `turned`
+names laid across, turned a quarter counterclockwise:
 
 ```python
 loads = resistors("R1 | R2", name="loads")
@@ -608,6 +610,9 @@ native = layout.place_rows(loads, row("M1 | M2", name="pair", sd="up"), tap("vss
 placed = native.row(loads)
 r1a = placed.terminal("R1", "a")  # a NativeContact, kind "terminal"
 rail = placed.rail                 # the tap's rail, the resistors' body
+
+across = resistors("R1 | R2", name="across", turned={"R1": 90, "R2": 270})
+# R1's a at its left end, R2's a at its right end: mirror images
 ```
 
 - It is centred on the axis, x = 0, the middle of its strips. With `|`, as in a
@@ -619,6 +624,15 @@ rail = placed.rail                 # the tap's rail, the resistors' body
   turns each of a pair so that its terminals at mirrored places, the tops and
   the bottoms, are on nets that are each other's mirror images, where they have
   one, which `place_rows` checks too, saying which to turn over.
+- `turned` lays a resistor across, 90 or 270: its strips run along x, its ends
+  are at its left and right, terminal a at its left end turned 90 and at its
+  right end turned 270, and the row is as high as the unit is wide. A unit is
+  turned or flipped, not both. A mirrored row's pair is turned both or neither,
+  and `place_rows` checks that a turned pair's left end and its image's right
+  end are on nets that are each other's mirror images, saying which way to turn
+  it. Turned, a unit's strips stand one above the other, its markers merged as
+  they are side by side; a turned unit beside a unit whose markers are of
+  another height stands further off where their layers' space asks it.
 - Its contacts are its resistors' terminals, `"{row}.{device}.{a or b}"`, each a
   window of `m1` at the resistor's head, which placement draws at least as large
   as a via's pad either way, as a rail is, so that a via lands on it anywhere
@@ -641,12 +655,16 @@ A row of a capacitor, `capacitors("CC", name="cc", contacts="left")`, stands
 among them likewise. It draws the schematic's MIM capacitor that it names, one,
 as `Layout.capacitor` draws it, each multiplier a top plate on one bottom plate,
 whose cuts stand on the `contacts` side of the top plates, which the row states,
-"left" or "right", as a row of transistors states `sd`:
+"left" or "right", as a row of transistors states `sd`, and which `turned`
+turns, 90, 180 or 270, counterclockwise:
 
 ```python
 cc = capacitors("CC", name="cc", contacts="left")
 native = layout.place_rows(cc, resistors("RZ", name="rz"))
 a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
+
+down = capacitors("CC", name="cc", contacts="left", turned={"CC": 90})
+# the bottom plate's cuts, terminal b, below the top plates
 ```
 
 - It is centred on the axis by its top plates, the middle of their span at x =
@@ -654,6 +672,12 @@ a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
   `"cc.CC.b"` over the bottom plate's cuts, windows of the metal above the
   bottom plate (`m4` on SKY130, `m5` on GF180MCU), as drawn; it has no rail.
   `NativeRows.plates` gives its top plates, which `finish` counts.
+- `contacts` states the side of the cuts as drawn, and `turned` turns the
+  drawing about its origin before the row centres it, so the cuts turn with it:
+  with `contacts="left"`, below the top plates turned 90, at their right turned
+  180, above them turned 270, and terminal b with them. Turned a quarter, its
+  width runs along y, which the cell records, and LVS and the extraction take it
+  at its own width and length (see [Checks](#checks)).
 - It stacks among the rows as a row of resistors does, its drawing's clearance
   the capacitor rules' space between the bottom plate and other metal (1.2 µm):
   every other row's shapes keep that from its box. It draws no well, so it ends
@@ -1243,8 +1267,11 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   multiplier a strip, with a substrate tap for their body terminal: the body net
   is the substrate's.
 - `capacitor(name)` draws a MIM capacitor's multipliers on one bottom plate. Its
-  width is along x, as Magic extracts it, so it can't be turned by a quarter
-  unless it is square.
+  width is along x, as Magic extracts it. Turned a quarter (`orient(90)`), the
+  cell records it (`Cell.turned`), and LVS and the extraction take it at its own
+  width and length (see [Checks](#checks)). A capacitor that isn't square can't
+  have some units turned a quarter and others not (`capacitor_unit`), which
+  `finish` refuses, as LVS compares one size for all its units.
 - Both return `Devices` at the origin, placed like instances (`move`, `orient`,
   `place`), with their terminals (`terminal(name, "a")`) and the space they need
   around them (`clearance`). `route(net, shape, x)` joins a terminal to a
@@ -1980,6 +2007,26 @@ of the regions they share. Each block's golden test recognises the fingers of
 every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
+The cells record the MIM capacitors and resistors that they turn a quarter, by
+`Devices.orient` or a row's `turned` (`Cell.turned`). Magic reads a MIM
+capacitor's width along x, so it reads one turned a quarter with its width and
+its length swapped; a resistor it reads along its strip, whatever its turn. So
+the netlist that LVS compares a cell with states each MIM capacitor that the
+cell turns a quarter with the two swapped, and the extraction that post-layout
+simulation reads, flat, swaps back each capacitor whose top plate stands turned
+a quarter in the top cell's frame, as its own cell's turn and the placements
+above it compose, found by its plate, so that a model that reads the two apart,
+as sky130A's series resistance does, reads the schematic's capacitor
+([layout_library.md, "A cell records each MIM capacitor and resistor that it turns a quarter, ..."](decisions/layout_library.md#resistors-capacitors-and-diodes)).
+netgen's setups take the MIM cells for black boxes and compare no size of
+theirs, so the LVS check compares the MIM capacitors' sizes itself, in each
+cell's frame, capacitor by capacitor on its nets, and lists what differs, or a
+cell with MIM capacitors that Magic didn't extract (`signoff/lvs/mim_sizes.py`);
+a difference fails the LVS test, as a property that doesn't match does.
+`turned_rc` (ledare/tests/turned_passives_test) holds all of this on a row of
+resistors laid across and a capacitor turned a quarter, and `capped` on a child
+turned a quarter.
+
 The matching check, `:<block>_<pdk>_matching_report`, measures the schematic's
 matched groups (matching presets in its `intents`; see
 [intents.md](intents.md#matching-helpers-and-overrides)) from those fingers, by
@@ -2209,8 +2256,9 @@ count against a gate only once that plane joins them to it, so the lower plane's
 long wire then counts for no gate (Ledare draws no antenna diode; see
 [layout_coverage.md](layout_coverage.md), "Antenna protection"). A deck that
 fails fails the build of `:<block>_<pdk>_drc_report`, printing its log. The LVS
-test prints netgen's verdict, with its report, `lvs.report`, in its outputs. To
-see where shapes are, render the layout (below).
+test prints netgen's verdict, with its report, `lvs.report`, in its outputs, and
+each MIM capacitor size that differs from the reference's. To see where shapes
+are, render the layout (below).
 
 ## Looking at a layout
 

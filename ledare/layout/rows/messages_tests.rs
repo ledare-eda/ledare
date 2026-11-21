@@ -50,12 +50,14 @@ fn declarations() -> message::Declarations {
             name: Value::Str("loads".into()),
             flipped: Value::Tuple(vec![Value::Str("R1".into())]),
             flipped_names: vec!["R1".into()],
+            turned: Vec::new(),
             source: Some("a.py:3".into()),
         }),
         Native::Capacitors(Capacitors {
             names: vec!["CC".into()],
             name: Value::Str("cc".into()),
             contacts: Value::List(vec![Value::Int(-3), Value::None]),
+            turned: Vec::new(),
             source: None,
         }),
         Native::Instances(Instances {
@@ -316,6 +318,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         name: Value::Str("loads".into()),
         flipped: Value::Str("R1".into()),
         flipped_names: Vec::new(),
+        turned: Vec::new(),
         source: Some("layout.py:7".into()),
     }));
     let (kind, words) = refused(&inverter(rows, Vec::new()));
@@ -330,6 +333,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         names: vec!["C1".into(), "C2".into()],
         name: Value::Str("cc".into()),
         contacts: Value::Str("left".into()),
+        turned: Vec::new(),
         source: None,
     }));
     let (kind, words) = refused(&inverter(rows, Vec::new()));
@@ -475,6 +479,7 @@ fn the_rows_problems_name_their_rows() {
         name: Value::Str("loads".into()),
         flipped: Value::Tuple(Vec::new()),
         flipped_names: Vec::new(),
+        turned: Vec::new(),
         source: Some("a.py:3".into()),
     });
     let ground = Native::Cell(CellRow::Taps(Taps {

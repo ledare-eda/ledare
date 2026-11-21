@@ -41,7 +41,8 @@ ALLOWED_MODULES = (
     # figure for its transients, the blocks drawn from their stick diagram
     # and from their procedural layout, which parents place, the blocks
     # whose schematics are scripts and those whose schematics are drawn
-    # schematics' files, whose specs read their parameters' messages.
+    # schematics' files, whose specs read their parameters' messages, and
+    # the filter of passives that its rows turn.
     "ledare.tests.chain_fixture",
     "ledare.tests.passives_fixture",
     "ledare.tests.estimates_test",
@@ -52,6 +53,7 @@ ALLOWED_MODULES = (
     "ledare.tests.script_layout_test",
     "ledare.tests.stick_block_test",
     "ledare.tests.transient_figures_test",
+    "ledare.tests.turned_passives_test",
     "ledare.tests.variant_test",
     "ledare.analysis",
     "ledare.pdk.pdk",

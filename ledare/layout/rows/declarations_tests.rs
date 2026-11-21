@@ -302,7 +302,7 @@ fn resistors_and_capacitors() {
             .0,
         "turns R2 90 degrees, a quarter turn; a row of resistors' unit stands upright, its ends \
          at its top and its bottom, so it turns only a half, 180, which stands it upside down, \
-         and a unit lying across is not drawn yet"
+         and a diagram doesn't lay a unit across yet"
     );
     assert_eq!(
         resistors_turned(&turns(&[("R1", 45)])).unwrap_err().0,
@@ -319,6 +319,7 @@ fn resistors_and_capacitors() {
         name: Value::from("loads"),
         flipped: Value::List(vec![Value::from("R1")]),
         flipped_names: strs(&["R1"]),
+        turned: Vec::new(),
         source: Some("a.py:3".into()),
     };
     assert_eq!(

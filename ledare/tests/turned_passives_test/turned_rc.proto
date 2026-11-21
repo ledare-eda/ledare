@@ -1,0 +1,18 @@
+// The parameters of the fixture of passives turned in their rows: its
+// resistors' length, and its capacitor's width and length, which differ, so
+// that a reference with the two swapped is told apart.
+
+edition = "2023";
+
+package ledare.tests.turned_passives_test;
+
+import "ledare/units.proto";
+
+message TurnedRcParameters {
+  // Each resistor's length, along x as its row lays it across.
+  ledare.Length r_length = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The capacitor's width, along y as its row turns it.
+  ledare.Length c_width = 2 [features.field_presence = LEGACY_REQUIRED];
+  // Its length, along x.
+  ledare.Length c_length = 3 [features.field_presence = LEGACY_REQUIRED];
+}

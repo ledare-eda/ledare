@@ -910,6 +910,7 @@ def lvs_line(report: verification_pb2.LvsReport) -> Line:
     problems = [report.result]
     if not report.properties_match:
         problems.append("device sizes differ")
+    problems.extend(report.unlike_sizes)
     return _failing("LVS", by, problems)
 
 

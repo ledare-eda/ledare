@@ -24,4 +24,10 @@ message LvsReport {
   // the hash of the GDS it was extracted from, so that it can only be
   // simulated with the LVS report of the same layout.
   string gds_sha256 = 6;
+  // The MIM capacitors whose widths and lengths differ between the
+  // layout, as Magic extracts each cell in its own frame, and the
+  // schematic, in each subcircuit, which Ledare compares itself, as
+  // netgen's setups take the MIM cells for black boxes (mim_sizes.py):
+  // each makes `properties_match` false.
+  repeated string unlike_sizes = 7;
 }

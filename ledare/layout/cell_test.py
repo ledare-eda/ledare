@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, turned
 from ledare.layout.cell import (
     Cell,
     CellError,
@@ -18,9 +18,11 @@ from ledare.layout.cell import (
     Pin,
     RelaxationStatement,
     Shape,
+    TurnedDeviceRecord,
     from_library,
 )
 from ledare.layout.geometry import Rect, Transform
+from ledare.pdk import pdk as pdk_lib
 
 
 def _leaf(name: str = "leaf", width: int = 100) -> Cell:
@@ -534,6 +536,80 @@ class CellsTest(unittest.TestCase):
         self.assertEqual(
             leaf((m3, m4)).fingerprint(),
             leaf((OpenLayersStatement(("m4", "m3"), "both"),)).fingerprint(),
+        )
+
+    def test_cells_of_one_name_that_turn_devices_differently_are_an_error(
+        self,
+    ) -> None:
+        """LVS's reference and the flat extraction read a placed cell's
+        turned devices in its library, so two cells of one name and drawing
+        that differ only in them, a device turned or not, turned the other
+        way, or another of its units turned, are two cells, whichever the
+        parent places first; two that record the same are one."""
+        plates = (Rect(0, 0, 8000, 5000), Rect(0, 6000, 8000, 11000))
+
+        def leaf(*records: TurnedDeviceRecord) -> Cell:
+            cell = Cell("leaf")
+            for plate in plates:
+                cell.add("capm", plate, "a")
+            cell.turned = list(records)
+            cell.freeze()
+            return cell
+
+        c1 = TurnedDeviceRecord("C1", 90, False, plates)
+        pairs = {
+            "turned or not": (leaf(), leaf(c1)),
+            "the other way": (
+                leaf(c1),
+                leaf(TurnedDeviceRecord("C1", 270, False, plates)),
+            ),
+            "mirrored": (leaf(c1), leaf(TurnedDeviceRecord("C1", 90, True, plates))),
+            "another unit": (
+                leaf(TurnedDeviceRecord("C1", 90, False, plates[:1])),
+                leaf(TurnedDeviceRecord("C1", 90, False, plates[1:])),
+            ),
+        }
+        for what, (one, other) in pairs.items():
+            for first, second in ((one, other), (other, one)):
+                with self.subTest(what, first=first is one):
+                    top = Cell("top")
+                    top.place("X1", first)
+                    top.place("X2", second)
+                    top.freeze()
+                    with self.assertRaisesRegex(
+                        CellError, "two different cells are named leaf"
+                    ):
+                        top.cells()
+        self.assertEqual(leaf(c1).fingerprint(), leaf(c1).fingerprint())
+
+    def test_a_parent_composes_a_reloaded_leafs_turn(self) -> None:
+        """A leaf that turns its capacitor C1 a quarter, read back from its
+        library, keeps its record whole; a parent that places it turned
+        another quarter stands C1 upright, its own turn and the placement's
+        composed, and C2, which the leaf doesn't turn, turned, which the
+        parent's library says to the extraction (`turned.standing`) and its
+        reference, which compares the leaf in its own frame, doesn't."""
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        plate = pdk.layout.capacitors[0].plate
+        c1, c2 = Rect(0, 0, 8000, 5000), Rect(10_000, 0, 15_000, 8000)
+        leaf = Cell("leaf")
+        leaf.add(plate, c1, "a")
+        leaf.add(plate, c2, "a")
+        record = TurnedDeviceRecord("C1", 90, True, (c1,))
+        leaf.turned = [record]
+        leaf.freeze()
+        reloaded = from_library(leaf.library("gf180mcuD"))
+        self.assertEqual(reloaded.turned, [record])
+        self.assertEqual(reloaded.fingerprint(), leaf.fingerprint())
+        parent = Cell("parent")
+        parent.place("X1", reloaded).orient(90).move(1000, 0)
+        parent.freeze()
+        library = parent.library("gf180mcuD")
+        self.assertEqual(turned.by_module(library), {"leaf": {"C1"}})
+        # C2 turned (x, y) to (-y, x), then moved 1 um along x.
+        self.assertEqual(turned.standing(library, pdk), [(-7000, 10_000, 1000, 15_000)])
+        self.assertEqual(
+            turned.standing(leaf.library("gf180mcuD"), pdk), [(0, 0, 8000, 5000)]
         )
 
     def test_different_cells_of_one_name_deeper_down(self) -> None:

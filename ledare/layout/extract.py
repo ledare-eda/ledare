@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, eda, extraction, reported_dummies
+from ledare.layout import cell_pb2, eda, extraction, reported_dummies, turned
 from ledare.pdk import pdk as pdk_lib
 
 
@@ -45,6 +45,7 @@ def main(argv: Sequence[str]) -> int:
                 Path(workdir),
                 schematic,
                 reported_dummies.of_library(cells),
+                turned.standing(cells, pdk.descriptor),
             )
         except eda.ToolError:
             # The extraction with resistance, and the one that names the nets.

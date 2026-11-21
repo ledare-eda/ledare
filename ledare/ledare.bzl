@@ -2174,7 +2174,9 @@ def ledare_block(
       of it, `name_<pdk>_drawing.binpb` (a binary Drawing,
       ledare/layout/golden.proto); the netlist that LVS compares it
       with, `name_<pdk>.spice`, the schematic's with the cells' dummies
-      (see ledare/layout/dummies.py); and its circuit,
+      and each MIM capacitor that its cell turns a quarter with its width
+      and length swapped (see ledare/layout/dummies.py and turned.py); and
+      its circuit,
       `name_<pdk>_circuit.binpb` (a binary Package). A rule draws it with
       the layout generator from the parameters on the PDK, which it reads
       from `name`'s LedareBlockInfo, and returns them as LedareLayoutInfo

@@ -43,7 +43,9 @@ own fill and the marks that keep a chip's fill off it
 (layout/fill/fill.py).""",
         "pdk": "The process, one of the block's.",
         "spice": """The File of the netlist that LVS compares the layout
-with: the schematic's, with the cells' dummies.""",
+with: the schematic's, with the cells' dummies, and each MIM capacitor
+that its cell turns a quarter with its width and length swapped, as Magic
+reads it (layout/turned.py). No simulation reads it.""",
     },
 )
 

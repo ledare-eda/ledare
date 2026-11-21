@@ -117,6 +117,36 @@ class RowStringTest(unittest.TestCase):
                 with self.assertRaisesRegex(RowsError, message):
                     native.resistors(names, name="r", flipped=flipped)
 
+    def test_a_row_turns_resistors_a_quarter(self) -> None:
+        across = native.resistors("R1 R2", name="across", turned={"R1": 90, "R2": 270})
+        self.assertEqual(across.turned, (("R1", 90), ("R2", 270)))
+        self.assertEqual(
+            repr(across),
+            "resistors('R1 R2', name='across', turned={'R1': 90, 'R2': 270})",
+        )
+
+    def test_a_turn_that_isnt_one_is_refused(self) -> None:
+        for names, flipped, turned, message in (
+            ("R1 R2", (), {"R3": 90}, "turns R3, which it doesn't name"),
+            (
+                "R1 R2",
+                (),
+                {"R1": 45},
+                "turns R1 45 degrees; a turn is counterclockwise",
+            ),
+            ("R1 R2", (), {"R1": 180}, "a resistor stands upside down by `flipped`"),
+            ("R1 R2", ("R1",), {"R1": 90}, "turns R1 a quarter and flips it"),
+            (
+                "R1 | R2",
+                (),
+                {"R1": 90},
+                "turns R1 a quarter, but not R2, its mirror image",
+            ),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(RowsError, message):
+                    native.resistors(names, name="r", flipped=flipped, turned=turned)
+
 
 class PlacementTest(unittest.TestCase):
     def test_a_mirrored_row_above_the_rows(self) -> None:
@@ -330,6 +360,69 @@ class PlacementTest(unittest.TestCase):
                 self.assertGreater(r1a.shape.rect.cy, r1b.shape.rect.cy)
                 self.assertLess(r2a.shape.rect.cy, r2b.shape.rect.cy)
                 self.assertEqual(r1b.shape.rect.cy, r2a.shape.rect.cy)
+
+    def test_resistors_turned_a_quarter_lie_across(self) -> None:
+        """A resistor turned a quarter lies across, its strips along x and
+        its ends at its left and its right: turned 90, terminal a at its
+        left, as its top turns counterclockwise; turned 270, at its right.
+        The row is as high as a unit is wide, and its units stand a unit's
+        length apart and the strips' space."""
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                upright = _place(tech, (native.resistors("R1 R2", name="up"),))
+                across = native.resistors(
+                    "R1 R2", name="across", turned={"R1": 90, "R2": 270}
+                )
+                result = _place(tech, (across,))
+                placed = result.row(across)
+                body = tech.rules.resistors[0].body
+                strips = [
+                    s.rect
+                    for s, r in result.owners.items()
+                    if r == "across" and s.layer == body
+                ]
+                self.assertEqual(len(strips), 2)
+                for strip in strips:
+                    self.assertGreater(strip.width, strip.height)
+                r1a, r1b = placed.terminal("R1", "a"), placed.terminal("R1", "b")
+                r2a, r2b = placed.terminal("R2", "a"), placed.terminal("R2", "b")
+                assert r1a and r1b and r2a and r2b
+                self.assertLess(r1a.shape.rect.cx, r1b.shape.rect.cx)
+                self.assertGreater(r2a.shape.rect.cx, r2b.shape.rect.cx)
+                self.assertEqual(r1a.shape.rect.cy, r1b.shape.rect.cy)
+                for c in placed.contacts:
+                    self.assertGreaterEqual(
+                        min(c.shape.rect.width, c.shape.rect.height), _pad(tech)
+                    )
+                # Across, the row is lower than upright and wider.
+                (up,) = upright.rows
+                self.assertLess(placed.envelope.height, up.envelope.height)
+                self.assertGreater(placed.envelope.width, up.envelope.width)
+                self.assertEqual(set(result.owners), set(result.shapes))
+
+    def test_a_mirrored_pair_turned_a_quarter(self) -> None:
+        """A mirrored row's pair turned a quarter the other way round each
+        are mirror images, their strips and their terminals."""
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                loads = native.resistors(
+                    "R1 | R2", name="loads", turned={"R1": 90, "R2": 270}
+                )
+                result = _place(tech, (loads,))
+                placed = result.row(loads)
+                for t in "ab":
+                    one, two = placed.terminal("R1", t), placed.terminal("R2", t)
+                    assert one is not None and two is not None
+                    self.assertEqual(_mirrored(one.shape.rect), two.shape.rect)
+                body = tech.rules.resistors[0].body
+                strips = {
+                    s.rect
+                    for s, r in result.owners.items()
+                    if r == "loads" and s.layer == body
+                }
+                self.assertEqual({_mirrored(r) for r in strips}, strips)
 
     def test_strips_are_drawn_per_multiplier(self) -> None:
         tech = testing.tech("gf180mcuD")

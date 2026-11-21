@@ -190,6 +190,7 @@ fn resistors(left: &str, right: &str, flipped: &[&str], source: Option<&str>) ->
         name: Value::from("loads"),
         flipped: Value::Tuple(flipped.iter().map(|f| Value::from(*f)).collect()),
         flipped_names: flipped.iter().map(|f| f.to_string()).collect(),
+        turned: Vec::new(),
         source: source.map(str::to_string),
     })
 }
@@ -417,6 +418,7 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
             names: vec![name.to_string()],
             name: Value::from(name.to_lowercase().as_str()),
             contacts: Value::from("left"),
+            turned: Vec::new(),
             source: source.map(str::to_string),
         })
     };
@@ -447,6 +449,44 @@ fn resistors_turned_against_the_symmetry_are_refused_after_their_rows_source() {
             "a.py:4: resistors('R1 | R2', name='loads', flipped=('R2',)): R1 and R2 are \
              mirror images, but R1's top is on vdd and R2's on outp, which isn't vdd's mirror \
              image, vdd: turn R2 over (leave it out of flipped), or R1"
+                .to_string()
+        ))
+    );
+}
+
+/// A mirrored row of resistors `R1 | R2`, each turned a quarter by
+/// `turned`.
+fn across(turned: &[(&str, i64)]) -> Native {
+    let Native::Resistors(row) = resistors("R1", "R2", &[], Some("a.py:4")) else {
+        unreachable!()
+    };
+    Native::Resistors(Resistors {
+        turned: turned.iter().map(|(n, a)| (n.to_string(), *a)).collect(),
+        ..row
+    })
+}
+
+#[test]
+fn resistors_laid_across_face_their_images_left_end_to_right_end() {
+    let cell = pair(vec![sym("M1", "M2"), sym("R1", "R2")]);
+    // Turned the other way round, each's a, on vdd, at the row's outer
+    // ends: mirror images.
+    let rows = [
+        row("pair", "M1", Some("M2"), "a.py:1"),
+        across(&[("R1", 90), ("R2", 270)]),
+    ];
+    assert!(checked(&cell, &rows).is_ok());
+    // Turned alike, R1's left end faces R2's right end, on outp.
+    let rows = [
+        row("pair", "M1", Some("M2"), "a.py:1"),
+        across(&[("R1", 90), ("R2", 90)]),
+    ];
+    assert_eq!(
+        checked(&cell, &rows),
+        Err(Failure::Rows(
+            "a.py:4: resistors('R1 | R2', name='loads', turned={'R1': 90, 'R2': 90}): R1 and \
+             R2 are mirror images, but R1's left end is on vdd and R2's on outp, which isn't \
+             vdd's mirror image, vdd: turn R2 the other way (270 in turned), or R1"
                 .to_string()
         ))
     );

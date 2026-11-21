@@ -41,7 +41,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare import parameters
-from ledare.layout import child_cells, dummies, gds, golden
+from ledare.layout import child_cells, dummies, gds, golden, turned
 from ledare.layout.layout import Layout, LayoutGenerator
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -130,7 +130,12 @@ def write(layout: Layout, outputs: Outputs) -> None:
     )
     Path(outputs.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
     Path(outputs.spice).write_text(
-        dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
+        dummies.netlist(
+            block.package,
+            dummies.by_module(cell),
+            pdk.descriptor,
+            turned.by_module(library),
+        )
     )
     Path(outputs.circuit).write_bytes(
         block.package.SerializeToString(deterministic=True)

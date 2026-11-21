@@ -1461,7 +1461,7 @@ py_test(
 
 # What LVS and the extraction make of `capped`'s MIM capacitor, in a child
 # turned a quarter, on both PDKs (capped_turn_test.py): LVS matches, and the
-# flat extraction swaps its width and its length.
+# flat extraction keeps its width and its length.
 py_test(
     name = "capped_turn_test",
     size = "small",
