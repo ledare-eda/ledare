@@ -697,12 +697,12 @@ py_test(
     ],
 )
 
-# A row of cells that places a subcell, testdata/subcells.stk's `first`,
-# before a layout holds one through `finish`: the subcell's rows and the
-# block's, placed by the build's rows step, place_rows, and again in a
-# Layout as the drawing step places them, through requests equal byte for
-# byte, and so rows; the subcell drawn as its cell, placed again at a
-# widened gap, and refused by `finish` (subcells_rows_test.py). Small: one
+# A row of cells that places a subcell, testdata/subcells.stk's `first`:
+# the subcell's rows and the block's, placed by the build's rows step,
+# place_rows, and again in a Layout as the drawing step places them,
+# through requests equal byte for byte, and so rows; the subcell drawn as
+# its cell, placed again at a widened gap, and held by `finish` through its
+# checks (subcells_rows_test.py). Small: one
 # variant's front end and two placements, as processes, and three in
 # Python.
 py_test(

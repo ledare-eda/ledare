@@ -371,18 +371,30 @@ def request_of(
     lowering's own values (`rows_of`), so that nothing that the caller
     holds, or changes later, reaches the lowering
     (decisions/routing.md, "The lowering is a pure function from
-    data to data, ..."); and the completion's rule, this module's (`RULE`)."""
+    data to data, ..."); and the completion's rule, this module's (`RULE`).
+    Of a subcell's own drawing (`Snapshot.ports`), the module's ports are the
+    part's, the nets that cross its cut, which its exports may pin, at no
+    edge of the block's; its netlist and intents stay whole, as the pairs'
+    checks read the whole circuit."""
     rules = pdk_pb2.Pdk()
     rules.CopyFrom(snapshot.pdk.descriptor)
     module = circuit_pb2.Module()
     module.CopyFrom(snapshot.schematic.module)
+    edges = dict(snapshot.schematic.edges)
+    if snapshot.ports is not None:
+        ports = {p.name: p for p in snapshot.schematic.module.ports}
+        del module.ports[:]
+        for name in snapshot.ports:
+            port = module.ports.add()
+            if name in ports:
+                port.CopyFrom(ports[name])
+                port.ClearField("edge")
+            else:
+                port.name = name
+        edges = {}
     return Request(
         rules=rules,
-        circuit=Circuit(
-            snapshot.schematic.name,
-            module,
-            MappingProxyType(dict(snapshot.schematic.edges)),
-        ),
+        circuit=Circuit(snapshot.schematic.name, module, MappingProxyType(edges)),
         stated=tuple(snapshot.stated),
         placed=Placed(
             shapes=tuple(snapshot.shapes),

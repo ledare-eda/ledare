@@ -322,8 +322,11 @@ def place(
     The rows' errors are a DiagramError at the stage `placement`, each
     naming the diagram's line that declares the row
     (`Declaration.source`). The build's step 2, `place_rows`, places
-    them and refuses the parameters alike, in these words."""
-    stated_pins(parameters, block)
+    them and refuses the parameters alike, in these words. A subcell's own
+    drawing (`Layout.part`) reads none of the block's pins' places, as its
+    pins stand at no edge of the block's."""
+    if layout.part is None:
+        stated_pins(parameters, block)
     if parameters_single_cuts(parameters):
         raise LayoutError(
             f"{block}: its parameters state single cuts (`single_cuts`), but it "
@@ -428,8 +431,10 @@ def draw(
     lowering's is raised with each thing of the diagram's in it named by
     its place, and each place's line shown after it (`located`). Gives what
     the lowering drew, with the rows that it drew on, which a tool that
-    inspects the routes reads (ledare/layout/routing/inspection.py)."""
-    stated = stated_pins(parameters, diagram.block)
+    inspects the routes reads (ledare/layout/routing/inspection.py). A
+    subcell's own drawing (`Layout.part`) reads none of the block's pins'
+    places."""
+    stated = stated_pins(parameters, diagram.block) if layout.part is None else []
     if stated and [_pin(p) for p in expanded.pins_at] != stated:
         raise LayoutError(
             f"{diagram.block}: the parameters state where its pins stand, but its "

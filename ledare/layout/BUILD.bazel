@@ -48,6 +48,7 @@ py_library(
         "//ledare/layout/rows:inputs",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
         "//tools/python:protobuf",
@@ -2364,6 +2365,38 @@ py_test(
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+    ],
+)
+
+# A layout that holds a subcell of its block's stick diagram through
+# `finish` (subcells_test.py): the row of cells that places it, the rows
+# placed again, the block's strict connectivity and a subcell's own pins'
+# pieces, the fill's checks of a block that it places, and the dummy
+# switches' check across its cut.
+py_test(
+    name = "subcells_test",
+    size = "small",
+    srcs = ["subcells_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":errors",
+        ":gds",
+        ":generate",
+        ":golden",
+        ":layout",
+        ":switch_case",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/layout/rows:placement",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/frontend:part_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
     ],
 )
 

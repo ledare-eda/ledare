@@ -103,8 +103,14 @@ def _where(shape: Shape) -> str:
     return f"{shape.layer} {shape.rect}"
 
 
-def check(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
-    """The shorts, opens and unconnected cuts among `shapes`."""
+def check(
+    shapes: Iterable[Shape], tech: Tech, exports: Sequence[Pin] = ()
+) -> list[Problem]:
+    """The shorts, opens and unconnected cuts among `shapes`. A net in
+    pieces is no open where each piece overlaps a pin of the net among
+    `exports` on a shape of its own net and layer: a subcell's own drawing's
+    pins, which its placer joins, whose own connectivity is strict
+    (stick_format.md, "Subcells")."""
     conductors: list[Shape] = []
     problems: list[Problem] = []
     cuts: list[Shape] = []
@@ -155,13 +161,22 @@ def check(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
                     f"{', '.join(sorted(joined)) or 'nothing'}, not two conductors",
                 )
             )
-    # Nets by component, and components by net.
+    # Nets by component, and components by net; and the components that
+    # reach an export of their net.
     nets_of: dict[int, set[str]] = defaultdict(set)
     pieces: dict[str, dict[int, Shape]] = defaultdict(dict)
+    exported: set[int] = set()
     for i, shape in enumerate(everything):
         root = sets.find(i)
         nets_of[root].add(shape.net)
         pieces[shape.net].setdefault(root, shape)
+        if any(
+            pin.net == shape.net
+            and pin.layer == shape.layer
+            and pin.rect.overlaps(shape.rect)
+            for pin in exports
+        ):
+            exported.add(root)
     reported: set[frozenset[str]] = set()
     for nets in nets_of.values():
         if len(nets) < 2:
@@ -186,7 +201,7 @@ def check(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
             )
     for net in sorted(pieces):
         parts = pieces[net]
-        if len(parts) > 1:
+        if len(parts) > 1 and not all(root in exported for root in parts):
             examples = "; ".join(_where(s) for s in list(parts.values())[:4])
             problems.append(
                 Problem(

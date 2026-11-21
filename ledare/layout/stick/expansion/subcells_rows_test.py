@@ -1,6 +1,5 @@
 """A row of cells that places a subcell (stick_format.md, "Subcells"), from
-the text to the placed rows, before a layout holds a subcell through
-`finish`: `stick_declarations` writes testdata/subcells.stk's subcell
+the text to the placed rows: `stick_declarations` writes testdata/subcells.stk's subcell
 `first` and the block's own declarations, each from its derived source;
 `place_rows`, the build's rows step, places the subcell's rows (`--part`)
 and the block's (`--subcells`, `--subcell-cells`), each writing the request
@@ -10,8 +9,8 @@ byte for byte to `place_rows`', and so in rows equal byte for byte: the
 subcell's, of the block's whole circuit, and the block's, which carry the
 subcell's part and cells (`PlaceRequest.subcells`). The block's layout then
 draws the subcell as its cell, transparent, places it again where a
-lowering widens the gap, and its `finish` refuses it, as a layout doesn't
-hold a subcell through its checks yet.
+lowering widens the gap, and its `finish` holds it through its checks
+(ledare/layout/subcells_test.py tests them).
 
 The block is the rows' fixture's top (rows/testdata/cells_circuit.txtpb):
 X1, drawn apart in `first`, whose cell is X1's unit at its origin, its pins
@@ -402,8 +401,9 @@ class SubcellsRowsTest(unittest.TestCase):
         # The subcell as an instance of its cell, transparent: X1's own net
         # at its own path, X1/n, its pins on the layout's nets; placed again
         # 1 um further from the row below where a lowering widens the gap,
-        # with the subcell's part and cells in the request again; and
-        # refused by `finish`.
+        # with the subcell's part and cells in the request again; and held
+        # by `finish` through its checks, which refuse nothing of it, but
+        # the block's ports, which this layout pins nowhere.
         layout = self.layout()
         self.place(layout, self.declared, self.statements)
         instances = {i.name: i for i in layout.cell.instances}
@@ -429,10 +429,10 @@ class SubcellsRowsTest(unittest.TestCase):
                 ],
                 ["first"],
             )
-        with self.assertRaisesRegex(
-            LayoutError, "place the subcell first, which `finish` doesn't take yet"
-        ):
+        with self.assertRaises(LayoutError) as raised:
             layout.finish()
+        said, _, _ = str(raised.exception).partition("\n\nRows:")
+        self.assertEqual(said.splitlines()[1:], ["  port in, out, vdd, vss has no pin"])
 
 
 def main() -> None:

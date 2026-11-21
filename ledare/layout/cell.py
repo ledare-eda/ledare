@@ -395,6 +395,12 @@ class Cell:
         self.named_cuts: list[NamedCut] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
+        # Whether it is a subcell's cell, of its placer's stick diagram
+        # (stick_format.md, "Subcells"), which its placer's row of cells
+        # places until its placer's `finish` flattens it: transparent, its
+        # nets its placer's own, the blocks that it places instances of its
+        # placer's module, at their own paths. It never reaches a GDS.
+        self.subcell = False
         self._frozen = False
 
     @staticmethod

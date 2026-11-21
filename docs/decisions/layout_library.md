@@ -1142,6 +1142,58 @@ errors would no longer say which block they are in, and an array's cell would be
 repeated); cells for primitives (they aren't modules, so their names wouldn't
 pair them with subcircuits).
 
+**A layout holds each subcell of its stick diagram placed through `finish`'s
+checks, transparent, and checks the block as one; a subcell's own drawing is
+checked as a cut of the block.** The placer's `Layout(..., subcells=...)` places
+the cell that a subcell's drawing drew, marked a subcell (`Cell.subcell`), where
+its row of cells puts it, and again where a lowering widens the rows. Every
+reader of the cell takes it by the rule that the rows' placement reads
+(routing.md, "A row of cells places the schematic's instances ..."): its shapes
+are on the block's nets, under the block's names, the blocks that it places
+stand at their own paths, and its pins are claims on its placer, no block's pins
+(`_flattened`). `finish` counts the devices and instances that its part owns as
+drawn and placed, as its own drawing drew and checked them, and refuses an
+instance that the cell places too. The checks that read shapes wherever they
+stand see through the cut: shorts, opens, floating pieces and notches, strict,
+as nothing joins the block's nets after it; the fill's checks of placed blocks,
+their reservations, a shape over a block on a layer that the block fills, and an
+area that reaches a block's fill, on the cell assembled with its subcells, their
+shapes and the blocks that they place at the composed transforms; the areas of
+`exclude_fill`, which takes a subcell as a member, its areas those of the blocks
+that it places; the dummy switches; the intervening rows' channels; the taps
+near a marked diffusion; plates, abutment's crowding, and the metal that
+`spaced`, `same_metal` and cleared rows read. The checks of the cell's own
+native rows stay local, as they leave out a passive row: dummies, shared
+diffusion, butting, latch-up marks and rings, and the rows that the intervening
+rows' check names (`_row_of`). The subcell's own drawing checks its rows. G13's
+finishing widens and pads the cell's own metal, by the geometry assembled with
+the subcell, and pads the cut of a subcell or a block that it places where the
+cell's own metal lands on it, as it pads a placed block's. A subcell's own
+drawing, `Layout(..., part=...)`, is of the block's whole circuit, masked by its
+part, and its cell is named `<block>/<def>`. Its ports are the part's, the nets
+that cross its cut; it draws and places what the part owns alone, and refuses a
+device or an instance that it doesn't. It reads none of the block's edges
+(`Layout.edges` is empty: no pins checked at an edge, no abutment's exceptions
+or G13's at one, and no edges in its lowering's request, whose module's ports
+are the part's, its netlist and intents whole for the pairs' checks), places no
+pins (`pins_at`) and reads none of the block's stated pins, nor do the stick
+diagram's steps (`place`, `draw`). Of a port's net in pieces, it finds no open
+where each piece overlaps a pin of that net on its own layer
+(`connectivity.check`'s `exports`), as its placer joins them; shorts and
+floating pieces stay checked. No file holds a subcell's own drawing or its cell,
+which is marked a subcell as its drawing makes it: `generate.write` refuses
+either, `gds.write` a subcell's cell, alone or placed, and a golden drawing a
+cell that places one, until the subcell is flattened at `finish`'s end; its
+cells' Library, which its placer reads, is made as any cell's. *Rejected:* a
+subcell skipped by the fill's checks (the blocks that it places would hide from
+the checks that their own fill needs); its native rows checked again by the
+placer (its own drawing checked them, and the placer's rows don't hold its
+devices); a subcell's drawing held to the block's edges and its opens (its pins
+stand at no edge, and its placer joins its pieces); the block's ports as a
+subcell's lowering's exports (a net inside the block that crosses the cut is one
+that the subcell pins); the root's opens relaxed alike (nothing joins them after
+it).
+
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
 part of the circuit and its hash) and the blocks placed in it

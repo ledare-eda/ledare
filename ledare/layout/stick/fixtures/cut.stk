@@ -1,0 +1,28 @@
+"""
+    M1 of the cut block alone, as a subcell's own drawing draws it: its drain on mid, a net inside
+    the block, which crosses the subcell's cut and which it pins for its placer to join
+    (diagram_test.py).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ground, m1),
+                mid_col := column("mid", to = "top", pin = "top"),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+                right_end(ground, m1),
+                s_col := column("s", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                ground := rail("s", contacts(m1, "s"), s_col),
+                t_mid := track(wire("mid", contacts(m1, "mid"), mid_col)),
+                m1 := row("M1", sd = "up"),
+                t_g := track(wire("g", gate(m1, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["mid", "s"]),
+    ],
+)
