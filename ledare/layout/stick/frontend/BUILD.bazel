@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//ledare:users"])
@@ -19,6 +20,7 @@ rust_library(
         "facts.rs",
         "lib.rs",
         "order.rs",
+        "parts.rs",
         "print.rs",
         "read.rs",
         "report.rs",
@@ -29,6 +31,7 @@ rust_library(
         "variant.rs",
     ],
     deps = [
+        ":part_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
         "//ledare/file_format/formulas",
@@ -40,6 +43,19 @@ rust_library(
         "@crates//:ruff_python_parser",
         "@crates//:ruff_text_size",
     ],
+)
+
+# A subcell's part in a variant, a cut of its block's circuit
+# (part.proto, `ledare.stick.Part`), which the front end finds and
+# `stick_declarations` writes.
+proto_library(
+    name = "part_proto",
+    srcs = ["part.proto"],
+)
+
+buffa_rust_library(
+    name = "part_rust_proto",
+    proto = ":part_proto",
 )
 
 # The parameters that the fixtures' formulas read.
@@ -201,6 +217,57 @@ descriptor_set(
     ],
 )
 
+# The block of each check fixture with subcells, by its name, and of each
+# such block the images of its nets: as a diagram with subcells draws each
+# device and places each instance of its block exactly once, each draws a
+# block of its own whole, check_fixtures/<block>_circuit.txtpb, of the
+# devices of circuit.txtpb or the instances of cells_circuit.txtpb that it
+# draws, where the other fixtures share one and each draws a part of it.
+_SUBCELL_BLOCKS = {
+    "cells_shield_subcell": "comparator",
+    "cells_subcell_named_instance": "chain",
+    "cells_subcell_pass_internal": "chain",
+    "cells_subcell_pass_through": "comparator",
+    "strap_pins": "rc",
+    "subcells": "ota",
+    "subcells_contacts_refused": "ota",
+    "subcells_drawn_never": "pair",
+    "subcells_drawn_twice": "pair",
+    "subcells_inactive": "pair",
+    "subcells_metal_crossing": "pair",
+    "subcells_mirror_x": "load",
+    "subcells_pair_no_axis": "pair",
+    "subcells_pin_internal": "pair",
+    "subcells_pin_not_crossing": "divider",
+    "subcells_pins_at": "pair",
+    "subcells_refused": "ota",
+    "subcells_shadowed": "pair",
+    "subcells_split_pair": "pair",
+    "subcells_switches": "ota",
+    "subcells_turned": "pair",
+    "subcells_unpinned": "pair",
+}
+
+_SUBCELL_IMAGES = {
+    "chain": "empty_net_images",
+    "comparator": "cells_net_images",
+    "divider": "empty_net_images",
+    "load": "net_images",
+    "ota": "net_images",
+    "pair": "net_images",
+    "rc": "empty_net_images",
+}
+
+# The block of each check fixture with subcells after its diagram and its
+# parameters, `:<circuit>:<images>`, their rlocation paths.
+_SUBCELL_BLOCK_ARGS = {
+    name: ":$(rlocationpath check_fixtures/%s_circuit.binpb):$(rlocationpath check_fixtures/%s.binpb)" % (
+        block,
+        _SUBCELL_IMAGES[block],
+    )
+    for name, block in _SUBCELL_BLOCKS.items()
+}
+
 # The check fixtures' block in binary, as the build writes a block's
 # (name_<pdk>_schematic_circuit.binpb, name_<pdk>_net_images.binpb) and a
 # PDK's descriptor (<pdk>.binpb), encoded by protoc from its textprotos.
@@ -225,6 +292,14 @@ descriptor_set(
         ("pdk", "ledare.Pdk", "ledare/pdk/pdk.proto"),
         ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("cells_net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
+        ("empty_net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
+    ] + [
+        (
+            block + "_circuit",
+            "ledare.Package",
+            "ledare/circuit/circuit.proto",
+        )
+        for block in _SUBCELL_IMAGES
     ]
 ]
 
@@ -278,19 +353,26 @@ rust_test(
         "--golden=$(rlocationpath check_fixtures_golden.txt)",
     ] + [
         "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture) +
-        (_CELLS_BLOCK if fixture.startswith("check_fixtures/cells_") else "")
+        _SUBCELL_BLOCK_ARGS.get(
+            fixture.removeprefix("check_fixtures/"),
+            _CELLS_BLOCK if fixture.startswith("check_fixtures/cells_") else "",
+        )
         for fixture in _CHECK_FIXTURES
     ],
     data = [
         "check_fixtures/cells_circuit.binpb",
         "check_fixtures/cells_net_images.binpb",
         "check_fixtures/circuit.binpb",
+        "check_fixtures/empty_net_images.binpb",
         "check_fixtures/net_images.binpb",
         "check_fixtures/pdk.binpb",
         "check_fixtures_golden.txt",
         ":pdk_descriptors",
         ":stick_test_descriptors",
-    ] + glob(["check_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _CHECK_FIXTURES],
+    ] + glob(["check_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _CHECK_FIXTURES] + [
+        "check_fixtures/%s_circuit.binpb" % block
+        for block in _SUBCELL_IMAGES
+    ],
     use_libtest_harness = False,
     deps = [
         ":stick_frontend",
@@ -299,7 +381,8 @@ rust_test(
 )
 
 # stick_check on two check fixtures, one that passes and one that fails, and
-# with an argument that doesn't read: its exit codes and what it prints.
+# with an argument that doesn't read: its exit codes and what it prints; and
+# on the derived sources of a fixture with a subcell, in one variant.
 rust_test(
     name = "stick_check_test",
     size = "small",
@@ -315,21 +398,31 @@ rust_test(
         "--passes_parameters=$(rlocationpath check_fixtures/passes.binpb)",
         "--order=$(rlocationpath check_fixtures/order.stk)",
         "--order_parameters=$(rlocationpath check_fixtures/order.binpb)",
+        "--internal=$(rlocationpath check_fixtures/subcells_pin_internal.stk)",
+        "--internal_parameters=$(rlocationpath check_fixtures/subcells_pin_internal.binpb)",
+        "--internal_circuit=$(rlocationpath check_fixtures/pair_circuit.binpb)",
     ],
     data = [
         "check_fixtures/circuit.binpb",
         "check_fixtures/net_images.binpb",
         "check_fixtures/order.binpb",
         "check_fixtures/order.stk",
+        "check_fixtures/pair_circuit.binpb",
         "check_fixtures/passes.binpb",
         "check_fixtures/passes.stk",
         "check_fixtures/pdk.binpb",
+        "check_fixtures/subcells_pin_internal.binpb",
+        "check_fixtures/subcells_pin_internal.stk",
         ":pdk_descriptors",
         ":stick_check",
         ":stick_test_descriptors",
     ],
     use_libtest_harness = False,
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        ":stick_frontend",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The edit fixtures' parameters in binary, one variant for every fixture.
@@ -350,6 +443,14 @@ genrule(
 
 # Each edit fixture's cases: the edits that each makes in turn, in the words
 # that stick_edit takes, separated by `;`.
+# The edit fixtures with subcells, each by the check fixture whose block it
+# draws whole (_SUBCELL_BLOCKS).
+_EDIT_BLOCKS = {
+    "subcell": "subcells",
+    "subcell_dropped": "subcells_mirror_x",
+    "subcell_mirror": "subcells_mirror_x",
+}
+
 _EDIT_CASES = {
     "channel": [
         "move t_outp --above=t_outn",
@@ -439,6 +540,9 @@ _EDIT_CASES = {
     # The mirror fixture's merges where a subcell's pins give `schematic()`
     # its one pair: the merge's order is judged on the frame built with
     # them, and refused.
+    "subcell_dropped": [
+        "--subcell=spare merge t1 t2 --order=upper,lower",
+    ],
     "subcell_mirror": [
         "merge t1 t2 --order=lower,upper; merge t3 t4 --order=upper,lower",
     ],
@@ -490,13 +594,22 @@ rust_test(
         "--golden=$(rlocationpath edit_fixtures_golden.txt)",
     ] + [
         # In single quotes, as test arguments are tokenized as a shell does.
-        "'$(rlocationpath edit_fixtures/%s.stk):$(rlocationpath edit_fixtures/parameters.binpb):%s'" % (fixture, case)
+        "'$(rlocationpath edit_fixtures/%s.stk):$(rlocationpath edit_fixtures/parameters.binpb)%s:%s'" % (
+            fixture,
+            _SUBCELL_BLOCK_ARGS.get(
+                _EDIT_BLOCKS.get(fixture, ""),
+                "",
+            ),
+            case,
+        )
         for fixture, cases in _EDIT_CASES.items()
         for case in cases
     ],
     data = [
         "check_fixtures/circuit.binpb",
+        "check_fixtures/load_circuit.binpb",
         "check_fixtures/net_images.binpb",
+        "check_fixtures/ota_circuit.binpb",
         "check_fixtures/pdk.binpb",
         "edit_fixtures/parameters.binpb",
         "edit_fixtures_golden.txt",

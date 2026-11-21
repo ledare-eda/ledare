@@ -1,0 +1,41 @@
+"""
+    A subcell that leaves bias, a port of the block that its M0's gate joins, unpinned: bias crosses
+    its cut, which it neither pins nor passes through.
+"""
+
+
+def tail_source():
+    """M0, whose drain, tail, crosses the cut to the pair."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_t, bottom),
+                    tail_col := column("tail", to = "top", pin = "top"),
+                    right_end(row_t, bottom),
+                ],
+                rows = [
+                    t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
+                    row_t := row("M0", sd = "up"),
+                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(sources, pair),
+                right_end(sources, pair),
+            ],
+            rows = [
+                sources := cells(tail_source()),
+                t_tail := track(wire("tail", [contacts(sources, "tail"), contacts(pair, "tail")])),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+    ],
+)

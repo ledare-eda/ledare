@@ -1,0 +1,41 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixture strap_pins.stk, a subcell's straps as its pins,
+# which draws circuit.txtpb's capacitor C1 and resistor R1 alone, from outp to
+# vss and to mid.
+top: "rc"
+modules {
+  name: "rc"
+  kind: MANUFACTURABLE
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "mid", "outp", "vss" ]
+    devices {
+      name: "C1"
+      pdk_capacitor {
+        a: "outp"
+        b: "vss"
+        cell: "cap"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "outp"
+        b: "mid"
+        body: "vss"
+        cell: "res"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}

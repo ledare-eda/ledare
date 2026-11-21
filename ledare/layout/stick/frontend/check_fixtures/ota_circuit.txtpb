@@ -1,0 +1,123 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures with subcells that draw the five-transistor
+# OTA whole: circuit.txtpb's pair M1 and M2 on its tail M0, and its loads M3 and
+# M4, without its resistors and capacitor, so that a diagram with subcells,
+# which draws each device of its block, draws them all.
+top: "ota"
+modules {
+  name: "ota"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "inn" direction: INPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bias", "inn", "inp", "outn", "outp", "tail", "vdd", "vss" ]
+
+    devices {
+      name: "M0"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M3"
+      mosfet {
+        d: "outn"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [
+          UNIT_DEVICES,
+          EQUAL_METAL_COVERAGE,
+          NO_UNRELATED_CONDUCTORS
+        ]
+      }
+    }
+    intents {
+      match {
+        members: [ "M3", "M4" ]
+        geometry: [ UNIT_DEVICES ]
+      }
+    }
+    intents { symmetry { a: "M1" b: "M2" } }
+  }
+}

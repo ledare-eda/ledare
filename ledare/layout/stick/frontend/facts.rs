@@ -253,6 +253,9 @@ pub struct Facts {
     pub ports: BTreeMap<String, Port>,
     /// Its matched groups.
     pub groups: Vec<MatchGroup>,
+    /// Its pairs of devices or instances, symmetric (`SymmetryPair`) and
+    /// mirrored (`MirroredPair`), each as declared.
+    pub pairs: Vec<(String, String)>,
     /// Each net whose image under the schematic's pairs is another net.
     pub images: BTreeMap<String, String>,
     /// The PDK's layers.
@@ -338,13 +341,21 @@ impl Facts {
                 (p.name.clone(), Port { role, edge })
             })
             .collect();
+        use circuit_rust_proto::ledare::intent::Kind;
         let groups = netlist
             .intents
             .iter()
             .filter_map(|intent| match &intent.kind {
-                Some(circuit_rust_proto::ledare::intent::Kind::Match(group)) => {
-                    Some(match_group(group))
-                }
+                Some(Kind::Match(group)) => Some(match_group(group)),
+                _ => None,
+            })
+            .collect();
+        let pairs = netlist
+            .intents
+            .iter()
+            .filter_map(|intent| match &intent.kind {
+                Some(Kind::Symmetry(pair)) => Some((pair.a.clone(), pair.b.clone())),
+                Some(Kind::Mirrored(pair)) => Some((pair.a.clone(), pair.b.clone())),
                 _ => None,
             })
             .collect();
@@ -353,6 +364,7 @@ impl Facts {
             devices,
             ports,
             groups,
+            pairs,
             images: images
                 .images
                 .iter()
@@ -370,6 +382,26 @@ impl Facts {
         let images = NetImages::decode_from_slice(images)
             .map_err(|e| format!("not a binary NetImages: {e}"))?;
         Facts::new(&circuit, &images, pdk)
+    }
+
+    /// The facts that a subcell's layout is checked against: the block's,
+    /// but for its ports, which are `ports`, the nets that cross its part's
+    /// cut ([`crate::parts`]): each with the role of the block's port of
+    /// that net where it is one, else none, and no edge, as the edge where
+    /// a parent joins a port is the block's, which a subcell's pin needn't
+    /// reach (stick_format.md, "Subcells").
+    pub fn of_part(&self, ports: &[String]) -> Facts {
+        let ports = ports
+            .iter()
+            .map(|net| {
+                let role = self.ports.get(net).map_or(Role::Unspecified, |p| p.role);
+                (net.clone(), Port { role, edge: None })
+            })
+            .collect();
+        Facts {
+            ports,
+            ..self.clone()
+        }
     }
 
     /// The image of `net` under the schematic's pairs: itself where it has

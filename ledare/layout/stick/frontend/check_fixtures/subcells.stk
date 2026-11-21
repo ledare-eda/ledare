@@ -5,7 +5,9 @@
 
 
 def load():
-    """The load: its tracks `t_gate` and `t_drains` are its own."""
+    """
+        The load: its tracks `t_gate` and `t_drains` are its own, and it pins what crosses its cut.
+    """
     return layout(
         frames = [
             frame(
@@ -16,7 +18,7 @@ def load():
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m, "vdd")),
+                    top := rail("vdd", contacts(row_m, "vdd"), pin = True),
                     row_m := row("M3 | M4", sd = "down"),
                     t_gate := track(wire("outn", [gate(row_m, "outn"), outn_col])),
                     t_drains := track(wire("outn", [contacts(row_m, "outn"), outn_col])),

@@ -241,19 +241,76 @@ layout(
   above 1, which a later change builds. A cycle of calls is refused too.
 - **One subcell stands alone in its row of cells,** as the call is its row's
   whole pattern: a rule that a later change lifts where a block needs it.
+- **Its part.** A subcell has no schematic of its own: in each variant, its part
+  is a cut of the block's circuit. It owns the devices in its rows and the
+  instances in its rows of cells, and its ports are the nets that cross the cut:
+  each net that something that it owns joins, a device, an instance or its own
+  metal, a rail, a wire, a column or a strap, where something on the other side
+  joins it too: a device or an instance that it doesn't own, the metal of the
+  block's own layout or of another subcell, or a port of the block. A tap rail
+  of `vss` in a subcell crosses its cut so, as `vss` is a port of the block, and
+  so does a net that the subcell's devices alone join where the block's own
+  layout draws a tap rail of it. Moving a cut changes neither the netlist nor a
+  device's name.
 - **In each variant** ([Each variant checks](#each-variant-checks)), each
-  subcell's layout is resolved in its own scope, its `when`s by its own
-  formulas, and checked against the block's circuit as the block's own layout
-  is. The row of cells that calls it takes the subcell's pins as its contacts,
-  by net: those that its wires, columns and rails pin, and the ports that its
-  `pass_through` passes. They are its contacts for every check and for the
-  symmetry statements, where a lone subcell, as a lone cell, may give a
-  `mirror_x` its centre; where they stand is the placement's to check. Its part
-  of the circuit, and the nets that cross it, are a later change's.
+  subcell that the block's layout calls there is resolved in its own scope, its
+  `when`s by its own formulas, and checked against the block's whole circuit,
+  with its part's ports as the ports: what its `pass_through` passes, and which
+  pins the pin checks read, but at no edge of the block's, which its pins
+  needn't reach. The row of cells that calls it takes the subcell's pins as its
+  contacts, by net: those that its wires, columns and rails pin, and the ports
+  that its `pass_through` passes. They are its contacts for every check and for
+  the symmetry statements, where a lone subcell, as a lone cell, may give a
+  `mirror_x` its centre; where they stand is the placement's to check. A subcell
+  whose call a variant's `when` drops isn't drawn there, and nothing of it is
+  evaluated or checked there, its `require`s among it, nor a merge of its tracks
+  judged there ([Editing tracks](#editing-tracks)), though the file reads and
+  types whole.
+- **The call tree is checked whole,** in each variant:
+  - the block's layout and its subcells draw each device, and place each
+    instance, of the block's circuit exactly once between them: a second is
+    refused at its row, and one that none draws at the block's layout. A diagram
+    without subcells leaves the latter to `Layout.finish`, as before;
+  - a subcell isn't named after a device or an instance of the block's circuit,
+    as the row that calls it places it as an instance of its name;
+  - a subcell pins each net that crosses its cut, or passes it through
+    (`pass_through`), and pins no other, as no parent would join that pin;
+  - no pair of the schematic's, symmetric or mirrored, is split between two
+    diagrams, as nothing holds a point of one solve against one of another;
+  - a subcell that draws a pair has a real axis at its x = 0, which its rows
+    align on: one frame, with a row whose pattern has a `|`;
+  - a subcell states no `pins_at`, and isn't turned 90 or 270, which isn't built
+    yet;
+  - a subcell's `allow_unrelated_conductors` waives only a matched group that it
+    draws whole. A group that several diagrams draw is the block's own layout's
+    to waive, as matching measures it on the block's cell, and a subcell's
+    waiver covers its own drawing alone. The block's parameters'
+    `no_matched_enclosures`, which no diagram states, are the block's, and cover
+    its whole drawing, its subcells' among it;
+  - no name of a subcell's own, a formula's or a label's, is a top-level formula
+    that its top-level formulas read: its derived source would bind it twice.
+    Rename its own.
+- **Its derived source** is the subcell printed apart as a whole diagram,
+  without notes: the top-level formulas that it reads, transitively and in the
+  file's order, then its own formulas, then its layout. The block's own layout
+  has one too, which keeps its calls, of subcells defined apart from it. Each
+  depends on its scope and those formulas alone, so a line inserted elsewhere,
+  or a note's edit, leaves it as it is. The steps after the front end read a
+  scope's derived source, and name the subcell and a line of it in what they
+  say, `compensation:4`; `stick_check`, the formatter and the track edits read
+  the whole file and give its own lines. `stick_check` and `stick_expand` read a
+  derived source that `stick_declarations` wrote, given a subcell's part,
+  `--part=<part.binpb>`, or, for the block's own layout's, the directory of its
+  subcells, `--subcells=<dir>`.
 - **Not drawn yet.** A block's build refuses a diagram with a subcell at its
   first action, `stick_declarations`, at each `def`: subcells aren't drawn yet.
   `stick_check`, the formatter and the track edits read and check such a diagram
-  whole.
+  whole. Given a directory,
+  `stick_declarations --subcells=<dir> --source=<file>` writes what the build's
+  steps of each subcell will read, each subcell's derived source, rows'
+  declarations and statements, and part, under `<dir>/level_1/<def>/`, and the
+  block's own from its derived source (decisions/routing.md, "A subcell's part
+  is a cut of its block's circuit, ...").
 
 ## Notes
 

@@ -371,14 +371,21 @@ impl Expansion<'_> {
     }
 
     /// `cells(...)`: its halves as `instances` reads them, the instances
-    /// that it mirrors and each turn, as `Instances` holds them.
+    /// that it mirrors and each turn, as `Instances` holds them. A row that
+    /// calls a subcell places it alone, as one instance named after its
+    /// `def`, which no instance of the schematic is: the rows' placement
+    /// places it as the subcell's cell, an instance of no circuit
+    /// (stick_format.md, "Subcells").
     fn instances(&mut self, id: Id, row: &stick_frontend::variant::Cells) -> Native {
         let name = Value::Str(self.label(id));
         let text = &row.pattern.text;
-        let (left, right) = rows_declarations::instances(text).unwrap_or_else(|wrong| {
-            self.refused(id, &rows_declarations::instances_call(text, &name), wrong);
-            (row.pattern.left.clone(), row.pattern.right.clone())
-        });
+        let (left, right) = match &row.subcell {
+            Some(subcell) => (vec![subcell.clone()], None),
+            None => rows_declarations::instances(text).unwrap_or_else(|wrong| {
+                self.refused(id, &rows_declarations::instances_call(text, &name), wrong);
+                (row.pattern.left.clone(), row.pattern.right.clone())
+            }),
+        };
         let found = Instances {
             left,
             right,

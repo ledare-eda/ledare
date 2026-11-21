@@ -1,0 +1,29 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures of rows of cells with subcells that place
+# cells_circuit.txtpb's comparator XC alone, its inputs topn and topp its own.
+top: "comparator"
+modules {
+  name: "comparator"
+  kind: MANUFACTURABLE
+  ports { name: "clk" direction: INPUT role: CLOCK }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "clk", "outn", "outp", "topn", "topp", "vdd", "vss" ]
+
+    instances {
+      name: "XC"
+      module: "comparator"
+      connections { port: "clk" net: "clk" }
+      connections { port: "inn" net: "topn" }
+      connections { port: "inp" net: "topp" }
+      connections { port: "outn" net: "outn" }
+      connections { port: "outp" net: "outp" }
+      connections { port: "vdd" net: "vdd" }
+      connections { port: "vss" net: "vss" }
+    }
+  }
+}

@@ -250,13 +250,17 @@ def declarations(
     variant: Variant,
     output: Path,
     statements: Path,
+    subcell_depth: int = 1,
 ) -> None:
     """Step 1: the rows' declarations of `diagram` in `variant`, a binary
     `ledare.rows.Declarations`, written to `output`, and the statements
     that the rows draw by, a binary `ledare.Statements`, to `statements`,
     as `stick_declarations` writes them: a DiagramError at the stage
     `declarations` with the front end's diagnostics, each at its place,
-    where the diagram fails in the variant."""
+    where the diagram fails in the variant. `subcell_depth` is the block's
+    (`ledare_block`'s `subcell_depth`), the levels of subcells that its
+    diagram may nest, 1 where a subcell calls none (stick_format.md,
+    "Subcells")."""
     ran = _run(
         programs.declarations,
         diagram,
@@ -264,6 +268,7 @@ def declarations(
         variant,
         f"--output={output}",
         f"--statements={statements}",
+        f"--subcell-depth={subcell_depth}",
     )
     if ran.returncode:
         raise DiagramError("declarations", diagram.block, ran.stdout)

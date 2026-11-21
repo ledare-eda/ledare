@@ -26,6 +26,17 @@ pub fn read(text: &str, schema: &Schema) -> Result<Document, Vec<Diagnostic>> {
     Reader::new(text, schema, true).read()
 }
 
+/// Reads `text`, a derived source, a scope of a diagram printed apart
+/// ([`crate::print::derived`]), as [`read`] reads a diagram, but that it
+/// defines no subcell, and each subcell that its rows of cells call is
+/// defined in another file, whose part the caller gives
+/// ([`crate::resolve_derived`]; stick_format.md, "Subcells").
+pub fn read_derived(text: &str, schema: &Schema) -> Result<Document, Vec<Diagnostic>> {
+    let mut reader = Reader::new(text, schema, true);
+    reader.derived = true;
+    reader.read()
+}
+
 /// The name that `text` is, read as the reader reads every name, by Ruff's
 /// parser: a Python identifier, normalized as Python normalizes one (NFKC,
 /// so that `ﬁx` reads as `fix`); `None` where `text` alone is no name, as a
@@ -253,6 +264,13 @@ struct Reader<'t> {
     unbound: Vec<(String, Span)>,
     /// Every call of a subcell, in the order of the text.
     calls: Vec<Call>,
+    /// Whether the block's own layout is being read.
+    in_layout: bool,
+    /// The top-level formulas that the block's own layout names.
+    layout_names: BTreeSet<String>,
+    /// Whether the text is a derived source (`read_derived`), whose calls
+    /// are of subcells that another file defines.
+    derived: bool,
 }
 
 impl<'t> Reader<'t> {
@@ -274,6 +292,9 @@ impl<'t> Reader<'t> {
             references: Vec::new(),
             unbound: Vec::new(),
             calls: Vec::new(),
+            in_layout: false,
+            layout_names: BTreeSet::new(),
+            derived: false,
         }
     }
 
@@ -370,6 +391,14 @@ impl<'t> Reader<'t> {
                     self.reading = None;
                 }
                 Stmt::FunctionDef(def) => {
+                    if self.derived {
+                        self.error(
+                            span(def.name.range),
+                            "a `def` in a derived source, which is one scope printed apart, its \
+                             subcells' derived sources apart from it",
+                        );
+                        continue;
+                    }
                     if last.is_some_and(|last| index > last) {
                         self.error(
                             span(def.name.range),
@@ -414,7 +443,9 @@ impl<'t> Reader<'t> {
                 self.error(span(call.range()), "a file has one `layout(...)`");
                 continue;
             }
+            self.in_layout = true;
             layout = Some(self.layout(call).unwrap_or_else(|| empty_layout(call)));
+            self.in_layout = false;
         }
         let end = Span::new(self.text.len() as u32, self.text.len() as u32);
         let Some(layout) = layout else {
@@ -427,12 +458,15 @@ impl<'t> Reader<'t> {
             self.check_names(&formulas, &used, &subcells);
         }
         if self.diagnostics.is_empty() {
+            let names = std::mem::take(&mut self.layout_names);
+            let globals = self.closure(names);
             Ok(Document {
                 schema: Arc::new(self.schema.clone()),
                 note,
                 formulas,
                 subcells,
                 layout,
+                globals,
             })
         } else {
             Err(self.sorted())
@@ -683,7 +717,12 @@ impl<'t> Reader<'t> {
         if self.checking {
             self.check_names(formulas, &used, &[]);
         }
-        // Transitively, through the top-level formulas that they name.
+        self.closure(direct)
+    }
+
+    /// The top-level formulas `direct`, and those that they name,
+    /// transitively, in the order of the file.
+    fn closure(&self, direct: BTreeSet<String>) -> Vec<String> {
         let mut globals = direct.clone();
         let mut queue: Vec<String> = direct.into_iter().collect();
         while let Some(name) = queue.pop() {
@@ -705,7 +744,8 @@ impl<'t> Reader<'t> {
         let mut called: BTreeMap<&str, Span> = BTreeMap::new();
         for call in &calls {
             let name = call.name.as_str();
-            if !self.defs.contains_key(name) {
+            // A derived source's calls are of subcells defined elsewhere.
+            if !self.defs.contains_key(name) && !(self.derived && !self.top.contains_key(name)) {
                 let message = if self.top.contains_key(name) {
                     format!(
                         "`{name}()` calls a formula: a row of cells calls a subcell, `def \
@@ -2997,14 +3037,20 @@ impl Host for Reader<'_> {
             return;
         }
         // What each top-level formula names, which a subcell that names it
-        // reads too, checked or not.
-        if let Some(reading) = &self.reading
-            && self.top.contains_key(name)
-        {
-            self.names_of
-                .entry(reading.clone())
-                .or_default()
-                .insert(name.to_string());
+        // reads too, checked or not; and what the block's own layout names.
+        if self.top.contains_key(name) {
+            match &self.reading {
+                Some(reading) => {
+                    self.names_of
+                        .entry(reading.clone())
+                        .or_default()
+                        .insert(name.to_string());
+                }
+                None if self.in_layout => {
+                    self.layout_names.insert(name.to_string());
+                }
+                None => {}
+            }
         }
         if !self.checking {
             return;

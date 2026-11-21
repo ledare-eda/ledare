@@ -1,0 +1,42 @@
+"""
+    A subcell that pins mid, by a column and by a strap, which crosses no cut: its R1 and R2 alone
+    join it, and it is no port of the block, so no parent would join either pin.
+"""
+
+
+def divider():
+    """R1 and R2, from outp to vss through mid."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(chain, body),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    mid_col := column("mid", to = "top", pin = "top"),
+                    right_end(chain, body),
+                ],
+                rows = [
+                    chain := resistors("R1 R2", body := rail("vss", pin = True)),
+                ],
+                straps = [
+                    strap("outp", contacts(chain, "outp"), outp_col),
+                    strap("mid", contacts(chain, "mid"), mid_col, pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(divided),
+                right_end(divided),
+            ],
+            rows = [
+                divided := cells(divider()),
+            ],
+        ),
+    ],
+)

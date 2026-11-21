@@ -1,0 +1,39 @@
+"""
+    A subcell named X1, as an instance of the block's circuit is: the row that calls it would place
+    it as an instance of that name.
+"""
+
+
+def X1():
+    """The chain, X1 and X2, whose pins `pass_through` passes as the subcell's."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(chain),
+                    right_end(chain),
+                ],
+                rows = [
+                    chain := cells("X1 X2"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(chain),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                right_end(c),
+            ],
+            rows = [
+                c := cells(X1()),
+            ],
+        ),
+    ],
+)

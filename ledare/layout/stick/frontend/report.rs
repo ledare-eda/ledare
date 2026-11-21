@@ -8,7 +8,9 @@ use formulas::{Diagnostic, Pdk};
 use crate::document::Document;
 use crate::evaluate::{evaluate, switches};
 use crate::facts::Facts;
-use crate::resolve::resolve;
+use crate::read_resolved;
+use crate::resolve::{Scope, resolve};
+use crate::variant::Variant;
 
 /// A declared variant of a block on one of its PDKs.
 pub struct VariantFacts<'a> {
@@ -55,32 +57,7 @@ pub fn check_variants(text: &str, document: &Document, variants: &[VariantFacts]
         match resolve(document, &switches, &values, variant.facts) {
             Ok(resolved) => {
                 report.passed.push(variant.name.clone());
-                // The block's own layout's points, and each subcell's.
-                let points = resolved
-                    .unpaired
-                    .iter()
-                    .chain(resolved.subcells.iter().flat_map(|s| &s.variant.unpaired));
-                for point in points {
-                    let lines: Vec<String> = point
-                        .statements
-                        .iter()
-                        .map(|range| line(text, range.start).to_string())
-                        .collect();
-                    let s = if lines.len() == 1 { "" } else { "s" };
-                    unpaired.push(
-                        Diagnostic::new(
-                            point.range,
-                            format!(
-                                "{} has no image under the symmetry statement{s} at line{s} {} \
-                                 that compare{} it",
-                                point.point,
-                                lines.join(", "),
-                                if lines.len() == 1 { "s" } else { "" }
-                            ),
-                        )
-                        .in_variant(&variant.name),
-                    );
-                }
+                unpaired.extend(unpaired_points(text, &resolved, &variant.name));
             }
             Err(failed) => {
                 diagnostics.extend(failed.into_iter().map(|d| d.in_variant(&variant.name)));
@@ -90,6 +67,70 @@ pub fn check_variants(text: &str, document: &Document, variants: &[VariantFacts]
     report.diagnostics = Diagnostic::merge(diagnostics);
     report.unpaired = Diagnostic::merge(unpaired);
     report
+}
+
+/// Checks `text`, a derived source of the scope `scope` that
+/// `stick_declarations` wrote in `variant` (stick_format.md, "Subcells"),
+/// in that variant, as [`check_variants`] checks a whole file in each:
+/// read by [`crate::read_derived`] and resolved by
+/// [`crate::resolve_derived`], at its places in `text`.
+pub fn check_derived(
+    text: &str,
+    schema: &formulas::Schema,
+    variant: &VariantFacts,
+    scope: Scope,
+) -> Report {
+    let mut report = Report::default();
+    match read_resolved(
+        text,
+        schema,
+        variant.parameters,
+        variant.pdk.clone(),
+        variant.facts,
+        Some(scope),
+    ) {
+        Ok(resolved) => {
+            report.passed.push(variant.name.clone());
+            report.unpaired = unpaired_points(text, &resolved, &variant.name);
+        }
+        Err(failed) => {
+            report.diagnostics = failed
+                .into_iter()
+                .map(|d| d.in_variant(&variant.name))
+                .collect();
+        }
+    }
+    report
+}
+
+/// The points of `resolved`, resolved from `text` in the variant `name`,
+/// that the symmetry statements that compare them give no image, the block's
+/// own layout's and each subcell's, each a diagnostic at its place.
+fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic> {
+    resolved
+        .unpaired
+        .iter()
+        .chain(resolved.subcells.iter().flat_map(|s| &s.variant.unpaired))
+        .map(|point| {
+            let lines: Vec<String> = point
+                .statements
+                .iter()
+                .map(|range| line(text, range.start).to_string())
+                .collect();
+            let s = if lines.len() == 1 { "" } else { "s" };
+            Diagnostic::new(
+                point.range,
+                format!(
+                    "{} has no image under the symmetry statement{s} at line{s} {} that \
+                     compare{} it",
+                    point.point,
+                    lines.join(", "),
+                    if lines.len() == 1 { "s" } else { "" }
+                ),
+            )
+            .in_variant(name)
+        })
+        .collect()
 }
 
 /// The line, from 1, of the byte `at` of `text`.

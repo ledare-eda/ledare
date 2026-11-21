@@ -1,0 +1,50 @@
+"""
+    A subcell whose call a `when` drops: it isn't drawn in the variant, and nothing of it is
+    evaluated or checked there, its `require`, which fails, among it, though the block's own layout
+    draws M0, as it does, in its place.
+"""
+
+apart = p().gap > 1000
+
+
+def tail_source():
+    """M0, whose drain, tail, crosses the cut to the pair."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_t, bottom),
+                    tail_col := column("tail", to = "top", pin = "top"),
+                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    right_end(row_t, bottom),
+                ],
+                rows = [
+                    t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
+                    row_t := row("M0", sd = "up"),
+                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
+                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            require(False, why = "a variant that draws it fails"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(sources, own, pair),
+                right_end(sources, own, pair),
+            ],
+            rows = [
+                sources := cells(tail_source(), when = apart),
+                own := row("M0", sd = "up", when = not apart),
+                t_tail := track(wire("tail", [contacts(own, "tail"), contacts(pair, "tail")])),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+    ],
+)

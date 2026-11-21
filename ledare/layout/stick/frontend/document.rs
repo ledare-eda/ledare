@@ -43,6 +43,10 @@ pub struct Document {
     pub subcells: Vec<Subcell>,
     /// `layout(...)`, the file's last statement.
     pub layout: Layout,
+    /// The top-level formulas that its layout reads, by name, in the order
+    /// of the file: those that a formula or a `when` of it names, and those
+    /// that they name, transitively, as a [`Subcell`]'s `globals` are its.
+    pub globals: Vec<String>,
 }
 
 impl Document {

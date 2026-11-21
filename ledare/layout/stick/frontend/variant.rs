@@ -52,20 +52,25 @@ pub struct Variant {
     /// of `left_of` and `above` read the same rule, and the expansion
     /// states each as the graph's orders.
     pub bound: Vec<Bound>,
-    /// Each subcell of the diagram, resolved in its own scope, in the order
-    /// of the text: none of a subcell's own.
+    /// Each subcell of the diagram that the block's layout calls in the
+    /// variant, resolved in its own scope, in the order of the text: none of
+    /// a subcell's own. A subcell whose call a `when` drops isn't drawn
+    /// there, and isn't here.
     pub subcells: Vec<Subcell>,
 }
 
 /// A subcell of the diagram in the variant: its layout resolved in its own
 /// scope, its labels and formulas its own, and checked against the block's
-/// circuit, as the block's own layout is (stick_format.md, "Subcells").
+/// circuit, with its part's ports as the ports, and its part, a cut of the
+/// block's circuit (stick_format.md, "Subcells").
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subcell {
     /// Its name, its `def`'s.
     pub name: String,
     /// Its layout, of its own things.
     pub variant: Variant,
+    /// Its part.
+    pub part: crate::parts::Part,
 }
 
 impl Variant {

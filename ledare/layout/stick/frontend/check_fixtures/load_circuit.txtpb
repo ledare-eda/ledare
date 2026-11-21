@@ -1,0 +1,56 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures with subcells that draw circuit.txtpb's loads
+# M3 and M4 alone, a matched group, between rails of vss.
+top: "load"
+modules {
+  name: "load"
+  kind: MANUFACTURABLE
+  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "outn", "outp", "vdd", "vss" ]
+
+    devices {
+      name: "M3"
+      mosfet {
+        d: "outn"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M4"
+      mosfet {
+        d: "outp"
+        g: "outn"
+        s: "vdd"
+        b: "vdd"
+        cell: "pfet"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "M3", "M4" ]
+        geometry: [ UNIT_DEVICES ]
+      }
+    }
+  }
+}

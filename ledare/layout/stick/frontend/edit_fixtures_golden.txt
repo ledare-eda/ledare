@@ -338,24 +338,24 @@ references.stk:24:59: the edit leaves "outp" at `pair`'s contacts of "outp" on `
 
 == subcell.stk: --subcell=load merge t_drains t_outp --order=upper,lower
 edits:
-- 19                     t_drains := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
-- 20                     t_outp := track(wire("outp", [contacts(row_m, "outp"), outp_col])),
-+ 19                     t_drains := track(
-+ 20                         wire("outn", [contacts(row_m, "outn"), outn_col]),
-+ 21                         wire("outp", [contacts(row_m, "outp"), outp_col]),
-+ 22                     ),
-- 25             above(t_gate, t_outp),
-+ 27             above(t_gate, t_drains),
+- 21                     t_drains := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
+- 22                     t_outp := track(wire("outp", [contacts(row_m, "outp"), outp_col])),
++ 21                     t_drains := track(
++ 22                         wire("outn", [contacts(row_m, "outn"), outn_col]),
++ 23                         wire("outp", [contacts(row_m, "outp"), outp_col]),
++ 24                     ),
+- 27             above(t_gate, t_outp),
++ 29             above(t_gate, t_drains),
 
 == subcell.stk: --subcell=load move t_gate --below=t_drains
 edits:
-- 18                     t_gate := track(wire("outn", [gate(row_m, "outn"), outn_col])),
-+ 19                     t_gate := track(wire("outn", [gate(row_m, "outn"), outn_col])),
+- 20                     t_gate := track(wire("outn", [gate(row_m, "outn"), outn_col])),
++ 21                     t_gate := track(wire("outn", [gate(row_m, "outn"), outn_col])),
 
 == subcell.stk: move t_outp --above=t_drains
 edits:
-- 45                 t_drains := track(wire("outn", [contacts(pair, "outn"), outn_col])),
-+ 46                 t_drains := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+- 47                 t_drains := track(wire("outn", [contacts(pair, "outn"), outn_col])),
++ 48                 t_drains := track(wire("outn", [contacts(pair, "outn"), outn_col])),
 
 == subcell.stk: --subcell=nowhere move t_gate --below=t_drains
 refused:
@@ -363,9 +363,15 @@ subcell.stk:1:1: no subcell is named `nowhere`: the diagram's are `load`
 """The channel's fixture with its load drawn apart, as a subcell."""
 ^
 
+== subcell_dropped.stk: --subcell=spare merge t1 t2 --order=upper,lower
+edits:
+- 24                     t1 := track(wire("vss", a, c)),
+- 25                     t2 := track(wire("vss", b, d)),
++ 24                     t1 := track(wire("vss", a, c), wire("vss", b, d)),
+
 == subcell_mirror.stk: merge t1 t2 --order=lower,upper; merge t3 t4 --order=upper,lower
 refused:
-subcell_mirror.stk:43:29: the order writes the wire on "vss" of `t1` after the wire on "vss" of `t2`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
+subcell_mirror.stk:44:29: the order writes the wire on "vss" of `t1` after the wire on "vss" of `t2`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
                 t1 := track(wire("vss", a, b)),
                             ^^^^^^^^^^^^^^^^^
 

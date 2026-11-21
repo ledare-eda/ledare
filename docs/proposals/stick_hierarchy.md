@@ -600,8 +600,21 @@ PDK.
 | Named cuts, the G13 lines and outcomes, the end pads' outcomes | moved: facts of geometry; each name, and each `at` that names it, qualified by its def, as two defs may reuse a local via label, by which the redundant cuts' reasons are keyed |
 | `single_cuts` and `no_end_pads` without `at` | scoped to the subcell's own cuts on the net; the block's net-wide waivers don't cover them either |
 | Transistor rows, tap rows, guard rings, least rows and widths, gaps alike, single-cut nets | kept in its frame, the subcell's path, transform and box; a ring reported as `<path>/<name>` |
-| `no_matched_enclosures`, `allow_unrelated_conductors` | merged by device names only once a waiver's owner and scope are settled ([Open questions](#open-questions)): matching applies a waiver of exact membership to the whole group, so one merged from one cut could excuse geometry in another |
+| `allow_unrelated_conductors` | kept to the geometry that the subcell owns, never merged by device names: a subcell waives only a matched group that it draws whole, and its waiver covers its own drawing alone, not its placer's metal over its gates; a group that several diagrams draw is the block's own layout's to waive, as matching measures it on the block's cell (below) |
+| `no_matched_enclosures` | none of its own: it comes from the block's parameters, so it is the block's, and covers the block's whole assembled drawing, the subcells' among it |
 
+- **A matched group across a cut** is the block's to waive. The block's own
+  layout has authority over a group that several diagrams draw, and its waiver
+  covers the whole cell, where matching measures the group. A def's
+  `allow_unrelated_conductors` applies only to a group that it draws whole, and
+  only to its own drawing, and the flatten keeps each waiver to the geometry
+  that its diagram owns, so that no waiver covers geometry drawn outside its
+  scope. `no_matched_enclosures` comes from the block's parameters
+  (rows/place_rows.rs), so it applies to the block's whole assembled drawing,
+  the subcells' among it: the root's authority, not a waiver merged from a cut.
+  The front end refuses a def's waiver of a group that it doesn't draw whole
+  (S1; [decisions/routing.md](../decisions/routing.md), "A subcell's part is a
+  cut of its block's circuit, ...").
 - **The checks that read a scope** are the guard rings', the well bias's and the
   source taps', each in the scope's frame, and the sign-off table's, which
   reports a subcell's stated records by its path. A subcell has no sign-off of
@@ -1242,10 +1255,6 @@ stands alone in its row of cells in Phase 2, and a def in another file, named by
 - **In a script that mixes Stick's things and the IR's:** the graph's order, by
   which the solve breaks ties; what holds an IR-level thing's image inside a
   frame with a symmetry statement; and a name that both kinds would take.
-- **A matched group that spans a cut:** which diagram may waive its enclosures
-  or conductors, and which drawings the waiver applies to, so that a merged
-  waiver covers no geometry drawn outside its scope. Settled by the step that
-  places a subcell's records (step 11).
 - **A script's `place_rows` and a rail joined to a column that the placed rows
   decide:** the rail is placed before the column exists, so its join would be
   stated late too. Added when a block needs it.

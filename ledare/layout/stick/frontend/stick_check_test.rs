@@ -4,8 +4,22 @@
 //! and one that fails, which exits 1 and prints each diagnostic once, with
 //! the variants that it holds in; and with an argument that doesn't read,
 //! which exits 2.
+//!
+//! And on the derived sources of a check fixture with a subcell
+//! (stick_format.md, "Subcells"), in one variant: the subcell's, given its
+//! part (`--part`), and the block's own layout's, given a directory of its
+//! subcells' parts (`--subcells`), each pass; the block's, given a directory
+//! that isn't there, is refused at its call of a subcell of no part; and a
+//! part given with two variants, of which it is of one, exits 2.
 
 use std::process::{Command, Output};
+use std::sync::Arc;
+
+use buffa::Message;
+use stick_frontend::{
+    DescriptorPool, DynamicMessage, Facts, Pdk, PdkLayers, Schema, derived, evaluate, read,
+    resolve, switches,
+};
 
 /// The file that an rlocation path, an argument of the test's, names.
 fn runfile(runfiles: &runfiles::Runfiles, flag: &str) -> String {
@@ -72,4 +86,112 @@ fn main() {
     let err = String::from_utf8_lossy(&wrong.stderr);
     assert_eq!(wrong.status.code(), Some(2), "{err}");
     assert!(err.contains("not --variant=name:pdk:"), "{err}");
+
+    derived_sources(&runfiles);
+}
+
+/// `stick_check` on the derived sources of `subcells_pin_internal.stk`, of
+/// its block, pair_circuit.txtpb, as `stick_declarations` writes them in its
+/// variant on gf180mcuD.
+fn derived_sources(runfiles: &runfiles::Runfiles) {
+    let file = |flag: &str| runfile(runfiles, flag);
+    let bytes = |flag: &str| std::fs::read(file(flag)).expect(flag);
+    let tmp = std::path::PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
+    let path = |name: &str| tmp.join(name).to_string_lossy().into_owned();
+    let message = "ledare.stick_test.StickTestParameters";
+    let pool = Arc::new(DescriptorPool::decode(&bytes("--descriptors")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).unwrap();
+    let facts = Facts::decode(&bytes("--internal_circuit"), &bytes("--images"), layers).unwrap();
+    let pdks = [Pdk::new("gf180mcuD"), Pdk::new("sky130A")];
+    let schema = Schema::new(&pool, message, &pdks).unwrap();
+    let mut parameters = DynamicMessage::new_by_name(pool.clone(), message).unwrap();
+    parameters.merge(&bytes("--internal_parameters")).unwrap();
+    let text = std::fs::read_to_string(file("--internal")).unwrap();
+    let document = read(&text, &schema).unwrap();
+    let pdk = pdks[0].clone();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let whole = resolve(
+        &document,
+        &switches(&document, &parameters, pdk),
+        &values,
+        &facts,
+    )
+    .unwrap();
+    let part = &whole.subcells[0].part;
+    std::fs::write(
+        path("tail_source.stk"),
+        derived(&document, Some("tail_source")).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(path("block.stk"), derived(&document, None).unwrap()).unwrap();
+    let level = tmp.join("subcells/level_1/tail_source");
+    std::fs::create_dir_all(&level).unwrap();
+    std::fs::write(level.join("part.binpb"), part.message().encode_to_vec()).unwrap();
+    let variant = |pdk: &str| {
+        format!(
+            "--variant=fixture:{pdk}:{}:{}:{}:{}",
+            file("--internal_parameters"),
+            file("--internal_circuit"),
+            file("--images"),
+            file("--pdk")
+        )
+    };
+    let check = |diagram: &str, flags: &[String]| {
+        Command::new(file("--stick_check"))
+            .arg(format!("--diagram={}", path(diagram)))
+            .arg(format!("--descriptors={}", file("--descriptors")))
+            .arg(format!("--message={message}"))
+            .arg("--pdks=gf180mcuD,sky130A")
+            .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+            .args(flags)
+            .output()
+            .expect("stick_check runs")
+    };
+    let subcell = check(
+        "tail_source.stk",
+        &[
+            variant("gf180mcuD"),
+            format!("--part={}", level.join("part.binpb").display()),
+        ],
+    );
+    let out = String::from_utf8_lossy(&subcell.stdout);
+    assert_eq!(subcell.status.code(), Some(0), "{out}");
+    assert!(
+        out.ends_with("tail_source: 1 of 1 variants pass\n"),
+        "{out}"
+    );
+    let block = check(
+        "block.stk",
+        &[
+            variant("gf180mcuD"),
+            format!("--subcells={}", path("subcells")),
+        ],
+    );
+    let out = String::from_utf8_lossy(&block.stdout);
+    assert_eq!(block.status.code(), Some(0), "{out}");
+    let none = check(
+        "block.stk",
+        &[
+            variant("gf180mcuD"),
+            format!("--subcells={}", path("absent")),
+        ],
+    );
+    let out = String::from_utf8_lossy(&none.stdout);
+    assert_eq!(none.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains("this row of cells calls the subcell `tail_source`, whose part isn't given"),
+        "{out}"
+    );
+    let two = check(
+        "tail_source.stk",
+        &[
+            variant("gf180mcuD"),
+            variant("sky130A"),
+            format!("--part={}", level.join("part.binpb").display()),
+        ],
+    );
+    let err = String::from_utf8_lossy(&two.stderr);
+    assert_eq!(two.status.code(), Some(2), "{err}");
+    assert!(err.contains("give one --variant"), "{err}");
 }

@@ -7005,15 +7005,15 @@ Python's own way to write a scope, which every reader knows.
   twice, or never, a call of no `def`, and a cycle are refused. A call inside a
   `def` is refused, naming `ledare_block`'s `subcell_depth`, until nesting is
   built.
-- **Until the parts,** each variant checks a subcell's layout in its own scope
-  against the block's circuit, as the block's own layout is checked, and a row
-  of cells that calls one places no instance: its contacts are the subcell's
-  pins by net, those that it makes and the ports that its `pass_through` passes,
-  in `resolve` and in the build that judges a merge alike. The parts, the nets
-  that cross a cut and the tree's checks are the next change's
-  (stick_hierarchy.md, step 10).
+- **Each variant checks a subcell against its part,** a cut of the block's
+  circuit, and the call tree whole ("A subcell's part is a cut of its block's
+  circuit, ..."). A row of cells that calls one places no instance: its contacts
+  are the subcell's pins by net, those that it makes and the ports that its
+  `pass_through` passes, in `resolve` and in the build that judges a merge
+  alike.
 - **Not drawn yet:** `stick_declarations`, a block's first Stick action, refuses
-  a diagram with a subcell at each `def`, until the build draws subcells (step
+  a diagram with a subcell at each `def` where the build gives it no directory
+  for its subcells, as today's doesn't, until the build draws subcells (step
   11). The refusal stands there, and not in the front end, so that
   `stick_check`, the formatter, the track edits and the front end's own fixtures
   read and check a diagram with subcells whole.
@@ -7041,6 +7041,101 @@ may not shadow a top-level one (Python allows it, and resolving by binding keeps
 each name one thing in its scope); `#` comments as notes (`print` couldn't keep
 them in place). A def in another file, `load("x.stk", "name")`, is a later
 extension.
+
+**A subcell's part is a cut of its block's circuit, found in each variant from
+what the subcell draws, whose crossing nets are exactly its pins; one front end
+checks the call tree whole, and writes each subcell's chain's inputs from its
+derived source.** The user's decision 21 of 2026-11-21: a subcell has no
+schematic of its own, so moving a cut changes neither the netlist, nor a
+device's name, nor the simulations or the spec
+([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), "What a
+subcell is drawn and checked against"); the rules are
+[stick_format.md, Subcells](../stick_format.md#subcells).
+
+- **The part** (`stick_frontend::Part`, frontend/part.proto) is found from the
+  whole call tree's drawings in the variant: it owns the devices in its
+  subcell's rows and the instances in its rows of cells, and its ports are each
+  net that something that it owns joins, a device, an instance or its own metal
+  (a rail, a wire, a column, a strap), where something on the other side joins
+  it too: a device or an instance that it doesn't own, the metal of the block's
+  own layout or of another subcell, or a port of the block. Both sides' metal
+  counts: a subcell's tap rail of `vss` is a piece of `vss` that its parent must
+  join, and a block's tap rail of a net that the subcell's devices alone join is
+  a piece that the subcell must give it a pin to join. A part has a real axis
+  where its layout is one frame with a row whose pattern has a `|`, on which the
+  rows' placement aligns its rows.
+- **A subcell is resolved against the block's whole circuit with its part's
+  ports as the ports** (`Facts::of_part`): its `pass_through` passes those, and
+  its pins stand at no edge of the block's. A subcell pins, or passes through,
+  each port and no other net, so its pins are its part's ports, which its
+  callers' rows of cells take as their contacts. A derived source takes its
+  boundary from its part, which the file's front end found from both sides of
+  the cut, as the derived source alone can't.
+- **The tree's checks** (`parts::check_tree`), in each variant: in a diagram
+  with subcells, each device and instance of the block's circuit drawn by
+  exactly one diagram, one that none draws refused at the block's layout
+  (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against"),
+  as a subcell's drawing counts only what it owns; a diagram without subcells
+  leaves the device that it doesn't draw to `finish`, as before. Each crossing
+  net pinned or passed through, and no other pinned; no pair split between two
+  diagrams, which the rows' `check_pairs`, reading one diagram's rows, doesn't
+  see; a real axis in a subcell that draws a pair, as `check_pairs` returns
+  early without one; no `pins_at` and no quarter turn of a subcell; no subcell
+  named after a device or an instance of the block's circuit, as the row that
+  calls it places it as an instance of its name, which the placement, the
+  drawing and the flatten would take for the circuit's; no name of a subcell's
+  own that its globals read, which its derived source would bind twice. **A
+  subcell whose call a `when` drops is neither evaluated nor checked in that
+  variant**, its `require`s among it, nor is a track edit's merge of its tracks
+  judged there (`judge_merge`), though the file reads and types whole.
+- **Waivers of a matched group across a cut.** A group that several diagrams
+  draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
+  matching measures it on the block's cell; a subcell waives only a group that
+  it draws whole, and its waiver covers its own drawing alone, which the step
+  that flattens it must keep to the geometry that the subcell owns. The block's
+  parameters' `no_matched_enclosures`, which no diagram states
+  (rows/place_rows.rs), are the block's, and cover its whole assembled drawing,
+  its subcells' among it (proposals/stick_hierarchy.md, "What a subcell is drawn
+  and checked against").
+- **A scope's chain reads its derived source** (`stick_frontend::derived`): the
+  scope printed apart, without notes, the top-level formulas that it reads
+  first, transitively in the file's order, then its own, then its layout; the
+  block's own layout's keeps its calls, which `read_derived` takes as subcells
+  defined apart. `stick_declarations --subcells=<dir> --source=<file>` reads
+  each derived source again, resolves it (`resolve_derived`) and writes each
+  called subcell's `level_1/<def>/` (`source.stk`, `declarations.binpb`,
+  `rows_statements.binpb`, `part.binpb`, an empty `call.<callee>` per callee),
+  and the block's own declarations from its derived source. So a def's bytes are
+  its derived source's coordinates and labels, which an edit elsewhere, a note's
+  among them, doesn't change; its sources and diagnostics name the def and a
+  line of it, `compensation:4`; the file's own lines are `stick_check`'s and the
+  whole-file diagnostics'. `stick_expand` and `stick_check` read a derived
+  source given a subcell's part (`--part`) or the block's directory of them
+  (`--subcells`, a missing directory one of no subcells, as the build gives none
+  for an empty level). A subcell's derived source that draws another part's
+  devices, or pins other nets than its part's ports, is refused.
+
+*Rejected:* a part as a circuit of its own, a `Package` with ports (the user's
+decision 21; a writer of its own, and a netlist that moving a cut would change);
+ports from the devices' and instances' nets alone, or from the subcell's side
+alone (a subcell's own rail of a net that its devices don't touch would be an
+unpinned piece of it, and a block's rail of a net that the subcell's devices
+alone join would have no pin to join); a pin of a subcell on a net that crosses
+no cut (no parent joins it); leaving a device that no diagram draws to `finish`
+in a diagram with subcells (the proposal asks the front end, and a subcell's
+drawing counts only what it owns); a subcell named after an instance, its
+placement's name the instance's (two placements of one key); per-subcell outputs
+in the file's coordinates (the declarations serialize each row's line, and the
+placement hashes them, so a line inserted above a def would rerun its chain);
+renaming a shadowed name when printing a derived source (the derived source
+would name things that the author didn't write); one `--subcell=<def>|<part>`
+per callee in place of the directory (the build learns the subcells only from
+the front end's output, at execution, and a call that a `when` drops has no
+part); part.proto in the expansion's package (the front end finds the part, and
+`stick_check`, a front end's tool, reads it, where the expansion's targets are
+invisible to the front end); merging a subcell's waiver into the block's by
+device names (it would excuse the parent's geometry over the subcell's gates,
+which the subcell never saw).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a

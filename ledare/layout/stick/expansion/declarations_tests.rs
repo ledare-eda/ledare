@@ -116,6 +116,7 @@ fn facts() -> Facts {
         devices,
         ports,
         groups: Vec::new(),
+        pairs: Vec::new(),
         images,
         pdk: PdkLayers {
             layers,

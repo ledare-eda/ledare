@@ -1,0 +1,40 @@
+"""A subcell turned a quarter, which isn't built yet."""
+
+
+def tail_source():
+    """M0, whose drain, tail, crosses the cut to the pair."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_t, bottom),
+                    tail_col := column("tail", to = "top", pin = "top"),
+                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    right_end(row_t, bottom),
+                ],
+                rows = [
+                    t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
+                    row_t := row("M0", sd = "up"),
+                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
+                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(sources, pair),
+                right_end(sources, pair),
+            ],
+            rows = [
+                sources := cells(tail_source(), turned = {"tail_source": 90}),
+                t_tail := track(wire("tail", [contacts(sources, "tail"), contacts(pair, "tail")])),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+    ],
+)
