@@ -686,10 +686,10 @@ listed: empty_frames.stk:7:17: `a`'s end at the top edge has no image under the 
 
 == ends_unplaced.stk
 passes on: gf180mcuD, sky130A
-listed: ends_unplaced.stk:16:52: the free end of a wire on "inp" on `t_in` is placed by no symmetry statement: the statement at line 25 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+listed: ends_unplaced.stk:16:52: the free end of a wire on "inp" on `t_in` is placed by no symmetry statement: the statement at line 25 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in gf180mcuD, sky130A)
                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
                                                    ^^^^^
-listed: ends_unplaced.stk:16:72: the free end of a wire on "inn" on `t_in` is placed by no symmetry statement: the statement at line 25 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+listed: ends_unplaced.stk:16:72: the free end of a wire on "inn" on `t_in` is placed by no symmetry statement: the statement at line 25 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in gf180mcuD, sky130A)
                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
                                                                        ^^^^^
 listed: ends_unplaced.stk:17:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
@@ -980,10 +980,10 @@ listed: listed.stk:20:17: `pair`'s gate straps of "inp" in its left half has no 
 
 == listed_kinds.stk
 passes on: gf180mcuD, sky130A
-listed: listed_kinds.stk:12:52: the free end of a wire on "inp" on `t_in` is placed by no symmetry statement: the statement at line 22 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+listed: listed_kinds.stk:12:52: the free end of a wire on "inp" on `t_in` is placed by no symmetry statement: the statement at line 22 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in gf180mcuD, sky130A)
                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
                                                    ^^^^^
-listed: listed_kinds.stk:12:72: the free end of a wire on "inn" on `t_in` is placed by no symmetry statement: the statement at line 22 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in gf180mcuD, sky130A)
+listed: listed_kinds.stk:12:72: the free end of a wire on "inn" on `t_in` is placed by no symmetry statement: the statement at line 22 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in gf180mcuD, sky130A)
                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
                                                                        ^^^^^
 listed: listed_kinds.stk:14:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)

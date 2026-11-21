@@ -7104,13 +7104,16 @@ draws a symmetric layout whole ("A picture draws a symmetric layout whole,
 axis. `resolve` refuses a free end without an image, as it has no place of its
 own, and lists the other points that no statement gives one in its `Variant`,
 which `stick_check` prints. It lists as well each free end that the statements
-pair only with free ends, which places neither, so that it stands as near its
-last join as the rules allow, a stub; and each statement that compares points
-but pairs none, which holds nothing, with why, as a `half_turn` over a lone
-track whose joins all reach the row on one side has no images (a half turn turns
-up into down). A statement that compares no point, as a variant's `when` may
-leave it, isn't listed. A block's test in `framework_tests` pins each diagram's
-list, merged across its variants, in a file of its own,
+pair only with free ends, which places neither, so that its length is the
+lowering's choice, not the diagram's (the current lowering draws it toward its
+image: a stub where the image lies behind it, and out toward it, as a crossing's
+ends that a `half_turn` pairs reach toward one another up to the opposing vias,
+where it lies ahead); and each statement that compares points but pairs none,
+which holds nothing, with why, as a `half_turn` over a lone track whose joins
+all reach the row on one side has no images (a half turn turns up into down). A
+statement that compares no point, as a variant's `when` may leave it, isn't
+listed. A block's test in `framework_tests` pins each diagram's list, merged
+across its variants, in a file of its own,
 `framework_tests/stick/<block>_unpaired.txt`, so that a new asymmetry fails a
 test and one block's port changes one file. A statement that pairs none is
 refused once no block relies on one. *Rejected:* a mirrored half generated from
@@ -7121,10 +7124,13 @@ such ends: 38 in the survey of every variant that each block builds, 36 in the
 variants that framework_tests pins, the double tail's two further `clk` ends
 standing only where its `plain` holds; the OTA's and the Miller OTA's inputs,
 the ibias stubs, and the crossings of the StrongARM, the double tail, the folded
-cascode and both preamplifiers, most of which plausibly don't matter, and a
-refusal would rewrite every block); making a `half_turn` pair across directions
-(a point's image keeps its metal's directions mirrored, which every statement
-reads alike; a statement that keeps up and down is `mirror_x`).
+cascode and both preamplifiers; a refusal would rewrite every block, and what it
+would demand, a place in the text, isn't missing: the lowering lengthens or
+shortens such an end, and the crossings' lengths balance their parasitics, so
+the listing marks it for a reader without calling it negligible); making a
+`half_turn` pair across directions (a point's image keeps its metal's directions
+mirrored, which every statement reads alike; a statement that keeps up and down
+is `mirror_x`).
 
 **`resolve` judges a diagram's symmetry, its orders and its shields on the text
 alone, without distances, and leaves what needs them to the lowering and

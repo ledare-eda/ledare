@@ -1,6 +1,6 @@
 """
     Two free ends, each the other's image under `mirror_x`, which places neither: both are listed,
-    as near their last joins as the rules allow.
+    and the lowering draws them toward one another, as they point.
 """
 
 layout(

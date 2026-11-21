@@ -1,5 +1,5 @@
 # What double_tail.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
-double_tail.stk:54:40: the free end of a wire on "outp" on `high` is placed by no symmetry statement: the statement at line 154 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in double_tail on gf180mcuD, double_tail on sky130A)
+double_tail.stk:54:40: the free end of a wire on "outp" on `high` is placed by no symmetry statement: the statement at line 154 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in double_tail on gf180mcuD, double_tail on sky130A)
                     wire("outp", o, t, end(), layer = "m4"),
                                        ^^^^^
 double_tail.stk:56:34: "outn" at `n` on `high` has no image under the symmetry statements at lines 149, 154 that compare it (in double_tail on gf180mcuD, double_tail on sky130A)
@@ -14,13 +14,13 @@ double_tail.stk:61:57: "outn" at `n` on `low` has no image under the symmetry st
 double_tail.stk:62:34: "outp" at `p` on `low` has no image under the symmetry statements at lines 149, 154 that compare it (in double_tail on gf180mcuD, double_tail on sky130A)
                     wire("outp", p, gate(latch_n, "outp")),
                                  ^
-double_tail.stk:63:34: the free end of a wire on "outn" on `low` is placed by no symmetry statement: the statement at line 154 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in double_tail on gf180mcuD, double_tail on sky130A)
+double_tail.stk:63:34: the free end of a wire on "outn" on `low` is placed by no symmetry statement: the statement at line 154 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in double_tail on gf180mcuD, double_tail on sky130A)
                     wire("outn", end(), u, q, layer = "m4"),
                                  ^^^^^
-double_tail.stk:104:33: the free end of a wire on "inp" on `t_inputs` is placed by no symmetry statement: the statement at line 149 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in double_tail on gf180mcuD, double_tail on sky130A)
+double_tail.stk:104:33: the free end of a wire on "inp" on `t_inputs` is placed by no symmetry statement: the statement at line 149 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in double_tail on gf180mcuD, double_tail on sky130A)
                     wire("inp", end(), gate(input, "inp"), pin = True),
                                 ^^^^^
-double_tail.stk:105:53: the free end of a wire on "inn" on `t_inputs` is placed by no symmetry statement: the statement at line 149 pairs it with free ends alone, which places neither, so it stands as near its last join as the rules allow (in double_tail on gf180mcuD, double_tail on sky130A)
+double_tail.stk:105:53: the free end of a wire on "inn" on `t_inputs` is placed by no symmetry statement: the statement at line 149 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in double_tail on gf180mcuD, double_tail on sky130A)
                     wire("inn", gate(input, "inn"), end(), pin = True),
                                                     ^^^^^
 double_tail.stk:138:39: "vdd" at `w` on `vdd_top` has no image under the symmetry statement at line 149 that compares it (in double_tail on gf180mcuD, double_tail on sky130A)

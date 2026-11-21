@@ -1806,11 +1806,18 @@ between the wire's other joins and the next wire of the track. A statement
 places it where its image is a join with a column that the statement doesn't
 pair: the free end stands at that column's mirror place. An `end()` whose images
 are only other `end()`s, under every statement that pairs it, is placed by none,
-whichever way the two point: each gives the other no place, so it stands as near
-its wire's last join as the rules allow, a stub, and it is listed (see
+whichever way the two point: each gives the other no place, so its length is the
+lowering's, not the diagram's, and it is listed (see
 [The symmetry statements and their listed points](#the-symmetry-statements-and-their-listed-points)).
-One statement that places it is enough, as a crossing's `mirror_x` of the free
-end's track alone places what the frame's `mirror_x` pairs end to end.
+The current lowering draws a free end toward its image along its track (a
+reaching end, [decisions/routing.md](decisions/routing.md), the wire length in
+"The lowering's objective is lexicographic, ..."): where the image lies behind
+it, back to as near its wire's last join as the rules allow, a stub; where it
+lies ahead, out toward it as far as the rules allow, as a crossing's two ends
+that a `half_turn` pairs end to end reach toward one another up to the opposing
+vias, whose length can balance the crossing's parasitics. One statement that
+places it is enough, as a crossing's `mirror_x` of the free end's track alone
+places what the frame's `mirror_x` pairs end to end.
 
 ### Symmetry
 
@@ -1959,10 +1966,9 @@ along the line:
      where it isn't, the lowering can't hold the pair.
 
   Two `end()` that are each other's image stand where the lowering puts them, at
-  mirror places, and give each other no place: neither is placed, so each stands
-  as near its wire's last join as the rules allow, whichever way the two point,
-  and, unless another statement places it, each is listed (see
-  [Free ends](#free-ends)).
+  mirror places, and give each other no place: neither is placed, whichever way
+  the two point, so their length is the lowering's, and, unless another
+  statement places it, each is listed (see [Free ends](#free-ends)).
 
 - `about` on a `half_turn` that turns about a point not on the middle of the
   rows names two sets of contacts, or parts of them; the centre is midway

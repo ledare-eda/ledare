@@ -1152,7 +1152,9 @@ pub enum Listed {
     /// A free end that the statements pair, but only with free ends, which
     /// places neither: no statement gives it a join with a column as its
     /// image, at whose mirror place it would stand (stick_format.md, "Free
-    /// ends"), so it stands as near its last join as the rules allow.
+    /// ends"), so its length is the lowering's: the current lowering's
+    /// reaching ends draw it toward its image, out as far as the rules allow
+    /// where the image lies ahead of it, back to its last join where behind.
     Unplaced,
     /// A statement, `point` its word, that compares this many points and
     /// pairs none, so that it holds nothing: none has an image.

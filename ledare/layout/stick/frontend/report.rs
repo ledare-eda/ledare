@@ -123,8 +123,10 @@ fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic
             let said = match point.kind {
                 Listed::Unplaced => format!(
                     "{} is placed by no symmetry statement: the statement{s} at line{s} {} \
-                     pair{verb} it with free ends alone, which places neither, so it stands as \
-                     near its last join as the rules allow",
+                     pair{verb} it with free ends alone, which places neither, so its length is \
+                     the lowering's: the current lowering draws it toward its image, out as far as \
+                     the rules allow where the image lies ahead of it, back to its last join where \
+                     the image lies behind it",
                     point.point,
                     lines.join(", "),
                 ),
