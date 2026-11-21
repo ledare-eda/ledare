@@ -3223,46 +3223,74 @@ parity decides); layout cases with DRC and LVS checks of the block's own, which
 a declared variant with the spec replaces ("A block is its schematic, bench and
 spec, and its layout once drawn").
 
-**The divider's pins are m3 columns at its edges, which a parent reaches from
-outside it.** Its default layout is its stick diagram, and a parent must be able
-to join it: the cell leaves no layer open, so a diagram parent reaches each pin
-from outside it, an `m3` column standing on the pin, out of an edge that the pin
-reaches, to a track beyond it (`voltage_divider_layout_test`'s
-`voltage_divider_parent.stk`); a via that lands on a pin needs its pad on the
-pin's layer within the pin's height, 0.38 µm on GF180MCU and 0.32 µm on SKY130,
-which no `m1` run at a unit's head is, 0.23 and 0.14 µm tall; and `width` sizes
-wires from `m2` up only. So `vin`'s and `vss`'s pins are `m3` straps (`↕`) from
-the bottom edge to the top, beside the row, outside its brackets, so that no
-metal of theirs stands over a unit, as the units' moderate match asks the same
-metal over each; `vin`'s is joined to the first unit's free terminal, and
-`vss`'s to the last unit's end, on SKY130 by `m1` runs and on GF180MCU on `m3`
-from the heads' landings, the rail fed on `m2` from a via at its end. `out`'s is
-an `m3` column from a via on the joint between the legs to the nearer edge. `m3`
-is the layer of the supplies' straps, which an abutting neighbour's continue,
-and of the pins that other picture blocks draw to their edges. The schematic
-declares no edge for them: the authored construction draws the same schematic
-and keeps its pins in the row, as the example, on `m1` on SKY130 and, but for
-`vin`'s `m1` head, on `m2` on GF180MCU ("On GF180MCU, each head that the
-divider's chain leaves is left by two landings, ..."), and `finish` refuses a
-port whose pins don't reach its declared edge. Of those, `connect` joins `vin`'s
-head on both PDKs (on GF180MCU since the `m1` that encloses a matched resistor's
-contacts by 0.12 µm, step 8c, made the head 0.46 µm tall), `vss`'s wire down to
-the rail on SKY130 and its `m2` on GF180MCU, and `out`'s `m2` joint on GF180MCU,
-but not its `m1` joint on SKY130. The straps widen the cell by 0.61 µm on
-GF180MCU, where they are 0.46 µm wide, and 0.66 µm on SKY130, and the vias
-between the chain and the `vin` and `vss` pins move the ratio after layout, at 2
-\+ 1 by +0.012 % on both PDKs (+0.046 % on SKY130 with 5 µm units; the block's
-README, "Layout"); at 2 + 2 the two legs' vias balance. *Rejected:* `m1` pins at
-the units' heads, as the pictures first drew them (`connect` joins none);
-keeping them and documenting that a parent can't join them (the default layout
-of a block that no parent could place); `m2` straps and column (one cut fewer in
-the chain's path, +0.033 % and +0.022 % at 2 + 1, and the cell 0.14 and 0.05 µm
-narrower, against the straps' layer that an abutting neighbour continues); the
-straps within the row's brackets (no wider, but each then stood over its end
-unit, as only its via, which the lowering puts at the unit's head, places it);
-the tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU, stood in the
-lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the ports, which the
-authored construction's pins don't reach.
+**The divider's pins are m3, at the cell's edges, which a parent reaches from
+outside the cell; its procedural layout draws the same.** A parent must be able
+to join the divider, and on SKY130 the block fills every layer, m3 and m4
+included, so a parent routes over it nowhere (layout_library.md, "A block
+carries its own fill, ...") and continues each pin from outside the cell, on its
+own layer, as a diagram parent does, an `m3` column standing on the pin, out of
+an edge that the pin reaches, to a track beyond it
+(`voltage_divider_parent.stk`, which both layouts' tests draw over their cells).
+A pin in the row would need a layer left open above it and a via's pad within it
+("A block whose pins a parent lands on draws its pin columns a via's pad wide,
+..."), which no `m1` run at a unit's head holds, 0.23 and 0.14 µm tall. So
+`vin`'s and `vss`'s pins are `m3` straps (`↕`) from the bottom edge to the top,
+beside the row, outside its brackets, so that no metal of theirs stands over a
+unit, as the units' moderate match asks the same metal over each; `vin`'s is
+joined to the first unit's free terminal, and `vss`'s to the last unit's end, on
+SKY130 by `m1` runs and on GF180MCU on `m3` from the heads' landings, the rail
+fed on `m2` from a via at its end. `out`'s is an `m3` column from a via on the
+joint between the legs to the nearer edge. `m3` is the layer of the supplies'
+straps, which an abutting neighbour's continue, and of the pins that other
+blocks draw to their edges. The schematic declares no edge for them. The straps
+widen the cell by 0.61 µm on GF180MCU, where they are 0.46 µm wide, and 0.66 µm
+on SKY130, and the vias between the chain and the `vin` and `vss` pins move the
+ratio after layout, at 2 + 1 by +0.012 % on both PDKs (+0.046 % on SKY130 with 5
+µm units; the block's README, "Layout"); at 2 + 2 the two legs' vias balance.
+
+`voltage_divider_procedural`'s script draws the same pins, for a chain of any
+length: `vin`'s strap left of the row and `vss`'s right of it, from edge to
+edge, and `out`'s column from a via that parts the joint between the legs to the
+edge on the joint's side, the top where the last unit of the top leg is turned
+over. Each strap meets its pin's `m3` at a junction, its via up from the chain
+standing at the head, not on the strap, so that the order that keeps the strap
+beside the row holds its own metal alone, as a diagram's own orders do: a via's
+pads at the strap's ends took the 2 + 1 cell 0.43 µm wider on GF180MCU and 0.30
+µm on SKY130. On SKY130 the via is at the head, two cuts one above the other. On
+GF180MCU every head is left by two landings, the first unit's free head too, and
+the vias up to `m3` stand on the first and last heads' bridges, so that the
+matched units' heads are landed alike: landing the first and last heads by one
+via up to `m3` each, as the diagram does, left 6 route end pads undrawn (DMF.5,
+a guideline: its matched group's pads not filled alike) against 2 before, where
+the bridges' vias leave 2, and two `m2` lines of `vin` and `vss` at the least
+width, the vias' pads beyond a bridge too short to hold them centred, which G13
+finds with no partner line to widen alike (3 lines against 1). Its pins in the
+row, which it drew until then, no parent could join: on SKY130 `out`'s joint and
+`vss`'s wire on `m1` at 0.14 µm, under a via1 cut, and on both PDKs a pin inside
+a cell that fills its layers. It takes its cells from 43.49 to 49.15 µm² on
+GF180MCU at 2 + 1 (55.87 to 61.53 at 2 + 2) and from 76.75 to 85.44 µm² on
+SKY130 (76.73 to 83.62), within the spec's 67 and 93 µm², its ratio, spread and
+current staying within their limits after layout, moved in their last digit (the
+block's README), and its electromigration ratios as they were.
+`voltage_divider_procedural_layout_test` draws the divider's diagram parent from
+the cells that the script drew, on both PDKs at both chains, which reaches every
+pin from outside the cell and finishes.
+
+*Rejected:* `m1` pins at the units' heads, as the pictures first drew them (no
+parent reaches them); keeping them and documenting that a parent can't join them
+(a layout of a block that no parent could place); `m2` straps and column (one
+cut fewer in the chain's path, +0.033 % and +0.022 % at 2 + 1, and the cell 0.14
+and 0.05 µm narrower, against the straps' layer that an abutting neighbour
+continues); the straps within the row's brackets (no wider, but each then stood
+over its end unit, as only its via, which the lowering puts at the unit's head,
+places it); the tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU,
+stood in the lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the
+ports; for the procedural layout, its pins in the row made pad-sized with `m3`
+and `m4` left open (`leave_open`), which a parent would land on from above: on
+GF180MCU its cells, 4.92 and 6.32 µm wide, are within the fill's 12 µm edge
+exemption, so a parent could route over them, but on SKY130 the block would
+leave its box's m3 and m4 to each parent's fill, and pins of each PDK's own form
+would ask each parent two constructions where the diagram's ask one.
 
 **On GF180MCU, each head that the divider's chain leaves is left by two cuts and
 the chain runs on `m2`: its stick diagram lands each head once with room for two

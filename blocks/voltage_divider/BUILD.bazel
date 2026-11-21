@@ -244,8 +244,8 @@ py_test(
 # message, their files named here, not copied, as the low-offset OTA names
 # the OTA's (proposals/done/procedural_layouts.md, step 5b): its units in the
 # pictures' row, joined on m1 on sky130A and on m2 from two landings on
-# each head on gf180mcuD, a chain of any length, with no Python of the
-# block's. It draws the parameter files' odd chain, and
+# each head on gf180mcuD, its pins the diagram's m3 straps and column at the
+# cell's edges, a chain of any length, with no Python of the block's. It draws the parameter files' odd chain, and
 # voltage_divider_units2_2_procedural the even one, the two sides of its
 # one choice that depends on the parameters, which units turn over. Their
 # whole suites run, as the targets of a block that nothing places, the
@@ -307,15 +307,29 @@ _SCRIPT_DATA = [
     "//ledare/layout/procedural:script_layout",
 ]
 
-# Where the procedural layout puts its pins, at both targets' sizes, drawn
-# in the test's process from its script, which of them a parent's connect
-# joins, and that a leg without units is refused at the script's line.
+# Where the procedural layout puts its pins, at both targets' sizes and at
+# 1 + 2 and 3 + 1, whose top legs' parity differs from the chain's, drawn
+# in the test's process from its script; that a diagram parent,
+# voltage_divider_parent.stk, reaches every pin from outside the
+# cell and finishes, drawn in the test's process from the cells that the
+# script drew, by Stick's programs; and that a leg without units is refused
+# at the script's line.
 py_test(
     name = "voltage_divider_procedural_layout_test",
     size = "small",
     srcs = ["voltage_divider_procedural_layout_test.py"],
-    args = _SCRIPT_ARGUMENTS,
-    data = _SCRIPT_DATA,
+    args = _SCRIPT_ARGUMENTS + [
+        "--parent=$(rlocationpath voltage_divider_parent.stk)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    ],
+    data = _SCRIPT_DATA + [
+        "voltage_divider_parent.stk",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":voltage_divider",
         ":voltage_divider_parameters",
@@ -326,7 +340,6 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout/procedural:script",
-        "//ledare/layout/routing",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
