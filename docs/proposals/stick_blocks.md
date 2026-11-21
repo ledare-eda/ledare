@@ -1,16 +1,18 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b and 8 are built, step 5 having
-ported every block, the resistor preamp last; step 6's reports in the diagram's
-names and step 7 remain, of which the comparisons of the diagrams with the
-pictures went with the last picture. Step 2 is done, the harness's list empty
-since a frame's tracks keep their written order strictly (2f, below), step 3
-built the framework's build actions that draw a leaf block from its diagram, and
-step 4 ported the first block, the mirror bank, which draws from its own. Step 2
-is detailed below into six MRs, 2a to 2f
-([Step 2 in detail](#step-2-in-detail)), and step 3 in one
-([Step 3 in detail](#step-3-in-detail)); steps 4 to 7 are to be detailed as they
-come. What step 2 needs has landed: Stick's front end
+Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b and 8 are built. Step 5 is done:
+every block draws from its stick diagram, the resistor preamp the last. Step 6's
+reports in the diagram's names and step 7 remain. Of step 7 the first piece is
+built, the comparisons of the diagrams with the pictures, which went with the
+last picture; the rest is detailed below into eight kinds of MR, 7a to 7h
+([Step 7 in detail](#step-7-in-detail)), revised after !932's review, none of
+them built. Step 2 is done, the harness's list empty since a frame's tracks keep
+their written order strictly (2f, below), step 3 built the framework's build
+actions that draw a leaf block from its diagram, and step 4 ported the first
+block, the mirror bank, which draws from its own. Step 2 is detailed below into
+six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)), and step 3 in one
+([Step 3 in detail](#step-3-in-detail)); step 6 is to be detailed as it comes.
+What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
@@ -907,7 +909,9 @@ against their blocks.
    routing picture" and its row. routing_pictures.md moves to `done/` with its
    final status. concepts.md and decisions.md name stick diagrams where they
    name pictures. Not before each test of what a statement or a symmetry does on
-   a picture has its counterpart on Stick ([Acceptance](#acceptance)).
+   a picture has its counterpart on Stick ([Acceptance](#acceptance)). Detailed
+   into its MRs, with what depends on the pictures and each test's fate, in
+   [Step 7 in detail](#step-7-in-detail).
 
    - Begun, with the resistor preamplifier's port, the last picture's: the tests
      that held a diagram to its block's picture or its Python had nothing left
@@ -1880,6 +1884,582 @@ and post-layout results are compared before and after, as
 picture's tests are written for a block on Stick, the harness then drawing it
 from the block's own diagram.
 
+## Step 7 in detail
+
+Written on 2026-11-21 from a read of the code at 1d27eae06, by `bazel query` of
+what depends on the pictures' package and `git grep`; nothing was built or run.
+No block draws a picture, and no block's code imports the package. What still
+does is Ledare's own: its tests, three of its fixture blocks, its formatter and
+its lint. So step 7 is no longer a port of blocks but a rehosting of Ledare's
+tests, and its rule is the one that the lowering's work depends on:
+
+**Every test of what the lowering, a statement or a symmetry does keeps running
+on every MR.** A test of the pictures' fixtures is deleted only in an MR after
+the one that added its counterpart, and the tests of the lowering's invariants,
+`derived_gaps_test`, `choices_alone_test` and `shapes_before_test`, run on the
+pictures' fixtures until they run on Ledare's cases on Stick with the lowering's
+known faults replayed against both
+([The fixtures that replace the pictures'](#the-fixtures-that-replace-the-pictures)).
+
+### What depends on the pictures
+
+`ledare/layout/routing/pictures/` is 69 Python files, 36,270 lines, eight golden
+files and a proto, in 79 targets: 57 tests, 19 libraries, the edit tool's binary
+and a proto's two. Outside it, 1,183 targets reach it, 245 of them `py_test`s,
+through 31 that name it:
+
+| What | Where | Uses |
+| -- | -- | -- |
+| A cell of transistors for Ledare's tests | `//ledare/layout:inverter_case`, which 50 tests of `ledare/layout`, `ledare/signoff`, `ledare/spec`, `ledare/sweep` and `ledare` reach for their cell | `parse`, `expand`, `draw` of two pictures |
+| Tests that draw a picture of their own | `//ledare/layout`'s `check_test_<pdk>`, `generate_test`, `layout_test`, `pinning_test`, `latchup_test` (`ring_cases`), `techniques_test` (`dummy_switch_cases`' schematic and rows, no picture); `//ledare/layout/fill:fill_exclusion_test` (`capacitor_cases`); `//ledare/signoff:gaps_alike_test`; `//ledare/signoff/matching:matching_test` | the same |
+| Three fixture blocks | `//ledare/tests/known_failure_test:mismatched`, `//ledare/tests/layout_size_test:measured`, `//ledare/tests/variant_test:sized` with its variants there and in `elsewhere`: 1,100 of the 1,183 targets | their `layout_py` draws a picture |
+| Every fixture as a corpus | `//ledare/layout/routing:graph_messages_test`, `//ledare/layout:statements_messages_test`, the lowering's `messages_test`, `rows_messages_test` (`ring_cases` too) and `results_messages_test` | `fixture_goldens`: each fixture's graph, statements, rows, first request and results through their messages and back |
+| Some fixtures by name | the lowering's `requests_test` | `fixture_goldens`: frames, widths, landings and capacitors, for the two requests, the rows' objects and the choices stated back |
+| The derived gaps' helper | `//framework_tests:derived_gaps_test` | `pictures/derived_gaps.py`, whose `lowerings` patches `expansion.lower` and `lowered.lower`, and whose `discovered` patches `expansion.lower` alone |
+| Names reversed | `//ledare/layout/routing:renaming`, so `renaming_test` and `//framework_tests:double_tail_procedural_test`; five of the pictures' check tests | renaming.py imports `Expansion`, `Symmetry`, `draw`, `parse` |
+| The recorder | `//framework_tests:lowering_requests_record` | `pictures:tests`, every test of the package as a library |
+| The formatter | `//tools/format:ruff_format`, so `//:format` and `//:format.check` | `pictures:formatting`, on `*_picture.py` and `*_layout.py` files, of which none holds a picture |
+| The build's macros | `picture_explain`, `picture_explain_test` and `_explain_arguments` in ledare/ledare.bzl | `pictures:explain`, `pictures:explain_check`; no BUILD file calls either macro |
+| The purity lint | ledare/lint/purity.py's `PUBLIC_PACKAGES`, and purity_test.py's case of it | the package's name, which the three fixture blocks' purity tests still need |
+| A visibility check | `//framework_tests:tool_limits_visible` (genquery), read by `tool_limits_visibility_test` | the package as one of the three libraries whose sight of a tool's limits it pins |
+| The protos' names | `//ledare:proto_names_test`'s `_PROTO_MODULES` | `supplies_test.proto` |
+| Docs | pictures.md; decisions/routing.md's "Routing pictures", 35 entries; AGENTS.md's row and section; concepts.md, decisions.md and README.md; links into pictures.md from lowering.md (11), layout.md (11), layout_coverage.md (11) and writing_a_block.md (2); citations by name in decisions/blocks.md and decisions/layout_library.md; routing_pictures.md |  |
+
+Outside the package, 225 files of code, tests and blocks name pictures, their
+READMEs among them, on 1,945 lines. Most are history, what a block's diagram was
+written from, and stay; the last MR rewrites those that describe what the code
+does today by a picture's `draw` (layout.py, statements.py, ledare.bzl). The
+rows' crate's "pictures" (rows/testing.py, planning_tests.rs) are its tests'
+texts of rows, another thing, and stay.
+
+### Dead code, checked
+
+- **renaming.py:** `fingerprints` needs `reversing`, `_reversed`, `_restated`,
+  `renamed_statements` and the record `Drawn`, about 190 lines with it, none of
+  which reads a picture. The module imports the pictures for `drawn`, which five
+  of the pictures' check tests call, and for `relabelling`, `relabelled`,
+  `relabelled_symmetry`, `relabelled_name`, `relabelled_statements` and
+  `relabelled_fingerprints`, about 130 lines, which only renaming_test.py calls
+  since the blocks' picture tests went: dead today. 7a splits it.
+- **`routing/runs.py` and `_core.straight_runs`:** the pictures' expansion and
+  three cases of the lowering's `segments_test` call `runs.straight_runs`, and
+  nothing else calls the binding (core_extension.rs). They go with the package
+  (7h), the three cases onto the crate's own tests (straight_runs_tests.rs),
+  which hold the chain, the turn and the cycle already. The crate
+  `straight_runs` stays: the lowering and Stick's expansion read it.
+- **`routing/pins.py` is not dead, and stays.** Besides the lowering's
+  `sides_test` and `requests_test`, `derived_gaps.py`'s `chosen` calls
+  `pinning`, and that helper outlives the pictures: the tests of the lowering's
+  invariants and `//framework_tests:derived_gaps_test` state a lowering's report
+  back through it.
+- **`PUBLIC_PACKAGES`:** names the pictures' package alone. It goes in 7c, once
+  the three fixture blocks import no picture, with `_allowed`'s clause,
+  purity_test.py's case and decisions.md's sentence of it.
+- **Found besides:** the two explain macros and their rule, which no BUILD file
+  calls (7b); the formatter's pass over pictures, which finds none (7b); and
+  `transforms.py` and `orders.py`, which the graph's messages read, and stay.
+
+### The fixtures that replace the pictures'
+
+Three forms, each for what its tests need. None is a block's, and none copies
+one (AGENTS.md, "Where a test goes").
+
+**Ledare's cases on Stick,** for every test that draws a whole circuit to test
+the lowering: the invariants, the DRC and LVS checks, the drawings' goldens. A
+new package, `ledare/layout/stick/cases/` (its name is 7d's to settle with
+Stick's thread), holds each of the pictures' fixture families as stick diagrams:
+a case is a diagram, the schematic generator that its picture's `*_cases.py` has
+today, moved, and a parameters message of the package's own. A test draws a case
+in its process as a tool draws a block's diagram (`DiagramLayout`,
+ledare/layout/stick/diagram.py), which is how
+`//framework_tests:derived_gaps_test` draws the blocks' today: the rows are
+placed by `Layout.place_rows` or `place_frames`, so `derived_gaps.py`'s `stated`
+pins them as it does a picture's, and the lowering runs through `lowered.lower`,
+which `lowerings` records already. `discovered` does not: it records what a
+picture's `expansion.lower` returns and nothing else (`_discoveries`). On a
+diagram it would list nothing, so `derived_gaps_test` would hold an empty
+discovery equal to an empty one, with the gaps pinned and at least their values,
+and its check of the arrays' rule on the widths, which asserts that the rule
+held vias, would fail. So the helper records the discovery on both paths before
+any case is added, 7d's first MR ([Step 7's MRs](#step-7s-mrs)), and each
+family's tests assert that what they compare is not empty. The library keeps
+`fixture_goldens.py`'s interface (`FAMILIES`, `PDKS`, `fixtures(family)`,
+`Fixture.drawn(pdk)`, `Fixture.entry(pdk)`), so that, with that change to the
+helper, the three tests change their imports and their lists of cases.
+
+Why Stick, and not each picture's graph kept as data: the invariants should hold
+on the graphs that blocks lower. A diagram's graph differs from a picture's in
+what the lowering reads: a frame's tracks ordered strictly and the rest left
+open, the names, shared vias, and `Within`, which no picture states. A frozen
+graph of 40 fixtures on two PDKs is also a text that nobody reads or edits, and
+it goes stale when graph.proto changes. *Not chosen* for the same reason: a
+recorded corpus of the fixtures' requests (lowering_corpus.proto), which besides
+can't place the rows again at pinned gaps, as each of the three tests does.
+
+No existing fixture serves. The expansion's fixtures
+(`ledare/layout/stick/expansion/fixtures/`) are one construction each on one
+shared block, lowered by `lowered_test` at gaps that the test states, and
+Ledare's block drawn from a diagram (`//ledare/tests/stick_block_test:drawn`) is
+one transistor. Neither has a group of several vias in one cut's room, frames
+with nine free gaps, or a stack of rows that the lowering widens, which the
+invariants' cases are chosen for.
+
+**A graph kept as text,** for a test that needs only a finished cell of
+transistors: `inverter_case` and the tests that draw a small picture of their
+own. Each picture's expansion is written once as graph.proto's text, by a
+scratch program that isn't kept, into the test's `testdata/`, a file for each
+PDK where the two differ; the test places its rows as it does today and lowers
+the graph with `lowered.apply_lowering`, as `lowered_graphs_test` and
+`native_access_test` lower "an author's graphs, kept in textproto"
+(graph_texts.py). The cell is the same, byte for byte, so the 50 tests that
+reach the inverter keep every golden and every expected number, and
+`//ledare/layout` gains no dependency on Stick's programs. An inverter's graph
+is small enough to read; a comment beside it keeps the picture's sketch. *Not
+chosen:* the inverter as a diagram drawn in each test's process, which would
+move its cell, and with it the sign-off tests' expected values, for no test's
+gain.
+
+**A diagram as the block's layout,** for the three fixture blocks: block code
+may import no routing once `PUBLIC_PACKAGES` is empty, so each names a diagram,
+`layout = "<name>.stk"`, as `//ledare/tests/stick_block_test:drawn` does.
+
+### Each test's fate
+
+By test target: 77 in all, the package's 57 and 20 outside it. (a) 7 are
+deleted, (b) 19 are ported, (c) 51 are kept on another fixture.
+
+**(a) Deleted: tests of the picture's format, its tools and its explanations.**
+
+| Test | What it tests |
+| -- | -- |
+| `picture_test` (80 cases) | reading a picture, and its kept form |
+| `editing_test` (62), `edit_test` (9), `testing_test` (37) | the edits of a picture's text, the edit tool's command line, and the edit check's own judgements |
+| `sources_test` (8) | finding the pictures in a block's source |
+| `naming_test` (4) | names from a picture's columns and lines |
+| `contacts_test` (23) | explain's listing of the contacts, and a picture's left-to-right claims checked against them. Its two cases of the completion (`CompletionTest`) are the lowering's: 7e gives them their counterpart with expansion_test's |
+
+With them go the cases of the same kinds inside the tests of (b), judged method
+by method and never by a class's name: a case goes only where all that it checks
+is a picture's text, an edit of it or explain, and 7b and 7e list each with what
+it checks. The eight `EditTest` classes, `ParseTest`, `ExplainTest`, `NamesTest`
+and `MarginTest`, and renaming_test.py's `RelabellingTest` and its cases of a
+relabelled picture's statements, are expected to go whole. The classes of the
+statements' declarations are not. A picture's `shield`, `clear`, `spacing`,
+`same_metal` and `allow_unrelated_conductors` are `Layout`'s own constructors
+with the error's class changed (pictures/statements.py), so most of their cases
+test the framework's statements, which outlive the pictures:
+
+| Class | Cases | Fate |
+| -- | -- | -- |
+| same_metal_test.py's `DeclarationTest` | a declaration names what it states | the framework's: the statement's text |
+|  | a declaration that means nothing is refused | the framework's: `layout.same_metal` refuses one member, a member twice, an empty name and a coverage that isn't one. Its `PictureError` half goes |
+|  | the layout refuses members that aren't a group asking for it | the framework's: `Layout.state` refuses a device that the schematic lacks, members that aren't a matched group, and a group without the intent |
+| statements_test.py's `DeclarationTest` | a declaration names what it states; a declaration that means nothing is refused; a spacing reads one way whichever set comes first; a spacing that means nothing is refused | the framework's: the text, the normal form and the refusals of `shield`, `clear` and `spacing` |
+|  | a layout without a picture states them too | the framework's: `Layout`'s constructors refuse with a `LayoutError`. Its comparison with the picture's goes |
+|  | a picture states no vias that keep one cut; a picture holds no gaps equal by a statement | a picture's alone: what `expand` refuses of the statements given it |
+| unrelated_conductors_test.py's `StatementTest` | a statement names what it states; a statement that means nothing is refused; the layout refuses members that aren't one such group; the cell records it | the framework's, all four: the constructor's text and refusals, `Layout.state`'s refusal, and the waiver in the cell's library and back |
+| frame_symmetry_test.py's `DeclarationTest` | its five | a picture's alone: `mirror_x(frame=)` against a picture's columns and rows |
+
+So 12 of those 19 cases are the framework's. The crate `statements`' tests hold
+their words (ledare/layout/statements_tests.rs: a written `same_metal`'s and
+`allow_unrelated_conductors`' refusals and texts, and `Layout.state`'s check of
+members that aren't MOSFETs of the block, aren't a matched group, or whose group
+doesn't ask for the same metal). They don't hold that Python's entries raise
+them: that `ledare.layout.layout`'s constructors and `Layout.state` refuse with
+a `LayoutError` in those words, nor the cell's record of a waiver. 7e's first MR
+keeps each of the 12 as a test in `ledare/layout/`, beside `techniques_test`, on
+`Layout`'s constructors and a layout whose rows are placed, or names in its
+table the test there that already holds it.
+
+What `resolve` refuses of a diagram's text has its own tests in the front end
+(check_fixtures); they are not these tests' counterparts and nothing is ported
+to them.
+
+**(c) Kept, on another fixture.**
+
+| Test | What it tests | Its fixture |
+| -- | -- | -- |
+| `derived_gaps_test` | pinned equals derived: the gaps, the rooms and the orders that a lowering reports, stated, draw the same cell; the discovery is the same with the gaps pinned or at least their values; each drawing reaches its decide pass's levels | every case of the eight families on both PDKs, on Stick. `FAMILIES`, those with free gaps, and `LEVELS_UNLIKE` as now |
+| `choices_alone_test`, `choices_alone_sharding_test` | each whole choice stated alone keeps every other | its 15 cases, on Stick: the latch on both PDKs (a group of several vias in one cut's room), the mirrored frames on both, `bottom` at least its gaps on sky130A, `top`, `wide` and `level` with free gaps, the capacitors' `over` and `among`. Each case pins its inventory of rooms, orders and free gaps, which 7d measures anew |
+| `shapes_before_test` | the pads' sides near shapes drawn before the routing break their ties by the holders' keys, never by the order drawn or by where the rows stand | its five cases, on Stick: `latch_below_resets` on both PDKs, `quad` on sky130A, the frames' `top` on gf180mcuD and `bottom` on sky130A. It patches `Layout.snapshot` and `lowered.first`, which a diagram's draw calls too |
+| `<family>_check_test_<pdk>` (18) | the cases pass DRC and LVS; names reversed draw the same cell (capacitors, crossings, frames, landings, resistors); the crossings' parasitic symmetry; the dummy switches' extraction; `finish` refuses the guarded capacitor's rows and holds each ring closed | the nine families' cases, the rings among them, on Stick. `fingerprints` takes a case's graph from its `Expanded` |
+| `<family>_golden_test` (8), `fixture_goldens_test` | each case's finished drawing, and the library's names and shards | the cases on Stick, new golden files |
+| `renaming_test`, its cases of `reversing` and `fingerprints` | every name's order reversed, and the vias that a statement names renamed with it | `segment_cases`' specimens, and a graph kept as text for the statement of single cuts |
+| `//framework_tests:double_tail_procedural_test` | names reversed draw the script's graph the same | none: it imports `fingerprints`, which 7a frees of the pictures |
+| `//framework_tests:derived_gaps_test` | the same invariants on the blocks' layouts | none: it imports the helper, which 7f moves |
+| `graph_messages_test`, `statements_messages_test`, the lowering's `messages_test`, `rows_messages_test`, `results_messages_test` | each message both ways, on values built by hand, on hand-written text, and on every fixture | the first two legs stay where they are. The leg "on every fixture" becomes one test in the cases' package, `messages_test`, of every case's graph, statements, rows, first request and results, so that the lowering's package depends on no case |
+| the lowering's `requests_test` | the two requests, the rows' objects' records, the choices stated back | its cases that draw a named fixture move into the cases' package beside the invariants; the rest stays |
+| `//ledare/layout`'s `check_test_<pdk>`, `generate_test`, `layout_test`, `pinning_test`, `latchup_test`; `fill_exclusion_test`; `gaps_alike_test`; `matching_test` | the layout library's, the fill's and sign-off's own behaviour on a finished cell | a graph kept as text, the statements that `draw` stated stated by the test |
+| `techniques_test` | a stray dummy switch, on a switch's rows | none: `switch` and `place` move out of `dummy_switch_cases.py`, which it reads no picture of |
+| `//ledare:proto_names_test` | every proto's names in one pool | none: its entry of `supplies_test.proto` follows that test's parameters |
+
+**(b) Ported: a lowering behaviour, a statement or a symmetry.** Each of these
+mixes what a picture's text says, which is (a), with what the expansion, the
+lowering, `Layout.state` or `finish` then does. The second part gets a
+counterpart of one of four forms, by what it tests:
+
+- **what a diagram's statement or symmetry expands to and lowers as:** a fixture
+  in the expansion's crate and a case of `lowered_test`
+  (`ledare/layout/stick/expansion/`), as step 2 put them;
+- **what the lowering does of a graph,** whoever wrote it: a graph by hand or
+  kept as text, in `ledare/layout/routing/lowering/` or beside
+  `lowered_graphs_test`;
+- **what `Layout.state`, the rows or `finish` check:** a test in
+  `ledare/layout/`, on a cell from a graph kept as text;
+- **what only a whole circuit shows:** a case in `ledare/layout/stick/cases/`.
+
+| Test (cases) | What it tests beyond the picture | Its counterpart |
+| -- | -- | -- |
+| `axis_test` (4) | a point that is its own image is held on the axis | exists: fixtures `own_image_set`, `gates_facing_mirrored`, `half_turn` and their `lowered_test` cases |
+| `ends_test` (15) | a free end is held by its image, and lowers towards it | exists: fixtures `ends`, `ends_reversed`, the front end's `mirror_y_ends` and `pin_ends`, `lowered_test`'s free ends |
+| `frame_symmetry_test` (10) | each frame mirrored about its own axis, its gaps paired | the frames' `mirrored` case (7d); a `lowered_test` case of two frames' statements, to write |
+| `image_gaps_test` (11) | gaps that are each other's images are held equal, a pinned one holding the others | exists in part: `gaps.rs`'s fixtures `mirror_y`, `pinned_images`, `pinned_images_differ`, `pinned_images_wider`; the refusals of a free gap against its pinned image, to check |
+| `mirrored_rows_test` (8) | a matched group across a derived gap needs a statement that holds its centroids | exists: fixtures `centroids_common`, `centroids_held`, `centroids_moments`, `centroids_neither`, `centroids_unpaired` |
+| `statements_test` (45) | `shield`, `clear` and `spacing`: stated to the layout, kept by the lowering, checked by `finish` in the drawn cell | `StateTest` and `FinishTest`, 15 cases, and five of `DeclarationTest`'s, to `ledare/layout/` beside `techniques_test`; the spacing kept: fixtures `spacing`, `shield`, `clear` and `lowered_test`'s, which exist |
+| `same_metal_test` (22) | the same metal over a matched group's gates, held by the solve, checked by `finish` and read by the matching test | the lowering's 12 cases to its package, on graphs by hand; `finish`'s and `DeclarationTest`'s three to `ledare/layout/`; the fixture `same_metal` exists |
+| `unrelated_conductors_test` (7) | the keep-off of a matched group's gates, and its waiver | the lowering's to its package; `StatementTest`'s four to `ledare/layout/`; the fixture `allow_unrelated` exists; the report's to `matching_test` |
+| `widths_test` (44) | wide wires, arrays of cuts, a rail's width, wide metal's spacing, and what refuses them | the fixtures `width`, `via_cuts`, `cuts` and the widths' cases (7d); the arrays' and the refusals' to the lowering's package; the rails' to the rows' own tests; `finish`'s to `ledare/layout/` |
+| `capacitor_terminals_test` (15), `terminals_test` (17) | a passive row's terminals landed on and run from; the plate's space; resistor and capacitor rows as the layout makes them | exists: fixtures `capacitor`, `terminals`, `passive_straps`, `passive_mirror`, `lone_terminal`, and the lowering's `capacitor_edges_test`; `LayoutTest`'s nine cases, of rows alone, to `ledare/layout/` |
+| `landings_test` (15), `track_landings_test` (24) | a landing on a rail or on a track, its pad the rail's or the track's metal, and a wire that continues a rail | exists: fixtures `rails`, `rail_landings`, `landings`, `landing_on_pins`; the IR's four cases and the lowering's refusals of a landing, to the lowering's package |
+| `shared_tracks_test` (17) | two rows' contacts on one track | exists: fixtures `contacts`, `gates_facing`, `over_shared`; contacts nearer than a via's pitch refused, to write in `lowered_test` |
+| `edges_test` (35) | pins at the cell's edges, the schematic's edges, a port under a symmetry | exists: fixtures `columns`, `layer_change`, `pin_landings`, the front end's `port_edges`, `mirror_y_pins`; `LoweringTest`'s 11 cases to check one by one |
+| `supplies_test` (32) | rails and straps to the edges, abutment, stated pins, a wire that continues a rail | fixtures `rails`, `straps`, `abut`, `pins_at`; `AbutmentTest` and `StatedPinsTest`, 13 cases, to `ledare/layout/`, with supplies_test.proto; the IR's to the lowering's package |
+| `frames_test` (37) | the lowering on frames side by side: each row within its frame, the gaps derived or held, the frames placed again | `LowerTest` and `FreeGapsTest`, 17 cases, to the cases' package on the frames' cases |
+| `room_test` (23) | the room that a failed lowering needs, and the rows placed again there | the lowering's `room_of_test` exists; the rest to the cases' package on the landings' `track` case |
+| `expansion_test` (23) | a stated order in place of the solve's; a conflict located without lowering again; one lowering | `OrderOptionsTest` and `ColumnTest`, 10 cases, with contacts_test.py's two: fixtures `left_of`, `above`, `placed_order`, `own_orders_test`, `diagram_test`'s conflict, which exist, and `ledare/layout/` for `finish`'s refusal of an order that no lowering held |
+
+Where the table says "exists", the counterpart was found by its name and its
+description, not case by case: 7e's MRs list every case of these 19 tests with
+its counterpart's name, or "a picture's alone", and add what is missing, before
+7h deletes any.
+
+### The cases
+
+Each family's cases, what tests read them, and what a diagram writes otherwise
+([What a picture says that a stick diagram can't](#what-a-picture-says-that-a-stick-diagram-cant)).
+A case states what its picture states with its meaning; where a diagram binds
+less, as where along a rail a column lands, the case is written as Stick writes
+it, and the placement that the picture held, if a test reads it, is a graph by
+hand in the lowering's package. Step 7 asks nothing new of the format.
+
+A case keeps the PDKs that its picture's case draws on, and its outcome on each:
+drawn and passing, or refused, by what and in which words. The library's
+`Fixture` carries a case's PDKs, as `ring_cases.py`'s `Case.pdks` and
+`capacitor_cases.py`'s texts by PDK do today, and no test draws a case on a PDK
+that it doesn't name. The invariants' lists name their PDKs too, as now: the
+frames' `top` with its open orders on sky130A, the shapes before on `quad` on
+sky130A alone. Three of the crossings (`latch_below_resets`, `quad`,
+`two_quads`) and every width draw on the tests' PDK at another tap distance
+(`fixture_pdk`, ledare/layout/taps/tap_distance_testing.py), which is no
+descriptor's file; whether a case drawn through `DiagramLayout` can take it as
+it stands is 7d's first family's to find, with the build's thread if it can't.
+
+| Family | Cases | Read by | Notes |
+| -- | -- | -- | -- |
+| dummies | `two`, `one_finger`, `butted` | the gaps; DRC and LVS | `dummies`, `butted` are a row's words |
+| dummy switches | `switch`, `stepped` | the gaps; DRC, LVS and the extraction | the rows' pattern, `~` |
+| resistors | `pair`, `chain`, `between` | the gaps; names reversed | one landing on a terminal, with room for its cuts |
+| landings | `between`, `over`, `near`, `beyond`, `track` | the gaps; names reversed; the room | where along the rail is the lowering's |
+| capacitors | `over` and `among`, on both PDKs; `guarded`, on gf180mcuD alone, which draws and passes; and `guarded`'s schematic on its unguarded rows (`UNGUARDED_ROWS`), the tap row below the input, which `finish` refuses there as the PDK's DRC finds it (DCF.11b) | the gaps, each alone; names reversed; the fill's exclusion | `guarded`'s 85 µm capacitor breaks sky130A's capm.12. The refused rows have no routing: a case of the check test whose rows the test places, with no diagram |
+| widths | `arrays`, `wide`, `layers`, `stacked`, `pads`, `stacked_pads`, `neighbours`, `square`, `square_small` | the arrays' rule with the gaps at least their values; the rooms alone | every gap pinned |
+| rings | `nmos` and `pmos`, each also butted and with a side feed, on both PDKs; `nmos_marked` and `pmos_marked` on sky130A alone, which gives no second ring's figures; `nmos_double` on gf180mcuD alone, as sky130A's deck allows no hole in an n-well; `pmos_double` on both: ten | DRC and LVS; the latch-up test; the rows' messages | no golden today; a guard ring's own tap width has no word, and takes the default |
+| crossings | `latch`, `latch_below_resets`, `quad`, `two_quads` | each choice alone; the shapes before; names reversed; the parasitic symmetry | four tracks written out, with free ends |
+| frames | `top`, `bottom`, `wide`, `level`, `top` and `bottom` at pinned gaps, `mirrored` | each choice alone, 99 open orders on `top`; the shapes before; the room of frames | a frame's tracks are strict, so its open orders are other than its picture's |
+
+### Step 7's MRs
+
+Eight kinds, smallest first. 7a to 7c touch no fixture that the lowering's
+invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
+4
+([Against the lowering's steps 3 and 4](#against-the-lowerings-steps-3-and-4)).
+
+- **7a. `fingerprints` apart from the pictures.** renaming.py keeps `reversing`,
+  `renamed_statements`, `fingerprints` and `Drawn`, a record that its caller
+  fills. `drawn`, which builds one from an expansion, moves into the pictures'
+  package beside the five check tests that call it. The relabelling of a
+  picture's text, dead, is deleted with its tests. `renaming_test` takes its
+  graphs from `segment_cases` and a text. *Acceptance:*
+  `bazel query 'somepath(//ledare/layout/routing:renaming, //ledare/layout/routing/pictures/...)'`
+  and the same from `//framework_tests:double_tail_procedural_test` are empty;
+  `//ledare/layout/routing/...` and that test pass.
+
+- **7b. The pictures' tools.** The edit tool (`edit.py`, `editing.py`,
+  `testing.py`, `sources.py`, the two edits fixtures) with `edit_test`,
+  `editing_test`, `testing_test`, `sources_test`, `naming_test`'s two cases of
+  edits and the cases of the edit tools inside other tests, the eight `EditTest`
+  classes' among them; the explain binary (`explain.py`, `explain_check.py`)
+  with the two macros and `_explain_arguments` in ledare.bzl, and the cases of
+  `contacts_test` and `shared_tracks_test` that run its main; `formatting.py`
+  and the formatter's pass (tools/format); AGENTS.md's "Editing a routing
+  picture"; README.md's words of the formatter; and the decisions whose subject
+  is then gone ([The docs](#the-docs), "with its tool"). `Expansion.explain`, a
+  method, stays until 7h. *Acceptance:* `//:format.check` passes on the tree;
+  `bazel query 'rdeps(//..., //ledare/layout/routing/pictures:formatting)'` is
+  empty; the package's other tests pass; the MR lists each deleted case by its
+  method, with what it checked, none by its class's name
+  ([Each test's fate](#each-tests-fate)).
+
+- **7c. Ledare's cells without a picture.** `inverter_case` and the tests of
+  (c)'s last rows lower graphs kept as text; `switch` and `place` move out of
+  `dummy_switch_cases.py`, and what `latchup_test` and `fill_exclusion_test`
+  read of `ring_cases` and `capacitor_cases` alike; the three fixture blocks
+  name diagrams; then `PUBLIC_PACKAGES` and its clause go, with purity_test.py's
+  case, ledare.bzl's mention under `layout_deps` and decisions.md's "Strict
+  scope" sentence. Two MRs if one is too large: the tests' cells, then the
+  blocks and the lint. *Acceptance:* every golden and every expected value of
+  the tests that draw those cells is unchanged, the fixture blocks' apart, whose
+  MR gives their sign-off tables before and after;
+  `bazel query 'rdeps(//ledare/..., //ledare/layout/routing/pictures/...)'`
+  names, outside the package, only the tests that read every fixture as a
+  corpus, `requests_test` and `proto_names_test`; `//ledare/...` passes. *Open:*
+  `sized`'s tests name its Python layout by reference
+  (`layout = "ledare.tests.variant_test.sized:sized_layout"`). Where a test's
+  subject is a Python layout's reference, its fixture keeps one that needs no
+  routing, as `placing` places a child; the MR settles which with the build's
+  thread.
+
+- **7d. Ledare's cases on Stick,** an MR a family, in [the cases](#the-cases)'
+  order, the two that the invariants name most last, after one MR of the
+  helper's. *The helper first:* `derived_gaps.py`'s `_discoveries` records what
+  each lowering found on both paths, a picture's `expansion.lower` and
+  `lowered.lower`, as `lowerings` does, each lowering once and in the order
+  lowered; and the helper gets a test of its own in its package, of a graph of
+  `segment_cases` lowered through `lowered.apply_lowering` and of a picture
+  fixture, each of whose discoveries `discovered` lists. No case is added before
+  it merges. *Acceptance:* that test; the pictures' `derived_gaps_test` passes
+  unchanged, its discoveries the same. *Then the families:* the first adds the
+  package, its library with `fixture_goldens.py`'s interface and each case's
+  PDKs, the parameters' message and the dummies; each adds its family's diagrams
+  and schematics, its golden, its `<family>_check_test_<pdk>` with the names
+  reversed, and its cases in the three invariants' tests there, which import
+  `derived_gaps.py` from where it is. The pictures' tests are untouched: both
+  sets run. *Acceptance, each:* every case passes `resolve` and has, on each PDK
+  that its picture's case draws on, its picture's outcome: drawn, and passing
+  `finish`, DRC and LVS, or refused as its picture's is
+  ([The cases](#the-cases)); no case is drawn on a PDK that its picture's isn't;
+  the invariants pass on it, or its failure is in a list that is strict both
+  ways, as `LEVELS_UNLIKE` is, with the lowering's fault named; the discovery
+  that `derived_gaps_test` compares is not empty, which the test asserts by
+  family as it asserts `checked > 0`, the orders' candidates wherever its
+  pictures' lowerings found any and on the widths the vias that the arrays' rule
+  holds (`held > 0`), so that a recording that lists nothing fails; and the MR
+  gives, for each case, its rooms, open orders, free gaps and discovered
+  candidates and clusters beside its picture's. Where a case has none of a kind
+  that a test reads on its picture, the MR adds one that has. *Acceptance, the
+  last:* the faults that these tests caught, replayed on both sets in a scratch
+  worktree and never committed, each failing at least the tests on the cases
+  that it fails on the pictures: the sides' first repair (lowering_objective.md,
+  step 3, "the fixtures' six tests that the first repair broke"), a tie broken
+  by the order in which the layout drew its shapes, and a derivation that reads
+  a stated gap. The MR gives the two lists of failing tests for each.
+
+- **7e. The counterparts,** three MRs by subject: the statements (`statements`,
+  `same_metal`, `unrelated_conductors`, `widths`, with the 12 cases of the
+  statements' constructors and `Layout.state`); the symmetries and the gaps
+  (`axis`, `ends`, `frame_symmetry`, `image_gaps`, `mirrored_rows`); and the
+  geometry (the terminals, the landings, `shared_tracks`, `edges`, `supplies`,
+  `frames`, `room`, `expansion`, and contacts_test.py's two). Each adds what
+  [(b)](#each-tests-fate) lacks and deletes nothing. *Acceptance:* a table of
+  every case of its tests, by method, with its counterpart's name or "a
+  picture's alone"; the tests that it adds pass.
+
+- **7f. The lowering's tests on the cases.** The cases' `messages_test` takes
+  the five tests' leg "on every fixture"; `requests_test`'s cases of named
+  fixtures move beside the invariants; `derived_gaps.py` moves to
+  `//ledare/layout/routing:derived_gaps`, without its patches of
+  `expansion.lower`, and `//framework_tests:derived_gaps_test` and the cases'
+  tests import it there; the recorder records the lowering's package and the
+  cases'; `tool_limits_visible` drops the pictures' package from the libraries
+  that it asks of. *Acceptance:* the pictures' package is reached only from
+  itself,
+  `bazel query 'rdeps(//..., //ledare/layout/routing/pictures/...) except //ledare/layout/routing/pictures/...'`
+  empty; `//ledare/...` and `//framework_tests/...` pass.
+
+- **7g. The decisions that outlive the pictures, moved.** Docs only
+  ([The docs](#the-docs)): the entries that still hold move out of "Routing
+  pictures" under titles that name no picture, every citation of an old title
+  follows, and every link into pictures.md is pointed at the guide that holds
+  its subject now. *Acceptance:* `//tools/lint:markdown_links` passes;
+  `git grep` finds no old title, and no `pictures.md` outside the package,
+  AGENTS.md's row, routing_pictures.md and `proposals/done/`.
+
+- **7h. The package deleted.** `ledare/layout/routing/pictures/` whole, its
+  tests, cases and goldens; `runs.py`, `_core.straight_runs` and the three cases
+  of `segments_test`; `supplies_test.proto`'s entry in `_PROTO_MODULES`;
+  pictures.md; what is left of "Routing pictures"; AGENTS.md's row; concepts.md,
+  decisions.md and decisions/routing.md's opening; routing_pictures.md to
+  `done/` with its final status, and the links to it; framework_tests'
+  README.md; and the comments and docstrings that say what a picture's `draw`
+  does of what the code does today. *Acceptance:* 7d's replay and 7e's tables
+  are in merged MRs; `git grep -n 'routing\.pictures\|routing/pictures'` finds
+  history alone; `bazel test //...` and the lint pass on the merge result. The
+  MR says how many lines it removes.
+
+### Against the lowering's steps 3 and 4
+
+[lowering_objective.md](lowering_objective.md)'s steps 3 and 4 change what the
+lowering decides and draws, and their acceptance is these tests on these
+fixtures: "the fixtures' six tests that the first repair broke pass", "the
+goldens that move are listed", "every block layout and every fixture that draws
+today draws". Step 3's branch, `t3/lowering-objective-step3`, already edits the
+pictures' `frames`, `landings` and `widths` goldens, `requests_test.py`,
+`sides_test.py` and `framework_tests/derived_gaps_test.py`.
+
+**Recommended: every MR here that adds, moves or deletes a lowered fixture, its
+golden or an invariant's test waits until step 4 has merged: 7d to 7h. 7a, 7b
+and 7c may run before, and writing the cases' diagrams as text may start.**
+
+- The pictures' fixtures are the base that steps 3 and 4 are judged on. A
+  fixture set that changes under them turns "the goldens that move are listed,
+  each among equal optima or explained" into a comparison across two changes.
+- 7d's goldens and inventories, written before step 4, would be written twice:
+  step 3 moves the sides and step 4 the coordinates' ties.
+- The two steps are the best evidence that the cases are as sharp as the
+  pictures: once merged, the faults that they repaired are what 7d replays.
+  Before, the replay has one fault to use, and its repair is still moving.
+- 7f moves files that both branches edit, and 7g moves decisions/routing.md's
+  entry of the completion, 226 lines of the lowering's, which they edit too.
+
+7a and 7b touch none of those files. 7c's graphs kept as text lower as any
+layout does and move with steps 3 and 4 as any golden does; its acceptance
+compares before and after at its own base. *Not chosen:* 7d's first family
+merged before step 3, so that steps 3 and 4 would be accepted on a case too. It
+would add a second fixture set to both steps' acceptance while they are in
+flight, for one small family that the invariants hardly read.
+
+### With Hierarchical Stick
+
+That thread owns Stick's front end, the expansion, the rows' crate and the
+build. Step 7 changes none of their code, and meets them here:
+
+- **The build, ledare.bzl:** 7b deletes two macros and a rule, and 7c a sentence
+  of a docstring; 7c's three fixture blocks use `layout = "<name>.stk"` as it
+  stands. A fixture that would need more of the build is that thread's to add,
+  or keeps a layout of Python's that needs no routing.
+- **diagram.py and `DiagramLayout`:** the cases are drawn through them as a tool
+  draws, with no change. How a test gets a case's reference is 7d's first MR's
+  to settle with that thread: arguments, as
+  `//framework_tests:derived_gaps_test` takes a block's diagram, or a small rule
+  beside the cases. `_drawer_reference` in ledare.bzl stays private.
+- **The expansion's fixtures:** 7e adds fixtures and `lowered_test` cases, and
+  changes none. `fixtures_golden.txt` and `check_fixtures_golden.txt` are one
+  file each, which every change of the expansion's output rewrites, so 7e's MRs
+  are agreed with that thread before they start and rebased just before they
+  merge. A counterpart that shows the expansion lacking what the pictures did, a
+  refusal for instance, is reported to that thread, and its picture's test stays
+  until it is answered.
+- **The format:** no case asks for a new word. What a diagram can't say is
+  written as it can, or tested as a graph in the lowering's package.
+- **The rows' crate:** nothing. rows/declared.py stays, which the layout's and
+  the expansion's tests read.
+- **decisions/routing.md's "Stick diagrams":** 7g adds entries there, where that
+  thread adds its own.
+
+### The docs
+
+**decisions/routing.md's "Routing pictures",** entry by entry, from each entry's
+decision and its opening; 7g reads each whole. An entry that moves is reworded
+to name no picture, its reasons and rejected alternatives kept, and where an
+entry of the target section holds the same decision already, it is merged into
+that one (AGENTS.md, "Recording decisions").
+
+| Entry | Fate |
+| -- | -- |
+| The lowering keeps other nets' routing off the gates of a matched group ... | moves to "Routing statements", beside the same metal's |
+| A picture's width names the metals that it sizes (`layers=`) ... | merged into "Routing statements", "A width is a statement on nets, ...": the pads' rule and the two forms weighed and not built |
+| An order may name the layers it separates, and a picture's orders do | the IR's half moves to "Routing statements"; a picture's goes |
+| A picture's layout completes its orders in the lowering's solve, ... | moves to "The lowering", as every layout's: "Every layout completes its orders in the lowering's solve, by the IR's rule, ..." |
+| A completed order holds the shapes that the proof lacked an order for ... | moves to "The lowering" |
+| Nets that cross the axis cross on four `m2` tracks, ... | moves to "Stick diagrams": how a diagram writes a crossing, with the measurement that decided it |
+| A picture's run may end at nothing where its mirror image holds it | moves to "Stick diagrams", as a free end's |
+| A point that is its own image is held on the axis | moves to "Stick diagrams" |
+| A group in several rows across a derived gap is declared symmetric top to bottom | moves to "Stick diagrams" |
+| A landing's pad on a rail is the rail's metal, ... | moves to "Stick diagrams", beside "A strap's landing at its rail's end ..." |
+| A column lands on a collector's track where it stands, ... | moves to "Stick diagrams", as a landing in brackets (`Via.on`) |
+| A passive row's labels are its devices' terminals, ... | moves to "Stick diagrams" |
+| A port marked `↕` exports its whole column, ... | moves to "Stick diagrams", as a pin's whole column |
+| A picture's arrow on a rail takes the rail on to the cell's edge, ... | its IR's half, a wire that continues a rail, moves to "Stick diagrams", beside the cells' rails' |
+| A declaration over channel lines keeps its centre across them free | merged into "Routing statements", "An image frees any axis that it reflects" |
+| A run may end at a port alone where the picture places its end | moves to "Stick diagrams" if the expansion holds the same, else goes; 7g checks |
+| A picture states its techniques, which `expand` checks ... and `finish` ... | merged into "Each statement of a stick diagram is today's technique or choice of its name, ...", which then defines each statement itself |
+| A run between labels of the rows either side of a channel line ... | merged into "Two rows' contacts, or two rows' gate straps, that face each other on one wire share one via, ..." |
+| A picture draws a symmetric layout whole, both sides of its axis | merged into "Everything in a stick diagram is written out, ..." |
+| One picture draws frames side by side, ...; On a picture of frames side by side, a symmetry declaration holds one frame, ... | their reasons merged into the frames' and the symmetry statements' entries; the margin's syntax goes |
+| A picture's arrow ends a run at the cell's edge; A picture's item faces every item ...; A row is ordered against the nearest item beyond each of its brackets, ...; `draw` checks a picture's left-to-right claims ...; A picture's elements are named after its own names ...; An overlay may cover the picture below ...; A run that passes over what it doesn't join is drawn in an overlay; Explain warns ...; Explain lists each column or point ... | go with the package (7h): a picture's syntax, its orders' rule and explain, which Stick's own entries replace |
+| A block's pictures are module-level constants ...; A picture's kept form ...; A test of each picture block in framework_tests checks every edit ...; A move or a swap of columns ...; The explain binary compares a picture's meaning on every PDK by default | go with its tool (7b) |
+
+Entries are cited by their titles, from other entries, the guides and the code
+(the completion's from nine files), so each title that changes is changed where
+it is cited. "Stick diagrams" has entries that define themselves by the
+pictures', "today's technique", "today's `at`", "as a picture does": 7g writes
+out what each means, there and in stick_format.md, so that nothing refers to
+what is gone. The section's opening paragraph loses the pictures and its stale
+list of the blocks that draw from a diagram.
+
+**The guides.** pictures.md is deleted in 7h. Before that, 7g points each link
+into it at stick_format.md's section of the same subject (techniques, symmetry,
+passive rows, pins and edges, free ends), or writes the sentence in the guide
+that linked, where it was the lowering's or the layout's own: lowering.md's 11,
+layout.md's 11 with its table's row of `parse`, `expand` and `draw`,
+layout_coverage.md's 11, and writing_a_block.md's two.
+
+**AGENTS.md** (CLAUDE.md is a link to it). 7b deletes "Editing a routing
+picture". 7h deletes the table's row "Write, edit or expand a routing picture",
+and the rows that name `<block>_layout.py`'s pictures nowhere else need no
+change.
+
+**concepts.md,** in its paragraph on routing: the sentence "Routing pictures,
+drawings of the routing in a block's Python, expand into the same IR, and
+diagrams are to replace them" goes; "which a picture's block has too" goes; and
+the list of guides starts at stick diagrams.
+
+**decisions.md:** the table's row of routing.md drops "routing pictures";
+"Strict scope, ..." says that the allowlist admits no layout module beside
+`layout.layout` (7c); and "Routing is authored on placed terminals, ..." says
+that stick diagrams are the default where they can state the construction, where
+it says that pictures are and that diagrams are to replace them.
+
+**routing_pictures.md** moves to `done/` in 7h, its status: implemented,
+adopted, and replaced by stick diagrams, the package removed. Its gaps that
+still stand for a diagram are named there with where each is tracked now
+(done/stick.md's open questions). layout_coverage.md's two links and the
+citations in decisions/blocks.md and decisions/layout_library.md follow it. This
+proposal moves to `done/` when step 6 is built too.
+
+### After the review
+
+!932's review confirmed the inventory (1,183 targets outside the package, 245
+`py_test`s, 31 that name it), the counterparts that it sampled, the graphs kept
+as text against the format's decisions, the decisions' table and the
+coordination, and found that 7a to 7c can proceed. It found three faults in the
+plan, each checked against the code and fixed above:
+
+- **The discovery wasn't recorded on Stick's path.** `discovered` patches a
+  picture's `expansion.lower` alone, so the plan's "imports and lists of cases
+  and nothing else" was wrong: on a diagram the comparisons of the discovery
+  would have held an empty list equal to an empty one, and the widths' check
+  failed its `held > 0`. The helper now records both paths in an MR of its own
+  before any case, with a test in its package, and each family's tests assert
+  that the discovery compared is not empty
+  ([The fixtures that replace the pictures'](#the-fixtures-that-replace-the-pictures),
+  7d).
+- **`DeclarationTest` was to go whole, by its name.** A picture's statements are
+  `Layout`'s constructors, so 12 of the 19 cases of the four declaration classes
+  test the framework: the constructors' texts and refusals, `Layout.state`'s
+  refusals of a device that isn't the block's, of members that aren't a matched
+  group and of a group without the intent, and the cell's record of a waiver.
+  They stay in `ledare/layout/`, and no case goes by its class's name
+  ([Each test's fate](#each-tests-fate), 7b, 7e).
+- **Every case was to draw on both PDKs.** `nmos_double` draws on gf180mcuD
+  alone, the marked rings on sky130A alone, and `guarded` on gf180mcuD alone;
+  and `guarded` draws and passes, where the plan said that `finish` refuses it:
+  the refused rows are its schematic's on `UNGUARDED_ROWS`. A case keeps its
+  picture's PDKs and its outcome on each ([The cases](#the-cases), 7d).
+
+Found while fixing the third: three of the crossings and every width draw on the
+tests' PDK at another tap distance (`fixture_pdk`), which 7d's first family must
+show that a diagram's draw can take.
+
 ## Acceptance
 
 ### The expansion, step 2
@@ -1968,7 +2548,8 @@ its technique of `vdd`'s width, which `test_states_its_techniques` held, its
 layout test holds on the drawn cell.
 
 A test of what only a picture has, an edit tool's or a picture's text, goes with
-the pictures.
+the pictures. [Each test's fate](#each-tests-fate) says which those are, and
+where each of Ledare's own has or gets its counterpart.
 
 ## Porting a picture
 
