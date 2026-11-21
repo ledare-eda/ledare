@@ -4,17 +4,18 @@
 //! orders.py's `SpatialOrder.axis`, `edges`, `labelled` and its equality, and
 //! transforms.py's `transformed_side`, on graph.proto's messages, each
 //! computing what its original does; and how the lowering names a within
-//! (`within_labelled`), as graph.py's `Within.label` says. A crate of its
+//! and a distance (`within_labelled`, `distance_labelled`), as graph.py's
+//! `Within.label` and `Distance.label` say. A crate of its
 //! own, which reads nothing of the lowering's, so that each of the
 //! lowering's crates that reads one of them may, whichever reads which (the
 //! crate `graph_rows` reads `proofs::separated`, and the crate `proofs`
-//! checks a segment's direction and names a within).
+//! checks a segment's direction and names a within and a distance).
 
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Order;
-use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, Within};
+use graph_rust_proto::ledare::routing::{Distance, Segment, SpatialOrder, Within};
 
 /// Whether `segment` runs left or right (graph.py's `horizontal`).
 pub fn horizontal(segment: &Segment) -> bool {
@@ -82,6 +83,17 @@ pub fn within_labelled(within: &Within) -> String {
         format!("within {}", within.name)
     } else {
         within.label.clone()
+    }
+}
+
+/// How the lowering names `distance` in its refusals and its rows' reasons
+/// (graph.py's `Distance.label`): by its label where its client gives one,
+/// else `distance <name>`.
+pub fn distance_labelled(distance: &Distance) -> String {
+    if distance.label.is_empty() {
+        format!("distance {}", distance.name)
+    } else {
+        distance.label.clone()
     }
 }
 

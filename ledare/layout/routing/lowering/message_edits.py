@@ -850,6 +850,24 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{graph}.same_metals: the name 's' repeats",
         ),
         (
+            # The distances' names after the withins', before the orders.
+            lambda m: (
+                setattr(m.first.graph.orders[0], "direction", 0),
+                m.first.graph.distances.add(name="d"),
+                m.first.graph.distances.add(name="d"),
+            ),
+            f"{graph}.distances: the name 'd' repeats",
+        ),
+        (
+            lambda m: (
+                m.first.graph.distances.add(name="d"),
+                m.first.graph.distances.add(name="d"),
+                m.first.graph.withins.add(name="c", end=graph_pb2.Within.LEFT),
+                m.first.graph.withins.add(name="c", end=graph_pb2.Within.NEITHER),
+            ),
+            f"{graph}.withins: the name 'c' repeats",
+        ),
+        (
             lambda m: m.first.placed.native_rows.align.SetInParent(),
             f"{placed}.native_rows: align is set, but is neither",
         ),

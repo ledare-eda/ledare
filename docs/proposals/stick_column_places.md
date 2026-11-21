@@ -1,6 +1,8 @@
 # Proposal: where a column stands, stated
 
-Status: decided by the user on 2026-11-21 ([Decided](#decided)); nothing is
+Status: decided by the user on 2026-11-21 ([Decided](#decided)). Step 3, the
+IR's distance, is built, and the conflict for two items that no order can keep
+apart within the bound is deferred to [step 9](#steps); the other steps aren't
 built. Written from a study of the four gaps below at a9eb436f8, with probes
 that drew the blocks that found them with each candidate statement, published on
 a branch that [the appendix](#appendix-the-measurements) names. It changes no
@@ -482,9 +484,19 @@ run's piece or its join, labelled by the statement's text.
 
 **Determinism.** Rows of the model, no level and no tie. A bound that a drawn
 layout already meets, stated, draws the same cell: the best of a set is the best
-of any part of the set that holds it. A bound that can't hold is the solve's
-conflict, which names the statement and the two columns. The probe's was
-reported as unproven instead, which the lowering's step is to mend.
+of any part of the set that holds it. A bound that can't hold fails in one of
+two ways, as step 3 built them:
+
+- **One that contradicts the differences,** as a window that keeps one column
+  further from the other, is the solve's conflict, which names the statement and
+  the two columns.
+- **One that leaves the two items no order that holds,** as two columns held
+  nearer than their metal's space, is `Unproven`, naming the pair, the distance
+  named in each relation's path, as a within's is. The probe's low-offset OTA at
+  600 nm fails so.
+
+Making the second a conflict too needs an exact separation of the two items'
+shapes in the model, which is [step 9](#steps)'s.
 
 **`stick_check`:**
 
@@ -589,8 +601,8 @@ stands, once freed, where a tie puts it.
 Each is a merge request. The thread "Hierarchical Stick" owns Stick's front end
 and expansion, and builds steps 1 and 4. The lowering's thread owns the IR and
 the lowering, and has [lowering_objective.md](lowering_objective.md#steps)'s
-step 4 in flight; steps 3, 6 and 7 are its, change what every pass assembles or
-proves, and wait for it to land.
+step 4 in flight; steps 3, 6, 7 and 9 are its, change what every pass assembles
+or proves, and wait for it to land.
 
 |  | Step | Touches | Owner | Needs |
 | -- | -- | -- | -- | -- |
@@ -602,6 +614,7 @@ proves, and wait for it to land.
 | 6 | A pin piece a pad long | the lowering | the lowering's thread | the lowering's step 4 |
 | 7 | A row of cells' reserved layers held by the lowering | the lowering | the lowering's thread | the lowering's step 4, and 1 |
 | 8 | The kin | as each needs | as each needs | a block that needs one |
+| 9 | A distance that no separation meets, a conflict | the lowering | the lowering's thread | 3 |
 
 1. **`unordered`.** stick_format.md's "Columns", "Row ends", "What the order
    binds" and "Each variant checks", with the rule of thumb, the column's lane
@@ -648,7 +661,9 @@ proves, and wait for it to land.
    the reading's refusals, and the rows in every pass. *Acceptance:* a lowered
    fixture whose two columns the bound draws nearer; a bound that the layout
    meets drawing the same cell, among the fixtures' invariant tests; a bound
-   that can't hold refused as a conflict that names it; every golden byte for
+   that contradicts the differences refused as the solve's conflict that names
+   it, and one that leaves the two items no order that holds refused as
+   `Unproven`, the distance named in each relation's path; every golden byte for
    byte.
 4. **`most_gap`:** the word, its checks, and the expansion's statement of it.
    *Acceptance:* check and expansion fixtures; every golden byte for byte.
@@ -674,6 +689,21 @@ proves, and wait for it to land.
      pin's own layer, a via at a pin from a layer that the cells leave open, a
      cell's rail continued, with every golden byte for byte.
 8. **The kin,** each when a block needs it.
+9. **A distance that no separation meets, a conflict.** A bound that leaves its
+   two items no order that holds is the solve's conflict, which names the
+   distance, where step 3 fails it as `Unproven`. It needs an exact separation
+   of the two items' shapes in the model, the space that their metal asks
+   between them, not an object-level order: an order holds all of an object's
+   shapes on its layers apart together, which can be stricter than what the
+   shapes' legality asks, so that requiring one could make a legal layout a
+   false conflict (the review of step 3's merge request). *Acceptance:*
+   - the low-offset OTA's probe at its too-tight bound, X and O at most 600 nm
+     apart (`lo_free.stk`, [the appendix](#appendix-the-measurements)), and the
+     lowering's fixture of two columns held at most 0 apart, which step 3 fails
+     as `Unproven` (passes_tests.rs, `distances`), each the solve's conflict
+     naming the distance;
+   - no layout that draws today becomes a conflict;
+   - every golden byte for byte.
 
 ## Risks
 
@@ -723,7 +753,8 @@ No entry is edited by this proposal; each step edits those that it changes.
     holds a reserved layer's exclusion for every wire, where a stated order held
     it for a row's own track alone (step 7).
 - [decisions/routing.md, Routing on placed terminals](../decisions/routing.md#routing-on-placed-terminals):
-  the IR's distance, beside the within (step 3).
+  the IR's distance, beside the within (step 3), and its failure where no order
+  holds its two items apart, a conflict (step 9).
 - [done/stick.md](done/stick.md), "Open questions", "A column between two bands'
   ends, whose order the rows' placement decides": closed by step 1.
 - [stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant):

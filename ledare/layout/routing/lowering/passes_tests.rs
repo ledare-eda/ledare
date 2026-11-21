@@ -1266,7 +1266,7 @@ mod rooms {
     /// the first request decides; and two vias of m1 to m3 that keep one
     /// cut, p of net x and q of net y, at their pins (`squares(right)`),
     /// with the statements p below q on m2 and p left of q on m3.
-    fn stacked_request(right: i64) -> lowering::Request {
+    pub(super) fn stacked_request(right: i64) -> lowering::Request {
         let mut m = track_request();
         m.rules = buffa::MessageField::some(request_testing::descriptor("gf180mcuD"));
         native(&mut m).stated[0] = gap(400, true);
@@ -1914,7 +1914,7 @@ mod rooms {
             });
     }
 
-    fn move_upper(m: &mut lowering::Request, by: i64) {
+    pub(super) fn move_upper(m: &mut lowering::Request, by: i64) {
         let native = native(m);
         native.rows[0].offset += by;
         let envelope = native.rows[0].envelope.get_or_insert_default();
@@ -7496,6 +7496,305 @@ mod withins {
                 "pass {k}"
             );
         }
+    }
+}
+
+/// The IR's distance (graph.proto's `Distance`; decisions/routing.md, "Two
+/// items of the graph are held at most a distance apart across x by the
+/// IR's own relation, ..."): two items' points at most a distance apart
+/// across x, in the one solve, drawn and decided; a bound that the free
+/// drawing meets drawing the same cell; and one that can't hold the solve's
+/// conflict, which names it.
+mod distances {
+    use super::rooms::{move_upper, stacked_request};
+    use super::withins::{bare, drawn, first_of};
+    use super::*;
+    use request_testing::graph::{self, pin::NativeArea};
+    use request_testing::{pin, request_pin, shape};
+
+    /// A distance named `d` of `first` and `second`, at most `most` nm.
+    fn distance(first: &str, second: &str, most: i64) -> graph::Distance {
+        graph::Distance {
+            name: "d".into(),
+            first: first.into(),
+            second: second.into(),
+            most,
+            ..Default::default()
+        }
+    }
+
+    /// Two m1 columns on sky130A across two native rows that a pinned gap
+    /// holds where they stand: a, of net x, from a pin below the rows to one
+    /// above, each window from 2000 to 3000 nm; and b, of net y, from pins
+    /// further out, each window from -3000 to 1000, so that neither column
+    /// meets the other's pins, and the windows keep them apart. Each
+    /// column's x is free across its windows, which neither level reads:
+    /// the graph's order takes a's, the first, as low as it can be, at
+    /// 2070, half its 140 nm wire inside its windows' left edge, then b's,
+    /// at -2930, 5000 nm apart.
+    pub(super) fn two_columns() -> lowering::Request {
+        let mut m = bare(&["x", "y"]);
+        for (name, y) in [("upper", 1000), ("lower", 0)] {
+            native(&mut m).rows.push(placed::Row {
+                name: name.into(),
+                offset: y,
+                envelope: buffa::MessageField::some(rect(-500, y, 500, y + 200)),
+                ..Default::default()
+            });
+        }
+        native(&mut m).least = vec![200];
+        native(&mut m).stated = vec![gap(800, false)];
+        for (column, net, x0, x1, low, high) in [
+            ("a", "x", 2000, 3000, -1000, 2000),
+            ("b", "y", -3000, 1000, -2000, 3000),
+        ] {
+            let ends = [format!("{column}0"), format!("{column}1")];
+            for (end, y) in ends.iter().zip([low, high]) {
+                m.pins
+                    .push(request_pin(end, shape("m1", net, rect(x0, y, x1, y + 140))));
+                graph(&mut m).nodes.push(pin(end, end, NativeArea::OFF));
+            }
+            graph(&mut m)
+                .segments
+                .push(segment(column, "m1", &ends[0], &ends[1], UP, 0, false));
+        }
+        m
+    }
+
+    /// The x at which `d` draws `node`.
+    fn x_of(d: &lowering::Drawn, node: &str) -> i64 {
+        d.points
+            .iter()
+            .find(|p| p.name == node)
+            .unwrap_or_else(|| panic!("{node}'s point"))
+            .x
+    }
+
+    /// `m` with `distances`.
+    fn with(m: &lowering::Request, distances: Vec<graph::Distance>) -> lowering::Request {
+        let mut m = m.clone();
+        graph(&mut m).distances = distances;
+        m
+    }
+
+    /// The conflict that `found` fails with.
+    fn conflict(found: Result<Lowered, Stopped>) -> metric::Conflict {
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a conflict: {found:?}")
+        };
+        let Failure::Constraint(c) = *f else {
+            panic!("a conflict: {f:?}")
+        };
+        c.conflict.expect("its rows")
+    }
+
+    #[test]
+    fn a_distance_holds_its_two_points_within_it_either_way_round() {
+        // two_columns' a at 2070 and b at -2930, free. Held at most 1500
+        // apart, b's point stands at or right of 2070 - 1500 = 570, which
+        // its windows allow, up to 930, and the graph's order takes it as
+        // low as it can be: 570, its wire's ends with it. Named either way
+        // round, the same: each of the distance's two differences holds,
+        // so that an implementation that stated one, the first's at most
+        // the distance past the second's or the other, would leave b free
+        // one way round.
+        let m = two_columns();
+        let free = drawn(&m);
+        assert_eq!((x_of(&free, "a0"), x_of(&free, "b0")), (2070, -2930));
+        for (first, second) in [("a", "b"), ("b", "a")] {
+            let d = drawn(&with(&m, vec![distance(first, second, 1500)]));
+            let at = ["a0", "a1", "b0", "b1"].map(|n| x_of(&d, n));
+            assert_eq!(at, [2070, 2070, 570, 570], "{first} and {second}");
+        }
+        // A bound off the 5 nm grid is rounded down to it, so that the
+        // points, which stand on it, stand within the bound: at most 1497
+        // apart, b stands at 575, 1495 from a, where a bound rounded up
+        // would stand it at 570, 1500 from a.
+        let d = drawn(&with(&m, vec![distance("a", "b", 1497)]));
+        assert_eq!((x_of(&d, "a0"), x_of(&d, "b0")), (2070, 575));
+    }
+
+    #[test]
+    fn a_distance_the_free_drawing_meets_draws_the_same_cell() {
+        // The best of a set is the best of any part of it that holds it:
+        // two_columns' columns, 5000 nm apart free, held at most that far
+        // apart, or further, draw every point and shape where they stand
+        // free.
+        let m = two_columns();
+        let free = drawn(&m);
+        for most in [5000, 5003, 6000, 1_000_000] {
+            let d = drawn(&with(&m, vec![distance("a", "b", most)]));
+            assert_eq!(d.points, free.points, "{most}");
+            assert_eq!(d.shapes, free.shapes, "{most}");
+        }
+    }
+
+    #[test]
+    fn a_distance_that_cant_hold_is_the_solves_conflict_naming_it() {
+        // Held at most 1000 nm apart, b's point would stand at or right of
+        // 2070 - 1000 = 1070, past its windows' 930: the solve's conflict,
+        // the distance's row among its rows, which names both columns, its
+        // source the distance by its name and its reason by its label; and
+        // the room of the failure the same conflict, which no gap between
+        // the rows would mend, as they meet across x alone.
+        let m = with(&two_columns(), vec![distance("a", "b", 1000)]);
+        let found = conflict(first_of(&m));
+        let named: Vec<_> = found.rows.iter().filter(|r| r.source == "d").collect();
+        assert_eq!(named.len(), 1, "{found:?}");
+        // b0.x - a0.x >= -1000, in the conflict's 5 nm grid steps.
+        assert_eq!(
+            (
+                named[0].reason.as_str(),
+                named[0].names.clone(),
+                named[0].lower,
+                found.grid
+            ),
+            (
+                "distance d: b at most 1000 nm left of a, by their points",
+                vec!["a".to_string(), "b".to_string()],
+                -200,
+                5
+            )
+        );
+        let mut terms = named[0].terms.clone();
+        terms.sort();
+        assert_eq!(terms, [("a0.x".to_string(), -1), ("b0.x".to_string(), 1)]);
+        let Ok(Lowered::Room(room)) = needed_room(&request(&m), Limits::DEFAULT, &mut Vec::new())
+        else {
+            panic!("a room")
+        };
+        assert!(room.gaps.is_none());
+        let rows = room.conflict.expect("its conflict").rows;
+        assert!(rows.iter().any(|r| r.source == "d"), "{rows:?}");
+    }
+
+    #[test]
+    fn a_distance_that_leaves_two_columns_no_relation_is_unproven_naming_it() {
+        // two_columns with b's windows from -3000 to 3000, so that its x may
+        // stand at a's, held at most 0 apart: no difference contradicts it,
+        // b at a, and the distance keeps nothing apart, so that the two
+        // columns, which overlap in height, have no relation that keeps them
+        // apart: left or right of each other the distance rules out, below
+        // or above their runs. The completion finds every relation of the
+        // pair ruled out, and the lowering fails as Unproven, naming the
+        // pair, the distance's row among the rows that rule out each
+        // relation across x, as a within that leaves two shapes no relation
+        // does (decisions/routing.md, "A column written within a band's ends
+        // is held there by the IR's own relation, ...").
+        let mut m = two_columns();
+        for pin in m.pins.iter_mut().filter(|p| p.name.starts_with('b')) {
+            let r = pin
+                .shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default();
+            r.x1 = 3000;
+        }
+        let m = with(&m, vec![distance("a", "b", 0)]);
+        let found = first_of(&m);
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("unproven: {found:?}")
+        };
+        let Failure::Unproven(u) = *f else {
+            panic!("unproven: {f:?}")
+        };
+        let ruled = u.ruled_out.expect("a pair ruled out");
+        let mut items = ruled.items.clone();
+        items.sort();
+        assert_eq!(items, ["a", "b"]);
+        let across: Vec<_> = ruled
+            .relations
+            .iter()
+            .filter(|r| {
+                r.order.direction.as_known() == Some(graph::spatial_order::Direction::LEFT_TO_RIGHT)
+            })
+            .collect();
+        assert_eq!(across.len(), 2, "{ruled:?}");
+        for r in across {
+            assert!(r.conflict.rows.iter().any(|row| row.source == "d"), "{r:?}");
+        }
+    }
+
+    /// `m`'s first request's decision, and the drawing request of it, on
+    /// the rows placed again at its gap (`rooms::stacked_request`'s),
+    /// whose first request is `drawn_by`.
+    fn decided_then_drawn(
+        m: &lowering::Request,
+        drawn_by: &lowering::Request,
+    ) -> (Decision, Result<Lowered, Stopped>) {
+        let mut decision = match first(&request(m), Limits::DEFAULT, &mut traces::Untraced) {
+            Ok(Lowered::Decision(decision)) => *decision,
+            found => panic!("a decision: {found:?}"),
+        };
+        decision.work = Default::default();
+        let mut again = drawn_by.clone();
+        move_upper(&mut again, decision.gaps[0] - 400);
+        let placed = request(&again).placed;
+        let asked = Drawing {
+            first: request(drawn_by),
+            decision: decision.clone(),
+            native_rows: placed.native_rows.expect("the rows"),
+            shapes: placed.shapes,
+            extent: placed.extent,
+        };
+        let found = drawing(&asked, Limits::DEFAULT, &mut traces::Untraced);
+        (decision, found)
+    }
+
+    #[test]
+    fn the_decided_point_holds_a_distance_which_the_drawing_request_checks() {
+        // stacked_request's vias p and q, at their pins, whose gap the
+        // first request decides, the drawing request drawing its point on
+        // the rows as placed again (docs/proposals/lowering_objective.md,
+        // "The drawing request draws the decided point"). Held at most
+        // their decided distance apart, the same decision, which its
+        // drawing checks and draws: a bound that the point meets changes
+        // nothing.
+        let m = stacked_request(600);
+        let (decision, _) = decided_then_drawn(&m, &m);
+        let x = |d: &Decision, node: &str| *d.point.get(format!("{node}.x").as_str()).expect("x");
+        let apart = (x(&decision, "q") - x(&decision, "p")).abs();
+        let held = with(&m, vec![distance("p", "q", apart)]);
+        let (again, found) = decided_then_drawn(&held, &held);
+        // Its choices, its gaps, its levels and its point the same; what
+        // its discovery records of a pair that its differences prove apart
+        // may cite the distance's rows among them, as they are rows of its
+        // model.
+        let decided = |d: &Decision| {
+            let mut m = messages::decision_message(d);
+            m.discovery = Default::default();
+            m
+        };
+        assert_eq!(decided(&again), decided(&decision));
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}")
+        };
+        let d = messages::drawn_message(&d);
+        assert_eq!(
+            x_of(&d, "q") - x_of(&d, "p"),
+            x(&decision, "q") - x(&decision, "p")
+        );
+        // A drawing request whose first request holds p and q nearer than
+        // the decision stood them is a fault that names the distance's
+        // row: the check reads the distance as the model does, and the
+        // drawing solves nothing to mend it.
+        let nearer = with(&m, vec![distance("p", "q", apart - 5)]);
+        let (_, found) = decided_then_drawn(&m, &nearer);
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a fault: {found:?}")
+        };
+        let Failure::Refused {
+            kind: RefusedKind::Fault,
+            text,
+        } = *f
+        else {
+            panic!("a fault: {f:?}")
+        };
+        assert!(
+            text.contains("distance d: ")
+                && text.contains(": the decision's point breaks it on the rows as placed, "),
+            "{text}"
+        );
     }
 }
 

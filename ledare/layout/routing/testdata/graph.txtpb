@@ -121,3 +121,10 @@ withins {
   layers: "m2"
 }
 withins { name: "axis" item: "s2" object: "row.a" end: NEITHER points: true }
+distances { name: "near" first: "v" second: "s2" most: 340 }
+distances {
+  name: "steps"
+  first: "landing"
+  second: "turn"
+  label: "most_gap(a, b, 0)"
+}

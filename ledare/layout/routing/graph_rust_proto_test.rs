@@ -91,6 +91,14 @@ fn decodes_the_records() {
     // The last holds its item's points, the others its shapes.
     let points: Vec<bool> = graph.withins.iter().map(|w| w.points).collect();
     assert_eq!(points, [false, false, false, true]);
+    let near = &graph.distances[0];
+    assert_eq!(
+        (near.first.as_str(), near.second.as_str(), near.most),
+        ("v", "s2", 340)
+    );
+    // The second at 0 nm, its field left out, and labelled.
+    let steps = &graph.distances[1];
+    assert_eq!((steps.most, steps.label.as_str()), (0, "most_gap(a, b, 0)"));
 }
 
 #[test]

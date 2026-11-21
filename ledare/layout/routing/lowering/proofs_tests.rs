@@ -2947,6 +2947,104 @@ fn a_within_holds_a_junction_by_its_point_alone() {
     }
 }
 
+/// A distance of `first` and `second` at most `most` nm apart, named `d`,
+/// labelled `label`.
+fn distance(first: &str, second: &str, most: i64, label: &str) -> request_testing::graph::Distance {
+    request_testing::graph::Distance {
+        name: "d".into(),
+        first: first.into(),
+        second: second.into(),
+        most,
+        label: label.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_distance_holds_two_vias_junctions_or_vertical_segments_by_their_points() {
+    // The hand-written first request's graph, its segment w, which runs
+    // right, split at a junction j: pins pa and pb, vias v and u at them.
+    // A distance of two vias, or of a via and a junction, at 0 nm or more,
+    // is taken, and checks as the graph without it does: its rows are the
+    // assembly's.
+    let with = |distances: Vec<request_testing::graph::Distance>| {
+        let mut m = first("sky130A");
+        let g = graph(&mut m);
+        let w = g
+            .segments
+            .iter_mut()
+            .find(|s| s.name == "w")
+            .expect("the segment w");
+        let mut rest = w.clone();
+        let layer = w.layer.clone();
+        w.end = "j".into();
+        rest.name = "w2".into();
+        rest.start = "j".into();
+        g.segments.push(rest);
+        g.nodes.push(junction("j", &layer, false));
+        g.distances = distances;
+        checked_text(&m)
+    };
+    let unheld = with(vec![]);
+    assert!(!unheld.starts_with("refused"), "{unheld}");
+    assert_eq!(with(vec![distance("v", "u", 0, "")]), unheld);
+    assert_eq!(with(vec![distance("j", "v", 340, "")]), unheld);
+    // A horizontal segment's two points span x, so that no one x stands
+    // for it; a pin's point stands on its terminal and a boundary's at the
+    // cell's edge, and a name of nothing names no item. Each is refused,
+    // the first item before the second, by the distance's label where it
+    // has one, else by its name. A check that took every segment, or every
+    // node, would take one of them.
+    assert_eq!(
+        with(vec![distance("v", "w", 340, "")]),
+        "refused: distance d: w is a horizontal segment, whose two points span x, where a \
+         distance holds a vertical one by its x"
+    );
+    for item in ["pa", "row.upper", "nothing"] {
+        assert_eq!(
+            with(vec![distance(item, "w", 340, "most_gap(a, b, 340)")]),
+            format!(
+                "refused: most_gap(a, b, 340): {item} is no via, junction or vertical segment \
+                 of the graph, which a distance holds by its point"
+            )
+        );
+    }
+    // Under 0 nm no two points meet it; an item at a distance from itself
+    // states nothing. Each comes before the items' kinds, the distance
+    // under 0 first; an empty name, its rows' source, before everything.
+    assert_eq!(
+        with(vec![distance("pa", "pa", -5, "")]),
+        "refused: distance d: at most -5 nm apart, under 0, which no two points meet"
+    );
+    assert_eq!(
+        with(vec![distance("pa", "pa", 0, "")]),
+        "refused: distance d: holds pa at a distance from itself, which states nothing"
+    );
+    let mut nameless = distance("pa", "pa", -5, "");
+    nameless.name = String::new();
+    assert_eq!(
+        with(vec![nameless]),
+        "refused: distance '': distances need nonempty names, which their rows name as their \
+         source"
+    );
+    // Of two distances, the first in the graph's order; after the withins.
+    let mut second = distance("v", "nothing", 0, "");
+    second.name = "e".into();
+    assert_eq!(
+        with(vec![distance("v", "w", 0, ""), second]),
+        "refused: distance d: w is a horizontal segment, whose two points span x, where a \
+         distance holds a vertical one by its x"
+    );
+    let mut m = first("sky130A");
+    let g = graph(&mut m);
+    g.withins = vec![within("pa", "row.upper", "")];
+    g.distances = vec![distance("pa", "pa", -5, "")];
+    assert_eq!(
+        checked_text(&m),
+        "refused: within c: pa is no via or segment of the graph, which a within holds"
+    );
+}
+
 #[test]
 fn an_objects_own_space_may_be_on_a_cut_that_it_stands_for() {
     // A row of cells' bound keeps a via's cut the space that a cell's

@@ -20,7 +20,8 @@ use shapes::Shape;
 /// Refuse `message` where graph_messages.py's `graph_of_message` refuses
 /// it, in its words, the first that it meets: its nodes, its segments, the
 /// names of both, its correspondences, accesses, statements of the same
-/// metal and withins, the names of each kind of item, and its orders.
+/// metal and withins, the names of each kind of item, the distances' last,
+/// and its orders.
 pub fn check_graph(message: &Graph) -> Result<(), String> {
     for (i, n) in message.nodes.iter().enumerate() {
         check_node(&n.kind, &format!("graph.nodes[{i}]"))?;
@@ -65,6 +66,10 @@ pub fn check_graph(message: &Graph) -> Result<(), String> {
         "same_metals",
     )?;
     unique(message.withins.iter().map(|w| w.name.as_str()), "withins")?;
+    unique(
+        message.distances.iter().map(|d| d.name.as_str()),
+        "distances",
+    )?;
     for (i, o) in message.orders.iter().enumerate() {
         check_order(o, &format!("graph.orders[{i}]"))?;
     }
