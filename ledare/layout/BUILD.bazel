@@ -2231,6 +2231,49 @@ py_test(
     ],
 )
 
+# The graphs that stated_techniques_test keeps as text, which the pictures'
+# kept_graphs writes and kept_graphs_test holds to their pictures until 7h.
+filegroup(
+    name = "kept_graphs",
+    testonly = True,
+    srcs = [
+        "testdata/shielded.txtpb",
+        "testdata/shielded_strapped.txtpb",
+        "testdata/unrelated_fixed.txtpb",
+    ],
+)
+
+# The statements of techniques as Layout's constructors make them and
+# Layout.state and finish hold them (stated_techniques_test.py), on cells routed
+# from graphs kept as text, which the pictures' kept_graphs writes until 7h.
+# Small: alone, it took 7.1 s and 6.7 s at a 1-minute load near 35 on 32 cores
+# (2026-11-21), which didn't fall below 12; by the decision's rule for a run
+# alone, up to 14.2 s in a run of many, four times which, 57 s, is within
+# small's 60 s.
+py_test(
+    name = "stated_techniques_test",
+    size = "small",
+    srcs = ["stated_techniques_test.py"],
+    data = [":kept_graphs"],
+    deps = [
+        ":cells",
+        ":inverter_case",
+        ":layout",
+        ":techniques",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+    ],
+)
+
 py_test(
     name = "techniques_test",
     size = "small",

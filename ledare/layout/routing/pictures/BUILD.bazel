@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -1036,6 +1037,81 @@ py_test(
     ],
 )
 
+# Writes the graphs that ledare/layout's stated_techniques_test keeps as text
+# (ledare/layout/testdata/shielded.txtpb, shielded_strapped.txtpb and
+# unrelated_fixed.txtpb) from this package's pictures, statements_test's
+# SHIELDED and STRAPPED and unrelated_conductors_test's FIXED, expanded: `bazel run` it to write them again. Manual: a program run by
+# hand, which 7h deletes with the pictures.
+py_binary(
+    name = "kept_graphs",
+    testonly = True,
+    srcs = [
+        "kept_graphs.py",
+        "statements_test.py",
+        "unrelated_conductors_test.py",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":pictures",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:inverter_case",
+        "//ledare/layout:techniques",
+        "//ledare/layout/routing",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff/matching",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The kept graphs (kept_graphs.py, ledare/layout/testdata) still their
+# pictures' expansions, each drawing its picture's cell byte for byte, the
+# shielded one's spacings too: so that a regeneration can't change what
+# stated_techniques_test doesn't assert. Temporary: 7h deletes it with the
+# pictures. Small: alone, it took 5.2 s at a 1-minute load near 35 on 32 cores
+# (2026-11-21), which didn't fall below 12; by the decision's rule for a run
+# alone, up to 10.4 s in a run of many, four times which, 42 s, is within
+# small's 60 s.
+py_test(
+    name = "kept_graphs_test",
+    size = "small",
+    srcs = [
+        "kept_graphs.py",
+        "kept_graphs_test.py",
+        "statements_test.py",
+        "unrelated_conductors_test.py",
+    ],
+    data = ["//ledare/layout:kept_graphs"],
+    deps = [
+        ":pictures",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:inverter_case",
+        "//ledare/layout:techniques",
+        "//ledare/layout/routing",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/signoff/matching",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The same metal over a matched group's gates: the statement, expand's
 # check, the lowering's choices and conflicts, and finish's check.
 py_test(
@@ -1227,13 +1303,18 @@ py_test(
 # record their requests; nothing else depends on it. But discovered_test.py,
 # a test of derived_gaps.py's recording, whose diagram is drawn by Stick's
 # programs that its arguments give, which the recorder doesn't, and whose
-# picture fixture derived_gaps_test.py lowers too.
+# picture fixture derived_gaps_test.py lowers too; and kept_graphs_test.py,
+# which holds ledare/layout's kept graphs to pictures that statements_test.py
+# and unrelated_conductors_test.py lower already.
 py_library(
     name = "tests",
     testonly = True,
     srcs = glob(
         ["*_test.py"],
-        exclude = ["discovered_test.py"],
+        exclude = [
+            "discovered_test.py",
+            "kept_graphs_test.py",
+        ],
     ),
     data = [
         "capacitors_golden.txtpb",

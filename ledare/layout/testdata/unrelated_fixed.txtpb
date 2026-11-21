@@ -1,0 +1,150 @@
+# proto-file: ledare/layout/routing/graph.proto
+# proto-message: ledare.routing.Graph
+#
+# stated_techniques_test's matched pair M1 M2, diodes of two fingers each,
+# above a tap of vss and M3, a diode of one finger, below it: x's column T
+# rises from M3's drain where it stands, over a gate of the pair, to the top
+# edge. The test states the pair's waiver of the keep-off of unrelated
+# conductors, which the picture expanded with, below, and lowers it on the
+# rows that `_unrelated` places. The picture's expansion, on gf180mcuD.
+#
+# Written by `bazel run //ledare/layout/routing/pictures:kept_graphs`
+# (kept_graphs.py) and formatted by `bazel run //:format -- <this file>`;
+# don't edit it by hand. 7h deletes that program with the pictures, after
+# which this file is an author's graph.
+#
+#                          T
+#   top                    ↑
+#                          ║@x
+#   pair    [ a.sd+g @a    ║   b.sd+g @b ]  # M1 M2
+#           [ vss.sd↓      ║             ]
+#   vss     [────── @vss ──║─────────────]
+#                          • x.sd↑
+#   lower   [ x.sd+g vss.sd↑             ]  # M3
+
+nodes { pin { name: "lower.x.sd.2" source: "lower.x.sd.2" native_area: AUTO } }
+nodes { via { name: "lower.x.sd.access.via" bottom: "m1" top: "m3" } }
+nodes { pin { name: "pair.a.sd.2" source: "pair.a.sd.2" native_area: AUTO } }
+nodes {
+  pin { name: "pair.a.gate.0" source: "pair.a.gate.0" native_area: AUTO }
+}
+nodes { pin { name: "pair.b.sd.3" source: "pair.b.sd.3" native_area: AUTO } }
+nodes {
+  pin { name: "pair.b.gate.1" source: "pair.b.gate.1" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.4" source: "pair.vss.sd.4" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.5" source: "pair.vss.sd.5" native_area: AUTO }
+}
+nodes {
+  pin { name: "pair.vss.sd.6" source: "pair.vss.sd.6" native_area: AUTO }
+}
+nodes { pin { name: "vss.rail.0" source: "vss.rail" native_area: OFF } }
+nodes { pin { name: "vss.rail.1" source: "vss.rail" native_area: OFF } }
+nodes { pin { name: "vss.rail.2" source: "vss.rail" native_area: OFF } }
+nodes {
+  pin { name: "lower.x.gate.0" source: "lower.x.gate.0" native_area: AUTO }
+}
+nodes { junction { name: "lower.x.sd.diode_joint" layer: "m1" } }
+nodes {
+  pin { name: "lower.vss.sd.1" source: "lower.vss.sd.1" native_area: AUTO }
+}
+nodes { pin { name: "vss.rail.3" source: "vss.rail" native_area: OFF } }
+nodes { boundary { name: "edge.T.top" layer: "m3" side: TOP } }
+nodes { pin { name: "vss.rail.pin" source: "vss.rail" native_area: OFF } }
+segments {
+  name: "lower.x.sd.access.escape"
+  layer: "m1"
+  start: "lower.x.sd.2"
+  end: "lower.x.sd.access.via"
+  direction: UP
+}
+segments {
+  name: "pair.a.sd.diode"
+  layer: "m1"
+  start: "pair.a.sd.2"
+  end: "pair.a.gate.0"
+  direction: UP
+}
+segments {
+  name: "pair.b.sd.diode"
+  layer: "m1"
+  start: "pair.b.sd.3"
+  end: "pair.b.gate.1"
+  direction: UP
+}
+segments {
+  name: "pair.vss.sd.strap"
+  layer: "m1"
+  start: "pair.vss.sd.4"
+  end: "vss.rail.0"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap.2"
+  layer: "m1"
+  start: "pair.vss.sd.5"
+  end: "vss.rail.1"
+  direction: DOWN
+}
+segments {
+  name: "pair.vss.sd.strap.3"
+  layer: "m1"
+  start: "pair.vss.sd.6"
+  end: "vss.rail.2"
+  direction: DOWN
+}
+segments {
+  name: "lower.x.sd.diode"
+  layer: "m1"
+  start: "lower.x.sd.2"
+  end: "lower.x.sd.diode_joint"
+  direction: DOWN
+}
+segments {
+  name: "lower.x.sd.diode_bus"
+  layer: "m1"
+  start: "lower.x.gate.0"
+  end: "lower.x.sd.diode_joint"
+  direction: RIGHT
+}
+segments {
+  name: "lower.vss.sd.strap"
+  layer: "m1"
+  start: "lower.vss.sd.1"
+  end: "vss.rail.3"
+  direction: UP
+}
+segments {
+  name: "wire.T.top-vss+1"
+  layer: "m3"
+  start: "lower.x.sd.access.via"
+  end: "edge.T.top"
+  direction: UP
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "lower.x.sd.access.via"
+  items: "native.vss.rail"
+  name: "order.lower.x.sd.access.via.native.vss.rail"
+  label: "order.lower.x.sd.access.via.native.vss.rail"
+}
+orders {
+  direction: BOTTOM_TO_TOP
+  items: "row.lower"
+  items: "lower.x.sd.access.via"
+  name: "order.row.lower.lower.x.sd.access.via"
+  label: "order.row.lower.lower.x.sd.access.via"
+}
+exports { net: "x" segment: "wire.T.top-vss+1" }
+exports { net: "a" segment: "pair.a.sd.diode" }
+exports { net: "b" segment: "pair.b.sd.diode" }
+exports { net: "vss" segment: "vss.rail.pin" }
+accesses {
+  name: "lower.x.sd.access"
+  pin: "lower.x.sd.2"
+  landing: "lower.x.sd.access.via"
+  side: UP
+}
