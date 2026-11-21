@@ -1150,12 +1150,12 @@ without a layout); carrying a block's cells in its own LedareBlockInfo (its
 of cells, finding a cell by the generator and the parameters, as
 `Layout.instance` does (a diagram parent's blocks have none); refusing two
 Libraries of one module when they are given, rather than when a row of cells
-looks one up (a Python parent's children given at two sets of parameters that
-make one module, as buffer_layout_test gives a second stage at the first's
-widths with a well tap, would be refused before its layout ran, where `finish`'s
-check of the hierarchy refuses the cells that it placed, as that test pins; and
-`place_rows`, given every child's, would refuse what the layout, given those
-that its rows place, places).
+looks one up (a parent's children given at two sets of parameters that make one
+module, as buffer_layout_test gives a second stage at the first's widths with a
+well tap, would be refused before its layout ran, where `finish`'s check of the
+hierarchy refuses the cells that it placed, as that test pins; and `place_rows`,
+given every child's, would refuse what the layout, given those that its rows
+place, places).
 
 **A layout generator caches a cell by its parameters and the `Pdk` object that
 drew it, not the PDK's name, so that a copy of a descriptor is a PDK of its

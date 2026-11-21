@@ -20,32 +20,41 @@ of the inverter declared here, with the buffer's load (see
   the two inverters, `instance(child("first"))` and `instance(child("second"))`,
   with pin lists, `X1([a] y [vdd] [vss])`: the bracketed pins are on the nets of
   their names. The build writes `buffer.py` from it, whose `buffer` is the
-  generator that the layout imports.
-- `buffer_layout.py`: the layout places the inverters' layouts
-  (`Layout.instance`), made from the sizes in the buffer's parameters, side by
-  side, and joins their pins by net with wires across them (`Layout.connect`).
-  Its GDS has three cells: the buffer, with the two inverters' cells as
-  references. LVS compares each inverter's cell with its subcircuit and then the
-  buffer with them as black boxes. The wires land on the inverters' supply
-  straps, and the one between them where the first's output pin, from its PMOS's
-  drain up to its top edge, overlaps the second's input pin, from its gates up
-  to its top edge ([inverter](../inverter#layout)). With the first at its
-  parameters' sizes, they overlap for any second inverter that the inverter
-  draws (from 0.6 times as wide as the first on gf180mcuD, the narrowest that
-  its diagram draws, and 0.35 times on sky130A, its least NMOS width) up to 7.8
-  times as wide on gf180mcuD, and on sky130A, with the well tap between its rows
-  that `inverter_x3` has there ([Its stages](#its-stages)), 4.4 times
-  (`buffer_layout_test`, which measures the range), as the input's pin spans its
-  column. Past them, at 7.85 and 4.45 times, the rows' reach rule refuses the
-  stage, at gf180mcuD's 20 µm and sky130A's 6 µm (below); the pins once stopped
-  meeting first, at 5.55 and 4.35 times, where the second's gates stood above
-  the first's top. With the first stage's NMOS 0.84 µm wide, as it was on
-  sky130A before its threshold was re-centred
+  generator that the layout's tools import.
+- `buffer.stk`: the layout, a stick diagram
+  ([stick_format.md](../../docs/stick_format.md#rows-of-cells)), which places
+  the inverters' cells, made from the sizes in the buffer's parameters, in a row
+  of cells, `cells("X1 X2")`, and joins their pins by net with five `m4` tracks
+  over them, the ports' from the cell's left edge to its right, each its pin.
+  The build gives its drawing the cells that the inverters' own targets drew
+  (`children` in `BUILD.bazel`), and the lowering draws its wires and their
+  vias, two cuts on every pin. Its GDS has three cells: the buffer, with the two
+  inverters' cells as references. LVS compares each inverter's cell with its
+  subcircuit and then the buffer with them as black boxes. The wires land on the
+  inverters' supply straps, and `mid`'s between them on the first's output pin,
+  from its PMOS's drain up to its top edge, and the second's input pin, from its
+  gates up to its top edge ([inverter](../inverter#layout)). The tracks keep
+  their written order, so `mid`'s stands on top where the second stage is no
+  wider than the first, as its pins end below the first's output pin, and third,
+  under `y`'s and `vdd`'s, where it is wider, as `y`'s goes over the first's top
+  (decisions/blocks.md, "The buffer's layout is its stick diagram, ..."). With
+  the first at its parameters' sizes, the wires join any second inverter that
+  the inverter draws (from 0.6 times as wide as the first on gf180mcuD, the
+  narrowest that its diagram draws, and 0.35 times on sky130A, its least NMOS
+  width) up to 7.8 times as wide on gf180mcuD, and on sky130A, with the well tap
+  between its rows that `inverter_x3` has there ([Its stages](#its-stages)), 4.4
+  times (`buffer_layout_test`, which draws the range's ends, and a probe of
+  every 0.05 times in between at the port), as the input's pin spans its column.
+  Past them, at 7.85 and 4.45 times, the rows' reach rule refuses the stage, at
+  gf180mcuD's 20 µm and sky130A's 6 µm (below); the pins once stopped meeting
+  first, at 5.55 and 4.35 times, where the second's gates stood above the
+  first's top. With the first stage's NMOS 0.84 µm wide, as it was on sky130A
+  before its threshold was re-centred
   ([inverter](../inverter#switching-threshold)), the range went up to 5.1 times
   there, where the reach rule refused 5.15 times. A second stage at the first's
   own widths with the well tap can't be placed beside the first, as it is the
   same circuit drawn otherwise, and the cells are named after their circuits.
-  The wires run over the inverters on m3 and m4, which the inverter leaves open
+  The wires run over the inverters on m4, which the inverter leaves open with m3
   ([inverter](../inverter#layout)): each inverter carries its own fill on the
   other layers, and the buffer's own fill fills m3 and m4 over them around its
   wires.
@@ -70,20 +79,15 @@ of the inverter declared here, with the buffer's load (see
   requirements, so that each is written once (see
   [Electromigration](#electromigration)).
 
-| Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
-| -- | -- | -- | -- | -- |
-| Rising delay | 166 ps | 190 ps (limit 340) | 253 ps | 296 ps (limit 360) |
-| Falling delay | 185 ps | 231 ps (limit 340) | 266 ps | 302 ps (limit 360) |
-| Energy per cycle of the input | 403 fJ | 445 fJ (limit 648) | 1509 fJ | 1633 fJ (limit 2178) |
-| Area (the same after layout) | 65.3 µm² (limit 135) |  | 110.2 µm² (limit 167.5) |  |
-
-These are its qualification results today, which
+Its figures today are its qualification table's, which
 `bazel run //blocks/buffer:buffer_qualification_table` renders at any commit
-([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
-After layout they leave 32.1 % and 16.0 % of the limit to the slower edge, the
-falling one, on sky130A and gf180mcuD, and 44.3 % and 17.9 % to the other. At
-the change that widened the inverter's NMOS on sky130A, the falling edge took
-217 and 293 ps after layout, 36.1 % and 18.6 % left; the extraction's new
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables));
+this README gives those of past changes, each dated. At the port to its stick
+diagram (2026-11-21, [What it costs](#what-it-costs)), the slower edge after
+layout, the falling one, took 230.2 ps on sky130A and 303.1 ps on gf180mcuD,
+32.3 % and 15.8 % of its limit left, and the other 189.1 and 296.4 ps. At the
+change that widened the inverter's NMOS on sky130A, the falling edge took 217
+and 293 ps after layout, 36.1 % and 18.6 % left; the extraction's new
 capacitance coefficients (Magic 8.3.703 with open_pdks', !657) took it to 229.5
 and 302.4 ps, the cells unchanged. No use gives the buffer a delay, so its limit
 is what its cell took after layout at the worst corner, ss, when the limit was
@@ -99,11 +103,12 @@ stages have limits of their own ([Its stages](#its-stages)).
 As the inverter's: a cycle of the input may take twice the load's C V² from the
 supply, 648 fJ on SKY130 and 2178 fJ on GF180MCU, the load's and as much again
 for the buffer's own capacitance (the second inverter's gates, both inverters'
-drains), the current through each inverter at each edge and the wiring. At the
-worst corner a cycle takes 403 fJ before layout and 445 fJ after on SKY130, 1.24
-and 1.37 times the load's C V², and 1509 and 1633 fJ on GF180MCU, 1.39 and 1.50
-times. It takes at least the load's C V², which the spec checks too, so that a
-measurement with the wrong sign or window fails.
+drains), the current through each inverter at each edge and the wiring. At its
+port to its stick diagram (2026-11-21, below), at the worst corner a cycle took
+403 fJ before layout and 444 fJ after on SKY130, 1.24 and 1.37 times the load's
+C V², and 1509 and 1634 fJ on GF180MCU, 1.39 and 1.50 times. It takes at least
+the load's C V², which the spec checks too, so that a measurement with the wrong
+sign or window fails.
 
 A chain has more capacitance of its own than a gate: were each inverter's drains
 to have its input's capacitance, the second inverter's gates and both inverters'
@@ -120,6 +125,29 @@ about 0.25 and 0.37 of its load's.
 No use gives the buffer room, so its area may be at most a quarter more than the
 cell's when the limit was set: 8.55 × 12.59 µm (108 µm²) on SKY130 and 8.64 ×
 15.46 µm (134 µm²) on GF180MCU.
+
+Its port from Python's `side_by_side` and `connect` to its stick diagram
+(2026-11-21, !933) moved its figures so, worst over corners, driving 100 fF, the
+stages unchanged, from the qualification tables rendered at the commit before
+and at the port:
+
+| At the port, before → after | sky130A | gf180mcuD |
+| -- | -- | -- |
+| Area | 65.32 → 66.99 µm² (limit 135) | 110.2 → 110.8 µm² (limit 167.5) |
+| Rising delay, post-layout | 189.5 → 189.1 ps (limit 340) | 295.6 → 296.4 ps (limit 360) |
+| Falling delay, post-layout | 230.8 → 230.2 ps (limit 340) | 302.4 → 303.1 ps (limit 360) |
+| Energy per cycle, post-layout | 444.6 → 444.4 fJ (limit 648) | 1633 → 1634 fJ (limit 2178) |
+
+Before layout they didn't move: 166 and 185 ps, rising and falling, and 403 fJ
+on sky130A; 253 and 266 ps and 1509 fJ on gf180mcuD. The area is all width,
+5.475 → 5.615 µm and 7.61 → 7.655 µm: a row of cells keeps between two cells'
+shapes the largest space that any rule asks between their layers, whatever their
+widths and nets (decisions/routing.md, "At a seam between two cells, ..."),
+where `side_by_side` kept the space that their shapes needed, so the stages
+stand 0.28 and 0.30 µm apart, where they stood 0.14 and 0.255 µm apart. Both
+stages state that they abut their neighbours at their sides
+([inverter](../inverter#layout)), so once a row of cells places two such cells
+edge to edge, the buffer narrows to the stages' own widths, 5.335 and 7.355 µm.
 
 ## Its stages
 
@@ -170,21 +198,22 @@ tap row it was 6.575 µm from a tap at its furthest, beyond sky130A's 6 µm
 it; with the well tap it is 3.715 µm, 0.62 of 6 µm. The inverter's stick diagram
 draws it where the parameters ask ([inverter](../inverter#layout)). Its stage's
 cell is 2.615 × 11.93 µm on sky130A, 31.20 µm², and the buffer 5.475 × 11.93 µm,
-65.32 µm², since the inverter draws from its diagram, its pin columns a via's
-pad wide (!902). When the well tap was decided, as its picture drew it, the cell
-was 0.525 µm taller, 2.52 × 11.81 µm, 29.76 µm² rather than 28.44 (4.7 %), and
-the buffer 5.18 × 11.81 µm, 61.18 µm² rather than 58.46; after layout the
-stage's delay is 0.6 % longer (148.8 ps rather than 147.9), and the buffer's
-edges 1.1 % and 1.0 % slower (274.5 and 235.2 ps rather than 271.6 and 232.8)
-and its cycle 0.3 % costlier (426.3 fJ rather than 424.9). In the extraction the
-stage's input couples 0.93 fF to `vdd` rather than 0.67, its column crossing the
-well tap's rail, and the buffer's `mid` 1.51 fF to `vdd` rather than 1.24.
-gf180mcuD's 20 µm holds its PMOS without it, 7.98 µm, 0.40 of 20 µm, so there it
-doesn't: there the well tap would cost the stage and the buffer 8.9 % of their
-area, 1.21 µm of height (decisions/blocks.md, "Where one picture draws a block
-on both PDKs, its tap rows go on both, ..."). The sign-off tests hold
-`inverter_x3`'s sky130A cell and the buffer's to the 6 µm that the descriptor
-gives.
+65.32 µm², as its Python placed the stages (5.615 µm wide, 66.99 µm², drawn from
+its diagram; see [What it costs](#what-it-costs)), since the inverter draws from
+its diagram, its pin columns a via's pad wide (!902). When the well tap was
+decided, as its picture drew it, the cell was 0.525 µm taller, 2.52 × 11.81 µm,
+29.76 µm² rather than 28.44 (4.7 %), and the buffer 5.18 × 11.81 µm, 61.18 µm²
+rather than 58.46; after layout the stage's delay is 0.6 % longer (148.8 ps
+rather than 147.9), and the buffer's edges 1.1 % and 1.0 % slower (274.5 and
+235.2 ps rather than 271.6 and 232.8) and its cycle 0.3 % costlier (426.3 fJ
+rather than 424.9). In the extraction the stage's input couples 0.93 fF to `vdd`
+rather than 0.67, its column crossing the well tap's rail, and the buffer's
+`mid` 1.51 fF to `vdd` rather than 1.24. gf180mcuD's 20 µm holds its PMOS
+without it, 7.98 µm, 0.40 of 20 µm, so there it doesn't: there the well tap
+would cost the stage and the buffer 8.9 % of their area, 1.21 µm of height
+(decisions/blocks.md, "Where one picture draws a block on both PDKs, its tap
+rows go on both, ..."). The sign-off tests hold `inverter_x3`'s sky130A cell and
+the buffer's to the 6 µm that the descriptor gives.
 
 This stage's delay limit is a quarter over what it takes alone, from a 20 ps
 input edge, at the buffer's load (`requirements/inverter_x3/`); the first's is
@@ -224,9 +253,10 @@ ledare_variant(name = "first_stage", block = "//blocks/inverter", requirements =
 and
 `bazel test //scratch:first_stage_sky130A_postlayout //scratch:first_stage_gf180mcuD_postlayout`.
 
-`buffer_layout_test` draws the buffer with second stages from 0.5 to 5.2 times
-the first's widths, which no target declares: those draws check the layout
-generator, and aren't uses of the inverter.
+`buffer_layout_test` draws the buffer with second stages from 0.35 times the
+first's widths on sky130A and 0.6 on gf180mcuD up to 4.4 and 7.8 times, which no
+target declares: those draws check the layout generator, and aren't uses of the
+inverter.
 
 ## Electromigration
 
@@ -269,7 +299,13 @@ puts through them, the first stage driving the second's input and the second the
 100 fF, at every MOSFET corner with every passive corner and 0.9, 1.0 and 1.1 of
 the supply (1.083 on sky130A). Without the PDK's resistors and capacitors, it
 draws the same at every passive corner, whose typical one each figure names.
-Each figure is of its limit, and each worst at the highest supply:
+Each figure is of its limit, and each worst at the highest supply. They are
+historical, every one of them, the flat layout's worst ratios among them:
+measured on the layout as the buffer's Python drew it, before its port to its
+stick diagram, whose wires are the lowering's; today's are its electromigration
+report's, whose worst its sign-off table renders
+(`bazel run //blocks/buffer:buffer_signoff_table`), and its test passes on both
+PDKs:
 
 |  | gf180mcuD, 125 °C | sky130A, 90 °C |
 | -- | -- | -- |
@@ -326,6 +362,11 @@ what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/buffer:buffer_signoff_table` prints, and its second stage's,
 the inverter's variant, by `inverter_x3_signoff_table`
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)). On
-gf180mcuD, 18 of the 36 cuts that go without DMF.5's end pads are its stages',
-at `y`'s two vias on each inverter's drains, for the cause that the inverter's
-README gives ([End pads](../inverter#end-pads)).
+gf180mcuD, the 18 cuts that go without DMF.5's end pads are all its stages', at
+`y`'s two vias on each inverter's drains, for the cause that the inverter's
+README gives ([End pads](../inverter#end-pads)): the lowering gives every via of
+the buffer's own wires its end pads, where 8 of its 26 cuts without them were
+the buffer's own when its Python drew them. The redundant cuts' check finds none
+of the buffer's own vias with one cut: the single cuts that it accepts are its
+stages', which their own diagram states (`_SINGLE_CUT_DECLINES` in
+`BUILD.bazel`).

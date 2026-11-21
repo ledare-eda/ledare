@@ -958,11 +958,13 @@ placed rows and the PDK's figures, the leaf block's layout is a procedural
 layout instead, `<block>.stk.star`, a Starlark script that builds the same IR by
 a program (`layout = "<block>.stk.star"`), which the same actions draw, as
 `double_tail_procedural`'s is ([procedural_layouts.md](procedural_layouts.md)).
-A block that places other blocks, as the buffer does, has a layout generator in
-Python, a function from its parameters to its layout drawn with
-`ledare.layout.layout` (see [Blocks of blocks](#blocks-of-blocks)), as has a
-block that draws passives or shapes directly, and so do the blocks that still
-draw from a [routing picture](pictures.md), until they are ported
+A block that places other blocks draws from a stick diagram too, which places
+them in a row of cells, as the buffer does (see
+[Blocks of blocks](#blocks-of-blocks)), or, where no diagram does yet, as the
+DAC comparator's, from a layout generator in Python, a function from its
+parameters to its layout drawn with `ledare.layout.layout`, as does a block that
+draws passives or shapes directly, and so do the blocks that still draw from a
+[routing picture](pictures.md), until they are ported
 ([proposals/stick_blocks.md](proposals/stick_blocks.md)). A block's layout is
 one of these kinds ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A
 block's layout is its stick diagram, its procedural layout or Python, one of
@@ -1180,16 +1182,16 @@ for the inverter.
 ([procedural_layouts.md](procedural_layouts.md#the-file-and-its-build)), and the
 block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
-A block whose layout is Python's names it with `layout_py` instead, as the
-buffer does (`layout_py = "buffer_layout:buffer_layout"`), and its code apart
-from the rest: `layout_py_srcs` are its files, the layout generator's module and
-any that only it imports, and `layout_deps` what only they import, as the
-routing pictures. The programs of the block's checks that draw nothing, as the
-spec checks' planners, depend on the rest alone (`:<block>_schematic`), so that
-an edit of the layout's code reruns none of them; a generator, bench or spec
-that imports the layout's code, or a library of `layout_deps`, fails its type
-check ([decisions/blocks.md](decisions/blocks.md), "A block's layout code is
-apart from its other code, ...").
+A block whose layout is Python's names it with `layout_py` instead, as the DAC
+comparator does (`layout_py = "dac_comparator_layout:dac_comparator_layout"`),
+and its code apart from the rest: `layout_py_srcs` are its files, the layout
+generator's module and any that only it imports, and `layout_deps` what only
+they import, as the routing pictures. The programs of the block's checks that
+draw nothing, as the spec checks' planners, depend on the rest alone
+(`:<block>_schematic`), so that an edit of the layout's code reruns none of
+them; a generator, bench or spec that imports the layout's code, or a library of
+`layout_deps`, fails its type check ([decisions/blocks.md](decisions/blocks.md),
+"A block's layout code is apart from its other code, ...").
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
@@ -2058,50 +2060,75 @@ schematic(
 )
 ```
 
-The layout places the inverters' cells with `layout.instance`, each the cell
-that the inverter's own layout action drew at the parameters the schematic gave
-it, which the build gives the buffer's layout action as data, so they aren't
-written again nor drawn again; it puts them side by side, and joins their pins
-by net:
+The layout is the buffer's stick diagram, `buffer.stk`, which places the
+inverters' cells in a row of cells, each the cell that the inverter's own layout
+action drew at the parameters the schematic gave it, which the build gives the
+buffer's drawing as data, so they aren't written again nor drawn again; its
+tracks over them join their pins by net, on `m4`
+([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)):
 
 ```python
-@layout(schematic=buffer)
-def buffer_layout(p: BufferParameters, layout: Layout) -> None:
-    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
-    for net in ("vss", "a", "mid", "y", "vdd"):
-        layout.connect(net)
+wider = p().second.wn + p().second.wp > p().first.wn + p().first.wp
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(stages), right_end(stages)],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_mid := track(
+                            wire("mid", contacts(stages, "mid"), layer = "m4"),
+                            when = not wider,
+                        ),
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(stages, "y"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        ...
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
 ```
 
 - Every instance of the schematic is placed once, as the cell that its own
-  layout drew. A parent's layout imports no child's layout module (see
+  layout drew, and the BUILD names the blocks that it places in `children`. A
+  parent's layout imports no child's layout module (see
   [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
-- `layout.side_by_side(...)` places instances from left to right, their bottoms
-  level, each as close to the ones before it as the design rules between their
-  shapes allow. To place an instance yourself, use its `move` and `place` (by
-  the edges of its `bbox`), in nanometers.
-- `layout.connect(net)` joins the pins of `net` on the placed blocks with a
-  horizontal "m4" wire and vias down to the pins, as low as it can while keeping
-  clear of other nets (or at `y`; `width` widens it). A block's pins may be on
-  any layer below "m4": the rows' "m3" columns, over the cell's height or
-  reaching the edge where its schematic says that a parent joins them; a
-  picture's runs to an edge, such as the inverter's "m3" input and output pins,
-  from its gates and its PMOS's drain up to the top edge, and its supplies'
-  straps, from edge to edge, as the voltage divider's "vin" and "vss" are. The
-  wire is at a height that every pin it joins reaches: the first inverter's
-  output and the second's input overlap for any second inverter that the
-  inverter draws, up to 5.5 times as wide as the first on gf180mcuD and, with
-  the well tap between its rows that `inverter_x3` has there, 5.1 times on
-  sky130A. Each via's pad on a pin must fit within the pin's height, which an
-  "m1" run of the least width, such as one at a resistor's head, doesn't:
-  connect names such a pin, with its height and the pad's. The wire of a port of
-  the block spans the whole cell and is its pin, so connect ports after placing
-  every block. Calls made one after another, with nothing else drawn between
-  them, take their wires' heights together, each as low as it can, the earlier
-  calls' first, so they join their nets in any order where any heights fit them:
-  the voltage divider's parent test joins its three nets in all six orders.
-  Connect returns the wire, whose `y` is its height; reading it, drawing
-  anything else, or joining a net of the run again, fixes the wires drawn so far
-  where they stand.
+- `cells("X1 X2")` places the instances left to right, each past the ones before
+  it by the spaces that the rules ask between their shapes' layers
+  ([decisions/routing.md](decisions/routing.md), "At a seam between two cells,
+  ...").
+- `contacts(stages, "mid")` is every pin of the row's cells on the parent's net
+  `mid`: the first inverter's `y` and the second's `a`. A wire on `m4` lands on
+  each pin by a via up from its layer, whose pad the pin holds, so a block whose
+  pins a parent lands on draws them a pad wide; the inverter's are `m3` columns
+  that reach its top edge, or span its height, and that leave `m3` and `m4` open
+  over it for the buffer's tracks. `to = ["left", "right"]` and `pin = True`
+  make a port's wire span the cell, its pin.
+- The tracks keep their written order, top to bottom, which the lowering doesn't
+  change, and a wire stands where every pin that it lands on reaches. A diagram
+  reads no child's height, so the order is chosen from the parameters by a
+  selection rule, a `when` on each of `mid`'s two places: `mid` on top where the
+  second inverter's NMOS and PMOS widths together are no more than the first's,
+  and third, under `y`'s and `vdd`'s, where they are more. The rule isn't the
+  geometry: each order draws over a part of the range of second stages that the
+  buffer holds, the two parts overlapping around the first's widths, and the
+  rule's switch lies within the overlap, as a probe of the range, at 0.05 times
+  the first's widths, found, and `buffer_layout_test` checks at the switch and
+  within each side ([decisions/blocks.md](decisions/blocks.md), "The buffer's
+  layout is its stick diagram, ..."). A Python parent joins its children with
+  `layout.instance`, `side_by_side` and `connect`, as the DAC comparator does
+  today (see [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
 - Blocks can also meet edge to edge, their pins joined by abutment: a block
   whose layout states where it abuts its neighbours (`layout.abut(side, ...)`)
   keeps its shapes from its edges but for its pins and rails there, and states

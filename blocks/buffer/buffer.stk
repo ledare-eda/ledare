@@ -1,0 +1,63 @@
+wider = p().second.wn + p().second.wp > p().first.wn + p().first.wp
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_mid := track(
+                            wire("mid", contacts(stages, "mid"), layer = "m4"),
+                            when = not wider,
+                        ),
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(stages, "y"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_mid := track(
+                            wire("mid", contacts(stages, "mid"), layer = "m4"),
+                            when = wider,
+                        ),
+                        t_a := track(
+                            wire(
+                                "a",
+                                contacts(stages, "a"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(stages, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

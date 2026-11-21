@@ -19,9 +19,11 @@ the edit tools and the routing view read. A script is for what a diagram can't
 state: routes that the sizes choose between, read from the placed rows and the
 PDK's figures, and constructions that a loop or a function says better than a
 text that writes every thing out, as an image of one side made from the other. A
-block that places other blocks, or draws passives or shapes directly, is drawn
-in Python (`layout_py`), by `Layout`'s direct drawing: `instance` and `connect`
-place and wire its children, and `resistors` and `capacitor` draw its passives.
+block that places other blocks is drawn from a diagram, which places them in a
+row of cells, as the buffer is; where no diagram does yet, and for a block that
+draws passives or shapes directly, it is drawn in Python (`layout_py`), by
+`Layout`'s direct drawing: `instance` and `connect` place and wire its children,
+and `resistors` and `capacitor` draw its passives.
 
 ## The file and its BUILD
 

@@ -1,18 +1,19 @@
-"""The buffer's stages join at its middle node, where the first's output
-pin overlaps the second's input pin, which spans its column, over the range
-of second stages that decisions/blocks.md ("Inverter") states: from the
-narrowest that the inverter draws up to 7.8 times the first's widths on
-gf180mcuD and 4.4 times on sky130A, where the second stage has a well tap
-between its rows, as inverter_x3 has there. Past them, at 7.85 and 4.45
-times, the rows' reach rule refuses the second stage, at gf180mcuD's 20 um
-and sky130A's 6 um: the pins meet whatever the stages' heights. The buffer
-joins the stages by two cuts at each via where every wire has room for
-them, and by one where any hasn't. A second stage at the first's own widths
-with the well tap is the first's module with another layout, which one
-cell's hierarchy can't hold. The stages are drawn from the inverter's
-stick diagram in the test's process, as a sweep draws them.
+"""The buffer's stages join at its middle node, where the diagram's `mid`
+wire lands on the first's output pin and the second's input pin, which spans
+its column, over the range of second stages that decisions/blocks.md
+("Inverter") states: from the narrowest that the inverter draws up to 7.8
+times the first's widths on gf180mcuD and 4.4 times on sky130A, where the
+second stage has a well tap between its rows, as inverter_x3 has there. Past
+them, at 7.85 and 4.45 times, the rows' reach rule refuses the second stage,
+at gf180mcuD's 20 um and sky130A's 6 um: the pins meet whatever the stages'
+heights, each order of the diagram's tracks on its side of the first's
+widths. A second stage at the first's own widths with the well tap is the
+first's module with another layout, which one cell's hierarchy can't hold.
+The buffer is drawn from its stick diagram, and its stages from the
+inverter's, in the test's process, as a sweep draws them.
 
-    buffer_layout_test --diagram=<rlocation> --descriptors=<rlocation>
+    buffer_layout_test --buffer-diagram=<rlocation>
+        --inverter-diagram=<rlocation> --descriptors=<rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
         --pdk-descriptors=<rlocation>
 """
@@ -27,14 +28,15 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from blocks.buffer import buffer_parameters
-from blocks.buffer.buffer_layout import buffer_layout
+from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
 from ledare.layout import child_cells
-from ledare.layout.layout import LayoutError
+from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 
+_BUFFER = "//blocks/buffer:buffer"
 _INVERTER = "//blocks/inverter:inverter"
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -61,9 +63,10 @@ def _runfile(rlocation: str) -> Path:
 
 
 class _Files:
-    """What draws the inverter from its diagram in the test's process, from
-    the test's arguments."""
+    """What draws the buffer and its stages from their diagrams in the
+    test's process, from the test's arguments."""
 
+    buffer: diagram.DiagramLayout
     inverter: diagram.DiagramLayout
 
 
@@ -77,14 +80,26 @@ def _params(pdk: str, k: float) -> BufferParameters:
     return p
 
 
-def _draw(pdk: str, k: float) -> None:
-    """Draws the buffer at `_params(pdk, k)`, as a test of its layout
-    generator at sizes that no target declares: its stages' cells drawn
-    first, in this process, from the inverter's diagram, as a sweep draws
-    them."""
-    child_cells.draw(
-        buffer_layout, _params(pdk, k), pdk_lib.load(pdk), [_Files.inverter]
-    )
+# Second stages, as multiples of the first's widths, at which the
+# diagram's `when` chooses one order of its tracks and the other would
+# draw another layout or none, and the net whose m4 wire it puts higher,
+# `mid` or `y` (decisions/blocks.md, "The buffer's layout is its stick
+# diagram, ..."): at the first's widths, a tie, `mid` on top, where both
+# orders draw on gf180mcuD; just wider, `y` on top; and within the range on
+# sky130A, at 2.35 times, `y` on top, where `mid` on top draws nothing, so
+# that a switch moved there fails.
+_ORDERS = (
+    ("gf180mcuD", 1.0, "mid"),
+    ("gf180mcuD", 1.05, "y"),
+    ("sky130A", 2.35, "y"),
+)
+
+
+def _draw(p: BufferParameters, pdk: str) -> Layout:
+    """The buffer drawn from its diagram at `p` on `pdk`, its stages' cells
+    drawn first, in this process, from the inverter's diagram, as a sweep
+    draws them."""
+    return child_cells.draw(_Files.buffer, p, pdk_lib.load(pdk), [_Files.inverter])
 
 
 class JoinTest(unittest.TestCase):
@@ -94,7 +109,22 @@ class JoinTest(unittest.TestCase):
         for pdk, ends in _RANGE.items():
             for k in ends:
                 with self.subTest(pdk=pdk, k=k):
-                    _draw(pdk, k)
+                    _draw(_params(pdk, k), pdk)
+
+    def test_the_second_stages_widths_choose_the_tracks_order(self) -> None:
+        for pdk, k, top in _ORDERS:
+            with self.subTest(pdk=pdk, k=k):
+                cell = _draw(_params(pdk, k), pdk).cell
+                heights = {
+                    net: [
+                        (s.rect.y0 + s.rect.y1) / 2
+                        for s in cell.shapes
+                        if s.layer == "m4" and s.net == net
+                    ]
+                    for net in ("mid", "y")
+                }
+                lower = "y" if top == "mid" else "mid"
+                self.assertGreater(min(heights[top]), max(heights[lower]))
 
     def test_not_beyond_it(self) -> None:
         for pdk, (k, refused) in _BEYOND.items():
@@ -102,62 +132,60 @@ class JoinTest(unittest.TestCase):
                 self.subTest(pdk=pdk),
                 self.assertRaisesRegex(LayoutError, refused),
             ):
-                _draw(pdk, k)
+                _draw(_params(pdk, k), pdk)
 
     def test_the_joins_run_over_the_stages_on_the_layers_they_leave_open(
         self,
     ) -> None:
         # Each stage's cell, drawn from the inverter's diagram, leaves m3 and
-        # m4 open (`leave_open`), and the buffer's own wires, `connect`'s,
-        # run over both stages there: its shapes on m3 and m4 stand over
-        # each stage's box. On a layer that a stage fills, beyond the ring
-        # at its edge, its `finish` refuses any.
+        # m4 open (`leave_open`), and the buffer's own wires, its diagram's
+        # tracks on m4, run over both stages there. On a layer that a stage
+        # fills, beyond the ring at its edge, its `finish` refuses any.
         for pdk in _RANGE:
             with self.subTest(pdk=pdk):
-                layout = child_cells.draw(
-                    buffer_layout,
-                    buffer_parameters.parameters(pdk),
-                    pdk_lib.load(pdk),
-                    [_Files.inverter],
-                )
-                cell = layout.cell
+                cell = _draw(buffer_parameters.parameters(pdk), pdk).cell
                 self.assertEqual(len(cell.instances), 2)
                 for instance in cell.instances:
                     self.assertEqual(instance.cell.opened(), {"m3", "m4"})
                     over = {
                         s.layer for s in cell.shapes if s.rect.overlaps(instance.bbox)
                     }
-                    self.assertLessEqual({"m3", "m4"}, over)
+                    self.assertIn("m4", over)
 
     def test_not_at_the_first_stages_widths_with_a_well_tap(self) -> None:
         # Cells are named after their schematic's module, and the well tap
         # doesn't change the circuit: a second stage at the first's widths
         # with one is the first's module drawn otherwise.
         with self.assertRaisesRegex(LayoutError, "two different cells are named"):
-            _draw("sky130A", 1.0)
+            _draw(_params("sky130A", 1.0), "sky130A")
 
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--diagram", required=True)
+    p.add_argument("--buffer-diagram", required=True)
+    p.add_argument("--inverter-diagram", required=True)
     p.add_argument("--descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
     args, rest = p.parse_known_args(argv[1:])
+    programs = diagram.Programs(
+        _runfile(args.stick_declarations),
+        _runfile(args.stick_expand),
+        _runfile(args.pdk_descriptors),
+    )
+    # The buffer's descriptors hold the inverter's parameters too, which
+    # its own fields are, and type both diagrams.
+    descriptors = _runfile(args.descriptors)
+    _Files.buffer = diagram.DiagramLayout(
+        buffer,
+        diagram.Diagram(_runfile(args.buffer_diagram), descriptors, _PDKS, _BUFFER),
+        programs,
+    )
     _Files.inverter = diagram.DiagramLayout(
         inverter,
-        diagram.Diagram(
-            _runfile(args.diagram),
-            _runfile(args.descriptors),
-            _PDKS,
-            _INVERTER,
-        ),
-        diagram.Programs(
-            _runfile(args.stick_declarations),
-            _runfile(args.stick_expand),
-            _runfile(args.pdk_descriptors),
-        ),
+        diagram.Diagram(_runfile(args.inverter_diagram), descriptors, _PDKS, _INVERTER),
+        programs,
     )
     unittest.main(argv=[argv[0], *rest])
 

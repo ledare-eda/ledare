@@ -125,10 +125,12 @@ row.
 
 ### The buffer
 
-It replaces `buffer_layout.py`, 55 lines with a loop that draws the buffer up to
-six times.
+It replaced `buffer_layout.py`, 55 lines with a loop that drew the buffer up to
+six times, with `blocks/buffer/buffer.stk` (step 7):
 
 ```python
+wider = p().second.wn + p().second.wp > p().first.wn + p().first.wp
+
 layout(
     frames = [
         frame(
@@ -140,14 +142,9 @@ layout(
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(
-                            wire(
-                                "vdd",
-                                contacts(stages, "vdd"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                                pin = True,
-                            ),
+                        t_mid := track(
+                            wire("mid", contacts(stages, "mid"), layer = "m4"),
+                            when = not wider,
                         ),
                         t_y := track(
                             wire(
@@ -158,7 +155,19 @@ layout(
                                 pin = True,
                             ),
                         ),
-                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_mid := track(
+                            wire("mid", contacts(stages, "mid"), layer = "m4"),
+                            when = wider,
+                        ),
                         t_a := track(
                             wire(
                                 "a",
@@ -185,10 +194,21 @@ layout(
 )
 ```
 
-`contacts(stages, "mid")` is X1's `y` pin and X2's `a` pin. X1's `y` pin reaches
-only its top edge, so the tracks of `y` and `mid` stand within its height:
-nothing is written for it, as the pin's metal holds the via and the solve places
-the track. The lowering takes two cuts wherever they fit, so the loop goes.
+`contacts(stages, "mid")` is X1's `y` pin and X2's `a` pin, and the lowering
+places each track where every pin that its wire lands on reaches, the pin's
+metal holding the via: nothing is written for it. X1's `y` pin runs from its
+PMOS's drain up to its top edge, so `mid`'s track stands within that height. The
+`y` track lands on X2's `y` pin alone, which runs from X2's PMOS's drain up to
+X2's top, so where X2 is the taller it can rise above X1's top. The supplies'
+wires land on the inverter's vertical `m3` pins, which span its height; its
+horizontal rails are no pins, so the buffer continues no rail. A track keeps its
+written order, and no one order draws every second stage that the buffer holds:
+`vdd` on top, as this proposal first sketched it, fails at the buffer's own
+second stage on gf180mcuD. So `mid`'s track stands on top where the second
+stage's widths are no more than the first's and third where they are more, a
+selection rule within the range where both orders draw (decisions/blocks.md,
+"The buffer's layout is its stick diagram, ..."). The lowering takes two cuts
+wherever they fit, so the loop goes.
 
 ### The DAC comparator
 

@@ -532,14 +532,15 @@ py_test(
 )
 
 # That real blocks' Monte Carlo samples deal the same units before and
-# after layout, the buffer's inverters, drawn from the inverter's stick
-# diagram, and the preamplifier's quads, drawn from its stick diagram, in
+# after layout, the buffer's inverters, the buffer drawn from its stick
+# diagram and the inverters from theirs, and the preamplifier's quads, drawn from its stick diagram, in
 # the test's process, which its arguments give.
 py_test(
     name = "mismatch_units_test",
     size = "small",
     srcs = ["mismatch_units_test.py"],
     args = [
+        "--diagram=buffer:$(rlocationpath //blocks/buffer:buffer_diagram):$(rlocationpath :buffer_code_descriptors)",
         "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
         "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
@@ -547,8 +548,10 @@ py_test(
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     ],
     data = [
+        ":buffer_code_descriptors",
         ":inverter_code_descriptors",
         ":preamp_code_descriptors",
+        "//blocks/buffer:buffer_diagram",
         "//blocks/inverter:inverter_diagram",
         "//blocks/preamp:preamp_diagram",
         "//ledare/layout/stick:stick_declarations",
@@ -2413,6 +2416,16 @@ py_test(
         ":stick_layouts",
         "@rules_python//python/runfiles",
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# The descriptor set of the protos of the buffer's code, which its diagram
+# and the inverter's are typed by, as its block gets it, for
+# mismatch_units_test, which draws it: the buffer, a parent, isn't among
+# `_STICK_DIAGRAMS`, whose tests draw no rows of cells.
+rules_for_tests.parameters_descriptors(
+    name = "buffer_code_descriptors",
+    testonly = True,
+    deps = ["//blocks/buffer"],
 )
 
 # The descriptor set of the protos of each diagram's block's code, as a
