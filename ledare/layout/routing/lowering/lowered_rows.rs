@@ -40,6 +40,10 @@ pub struct Object {
     pub role: Option<Role>,
     pub net: String,
     pub no_layers: bool,
+    /// Of a row of cells' bound, the seam's spaces between a layer that its
+    /// cells draw and a layer of the routing, `(layer, other, nm)`, where
+    /// more than the rules' (placed.proto's `Object.crosses`).
+    pub crosses: Vec<(String, String, i64)>,
 }
 
 impl Object {
@@ -53,6 +57,7 @@ impl Object {
             role: None,
             net: String::new(),
             no_layers: false,
+            crosses: Vec::new(),
         }
     }
 }
@@ -68,9 +73,13 @@ pub enum Kind {
 
 /// A row's named landing on its metal (`Contact`): its name, its metal's
 /// shape, its region, its kind, its native escape's direction (None for a
-/// rail or a terminal), whether its metal is a matched device's, and
-/// whether it is a rail that runs bottom to top, a cell's rail pin after a
-/// quarter turn, as the placement knows from the cell's transform.
+/// rail or a terminal), whether its metal is a matched device's, whether
+/// it is a rail that runs bottom to top, a cell's rail pin after a quarter
+/// turn, as the placement knows from the cell's transform, and the cuts
+/// that no via of the routing may draw on its metal or on the routing's
+/// metal of its layer joined to it, each with why (placed.proto's
+/// `Contact.no_cuts`, a cell's pin's), which the reading refuses
+/// (`proofs::no_cuts_checked`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contact {
     pub name: String,
@@ -80,6 +89,7 @@ pub struct Contact {
     pub up: Option<bool>,
     pub matched: bool,
     pub upright: bool,
+    pub no_cuts: Vec<(String, String)>,
 }
 
 impl Contact {

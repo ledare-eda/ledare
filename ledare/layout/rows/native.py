@@ -325,7 +325,10 @@ class NativeContact:
     device's cuts (`mos.Terminal.matched`), whose first via above it the
     lowering encloses by the PDK's figure (`Tech.matched_enclosure`).
     An ``upright`` contact is a rail that runs bottom to top, a cell's rail
-    pin after a quarter turn, as its cell's transform says.
+    pin after a quarter turn, as its cell's transform says. ``no_cuts`` are
+    the cuts that no via of the routing may draw on a cell's pin's metal or
+    on metal of its layer joined to it, each with why (placed.proto's
+    `Contact.no_cuts`); none of any other contact.
     """
 
     name: str
@@ -335,6 +338,7 @@ class NativeContact:
     up: bool | None
     matched: bool = False
     upright: bool = False
+    no_cuts: tuple[tuple[str, str], ...] = ()
 
     @property
     def obstacle(self) -> str:
@@ -684,6 +688,12 @@ class NativeRows:
     # row of cells' bound where every cell leaves every layer open, from
     # which an order keeps nothing.
     no_layers: frozenset[str] = frozenset()
+    # A row of cells' bound's spaces between a layer that its cells draw and
+    # a layer of the routing, (layer, other, nm), where the seam asks more
+    # than the rules between them (placed.proto's `Object.crosses`).
+    object_crosses: Mapping[str, tuple[tuple[str, str, int], ...]] = MappingProxyType(
+        {}
+    )
 
     @property
     def matched(self) -> frozenset[str]:
@@ -976,6 +986,7 @@ def _view(
             c.up if c.HasField("up") else None,
             c.matched,
             c.upright,
+            tuple((n.cut, n.why) for n in c.no_cuts),
         )
 
     def groups(found: Sequence[placement_pb2.PlannedGroup]) -> list[mos.Group]:
@@ -1112,6 +1123,13 @@ def _view(
         ),
         found,
         no_layers=frozenset(o.name for o in objects if o.no_layers),
+        object_crosses=MappingProxyType(
+            {
+                o.name: tuple((c.layer, c.other, c.nm) for c in o.crosses)
+                for o in objects
+                if o.crosses
+            }
+        ),
     )
 
 

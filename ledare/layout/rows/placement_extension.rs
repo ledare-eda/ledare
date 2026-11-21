@@ -1491,6 +1491,7 @@ mod _placement {
                     up: None,
                     matched: false,
                     upright: false,
+                    no_cuts: Vec::new(),
                 }))
             }
         }

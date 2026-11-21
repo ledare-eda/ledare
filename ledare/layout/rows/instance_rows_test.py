@@ -362,6 +362,38 @@ class PlacementTest(unittest.TestCase):
         )
         self.assertEqual(found.no_layers, frozenset())
 
+    def test_a_pin_refuses_the_cuts_that_a_shape_of_its_cell_stands_too_near(
+        self,
+    ) -> None:
+        # wide's cell given a MIM top plate, capm, 0.1 um right of its pin y
+        # on m4: a via at the pin draws its cut within the pin's metal, and
+        # sky130A's decks ask via3 0.4 um from a top plate and via2 0.14 um
+        # (capm.8), which the rules' spaces between the layers don't, so
+        # the pin's contact refuses both, each with why
+        # (`NativeContact.no_cuts`, rows/instances.rs's `no_cuts`); its
+        # other pins, 1.4 um and more from the plate, refuse none.
+        tech = testing.tech("sky130A")
+        cells = _libraries(tech.pdk.name)
+        (wide,) = cells[2].cells
+        wide.geometry.shapes.add(
+            layer="capm", net="y", rect=cell_pb2.Rect(x0=1400, y0=900, x1=2400, y1=1900)
+        )
+        stages = native.instances("X4", name="stages")
+        placed = _place(tech, (stages,), cells).row(stages)
+        self.assertEqual(
+            [(c.name, [cut for cut, _ in c.no_cuts]) for c in placed.contacts],
+            [
+                ("stages.X4.a.0", []),
+                ("stages.X4.a.1", []),
+                ("stages.X4.y", ["via2", "via3"]),
+            ],
+        )
+        self.assertEqual(
+            placed.contacts[2].no_cuts[1][1],
+            "X4's capm stands 0.1 um from its metal, where capm asks 0.4 um of via3 "
+            "(rows/seams.rs)",
+        )
+
     def test_a_bound_of_cells_that_leave_every_layer_open_stands_for_none(self) -> None:
         # unit leaves every layer that the PDK draws open: the row's bound
         # stays, its box its cells', and stands for no layer, which its

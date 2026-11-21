@@ -18,6 +18,7 @@ fn contact(name: &str, matched: bool) -> Contact {
         up: Some(true),
         matched,
         upright: false,
+        no_cuts: Vec::new(),
     }
 }
 
@@ -104,6 +105,7 @@ fn the_rails_are_each_tap_rows_and_each_rail_pin_of_a_row_of_cells() {
         shape: Shape::new("m1", rect, "vss"),
         region: rect,
         upright,
+        no_cuts: Vec::new(),
         ..contact(name, false)
     };
     let mut tap = row("tap", "", vec![contact("tap.a", false)]);

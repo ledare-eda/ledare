@@ -369,6 +369,7 @@ pub struct Assembled<'a, 'r, S: Solver + Clone> {
     pub access_choice: Ordered<String, Vec<CutChoice>>,
     pub lanes: Lanes<'a>,
     pub joints: Vec<BTreeSet<String>>,
+    pub object_joints: Ordered<String, BTreeSet<String>>,
 }
 
 impl<S: Solver + Clone> Assembled<'_, '_, S> {
@@ -2714,6 +2715,12 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &footprints,
         &read.base_shapes,
     )?;
+    let object_joints = proofs::object_joints(
+        &read.graph,
+        &read.terminals,
+        &read.base_shapes,
+        &read.objects,
+    );
     Ok(Assembled {
         read,
         constraints,
@@ -2728,6 +2735,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         access_choice,
         lanes,
         joints,
+        object_joints,
     })
 }
 

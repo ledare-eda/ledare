@@ -975,7 +975,12 @@ fn open_orders<S: Solver + Clone>(
 /// pads), the stated spaces, the arrays' rule, what the proof takes as one
 /// conductor (`one`), the graph's orders that the candidates leave alone
 /// (`given`), the completion's options (`relations`), each straight run's
-/// last segment by its first's name (`run_ends`), and the graph's order.
+/// last segment by its first's name (`run_ends`), the graph's order, and
+/// the objects with their footprints, by which an object's space of its own
+/// is a candidate's (`objects`, `extents`), with the joints of each object
+/// of a net, as of a shape drawn before the routing at its rectangle on its
+/// own layer (`object_joints`, `proofs::native_joints`), by which the proof
+/// takes a route that lands on it as one conductor with it.
 pub struct Candidating<'a> {
     pub tech: &'a Tech,
     pub ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
@@ -987,6 +992,9 @@ pub struct Candidating<'a> {
     pub relations: &'a dyn Fn(&Lack) -> Result<Vec<SpatialOrder>, Error>,
     pub run_ends: &'a Ordered<String, Segment>,
     pub places: &'a Places,
+    pub objects: &'a Ordered<String, Object>,
+    pub extents: &'a Ordered<String, Vec<Footprint>>,
+    pub object_joints: &'a Ordered<String, BTreeSet<String>>,
 }
 
 /// Two shapes that the separation proof lacks apart, by their owners and
@@ -1031,7 +1039,25 @@ type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
 /// the graph's already keeps apart on those layers, and none of a shape
 /// drawn before the routing that no object holds: those with one relation,
 /// forced; those with more in the order in which the completion offers
-/// them.
+/// them. And every pair of one of the routing's shapes and an object that
+/// keeps a space of its own on that shape's layer (`Object::spaces`), but
+/// one that the proof takes the shape as one conductor with, by the
+/// object's joints (`object_joints`), as a via that lands on a cell's pin
+/// is with the pin's metal, at
+/// that space from the object's rectangle, which the differences prove on
+/// none of its sides, with the relations that the completion offers between
+/// the shape's object and the object on that layer, as for two shapes of
+/// it: so that an order keeps a route's via3 the 0.4 um that a row of cells'
+/// bound asks of it for a child's MIM top plate on sky130A, which no rule
+/// between via3 and the plate's layer asks of the two shapes, and the
+/// pair of shapes would ask nothing (decisions/routing.md, "An order keeps
+/// a shape's wide-metal space from what it faces on its layer, ..."). And
+/// every pair of one of the routing's shapes and a shape drawn before it on
+/// another layer of the same GDS layer, which the decks can't tell from the
+/// routing's, where the object that holds it stands for the routing's layer
+/// too, as a cell's open top plate's cut, `capm_via`, stands for via3 on
+/// sky130A: at the larger of the two layers' spaces, as of two shapes of
+/// one layer, which the rules between the two layers by name don't ask.
 #[allow(clippy::too_many_arguments)]
 fn order_candidates<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1103,12 +1129,14 @@ fn order_candidates<S: Solver + Clone>(
         }))
     };
     let mut found: Ordered<BTreeSet<String>, Merged> = Ordered::new();
-    let mut consider = |constraints: &mut Constraints<S>,
-                        a: &Footprint,
-                        b: &Footprint,
-                        drawn_before: bool|
+    // A pair kept `gap` apart, `layers` the layers of the shapes of `a`'s
+    // and of `b`'s that the relations keep apart.
+    let mut offer = |constraints: &mut Constraints<S>,
+                     a: &Footprint,
+                     b: &Footprint,
+                     gap: i128,
+                     layers: (&str, &str)|
      -> Result<(), Error> {
-        let gap = gap_of(a, b, drawn_before)?;
         if gap == 0 {
             return Ok(());
         }
@@ -1129,16 +1157,17 @@ fn order_candidates<S: Solver + Clone>(
             return Ok(());
         }
         // The earlier in the graph's order first.
-        let (a, b) = if given.places.of(&b.owner) < given.places.of(&a.owner) {
-            (b, a)
-        } else {
-            (a, b)
-        };
+        let ((a, first_layer), (b, second_layer)) =
+            if given.places.of(&b.owner) < given.places.of(&a.owner) {
+                ((b, layers.1), (a, layers.0))
+            } else {
+                ((a, layers.0), (b, layers.1))
+            };
         let options = (given.relations)(&Lack {
             first: a.owner.clone(),
-            first_layer: a.layer.clone(),
+            first_layer: first_layer.to_string(),
             second: b.owner.clone(),
-            second_layer: b.layer.clone(),
+            second_layer: second_layer.to_string(),
         })?;
         if options.is_empty() {
             return Ok(());
@@ -1164,6 +1193,14 @@ fn order_candidates<S: Solver + Clone>(
             }
         }
         Ok(())
+    };
+    let mut consider = |constraints: &mut Constraints<S>,
+                        a: &Footprint,
+                        b: &Footprint,
+                        drawn_before: bool|
+     -> Result<(), Error> {
+        let gap = gap_of(a, b, drawn_before)?;
+        offer(constraints, a, b, gap, (&a.layer, &b.layer))
     };
     for (i, j) in facing(tech, &routing, None)? {
         let (a, b) = (&routing[i], &routing[j]);
@@ -1197,6 +1234,67 @@ fn order_candidates<S: Solver + Clone>(
             let (a, b) = (&rooms[i], &base[j]);
             if a.net != b.net && given.spaced.room_kept(&a.net, &b.net) {
                 consider(constraints, a, b, true)?;
+            }
+        }
+    }
+    // A shape drawn before the routing on the GDS layer of a routing
+    // shape's, where its holder stands for the routing shape's layer: the
+    // shapes drawn before of such a holder, first, by the routing's layers
+    // that they alias.
+    let layers: BTreeSet<&str> = routing.iter().map(|f| f.layer.as_str()).collect();
+    let mut aliased: Vec<(&Footprint, &str)> = Vec::new();
+    for b in base {
+        let Some(holder) = given.objects.get(b.owner.as_str()) else {
+            continue;
+        };
+        for &layer in &layers {
+            if layer != b.layer
+                && holder.layers.iter().any(|l| l == layer)
+                && proofs::same_gds(tech, layer, &b.layer)
+            {
+                aliased.push((b, layer));
+            }
+        }
+    }
+    for (b, layer) in aliased {
+        let gap = spacing::layer_space(tech, layer, layer)?
+            .max(spacing::layer_space(tech, &b.layer, &b.layer)?);
+        for a in routing.iter().filter(|a| a.layer == layer) {
+            if a.net != b.net || !(given.one)(a, b) {
+                offer(constraints, a, b, i128::from(gap), (layer, layer))?;
+            }
+        }
+    }
+    // An object's space of its own on a routing shape's layer, from its
+    // rectangle, which faces the shape as a shape of that layer would.
+    for (name, o) in given.objects.iter() {
+        if o.no_layers || o.spaces.iter().all(|(_, &nm)| nm <= 0) {
+            continue;
+        }
+        let Some([object]) = given.extents.get(name.as_str()).map(Vec::as_slice) else {
+            continue;
+        };
+        for a in &routing {
+            let Some(&space) = o.spaces.get(a.layer.as_str()) else {
+                continue;
+            };
+            // An object that the route joins, as a cell's pin's metal on a
+            // layer that it leaves open is joined to a via that lands on the
+            // pin, keeps nothing from it, as the proof takes the two as one
+            // conductor; another of the route's net keeps its space.
+            let mut joined = object.clone();
+            joined.net = o.net.clone();
+            if let Some(joints) = given.object_joints.get(name.as_str()) {
+                joined.joins = joints.clone();
+            }
+            if space > 0 && a.owner != *name && !(given.one)(a, &joined) {
+                offer(
+                    constraints,
+                    a,
+                    object,
+                    i128::from(space),
+                    (&a.layer, &a.layer),
+                )?;
             }
         }
     }
@@ -1269,8 +1367,9 @@ fn facing_end(order: &SpatialOrder, run_ends: &Ordered<String, Segment>) -> Spat
 /// moves with the rows (`moving`), the vias' pads by their ways, the stated
 /// spaces, the arrays' rule, the pins' terminals, the segments that
 /// continue a rail, what the orders keep apart by, the straight runs, more
-/// than any distance of the solve (`big`), and the vias that the graph's
-/// segments and tracks join.
+/// than any distance of the solve (`big`), the vias that the graph's
+/// segments and tracks join, and the objects' joints
+/// (`proofs::object_joints`).
 pub struct Opening<'a> {
     pub request: &'a Request,
     pub graph: &'a Graph,
@@ -1293,6 +1392,7 @@ pub struct Opening<'a> {
     pub big: i128,
     pub dry: bool,
     pub joined: &'a Ordered<Pair, BTreeSet<String>>,
+    pub object_joints: &'a Ordered<String, BTreeSet<String>>,
 }
 
 /// The orders that the graph leaves open, by the rule that the request
@@ -1368,6 +1468,9 @@ pub fn opened_orders<S: Solver + Clone>(
             relations: &relations,
             run_ends: &run_ends,
             places: given.places,
+            objects: given.objects,
+            extents: &given.order_spaces.extents,
+            object_joints: given.object_joints,
         },
     )?;
     let (found_forced, found_pairs) = (forced.clone(), pairs.clone());

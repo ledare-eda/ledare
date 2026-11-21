@@ -48,6 +48,7 @@ from ledare.pdk import pdk as pdks
 
 WRITTEN = Path(__file__).parent / "testdata" / "rows.txtpb"
 CELLS = Path(__file__).parent / "testdata" / "cells.txtpb"
+MIM_CELLS = Path(__file__).parent / "testdata" / "mim_cells.txtpb"
 
 
 class RowsMessagesTest(unittest.TestCase):
@@ -196,6 +197,40 @@ class RowsMessagesTest(unittest.TestCase):
                 ("cells.X2.vss", True),
             ],
         )
+
+    def test_a_written_row_of_cells_keeps_the_cuts_that_its_pins_refuse(
+        self,
+    ) -> None:
+        # A row of MIM cells written by hand (testdata/mim_cells.txtpb): its
+        # pins' contacts refuse cuts, each with why (`no_cuts`), which come
+        # back from the message as they were, and through the caller's copy
+        # of the placement's contacts (`lowered.rows_of`).
+        written = text_format.Parse(MIM_CELLS.read_text(), placed_pb2.Rows())
+        rows = rows_of_message(written)
+        back = message_of(rows)
+        self.assertEqual(back, written)
+        self.assertEqual(
+            [(c.name, [cut for cut, _ in c.no_cuts]) for c in rows.rows[0].contacts],
+            [("caps.X1.t", ["via4"]), ("caps.X1.b", ["via3"])],
+        )
+        # The lowering's caller copies them from the placement's contacts.
+        pdk = pdks.load("sky130A")
+        fixture = next(fixture_goldens.fixtures(fixture_goldens.FAMILIES[0]))
+        drawn = fixture_pdk("sky130A") if fixture.at_fixture_tap_distance else pdk
+        native = fixture.place(Layout(fixture.block(drawn), drawn))
+        row = native.rows[0]
+        refusing = dataclasses.replace(row.contacts[0], no_cuts=(("via2", "why"),))
+        edited = dataclasses.replace(
+            native,
+            rows=(
+                dataclasses.replace(row, contacts=(refusing, *row.contacts[1:])),
+                *native.rows[1:],
+            ),
+        )
+        copied = rows_of(edited)
+        self.assertEqual(copied.rows[0].contacts[0].no_cuts, (("via2", "why"),))
+        back = rows_of_message(message_of(copied)).rows[0].contacts[0]
+        self.assertEqual(back.no_cuts, (("via2", "why"),))
 
     def test_the_snapshot_keeps_whether_a_rail_stands_upright(self) -> None:
         # The lowering's caller copies each contact of the placement's rows

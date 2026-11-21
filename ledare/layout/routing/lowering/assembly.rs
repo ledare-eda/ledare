@@ -526,6 +526,7 @@ fn orders_opened<S: Solver + Clone>(
             big: discovery.big,
             dry: how.dry,
             joined: &read.joined,
+            object_joints: &assembled.object_joints,
         };
         let (taken, order_ties, candidates) = opened_orders(&mut assembled.constraints, &given)?;
         opened = taken;
@@ -2033,6 +2034,15 @@ fn moved_with_rows(
 /// (`FirstPass`), no verdict of a proof, as the pass that draws proves what
 /// it draws (decisions/routing.md, "A clearance proof is sought
 /// only where ..."). It gives what it would draw (`first_pass`).
+/// What `filled_and_proven` gives: what the single-cut pass would draw
+/// (`Dry`), or, of a pass that draws, what the proof took as one conductor
+/// once the fills were made (`Drawn`), which the drawing's check of the
+/// spaces that objects declare reads again (`declared_checked`).
+enum Proven {
+    Dry(FirstPass),
+    Drawn(realization::One),
+}
+
 fn filled_and_proven<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
@@ -2041,7 +2051,7 @@ fn filled_and_proven<S: Solver + Clone>(
     clustered: &Clusters,
     ruled: &[RuledOut],
     dry: bool,
-) -> Result<Option<FirstPass>, Error> {
+) -> Result<Proven, Error> {
     let given = realization::Given {
         request: read.request,
         tech: read.tech,
@@ -2059,7 +2069,7 @@ fn filled_and_proven<S: Solver + Clone>(
     };
     let one = realization::filled(&given, &mut assembled.footprints)?;
     if dry {
-        return first_pass(read, assembled, coordinates).map(Some);
+        return first_pass(read, assembled, coordinates).map(Proven::Dry);
     }
     let at = |f: &Footprint| f.shape(coordinates);
     let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
@@ -2073,7 +2083,9 @@ fn filled_and_proven<S: Solver + Clone>(
         &rooms,
         &moved.base_shapes,
         &assembled.joints,
+        &proofs::owned_rows(read.request, &read.base_shapes),
         &moved.objects,
+        &assembled.object_joints,
         &read.places,
         &read.spaced,
         clustered,
@@ -2098,7 +2110,7 @@ fn filled_and_proven<S: Solver + Clone>(
             ruled_out,
         })));
     }
-    Ok(None)
+    Ok(Proven::Drawn(one))
 }
 
 /// `pair`, a pair ruled out that an Unproven carries, whose text says each
@@ -2188,7 +2200,7 @@ fn realized<S: Solver + Clone>(
         .as_ref()
         .map(|c| c.ruled_out.as_slice());
     let ruled = how.ruled_out.or(own).unwrap_or(&[]);
-    if let Some(first) = filled_and_proven(
+    let one = match filled_and_proven(
         read,
         assembled,
         &moved,
@@ -2200,8 +2212,9 @@ fn realized<S: Solver + Clone>(
     // The proof's work limit names what the pass left its solve.
     .map_err(|error| limited(error, || solved.open.clone()))?
     {
-        return Ok(Realized::Dried(Box::new(first)));
-    }
+        Proven::Dry(first) => return Ok(Realized::Dried(Box::new(first))),
+        Proven::Drawn(one) => one,
+    };
     let tech = read.tech;
     // A via's first cut is as many cuts as fit within the shapes of its net
     // that it lands on, now that they are where they are drawn, and within
@@ -2219,6 +2232,7 @@ fn realized<S: Solver + Clone>(
         &cuts::pin_windows(read.request, &read.graph, &moved.terminals),
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
+    declared_checked(read, assembled, &moved, &footprints, &coordinates, &one)?;
     let constraints = &assembled.constraints;
     let end_rooms = assembled.pad_sets.rooms();
     let drawn = realization::drawn_graph(&realization::Drawing {
@@ -2246,12 +2260,75 @@ fn realized<S: Solver + Clone>(
         nets: &read.nets,
         end_rooms: &end_rooms,
     })?;
+    // A cut that a cell's pin refuses, on metal that the drawing joins to
+    // the pin's, which the graph's joins may not show (`no_cuts_drawn`).
+    proofs::no_cuts_drawn(
+        read.request,
+        &read.graph,
+        &moved.terminals,
+        &drawn.shapes,
+        &moved.base_shapes,
+    )
+    .map_err(|error| match error {
+        proofs::Error::Layout(text) => Error::Layout(text),
+        proofs::Error::Rules(error) => Error::Rules(error),
+    })?;
     events(traces::drawn(&drawn.shapes));
     // The sides that the pads took, which the drawing reports beside its
     // rooms.
     let mut drawn = drawn;
     drawn.choices.sides = solved.sides.clone();
     Ok(Realized::Drawn(Box::new(drawn)))
+}
+
+/// The drawing's check of the spaces that objects declare
+/// (`proofs::declared`), on its final geometry: the footprints as drawn at
+/// `coordinates`, the cuts that the drawing fills at a via's first cut among
+/// them (`cuts::contact_cuts`), which the proof before them didn't see, two
+/// shapes apart where they stand that far apart as drawn
+/// (`proofs::apart_drawn`), what the proof took as one conductor (`one`),
+/// with the fills; refused as the proof refuses, an Unproven naming the
+/// first pair, where a cut that the drawing fills stands too near a cell's
+/// shape that an object declares a space from, or on its GDS layer.
+fn declared_checked<S: Solver + Clone>(
+    read: &Read<'_>,
+    assembled: &Assembled<'_, '_, S>,
+    moved: &Moved,
+    footprints: &[Footprint],
+    coordinates: &Coordinates,
+    one: &realization::One,
+) -> Result<(), Error> {
+    let base = proofs::base_footprints(
+        &moved.base_shapes,
+        &assembled.joints,
+        &moved.objects,
+        &read.places,
+    );
+    let at = |f: &Footprint| f.shape(coordinates);
+    let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
+    let mut apart = |_: &Footprint, _: &Footprint, gap: i64, r: &Rect, s: &Rect| {
+        Ok(proofs::apart_drawn(r, s, gap))
+    };
+    let lacks = proofs::declared(
+        read.tech,
+        footprints,
+        &base,
+        &proofs::owned_rows(read.request, &read.base_shapes),
+        &moved.objects,
+        &assembled.object_joints,
+        &at,
+        &is_one,
+        &mut apart,
+    )?;
+    if let Some((_, lacking)) = lacks.first() {
+        return Err(Error::Unproven(Box::new(failures::Unproven {
+            lacking: lacking.clone(),
+            lacks: lacks.iter().map(|(lack, _)| lack.clone()).collect(),
+            others: i64::try_from(lacks.len()).expect("a count of pairs") - 1,
+            ruled_out: None,
+        })));
+    }
+    Ok(())
 }
 
 /// The shields that the layout states, in their order, which the cuts keep.

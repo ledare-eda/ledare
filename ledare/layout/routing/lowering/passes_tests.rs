@@ -9526,3 +9526,650 @@ mod ruled_out {
         );
     }
 }
+
+/// A row of cells' spaces held through the passes against a parent's vias
+/// (decisions/routing.md, "An order keeps a shape's wide-metal space from
+/// what it faces on its layer, ..."): a bound's space of its own on a cut,
+/// which a cell's shape on another layer asks of it, and the arrays' rule
+/// against a cell's cuts drawn before the routing.
+mod cell_spaces {
+    use super::withins::{bare, drawn, objects};
+    use super::*;
+    use request_testing::graph::pin::NativeArea;
+    use request_testing::graph::spatial_order::Direction as Towards;
+    use request_testing::{descriptor, pin, request_pin, shape, via};
+
+    /// The right edge of `owner`'s rightmost shape on `layer` that `d`
+    /// draws, as of a via's cuts, which stand side by side.
+    fn right_of(d: &lowering::Drawn, owner: &str, layer: &str) -> i64 {
+        d.shapes
+            .iter()
+            .filter(|s| s.owner == owner && s.shape.layer == layer)
+            .map(|s| s.shape.rect.as_option().expect("a rectangle").x1)
+            .max()
+            .unwrap_or_else(|| panic!("{owner}'s {layer}"))
+    }
+
+    /// A request on `pdk` of a wire on `top` from a via `vp` at a pin p on
+    /// `bottom`, -1500 to 800 across, right to a via `vq` at a pin q there,
+    /// 3500 to 4300, over a row of cells' bound, `row.cells`, from 200 to
+    /// 3000 across, ordered right of `vp`; the bound standing for `layers`,
+    /// with `spaces` of its own.
+    fn beside_bound(
+        pdk: &str,
+        bottom: &str,
+        top: &str,
+        layers: &[&str],
+        spaces: &[(&str, i64)],
+    ) -> lowering::Request {
+        let mut m = bare(&["x"]);
+        m.rules = buffa::MessageField::some(descriptor(pdk));
+        for (name, x0, x1) in [("p", -1500, 800), ("q", 3500, 4300)] {
+            m.pins.push(request_pin(
+                name,
+                shape(bottom, "x", rect(x0, -400, x1, 400)),
+            ));
+        }
+        let mut bound = object("row.cells", rect(200, -2000, 3000, 2000));
+        bound.layers = layers.iter().map(|l| l.to_string()).collect();
+        for (layer, nm) in spaces {
+            bound.spaces.push(placed::Space {
+                layer: layer.to_string(),
+                nm: *nm,
+                ..Default::default()
+            });
+        }
+        objects(&mut m).push(bound);
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            via("vp", bottom, top, Some("p"), None),
+            via("vq", bottom, top, Some("q"), None),
+        ]);
+        g.segments
+            .push(segment("w", top, "vp", "vq", RIGHT, 0, false));
+        g.orders.push(request_testing::graph::SpatialOrder {
+            direction: Towards::LEFT_TO_RIGHT.into(),
+            items: vec!["vp".into(), "row.cells".into()],
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn a_via_keeps_its_cut_a_bounds_space_of_its_own_there() {
+        // A row of cells whose cell draws a MIM top plate and its cuts and
+        // leaves the plate's metals open, as rows/instances.rs's
+        // `the_bound_stands_for_a_layer_that_the_decks_cant_tell_from_what_its_cells_draw`
+        // places it: its bound stands for the top plate, its cuts and the
+        // cut on their GDS layer, which the decks can't tell from them, and
+        // keeps that cut the space that the top plate, flush with the
+        // bound's edge, asks of it, 0.4 um on both PDKs (sky130A's via3, the
+        // capacitor's space from its top plate to its plate's cuts;
+        // gf180mcuD's via4, as the seam's table holds MIMTM.5). The wire
+        // pulls vp right, against the
+        // order: its cuts, side by side, stand 0.4 um left of the bound's
+        // edge, at 200, where the cut's own space alone would let them
+        // stand 0.2 um (sky130A's via3.2) or 0.26 (gf180mcuD's V4.2a) from
+        // it.
+        for (pdk, bottom, top, cut) in [
+            ("sky130A", "m3", "m4", "via3"),
+            ("gf180mcuD", "m4", "m5", "via4"),
+        ] {
+            let layers = ["capm", "capm_via", cut];
+            let held = beside_bound(pdk, bottom, top, &layers, &[(cut, 400)]);
+            assert_eq!(right_of(&drawn(&held), "vp", cut), 200 - 400, "{pdk}");
+            let own = request_testing::descriptor(pdk)
+                .layout
+                .cuts
+                .iter()
+                .find(|c| c.name == cut)
+                .expect("the cut")
+                .space_nm;
+            let plain = beside_bound(pdk, bottom, top, &layers, &[]);
+            assert_eq!(right_of(&drawn(&plain), "vp", cut), 200 - own, "{pdk}");
+        }
+    }
+
+    #[test]
+    fn the_completion_orders_a_via_against_a_bound_that_keeps_a_space_on_its_cut() {
+        // As `a_via_keeps_its_cut_a_bounds_space_of_its_own_there`, with no
+        // order of the graph's: no rule between the via's layers and the
+        // bound's own asks anything of the two, but the bound's space of its
+        // own on the via's cut makes the pair a candidate of the completion
+        // (`order_candidates`), whose only relation that the differences
+        // leave, the via left of the bound, as its pin's window ends inside
+        // it, keeps its cuts 0.4 um left of the bound's edge too, where
+        // without it the via would stand over the bound, right up to its
+        // pin's window's edge.
+        for (pdk, bottom, top, cut) in [
+            ("sky130A", "m3", "m4", "via3"),
+            ("gf180mcuD", "m4", "m5", "via4"),
+        ] {
+            let layers = ["capm", "capm_via", cut];
+            let mut alone = beside_bound(pdk, bottom, top, &layers, &[(cut, 400)]);
+            graph(&mut alone).orders.clear();
+            assert_eq!(right_of(&drawn(&alone), "vp", cut), 200 - 400, "{pdk}");
+            // An object of the route's own net, as a cell's open top plate
+            // of it away from the via's pin, which the route doesn't join,
+            // keeps its space as one of another net does: only what the
+            // proof takes as one conductor with the route is left alone.
+            let objects = withins::objects(&mut alone);
+            let bound = objects
+                .iter_mut()
+                .find(|o| o.name == "row.cells")
+                .expect("the bound");
+            bound.net = "x".into();
+            assert_eq!(right_of(&drawn(&alone), "vp", cut), 200 - 400, "{pdk} x");
+        }
+    }
+
+    #[test]
+    fn the_completion_keeps_a_via_from_a_cut_on_its_gds_layer_where_its_object_stands_for_it() {
+        // sky130A: an object of a cell's open top plate's cut, `capm_via`,
+        // which stands for via3 too, on its GDS layer, with no space of its
+        // own, the cut itself 200 to 400 across among the shapes drawn
+        // before: no rule between via3 and capm_via by name asks anything,
+        // but the completion pairs the route's via3 with the cut as two cuts
+        // of one layer, at via3's space, 0.2 um, and the via's cuts stand
+        // that far left of the object's edge, at 200, where without it they
+        // stand over the object.
+        let mut m = beside_bound("sky130A", "m3", "m4", &["capm_via", "via3"], &[]);
+        graph(&mut m).orders.clear();
+        m.placed.get_or_insert_default().shapes.push(shape(
+            "capm_via",
+            "X1/t",
+            rect(200, -100, 400, 100),
+        ));
+        assert_eq!(right_of(&drawn(&m), "vp", "via3"), 200 - 200);
+    }
+
+    #[test]
+    fn a_via_is_refused_on_metal_that_the_drawing_joins_to_a_pin_that_refuses_its_cut() {
+        // The row of MIM cells (testdata/mim_cells.txtpb): X1's pin b on its
+        // bottom plate's m4, at the cell's right edge, 3000 to 3400 across,
+        // refuses via3 (MIMTM.10). A pin q of b's net on m4 that touches it,
+        // 3400 to 5800, with a via from m3 at it, whose wire of m3 runs down
+        // to a pin r under q's far end, 5400 to 5800, and a via up to m5 at
+        // b, which b allows: the graph
+        // joins nothing of q's to b, but the drawing's m4,
+        // the via's pad on q's metal, which touches b's, is the plate's as
+        // the decks merge it, so the drawing refuses the via's cut
+        // (`proofs::no_cuts_drawn`).
+        use request_testing::graph::segment::Direction::DOWN;
+        let mut m = bare(&["b"]);
+        request_testing::with_mim_cells(&mut m);
+        m.pins.push(request_pin(
+            "q",
+            shape("m4", "b", rect(3400, 300, 5800, 700)),
+        ));
+        m.pins.push(request_pin(
+            "r",
+            shape("m3", "b", rect(5400, -2700, 5800, -2300)),
+        ));
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("pb", "caps.X1.b", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            pin("r", "r", NativeArea::OFF),
+            via("up", "m4", "m5", Some("pb"), None),
+            via("v", "m3", "m4", Some("q"), None),
+            via("w", "m3", "m4", Some("r"), None),
+        ]);
+        g.segments
+            .push(segment("down", "m3", "v", "w", DOWN, 0, false));
+        let found = withins::first_of(&m);
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains(
+                "v: draws via3 on m4 joined as drawn to the metal of caps.X1.b, on which no via \
+                 draws via3: its metal is of X1's MIM capacitor's bottom plate"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_via_is_refused_on_metal_joined_to_a_refusing_pin_through_metal_drawn_before() {
+        // As above, q 0.4 um right of b, 3800 to 6200, and between them m4
+        // of b's net drawn before the routing, 3400 to 3800, which the graph
+        // knows nothing of, beside the cell's own m4 under b: the drawing's m4 and b's merge through it, so the
+        // via3 at q is refused all the same; and with no pin of b in the
+        // graph, as of a contact that the routing leaves out, too.
+        use request_testing::graph::segment::Direction::DOWN;
+        for with_b in [true, false] {
+            let mut m = bare(&["b"]);
+            request_testing::with_mim_cells(&mut m);
+            m.pins.push(request_pin(
+                "q",
+                shape("m4", "b", rect(3800, 300, 6200, 700)),
+            ));
+            m.pins.push(request_pin(
+                "r",
+                shape("m3", "b", rect(5800, -2700, 6200, -2300)),
+            ));
+            // The cell's m4 under b, as the drawing step gives a placed
+            // cell's shapes among those drawn before, and the bar.
+            let before = &mut m.placed.get_or_insert_default().shapes;
+            before.push(shape("m4", "b", rect(3000, 300, 3400, 700)));
+            before.push(shape("m4", "b", rect(3400, 300, 3800, 700)));
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("q", "q", NativeArea::OFF),
+                pin("r", "r", NativeArea::OFF),
+                via("v", "m3", "m4", Some("q"), None),
+                via("w", "m3", "m4", Some("r"), None),
+            ]);
+            if with_b {
+                g.nodes.extend([
+                    pin("pb", "caps.X1.b", NativeArea::OFF),
+                    via("up", "m4", "m5", Some("pb"), None),
+                ]);
+            }
+            g.segments
+                .push(segment("down", "m3", "v", "w", DOWN, 0, false));
+            let found = withins::first_of(&m);
+            let Err(Stopped::Failed(failure)) = &found else {
+                panic!("a refusal ({with_b}): {found:?}");
+            };
+            let text = format!("{failure:?}");
+            assert!(
+                text.contains(
+                    "v: draws via3 on m4 joined as drawn to the metal of caps.X1.b, on which no \
+                     via draws via3"
+                ),
+                "{with_b}: {text}"
+            );
+        }
+    }
+
+    /// A request on sky130A of a via `vp` from m3 to m4 at a pin p on m3,
+    /// `window` across and -400 to 400 up, joined on m4 right to a via at a
+    /// pin q, 3500 to 4300, and `objects`, with `before` drawn before the
+    /// routing; no order of the graph's.
+    fn pinned(
+        window: (i64, i64),
+        objects_given: Vec<placed::Object>,
+        before: Vec<cell_rust_proto::ledare::Shape>,
+    ) -> lowering::Request {
+        let mut m = bare(&["x"]);
+        m.pins.push(request_pin(
+            "p",
+            shape("m3", "x", rect(window.0, -400, window.1, 400)),
+        ));
+        m.pins.push(request_pin(
+            "q",
+            shape("m3", "x", rect(3500, -400, 4300, 400)),
+        ));
+        objects(&mut m).extend(objects_given);
+        m.placed.get_or_insert_default().shapes.extend(before);
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            via("vp", "m3", "m4", Some("p"), None),
+            via("vq", "m3", "m4", Some("q"), None),
+        ]);
+        g.segments
+            .push(segment("w", "m4", "vp", "vq", RIGHT, 0, false));
+        m
+    }
+
+    /// An object of a cell's shape on a layer that it leaves open, of `net`,
+    /// standing for `layers` at `at`, with `spaces` of its own.
+    fn open_object(
+        name: &str,
+        net: &str,
+        at: (i64, i64, i64, i64),
+        layers: &[&str],
+        spaces: &[(&str, i64)],
+    ) -> placed::Object {
+        let mut o = object(name, rect(at.0, at.1, at.2, at.3));
+        o.net = net.into();
+        o.layers = layers.iter().map(|l| l.to_string()).collect();
+        for (layer, nm) in spaces {
+            o.spaces.push(placed::Space {
+                layer: layer.to_string(),
+                nm: *nm,
+                ..Default::default()
+            });
+        }
+        o
+    }
+
+    #[test]
+    fn a_via_pinned_nearer_a_cells_cut_than_its_gds_layer_asks_is_refused() {
+        // sky130A: p's window exactly as wide as vp's m3 pad, 0 to 320, so
+        // that its cuts stand 60 to 260 across, 0.1 um from a cell's open top
+        // plate's cut, `capm_via`, 360 to 560, whose object stands for via3
+        // too, on its GDS layer, at the cut's space, 0.2 um: every order of
+        // the two is ruled out, so the completion leaves them unordered, and
+        // the separation proof, which measures the space that the object
+        // declares and the cut on via3's GDS layer, refuses the drawing,
+        // naming the via and the object, rather than draw it.
+        let cut = open_object(
+            "metal.cells.X1.0",
+            "X1/t",
+            (360, -100, 560, 100),
+            &["capm_via", "via3"],
+            &[("via3", 200)],
+        );
+        let before = vec![shape("capm_via", "X1/t", rect(360, -100, 560, 100))];
+        let m = pinned((0, 320), vec![cut], before);
+        let found = withins::first_of(&m);
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first: \"vp\", first_layer: \"via3\"")
+                && text.contains("second: \"metal.cells.X1.0\""),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_route_joined_to_an_open_shape_through_metal_drawn_before_keeps_nothing_from_it() {
+        // sky130A: a cell's open m3 shape of the route's net, 0.1 um right
+        // of p's window, 420 to 820, with a space of its own of 0.3 um, joined
+        // to p's metal by an m3 bar of the net drawn before the routing, 200
+        // to 420, under p's window's right part, as a pin's metal is, and
+        // touching the shape: the route lands on metal that the
+        // proof takes as one with the shape, through the bar, so neither the
+        // completion nor the proof keeps vp from it, and the lowering draws;
+        // without the bar the shape's 0.3 um can't be kept, every order being
+        // ruled out, and the proof refuses.
+        let shape_at = (420, -400, 820, 400);
+        let open = || open_object("metal.cells.X1.0", "x", shape_at, &["m3"], &[("m3", 300)]);
+        let own = shape(
+            "m3",
+            "x",
+            rect(shape_at.0, shape_at.1, shape_at.2, shape_at.3),
+        );
+        let bar = shape("m3", "x", rect(200, -400, 420, 400));
+        let joined = pinned((0, 320), vec![open()], vec![own.clone(), bar]);
+        drawn(&joined);
+        let apart = pinned((0, 320), vec![open()], vec![own]);
+        let found = withins::first_of(&apart);
+        assert!(
+            matches!(&found, Err(Stopped::Failed(_))),
+            "a refusal without the bar: {found:?}"
+        );
+    }
+
+    #[test]
+    fn a_via_pinned_near_a_cut_that_only_its_gds_layer_spaces_is_refused() {
+        // As `a_via_pinned_nearer_a_cells_cut_than_its_gds_layer_asks_is_refused`,
+        // the object declaring no space of its own: only the pairing of the
+        // via's cut with the cell's `capm_via` as two cuts of one GDS layer
+        // holds them apart, and the proof refuses the drawing by it.
+        let cut = open_object(
+            "metal.cells.X1.0",
+            "X1/t",
+            (360, -100, 560, 100),
+            &["capm_via", "via3"],
+            &[],
+        );
+        let before = vec![shape("capm_via", "X1/t", rect(360, -100, 560, 100))];
+        let found = withins::first_of(&pinned((0, 320), vec![cut], before));
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first: \"vp\", first_layer: \"via3\"")
+                && text.contains("second: \"metal.cells.X1.0\", second_layer: \"capm_via\""),
+            "{text}"
+        );
+    }
+
+    /// `m` with native rows of one row of cells, `cells` (the row of
+    /// testdata/cells.txtpb, of no contacts), whose objects are `objects`,
+    /// among the request's, and which owns `owned`, drawn before the
+    /// routing, as the lowering's rows own a placed cell's shapes.
+    fn in_cells(
+        m: &mut lowering::Request,
+        objects_given: Vec<placed::Object>,
+        owned: Vec<cell_rust_proto::ledare::Shape>,
+    ) {
+        let mut rows = request_testing::cells();
+        rows.rows[0].contacts.clear();
+        rows.pins.clear();
+        rows.anchors = objects_given
+            .iter()
+            .map(|o| placed::Anchor {
+                name: o.name.clone(),
+                row: "cells".into(),
+                ..Default::default()
+            })
+            .collect();
+        rows.objects = objects_given.clone();
+        rows.owners = (0..owned.len())
+            .map(|k| placed::Owner {
+                shape: i32::try_from(k).expect("an index"),
+                row: "cells".into(),
+                ..Default::default()
+            })
+            .collect();
+        rows.shapes = owned.clone();
+        objects(m).extend(objects_given);
+        m.placed.get_or_insert_default().shapes.extend(owned);
+        m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(rows);
+    }
+
+    /// A row of cells' bound, `row.cells`, from `x0` to 4000 across and -2000
+    /// to 2000 up, standing for `layers`, keeping `spaces`, and giving
+    /// `crosses` between a cell's layer and the routing's.
+    fn cells_bound(
+        x0: i64,
+        layers: &[&str],
+        spaces: &[(&str, i64)],
+        crosses: &[(&str, &str, i64)],
+    ) -> placed::Object {
+        let mut o = open_object("row.cells", "", (x0, -2000, 4000, 2000), layers, spaces);
+        o.row = "cells".into();
+        o.role = placed::object::Role::BOUND.into();
+        for (layer, other, nm) in crosses {
+            o.crosses.push(placed::Cross {
+                layer: layer.to_string(),
+                other: other.to_string(),
+                nm: *nm,
+                ..Default::default()
+            });
+        }
+        o
+    }
+
+    #[test]
+    fn a_via_inside_a_bound_keeps_what_the_cells_shapes_ask_and_a_landing_draws() {
+        // sky130A: a row of cells' bound that stands for a top plate, its
+        // cuts and via3, keeping 0.4 um of via3 from its edge, and giving the
+        // seam's 0.4 um between a cell's top plate and via3
+        // (`Object.crosses`), the cell's top plate a shape that the row
+        // owns. A via3 pinned with its cuts 60 to 260 across straddles the
+        // bound's edge, at 160, 0.1 um from the plate, 360 to 760: no order
+        // keeps it out, and the proof, which measures the routing's shapes
+        // against the shapes of the bound's row's cells, refuses it, naming
+        // the via and the plate's holder. The same via inside the bound, as a
+        // landing on a pin of the row's, 1.24 um from the plate, keeps what
+        // the plate asks and draws, though inside the bound.
+        let layers = ["capm", "capm_via", "via3"];
+        let bound = |x0: i64| cells_bound(x0, &layers, &[("via3", 400)], &[("capm", "via3", 400)]);
+        let plate = |x0: i64| vec![shape("capm", "X1/t", rect(x0, -100, x0 + 400, 100))];
+        let mut near = pinned((0, 320), vec![], vec![]);
+        in_cells(&mut near, vec![bound(160)], plate(360));
+        let found = withins::first_of(&near);
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first: \"vp\", first_layer: \"via3\"")
+                && text.contains("second: \"row.cells\", second_layer: \"capm\""),
+            "{text}"
+        );
+        let mut far = pinned((0, 320), vec![], vec![]);
+        in_cells(&mut far, vec![bound(-1000)], plate(1500));
+        drawn(&far);
+    }
+
+    #[test]
+    fn a_landing_on_a_bottom_plates_metal_keeps_nothing_from_its_top_plate() {
+        // sky130A: a cell's MIM top plate, 600 to 1600 across, under its
+        // bottom plate's m3, 460 to 1740, of net b, both its row's; the row's
+        // bound gives the seam's 0.5 um between the top plate and m3
+        // (capm.11, unrelated m3 near the plate) and 0.14 between it and via2
+        // (capm.8). A via2 landing from m2 on a pin of b over the bottom
+        // plate's metal, its cut 0.2 um left of the top plate: its m3 pad
+        // merges, as drawn, with the bottom plate's metal, which encloses the
+        // top plate, so it keeps nothing of capm.11's 0.5 um, and its cut
+        // keeps capm.8's 0.14; it draws. The same pad on an island of m3 of
+        // b of its own, 0.2 um from the plate, merges with no metal that
+        // encloses it, keeps capm.11's 0.5 um from it, and is refused.
+        use request_testing::graph::segment::Direction::LEFT;
+        let crosses = [("capm", "m3", 500), ("capm", "via2", 140)];
+        let request = |metal: (i64, i64)| {
+            let mut m = bare(&["b"]);
+            m.pins
+                .push(request_pin("p", shape("m3", "b", rect(0, -400, 400, 400))));
+            m.pins.push(request_pin(
+                "q",
+                shape("m2", "b", rect(-4300, -400, -3500, 400)),
+            ));
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("p", "p", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+                via("vp", "m2", "m3", Some("p"), None),
+                via("vq", "m1", "m2", Some("q"), None),
+            ]);
+            g.segments
+                .push(segment("w", "m2", "vp", "vq", LEFT, 0, false));
+            let bound = cells_bound(-1000, &["capm", "m3", "via2"], &[], &crosses);
+            let owned = vec![
+                shape("capm", "X1/t", rect(600, -400, 1600, 400)),
+                shape("m3", "b", rect(metal.0, -540, metal.1, 540)),
+            ];
+            in_cells(&mut m, vec![bound], owned);
+            m
+        };
+        // The bottom plate's metal, around the top plate by capm.3's 0.14 um
+        // and on under p; and an island of b's m3 under p alone.
+        drawn(&request((-100, 1740)));
+        let found = withins::first_of(&request((-100, 420)));
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first_layer: \"m3\"") && text.contains("second_layer: \"capm\""),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_cut_that_the_drawing_fills_too_near_a_cells_cut_is_refused() {
+        // gf180mcuD: a via4 at a pin p on m4, its wires on m4 and m5 right to
+        // pins r and q, along which the drawing fills its first cut's row, six
+        // cuts at 0.52 um, after the solve and its proof
+        // (`cuts::contact_cuts`). A cell's open top plate's cut, `capm_via`,
+        // on via4's GDS layer, its object keeping 0.5 um of via4 (MIMTM.9),
+        // 0.1 um above the third cut, 1385 to 1645, and 0.78 um from the one
+        // cut that the solve placed: the drawing's check of what objects
+        // declare, on the final cuts, refuses it, naming the via and the
+        // object; with the cut further up, 0.5 um above the third, it draws.
+        let request = |y0: i64| {
+            let mut m = bare(&["x"]);
+            m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+            m.pins
+                .push(request_pin("p", shape("m4", "x", rect(0, -300, 600, 300))));
+            m.pins.push(request_pin(
+                "r",
+                shape("m4", "x", rect(3000, -200, 3400, 200)),
+            ));
+            m.pins.push(request_pin(
+                "q",
+                shape("m5", "x", rect(3000, -400, 3600, 400)),
+            ));
+            let at = (1385, y0, 1645, y0 + 260);
+            objects(&mut m).push(open_object(
+                "metal.cells.X1.0",
+                "X1/t",
+                at,
+                &["capm_via", "via4"],
+                &[("via4", 500)],
+            ));
+            m.placed.get_or_insert_default().shapes.push(shape(
+                "capm_via",
+                "X1/t",
+                rect(at.0, at.1, at.2, at.3),
+            ));
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("p", "p", NativeArea::OFF),
+                pin("r", "r", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+                via("vp", "m4", "m5", Some("p"), None),
+            ]);
+            g.segments
+                .push(segment("lo", "m4", "vp", "r", RIGHT, 0, false));
+            g.segments
+                .push(segment("hi", "m5", "vp", "q", RIGHT, 0, false));
+            m
+        };
+        let found = withins::first_of(&request(170));
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first: \"vp\", first_layer: \"via4\"")
+                && text.contains("second: \"metal.cells.X1.0\""),
+            "{text}"
+        );
+        drawn(&request(570));
+    }
+
+    #[test]
+    fn a_via_keeps_the_arrays_space_from_a_cells_cuts_drawn_before() {
+        // On gf180mcuD, a row of cells' bound that stands for m1 and via1,
+        // its cell leaving m2 open, and the cell's 4 x 4 array of via1 at
+        // the arrays' space, 0.36 um (V1.2b), flush with the bound's left
+        // edge, among the shapes drawn before the routing, as the drawing
+        // step gives a placed cell's shapes (`Snapshot.shapes`). A via1 of
+        // the parent's beside the bound keeps the cut's space, 0.26 um, from
+        // it by the order; within the decks' reach of the array, 0.4 um, its
+        // two cuts, at the cut's space, would join it, an array whose cuts
+        // stand under its space, so the arrays' rule, which reads the cell's
+        // cuts among those drawn before, holds them past the reach, by a
+        // grid step: they stand 0.405 um left of the array. The bound needs
+        // no space of its own on via1 for it (rows/instances.rs's
+        // `bound_spaces`).
+        let mut m = beside_bound("gf180mcuD", "m1", "m2", &["m1", "via1"], &[]);
+        let via1 = request_testing::descriptor("gf180mcuD")
+            .layout
+            .cuts
+            .iter()
+            .find(|c| c.name == "via1")
+            .expect("via1")
+            .clone();
+        let (size, space) = (via1.size_nm, via1.array_space_nm);
+        assert_eq!((size, space, via1.space_nm), (260, 360, 260));
+        let placed = m.placed.get_or_insert_default();
+        for i in 0..4 {
+            for j in 0..4 {
+                let (x, y) = (200 + i * (size + space), -1000 + j * (size + space));
+                placed
+                    .shapes
+                    .push(shape("via1", "X1/n", rect(x, y, x + size, y + size)));
+            }
+        }
+        let reach = via1.array_reach_nm;
+        assert_eq!(reach, 400);
+        assert_eq!(right_of(&drawn(&m), "vp", "via1"), 200 - reach - 5);
+    }
+}

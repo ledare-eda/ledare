@@ -427,7 +427,9 @@ def rows_of(native: NativeRows, cells: Sequence[tuple[Shape, str]] = ()) -> Rows
         owners.setdefault(shape, row)
 
     def contact(c: NativeContact) -> Contact:
-        return Contact(c.name, c.shape, c.region, c.kind, c.up, c.matched, c.upright)
+        return Contact(
+            c.name, c.shape, c.region, c.kind, c.up, c.matched, c.upright, c.no_cuts
+        )
 
     return Rows(
         rows=tuple(
@@ -492,6 +494,7 @@ def objects_of(native: NativeRows) -> dict[str, Object]:
             role,
             net,
             name in native.no_layers,
+            native.object_crosses.get(name, ()),
         )
     return found
 

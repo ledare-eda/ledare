@@ -31,6 +31,7 @@ from ledare.layout.layout import (
 )
 from ledare.layout.routing import graph as g
 from ledare.layout.routing.lowered import apply_lowering, objects_of, rows_of
+from ledare.layout.routing.lowering.rows_messages import message_of, rows_of_message
 from ledare.layout.routing.orders import bottom_to_top
 from ledare.layout.rows import native
 from ledare.layout.tech import Tech
@@ -401,6 +402,47 @@ class CellRowsTest(unittest.TestCase):
         for cut in cuts:
             self.assertLessEqual(cut.y1, moved.rect.y0)
         self.assertGreater(max(c.y1 for c in cuts), before + bar.y0)
+
+    def test_a_row_of_mim_cells_gives_the_lowering_its_spaces_between_layers(
+        self,
+    ) -> None:
+        # sky130A: a child that draws a MIM top plate, capm, over its bottom
+        # plate's m3, filling every layer, placed as a row of cells through
+        # `Layout.place_rows`: the row's bound gives the seam's spaces
+        # between a layer that its cells draw and one of the routing, past the
+        # rules' (placed.proto's `Object.crosses`), the plate's 0.4 um of
+        # via3 and 0.5 um of m3 (capm.11) among them, in the placement's rows
+        # (`NativeRows.object_crosses`), in the lowering's copy of them
+        # (`objects_of`, `rows_of`, which the drawing step reads), and
+        # through the lowering's message of its rows, which the lowering's
+        # crates read.
+        pdk = pdk_lib.load("sky130A")
+        plate, plate_cells = _cell(
+            pdk,
+            "plate",
+            {
+                "t": [("capm", Rect(0, 0, 2000, 2000))],
+                "b": [("m3", Rect(-140, -140, 2140, 2140))],
+            },
+            open_layers=(),
+        )
+        netlist = Netlist()
+        netlist.add("X1", plate, t="t", b="b")
+        parent = netlist.build("capped", [out("t"), out("b")])
+        layout = Layout(
+            parent,
+            pdk,
+            ChildCells([ChildCell.of_library(plate_cells, "//test:plate")]),
+        )
+        rows = layout.place_rows(native.instances("X1", name="plates"))
+        placed = dict(rows.object_crosses)["row.plates"]
+        self.assertIn(("capm", "via3", 400), placed)
+        self.assertIn(("capm", "m3", 500), placed)
+        self.assertEqual(objects_of(rows)["row.plates"].crosses, placed)
+        lowered = rows_of(rows, layout.snapshot().cell_shapes())
+        self.assertEqual(lowered.objects["row.plates"].crosses, placed)
+        back = rows_of_message(message_of(lowered))
+        self.assertEqual(back.objects["row.plates"].crosses, placed)
 
     def test_a_layout_of_a_row_of_cells_finishes(self) -> None:
         """The chain's inverters in a row, the first mirrored, joined by

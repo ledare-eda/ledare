@@ -228,6 +228,11 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
         role,
         net: m.net.clone(),
         no_layers: m.no_layers,
+        crosses: m
+            .crosses
+            .iter()
+            .map(|c| (c.layer.clone(), c.other.clone(), c.nm))
+            .collect(),
     })
 }
 
@@ -296,6 +301,11 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
         up: m.up,
         matched: m.matched,
         upright: m.upright,
+        no_cuts: m
+            .no_cuts
+            .iter()
+            .map(|n| (n.cut.clone(), n.why.clone()))
+            .collect(),
     })
 }
 
