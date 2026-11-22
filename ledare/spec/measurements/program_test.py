@@ -19,7 +19,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import session_pb2
-from ledare.sim.simulator import Ac, Analysis, Op, Tran
+from ledare.sim.simulator import Ac, Analysis, Noise, Op, Tran
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
@@ -103,11 +103,13 @@ def _answers(
     measurement_type: MeasurementType[Any, Any],
     *requests: protocol_pb2.Request,
     pdk: bool = True,
+    bench: Block | None = None,
 ) -> list[protocol_pb2.Response]:
     """The responses to `requests`, together in one file, with the
     divider's fixture and, unless `pdk` is false, its PDK."""
     given = protocol_pb2.Requests(
-        requests=requests, fixtures={"divider": fixture_proto(_testbench())}
+        requests=requests,
+        fixtures={"divider": fixture_proto(bench or _testbench())},
     )
     if pdk:
         given.pdk.CopyFrom(_PDK.descriptor)
@@ -119,9 +121,10 @@ def _answer(
     request: protocol_pb2.Request,
     *,
     pdk: bool = True,
+    bench: Block | None = None,
 ) -> protocol_pb2.Response:
     """The response to `request`, alone in its requests."""
-    (response,) = _answers(measurement_type, request, pdk=pdk)
+    (response,) = _answers(measurement_type, request, pdk=pdk, bench=bench)
     return response
 
 
@@ -498,6 +501,35 @@ class DriveTest(unittest.TestCase):
                 )
                 (found,) = response.planned.simulations
                 self.assertEqual(found, plain)
+        ac_bench = _testbench(parts.vsource(1.0, ac=1.0))
+        plain_noise = planned(
+            Fixture(ac_bench),
+            _condition(),
+            Simulation((Noise("out", "VIN", 1.0, 1e3, 1),)),
+        )
+        _Changing.reads = 0
+        changing_noise = Noise("out", "VIN", _Changing(1.0), 1e3, 1)
+        self.assertEqual(_Changing.reads, 1)
+        for analysis in (
+            changing_noise,
+            Noise(
+                "out",
+                "VIN",
+                cast(float, np.float64(1.0)),
+                cast(float, np.float64(1e3)),
+                cast(int, np.int64(1)),
+            ),
+        ):
+            with self.subTest(noise=type(analysis.start_hz).__name__):
+                plan = Simulation((analysis,))
+                response = _answer(
+                    _Gives(AmplifierOffsetResult(), plan),
+                    _request(_offset()),
+                    bench=ac_bench,
+                )
+                (found,) = response.planned.simulations
+                self.assertEqual(found, plain_noise)
+        self.assertEqual(_Changing.reads, 1)
         for analysis, words in (
             (
                 Ac(cast(float, np.array([1.0])), 1e3, 1),
@@ -511,6 +543,14 @@ class DriveTest(unittest.TestCase):
             (
                 Op(sources={_Text("VIN"): 0.5}),
                 "an operating point's source's name is a _Text, not a str",
+            ),
+            (
+                Noise(_Text("out"), "VIN", 1.0, 1e3, 1),
+                "a noise analysis's output is a _Text, not a str",
+            ),
+            (
+                Noise("out", _Text("VIN"), 1.0, 1e3, 1),
+                "a noise analysis's source is a _Text, not a str",
             ),
         ):
             with self.subTest(words=words):
@@ -527,6 +567,7 @@ class DriveTest(unittest.TestCase):
         for analysis, words in (
             (_Shifty(), "an analysis of _Shifty planned"),
             (_OwnOp(), "an analysis of _OwnOp planned"),
+            (_OwnNoise("out", "VIN", 1.0, 1e3), "an analysis of _OwnNoise planned"),
         ):
             with self.subTest(words=words):
                 plan = Simulation((analysis,))
@@ -534,7 +575,8 @@ class DriveTest(unittest.TestCase):
                     _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
                 )
                 self.assertIn(
-                    words + ", where the framework's Op, Dc, Ac or Tran is", error
+                    words + ", where the framework's Op, Dc, Ac, Tran or Noise is",
+                    error,
                 )
 
     def test_a_drive_names_an_independent_source_once(self) -> None:
@@ -665,6 +707,10 @@ class _Shifty:
 
 class _OwnOp(Op):
     """A subclass of the framework's operating point."""
+
+
+class _OwnNoise(Noise):
+    """A subclass of the framework's noise analysis."""
 
 
 class DescriptionTest(unittest.TestCase):

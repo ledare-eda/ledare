@@ -1328,12 +1328,12 @@ request: each call is given views of its own of its fixture and of its
 condition's PDK, made from the requests' message, and the program lowers its
 simulations from a fixture and at a PDK of its own, which no type sees, from
 what it takes of each simulation as the plan returns (protocol.py, `taken`):
-each analysis one of the framework's, `Op`, `Dc`, `Ac` or `Tran`, made again of
-its fields, each read once and made a plain float, int or str, or a dict of
-them, its probes plain strings and its drives' bytes; so that a view kept from
-one call to another, a change undone before the plan returns, or a field whose
-value changes as it is read, as a float subclass's, moves no request, and an
-array or a subclass of str in a field is refused
+each analysis one of the framework's, `Op`, `Dc`, `Ac`, `Tran` or `Noise`, made
+again of its fields, each read once and made a plain float, int or str, or a
+dict of them, its probes plain strings and its drives' bytes; so that a view
+kept from one call to another, a change undone before the plan returns, or a
+field whose value changes as it is read, as a float subclass's, moves no
+request, and an array or a subclass of str in a field is refused
 (ledare/spec/measurements/program_test.py). `extract` reads no condition, as a
 bench's reader reads none ("A bench holds its fixtures, ..."): what it needs
 beside its results is a parameter, or a role's value in its fixture. *Rejected:*
@@ -1343,7 +1343,7 @@ sketched it, `Interface(nets=...)` (the roles are fields of the parameters,
 below); a check that a call left its fixture as it was (it can't see a view that
 a type keeps and changes in a later call, nor a change undone before it checks);
 analyses of any class, their commands called once (a command is a call into the
-type, and the framework's four are all that the benches plan); a copy of an
+type, and the framework's five are all that the benches plan); a copy of an
 analysis's fields as they are (a field may hold an object of the type's, which a
 later reading changes); a plan of simulations at other conditions or of other
 fixtures (an instance that measures more than the bench declares of it, as the

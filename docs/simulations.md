@@ -167,13 +167,14 @@ keyword spelling and omitted defaults are normalized through the preparation's
 signature. `result` declares what the reader returns, a message class, whose
 every quantity each reading checks against its field's dimension.
 
-`Simulation` takes ordered `Op`, `Dc`, `Ac` or `Tran` analyses, plus optional
-internal probes such as `DUT.mid`. `Simulation`, `MeasurementData`, `Bench`,
-`BenchUse`, `use`, `measurement`, `Step` and `Done` live in `ledare.spec.bench`.
-Typed analyses and `Result` live in `ledare.sim.simulator`, which exposes no
-public immediate simulator; results provide `v`, `i`, `scalar_v`, `scalar_i` and
-`x`, read-only vectors. A measurement's result is never serialized: the check
-receives what the reader returns, checked against what it declares.
+`Simulation` takes ordered `Op`, `Dc`, `Ac`, `Tran` or `Noise` analyses, plus
+optional internal probes such as `DUT.mid`. `Simulation`, `MeasurementData`,
+`Bench`, `BenchUse`, `use`, `measurement`, `Step` and `Done` live in
+`ledare.spec.bench`. Typed analyses and `Result` live in `ledare.sim.simulator`,
+which exposes no public immediate simulator; results provide `v`, `i`,
+`scalar_v`, `scalar_i`, `x`, `onoise` and `inoise`, read-only vectors. A
+measurement's result is never serialized: the check receives what the reader
+returns, checked against what it declares.
 
 Preparation and reading are pure computation. A bench's constructor holds
 configuration, values, circuit blocks, conditions and protobuf messages, not

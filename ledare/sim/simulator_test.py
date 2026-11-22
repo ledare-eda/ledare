@@ -37,6 +37,7 @@ from ledare.sim.simulator import (
     Ac,
     Dc,
     IntegrationMethod,
+    Noise,
     Op,
     Probed,
     SimulationError,
@@ -376,7 +377,12 @@ class SharedLinesTest(unittest.TestCase):
         for simulator, analyses in (
             (_Simulator(None), [Op(), Tran(1e-4, 1e-3)]),
             (_Simulator(None), [Dc("drive", 0, 1, 0.5)]),
+            (_Simulator(None), [Noise("voltage", "drive", 1.0, 1e6)]),
             (_Simulator(None, seed=1, session_seeds=(1, 2)), [Op(), Tran(1e-4, 1e-3)]),
+            (
+                _Simulator(None, seed=1, session_seeds=(1, 2)),
+                [Noise("voltage", "drive", 1.0, 1e6)],
+            ),
         ):
             with self.subTest(analyses=analyses, seed=simulator.seed):
                 request, shared = simulator.shared_request(bench, analyses)
@@ -401,6 +407,7 @@ class SolverTest(unittest.TestCase):
             (Dc("VIN", 0, 1, 0.1), "1e-6"),
             (Ac(1e3, 1e6), "1e-3"),
             (Tran(0.1, 1.0), "1e-3"),
+            (Noise("out", "VIN", 1.0, 1e6), "1e-3"),
         ):
             with self.subTest(analysis=type(analysis).__name__):
                 first = analysis.command().splitlines()[0]
@@ -426,7 +433,13 @@ class SolverTest(unittest.TestCase):
         self.assertEqual(VNTOL, 1e-6)
         deck = _Simulator(None).deck(_source_bench(), [Op()], Path("/out"))
         self.assertNotIn("vntol", deck.lower())
-        for analysis in (Op(), Dc("VIN", 0, 1, 0.1), Ac(1e3, 1e6), Tran(0.1, 1.0)):
+        for analysis in (
+            Op(),
+            Dc("VIN", 0, 1, 0.1),
+            Ac(1e3, 1e6),
+            Tran(0.1, 1.0),
+            Noise("out", "VIN", 1.0, 1e6),
+        ):
             with self.subTest(analysis=type(analysis).__name__):
                 self.assertNotIn("vntol", analysis.command().lower())
         for name in ("gf180mcuD", "sky130A"):
@@ -454,6 +467,254 @@ class SolverTest(unittest.TestCase):
                 check=True,
             )
         self.assertIn("Using KLU as Direct Linear Solver", run.stdout + run.stderr)
+
+
+class NoiseTest(unittest.TestCase):
+    def test_deck_saves_noise_vectors_and_restores_klu(self) -> None:
+        bench = _rc_bench()
+        without = _Simulator(None).deck(bench, [Ac(1.0, 1e6)], Path("/out"))
+        for vector in (
+            "onoise_spectrum",
+            "inoise_spectrum",
+            "onoise_total",
+            "inoise_total",
+        ):
+            self.assertNotIn(vector, without)
+        deck = _Simulator(None).deck(
+            bench, [Noise("out", "VIN", 1.0, 1e6, 10)], Path("/out")
+        )
+        control = deck.split(".control\n", 1)[1].splitlines()
+        self.assertEqual(control[0], "set filetype=binary")
+        self.assertEqual(
+            control[1],
+            "save v(in) v(out) i(VVIN) "
+            "onoise_spectrum inoise_spectrum onoise_total inoise_total",
+        )
+        self.assertEqual(
+            control[2:],
+            [
+                "destroy all",
+                "option reltol=1e-3",
+                "unset sqrnoise",
+                "option sparse",
+                "noise v(out) VVIN dec 10 1.0 1000000.0",
+                "option klu",
+                "setplot previous",
+                "write /out/0_0.raw all",
+                ".endc",
+                ".end",
+            ],
+        )
+
+    def test_invalid_noise_requests_fail_before_simulation(self) -> None:
+        for output in ("", "9out", "out)\nquit", "out;quit", "out in", 1, None):
+            with self.subTest(output=output):
+                with self.assertRaisesRegex(ValueError, "output net name"):
+                    Noise(cast(str, output), "VIN", 1.0, 1e6)
+        for source in ("", "9VIN", "VIN\nquit", "VIN;quit", "DUT.VIN", "VIN dc", 1):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(ValueError, "source name"):
+                    Noise("out", cast(str, source), 1.0, 1e6)
+        for start, stop in (
+            (0.0, 1e6),
+            (-1.0, 1e6),
+            (1e-200, 1e6),
+            (1e307, 1e308),
+            (float("nan"), 1e6),
+            (float("inf"), 1e6),
+            (1.0, float("inf")),
+            (True, 1e6),
+            ("1", 1e6),
+            (1.0, None),
+            (1 << 4096, 1e6),
+        ):
+            with self.subTest(start=start, stop=stop):
+                with self.assertRaisesRegex(ValueError, "positive finite real"):
+                    Noise("out", "VIN", cast(float, start), cast(float, stop))
+        one_ulp = math.nextafter(1.0, math.inf)
+        for start, stop in (
+            (1e6, 1.0),
+            (1.0, 1.0),
+            (1.0, one_ulp),
+            # 4 ULPs in Python, which ngspice's decimal parser rounds to 3 ULPs.
+            (3.0, 3.0000000000000018),
+        ):
+            with self.subTest(equal_or_reversed=(start, stop)):
+                with self.assertRaisesRegex(ValueError, "must exceed start_hz"):
+                    Noise("out", "VIN", start, stop)
+        # The smallest accepted relative span (1e-12) always produces both
+        # plots in ngspice, so `setplot previous` selects the spectra plot.
+        narrow = _Simulator(None).noise(
+            _rc_bench(), "out", "VIN", 3.0, 3.0 * (1.0 + 1e-12), 1
+        )
+        self.assertGreaterEqual(len(narrow.x), 1)
+        self.assertTrue(np.all(narrow.onoise > 0))
+        for points in (0, -5, True, 1.5, "10", 1 << 31):
+            with self.subTest(points=points):
+                with self.assertRaisesRegex(
+                    ValueError, "positive integer|between 1 and"
+                ):
+                    Noise("out", "VIN", 1.0, 1e6, cast(int, points))
+        bench = _source_bench()
+        with patch.object(
+            _Simulator, "_simulate", side_effect=AssertionError("simulated")
+        ):
+            with self.assertRaisesRegex(SimulationError, "not a net"):
+                _Simulator(None).noise(bench, "missing", "drive", 1.0, 1e6)
+            with self.assertRaisesRegex(SimulationError, "is ground"):
+                _Simulator(None).noise(bench, GROUND, "drive", 1.0, 1e6)
+            for name in ("missing", "DRIVE", "Vdrive"):
+                with self.subTest(source=name):
+                    with self.assertRaisesRegex(
+                        SimulationError, "exact schematic source name"
+                    ):
+                        _Simulator(None).noise(bench, "voltage", name, 1.0, 1e6)
+            for name in ("voltage_load", "bias"):
+                with self.subTest(source=name):
+                    with self.assertRaisesRegex(
+                        SimulationError, "not a voltage source"
+                    ):
+                        _Simulator(None).noise(bench, "voltage", name, 1.0, 1e6)
+            for ac_mag in (0.0, float("nan"), float("inf"), -float("inf")):
+                with self.subTest(ac_magnitude=ac_mag):
+                    bad_ac = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+                    bad_ac.add("VIN", parts.vsource(1.0, ac=ac_mag), p="in", n=GROUND)
+                    bad_ac.add("R1", parts.resistor(1e3), a="in", b="out")
+                    with self.assertRaisesRegex(
+                        SimulationError, "nonzero finite AC magnitude"
+                    ):
+                        _Simulator(None).noise(
+                            bad_ac.build("bad_ac", [ground(GROUND)]),
+                            "out",
+                            "VIN",
+                            1.0,
+                            1e6,
+                        )
+
+    def test_ngspice_uses_sparse_for_noise_and_klu_after(self) -> None:
+        ngspice, environment = _ngspice()
+        with tempfile.TemporaryDirectory() as directory:
+            deck = Path(directory) / "deck.cir"
+            deck.write_text(
+                _Simulator(None).deck(
+                    _rc_bench(),
+                    [Noise("out", "VIN", 1.0, 1e5, 5), Ac(1.0, 1e5, 5)],
+                    Path(directory),
+                )
+            )
+            run = subprocess.run(
+                [ngspice, "-b", "-n", str(deck)],
+                capture_output=True,
+                text=True,
+                env=environment,
+                cwd=directory,
+                timeout=60,
+                check=True,
+            )
+        output = run.stdout + run.stderr
+        sparse_at = output.find("Using SPARSE 1.3 as Direct Linear Solver")
+        klu_at = output.find("Using KLU as Direct Linear Solver", sparse_at)
+        self.assertGreaterEqual(sparse_at, 0, output)
+        self.assertGreater(klu_at, sparse_at, output)
+
+    def test_ac_after_noise_gives_the_bytes_of_ac_alone(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        vdd = pdk.device_class("core").nominal_supply
+        dut = inverter(NoParameters(), pdk)
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", dut, a="in", y="out", vdd="vdd", vss=GROUND)
+        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+        netlist.add("VIN", parts.vsource(vdd / 2, ac=1.0), p="in", n=GROUND)
+        bench = netlist.build("noise_then_ac", [ground(GROUND)])
+        simulator = _Simulator(pdk)
+        ngspice, environment = _ngspice()
+        ac = Ac(1.0, 1e8, 10)
+        # Keep both decks on the same netlist (without shared-session `alter`,
+        # which changes the title and parses DC floats in the last bit) so the
+        # only difference between the two runs is `Noise` running before `Ac`.
+        with patch.object(_Simulator, "shares", lambda *_: False):
+            alone_request = simulator.request(bench, [ac])
+        alone = kernel.execute(
+            alone_request,
+            pdk_lib.models_root(pdk),
+            ngspice,
+            environment,
+            timeout=300,
+        )
+        after = kernel.execute(
+            simulator.request(bench, [Noise("out", "VIN", 1.0, 1e8, 10), ac]),
+            pdk_lib.models_root(pdk),
+            ngspice,
+            environment,
+            timeout=300,
+        )
+        alone_waves = {w.name: w.raw for w in alone.waveforms}
+        after_waves = {w.name: w.raw for w in after.waveforms}
+        self.assertEqual(after_waves["0_1.raw"], alone_waves["0_0.raw"])
+
+    def test_ideal_resistor_density_matches_thermal_noise(self) -> None:
+        # At 27 degC (300.15 K), an ideal resistor of _R = 1 kohm has thermal
+        # noise voltage density sqrt(4 * k * T * R). Across _rc_bench()'s RC
+        # low-pass, the input-referred density is sqrt(4kTR) at every
+        # frequency and the output density is sqrt(4kTR) / |1 + j*2*pi*f*R*C|.
+        result = _Simulator(None, temperature_c=27.0).noise(
+            _rc_bench(), "out", "VIN", 1.0, 1e5, points_per_decade=10
+        )
+        expected_freq = np.logspace(0, 5, 51)
+        np.testing.assert_allclose(result.x, expected_freq, rtol=1e-12)
+        k_boltzmann = 1.380649e-23
+        expected_input = math.sqrt(4.0 * k_boltzmann * 300.15 * _R)
+        expected_output = expected_input / np.sqrt(
+            1.0 + (2.0 * math.pi * expected_freq * _R * _C) ** 2
+        )
+        np.testing.assert_allclose(result.inoise, expected_input, rtol=1e-4)
+        np.testing.assert_allclose(result.onoise, expected_output, rtol=1e-4)
+        self.assertFalse(result.onoise.flags.writeable)
+        self.assertFalse(result.inoise.flags.writeable)
+        # Even if a PDK's spiceinit sets `sqrnoise`, `unset sqrnoise` keeps
+        # amplitude spectral density in V/sqrt(Hz).
+        descriptor = pdk_lib.load("gf180mcuD").descriptor
+        changed = type(descriptor)()
+        changed.CopyFrom(descriptor)
+        changed.simulation.spiceinit.append("set sqrnoise")
+        with_sqrnoise = _Simulator(Pdk(changed), temperature_c=27.0).noise(
+            _rc_bench(), "out", "VIN", 1.0, 1e5, points_per_decade=10
+        )
+        np.testing.assert_allclose(with_sqrnoise.onoise, expected_output, rtol=1e-4)
+        op = _Simulator(None).op(_rc_bench())
+        with self.assertRaisesRegex(KeyError, "onoise_spectrum"):
+            _ = op.onoise
+        with self.assertRaisesRegex(KeyError, "inoise_spectrum"):
+            _ = op.inoise
+
+    def test_monte_carlo_seeds_run_noise_after_mc_source(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        vdd = pdk.device_class("core").nominal_supply
+        dut = inverter(NoParameters(), pdk)
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", dut, a="in", y="out", vdd="vdd", vss=GROUND)
+        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+        netlist.add("VIN", parts.vsource(vdd / 2, ac=1.0), p="in", n=GROUND)
+        bench = netlist.build("mc_noise", [ground(GROUND)])
+        mismatch = tuple(
+            (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
+        )
+        spectra: list[np.ndarray] = []
+        for seed in (1, 2):
+            simulator = _Simulator(
+                pdk, params=mismatch, seed=seed, session_seeds=(1, 2), mismatch=True
+            )
+            result = simulator.noise(bench, "out", "VIN", 1.0, 1e8, 5)
+            self.assertTrue(np.all(result.onoise > 0))
+            self.assertTrue(np.all(result.inoise > 0))
+            spectra.append(result.onoise)
+            deck = simulator.deck(
+                bench, [Noise("out", "VIN", 1.0, 1e8, 5)], Path("/out")
+            )
+            self.assertEqual(deck.count("onoise_spectrum"), 2)
+            self.assertEqual(deck.count("option sparse\n"), 2)
+            self.assertEqual(deck.count("option klu\n"), 2)
+        self.assertFalse(np.array_equal(spectra[0], spectra[1]))
 
 
 class TransientMethodTest(unittest.TestCase):
