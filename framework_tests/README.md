@@ -18,6 +18,15 @@ What belongs here, for any block:
 - variants of a block's diagram that the block doesn't draw, over its schematic
   and placement, as `current_mirror_case.py`'s m3 collector is, with their DRC,
   LVS and golden;
+- a block's diagram cut into subcells, a snapshot that may drift from the
+  block's, which the block doesn't draw: `folded_cascode_cut`, a block of this
+  package over the folded cascode's schematic and parameters, its diagram cut
+  between its tap rows (`folded_cascode_cut.stk`), which the build draws by its
+  subcells' chains and checks by its DRC, LVS, sign-off, matching, parasitic
+  symmetry and golden, with no spec and so no simulation, and what its cut holds
+  that the flat golden can't see, the subcells' pins at the cut and their joins,
+  and the one parasitic that its own solve of the input crossing makes differ,
+  held to what it was measured at (`folded_cascode_cut_test`);
 - a block's layout at sizes that no block or variant declares: the size variants
   of the stick diagrams' and of the double tail's procedural layout, each drawn
   from its target's parameters, a variant's where its parameters choose the
