@@ -206,7 +206,7 @@ Checks used below:
 | Aspect ratio | A cell of the shape its parent's floorplan needs, without empty area | Choose finger counts, repeated places, rows and native frames beside one another, aligned at tops/bottoms or named rows’ rails; routing derives row/frame gaps. No requested-aspect-ratio solver or general packing into leftover space. | partly: library | A spec's `layout().area` and `layout().width` check the actual drawing’s area/dimensions; sweeps compare sizes. Composition removes the full-cell width imposed on every group. | [Frames][native-frames]; [layout measures][spec-code] |
 | Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | `place_frames(frame(...), ..., align=...)` puts transistor and passive groups side by side in one cell, with independent axes, wells and derived gaps. Pictures route all frames with frame-local symmetry. The Miller OTA uses three frames on GF180MCU and two on SKY130. | yes | DRC/LVS and complete Miller OTA qualification; finish checks local rows. Alignment supports tops, bottoms and named rails. General nested/2D compositions and symmetry across frames remain unsupported. | [Frames][native-frames]; [Miller OTA picture][miller-ota]; [frame symmetry tests][frame-symmetry-tests] |
 | Decoupling of supplies and bias nets | Capacitance from a block's supply to its ground, or from a bias net to the rail it is referred to, beside the circuits that draw current from them, often in area that the layout leaves empty | Declare a MIM capacitor or gate-tied MOSFET in the schematic. Native capacitor rows can stand within a frame or beside the active frame; pictures route their terminals. The former full-stack-width placement barrier is gone. | yes | DRC/LVS and post. No automatic empty-area fill/decap insertion; ideal supply benches provide no supply-impedance reward unless a bench models it. | [Passive rows][picture-passives]; [frame fixtures][frame-cases] |
-| Hierarchy | A block built of blocks, each drawn once however often it is used, checked cell by cell | `instance`, `side_by_side`, `move`, `place`, `orient` and `connect` keep cell-per-module hierarchy, hierarchical LVS and flat extraction. `connect` still only joins pins below M4 with an M4 horizontal wire; pictures have no child-instance bands yet. | yes | DRC/LVS, finish and parent matching/post. A second `connect` level cannot consume the first level’s M4 pins; general instance-picture routing and ExternalGds placement remain missing. | [Hierarchy]; [layout API][layout-code]; [instance-picture proposal][instance-pictures] |
+| Hierarchy | A block built of blocks, each drawn once however often it is used, checked cell by cell | A stick diagram's rows of cells place children as the cells that their own layouts drew, mirrored and turned, joined by the diagram's routing on their pins; a test's fixture may place a cell by `Cell.place`, with `move`, `place` and `orient`. Cell-per-module hierarchy, hierarchical LVS and flat extraction. | yes | DRC/LVS, finish and parent matching/post. ExternalGds placement remains missing. | [Hierarchy]; [layout API][layout-code]; [instance-picture proposal][instance-pictures] |
 | Arrays of cells and abutment | Many copies of a cell in a grid on one pitch, sharing rails and wells where they abut | Rows of cells in a stick diagram, mirrored halves, `meet` and `exact_gap(…, 0)`, and `abut` with checked edge margins; picture rails, straps and edge pins meet neighbours. The DAC/comparator composes this way. No array-placement helper or shared-well abutment. | partly: library | finish (`abutment.crowded`), DRC/LVS; parent matching/post. | [Abutment]; [DAC/comparator][dac-comparator] |
 | Antenna protection | Diodes or jumpers on gates that long wires reach, so that charge collected during manufacture doesn't damage their oxide | Routing on placed terminals can explicitly take a gate wire up a layer near the gate, removing the fixed-layer barrier. A block adds a diode on the gate's net (`Layout.diode`, below). No antenna-specific jumper helper, automatic repair or antenna budget. | partly: library, check | GF180MCU’s invoked DRC includes antenna rules, and SKY130’s own KLayout deck checks Table Ig antenna ratios; both credit a diode's area, as the conformance suite's repaired antenna fixture shows. `diode_bias`, a rule, holds each diode reverse-biased at the DC states and over the activities, as the decks' credit of its area asks. Parent/chip wires also need protection. GF180MCU 5.4 item 2, 8.0 notes. | [Layer choices][picture-wires]; [PDK format][pdk-format]; [DRC setup][drc-decisions] |
 | Fill near sensitive devices | The foundry's fill kept out of matched devices and capacitors, or symmetric over them, so that it changes neither their parasitics nor their matching | Each block carries its PDK's own fill, which its extraction and specs include, mirrored across its axis where its schematic declares mirror images; a block states fill-sensitive resistors or capacitors, with why (`exclude_fill`), and the layout draws GF180MCU’s NDMY and PMNDMY, or SkyWater's waffle drops (Ledare's reading), over their bounding box, which its fill keeps out of; a parent merges its blocks' areas where DE.4 asks; capacitor drawing includes NDMY. No transistors by name. | partly: statement, library, check, outcome | `finish` holds the exclusions to the bottom plates and the stated areas, each alone; GF180MCU DRC checks their sizes and spaces and the dummies'; the symmetry test reads the filled extraction; block DRC omits density. A chip's fill keeps off a block where it honours the block's marks, GF180MCU's scripts with the repository's patches. | [Layout API][layout-code]; [passives] |
@@ -296,11 +296,9 @@ per-finger orientation choices, or the missing PDK device classes.
   ([routing decisions][room-decision], "A lowering that can't hold on native
   rows says what room ..."), so this is no general fixed-pin composition
   contract.
-- **Child cells are not picture bands.** Existing instance placement, abutment
-  and `connect` work, but the picture interface cannot yet route general
-  child-pin constructions directly. `connect` remains a horizontal M4 helper
-  with pins below M4, so it does not compose itself through arbitrary hierarchy
-  levels. See [the instance-picture proposal][instance-pictures].
+- **Child cells are not picture bands.** A stick diagram's rows of cells place
+  and route children; the picture interface cannot route child-pin
+  constructions. See [the instance-picture proposal][instance-pictures].
 
 ### Block choices and parameter coverage that narrowed
 
@@ -364,13 +362,13 @@ records the last two.
 **Whole-column pin export is now supported:** `↕` exports the complete straight
 column through its vias, including one that reaches only one edge. The Miller
 OTA’s input pins and the inverter-stage chain use it; the former short-pin
-limitation has been fixed. A parent’s `connect` still needs an unobstructed
-horizontal M4 lane below the edge that the pins reach, which a block’s own metal
-there can take: the Miller OTA’s SKY130 compensation left none across the cell,
-so that a parent had to route locally, until its tap row stood the cell 0.57 µm
-taller (!293). A small step between joined runs can also be forced to a full
-spacing, which named-rail alignment avoids in the Miller OTA but does not fix
-generally. [Whole columns][whole-columns] and [framework feedback][feedback]
+limitation has been fixed. A parent's horizontal M4 wire across such pins needs
+an unobstructed lane below the edge that the pins reach, which a block’s own
+metal there can take: the Miller OTA’s SKY130 compensation left none across the
+cell, so that a parent had to route locally, until its tap row stood the cell
+0.57 µm taller (!293). A small step between joined runs can also be forced to a
+full spacing, which named-rail alignment avoids in the Miller OTA but does not
+fix generally. [Whole columns][whole-columns] and [framework feedback][feedback]
 document the support and remaining gaps.
 
 The order completion reads no extent of the picture's: it offers every relation

@@ -16,11 +16,11 @@ at the level that suits the block:
   rails, the gaps between them as between rows; and `state`, the
   techniques of that routing (a net's columns shielded, rows kept clear),
   which `finish` checks from the drawn cell.
-* `instance`, `side_by_side` and `connect`: the cells of the blocks the
+* a row of cells (`place_rows`' `instances`): the cells of the blocks the
   schematic instantiates, as their own layouts drew them from their own
   parameters, which the layout is given as data (`Layout.children`; see
-  child_cells.py), placed side by side, and wires joining their pins by net
-  on "m4".
+  child_cells.py), placed as near as the rules between their shapes allow;
+  a test's fixture may place one by the cell's own `Cell.place`.
 * `resistors` and `capacitor`: the schematic's PDK resistors and MIM
   capacitors (see ledare/layout/devices/passives.py), placed with the
   result's `move`, `orient` or `place`, or a capacitor a unit at a time with
@@ -75,7 +75,6 @@ See docs/layout.md.
 from __future__ import annotations
 
 import itertools
-import operator
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -92,7 +91,6 @@ from ledare.layout import (
     abutment,
     cell_pb2,
     connectivity,
-    geometry,
     intervening_rows,
     latchup,
     pinning,
@@ -171,7 +169,6 @@ from ledare.layout.rows.native import (
     resistors,
 )
 from ledare.layout.spacing import Obstacle as _Obstacle
-from ledare.layout.spacing import clearance as _clearance
 from ledare.layout.spacing import obstacles_of as _obstacles
 from ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ledare.layout.spacing import plate_problems as _plate_problems
@@ -210,7 +207,7 @@ from ledare.parameters_pb2 import (
 )
 from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block, Generator, SchematicError
+from ledare.schematic.schematic import Block, Generator
 
 __all__ = [
     "AtLeast",
@@ -280,7 +277,6 @@ __all__ = [
     "Taps",
     "Transform",
     "Transistors",
-    "Trunk",
     "layout",
     "ring",
     "row",
@@ -700,21 +696,6 @@ def _written(statement: _S) -> _S:
     if wrong:
         raise LayoutError(wrong)
     return statement
-
-
-# The most lowest heights that one search of connect's computes, choosing
-# the heights of a run's wires together (`Layout._heights`), before it
-# refuses the call that started it: every search of six wires or fewer
-# ends within it, which computes 1,956 at most, and the longest search
-# that a run here needs computes 28 (the buffer's trial of two cuts on
-# mid at a sky130A second stage half as wide as its first, a refusal).
-# At the resistor preamplifier's parent's 3.3 ms each, the largest cell
-# that a parent joins here (3,134 shapes), it is about 7 s.
-_SEARCH_BOUND = 2000
-
-
-class _Bounded(Exception):
-    """A search of connect's reached its bound (`_SEARCH_BOUND`)."""
 
 
 def _state_problem(
@@ -1187,7 +1168,7 @@ class Routed:
 class Layout:
     """A block's layout while its generator draws it: of `schematic` on
     `pdk`, given `children`, the cells that the blocks that the schematic
-    instantiates drew, which `instance` places (see child_cells.py).
+    instantiates drew, which a row of cells places (see child_cells.py).
 
     Given `part`, it is a subcell's own drawing (stick_format.md,
     "Subcells"): of the block's whole circuit, masked by the part, a cut of
@@ -1208,7 +1189,7 @@ class Layout:
         self.schematic = schematic
         self.pdk = pdk
         # The cells of the blocks that the schematic instantiates, as their
-        # own layouts drew them, which `instance` places; a layout drawn on
+        # own layouts drew them, which a row of cells places; a layout drawn on
         # trial, as the buffer draws its joins, is given the same.
         self.children = ChildCells() if children is None else children
         # The subcells of a stick diagram of the block, `def <name>():`,
@@ -1331,14 +1312,6 @@ class Layout:
         # parameters.
         self._positions: dict[str, int] = {}
         self._pins_stated: list[EdgePin] | None = None
-        # The wires that connect drew; the run of them whose heights a
-        # later call may still choose with its own, those drawn since
-        # anything else was or a height was read (`connect`), the last
-        # shapes and pins of the cell; and what was drawn when the run's
-        # last wire was, by which a call finds that the run has ended.
-        self._trunks: list[Trunk] = []
-        self._run: list[Trunk] = []
-        self._run_drawing: tuple[object, ...] = ()
 
     # --- Edges ----------------------------------------------------------
 
@@ -1469,8 +1442,8 @@ class Layout:
         layout drew, found among `children` by its module's name
         (`ChildCells.of_module`), mirrored and turned as the row says, side
         by side as near as the rules between their shapes allow, centred on
-        the axis: each an instance of the cell, as `instance` places one,
-        which no other call places again (see docs/layout.md, "Rows of
+        the axis: each an instance of the cell, which no other call places
+        again (see docs/layout.md, "Rows of
         cells"). A passive row stacks among the other rows by the
         rules between their shapes and its drawing's clearance, and ends a
         well, being outside wells (see docs/layout.md, "Rows of resistors
@@ -2357,236 +2330,10 @@ class Layout:
         self._devices.append(placed)
         return placed
 
-    # --- Blocks ------------------------------------------------------------
-
-    def instance(self, name: str) -> Instance:
-        """Places schematic instance `name`, a block, at the origin, as the
-        cell that the block's own layout drew from the parameters that the
-        schematic gave it: one of `children`, the cells that the layout is
-        given as data, never drawn here (decisions/layout_library.md, "A
-        placed block's cell is the one that its own layout drew, given to
-        the parent as data, ..."). Move it with the instance's `move` or
-        `place`.
-
-        Every instance of the schematic is placed exactly once, by this
-        or by a row of cells (`place_rows`'s `instances`, which finds the
-        cell by its module's name instead). A LayoutError names the
-        instance and the fix where no cells of it are given.
-        """
-        if any(i.name == name for i in self.cell.instances):
-            raise LayoutError(f"{name} is placed more than once")
-        try:
-            block = self.schematic.instance(name)
-        except SchematicError as error:
-            raise LayoutError(str(error)) from error
-        origin = block.origin
-        if origin is None:
-            raise LayoutError(
-                f"{name} ({block.name}) was not made by a schematic generator, so "
-                "it has no layout"
-            )
-        if origin.generator(origin.parameters, self.pdk).name != block.name:
-            raise LayoutError(
-                f"{name}: {origin.generator.name} doesn't make {block.name} from "
-                "the parameters it was made from"
-            )
-        return self.cell.place(name, self.children.cell(name, block, self.pdk))
-
-    def side_by_side(self, *instances: Instance) -> Rect:
-        """Places `instances` from left to right, their bottoms level with
-        the first's, each as close to the ones before it as the design rules
-        between their shapes allow. Returns their bounding box."""
-        if not instances:
-            raise LayoutError("side_by_side needs instances")
-        first = instances[0]
-        placed = _placed_shapes(first)
-        box = first.bbox
-        for instance in instances[1:]:
-            instance.place(left=box.x1, bottom=first.bbox.y0)
-            shapes = _placed_shapes(instance)
-            dx = self.tech.snap_up(_clearance(self.tech, placed, shapes))
-            instance.move(dx, 0)
-            placed += [Shape(s.layer, s.rect.moved(dx, 0), s.net) for s in shapes]
-            box = box.union(instance.bbox)
-        return box
-
-    def connect(
-        self,
-        net: str,
-        y: int | None = None,
-        width: int | None = None,
-        *,
-        cuts: int = 1,
-        along: str | None = None,
-    ) -> Trunk:
-        """Joins the pins of `net` on the placed blocks with a horizontal
-        wire on "m4" at `y`, with vias down to each pin. If `net` is a port
-        of this block, the wire spans the whole cell and is its pin.
-        Returns the wire (`Trunk`), whose `y` is its height.
-
-        By default the wire stands as low as it and its vias keep clear of
-        what is drawn so far (`_free_y`), beside the wires of the run: the
-        calls made one after another, with nothing else drawn between
-        them, take their wires' heights together, each as low as it can,
-        the earlier calls' first, among the heights at which every one
-        fits (`_heights`). So a call that finds no room where the run's
-        wires stand moves them where that leaves room for all, and a run
-        joins its nets in any order where any heights fit them; where the
-        calls fit one by one, each at the lowest height left to it, their
-        heights are those. Reading a wire's `y`, or drawing anything else,
-        a wire at a given `y` included, ends the run: later calls keep
-        clear of its wires where they stand. So does a second call for a
-        net of the run, as two wires of one net may join. Reading the cell
-        doesn't: a wire found there may still move, and a shape drawn on
-        it where it stood is then an open, which `finish` names. Where no
-        heights fit, connect names the heights at which each pin holds the
-        wire and the wires that stand there, as it does where its search
-        stops, at `_SEARCH_BOUND` lowest heights.
-
-        The pins that it joins best are vertical, below "m4": over their
-        cell's height, as a picture's straps are, so that blocks side by
-        side can be joined anywhere along them, or reaching their cell's
-        top or bottom edge from what they join, where their schematic says
-        that a parent joins them; the wire is then at a height that all
-        the pins it joins reach. Pins of
-        other shapes are joined in the same way where the pad of the via on
-        each, on its layer, fits within its height: not on an "m1" run of
-        the least width (the voltage divider's authored construction's
-        `out`, on its resistors' heads), which a picture's pins on "m3"
-        avoid, and which connect refuses, naming the pin and both heights.
-        `width` defaults to the minimum. Connect a port's pins after placing
-        every block, so that its wire spans them all. Each via's cuts are
-        `cuts` cuts in a row along `along`, "x" or "y", along x unless given
-        (`via`); along y, the row stands along an upright pin.
-        """
-        axis = _cut_axis(cuts, along)
-        owned = [
-            (instance.name, port, pin)
-            for instance in self.cell.instances
-            for port in self._ports_on(instance, net)
-            for pin in instance.pins(port)
-        ]
-        pins = [pin for _, _, pin in owned]
-        if not pins:
-            raise LayoutError(f"no placed block has a pin on {net}")
-        tech = self.tech
-        below = tech.conductors[: tech.conductors.index("m4")]
-        for pin in pins:
-            if pin.layer not in below:
-                raise LayoutError(
-                    f"a pin of {net} is on {pin.layer}; connect joins pins below m4"
-                )
-        cut = tech.cut_between(below[-1], "m4")
-        pad = primitives.via_pad(tech, "m4", cut.name, horizontal=True)
-        wide = max(width or 0, tech.width("m4"), pad.height)
-        wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
-        box = self._extent()
-
-        def shapes(y: int) -> list[Shape]:
-            """The wire at `y` and its vias."""
-            vias = [
-                shape
-                for pin in pins
-                for shape in primitives.via(
-                    tech,
-                    pin.layer,
-                    "m4",
-                    tech.snap_down(pin.rect.cx),
-                    y,
-                    net,
-                    landed=(pin.layer, "m4"),
-                    regions=primitives.row_regions(tech, pin.layer, "m4", cuts, axis),
-                )
-            ]
-            pads = [shape.rect for shape in vias if shape.layer == "m4"]
-            x0, x1 = min(r.x0 for r in pads), max(r.x1 for r in pads)
-            if net in self._ports:
-                x0, x1 = min(x0, box.x0), max(x1, box.x1)
-            trunk = Rect(x0, y - wide // 2, x1, y - wide // 2 + wide)
-            return [Shape("m4", trunk, net), *vias]
-
-        # The vias' pads on the pins must stay on them, which none can on a
-        # pin shorter than its pad: each pin's own via's pad on its layer, at
-        # y = 0 (another pin's via may pass that layer with a larger pad).
-        at_zero = shapes(0)
-        holds: list[tuple[str, int, int]] = []
-        for name, port, pin in owned:
-            stack = primitives.via(
-                tech,
-                pin.layer,
-                "m4",
-                tech.snap_down(pin.rect.cx),
-                0,
-                net,
-                landed=(pin.layer, "m4"),
-                regions=primitives.row_regions(tech, pin.layer, "m4", cuts, axis),
-            )
-            rects = [shape.rect for shape in stack if shape.layer == pin.layer]
-            bottom, top = min(r.y0 for r in rects), max(r.y1 for r in rects)
-            which = port if port == net else f"{port} (on {net})"
-            if pin.rect.height < top - bottom:
-                raise LayoutError(
-                    f"{name}'s pin of {which} on {pin.layer}, y = "
-                    f"{pin.rect.y0 / 1000:g} to {pin.rect.y1 / 1000:g} um, is "
-                    f"{pin.rect.height / 1000:g} um tall, shorter than the "
-                    f"{(top - bottom) / 1000:g} um pad of the via that connect "
-                    "lands on it: give the block a pin at least as tall, such as "
-                    "a column on m3"
-                )
-            holds.append(
-                (f"{name}'s pin of {which}", pin.rect.y0 - bottom, pin.rect.y1 - top)
-            )
-        low = max(lowest for _, lowest, _ in holds)
-        high = min(highest for _, _, highest in holds)
-        if low > high:
-            spans = ", ".join(
-                f"y = {pin.rect.y0 / 1000:g} to {pin.rect.y1 / 1000:g} um"
-                for pin in pins
-            )
-            raise LayoutError(
-                f"the pins of {net} don't overlap vertically, so one wire across "
-                f"can't join them ({spans}); place the blocks side by side, with "
-                "pins that reach the same edge"
-            )
-        trunk = Trunk(self, net, shapes, at_zero, low, high, holds)
-        if y is not None:
-            if not low <= y <= high:
-                raise LayoutError(
-                    f"a wire of {net} at y = {y / 1000:g} um would leave its pins, "
-                    f"which it can join from {low / 1000:g} to {high / 1000:g} um"
-                )
-            # Not of the run: the next call finds the drawing changed.
-            self._draw_trunk(trunk, y)
-            return trunk
-        # A run holds one wire of a net: a second, which may join the
-        # first, starts a run of its own, as `_heights` keeps wires that
-        # keep clear further apart, which two that join needn't.
-        if self._run_drawing != self._drawing() or any(t.net == net for t in self._run):
-            self._run = []
-        found = self._free_y(net, at_zero, low, high, self._drawn_shapes())
-        if found is None:
-            self._rearrange([*self._run, trunk])
-        else:
-            self._draw_trunk(trunk, found)
-            self._run.append(trunk)
-        self._run_drawing = self._drawing()
-        return trunk
-
-    def _ports_on(self, instance: Instance, net: str) -> list[str]:
-        """The ports of `instance` connected to `net`: of a subcell, whose
-        nets are the block's own (`_flattened`), its pins of `net`, named
-        `net`."""
-        if instance.cell.subcell:
-            return [net] if any(p.net == net for p in instance.cell.pins) else []
-        for proto in self.schematic.module.netlist.instances:
-            if proto.name == instance.name:
-                return [c.port for c in proto.connections if c.net == net]
-        raise LayoutError(f"{instance.name} is not an instance of the schematic")
-
     def _drawing(self) -> tuple[object, ...]:
-        """What connect's wires keep clear of, and the cell's pins, as they
-        stand: a run of connect's wires ends when it changes. It holds what
-        `_drawn_shapes` and `_extent` read."""
+        """What is drawn, and the cell's pins, as they stand, which a
+        snapshot reads (`_origin`), so that `apply` finds them unchanged. It
+        holds what `_drawn_shapes` and `_extent` read."""
         cell = self.cell
         return (
             tuple(cell.shapes),
@@ -2596,291 +2343,13 @@ class Layout:
             tuple(self._columns),
         )
 
-    def _end_run(self) -> None:
-        """Ends the run of connect's wires: later calls keep clear of them
-        where they stand."""
-        self._run = []
-
-    def _draw_trunk(self, trunk: Trunk, y: int) -> None:
-        """Draws `trunk` at `y`, and its pin if it is a port's."""
-        wire, *vias = trunk._shapes_at(y)
-        trunk._drawn = [
-            self.cell.add(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
-            for s in (wire, *vias)
-        ]
-        trunk._pin = (
-            self.cell.pin(trunk.net, "m4", wire.rect)
-            if trunk.net in self._ports
-            else None
-        )
-        trunk._y = y
-        if trunk not in self._trunks:
-            self._trunks.append(trunk)
-
-    def _rearrange(self, trunks: Sequence[Trunk]) -> None:
-        """Draws `trunks`, the run's wires and the last call's, at the
-        heights that `_heights` chooses, moving the run's, which are the
-        cell's last shapes and pins; or leaves the run's as they were, and
-        refuses the last call's, naming why none fit."""
-        run = trunks[:-1]
-        shapes = [s for t in run for s in t._drawn]
-        pins = [t._pin for t in run if t._pin is not None]
-        cell = self.cell
-        start, first_pin = len(cell.shapes) - len(shapes), len(cell.pins) - len(pins)
-        assert all(map(operator.is_, cell.shapes[start:], shapes))
-        assert all(map(operator.is_, cell.pins[first_pin:], pins))
-        del cell.shapes[start:]
-        del cell.pins[first_pin:]
-        drawn = self._drawn_shapes()
-        heights, ended = self._heights(trunks, drawn, _SEARCH_BOUND)
-        if heights is None:
-            cell.shapes += shapes
-            cell.pins += pins
-            raise LayoutError(self._no_room(trunks, ended))
-        for trunk, y in zip(trunks, heights):
-            self._draw_trunk(trunk, y)
-        self._run = list(trunks)
-
-    def _heights(
-        self, trunks: Sequence[Trunk], drawn: list[Shape], limit: int
-    ) -> tuple[list[int] | None, bool]:
-        """Heights of `trunks`, in the order of the calls that asked for
-        them, at which each keeps clear of `drawn` and of the others: the
-        first in that order (each as low as it can, the earlier first) of
-        those that drawing them one by one in some order gives, each at the
-        lowest height left to it then, or None if no order fits them all;
-        and whether the search ended, or stopped, with None, once it had
-        computed `limit` lowest heights.
-
-        The first of all the heights that fit is among those: lower each
-        wire of any heights that fit, from the lowest up, to the lowest
-        height that the shapes and the wires below it leave it, and every
-        wire keeps clear, as two wires that keep clear do further apart
-        (each wire's shapes stand about its height). So the search tries
-        the orders, the calls' own first, and drops one once a wire has no
-        room left or the heights left can't come before the best found. It
-        tries each set of placed wires, at their heights, once: at most
-        the sum over k of n!/(n - k)!, the orders of k of the n wires, 16
-        for three wires and 13,700 for seven, computing at each the lowest
-        height left to each wire not placed."""
-        lowest: dict[tuple[int, frozenset[tuple[int, int]]], int | None] = {}
-
-        def left(k: int, placed: frozenset[tuple[int, int]]) -> int | None:
-            # The lowest height left to wire k beside the wires `placed`,
-            # (index, height) pairs.
-            if (k, placed) not in lowest:
-                if len(lowest) == limit:
-                    raise _Bounded
-                around = drawn + [s for j, y in placed for s in trunks[j]._shapes_at(y)]
-                t = trunks[k]
-                lowest[k, placed] = self._free_y(
-                    t.net, t.at_zero, t.low, t.high, around
-                )
-            return lowest[k, placed]
-
-        best: list[int] | None = None
-        tried: set[frozenset[tuple[int, int]]] = set()
-
-        def search(placed: frozenset[tuple[int, int]]) -> None:
-            nonlocal best
-            if placed in tried:
-                return
-            tried.add(placed)
-            heights = dict(placed)
-            bound: list[int] = []
-            for k in range(len(trunks)):
-                y = heights[k] if k in heights else left(k, placed)
-                if y is None:
-                    return
-                bound.append(y)
-            # The heights that it could still reach are no lower than these.
-            if best is not None and bound >= best:
-                return
-            if len(heights) == len(trunks):
-                best = bound
-                return
-            for k in range(len(trunks)):
-                if k not in heights:
-                    search(placed | {(k, bound[k])})
-
-        try:
-            search(frozenset())
-        except _Bounded:
-            return None, False
-        return best, True
-
-    def _no_room(self, trunks: Sequence[Trunk], ended: bool) -> str:
-        """Why no heights fit `trunks`, the run's wires and the last call's:
-        the heights at which each pin of the last holds its wire, and the
-        wires that connect drew that stand there, with the heights at which
-        the run's may stand; or that the cell's other shapes leave it no
-        room there. Unless the search `ended`, it says that it stopped."""
-        new = trunks[-1]
-        holds = " and ".join(
-            f"{which} {'holds it at y = ' if k == 0 else 'at '}"
-            f"{lo / 1000:g} to {hi / 1000:g} um"
-            for k, (which, lo, hi) in enumerate(new.holds)
-        )
-        others = [t for t in self._trunks if t is not new]
-        theirs = {id(s) for t in others for s in t._drawn}
-        kept = self.cell.shapes
-        self.cell.shapes = [s for s in kept if id(s) not in theirs]
-        try:
-            bare = self._drawn_shapes()
-        finally:
-            self.cell.shapes = kept
-        if self._free_y(new.net, new.at_zero, new.low, new.high, bare) is None:
-            return (
-                f"no room for a wire of {new.net} across the blocks: {holds}, "
-                "where the cell's shapes other than connect's wires leave it none"
-            )
-        tech = self.tech
-
-        def extent(shapes: list[Shape]) -> tuple[int, int]:
-            # The tallest of a wire's conductors, its vias' pads among
-            # them, and the most space that any of them keeps.
-            conductors = [
-                o for o in _obstacles(tech, shapes) if tech.is_conductor(o.shape.layer)
-            ]
-            return (
-                max(o.shape.rect.height for o in conductors),
-                max(o.space for o in conductors),
-            )
-
-        tall, space = extent(new.at_zero)
-
-        def near(t: Trunk) -> bool:
-            # Whether a shape of `t` comes within its space of where the
-            # last call's wire may stand, each wire's shapes about its y.
-            its_tall, its_space = extent(t._drawn)
-            reach = (its_tall + tall) // 2 + max(space, its_space)
-            return new.low - reach < t._y < new.high + reach
-
-        run = trunks[:-1]
-        standing = [t for t in others if near(t)] or others
-
-        def stands(k: int, t: Trunk) -> str:
-            at = f"{t.net}'s {'wire stands at y = ' if k == 0 else 'at '}"
-            at += f"{t._y / 1000:g} um"
-            if t not in run:
-                return f"{at}, fixed there"
-            return (
-                f"{at}, which its pins hold at {t.low / 1000:g} to {t.high / 1000:g} um"
-            )
-
-        where = ", and ".join(stands(k, t) for k, t in enumerate(standing))
-        refusal = (
-            f"no room for a wire of {new.net} across the blocks: {holds}, where {where}"
-        )
-        names = ", ".join(t.net for t in run)
-        if not ended:
-            refusal += (
-                "; connect stopped looking for heights at which the wires of "
-                f"{names} and {new.net} fit together at its bound, "
-                f"{_SEARCH_BOUND} lowest heights"
-            )
-        elif run:
-            refusal += (
-                f"; connect found no heights at which the wires of {names} and "
-                f"{new.net} fit together"
-            )
-        return refusal
-
-    def _free_y(
-        self, net: str, at_zero: list[Shape], low: int, high: int, drawn: list[Shape]
-    ) -> int | None:
-        """The lowest y from `low` to `high` at which `at_zero`, shapes of
-        `net` drawn at y = 0, keep the rules' space (see `_obstacles`) from
-        `drawn` on their layers, or None if none does: the shapes drawn so
-        far (`_drawn_shapes`), or those and wires at the heights that
-        `_heights` tries. They may join shapes of `net` instead, and then
-        come as close as they like to the shapes those touch, which are
-        one polygon with them, where metal of that polygon fills the gap
-        between them: else the gap is a notch in it, which the space rule
-        covers too (a via's pad on a pin, a little wider than the pin, just
-        above the pad of the via that the pin starts at)."""
-        tech = self.tech
-        layers = {s.layer for s in at_zero if tech.is_conductor(s.layer)}
-        mine = [o for o in _obstacles(tech, at_zero) if o.shape.layer in layers]
-        others: dict[str, list[_Obstacle]] = {layer: [] for layer in layers}
-        for o in _obstacles(tech, drawn):
-            if o.shape.layer in others:
-                others[o.shape.layer].append(o)
-        # The polygons that the shapes of `net` make, by shape: those a
-        # shape at y joins, and their other shapes, aren't in its way.
-        polygon: dict[int, int] = {}
-        for obstacles in others.values():
-            joinable = [o for o in obstacles if o.joins and o.shape.net == net]
-            for group in geometry.regions([o.shape.rect for o in joinable]):
-                for i in group:
-                    polygon[id(joinable[i])] = id(joinable[group[0]])
-
-        def clear(a: _Obstacle, y: int) -> bool:
-            rect = a.shape.rect.moved(0, y)
-            obstacles = others[a.shape.layer]
-            joined = {
-                polygon[id(b)]
-                for b in obstacles
-                if id(b) in polygon and rect.touches(b.shape.rect)
-            }
-
-            def filled(b: _Obstacle) -> bool:
-                # Whether `rect` touches `b`, or their polygon's metal fills
-                # the gap between them.
-                metal = [
-                    c.shape.rect
-                    for c in obstacles
-                    if polygon.get(id(c)) == polygon[id(b)]
-                ]
-                return geometry.joined(rect, b.shape.rect, [rect, *metal])
-
-            return all(
-                b.clears(rect, a.space) or (polygon.get(id(b)) in joined and filled(b))
-                for b in obstacles
-            )
-
-        # The lowest y is `low`, just above an obstacle, or where a pad
-        # meets or aligns with metal of its own net. The same clearance
-        # and notch checks judge all of these candidates.
-        candidates = {low}
-        for a in mine:
-            for b in others[a.shape.layer]:
-                candidates.add(
-                    b.shape.rect.y1
-                    + (0 if b.plate else max(a.space, b.space))
-                    - a.shape.rect.y0
-                )
-                if b.plate:
-                    candidates.update(
-                        (
-                            b.shape.rect.y0 - a.shape.rect.y0,
-                            b.shape.rect.y1 - a.shape.rect.y1,
-                        )
-                    )
-                if (
-                    id(b) in polygon
-                    and a.shape.rect.x0 <= b.shape.rect.x1
-                    and b.shape.rect.x0 <= a.shape.rect.x1
-                ):
-                    candidates.update(
-                        fixed - moving
-                        for fixed in (b.shape.rect.y0, b.shape.rect.y1)
-                        for moving in (a.shape.rect.y0, a.shape.rect.y1)
-                    )
-        for y in sorted(tech.snap_up(c) for c in candidates):
-            if y > high:
-                break
-            if y >= low and all(clear(a, y) for a in mine):
-                return y
-        return None
-
     def _drawn_shapes(self) -> list[Shape]:
         """Every shape drawn so far, where it is, with nets named as in this
         cell: the cell's, the placed blocks', the resistors' and capacitors'
         (which join the cell when it is finished), and the columns', over
         the height drawn so far. `_drawing` holds what this and `_extent`
-        read, so that a run of connect's wires ends when it changes: read
-        anything more here, and add it there."""
+        read, so that `apply` finds a snapshot's state changed: read anything
+        more here, and add it there."""
         shapes = list(_flat(self.cell, self.schematic, "", {}))
         for devices in self._devices:
             shapes += devices.shapes
@@ -3277,8 +2746,8 @@ class Layout:
         area without diffusion that would otherwise break a rule that fill
         meets. A member is a resistor or capacitor of the schematic, drawn
         by `resistors`, `capacitor`, `capacitor_unit` or a passive row, with
-        every device that the same call or row draws, or a block placed with
-        `instance`, whose own layout states its areas: a block is filled on
+        every device that the same call or row draws, or a block that a row
+        of cells places, whose own layout states its areas: a block is filled on
         its own (decisions/layout_library.md, "A block carries its own fill,
         ..."), so a block's member is the areas that it states, which the
         statement merges with the others' over the gaps between them where
@@ -3666,8 +3135,8 @@ class Layout:
         )
         if unplaced:
             problems.append(
-                f"instance {', '.join(unplaced)} is not placed (with "
-                "Cell.place or Layout.instance, or in a row of cells)"
+                f"instance {', '.join(unplaced)} is not placed (in "
+                "a row of cells, or Cell.place)"
             )
         for device in netlist.devices:
             drawn = self._drawn.get(device.name, 0)
@@ -4660,47 +4129,6 @@ class Devices:
         return found.pop()
 
 
-class Trunk:
-    """A wire of `net` that `Layout.connect` drew across the placed
-    blocks, with its vias to their pins. Its height, `y`, is final once
-    read: reading it ends the run of connect calls whose later calls may
-    still move the wire (`Layout.connect`)."""
-
-    def __init__(
-        self,
-        layout: Layout,
-        net: str,
-        shapes_at: Callable[[int], list[Shape]],
-        at_zero: list[Shape],
-        low: int,
-        high: int,
-        holds: list[tuple[str, int, int]],
-    ) -> None:
-        self.net = net
-        self._layout = layout
-        # The wire and its vias at a height, the wire first; at y = 0.
-        self._shapes_at = shapes_at
-        self.at_zero = at_zero
-        # The heights at which all its pins hold its vias, and each pin's
-        # (which pin, lowest, highest), which connect's refusals name.
-        self.low = low
-        self.high = high
-        self.holds = holds
-        # Where it stands: its height, the shapes that it drew in the cell
-        # and its pin, if it is a port's.
-        self._y = 0
-        self._drawn: list[Shape] = []
-        self._pin: Pin | None = None
-
-    @property
-    def y(self) -> int:
-        """The wire's height, its centre line's y. Reading it ends the
-        run that the wire is of, if it hasn't ended."""
-        if self in self._layout._run:
-            self._layout._end_run()
-        return self._y
-
-
 def _draws(cell: Cell, layer: str, seen: dict[int, bool] | None = None) -> bool:
     """Whether `cell` or a cell placed in it, at any depth, draws a shape
     on `layer`, each cell looked at once."""
@@ -4807,12 +4235,6 @@ def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
         ):
             found.append((instance.name, shape.transformed(instance.transform)))
     return found
-
-
-def _placed_shapes(instance: Instance) -> list[Shape]:
-    """The shapes of `instance`'s cell and of the cells in it, where they
-    are in the cell `instance` is in."""
-    return [s.transformed(instance.transform) for _, s in instance.cell.flat()]
 
 
 class LayoutGenerator(Generic[P]):

@@ -108,23 +108,23 @@ turns the first unit over, putting the input at the bottom. Nothing crosses
 anything else: the picture's lines order its runs, and `draw` completes no
 order.
 
-The ports' pins are on M3, so that a parent's `connect` can land its via stack
-on each, whose pad on the pin's layer must fit within the pin's height (0.38 um
-on GF180, 0.32 um on SKY130). `vin`'s and `vss`'s are straps from the bottom
-edge to the top, beside the row, outside its brackets, so that they stand over
-no unit: `vin`'s left of it, joined to the first unit's free terminal, and
-`vss`'s right of it, joined to the last unit's end (on SKY130 by `m1` runs, on
-GF180 by `m3` from the heads' landings), the rail fed on `m2` from a via at its
-end. `out`'s is a column from a via on the run where the legs meet to the nearer
-edge: the top when the bottom leg has an odd number of units, and the bottom,
-across the rail, when it has an even number (2 + 1: the top; 2 + 2: the bottom).
-The schematic declares no edge for them. The authored construction, and the
-procedural layout until P9b-D, drew the same schematic with its pins in the row,
-on SKY130 on M1 and on GF180 on M2 but for `vin`'s M1 head, which no parent
-could reach; the procedural layout now draws the diagram's pins. No block places
-the divider yet. A parent's wiring to `vin` and `vss` is in series with the
-chain, as the vias between the chain and the straps are inside the cell. See
-`decisions/blocks.md`, "The divider's pins are m3, at the cell's edges, ...".
+The ports' pins are on M3 at the cell's edges, where a parent reaches them from
+outside the cell, which fills its layers on SKY130. `vin`'s and `vss`'s are
+straps from the bottom edge to the top, beside the row, outside its brackets, so
+that they stand over no unit: `vin`'s left of it, joined to the first unit's
+free terminal, and `vss`'s right of it, joined to the last unit's end (on SKY130
+by `m1` runs, on GF180 by `m3` from the heads' landings), the rail fed on `m2`
+from a via at its end. `out`'s is a column from a via on the run where the legs
+meet to the nearer edge: the top when the bottom leg has an odd number of units,
+and the bottom, across the rail, when it has an even number (2 + 1: the top; 2 +
+2: the bottom). The schematic declares no edge for them. The authored
+construction, and the procedural layout until P9b-D, drew the same schematic
+with its pins in the row, on SKY130 on M1 and on GF180 on M2 but for `vin`'s M1
+head, which no parent could reach; the procedural layout now draws the diagram's
+pins. No block places the divider yet. A parent's wiring to `vin` and `vss` is
+in series with the chain, as the vias between the chain and the straps are
+inside the cell. See `decisions/blocks.md`, "The divider's pins are m3, at the
+cell's edges, ...".
 
 ## Sweep points and boundary probes
 

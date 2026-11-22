@@ -858,19 +858,19 @@ What they draw, and why:
   the rows engine's ran from the pair's gates. Unmarked, a port's pin is the one
   wire that its label touches, here the column from the crossing's top via to
   the edge, 0.33 and 0.315 µm tall, shorter than the pad of the via that a
-  parent's `Layout.connect` lands on a pin. The mark changes the pins alone: the
-  metal drawn is the same, and so are the spec's figures after layout (its
-  qualification table). A parent's `connect` joins the three top-edge pins with
-  a trunk across the cell on both PDKs: a scratch parent that places the block,
-  the inputs and `ibias` its ports, joins each at y = 25.92 µm on gf180mcuD and
-  30.63 µm on sky130A, the trunk's middle, as `connect` returns it (measured at
-  !293; no test pins it). On sky130A the compensation's `m4` stands just below
-  the top edge, CC's `n` plate to y = 29.965 µm and `out`'s column to 30.165 µm,
-  0.875 µm short of the edge at 31.04 µm. Until the well tap between the tail
-  and the pair stood the edge 0.57 µm higher, it was 0.305 µm short, less than
-  an `m4` wire and its spacing, and the trunk found no room on sky130A
-  (proposals/framework_feedback.md, "A parent's `connect` across a block needs a
-  free `m4` lane below the edge that its pins reach, ...").
+  parent lands on a pin. The mark changes the pins alone: the metal drawn is the
+  same, and so are the spec's figures after layout (its qualification table).
+  Python's `Layout.connect`, until stick_hierarchy.md's step 9 deleted it,
+  joined the three top-edge pins with a trunk across the cell on both PDKs: a
+  scratch parent that placed the block, the inputs and `ibias` its ports, joined
+  each at y = 25.92 µm on gf180mcuD and 30.63 µm on sky130A, the trunk's middle
+  (measured at !293; no test pinned it). On sky130A the compensation's `m4`
+  stands just below the top edge, CC's `n` plate to y = 29.965 µm and `out`'s
+  column to 30.165 µm, 0.875 µm short of the edge at 31.04 µm. Until the well
+  tap between the tail and the pair stood the edge 0.57 µm higher, it was 0.305
+  µm short, less than an `m4` wire and its spacing, and the trunk found no room
+  on sky130A (proposals/framework_feedback.md, "A parent's `connect` across a
+  block needs a free `m4` lane below the edge that its pins reach, ...").
 
 Neither picture's labels depend on a device's finger count, so neither refuses
 one by name, as the folded cascode's and the resistor-load preamplifier's do
@@ -2301,12 +2301,11 @@ that `DrawnRows` doesn't give, and worked them out:
   span, which at sky130A's row ends ran the wire over the mirror's gates
   (finding 1); nothing but the matching test said so.
 - **Which metals are free, and where a parent's wires go.** The rows use `m1` to
-  `m3`, a parent's `connect` `m4` (layout.md, "Blocks of blocks"), and CC's
+  `m3`, a parent's wires `m4` (layout.md, "Blocks of blocks"), and CC's
   terminals are on `m4` (sky130A) or `m5` (gf180mcuD). The block joins its
   compensation on those, so on sky130A its `m4` wires at four heights across the
   cell's right half (0.72, 2.36, 6.73 and 12.54 µm) are where a parent's `m4`
-  can't pass; nothing tells a parent so but `connect`'s search for a free
-  height.
+  can't pass; nothing tells a parent so but its own search for a free height.
 
 And `Layout.route`, which joins a terminal to a column, draws its wire on the
 terminal's own layer, `m1` for a resistor, which would cross the rows' straps;
@@ -2486,8 +2485,8 @@ What was not:
 - **Which metals are free over the rows is the block's to know.** The rows use
   `m1` to `m3` and a parent's wires `m4`, and nothing states either: the block
   takes its metal from the capacitor's terminal (`cc.terminal("CC", "a").layer`,
-  the metal above the bottom plate, `m4` or `m5` by PDK), and only `connect`'s
-  search for a free height finds where a parent's wires can't pass (finding 6).
+  the metal above the bottom plate, `m4` or `m5` by PDK), and only a parent's
+  search for a free height finds where its wires can't pass (finding 6).
 - **Via pads are found by `finish`.** RZ's heads and its tap are about 1 µm
   apart, and on gf180mcuD the default upright pads of a via stack from `m1` to
   `m5` (1.28 µm tall) touched; `horizontal=` turns them, but only `finish`'s

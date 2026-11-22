@@ -74,11 +74,10 @@ def draw_inverter(layout: Layout) -> NativeRows:
 
 
 def _open(layout: Layout) -> None:
-    """Leaves m3 and m4 open, where a parent's `Layout.connect` runs its
-    wires over the cell and lands its vias on the pins
-    (`Layout.leave_open`)."""
+    """Leaves m3 and m4 open, where a parent routes its wires on m4 over
+    the cell and lands its vias on the pins on m3 (`Layout.leave_open`)."""
     layout.leave_open(
-        "m3", "m4", why="a parent's connect joins its pins from m4, over it"
+        "m3", "m4", why="a parent routes over it on m4 and lands on its pins on m3"
     )
 
 

@@ -55,9 +55,9 @@ left on m2 to an m3 column from the bottom edge to the top, the whole column its
 pin (`pin = True`). The drains join on an m3 column that goes on up to the top
 edge as the output's pin. Both reach the top so that a parent joins one
 inverter's output to the next one's input where their pins overlap, as the
-buffer does with `Layout.connect`: for any second stage that the inverter draws,
-up to 7.8 times as wide as the first on gf180mcuD and, with the well tap below,
-4.4 times on sky130A, where the rows' reach rule refuses it
+buffer's diagram does with a track over the two: for any second stage that the
+inverter draws, up to 7.8 times as wide as the first on gf180mcuD and, with the
+well tap below, 4.4 times on sky130A, where the rows' reach rule refuses it
 ([buffer](../buffer)). The input's pin spans its column so that they overlap
 whatever height each stage's rows take: with the rows' gaps in the lowering's
 one solve, the least span before the wires' length (decisions/routing.md, "The
@@ -87,9 +87,9 @@ rows, the taps' ends standing at one place, and `vss`'s strap stands beyond
 their right end, on the rail's m1 taken on to it; `vdd`'s stands within their
 left end on gf180mcuD, where the picture drew it 0.185 µm within its rail's end,
 and beyond it on sky130A, its column written once for each PDK (`when`). The
-straps are the supplies' pins, not the rails: `connect` joins every pin of a net
-at one height, and the rails of two inverters of different sizes, as the
-buffer's are, stand at different heights.
+straps are the supplies' pins, not the rails: a parent's track joins every pin
+of a net at one height, and the rails of two inverters of different sizes, as
+the buffer's are, stand at different heights.
 
 Until pictures could land a strap there (proposals/done/routing_pictures.md, gap
 2), each strap was fed on m2 from its transistor's source, and on sky130A the

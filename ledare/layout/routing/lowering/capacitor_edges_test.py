@@ -52,10 +52,8 @@ def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
     return layout
 
 
-def _with_child(*, shorted: bool = False) -> Layout:
-    """A capacitor beside a child's m1 pin, abutting the plate's left edge.
-    With shorted terminals, only capm.10 holds the connection off the plate;
-    its upper metals may join the capacitor's own metal."""
+def _with_child() -> Layout:
+    """A capacitor beside a child's m1 pin, abutting the plate's left edge."""
     pdk = pdks.load("sky130A")
     child_nets = Netlist()
     child_nets.add(
@@ -70,11 +68,11 @@ def _with_child(*, shorted: bool = False) -> Layout:
     nets.add(
         "C",
         pdk.capacitor_class("mim").capacitor(w=10000, l=10000),
-        a="wire" if shorted else "top",
-        b="wire" if shorted else "bottom",
+        a="top",
+        b="bottom",
     )
-    nets.add("X", child, wire="wire", bottom="wire" if shorted else "bottom")
-    ports = ("wire",) if shorted else ("top", "bottom", "wire")
+    nets.add("X", child, wire="wire", bottom="bottom")
+    ports = ("top", "bottom", "wire")
     layout = Layout(nets.build("edge_parent", [inout(n) for n in ports]), pdk)
     layout.capacitor("C")
     cell = Cell(child.name)
@@ -259,12 +257,6 @@ class CapacitorEdgesTest(unittest.TestCase):
                         for s in routed
                     )
                 )
-
-    def test_connect_keeps_its_vias_out_from_under_the_plate(self) -> None:
-        layout = _with_child(shorted=True)
-        y = layout.connect("wire").y
-        self.assertGreater(y, 10000)
-        self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 
     def test_finish_checks_placed_child_shapes_under_a_parent_plate(self) -> None:
         layout = _with_child()

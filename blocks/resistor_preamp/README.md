@@ -396,8 +396,14 @@ height on each side; the outputs' from the loads to the top edge; the inputs'
 and `ibias`'s from the rows to the bottom edge. The schematic declares those
 edges (`edge="top"` and `edge="bottom"`), as a parent joins the ports there: in
 the SAR ADC the capacitor array stands below the preamplifier and the comparator
-above it ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)). A parent joins every
-port with `Layout.connect` (`resistor_preamp_layout_test.py`).
+above it ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)). Two parents in
+`resistor_preamp_layout_test.py` join them: a diagram parent,
+`resistor_preamp_parent.stk`, routes the five ports of one pin each, the inputs,
+the outputs and `ibias`, each by an `m3` column from the pin's end beyond the
+edge to an `m4` track, and passes the supplies' two pins each through
+(`pass_through`), as a diagram can't pick one of a net's pins; and a parent in
+Python that places the cell by `Cell.place` joins both pins of each supply, each
+run on in `m3` past an edge and the two joined by `m4` beyond the box.
 
 The rows' gaps are the lowering's: its solve derives each from the room that the
 diagram's routing needs. Its vias have two cuts each but ground's, which the

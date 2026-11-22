@@ -496,8 +496,7 @@ and `bazel build :mirror_bank_<pdk>_stick` writes the expansion as text:
 
 `outa`'s and `outb`'s pins are their crossing tracks, on `m4` across the middle
 of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are lengths of their
-columns, on `m3` at its right edge. A parent uses authored routing to join the
-`m4` outputs: `Layout.connect` currently accepts child pins below `m4` only. The
+columns, on `m3` at its right edge. A parent joins them on those layers. The
 cell is 73.955 × 28.76 µm (2127 µm²) on gf180mcuD, 130 nm wider than at the port
 since the lowering keeps the room of DMF.5's end pads, and 70.105 × 21.055 µm
 (1476 µm²) on sky130A, 400 nm narrower and 180 nm taller, 0.3 % larger, since

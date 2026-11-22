@@ -1862,11 +1862,11 @@ layer, which its record that `lower` (and `room`) takes holds as it holds its
 layers (`Object.spaces`, `objects_of`), and pictures pass: an order keeps an
 item's shapes on that layer at least that far from the bound. The proof keeps it
 too, from the plate drawn before the routing, as `spacing.obstacles_of` gives it
-to `side_by_side`, for another net; its own net's metal, which may join the
-plate (layout_library.md, "Capacitor arrays place their units one at a time"),
-keeps the layer's space from it unless the proof takes the two as one conductor
-("The lowering fills the gap between two shapes of one net ..."), as no pin of
-the routing is on the plate's layer: a via at terminal b down onto the plate is
+to the clearance, for another net; its own net's metal, which may join the plate
+(layout_library.md, "Capacitor arrays place their units one at a time"), keeps
+the layer's space from it unless the proof takes the two as one conductor ("The
+lowering fills the gap between two shapes of one net ..."), as no pin of the
+routing is on the plate's layer: a via at terminal b down onto the plate is
 refused. A lowering given no spaces fails where the proof lacks the space to
 another net; `capacitor_terminals_test` checks both. *Rejected:* inferring the
 bound's space in the lowering from the shapes inside it (objects are names for
@@ -2061,24 +2061,24 @@ layers, as a passive row's `metal.<row>.<net>` (an L-shaped wire's box would
 keep the routing off where nothing is drawn); only the arrays' space between two
 cells' cuts (a cluster at the ordinary space within the reach of another cell's
 array joins it, and its cuts are then held to the arrays' space, at which no
-cell drew them); the array rule in `spacing::clearance` (`Layout.side_by_side`
-would move the blocks that parents in Python place, which go at the proposal's
-step 9); an object's wide metal by the merged metal in `spacing` (its other
-callers' layouts, Python's `Layout.side_by_side` goldens among them, would move)
-or by the merged metal's own width (a reading of its own, which could fall short
-of the decks'), or by each cell's widest shape (wide metal of several rectangles
-would read as narrow); the arrays' reach wherever two cells' cuts face (two
-facing pairs of cuts, which can't make an array, would stand 385 nm apart where
-310 nm holds); one check at the ordinary place (the move that it asks for can
-make an array on another layer, its cuts then under the arrays' space); the
-decks' closing modelled (a reading of the cores of its own, which could fall
-short of the decks' wherever it read them otherwise, for a few nanometres on
-clusters that cells rarely draw); finding a cell by its generator and
-parameters, as `Layout.instance` does (a diagram's chain has neither, and the
-module names the cell); a pin's net as the child's own port (the routing joins
-the layout's nets); `turned` as a proto map (its entries' order is no message's,
-where a mapping is a repeated field of entries in its order, as placed.proto
-keeps them).
+cell drew them); the array rule in `spacing::clearance` (`Layout.side_by_side`,
+until the proposal's step 9 deleted it, would have moved the blocks that parents
+in Python placed); an object's wide metal by the merged metal in `spacing` (its
+other callers' layouts, Python's `Layout.side_by_side` goldens among them then,
+would have moved) or by the merged metal's own width (a reading of its own,
+which could fall short of the decks'), or by each cell's widest shape (wide
+metal of several rectangles would read as narrow); the arrays' reach wherever
+two cells' cuts face (two facing pairs of cuts, which can't make an array, would
+stand 385 nm apart where 310 nm holds); one check at the ordinary place (the
+move that it asks for can make an array on another layer, its cuts then under
+the arrays' space); the decks' closing modelled (a reading of the cores of its
+own, which could fall short of the decks' wherever it read them otherwise, for a
+few nanometres on clusters that cells rarely draw); finding a cell by its
+generator and parameters, as `Layout.instance` did (a diagram's chain has
+neither, and the module names the cell); a pin's net as the child's own port
+(the routing joins the layout's nets); `turned` as a proto map (its entries'
+order is no message's, where a mapping is a repeated field of entries in its
+order, as placed.proto keeps them).
 
 **At a seam between two cells, each pair of their shapes keeps the largest space
 that any rule asks between their layers, whatever their widths, nets, overlaps
@@ -2229,7 +2229,7 @@ another cell's implant), which `spacing`'s readings per shape miss: its wide
 metal by each rectangle's width, its capacitor space only from what overlaps the
 top plate, and no rule between an implant and a contact; the extras as the
 descriptor's `rules` (every other reader of them, the lowering, the rows'
-stacking and `Layout.side_by_side` among them, would keep them, and their
+stacking and then `Layout.side_by_side` among them, would keep them, and their
 layouts and goldens would move); the decks' derived layers read exactly (a
 reading of its own per rule, which could fall short where it read one
 otherwise); a marker's rules always (poly 0.48 um from poly at every seam on
@@ -2693,23 +2693,23 @@ rail stands above a tap row's (150 nm on gf180mcuD, 50 on sky130A), as its
 envelope holds its tap's implant. The first frame stands where `place_rows`
 would put its rows, its axis at x = 0 and its bottom row's diffusion from y = 0,
 from which stated pins count. Each frame stands as near the frames before it as
-the rules between their shapes allow: by `spacing.clearance`, as
-`Layout.side_by_side` places blocks, implants and wells among them; by a passive
-row's drawing's clearance from its envelope, as the rows above and below it keep
-it ("A row of resistors is centred on the axis, ..."); and with n+ and p+
-implants apart, which no rule spaces but which mustn't overlap, as a frame
-starts at the one before's envelope, which leaves the rows' implants out, where
-`side_by_side` starts a block at the box of those before it (defensive: it sets
-no frame's place in `frame_cases.py`'s frames or in the Miller OTA's, the only
-block of the 59 with frames, on either PDK, facing.rs's `IMPLANTS`). These rules
-between the frames' shapes are what the one solve keeps between the frames at
-the heights that it gives them ("Frames side by side are placed in the one
-solve, ..."). But it stands at least the stated gap from the one before, between
-their envelopes, the boxes of their rows', which is stated as a gap between rows
-is: `auto` (normally, and where none are stated), `at_least(n)`, which a
-lowering widens, or a number of nm, pinned ("A gap between native rows is
-pinned, or at least a value, ..."). `finish` finds each frame's rows among its
-own shapes, as their diffusion's bands overlap across frames, and a `clear`
+the rules between their shapes allow: by `spacing.clearance`, as a row of cells
+places blocks, implants and wells among them; by a passive row's drawing's
+clearance from its envelope, as the rows above and below it keep it ("A row of
+resistors is centred on the axis, ..."); and with n+ and p+ implants apart,
+which no rule spaces but which mustn't overlap, as a frame starts at the one
+before's envelope, which leaves the rows' implants out, where
+`Layout.side_by_side` started a block at the box of those before it (defensive:
+it sets no frame's place in `frame_cases.py`'s frames or in the Miller OTA's,
+the only block of the 59 with frames, on either PDK, facing.rs's `IMPLANTS`).
+These rules between the frames' shapes are what the one solve keeps between the
+frames at the heights that it gives them ("Frames side by side are placed in the
+one solve, ..."). But it stands at least the stated gap from the one before,
+between their envelopes, the boxes of their rows', which is stated as a gap
+between rows is: `auto` (normally, and where none are stated), `at_least(n)`,
+which a lowering widens, or a number of nm, pinned ("A gap between native rows
+is pinned, or at least a value, ..."). `finish` finds each frame's rows among
+its own shapes, as their diffusion's bands overlap across frames, and a `clear`
 keeps rows of one frame clear. `frame_cases.py`'s three cases, three frames
 each, aligned at their tops and at their bottoms, and PAIRS pass DRC and LVS on
 both PDKs, at the gaps that the lowering derives and at the pinned ones that
@@ -7156,22 +7156,24 @@ conflict); every exported pin piece held a pad long, whatever its width (it asks
 across, and moves the input stubs of the three blocks on both PDKs and a
 fixture's m4 pins, where no parent's via could land on them); a parent's pad
 that overhangs the child's pin, which the lowering proves apart from what faces
-it (the entry on resistors' terminals rejects it for the same proof; `connect`'s
-overhanging pad on the inverter's pin failed met3.2, layout_library.md's "Blocks
-side by side are as close as the rules between their shapes allow."; and
-`over_reserved`, the fill exclusion, refuses a parent's metal over a child, on a
-layer that the child fills, that stands in the fillable interior of its box,
-beyond the ring at its edge that its fill keeps clear and beyond its own shapes
-and pins, so an overhang into that interior fails, as one from a pin inside the
-StrongARM's m3 would); every `pin` column at least a pad wide, as Python's are
-(it would move the sky130A goldens of ten blocks and two framework diagrams that
-no parent lands on); the `width` statement on the pins' nets (it sizes all of a
-net's metal on a layer, and is the lowering's technique, where this is a pin's
-drawn width); a pad always along its pin's longer side (resistors' heads and
-other pins that hold today's pads would turn theirs, and their blocks' goldens
-move); a child's pin drawn a pad's length across too (a column then is wider
-than a parent needs while upright, and every turned child's column a parameter
-of its turn).
+it (the entry on resistors' terminals rejects it for the same proof; Python's
+`Layout.connect`, until stick_hierarchy.md's step 9 deleted it, landed such a
+pad on the inverter's pin: the buffer's middle node's via on the first
+inverter's output pin stood 0.195 µm above the pad of the via that the pin
+starts at, both 15 nm wider than the pin, a notch between them that failed
+met3.2; and `over_reserved`, the fill exclusion, refuses a parent's metal over a
+child, on a layer that the child fills, that stands in the fillable interior of
+its box, beyond the ring at its edge that its fill keeps clear and beyond its
+own shapes and pins, so an overhang into that interior fails, as one from a pin
+inside the StrongARM's m3 would); every `pin` column at least a pad wide, as
+Python's are (it would move the sky130A goldens of ten blocks and two framework
+diagrams that no parent lands on); the `width` statement on the pins' nets (it
+sizes all of a net's metal on a layer, and is the lowering's technique, where
+this is a pin's drawn width); a pad always along its pin's longer side
+(resistors' heads and other pins that hold today's pads would turn theirs, and
+their blocks' goldens move); a child's pin drawn a pad's length across too (a
+column then is wider than a parent needs while upright, and every turned child's
+column a parameter of its turn).
 
 **A column's `pin` says which of its metal is the pin: all of it, end to end,
 the piece from an edge to its nearest join, or the piece between two joins;
