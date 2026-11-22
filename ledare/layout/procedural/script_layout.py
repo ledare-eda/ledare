@@ -37,8 +37,12 @@ as diagram.py's `drawn_with_subcells` draws a diagram's: the host's plan
 first, which writes each subcell's part at its level; then each level, the
 deepest first, each subcell's host run and drawing, on a `Layout` of the
 block's whole circuit masked by its part; then the block's own layout,
-given level 1's parts and cells (`drawn_with_subcells`). The build draws no
-script's subcells yet.
+given level 1's parts and cells (`drawn_with_subcells`); as the build draws
+them, the plan an action, each level a `map_directory` template of the
+diagram's, which runs each subcell's host run and drawing, and the block's
+two actions given level 1's parts and cells (ledare/layout/layout.bzl,
+`_script_actions`, `_subcells_level`). The drawing step's script mode draws
+each (`drawn_from`), given a subcell's part or the block's subcells.
 """
 
 from __future__ import annotations
@@ -190,20 +194,27 @@ def planned(
     work: Path,
     directory: Path,
     subcell_depth: int,
+    parts: Path | None = None,
 ) -> None:
     """The plan of `script`'s subcells in `variant` written into
     `directory` by `host` (`--plan`), at the block's `subcell_depth`, as
     Stick's front end writes a diagram's: each subcell's part and its calls,
     `level_<k>/<def>/part.binpb` and `call.<callee>`, none for a script
-    without subcells (procedural_layouts.md, "Subcells"). A ScriptError
-    where the host refuses its call tree, as `evaluated`."""
+    without subcells (procedural_layouts.md, "Subcells"); and level 1's
+    parts apart into `parts`, where given (`--parts`), as the build's plan
+    writes them for the block's own steps. A ScriptError where the host
+    refuses its call tree, as `evaluated`."""
     _hosted(
         host,
         script,
         variant,
         work,
         None,
-        [f"--plan={directory}", f"--subcell-depth={subcell_depth}"],
+        [
+            f"--plan={directory}",
+            f"--subcell-depth={subcell_depth}",
+            *([f"--parts={parts}"] if parts is not None else []),
+        ],
     )
 
 
@@ -337,6 +348,8 @@ def drawn_from(
     pdk_descriptor: Path,
     outputs: Outputs,
     children: ChildCells | None = None,
+    subcells: Sequence[placement_pb2.Subcell] = (),
+    part: part_pb2.Part | None = None,
 ) -> Layout:
     """The layout drawn from `script` in the build's drawing action
     (`stick_layout draw --script=`): of the variant's circuit, `circuit`,
@@ -345,15 +358,22 @@ def drawn_from(
     `parameters`, decoded by the descriptors of the block's protos as the
     message that their text's header names (`parameters_text`), given the
     cells of `children`, which its rows of cells place, as a diagram's
-    drawing is, from what the host wrote, `outputs` (`drawn_on`)."""
+    drawing is, from what the host wrote, `outputs` (`drawn_on`). A script
+    with subcells is drawn so too, as a diagram's drawing step draws its
+    derived sources (stick_layout.py): the block's own layout given the
+    subcells that it places, `subcells`, their parts and cells; and a
+    subcell's own drawing given its part, `part`, a cut of the block's whole
+    circuit (`Layout.part`), and the subcells that it places, `subcells`,
+    its things named by its function's name."""
     message = diagram.message_of(parameters_text.read_text(), str(parameters_text))
     decoded = diagram.parameters_of(
         script.descriptors, message, parameters.read_bytes()
     )
     pdk = Pdk(pdk_pb2.Pdk.FromString(pdk_descriptor.read_bytes()))
     package = circuit_pb2.Package.FromString(circuit.read_bytes())
-    layout = Layout(Block.of_package(package), pdk, children)
-    return drawn_on(layout, decoded, script, outputs).layout
+    layout = Layout(Block.of_package(package), pdk, children, subcells, part=part)
+    subcell = part.name if part is not None else ""
+    return drawn_on(layout, decoded, script, outputs, subcell).layout
 
 
 def drawn(
@@ -398,10 +418,12 @@ def drawn_with_subcells(
     that its placer reads of it; then the block's own layout, run given the
     plan's directory and level 1's cells (`--subcells`, `--subcell-cells`)
     and drawn on a `Layout` given level 1's subcells, their parts and
-    cells. A script without subcells plans none, and draws as `drawn` draws
-    it."""
+    cells, the plan's `--parts`, as the build's actions draw it
+    (ledare/layout/layout.bzl, `_script_actions`). A script without
+    subcells plans none, and draws as `drawn` draws it."""
     plan = work / "subcells"
-    planned(host, script, variant, work, plan, subcell_depth)
+    parts_of_level_one = work / "parts"
+    planned(host, script, variant, work, plan, subcell_depth, parts_of_level_one)
     depth = f"--subcell-depth={subcell_depth}"
     written = diagram.levels(plan, subcell_depth)
     # Each level's subcells, the deepest first, each given its callees'
@@ -449,14 +471,20 @@ def drawn_with_subcells(
                 layout.cell.library(pdk.name).SerializeToString(deterministic=True)
             )
     level_one = work / "level_1_cells"
-    layout = Layout(block, pdk, children, diagram.subcells(plan, level_one))
+    layout = Layout(
+        block, pdk, children, diagram.subcells(parts_of_level_one, level_one)
+    )
     outputs = evaluated(
         host,
         script,
         variant,
         work,
         children,
-        [f"--subcells={plan}", f"--subcell-cells={level_one}", depth],
+        [
+            f"--subcells={parts_of_level_one}",
+            f"--subcell-cells={level_one}",
+            depth,
+        ],
     )
     return drawn_on(layout, parameters, script, outputs)
 
@@ -466,7 +494,15 @@ def drawn_with_subcells(
 PREFIX = "script:"
 
 # The reference's fields, in its order.
-_FIELDS = ("generator", "block", "script", "descriptors", "pdks", "host")
+_FIELDS = (
+    "generator",
+    "block",
+    "script",
+    "descriptors",
+    "pdks",
+    "host",
+    "subcell_depth",
+)
 
 
 @dataclass
@@ -504,9 +540,11 @@ class ScriptLayout:
         (ledare/ledare.bzl, `_drawer_reference`): `script:` and then
         `field=value` pairs joined by `;`, the block's schematic generator,
         "module:function", its label, its script's and its descriptor
-        set's paths, its PDKs, joined by commas, and the host's path, each
+        set's paths, its PDKs, joined by commas, the host's path, each
         path found by `locate`, as a test's runfiles find their rlocation
-        paths. A ValueError where it isn't one."""
+        paths, and the block's `subcell_depth`, the levels of its script's
+        subcells, which it draws as the build does. A ValueError where it
+        isn't one."""
         if not reference.startswith(PREFIX):
             raise ValueError(f"{reference} is no procedural layout's")
         given: dict[str, str] = {}
@@ -518,6 +556,11 @@ class ScriptLayout:
         if set(given) != set(_FIELDS):
             missing = ", ".join(f for f in _FIELDS if f not in given)
             raise ValueError(f"{reference} lacks {missing}")
+        depth = given["subcell_depth"]
+        if not depth.isdigit():
+            raise ValueError(
+                f"{reference}: subcell_depth={depth} is no number of levels"
+            )
         return ScriptLayout(
             diagram.schematic_generator(given["generator"]),
             diagram.Diagram(
@@ -528,6 +571,7 @@ class ScriptLayout:
                 script=True,
             ),
             locate(given["host"]),
+            int(depth),
         )
 
     def __call__(

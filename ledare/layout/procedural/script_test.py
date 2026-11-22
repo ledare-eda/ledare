@@ -349,7 +349,7 @@ class ReferenceTest(unittest.TestCase):
         reference = (
             "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
             "block=//blocks/x:x;script=x.stk.star;descriptors=p.binpb;"
-            "pdks=gf180mcuD,sky130A;host=script_layout"
+            "pdks=gf180mcuD,sky130A;host=script_layout;subcell_depth=2"
         )
         found = script_layout.ScriptLayout.of(reference, lambda p: Path("/r") / p)
         self.assertIs(found.schematic, drawn)
@@ -365,12 +365,25 @@ class ReferenceTest(unittest.TestCase):
         )
         self.assertEqual(found.host, Path("/r/script_layout"))
         self.assertEqual(found.name, "//blocks/x:x's x.stk.star")
+        # The block's depth, which its subcells' drawing in a process is
+        # drawn at, as the build's.
+        self.assertEqual(found.subcell_depth, 2)
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
             script_layout.ScriptLayout.of(
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
-                "block=b;script=s;host=h"
+                "block=b;script=s;host=h;subcell_depth=1"
+            )
+        with self.assertRaisesRegex(ValueError, "lacks subcell_depth"):
+            script_layout.ScriptLayout.of(
+                "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
+                "block=b;script=s;descriptors=d;pdks=p;host=h"
+            )
+        with self.assertRaisesRegex(ValueError, "subcell_depth=two is no number"):
+            script_layout.ScriptLayout.of(
+                "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
+                "block=b;script=s;descriptors=d;pdks=p;host=h;subcell_depth=two"
             )
         with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
             script_layout.ScriptLayout.of("script:colour=red")

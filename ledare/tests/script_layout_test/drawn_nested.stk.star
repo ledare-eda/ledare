@@ -4,7 +4,9 @@ apart as the subcell `pair`, which the subcell `outer` places alone in a row
 of cells, mirrored, passing each of its pins through, and which the block's
 own layout places in its turn, passing them through as the block's, and
 states the same metal over the pair's gates, which its schematic's matched
-group asks for."""
+group asks for. Where its parameters say `flat`, its own layout draws the
+pair itself and places no subcell, so that its call tree changes with its
+parameters."""
 
 # The block's ports, each of whose pins each level passes through.
 _NETS = ["inp", "inn", "outn", "outp", "vss"]
@@ -145,10 +147,15 @@ def outer():
 
 def layout():
     """The outer subcell, its pins passed through, and the pair's same metal."""
-    place_rows([cells("whole", outer)])
-    for net in _NETS:
-        for pin in contacts("whole", net):
-            export(net, pin)
+    if p().flat:
+        # A variant whose call tree its parameters change: its own layout
+        # draws the pair, `pair` a helper there, and places no subcell.
+        pair()
+    else:
+        place_rows([cells("whole", outer)])
+        for net in _NETS:
+            for pin in contacts("whole", net):
+                export(net, pin)
 
     # The same metal over the pair's gates, which `pair`, two levels down,
     # draws: the block's own layout may state it of a group that its

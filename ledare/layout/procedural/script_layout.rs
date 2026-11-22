@@ -20,16 +20,20 @@
 //!    `<dir>/level_<k>/<def>/part.binpb` and an empty `call.<callee>` for
 //!    each subcell that it places, which stands at the level below; given
 //!    the block's `--subcell-depth`, 1 where it is left out, beyond which a
-//!    placing is refused. It refuses a directory that holds anything
-//!    before it writes, as a run of another text leaves, exit 2;
+//!    placing is refused; and, given `--parts=<dir>`, level 1's parts
+//!    apart there, at the same paths, as Stick's declarations step copies a
+//!    diagram's (`--parts`), which the block's run and drawing read. It
+//!    refuses a directory that holds anything before it writes, as a run of
+//!    another text leaves, exit 2;
 //! 2. **a subcell**, `--part=<part.binpb>`, the part that the plan wrote,
 //!    with a `--callee=<part.binpb>|<cells.binpb>` for each subcell that it
 //!    places, its part and the cells that its drawing drew, as
 //!    `place_rows --part` is given them: its function's outputs, what a leaf
 //!    writes;
 //! 3. **the block**, `--subcells=<dir> --subcell-cells=<dir>`, the plan's
-//!    directory, whose level 1 holds the parts of the subcells that the
-//!    block's own layout places, and the directory of their cells,
+//!    `--parts` (or its directory), whose level 1 holds the parts of the
+//!    subcells that the block's own layout places, and the directory of
+//!    their cells,
 //!    `<def>/cells.binpb`, as `place_rows --subcells --subcell-cells` reads
 //!    them: `layout()`'s outputs. A missing directory is one of no
 //!    subcells, as the build gives none for a level that no subcell reaches.
@@ -42,7 +46,7 @@
 //!     --parameters=<parameters.binpb> --circuit=<schematic_circuit.binpb>
 //!     --pdk-descriptor=<pdk descriptor.binpb> [--cells=<a child's cells.binpb> ...]
 //!     [--subcell-depth=<levels>]
-//!     ( --plan=<directory>
+//!     ( --plan=<directory> [--parts=<directory>]
 //!     | --declarations=<out> --rows-statements=<out> --rows=<out>
 //!       --expanded=<out> --text=<out>
 //!       [--part=<part.binpb> [--callee=<part.binpb>|<cells.binpb> ...]
@@ -100,6 +104,7 @@ const OUTPUTS: &[&str] = &[
 const OPTIONAL: &[&str] = &[
     "--subcell-depth",
     "--plan",
+    "--parts",
     "--part",
     "--subcells",
     "--subcell-cells",
@@ -172,6 +177,12 @@ fn flags() -> Result<Flags, String> {
                 "--plan and --callee: a subcell's callees are given to its own run".to_string(),
             );
         }
+    } else if has("--parts") {
+        return Err(
+            "--parts without --plan: the plan writes level 1's parts apart, which the block's \
+             run reads as --subcells"
+                .to_string(),
+        );
     } else if let Some(missing) = OUTPUTS.iter().find(|flag| !has(flag)) {
         return Err(format!("{missing} is required"));
     }
@@ -261,20 +272,26 @@ fn level_one(directory: &str, cells: &str) -> Result<Vec<Subcell>, String> {
     Ok(found)
 }
 
-/// Writes the plan's files into `directory`, which it makes, refusing one
-/// that holds anything already, as a run of another text leaves, which a
-/// step after would read as this run's.
-fn write_plan(directory: &str, files: &[(std::path::PathBuf, Vec<u8>)]) -> Result<(), String> {
-    let root = Path::new(directory);
-    if let Ok(mut entries) = std::fs::read_dir(root)
+/// Refuses `directory`, the value of `flag`, where it holds anything
+/// already, as a run of another text leaves, which a step after would read
+/// as this run's.
+fn refuse_written(flag: &str, directory: &str) -> Result<(), String> {
+    if let Ok(mut entries) = std::fs::read_dir(directory)
         && entries.next().is_some()
     {
         return Err(format!(
             "{directory}: holds files that this run doesn't write, as a run of another text \
-             leaves, which a step after would read as this one's; give a --plan directory that \
+             leaves, which a step after would read as this one's; give a {flag} directory that \
              holds nothing, as a new one doesn't"
         ));
     }
+    Ok(())
+}
+
+/// Writes the plan's files into `directory`, which it makes, once
+/// [`refuse_written`] has passed it.
+fn write_plan(directory: &str, files: &[(std::path::PathBuf, Vec<u8>)]) -> Result<(), String> {
+    let root = Path::new(directory);
     std::fs::create_dir_all(root).map_err(|e| format!("{directory}: {e}"))?;
     for (path, bytes) in files {
         let at = root.join(path);
@@ -372,7 +389,16 @@ fn main_run() -> Result<bool, String> {
     if let Some(directory) = given.get("--plan") {
         return match plan(&inputs) {
             Ok(planned) => {
+                // Both refused before either is written.
+                let parts = given.get("--parts");
+                refuse_written("--plan", directory)?;
+                if let Some(parts) = parts {
+                    refuse_written("--parts", parts)?;
+                }
                 write_plan(directory, &planned.files())?;
+                if let Some(parts) = parts {
+                    write_plan(parts, &planned.parts())?;
+                }
                 Ok(true)
             }
             Err(diagnostics) => failed(diagnostics),

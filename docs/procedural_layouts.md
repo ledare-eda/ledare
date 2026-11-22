@@ -383,17 +383,102 @@ and the attribution of what fails, is the diagram's:
 3. **the block**, `--subcells=<dir>` and `--subcell-cells=<dir>`, level 1's
    parts and the cells that their drawings drew: `layout()` run whole.
 
-The build draws no script's subcells yet: `ledare_block` refuses `subcell_depth`
-beside a script. A tool or a test draws them in its process, each level's the
-deepest first and then the block, given the block's depth,
-`ScriptLayout(..., subcell_depth = 2)` (below), as
-`//ledare/tests/script_layout_test:subcells_test` draws `drawn_cut` and
-`drawn_nested`, which places the same subcell two levels deep. The host's
-fixtures `subcells_*` hold each plan and each refusal
-(`//ledare/layout/procedural:fixtures_test`), and
+### Building a script with subcells
+
+A block whose script places subcells states nothing of them in its BUILD but the
+levels that they nest, as a diagram's block does, 1 by default, where no subcell
+places another:
+
+```starlark
+ledare_block(
+    name = "drawn_nested",
+    layout = "drawn_nested.stk.star",
+    subcell_depth = 2,  # `outer` places `pair`
+    ...
+)
+```
+
+A placing deeper than that is refused at the `cells` call, naming the depth that
+the block needs. The build draws each variant on each process as it draws a
+diagram's subcells, the host in place of Stick's front end and of each subcell's
+rows and expansion ([layout.md, Subcells](layout.md#subcells);
+decisions/routing.md, "A diagram's subcells are drawn by chains of their own,
+..."):
+
+1. **the plan**, an action of its own, `script_layout --plan --parts`, which
+   writes each subcell's part at its level,
+   `<block>_<pdk>_layout_script_subcells/level_<k>/<def>/`, and level 1's parts
+   apart, `<block>_<pdk>_layout_script_parts/`;
+2. **each level**, from the block's `subcell_depth` down to 1, the deepest
+   first, a `map_directory` template that runs, for each of its subcells, the
+   host's run of its function (`--part`, a `--callee` for each subcell that it
+   places) and the drawing step in its script mode
+   (`stick_layout draw --script --part`), which writes its cells,
+   `<block>_<pdk>_layout_script_level_<k>_cells/<def>/`, and its Drawing, and
+   nothing else;
+3. **the block's** host run and drawing, given level 1's parts and the cells
+   that their drawings drew (`--subcells`, `--subcell-cells`), its drawing
+   placing and flattening each subcell, so that the block's GDS, LVS,
+   extraction, golden and checks read one cell.
+
+`bazel build :<block>_<pdk>_layout_script` shows what each step wrote, the
+plan's and each level's among it. Each step reads the script itself, as a
+subcell's function may read its top level's values and each drawing quotes its
+lines in what it says, so an edit of the script, a comment's included, reruns
+the plan and every host run and drawing, a subcell's included, whatever their
+outputs; drawn cells of the same bytes spare only the checks that read them. A
+script's call tree may follow from its parameters, as `drawn_nested_flat`'s
+does, which places no subcell, and whose levels draw nothing. A subcell's steps
+name it by its function, `the procedural layout's subcell pair`. A script
+without subcells plans none, and its levels draw nothing.
+`//ledare/tests/script_layout_test`'s fixtures are drawn so on both PDKs,
+through DRC, LVS, sign-off and the symmetry test: `drawn_cut`, drawn's pair
+drawn apart and placed mirrored; `drawn_turned`, the same subcell turned a half,
+`turned = {"pair": 180}`, as a subcell that draws a pair turns a half or not at
+all; `quarter`, a transistor's subcell turned 90, as one that draws no pair may;
+`drawn_nested`, at `subcell_depth = 2`, the same subcell one level deeper, and
+its variant `drawn_nested_flat`, which places none; and `cut_across`, a block
+with two pairs and `parasitic_symmetry()` cut between its rows across its axis,
+as `ledare/tests/subcell_test`'s `cut_paired` is cut from its diagram, whose
+routes, one side the image of the other, join its mirrored subcells' pins, and
+whose symmetry test compares them as any wire (`cut_across_test`). A tool or a
+test draws them in its process alike, each level's the deepest first and then
+the block, at the depth that the block's reference gives,
+`ScriptLayout(..., subcell_depth = 2)` (below), and each fixture's
+`_goldens_alike_test` holds its drawing there to its build's; `subcells_test`
+draws `drawn_cut` and `drawn_nested` at `drawn`'s schematic and holds the
+refusal of a depth too small. The host's fixtures `subcells_*` hold each plan
+and each refusal (`//ledare/layout/procedural:fixtures_test`), and
 `//ledare/layout/stick:procedural_comparisons_test` holds a script's subcell,
 `subcells_tail`, to a diagram's: the same parts, byte for byte, though each
 reads the cut by its own rule, and the subcell's rows declared and placed alike.
+
+A block's parameters' single cuts of nets whole are stated in every drawing, the
+block's own and each subcell's, as each holds its own cuts of those nets. One
+that names vias (`at`) names each in the drawing that draws it: a subcell's by
+its path, the names of the subcells that place it from the block's own layout
+down and its own, then `/` and the via's name in it, as the sign-off shows it,
+and the block's own by its name alone:
+
+```starlark
+"single_cuts": [{
+    "at": [
+        "vss_above",                # the block's own layout's via
+        "upper/vss_landing",        # the subcell upper's
+        "outer/pair/xn_foot",       # pair's, which outer places
+    ],
+    "nets": ["vss", "xn"],
+    "why": "...",
+}],
+```
+
+A script's names hold no `/`, so an entry's path is all of it before its last
+`/`. Each run states its own entries by their names there, so two subcells may
+name their vias alike, and a via that its drawing doesn't draw is refused there,
+`nonesuch is no routing object of the layout`. An entry whose path names no
+subcell that the variant draws, as one whose parameters change its call tree may
+leave out, is refused before anything draws, as a stale entry, naming it and the
+paths of the subcells that the variant draws.
 
 ## The routing
 
@@ -427,7 +512,8 @@ its ties by:
   are its attributes, `reach.landing`, `track.taps[0]`. A handle compares and
   hashes by its thing, so it keys a dict.
 - **Each thing that the graph names takes its name first,** any string that
-  doesn't begin with `$`, once: the IR is keyed by names, which statements,
+  doesn't begin with `$` and holds no `/`, once (a `/` separates a subcell's
+  path from its via's name, below): the IR is keyed by names, which statements,
   tests and the lowering's reports read. A composite names its parts after its
   own, an access's `<name>.via` and `<name>.escape`, a collector's
   `<name>.via<i>`, `.escape<i>`, `.access<i>` and `.bus<i>`, an image's copies

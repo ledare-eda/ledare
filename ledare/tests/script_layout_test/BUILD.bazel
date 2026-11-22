@@ -665,13 +665,389 @@ py_test(
     ],
 )
 
+# Ledare's fixture of a script's subcells (procedural_layouts.md,
+# "Subcells"): drawn's circuit drawn from drawn_cut.stk.star, whose own
+# layout places the subcell `pair`, drawn's construction drawn apart,
+# mirrored, alone in a row of cells, and passes its pins through. The build
+# draws the subcell by a chain of its own, the host's plan writing its part,
+# the diagram's template of level 1 running its host run and its drawing
+# (ledare/layout/layout.bzl, `_script_actions`, `_script_subcell`), and the
+# block's drawing places and flattens it, so that its layout's checks, DRC,
+# LVS, its sign-off and its symmetry test among them, its golden and its
+# spec read one cell, as any block's. Its pair draws its pair about the
+# subcell's axis, which the row of cells stands on the block's.
+ledare_block(
+    name = "drawn_cut",
+    srcs = [
+        "drawn_cut.py",
+    ],
+    generator = "drawn_cut:drawn_cut",
+    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    layout = "drawn_cut.stk.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "drawn.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":drawn_py_pb2"],
+)
+
+# drawn_cut's subcell turned a half (drawn_turned.stk.star), its gates' pins
+# at the block's bottom edge and its drains' at its top, which the block's
+# drawing composes with the subcell's own as it flattens it; a subcell that
+# draws a pair turns a half or not at all.
+ledare_block(
+    name = "drawn_turned",
+    srcs = [
+        "drawn_turned.py",
+    ],
+    generator = "drawn_turned:drawn_turned",
+    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    layout = "drawn_turned.stk.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "drawn.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":drawn_py_pb2"],
+)
+
+# Ledare's fixture of a script's subcells two levels deep: drawn's circuit
+# drawn from drawn_nested.stk.star, whose own layout places `outer`, which
+# places drawn_cut's `pair`, mirrored. Its build draws two levels of
+# subcells, its `subcell_depth`, one template each, level 2's first, whose
+# cells level 1's drawing places and flattens, before the block's drawing
+# places and flattens `outer`.
+ledare_block(
+    name = "drawn_nested",
+    srcs = [
+        "drawn_nested.py",
+    ],
+    generator = "drawn_nested:drawn_nested",
+    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    layout = "drawn_nested.stk.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "drawn.spec",
+        types = [],
+    ),
+    subcell_depth = 2,
+    unchecked = _UNCHECKED,
+    deps = [":drawn_py_pb2"],
+)
+
+# Ledare's fixture of symmetry across a script's cut (procedural_layouts.md,
+# "Subcells"), as subcell_test's `cut_paired` is a diagram's: a block with
+# two pairs and `parasitic_symmetry()`, drawn from cut_across.stk.star, cut
+# between its rows across its axis into two subcells, `upper`, the input pair
+# M1 and M2, and `lower`, M3 and M4, whose gates upper's drains drive. Each
+# draws its pair about its own axis, at its x = 0, with drawn's construction
+# and a ground's column at each end of its tap's rail, and stands alone in
+# its row of cells, mirrored, with that axis on the block's, about which its
+# fill is mirrored; xn, xp and vss cross the cut at pins that are images, and
+# the block's own routes join them, one side the image of the other. Its
+# symmetry test compares the flat cell, the block's wires between the
+# subcells' pins among it, as any wire.
+ledare_block(
+    name = "cut_across",
+    srcs = [
+        "cut_across.py",
+    ],
+    generator = "cut_across:cut_across",
+    # Each pair's sources on their body at its row's ends, which no tap
+    # butts, as drawn's.
+    guideline_declines = {"gf180mcuD": {
+        "butted_taps": {
+            device: {"why": "a fixture whose subject isn't the butted taps"}
+            for device in ("M1", "M2", "M3", "M4")
+        },
+    }},
+    layout = "cut_across.stk.star",
+    # Two fingers of drawn's widths, so that each transistor's one drain
+    # stands under its gate's access, at its middle, where the block joins
+    # upper's drains straight down to lower's gates.
+    parameters = {
+        pdk: {
+            "fingers": 2,
+            "w": {"um": w},
+        }
+        for pdk, w in (
+            ("gf180mcuD", 1.76),
+            ("sky130A", 2.52),
+        )
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_across.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":drawn_py_pb2"],
+)
+
+# What cut_across's build drew holds of symmetry across a script's cut, on
+# each PDK (cut_across_test.py): the flat cell's pins the block's ports
+# alone, its box on the axis, its whole circuit's symmetry asked, and its
+# symmetry test comparing the block's wires between the subcells' pins.
+# Small: it reads the build's outputs.
+py_test(
+    name = "cut_across_test",
+    size = "small",
+    srcs = ["cut_across_test.py"],
+    args = [
+        "--%s=%s|$(rlocationpath :cut_across_%s%s)" % (flag, pdk, pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for flag, output in (
+            ("cells", "_cells.binpb"),
+            ("circuit", "_schematic_circuit.binpb"),
+            ("symmetry", "_symmetry_report"),
+        )
+    ],
+    data = [
+        ":cut_across_%s%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("_cells.binpb", "_schematic_circuit.binpb", "_symmetry_report")
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A declared variant of drawn_nested whose call tree its parameters change:
+# `flat`, which its script reads (`p().flat`), draws the pair in the block's
+# own layout and places no subcell, so that its plan writes nothing, its two
+# levels' templates expand to no action and the block's steps read level 1
+# as none, at the block's `subcell_depth` of 2.
+ledare_variant(
+    name = "drawn_nested_flat",
+    block = ":drawn_nested",
+    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    parameters = {
+        pdk: {"flat": True}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    unchecked = _UNCHECKED,
+)
+
+# Ledare's fixture of a script's subcell turned a quarter (quarter.stk.star):
+# a transistor over its tap, drawn apart as the subcell `one`, which the
+# block's own layout places turned 90, its pins lying across at the block's
+# sides. A subcell that draws no pair turns a quarter as a placed block does.
+ledare_block(
+    name = "quarter",
+    srcs = [
+        "quarter.py",
+    ],
+    generator = "quarter:quarter",
+    guideline_declines = {"gf180mcuD": {"butted_taps": {"M1": {"why": "a fixture whose subject isn't the butted taps"}}}},
+    layout = "quarter.stk.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "quarter.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":drawn_py_pb2"],
+)
+
+# Each block drawn in the test's process, as a sweep draws it, each level's
+# subcells first, the deepest first, and then the block (`ScriptLayout`,
+# `drawn_with_subcells`), at the depth that its reference gives; and its
+# two golden files held alike, its build's and its drawing's in process,
+# as subcell_test's are.
+[
+    layout_golden_test(
+        name = block + "_drawn_golden",
+        block = ":" + block,
+        processes = [
+            "gf180mcuD",
+            "sky130A",
+        ],
+    )
+    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter")
+]
+
+[
+    py_test(
+        name = block + "_goldens_alike_test",
+        size = "small",
+        srcs = ["//ledare/tests/subcell_test:cut_goldens_alike_test.py"],
+        args = [
+            "--build=$(rlocationpath %s_layout_golden.txtpb)" % block,
+            "--drawn=$(rlocationpath %s_drawn_golden.txtpb)" % block,
+        ],
+        data = [
+            block + "_drawn_golden.txtpb",
+            block + "_layout_golden.txtpb",
+        ],
+        main = "//ledare/tests/subcell_test:cut_goldens_alike_test.py",
+        deps = [
+            "//ledare/layout:golden",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter")
+]
+
+# What drawn_nested's `name` returns of its script: its depth of 2, which
+# its layout's chains and the reference that a tool draws it by take.
+block_info_test(
+    name = "drawn_nested_block_info_test",
+    block = "//ledare/tests/script_layout_test:drawn_nested",
+    generator = "ledare.tests.script_layout_test.drawn_nested:drawn_nested",
+    layout = "ledare/tests/script_layout_test/drawn_nested.stk.star",
+    layout_script = "ledare/tests/script_layout_test/drawn_nested.stk.star",
+    parameters_files = {
+        pdk: "ledare/tests/script_layout_test/drawn_nested_%s_parameters.txtpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        pdk: "ledare/tests/script_layout_test/drawn_nested_%s_requirements.txtpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    simulations = json.encode(simulation_schedule()),
+    sources = ["ledare/tests/script_layout_test/drawn_nested.py"],
+    spec = "ledare.spec.data_spec:_main/ledare/tests/script_layout_test/drawn_nested_hooks_spec.binpb",
+    subcell_depth = 2,
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":drawn_nested",
+    unchecked = _UNCHECKED,
+)
+
+# The host's plan, an action of its own, which writes the subcells' parts at
+# their levels and level 1's apart, at the block's depth, and reads no
+# child's cells.
+layout_action_test(
+    name = "drawn_nested_plan_test",
+    arguments = [
+        "--name=ledare/tests/script_layout_test/drawn_nested.stk.star",
+        "--subcell-depth=2",
+    ],
+    block = "//ledare/tests/script_layout_test:drawn_nested",
+    environment = {},
+    executable = "ledare/layout/procedural/script_layout",
+    inputs = {
+        "--circuit": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_schematic_circuit.binpb",
+        "--parameters": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_parameters.binpb",
+        "--script": "ledare/tests/script_layout_test/drawn_nested.stk.star",
+    },
+    mnemonic = "LedareScriptPlan",
+    outputs = {
+        "--parts": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_parts",
+        "--plan": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_subcells",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":drawn_nested_gf180mcuD_layout",
+)
+
+# The block's own host run and drawing read level 1's parts and the cells
+# that their drawings drew, never the plan's whole directory, nor a
+# subcell's work or Drawing, nor level 2's cells, which level 1's drawings
+# flattened.
+_NESTED_UNREAD = [
+    "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_subcells",
+    "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_1_work",
+    "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_1_drawings",
+    "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_2_cells",
+]
+
+_NESTED_PARTS = {
+    "--script": "ledare/tests/script_layout_test/drawn_nested.stk.star",
+    "--subcell-cells": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_1_cells",
+    "--subcells": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_parts",
+}
+
+layout_action_test(
+    name = "drawn_nested_script_action_test",
+    arguments = ["--subcell-depth=2"],
+    block = "//ledare/tests/script_layout_test:drawn_nested",
+    environment = {},
+    executable = "ledare/layout/procedural/script_layout",
+    inputs = _NESTED_PARTS,
+    mnemonic = "LedareScriptLayout",
+    outputs = {
+        "--declarations": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_declarations.binpb",
+        "--expanded": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_expanded.binpb",
+        "--rows": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_rows.binpb",
+        "--rows-statements": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_rows_statements.binpb",
+        "--text": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_outputs.txt",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":drawn_nested_gf180mcuD_layout",
+    unread = _NESTED_UNREAD,
+)
+
+layout_action_test(
+    name = "drawn_nested_layout_action_test",
+    absent = ["--choices"],
+    arguments = ["draw"],
+    block = "//ledare/tests/script_layout_test:drawn_nested",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ledare/layout/stick/stick_layout",
+    gds = "ledare/tests/script_layout_test/drawn_nested_gf180mcuD.gds",
+    inputs = _NESTED_PARTS,
+    mnemonic = "LedareLayout",
+    outputs = {
+        "--cells": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_circuit.binpb",
+        "--drawing": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_drawing.binpb",
+        "--gds": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_drawn.gds",
+        "--spice": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":drawn_nested_gf180mcuD_layout",
+    unread = _NESTED_UNREAD,
+)
+
 # Scripts with subcells at the block's schematic and parameters, drawn in
 # the test's process as a tool draws them (`ScriptLayout`, ledare/layout/
 # procedural/script_layout.py): drawn_cut.stk.star, the block's own
 # construction drawn apart as a subcell, placed mirrored, and
 # drawn_nested.stk.star, the same subcell two levels deep, on both PDKs
-# (subcells_test.py). The build draws no script's subcells yet, so neither
-# is a block's layout. Small: its seven drawings take a few seconds.
+# (subcells_test.py), beside drawn's own script, and the plan's refusal of
+# a depth too small; and cut_across.stk.star, at its block's schematic on
+# gf180mcuD, the parameters' single cuts of each via stated in the drawing
+# that draws it. Small: its drawings take some seconds.
 py_test(
     name = "subcells_test",
     size = "small",
@@ -682,6 +1058,7 @@ py_test(
     ] + [
         "--script=$(rlocationpath %s)" % script
         for script in (
+            "cut_across.stk.star",
             "drawn.stk.star",
             "drawn_cut.stk.star",
             "drawn_nested.stk.star",
@@ -691,6 +1068,7 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
+        "cut_across.stk.star",
         "drawn.stk.star",
         "drawn_cut.stk.star",
         "drawn_nested.stk.star",
@@ -700,9 +1078,11 @@ py_test(
         "//ledare/layout/procedural:script_layout",
     ],
     deps = [
+        ":cut_across",
         ":drawn",
         ":drawn_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:errors",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",

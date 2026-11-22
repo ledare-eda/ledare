@@ -1937,7 +1937,7 @@ check_arguments_test(
 check_arguments_test(
     name = "double_tail_procedural_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=script:generator=blocks.double_tail.double_tail:double_tail;block=//blocks/double_tail:double_tail_procedural;script=_main/blocks/double_tail/double_tail.stk.star;descriptors=_main/blocks/double_tail/double_tail_procedural_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;host=_main/ledare/layout/procedural/script_layout",
+        "--layout=script:generator=blocks.double_tail.double_tail:double_tail;block=//blocks/double_tail:double_tail_procedural;script=_main/blocks/double_tail/double_tail.stk.star;descriptors=_main/blocks/double_tail/double_tail_procedural_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;host=_main/ledare/layout/procedural/script_layout;subcell_depth=1",
         "--source=framework_tests/golden/double_tail_procedural_size_variants_golden.txtpb",
         "--target=//framework_tests:double_tail_procedural_size_variants_golden",
         "--parameters-file=gf180mcuD=_main/blocks/double_tail/double_tail_procedural_gf180mcuD_parameters.txtpb",

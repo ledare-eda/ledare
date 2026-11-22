@@ -120,7 +120,7 @@ const SAME: &[(&str, &[(&str, &str)])] = &[
         "holds.stk.star",
         &[
             ("outn_column", "outn_col/t_out-top"),
-            ("vss_strap/ground", "strap.vss.ground-vss_col/ground"),
+            ("vss_strap_ground", "strap.vss.ground-vss_col/ground"),
         ],
     ),
 ];

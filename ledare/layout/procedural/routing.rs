@@ -99,8 +99,10 @@ pub(crate) fn free(call: &Call, routing: &Routing, name: &str, of: &str) -> star
 }
 
 /// A new thing's name, the argument `name`, of a `word`: a str of one
-/// character or more that doesn't begin with `$`, the lowering's own, and
-/// that no call took.
+/// character or more that doesn't begin with `$`, the lowering's own, holds
+/// no `/`, which separates a subcell's path from the name of a thing of its
+/// own where the block's parameters name its vias (`single_cuts`' `at`,
+/// plan.rs, `owner_of`), and that no call took.
 pub(crate) fn new_name(
     call: &Call,
     routing: &Routing,
@@ -116,6 +118,14 @@ pub(crate) fn new_name(
     if name.starts_with('$') {
         return Err(call.fail(format!(
             "`name` is {}: a name that begins with `$` is the lowering's own",
+            value.to_repr()
+        )));
+    }
+    if name.contains('/') {
+        return Err(call.fail(format!(
+            "`name` is {}: a name holds no `/`, which separates a subcell's path from the \
+             name of a via of its own where the block's parameters name it, as \
+             `upper/vss_landing` in `single_cuts`' `at`",
             value.to_repr()
         )));
     }

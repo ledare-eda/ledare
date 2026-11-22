@@ -15,7 +15,7 @@ def layout():
         rail("ground", "vss"),
     ])
     pin = terminal("strap.pin", source = "ground.rail")
-    landing = via("strap/ground", bottom = "m1", top = "m2", at = pin)
+    landing = via("strap_ground", bottom = "m1", top = "m2", at = pin)
     within(landing, rail_bound("ground"), end = "right", layers = ["m1"])
     foot = via("foot", bottom = "m2", top = "m3")
     segment("strap", landing, foot, layer = "m2", direction = "right")

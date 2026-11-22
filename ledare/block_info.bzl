@@ -140,9 +140,11 @@ layout (`ledare_block`'s `layout`, a `.stk.star` file), a struct of what draws
 it: `file`, the script; `descriptors`, the descriptor set of the protos of
 the block's code, by which its parameters are read
 (`name_parameters_descriptors`); `pdks`, the block's processes, as a
-tuple; `block`, the block's label; and `host`, the File of the host's
-program, `script_layout`, in the configuration of the tools that draw it
-in their process (ledare/ledare.bzl, `_drawer_reference`).
+tuple; `block`, the block's label; `subcell_depth`, the levels of its
+subcells, as a diagram's, whose chains its layout targets declare
+(ledare/layout/layout.bzl, `_script_actions`); and `host`, the File of the
+host's program, `script_layout`, in the configuration of the tools that
+draw it in their process (ledare/ledare.bzl, `_drawer_reference`).
 `block_layout` draws it in its own actions. None for a block whose layout
 is a stick diagram or Python's, or that has none; a variant's is its
 block's.""",

@@ -374,8 +374,12 @@ actions drew. A block's `name` with a `subcell_depth` below 1 fails, saying so
 (`no_levels_test`), and a call deeper than the block's depth fails its front
 end, naming the depth that the block needs, in the build and in a tool's process
 alike. A procedural layout draws subcells too, each a function of its script's
-top level that a row of cells places, its cut read from its declarations; the
-build draws no script's subcells yet, and a tool draws them in its process alike
+top level that a row of cells places, its cut read from its declarations, and
+the build draws them by the same templates, at the block's `subcell_depth`: the
+host's plan in step 1's place, which writes the parts, and each level's chains
+of the host's run and the drawing in place of the rows, the expansion and the
+drawing, under `<block>_<pdk>_layout_script_level_<k>_*`, as a tool draws them
+in its process alike
 ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 
 ## Rows
