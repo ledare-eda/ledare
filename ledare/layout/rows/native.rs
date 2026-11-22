@@ -539,7 +539,8 @@ pub struct Placement {
     /// A row of cells' bound's cells, left to right, each its instance, its
     /// box and the layers that it doesn't leave open, over which the
     /// lowering holds the routing's metal off those layers where the PDK
-    /// fills them, but on the row's pins; none of a subcell (`Object.cells`).
+    /// fills them, but on the row's pins; of a subcell, the blocks that it
+    /// places, at any depth, where the row stands them (`Object.cells`).
     pub object_cells: ByName<Vec<(String, Rect, Vec<String>)>>,
     /// The objects that stand for no layer, their `object_layers` empty: a
     /// row of cells' bound where every cell of it leaves every layer open,
@@ -1396,8 +1397,13 @@ fn passive_row(
 /// that the decks can't tell from its own or ask more of than the rules,
 /// with their spaces (`instances::Open::also`). Its nets are its instances' connections'.
 /// Its bound gives its cells too, each with the layers that it doesn't leave
-/// open (`Placement::object_cells`), but those of `subcells`, whose boxes are
-/// no block's.
+/// open (`Placement::object_cells`); of each cell of `subcells`, whose box is
+/// no block's, the blocks that it places instead, at any depth, each where
+/// it stands, with the layers that its own cell doesn't leave open
+/// (`instances::Inner`), so that the lowering keeps the routing off the
+/// regions that `finish` reserves over the cell assembled with the subcell,
+/// but on the row's pins, the subcell's, which is stricter than `finish`,
+/// which takes the block's own metal under a shape too.
 #[allow(clippy::too_many_arguments)]
 fn instance_row(
     tech: &Tech,
@@ -1464,16 +1470,20 @@ fn instance_row(
             .insert(&bound_name, drawn.crosses.clone());
     }
     // Each cell that is a block's, with the layers that it reserves; a
-    // subcell's box is no block's, and gives none.
-    let cells = drawn
-        .cells
-        .iter()
-        .filter(|c| !subcells.contains_key(&c.instance))
-        .map(|c| {
+    // subcell's box is no block's, and gives the blocks inside it instead,
+    // each with its own.
+    let mut cells = Vec::new();
+    for c in &drawn.cells {
+        if subcells.contains_key(&c.instance) {
+            for block in &c.blocks {
+                let layers = cells::reserved_layers(tech, &block.opened);
+                cells.push((block.instance.clone(), block.bbox, layers));
+            }
+        } else {
             let layers = cells::bound_layers(tech, std::slice::from_ref(c));
-            (c.instance.clone(), c.bbox, layers)
-        })
-        .collect();
+            cells.push((c.instance.clone(), c.bbox, layers));
+        }
+    }
     records.object_cells.insert(&bound_name, cells);
     let mut metal = Vec::new();
     for cell in &drawn.cells {

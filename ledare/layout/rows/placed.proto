@@ -224,8 +224,10 @@ message Object {
   // on a layer that the PDK fills and the cell doesn't leave open, but where
   // it stands on a pin of the row's, as `finish` refuses a parent's metal
   // over a cell's box on a layer that the cell fills, and the gap between
-  // two cells is no cell's. A subcell's cell gives none: its box is no
-  // block's, and the blocks inside it are what fill.
+  // two cells is no cell's. A subcell's cell gives none of its own box,
+  // which is no block's, but each block that it places, at any depth, where
+  // the row stands it, with the layers that the block's own cell doesn't
+  // leave open, as the blocks inside it are what fill.
   repeated RowCell cells = 10;
 }
 

@@ -285,30 +285,32 @@ that the graph leaves out, a fill or a touching wire, as drawn; a pin that a
 meet joins to another refuses what the other refuses (decisions/routing.md, "A
 via joined to a cell's pin on the pin's layer draws no cut that the pin refuses,
 ..."). A row of cells' bound gives its cells too (`Object.cells`), each its
-instance, its box and the layers that it doesn't leave open, but a subcell,
-whose box is no block's; and on each layer that the PDK fills and a cell doesn't
-leave open, no shape of the routing stands over what of that cell's box its fill
-may reach, the box within the ring that the fill keeps clear at its edge
-(`FillLayer.edge_nm`), but within one of the row's pins on that layer, on each
-side where the pin stops short of the region's edge: a column on a pin, a via's
-pad at a pin and a continued rail stand so, and the seam between two cells is no
-cell's. The proof holds it for every shape, ordered or not, by the differences,
-and the drawing again on its final geometry; where the differences prove a
-shape, a choice via's at every way of its cuts, neither clear of a cell nor on a
-pin, the order completion offers its relations to the bound, so that a column
-that can stand beside the row does, and one whose joins hold it over a cell is
-refused, an Unproven that names the shape, the bound and the cell, by the row's
-reserved metal (decisions/routing.md, "A row of cells' cells hold the routing's
-metal off the layers that they fill, ..."). With `layers=["m2"]` an order
-separates only their shapes on the same one of those layers, and any of their
-shapes from a layerless object such as a rail: where they face. The layer names
-may include cuts, for example `layers=["via1"]`, to order the cuts while
-allowing their metal pads to overlap. An item with no shape on the order's
-layers is refused, since the order would separate nothing. Shapes the order no
-longer separates are still checked, and an unproven separation is still an
-error. A shape drawn before the routing is held by the smallest object whose
-rectangle contains it of those that stand for its layer, none of no layer, and
-completion orders a route against that holder.
+instance, its box and the layers that it doesn't leave open; a subcell, whose
+box is no block's, gives each block that it places instead, at any depth, where
+it stands, with the layers that the block's own cell doesn't leave open; and on
+each layer that the PDK fills and a cell doesn't leave open, no shape of the
+routing stands over what of that cell's box its fill may reach, the box within
+the ring that the fill keeps clear at its edge (`FillLayer.edge_nm`), but within
+one of the row's pins on that layer, on each side where the pin stops short of
+the region's edge: a column on a pin, a via's pad at a pin and a continued rail
+stand so, and the seam between two cells is no cell's. The proof holds it for
+every shape, ordered or not, by the differences, and the drawing again on its
+final geometry; where the differences prove a shape, a choice via's at every way
+of its cuts, neither clear of a cell nor on a pin, the order completion offers
+its relations to the bound, so that a column that can stand beside the row does,
+and one whose joins hold it over a cell is refused, an Unproven that names the
+shape, the bound and the cell, by the row's reserved metal
+(decisions/routing.md, "A row of cells' cells hold the routing's metal off the
+layers that they fill, ..."). With `layers=["m2"]` an order separates only their
+shapes on the same one of those layers, and any of their shapes from a layerless
+object such as a rail: where they face. The layer names may include cuts, for
+example `layers=["via1"]`, to order the cuts while allowing their metal pads to
+overlap. An item with no shape on the order's layers is refused, since the order
+would separate nothing. Shapes the order no longer separates are still checked,
+and an unproven separation is still an error. A shape drawn before the routing
+is held by the smallest object whose rectangle contains it of those that stand
+for its layer, none of no layer, and completion orders a route against that
+holder.
 
 A within holds an item within an object across x, which no order can, as an
 order keeps two things apart: graph.py's

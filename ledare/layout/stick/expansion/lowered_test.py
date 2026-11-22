@@ -325,13 +325,14 @@ from ledare.layout import abutment, cell_pb2, pinning, statements_pb2
 from ledare.layout.cell import Edge, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.fill import fill_exclusion
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows, _gaps_alike
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of, room
 from ledare.layout.routing.lowering.metric import BoxDependent, ConstraintError
 from ledare.layout.routing.lowering.results import Unproven
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import (
     Alike,
@@ -349,6 +350,7 @@ from ledare.layout.statements import (
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import Mirrored, Symmetric
 from ledare.schematic.schematic import (
@@ -477,7 +479,27 @@ _CELLS = (
 )
 
 
-def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
+# The fixtures' rows of cells' instances (`cells_block`): each one's child,
+# by its name in fixtures/library.txtpb, and its ports' nets.
+_INSTANCES: dict[str, tuple[str, dict[str, str]]] = {
+    "X1": ("stage", {"a": "bias", "y": "mid", "vdd": "vdd", "vss": "vss"}),
+    "X2": ("stage", {"a": "mid", "y": "tail", "vdd": "vdd", "vss": "vss"}),
+    "X3": ("plug", {"vss": "vss"}),
+    "X4": ("bar", {"vss": "vss"}),
+    "X5": ("big", {"p": "bias"}),
+    "X6": ("tab", {"vss": "vss"}),
+    "X7": ("twin", {"l": "outp", "r": "outn", "p": "inp", "q": "inn"}),
+    "XK": ("plank", {"p": "bias"}),
+    "XS": ("strip", {"d": "tail", "h": "mid", "o": "bias", "s": "vss"}),
+    "XU": ("strip", {"d": "tail", "h": "mid", "o": "bias", "s": "vss"}),
+    "XV": ("strip", {"d": "tail", "h": "mid", "o": "bias", "s": "vss"}),
+    "XW": ("strip", {"d": "tail", "h": "mid", "o": "bias", "s": "vss"}),
+}
+
+
+def cells_block(
+    pdk: pdk_lib.Pdk, only: Sequence[str] | None = None
+) -> tuple[Block, dict[str, str]]:
     """The block of the fixtures' rows of cells (fixtures/circuit.txtpb's
     instances) and the names of its children's modules, which their blocks'
     digests name, by their names in fixtures/library.txtpb: `stage`, an
@@ -490,7 +512,10 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     bias; and `turn`, of ports u and w, and `tie`, of a port c, which the
     expansion's fixtures alone place.
     Each child's devices are its own business: the parent's rows place its
-    cell."""
+    cell. Where `only` names some of the instances, the block holds those
+    alone, and the ports of their nets, as a diagram with subcells, which
+    places every instance of its block, draws one (stick_format.md,
+    "Subcells")."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(1), l=units.nm(500))
     stage = Netlist()
@@ -529,33 +554,27 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     strip.add("MN", nmos, d="s", g="h", s="o", b="d")
     blocks["strip"] = strip.build("strip", [inp("d"), inp("h"), inp("o"), inp("s")])
     netlist = Netlist()
-    netlist.add("X1", blocks["stage"], a="bias", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", blocks["stage"], a="mid", y="tail", vdd="vdd", vss="vss")
-    netlist.add("X3", blocks["plug"], vss="vss")
-    netlist.add("X4", blocks["bar"], vss="vss")
-    netlist.add("X5", blocks["big"], p="bias")
-    netlist.add("X6", blocks["tab"], vss="vss")
-    netlist.add("X7", blocks["twin"], l="outp", r="outn", p="inp", q="inn")
-    netlist.add("XK", blocks["plank"], p="bias")
-    netlist.add("XS", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
-    netlist.add("XU", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
-    netlist.add("XV", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
-    netlist.add("XW", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
+    placed = [name for name in _INSTANCES if only is None or name in only]
+    for name in placed:
+        child, nets = _INSTANCES[name]
+        netlist.add(name, blocks[child], **nets)
     # The two strips a pair of the schematic's, which a row mirrors.
-    netlist.add_intents(Symmetric(("XS", "XU")))
+    if {"XS", "XU"} <= set(placed):
+        netlist.add_intents(Symmetric(("XS", "XU")))
+    used = {net for name in placed for net in _INSTANCES[name][1].values()}
+    ports = [
+        bias("bias"),
+        inp("inp"),
+        inp("inn"),
+        out("outp"),
+        out("outn"),
+        out("mid"),
+        out("tail"),
+        supply("vdd"),
+        ground("vss"),
+    ]
     parent = netlist.build(
-        "stick_lowered_cells",
-        [
-            bias("bias"),
-            inp("inp"),
-            inp("inn"),
-            out("outp"),
-            out("outn"),
-            out("mid"),
-            out("tail"),
-            supply("vdd"),
-            ground("vss"),
-        ],
+        "stick_lowered_cells", [port for port in ports if port.name in used]
     )
     return parent, {name: b.name for name, b in blocks.items()}
 
@@ -2970,6 +2989,372 @@ class LoweredTest(unittest.TestCase):
             apply_lowering(layout, lone, native.pins, objects_of(native))
 
 
+def _subcell_cells(
+    block: Block,
+    kids: ChildCells,
+    name: str,
+    placed: Sequence[tuple[str, Transform]],
+    pdk: str,
+    opened: Sequence[str] = (),
+    own: Sequence[cell_pb2.Shape] = (),
+) -> cell_pb2.Library:
+    """The cells of `block`'s subcell `name` drawn by hand, as its own
+    drawing would leave them once it flattened what it calls, as the rows'
+    fixture of a subcell is (rows/testdata/subcell_chain.txtpb): each
+    instance of `placed` at its transform, its child's cell among the
+    Library's, and as the subcell's pins each of its blocks' pins on the
+    block's net, as its `pass_through` would pass them, of a cell marked a
+    subcell's, which leaves `opened` open, as its `leave_open` would, and
+    draws the shapes `own` of its own, as its routing would. The fixtures'
+    children's cells are drawn by hand for the lowering alone, and finish no
+    drawing of their own."""
+    library = cell_pb2.Library(pdk=pdk, top=f"{block.name}/{name}")
+    top = library.cells.add(name=library.top)
+    top.geometry.subcell = True
+    top.geometry.shapes.extend(own)
+    if opened:
+        top.geometry.open_layers.add(
+            layers=opened, why="its placer's track joins its pins over it"
+        )
+    by_module = {c.library.top: c.library for c in kids}
+    instances = {i.name: i for i in block.module.netlist.instances}
+    copied: set[str] = set()
+    for instance, t in placed:
+        module = instances[instance].module
+        child = by_module[module]
+        if module not in copied:
+            library.cells.extend(child.cells)
+            copied.add(module)
+        top.geometry.placements.add(
+            name=instance,
+            cell=module,
+            x=t.x,
+            y=t.y,
+            rotation=t.rotation,
+            mirror=t.mirror,
+        )
+        nets = {c.port: c.net for c in instances[instance].connections}
+        (cell,) = [c for c in child.cells if c.name == module]
+        for pin in cell.geometry.pins:
+            top.geometry.pins.add(
+                net=nets[pin.net],
+                layer=pin.layer,
+                rect=t.rect(Rect.of(pin.rect)).proto(),
+            )
+    return library
+
+
+class SubcellReservedTest(unittest.TestCase):
+    """A row of cells that places a subcell holds the routing off the blocks
+    that the subcell places, at any depth, each on the layers that its own
+    cell fills, where its fill may reach, and off nothing of the subcell's
+    own box (placed.proto's `Object.cells`; stick_format.md, "Subcells"): a
+    diagram with a subcell read by the front end given its subcells'
+    directories at the block's depth, its rows placed, its subcells' cells
+    drawn by hand (`_subcell_cells`), and its own layout's derived source
+    expanded on them and lowered, as the drawing step lowers it."""
+
+    # The rows that the last lowering of `lowered` drew on.
+    rows: NativeRows
+
+    def lowered(
+        self,
+        text: str,
+        pdk_name: str,
+        only: Sequence[str],
+        cells: dict[str, Sequence[tuple[str, Transform]]],
+        depth: int = 1,
+        opened: Sequence[str] = (),
+        shapes: Sequence[cell_pb2.Shape] = (),
+    ) -> tuple[Layout, DrawnGraph]:
+        """The diagram `text` placed and expanded as `placed` does it, and
+        its own layout lowered: its layout and what the lowering drew."""
+        layout, native, expanded = self.placed(
+            text, pdk_name, only, cells, depth, opened, shapes
+        )
+        if expanded.abut:
+            layout.abut(*_edges(expanded.abut))
+        layout.state(*(statement_of_message(m) for m in expanded.statements))
+        drawn = apply_lowering(
+            layout, graph_of_message(expanded.graph), native.pins, objects_of(native)
+        )
+        self.rows = drawn.native or native
+        return layout, drawn
+
+    def placed(
+        self,
+        text: str,
+        pdk_name: str,
+        only: Sequence[str],
+        cells: dict[str, Sequence[tuple[str, Transform]]],
+        depth: int = 1,
+        opened: Sequence[str] = (),
+        shapes: Sequence[cell_pb2.Shape] = (),
+    ) -> tuple[Layout, NativeRows, expansion_pb2.Expanded]:
+        """The diagram `text`, of the fixtures' block of the instances
+        `only`, on `pdk_name` at the depth `depth`, each subcell of level 1
+        that `cells` names drawn by hand as its instances placed so, leaving
+        `opened` open and drawing `shapes` of its own: its layout, its rows
+        placed and its own layout's derived source expanded on them."""
+        pdk = pdk_lib.load(pdk_name)
+        block, modules = cells_block(pdk, only)
+        kids = children(modules, pdk_name)
+        descriptors = Path(_file("--descriptors"))
+        programs = diagram.Programs(
+            Path(_file("--stick_declarations")),
+            Path(_file("--stick_expand")),
+            Path(_file("--pdk-descriptors")),
+        )
+        parameters = diagram.parameters_of(descriptors, PARAMETERS, b"")
+        pdks = ("gf180mcuD", "sky130A")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            path = work / "block.stk"
+            path.write_text(text)
+            for kind, data in (
+                ("parameters", b""),
+                ("circuit", block.package.SerializeToString(deterministic=True)),
+                ("images", b""),
+            ):
+                (work / f"{kind}.binpb").write_bytes(data)
+            variant = diagram.Variant(
+                name="fixture",
+                pdk=pdk_name,
+                message=PARAMETERS,
+                parameters=work / "parameters.binpb",
+                circuit=work / "circuit.binpb",
+                images=work / "images.binpb",
+                descriptor=Path(_file(f"--{pdk_name}")),
+            )
+            given = diagram.Subcells(work / "subcells", work / "parts", work / "source")
+            declared, statements = (
+                work / "declarations.binpb",
+                work / "statements.binpb",
+            )
+            diagram.declarations(
+                programs,
+                diagram.Diagram(path, descriptors, pdks, "fixture"),
+                variant,
+                declared,
+                statements,
+                depth,
+                given,
+            )
+            subcells = [
+                placement_pb2.Subcell(
+                    part=part_pb2.Part.FromString(
+                        (given.directory / "level_1" / name / "part.binpb").read_bytes()
+                    ),
+                    cells=_subcell_cells(
+                        block, kids, name, placed, pdk_name, opened, shapes
+                    ),
+                )
+                for name, placed in cells.items()
+            ]
+            layout = Layout(block, pdk, kids, subcells)
+            native = diagram.place(
+                layout,
+                parameters,
+                Declarations.FromString(declared.read_bytes()),
+                statements_pb2.Statements.FromString(statements.read_bytes()),
+                "fixture",
+            )
+            rows = work / "rows.binpb"
+            rows.write_bytes(diagram.rows_of(native))
+            output = work / "expanded.binpb"
+            own = diagram.Diagram(
+                diagram.derived_source(given.source), descriptors, pdks, "fixture"
+            )
+            diagram.expand(programs, own, variant, rows, output, subcells=given.parts)
+            expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
+        self.rows = native
+        return layout, native, expanded
+
+    def test_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block(
+        self,
+    ) -> None:
+        # The column of bias on m3, standing on XK's pin above, run down
+        # across the row that places `held`, which places X5, which fills
+        # m3: the lowering refuses it, naming the column, the row and X5, as
+        # it refuses the column across X5 placed by the block itself; with
+        # `held` mirrored, turned 180 and a quarter, and one level deeper, `held`
+        # placed by `wrap`, which the row places, at a depth of 2.
+        text = Path(_file("--subcell_reserved")).read_text()
+        outer = (
+            "def wrap():\n"
+            "    return layout(\n"
+            "        frames = [\n"
+            "            frame(\n"
+            "                columns = [\n"
+            "                    left_end(r),\n"
+            "                    right_end(r),\n"
+            "                ],\n"
+            "                rows = [\n"
+            "                    r := cells(held()),\n"
+            "                ],\n"
+            "            ),\n"
+            "        ],\n"
+            "        statements = [\n"
+            "            pass_through(r),\n"
+            "        ],\n"
+            "    )\n\n\n"
+        )
+        cases = (
+            ("held", "upright", text, 1),
+            (
+                "held",
+                "mirrored",
+                text.replace("cells(held())", 'cells(held(), mirrored = ["held"])'),
+                1,
+            ),
+            (
+                "held",
+                "turned",
+                text.replace("cells(held())", 'cells(held(), turned = {"held": 180})'),
+                1,
+            ),
+            (
+                "held",
+                "quarter",
+                text.replace("cells(held())", 'cells(held(), turned = {"held": 90})'),
+                1,
+            ),
+            (
+                "wrap",
+                "nested",
+                text.replace("\nlayout(\n", "\n" + outer + "layout(\n", 1).replace(
+                    "wide := cells(held())", "wide := cells(wrap())"
+                ),
+                2,
+            ),
+        )
+        for pdk in ("gf180mcuD", "sky130A"):
+            for name, label, case, depth in cases:
+                with (
+                    self.subTest(pdk=pdk, case=label),
+                    self.assertRaisesRegex(
+                        Exception,
+                        r"c/\S+ \(m3, bias\) and row\.wide \(m3, \) lack a proven "
+                        r"separation, as the first stands over X5, a cell of row\.wide "
+                        r"that fills m3, .*no order can keep them apart",
+                    ),
+                ):
+                    self.lowered(
+                        case, pdk, ("XK", "X5"), {name: (("X5", Transform()),)}, depth
+                    )
+
+    def test_a_column_across_a_subcells_empty_interior_lowers(self) -> None:
+        # The same column, `held` drawn by hand with a stub of its own on m1
+        # at its origin and X5 60 um right of it, so that its box, 90 um
+        # across, holds 59.6 um that no block fills: the rows give X5 alone
+        # for `held`'s row, its box where `held` stands it, upright and
+        # mirrored, and the column, held over XK's pin, runs down through
+        # `held`'s empty interior, off X5, and lowers; `finish`'s check of
+        # the assembled cell finds nothing over a block. On sky130A, as the
+        # mixed case below.
+        text = Path(_file("--subcell_reserved")).read_text()
+        stub = cell_pb2.Shape(
+            layer="m1", net="bias", rect=cell_pb2.Rect(x0=0, y0=0, x1=400, y1=400)
+        )
+        for case in (
+            text,
+            text.replace("cells(held())", 'cells(held(), mirrored = ["held"])'),
+        ):
+            with self.subTest(mirrored="mirrored" in case):
+                layout, drawn = self.lowered(
+                    case,
+                    "sky130A",
+                    ("XK", "X5"),
+                    {"held": (("X5", Transform(60000, 0)),)},
+                    shapes=(stub,),
+                )
+                ((name, box, layers),) = self.rows.object_cells["row.wide"]
+                self.assertEqual(name, "X5")
+                self.assertIn("m3", layers)
+                self.assertNotIn("m4", layers)
+                assert self.rows.placed is not None
+                (placement,) = [
+                    p
+                    for r in self.rows.placed.placed_rows
+                    for p in r.placements
+                    if p.name == "held"
+                ]
+                t = Transform(
+                    placement.x, placement.y, placement.rotation, placement.mirror
+                )
+                self.assertEqual(box, t.rect(Rect(60000, 0, 90000, 30000)))
+                held = t.rect(Rect(0, 0, 90000, 30000))
+                run = [
+                    s.rect
+                    for o, s in drawn.shapes
+                    if o.startswith("c/") and s.layer == "m3"
+                ]
+                inside = [
+                    r
+                    for r in run
+                    if held.x0 <= r.x0
+                    and r.x1 <= held.x1
+                    and r.y0 < held.y1
+                    and held.y0 < r.y1
+                ]
+                self.assertTrue(inside, (run, held))
+                for r in run:
+                    self.assertFalse(
+                        box.x0 < r.x1
+                        and r.x0 < box.x1
+                        and box.y0 < r.y1
+                        and r.y0 < box.y1,
+                        (r, box),
+                    )
+                rings = {
+                    f.layer: f.edge_nm
+                    for f in layout.pdk.descriptor.verification.fill.layers
+                }
+                self.assertEqual(
+                    fill_exclusion.over_reserved(layout._assembled(), rings), []
+                )
+
+    def test_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
+        self,
+    ) -> None:
+        # XK, which leaves m3 open, beside XV, which fills it, in `held`'s
+        # one row of cells: the column of bias on m3, joined to XK's pin by a
+        # track on m4 over the row, runs down over XK, as `held`'s box
+        # reserves nothing of its own and XK reserves no m3, though the row's
+        # bound stands for m3 as XV fills it; and `finish`'s check of the
+        # assembled cell finds nothing over a block. On sky130A, whose fill
+        # keeps 5 nm from a cell's edge, where gf180mcuD's 6 um would leave
+        # both cells no fill.
+        text = Path(_file("--subcell_mixed")).read_text()
+        # XK, 2400 nm across, at held's origin, and XV 3000 nm to its right.
+        layout, drawn = self.lowered(
+            text,
+            "sky130A",
+            ("XK", "XV"),
+            {"held": (("XK", Transform()), ("XV", Transform(3000, 0)))},
+            opened=("m4",),
+        )
+        self.assertIn("m3", self.rows.object_layers["row.mixed"])
+        boxes = {i: r for i, r, _ in self.rows.object_cells["row.mixed"]}
+        self.assertEqual(sorted(boxes), ["XK", "XV"])
+        layers = {i: ls for i, _, ls in self.rows.object_cells["row.mixed"]}
+        self.assertNotIn("m3", layers["XK"])
+        self.assertIn("m3", layers["XV"])
+        run = [
+            s.rect for o, s in drawn.shapes if o.startswith("c/") and s.layer == "m3"
+        ]
+        self.assertTrue(run, "c draws nothing on m3")
+        xk = boxes["XK"]
+        self.assertTrue(
+            any(xk.x0 < r.x1 and r.x0 < xk.x1 and r.y0 < xk.y1 for r in run),
+            (run, xk),
+        )
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertEqual(fill_exclusion.over_reserved(layout._assembled(), rings), [])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     flags = [
@@ -3104,6 +3489,8 @@ def main() -> None:
         "--cells_pin_wide_gap",
         "--unordered",
         "--library",
+        "--subcell_reserved",
+        "--subcell_mixed",
     ]
     for flag in flags:
         parser.add_argument(flag, required=True)

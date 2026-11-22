@@ -868,21 +868,22 @@ the layers that they leave open are objects of their layer and net
 as its own (`native.object_spaces`, more from a piece of wide metal); and its
 `placements` are where the layout places them. The bound gives its cells too
 (`native.object_cells`), each its instance, its box and the layers that it
-doesn't leave open, but a subcell, whose box is no block's: the lowering keeps
-the routing's metal off each cell on each of those layers that the PDK fills,
-within the ring that a cell's fill keeps clear at its edge, but on the row's
-pins, as `finish` keeps a parent's metal off each block's fill. The bound stands
-too for a layer that the decks can't tell from one that its cells draw and fill,
-as a top plate's cuts are on via3's GDS layer on sky130A, and keeps from the
-routing's metals and cuts the largest space that any rule asks between them and
-a layer that its cells fill, less how far within the bound that layer's shapes
-are, as a MIM top plate asks 0.4 um of via3; but from the routing's metal on a
-layer that its cells fill, what each of their shapes there asks by its piece,
-less its own inset, so a narrow pin at the cells' edge asks its layer's drawn
-space, and only wide metal the wide metal's. Two cells across a seam, side by
-side or stacked, still keep the seam's table's space whatever their widths. Each
-contact names the cuts that no via may draw on its pin's metal or on the
-routing's metal of its layer joined to it, each with why
+doesn't leave open; of a subcell, whose box is no block's, each block that it
+places, at any depth, where the row stands it, with its own cell's layers: the
+lowering keeps the routing's metal off each cell on each of those layers that
+the PDK fills, within the ring that a cell's fill keeps clear at its edge, but
+on the row's pins, as `finish` keeps a parent's metal off each block's fill. The
+bound stands too for a layer that the decks can't tell from one that its cells
+draw and fill, as a top plate's cuts are on via3's GDS layer on sky130A, and
+keeps from the routing's metals and cuts the largest space that any rule asks
+between them and a layer that its cells fill, less how far within the bound that
+layer's shapes are, as a MIM top plate asks 0.4 um of via3; but from the
+routing's metal on a layer that its cells fill, what each of their shapes there
+asks by its piece, less its own inset, so a narrow pin at the cells' edge asks
+its layer's drawn space, and only wide metal the wide metal's. Two cells across
+a seam, side by side or stacked, still keep the seam's table's space whatever
+their widths. Each contact names the cuts that no via may draw on its pin's
+metal or on the routing's metal of its layer joined to it, each with why
 (`NativeContact.no_cuts`): those that a shape of the row's cells stands nearer
 the pin than the decks ask of them, past the rules between the layers, as
 sky130A's capm.8 holds via2 0.14 um from a top plate, and gf180mcuD's via3 on a
