@@ -102,20 +102,6 @@ layout(
                 tail2 := track(wire("tail", [contacts(pair2, "tail"), K, T, Q])),
                 bias := row(
                     "M5 M6 | M6 M5",
-                    above = [
-                        t_ibias := track(
-                            wire(
-                                "ibias",
-                                end(),
-                                gate(bias, "ibias"),
-                                end(),
-                                pin = True,
-                                why = """
-                                    ibias's pin, over the diode's gate strap: a strap takes no pin
-                                """,
-                            ),
-                        ),
-                    ],
                     below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), T]))],
                     sd = "down",
                 ),
@@ -134,14 +120,13 @@ layout(
             straps = [
                 strap("x", contacts(load1, "x"), gate(load1, "x")),
                 strap("x", contacts(load2, "x"), gate(load2, "x")),
-                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias"), pin = True),
             ],
             symmetry = [
                 mirror_x(
                     nets = {"inp": "inn", "x": "out"},
                     columns = {V: W, K: Q, S: R, E: U, G: P, X: O, T: T, inn_step: inp_step},
                 ),
-                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_top, x_top]),
                 half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out_low, x_low]),
                 half_turn(
                     nets = {"inn": "inp"},
@@ -149,7 +134,6 @@ layout(
                     within = [i3, i0],
                 ),
                 half_turn(nets = {"x": "out"}, columns = {X: O}, within = [x1, out1]),
-                half_turn(nets = {"x": "out"}, columns = {X: O}, within = [out2, x2]),
             ],
         ),
     ],
