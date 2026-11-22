@@ -1387,27 +1387,27 @@ readers already handle both kinds).
 **Pins are the ports of a block's cell, on its edges' reach.** A pin is a
 rectangle of a port's net on a conductor; the cell's pins are what a block
 placing it connects to, by net (`Instance.pins("y")`), without knowing how it is
-drawn inside. A picture's pin is the wire that a port's label exports, of either
-direction, on any metal: a horizontal `m2` wire (the current mirror's `iout`,
-the mirror bank's `outa` and `outb`), a wire that an arrow ends at any edge, or
-the whole of a column that a port marked `↕` is on, such as a strap from the
-bottom edge to the top (layout.md, "Pins"; routing.md, "A port marked `↕`
-exports its whole column, end to end; ..."). A block placing cells side by side
-joins their vertical pins below `m4`, over the cells' height or reaching the
-edge where the schematic says that a parent joins the port, with one `m4` wire
-across them (`Layout.connect`), which is in turn a pin of its own cell; it joins
-a pin of another shape where its via's pad fits within it, and a parent draws
-its own route to one that `connect` can't join. (The rows engine put every
-port's pin on an `m3` column over the cell's height.) `finish` checks that every
-pin is on its net's metal: its net's shapes on its layer cover it, one or
-several, as a stick diagram's tap rail exported to both edges is one pin over
-its pieces to the edges and the rows' rail between (routing.md, "A tap rail's
-`pin = True` with both edges in its `to` is one pin ..."). *Rejected:* pins at
-points (a parent's wire must then go to that point, around whatever is in the
-way); a general router for blocks of blocks (not needed by side-by-side blocks,
-and hard to keep predictable); a pin within one shape (a pin over a rail and the
-wires that take it on would need a shape drawn again over them, metal that
-merges with theirs).
+drawn inside. A stick diagram's pin is the thing, or the piece of it, that its
+`pin` makes one, of either direction, on any metal: a horizontal `m2` wire (the
+current mirror's `iout`, the mirror bank's `outa` and `outb`), a wire or column
+that its `to` runs on to an edge, or the whole of a column with `pin = True`,
+such as a strap from the bottom edge to the top (layout.md, "Pins"; routing.md,
+"A column's `pin` says which of its metal is the pin: ..."). A block placing
+cells side by side joins their vertical pins below `m4`, over the cells' height
+or reaching the edge where the schematic says that a parent joins the port, with
+one `m4` wire across them (`Layout.connect`), which is in turn a pin of its own
+cell; it joins a pin of another shape where its via's pad fits within it, and a
+parent draws its own route to one that `connect` can't join. (The rows engine
+put every port's pin on an `m3` column over the cell's height.) `finish` checks
+that every pin is on its net's metal: its net's shapes on its layer cover it,
+one or several, as a stick diagram's tap rail exported to both edges is one pin
+over its pieces to the edges and the rows' rail between (routing.md, "A tap
+rail's `pin = True` with both edges in its `to` is one pin ..."). *Rejected:*
+pins at points (a parent's wire must then go to that point, around whatever is
+in the way); a general router for blocks of blocks (not needed by side-by-side
+blocks, and hard to keep predictable); a pin within one shape (a pin over a rail
+and the wires that take it on would need a shape drawn again over them, metal
+that merges with theirs).
 
 **Blocks side by side are as close as the rules between their shapes allow.**
 `Layout.side_by_side` places blocks from left to right, their bottoms level, and
@@ -1668,15 +1668,15 @@ Abutting neighbours' rails meet at the same height, which the parent's placement
 gives them; a strap's place along the edge, like a pin's, is stated where a
 parent's grid must line up with it. The rows' and pictures' layers already keep
 `m4` and above free over their cells ("Pins are the ports of a block's cell, on
-its edges' reach"). A picture draws a rail on to the edge with an arrow on its
-line, `←` or `→`, and exports it by naming it as a port (`── @vss ──`), and a
-strap with a port marked `↕` beside its column (pictures.md, "Rails to the
-cell's edges", "Whole columns"). *Rejected:* supplies as signal pins over the
-cell's height (a parent's wire then runs over the cell, and every block's supply
-columns cost a column each); a ring around each cell (a parent can abut two
-rings only by doubling them, and a picture doesn't draw one); straps on `m2` or
-`m4` (`m2` carries the pictures' tracks across every column, and `m4` is the
-parent's).
+its edges' reach"). A stick diagram takes a rail on to the edge with its `to`
+and exports it with its `pin`, and a strap by a column beside it with
+`pin = True`
+([stick_format.md, Edges and pins](../stick_format.md#edges-and-pins)).
+*Rejected:* supplies as signal pins over the cell's height (a parent's wire then
+runs over the cell, and every block's supply columns cost a column each); a ring
+around each cell (a parent can abut two rings only by doubling them, and a
+picture doesn't draw one); straps on `m2` or `m4` (`m2` carries the pictures'
+tracks across every column, and `m4` is the parent's).
 
 **A block carries its own fill, its PDK's generator's, and marks over its box
 that keep a parent's fill and a chip's off it; a parent routes over a block only

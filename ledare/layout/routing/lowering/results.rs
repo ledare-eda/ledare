@@ -296,7 +296,7 @@ pub struct Ruled {
 /// fewer layers may, and the separation proof may still: it reads each
 /// pair of their shapes, where an order holds all of an object's shapes on
 /// its layers together, and the solve's other rows, where the differences
-/// are only some of them (decisions/routing.md, "A picture's
+/// are only some of them (decisions/routing.md, "Every
 /// layout completes its orders in the lowering's solve, ...").
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuledOut {

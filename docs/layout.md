@@ -19,16 +19,16 @@ diagram's, a script's and a picture's routing is the routing IR, which
 connections directly, by `Layout.connect`, `via` and `add`, outside the IR. A
 leaf block's Python layout places its transistors in named rows
 (`layout.place_rows`), or in frames of rows side by side
-(`layout.place_frames`), and routes them from [routing pictures](pictures.md),
-drawings of the wires on the placed rows, until its block is ported to a stick
-diagram; the inverter's diagram (`blocks/inverter/inverter.stk`) is the example
-that [writing_a_block.md](writing_a_block.md#layout) walks through. The ways to
-draw, of which a Python layout mixes `Layout`'s:
+(`layout.place_frames`), and routes them from routing pictures, drawings of the
+wires on the placed rows, until its block is ported to a stick diagram; the
+inverter's diagram (`blocks/inverter/inverter.stk`) is the example that
+[writing_a_block.md](writing_a_block.md#layout) walks through. The ways to draw,
+of which a Python layout mixes `Layout`'s:
 
 |  | For | How |
 | -- | -- | -- |
 | A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a block, its children placed as cells in rows among them, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the buck stage, the current DAC, the power switch, the current mirror, the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the StrongARM, the double tail, the low-offset OTA, the folded cascode and the resistor-load preamplifier draw so: every block that drew a picture draws from its diagram since the last port, and the pictures go ([proposals/stick_blocks.md](proposals/stick_blocks.md), steps 5 and 7) |
-| `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| `layout.place_rows` or `place_frames`, then the routing's `lower` (`ledare.layout.routing`) | Not a block's: the framework's build actions, which draw a diagram or a script so, and Ledare's tests. Block code may not import `ledare.layout.routing` ([blocks.md, Strict scope](decisions/blocks.md#all-blocks)); a block draws its transistors' rows, and resistors and capacitors among them or alone, from a stick diagram, or from a procedural layout where a diagram can't state its routing (the rows above and below) | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the layout states the routing as the routing IR on the placed rows, which the lowering sizes and places ([lowering.md](lowering.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a leaf block that a diagram can't state, as routes that the sizes choose between, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixture (`//ledare/tests/script_layout_test:drawn`) draws so |
 | `layout.cell.place`, given a child's cell (`layout.children.cell`) | A child's drawn cell placed in Python, as Ledare's tests place one; a block made of blocks places them in its diagram's row of cells (above) | Places the cell at the origin, to be moved with `move`, `place` and `orient`; the parent's own wires, vias and pins join it ([Blocks of blocks](#blocks-of-blocks)) |
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws | Drawn at their sizes; placed and wired by the generator |
@@ -290,16 +290,16 @@ native = layout.place_rows(
 - `|` is the axis of a symmetric layout: each half is drawn from its own
   transistors and the right one mirrored, so names at mirrored places are pairs,
   of one size, or the same device (`M0 | M0`). Mirroring maps nets too (M1's
-  drain to M2's), so that a picture can draw the two sides' wiring as mirror
+  drain to M2's), so that a layout can draw the two sides' wiring as mirror
   images, which gives them the same parasitics
-  ([pictures.md](pictures.md#symmetry)). The schematic's symmetric and mirrored
-  pairs must be mirrored, and every pair of different transistors that the rows
-  mirror must be one of them. Electrical equality is declared separately with
-  `parasitic_symmetry()`. Declare pairs as symmetric pairs if they are a
-  symmetry of the circuit (with the pairs of other parts that it needs, which
-  the error names), and mirrored pairs (`mirrored(...)` in the schematic's
-  `intents`) if they are mirrored only to match them, as a current mirror load
-  is, whose diode is on one side.
+  ([stick_format.md](stick_format.md#symmetry)). The schematic's symmetric and
+  mirrored pairs must be mirrored, and every pair of different transistors that
+  the rows mirror must be one of them. Electrical equality is declared
+  separately with `parasitic_symmetry()`. Declare pairs as symmetric pairs if
+  they are a symmetry of the circuit (with the pairs of other parts that it
+  needs, which the error names), and mirrored pairs (`mirrored(...)` in the
+  schematic's `intents`) if they are mirrored only to match them, as a current
+  mirror load is, whose diode is on one side.
 - `tap("vss", name="ground")` is a row of taps for the transistors whose bulk is
   `vss`: substrate taps for NMOS, well taps for PMOS. A tap row on a ground port
   that no transistor of the rows has as its bulk is a substrate tie, where no
@@ -1013,11 +1013,11 @@ device counts and connectivity in `finish`. One cell gets one set of rows.
 `width(nets, nm)` and `same_metal(*members, coverage=...)` from
 `ledare.layout.layout`, which `finish` checks from the drawn cell; a routing
 picture's `draw`, a diagram and a script state their own so (see
-[pictures.md](pictures.md#techniques)). It refuses them, and states none, on
-rows that aren't placed, after `finish`, for a shield that isn't a supply or
-ground port, a net shielded by two, a spacing of a net that isn't the
-schematic's, or of a net from its own shield, and the same metal over devices
-that aren't one of the schematic's matched groups that asks for it.
+[stick_format.md](stick_format.md#other-statements)). It refuses them, and
+states none, on rows that aren't placed, after `finish`, for a shield that isn't
+a supply or ground port, a net shielded by two, a spacing of a net that isn't
+the schematic's, or of a net from its own shield, and the same metal over
+devices that aren't one of the schematic's matched groups that asks for it.
 
 ### The rows' code
 
@@ -1052,14 +1052,14 @@ circuit, so a block that declares one is another module than one that doesn't,
 with a cell of its own.
 
 Which wires are a port's pins, and how far they reach, is technique, which the
-layout states: a routing picture's arrow ends a port's exported wire at any edge
-of the cell ([pictures.md](pictures.md#pins-at-the-cells-edge)), as a procedural
-layout's `boundary` does ([lowering.md](lowering.md#the-graphs-things)), and a
-column that the picture marks `↕` is a pin over its whole length, wherever its
-ends are: from the bottom edge to the top, from the contact where it starts to
-an edge, or between two vias ([pictures.md](pictures.md#whole-columns)). A pin
-beyond the places that its wire joins is only pin, which a parent joins at one
-height: the rest of it adds capacitance, and couples to the wires beside it.
+layout states: a stick diagram's `to` takes a wire or a column on to an edge of
+the cell, which its `pin` exports, as a procedural layout's `boundary` ends a
+port's wire there ([lowering.md](lowering.md#the-graphs-things)), and a column
+with `pin = True` is a pin over its whole length, wherever its ends are: from
+the bottom edge to the top, from the join where it starts to an edge, or between
+two joins ([stick_format.md](stick_format.md#edges-and-pins)). A pin beyond the
+places that its wire joins is only pin, which a parent joins at one height: the
+rest of it adds capacitance, and couples to the wires beside it.
 
 `finish` checks the intent from the drawn cell (`ledare/layout/pinning.py`):
 that each port with an edge has a pin that reaches that edge of the cell,
@@ -1095,11 +1095,11 @@ diffusion (y = 0) for rows; for frames of rows side by side (`place_frames`),
 the first frame's axis and its lowest row's. `pins_at` refuses a port without an
 edge, where a place along one means nothing. The lowering puts the boundary that
 ends each stated port's exported wire at its edge there, as a constraint of the
-block's own solve ([pictures.md](pictures.md#pins-at-the-cells-edge)), and
-`finish` checks from the drawn cell that a pin of each stated port at its edge
-is centred there. A block has one such field, at the top level of its parameters
-message: the framework finds it by its type and refuses a message with two (one
-in a nested message, such as a child block's parameters, is the child's, which
+block's own solve ([lowering.md](lowering.md#the-graphs-things)), and `finish`
+checks from the drawn cell that a pin of each stated port at its edge is centred
+there. A block has one such field, at the top level of its parameters message:
+the framework finds it by its type and refuses a message with two (one in a
+nested message, such as a child block's parameters, is the child's, which
 drawing the child checks). A layout drawn from parameters that set it must pass
 them to `pins_at`, or drawing it fails, so that a layout of the block that can't
 place them refuses them rather than ignoring them. A block's parameter files
@@ -1237,8 +1237,9 @@ Supplies compose by abutment and straps, by a convention of each PDK
 by rails and straps"): a tap row's `m1` rail drawn on to the cell's left and
 right edges continues into an abutting neighbour's rail at the same height, and
 a strap, a vertical `m3` column from the bottom edge to the top, exported whole,
-lets a parent's horizontal `m4` grid land anywhere along it. Pictures draw both
-([pictures.md](pictures.md#rails-to-the-cells-edges)).
+lets a parent's horizontal `m4` grid land anywhere along it. A stick diagram
+draws both, a rail's `to` and `pin` and a column's `pin = True`
+([stick_format.md](stick_format.md#edges-and-pins)).
 
 `blocks/dac_comparator` composes a SAR ADC's DAC and its comparator so: the
 comparator, which abuts its neighbours and states where its inputs stand, on the
@@ -1323,8 +1324,9 @@ voltage divider's units and the resistor-load preamplifier's loads are, are a
 row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as
 `resistors` draws them, centred on the axis and stacked among the other rows by
 the rules between their shapes and the drawing's clearance, which a lowering
-places again with them; a picture's labels are their terminals (`R1.a`, see
-[pictures.md](pictures.md#passive-terminals), and
+places again with them; a stick diagram names their terminals by net
+(`contacts(chain, "out")`, see [stick_format.md](stick_format.md#passive-rows),
+and
 [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
 for the row). So is such a capacitor, a row of its own,
 `capacitors("CC", name="cc", contacts="left")`, drawn as `capacitor` draws it,
@@ -1551,8 +1553,9 @@ row has the dummies at its ends that its declaration states (the outermost
 fingers of its band of diffusion, their gates on its bulk and their diffusion of
 one net, the innermost sharing it with the row's end finger), the techniques
 that the routing states hold in the drawn cell (rows kept clear, shields,
-spacings and widths: see [pictures.md](pictures.md#techniques)), the pins that
-the parameters state are where they state (see
+spacings and widths: see
+[stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)),
+the pins that the parameters state are where they state (see
 [Stated pin positions](#stated-pin-positions)), a cell that abuts its neighbours
 keeps its shapes from those edges (see
 [Cells that abut their neighbours](#cells-that-abut-their-neighbours)), every
@@ -1692,12 +1695,13 @@ without, as `single_cuts`' `at` names vias
 (`no_end_pads("tail", layers="m3", at=("tail.spine",), why="...")`).
 `no_notch_fill` keeps out the pads that need a fill and draws the rest.
 
-A picture states them among its techniques ([pictures.md](pictures.md)). Two
-statements of one kind may not cover the same line, and a paired net's covers
-its mirror image too. The G13 findings that a `least_widths` statement covers
-show as `Accepts least_widths (count): <why>`, the DMF.5 findings at the cuts
-that a `no_end_pads` statement covers as `Accepts no_end_pads (count): <why>`,
-and those at the pads that `no_notch_fill` keeps out as
+A stick diagram states `least_spaces` and `no_end_pads` among its other
+statements ([stick_format.md](stick_format.md#other-statements)). Two statements
+of one kind may not cover the same line, and a paired net's covers its mirror
+image too. The G13 findings that a `least_widths` statement covers show as
+`Accepts least_widths (count): <why>`, the DMF.5 findings at the cuts that a
+`no_end_pads` statement covers as `Accepts no_end_pads (count): <why>`, and
+those at the pads that `no_notch_fill` keeps out as
 `Accepts no_notch_fill (count): <why>`; `least_enclosures` and `least_end_caps`
 show as theirs do. A DMF.5 finding on a landing that Ledare generated shows what
 kept its pad out, Not OK: no room, a notch that no fill closes and why, the pad

@@ -963,12 +963,10 @@ them in a row of cells, as the buffer does (see
 [Blocks of blocks](#blocks-of-blocks)), or, where no diagram does yet, as the
 DAC comparator's, from a layout generator in Python, a function from its
 parameters to its layout drawn with `ledare.layout.layout`, as does a block that
-draws passives or shapes directly, and so do the blocks that still draw from a
-[routing picture](pictures.md), until they are ported
-([proposals/stick_blocks.md](proposals/stick_blocks.md)). A block's layout is
-one of these kinds ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A
-block's layout is its stick diagram, its procedural layout or Python, one of
-them: ..."). The inverter's diagram:
+draws passives or shapes directly. A block's layout is one of these kinds
+([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
+stick diagram, its procedural layout or Python, one of them: ..."). The
+inverter's diagram:
 
 ```python
 gf180 = pdk() == "gf180mcuD"
@@ -1087,8 +1085,7 @@ and a diagram that it can't draw fails at the diagram's places.
   extracted transistor must be on the nets its schematic device is on.
 
 [layout.md](layout.md) describes all of it, [stick_format.md](stick_format.md)
-the diagrams, [procedural_layouts.md](procedural_layouts.md) the scripts, and
-[pictures.md](pictures.md) the pictures.
+the diagrams and [procedural_layouts.md](procedural_layouts.md) the scripts.
 
 ### Looking at a layout
 

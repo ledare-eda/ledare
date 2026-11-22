@@ -125,11 +125,10 @@ The layout passes DRC and LVS on both PDKs.
 
 ### The diagram against the picture
 
-The block drew from a [routing picture](../../docs/pictures.md) until the port
-to its stick diagram (docs/proposals/stick_blocks.md, step 5), which
-framework_tests' `stick_pictures_test` held to the picture first. The diagram
-states what the picture did, but for two things that a diagram can't say as the
-picture did:
+The block drew from a routing picture until the port to its stick diagram
+(docs/proposals/stick_blocks.md, step 5), which framework_tests'
+`stick_pictures_test` held to the picture first. The diagram states what the
+picture did, but for two things that a diagram can't say as the picture did:
 
 - **O's landing.** The picture landed O on each row's last `vvdd` contact; a
   diagram names one contact of a set only as a part of a half's, and the rows,
@@ -192,16 +191,14 @@ the tap row 15 nm further from the row than sky130A's 6 µm let the lowering mov
 it (0.32 µm, the tap row alone holding the row), so the cell didn't draw; at 15
 µm it drew 0.40 µm taller than with W, and 0.85 µm on gf180mcuD. W carries no
 current, so it stands on `m4`, which the width leaves out, at its least
-(decisions/routing.md, "A picture's width names the metals that it sizes
-(`layers=`), and a metal where a net has only its vias' pads; ..."). On `m3` at
-the net's 1.5 µm, as first drawn, its ends were the cell's top and bottom edges
-and cost 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's; on `m4` the
-cells are 0.75 and 0.82 µm lower, as on sky130A the pads of its landings on
-`m3`, 0.75 µm tall across the tap rows' rails, still set 0.22 µm. One layout
-draws both PDKs, as one picture did, so gf180mcuD, whose 20 µm `mid` met, has
-the two tap rows as well, the user's decision (decisions/blocks.md, "Where one
-picture draws a block on both PDKs, its tap rows go on both, ..."). What they
-cost:
+(decisions/routing.md, "A width is a statement on nets, ..."). On `m3` at the
+net's 1.5 µm, as first drawn, its ends were the cell's top and bottom edges and
+cost 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's; on `m4` the cells
+are 0.75 and 0.82 µm lower, as on sky130A the pads of its landings on `m3`, 0.75
+µm tall across the tap rows' rails, still set 0.22 µm. One layout draws both
+PDKs, as one picture did, so gf180mcuD, whose 20 µm `mid` met, has the two tap
+rows as well, the user's decision (decisions/blocks.md, "Where one picture draws
+a block on both PDKs, its tap rows go on both, ..."). What they cost:
 
 - The cells: 1.52 µm taller on sky130A, 544 rather than 497 µm² (9.4 %), and
   1.62 µm on gf180mcuD, 423 rather than 384 µm² (10.1 %), within their limits,

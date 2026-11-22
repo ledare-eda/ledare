@@ -1122,12 +1122,12 @@ pair (see "Plain pair or quad").
 ### Keeping columns off the pair
 
 The parameters offered the input pair's rows in a group whose columns are clear
-(`input_pair_columns: CLEAR`; a picture states it with `clear`, see "Techniques"
-in [pictures.md](../../docs/pictures.md#techniques)): only the pair's own nets'
-columns, its gates', drains', tail's and the substrate's, cross its rows, and
-the library stands the others beside its diffusion, the clock's and the supply's
-pins among them. The parameter files didn't choose it (`ANY` was the default,
-the rows without a group).
+(`input_pair_columns: CLEAR`; a stick diagram states it with `clear`, see
+[stick_format.md, Other statements](../../docs/stick_format.md#other-statements)):
+only the pair's own nets' columns, its gates', drains', tail's and the
+substrate's, cross its rows, and the library stands the others beside its
+diffusion, the clock's and the supply's pins among them. The parameter files
+didn't choose it (`ANY` was the default, the rows without a group).
 
 A sweep compared it on each PDK with the parameter files' pair, through layout,
 DRC, LVS, the matching test, the symmetry test and the spec after layout (worst
@@ -1392,13 +1392,12 @@ accepted edit does, are `//framework_tests:strongarm_picture_test` and
 `//framework_tests:strongarm_picture_explain_test`. It stated the clock kept
 from the outputs, `spacing("clk", ("outp", "outn"), times=2)`, until the dummy
 switches left it little to keep (see The clock and the outputs, below). It can't
-state the pair kept clear, `clear("pair")` (pictures.md, "Techniques"): `expand`
-refuses it, naming the clock's columns C and D within the pair's brackets, which
-the test pins. The figures from here to Standing on the DAC are the picture's
-before it was drawn to stand on the DAC, whose inputs fell from the pair's
-gates. Against the rows-engine layout, with the parameter files, after layout
-(worst over the spec's conditions; metal is the area of each layer's shapes,
-merged):
+state the pair kept clear, `clear("pair")`: `expand` refuses it, naming the
+clock's columns C and D within the pair's brackets, which the test pins. The
+figures from here to Standing on the DAC are the picture's before it was drawn
+to stand on the DAC, whose inputs fell from the pair's gates. Against the
+rows-engine layout, with the parameter files, after layout (worst over the
+spec's conditions; metal is the area of each layer's shapes, merged):
 
 |  | gf180mcuD picture | rows engine | sky130A picture | rows engine |
 | -- | -- | -- | -- | -- |
@@ -1575,16 +1574,15 @@ The picture's limits, which the rows-engine layout didn't have:
   `vdd` either. No layout of the StrongARM draws the others now.
 
 The four-track variants above approximated the rows engine's crossing, whose
-stubs end at nothing. A picture now draws its own (pictures.md, "Ends at
-nothing"): `FOUR_TRACKS` (in `strongarm_layout.py`, which
-`output_crossing: FOUR_TRACKS` chooses), an alternative to the default, crosses
-the outputs on four tracks above the upper `vdd` track, each output stepping
-just beside the axis and running on the other's tracks to the image of its step,
-and its steps and stubs end with the rows engine's gaps
-(`//framework_tests:strongarm_picture_test`). Against three levels, with the
-parameter files, after layout (worst over the spec's conditions; a sweep given
-the four tracks' layout generator, then a file of its own; capacitances
-extracted, each output's wiring to everything):
+stubs end at nothing. A picture now draws its own: `FOUR_TRACKS` (in
+`strongarm_layout.py`, which `output_crossing: FOUR_TRACKS` chooses), an
+alternative to the default, crosses the outputs on four tracks above the upper
+`vdd` track, each output stepping just beside the axis and running on the
+other's tracks to the image of its step, and its steps and stubs end with the
+rows engine's gaps (`//framework_tests:strongarm_picture_test`). Against three
+levels, with the parameter files, after layout (worst over the spec's
+conditions; a sweep given the four tracks' layout generator, then a file of its
+own; capacitances extracted, each output's wiring to everything):
 
 |  | gf180mcuD three levels | four tracks | sky130A three levels | four tracks |
 | -- | -- | -- | -- | -- |
@@ -1709,21 +1707,21 @@ gaps). The coupling as drawn now is in Dummy switches. What follows is how the
 picture kept the clock from the outputs before the dummy switches, and what that
 bought.
 
-The picture stated `spacing("clk", ("outp", "outn"), times=2)` (pictures.md,
-"Techniques"): on each metal from `m2` up, the clock's metal stood at least
-twice the layer's least spacing from the outputs', which the lowering kept and
-`finish` checked. They face in two places: in the gates' channel, where the
-clock's gate track runs below the outputs' gate accesses on `m2`, and on the
-axis, where the clock's column runs between the outputs' trunks on `m3`. On
-gf180mcuD the trunks already stood 0.74 µm from the column, and the channel was
-100 nm taller for the tracks, while the rows' gaps were stated: the parameter
-files' sizes fit in 50 nm more, but twice the reset switches' fingers, one of
-the size variants, needed 100, and the picture drew every variant that it drew
-before; the lowering now derives the channel (see The rows' gaps, below). On
-sky130A both fit as drawn, the trunks moving from 0.315 to 0.6 µm from the
-column and the tracks from 0.15 to 0.29 µm apart. Against the picture without
-it, at the gaps then stated (the table in The rows' gaps has the layout as drawn
-now), after layout, the worst over the spec's conditions:
+The picture stated `spacing("clk", ("outp", "outn"), times=2)`: on each metal
+from `m2` up, the clock's metal stood at least twice the layer's least spacing
+from the outputs', which the lowering kept and `finish` checked. They face in
+two places: in the gates' channel, where the clock's gate track runs below the
+outputs' gate accesses on `m2`, and on the axis, where the clock's column runs
+between the outputs' trunks on `m3`. On gf180mcuD the trunks already stood 0.74
+µm from the column, and the channel was 100 nm taller for the tracks, while the
+rows' gaps were stated: the parameter files' sizes fit in 50 nm more, but twice
+the reset switches' fingers, one of the size variants, needed 100, and the
+picture drew every variant that it drew before; the lowering now derives the
+channel (see The rows' gaps, below). On sky130A both fit as drawn, the trunks
+moving from 0.315 to 0.6 µm from the column and the tracks from 0.15 to 0.29 µm
+apart. Against the picture without it, at the gaps then stated (the table in The
+rows' gaps has the layout as drawn now), after layout, the worst over the spec's
+conditions:
 
 | At the gaps stated before | gf180mcuD, without | with | sky130A, without | with |
 | -- | -- | -- | -- | -- |

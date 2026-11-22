@@ -5,8 +5,8 @@ taps and passive devices, the tracks between them, the columns across them, what
 each wire touches, and statements of symmetry, of techniques and of the solve's
 choices. It is stored as `<block>.stk`. The front end reads it and checks it in
 each variant, the expansion compiles it to the rows' declarations and the
-routing IR, and the lowering finds the positions. It is to replace both the
-routing picture and the `place_rows` call of today.
+routing IR, and the lowering finds the positions. It states what a Python layout
+states by its `place_rows` call and its routing.
 
 Everything is written out in full. There is no short way to write a mirrored
 half, a crossing or a diode connection: each wire that exists is written once,
@@ -21,12 +21,8 @@ read, typed, evaluated and printed by the crate `formulas`, in
 ([schematic_format.md](schematic_format.md)). A leaf block's BUILD names its
 diagram as its layout, `layout = "<block>.stk"`, and the framework's build
 actions draw it
-([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)),
-as they draw Ledare's fixture, the mirror bank, the first block ported from its
-picture, the buck stage, the current DAC, the power switch, the current mirror,
-the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider,
-the StrongARM, the double tail, the low-offset OTA, the folded cascode and the
-resistor-load preamplifier, the last. The decisions behind it are in
+([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
+The decisions behind it are in
 [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
 how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -1311,7 +1307,7 @@ join to its rightmost. The joins:
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
 | `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each, a rail pin on the wire's own layer continued (see [Rows of cells](#rows-of-cells)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
-| `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is what a `net.g` label counts as one gate contact today; neighbouring gates on one net share one strap. |
+| `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
 | `[join, ...]` | Joins that stand among each other (see [Where the joins stand](#where-the-joins-stand)). |
@@ -1633,11 +1629,10 @@ Two tracks never stand the other way round, nor side by side: runs that are to
 share a place in the order are one track, and two tracks that a better layout
 would reverse are written the other way round. Where the lowering needs an order
 that nothing here binds (two things at other places that would else come too
-close), it chooses one by its objective and prefers none. A track is not a
-picture's line: runs that a picture draws on one line may be written as two
-tracks where one may lie over a row and the other may not, and runs that a
-picture draws on one line are written as one track where they are to share a
-place in the order.
+close), it chooses one by its objective and prefers none. A track is a place in
+the order, not a height: runs at one height may be written as two tracks where
+one may lie over a row and the other may not, and runs are written as one track
+where they are to share a place in the order.
 
 A column that passes a wire or strap of its own layer without joining it passes
 beyond one of that wire's ends. `columns` says which where the column stands
@@ -2071,8 +2066,7 @@ What follows from the statements:
 - A `mirror_y` without `within` in a layout of one frame says that the drawing
   is its own image top to bottom as a whole: the drawn cell is marked so
   (`Cell.top_to_bottom`), and a block whose schematic declares mirror images
-  gets its fill mirrored across the cell's middle row as well as across its
-  axis, as a picture's `mirror_y` without `within` gives it
+  gets its fill mirrored across the cell's middle row as well as across its axis
   ([decisions/layout_library.md](decisions/layout_library.md#composition), "A
   block carries its own fill, ..."). One with `within`, or one of a frame among
   several, says nothing of the whole.
@@ -2105,22 +2099,22 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 
 | Statement | Means |
 | -- | -- |
-| `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: today's technique. |
-| `least_spaces(nets = [...], layers = [...], why = "...")` | Today's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
-| `no_end_pads(nets = [...], layers = [...], why = "...")` | Today's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). |
-| `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, today's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
+| `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: the layout's technique of that name. |
+| `least_spaces(nets = [...], layers = [...], why = "...")` | The layout's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
+| `no_end_pads(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). |
+| `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, the layout's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
-| `same_metal(devices, coverage = "none")` | Today's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
+| `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group of the schematic's that asks for the same metal (`EqualMetalCoverage`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
-| `shield(net, by = net)` | Today's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
-| `allow_unrelated_conductors(devices, why = "...")` | Today's technique of that name: the lowering doesn't keep other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members; one statement for each group. |
-| `abut(edge, ...)` | Today's `layout.abut`: the cell abuts its neighbours on those edges. |
-| `pins_at(p().pins)` | Today's `layout.pins_at`: the parameters say where each pin stands along its edge. |
-| `leave_open("m3", "m4", why = "...")` | Today's `layout.leave_open`: the block leaves those layers open for what places it, so that a parent may route and fill over it there. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
+| `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
+| `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members; one statement for each group. |
+| `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
+| `pins_at(p().pins)` | The layout's `pins_at`: the parameters say where each pin stands along its edge. |
+| `leave_open("m3", "m4", why = "...")` | The layout's `leave_open`: the block leaves those layers open for what places it, so that a parent may route and fill over it there. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
-| `exclude_fill(row, ..., why = "...")` | Today's `Layout.exclude_fill` of those rows of cells' cells: the areas that they state, kept from the fill. |
+| `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells: the areas that they state, kept from the fill. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
 too, but `leave_open`'s layers, which are written one by one, as `abut`'s edges
@@ -2149,38 +2143,38 @@ between two things is a statement that names both.
 
 | Written | Says |
 | -- | -- |
-| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: today's `single_cuts` at that via. On a part's join, its part's vias alone; on a strap's `via(rail)`, its landing's via on the rail. |
-| `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: today's `two_cuts` at that via, `along = "x"` or `"y"`. |
+| `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: the layout's `single_cuts` at that via. On a part's join, its part's vias alone; on a strap's `via(rail)`, its landing's via on the rail. |
+| `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: the layout's `two_cuts` at that via, `along = "x"` or `"y"`. |
 | `cuts = ` on a wire, rail or strap | The same of each of its joins with columns, and a strap's of its landings on rails too. A rail's says nothing of the straps that land on it. |
-| `single_cuts(nets)` | Every via of those nets has room for one cut: today's `single_cuts(nets)`. |
+| `single_cuts(nets)` | Every via of those nets has room for one cut: the layout's `single_cuts(nets)`. |
 | `left_of(a, b, layers = [...])` | `a` stands left of `b`, on those layers; without `layers`, on every layer that both have metal on. |
 | `left_of(c, inner(contact_set(left(r), net)))` | Column `c` stands left of each contact that the set or the part names, on every layer. |
 | `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
 | `most_gap(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart. |
-| `cut_choices("heuristic")` | Today's statement: a smaller solve, in which each group of vias chooses between one cut and two along the wires' axis only, and may keep more single cuts than the default, which chooses along either axis. |
+| `cut_choices("heuristic")` | The layout's `cut_choices("heuristic")`: a smaller solve, in which each group of vias chooses between one cut and two along the wires' axis only, and may keep more single cuts than the default, which chooses along either axis. |
 | `align = "top"`, `align = "bottom"` on the layout | See [The layout and its frames](#the-layout-and-its-frames). |
 
 `cuts` is the room in one via, on each of its via layers, with the metal between
 the layers wide enough to hold it, not how many cuts are drawn: where wider
-metal holds more cuts, more are drawn, as today. Where a wire and a column are
-on one layer, the column's join makes no via between them: on a row of cells'
-pin below that layer, the column rises from the via at the pin, which its `cuts`
-states, and where it stands on the pin on the pin's own layer, or meets the wire
-at a junction, no via is made and its `cuts` has no effect, as a join that makes
-no via. Without any `cuts` the lowering chooses the room and its axis, and takes
+metal holds more cuts, more are drawn. Where a wire and a column are on one
+layer, the column's join makes no via between them: on a row of cells' pin below
+that layer, the column rises from the via at the pin, which its `cuts` states,
+and where it stands on the pin on the pin's own layer, or meets the wire at a
+junction, no via is made and its `cuts` has no effect, as a join that makes no
+via. Without any `cuts` the lowering chooses the room and its axis, and takes
 two cuts wherever they fit. `cuts = None` leaves it to the lowering, as any
 keyword that is `None` does, so a formula states it for some variants:
 `via(inp_left, cuts = "one" if p().single_input_cuts else None)`.
 
-Every `cuts` becomes one of today's statements. A join of a net that
-`single_cuts` names states no `cuts` of its own, as today's `single_cuts`
-refuses a net stated whole and by its vias. A `cuts` names only vias that the
-lowering chooses for, as today's statements do, so it is refused on any other,
-such as a via whose connection can't be by one cut. The vias of a crossing that
-choose together take one `cuts`, written on each of them, as a via and its
-mirror image do.
+Every `cuts` becomes one of the layout's statements of cuts. A join of a net
+that `single_cuts` names states no `cuts` of its own, as the layout's
+`single_cuts` refuses a net stated whole and by its vias. A `cuts` names only
+vias that the lowering chooses for, as the layout's statements do, so it is
+refused on any other, such as a via whose connection can't be by one cut. The
+vias of a crossing that choose together take one `cuts`, written on each of
+them, as a via and its mirror image do.
 
 `a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
 `via` join (`tail_via := via(tail_left)` in the wire's list). The statements are
@@ -2197,7 +2191,7 @@ written order keeps the wires apart and not their joins' pads. So a via whose
 pad rises past its own track's wire may stand beside the next track's wire,
 short of its end, unless an `above` names it, as the via just below a crossing
 on four tracks must be held below the crossing's lowest track
-([decisions/routing.md](decisions/routing.md#routing-pictures), "Nets that cross
+([decisions/routing.md](decisions/routing.md#stick-diagrams), "Nets that cross
 the axis cross on four `m2` tracks, ..."). A statement between two things that
 never come near holds nothing, and isn't refused. There is no `right_of` or
 `below`: exchange the names.
@@ -2280,17 +2274,17 @@ A row's pattern, its dummies and its butting are techniques of the rows'
 placement, which checks them as it checks `place_rows`' rows today
 ([decisions/rows.md](decisions/rows.md)).
 
-Every other statement but `require` is today's technique or choice of its name,
-with its meaning, and is checked at three places:
+Every other statement but `require` is a technique or a choice, with the meaning
+of the layout's statement of its name, which `Layout.state` states
+([decisions/routing.md, "A stick diagram states each technique and choice as a statement, ..."](decisions/routing.md#stick-diagrams)),
+and is checked at three places:
 
 1. **`resolve`**, for what the diagram, the schematic and the variant's values
-   establish, as `expand` refuses a picture's statement and `Layout.state` a
-   layout's today. [Each variant checks](#each-variant-checks) lists these
-   checks.
+   establish, as `Layout.state` refuses a layout's statement.
+   [Each variant checks](#each-variant-checks) lists these checks.
 2. **The lowering**: the expansion, which puts the statement into the routing
-   IR, as a picture's expansion does, and gives it to its caller, which states
-   it on the layout as `Layout.state` states it today; and the routing's
-   lowering, which draws it
+   IR, and gives it to its caller, which states it on the layout as
+   `Layout.state` states it; and the routing's lowering, which draws it
    ([proposals/stick_blocks.md](proposals/stick_blocks.md), step 2). The
    expansion refuses what needs the placed rows, and the routing's lowering what
    needs the PDK's figures.
@@ -2303,8 +2297,8 @@ with its meaning, and is checked at three places:
    and its extraction.
 
 The front end does no physical check: it knows no distance, no shape and no
-gate. What `resolve` can't establish from the diagram is checked where it is
-today, as below.
+gate. What `resolve` can't establish from the diagram is checked on the placed
+rows or the drawn cell, as below.
 
 ### Each statement's checks
 
@@ -2322,14 +2316,13 @@ today, as below.
   unstated, nothing reports.
 - **`clear(first, last)`.** `resolve`: the bands, and no other net's metal
   written within their rows' ends, which refuses a clock column written over a
-  pair, as `expand` refuses the StrongARM's today. The lowering: no statement of
-  the IR today; the written orders between columns and the bands' ends keep
-  other nets out. `finish`: no shape of another net on a conductor that cuts
-  join (li on SKY130, and the metals) crosses the rows' span, from the first
-  row's top to the last's bottom, over their diffusion
-  (`techniques.uncleared_rows`). Sign-off: the matching test's no unrelated
-  conductors holds a precise group's members to each one's own nets, which is
-  stricter.
+  pair. The lowering: no statement of the IR today; the written orders between
+  columns and the bands' ends keep other nets out. `finish`: no shape of another
+  net on a conductor that cuts join (li on SKY130, and the metals) crosses the
+  rows' span, from the first row's top to the last's bottom, over their
+  diffusion (`techniques.uncleared_rows`). Sign-off: the matching test's no
+  unrelated conductors holds a precise group's members to each one's own nets,
+  which is stricter.
 - **`spacing(a, b, times = k)`.** `resolve`: the lists, `k`, a layer where both
   have metal, and no shield kept apart from its net. The lowering: the IR's
   `Spacing`; each order between an item of one list and one of the other keeps
@@ -2457,7 +2450,7 @@ today, as below.
 
 `resolve` pairs each point that a statement gives an image with that image,
 which the lowering holds at its mirror place, refuses a free end without one,
-and lists, in the `Variant`, as `Expansion.asymmetric` lists a picture's today:
+and lists, in the `Variant`:
 
 - the points that no statement gives an image, by their places in the text and
   the statements that compare them;
@@ -2473,14 +2466,13 @@ and lists, in the `Variant`, as `Expansion.asymmetric` lists a picture's today:
 
 `stick_check` prints the list, the routing view shows it
 ([proposals/routing_view.md](proposals/routing_view.md)), and a block's test in
-`framework_tests` pins it, as `<block>_picture_test` pins a picture's, so that a
-new asymmetry is a test's failure. A listed point isn't refused, as a point
-without an image is the construction's, not an intent's shortfall; nor is a
-listed free end, nor, yet, a listed statement (decisions/routing.md, "Everything
-in a stick diagram is written out, ..."). A row of cells' pin that a statement
-gives no image as the rows place it, which the front end can't see, is listed so
-by the expansion, by the pin and the statement, at the join or `pass_through`
-that takes it (`Expanded.unpaired`).
+`framework_tests` pins it, so that a new asymmetry is a test's failure. A listed
+point isn't refused, as a point without an image is the construction's, not an
+intent's shortfall; nor is a listed free end, nor, yet, a listed statement
+(decisions/routing.md, "Everything in a stick diagram is written out, ..."). A
+row of cells' pin that a statement gives no image as the rows place it, which
+the front end can't see, is listed so by the expansion, by the pin and the
+statement, at the join or `pass_through` that takes it (`Expanded.unpaired`).
 
 The two lists are seen in different places, as the front end places no rows:
 
@@ -2503,10 +2495,11 @@ pairs at mirror places, and one that pairs nothing holds no gap. The expansion
 refuses a statement that pairs nodes and has no centre, a written `about` that
 the graph doesn't take, pinned images that the rows place at different widths or
 another image wider than a pinned one, and a matched group whose centroids the
-gaps that the lowering derives could move apart, as `draw` does today. The
-lowering holds each pair at mirror places, and a point that is its own image on
-the axis; where the contacts keep one off the axis, its conflict says where the
-axis stands. It holds the gaps held equal as wide as each other, and refuses
+gaps that the lowering derives could move apart
+([decisions/routing.md, "A group in several rows across a derived gap is declared symmetric top to bottom"](decisions/routing.md#stick-diagrams)).
+The lowering holds each pair at mirror places, and a point that is its own image
+on the axis; where the contacts keep one off the axis, its conflict says where
+the axis stands. It holds the gaps held equal as wide as each other, and refuses
 images that can't stand. `finish` checks no correspondence. The symmetry test
 compares the extraction through the schematic's mirror map, where its
 `ParasiticSymmetry` asks, and each matched group's wiring by the electrical

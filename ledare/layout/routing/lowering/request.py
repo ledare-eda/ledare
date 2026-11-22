@@ -54,7 +54,7 @@ class Placed:
 
 
 # The rule by which a request completes the orders that the graph leaves
-# open (decisions/routing.md, "A picture's layout completes its
+# open (decisions/routing.md, "Every layout completes its
 # orders in the lowering's solve, ..."): the IR's, every relation that keeps
 # two objects apart, none preferred, by line first; or the IR's with each
 # pair's relations reversed, under which framework_tests's soundness test

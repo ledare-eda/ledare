@@ -837,10 +837,10 @@ What they draw, and why:
   straps over the cell's height (`↕`): each supply's a pair either side of the
   core's axis, and on gf180mcuD one more each beside the second stage, where
   `out`'s strap and a second `ibias` pin stand; on sky130A `out`'s a pair either
-  side of the axis. The inputs' pins are their whole columns (`@inn↕`, `@inp↕`,
-  pictures.md, "Whole columns"), from their gates through their crossing's vias
-  to the top edge, 13.135 µm tall on gf180mcuD and 13.57 µm on sky130A, as the
-  rows engine's ran from the pair's gates. Unmarked, a port's pin is the one
+  side of the axis. The inputs' pins are their whole columns (`pin = True`,
+  stick_format.md, "Edges and pins"), from their gates through their crossing's
+  vias to the top edge, 13.135 µm tall on gf180mcuD and 13.57 µm on sky130A, as
+  the rows engine's ran from the pair's gates. Unmarked, a port's pin is the one
   wire that its label touches, here the column from the crossing's top via to
   the edge, 0.33 and 0.315 µm tall, shorter than the pad of the via that a
   parent's `Layout.connect` lands on a pin. The mark changes the pins alone: the
@@ -1259,12 +1259,12 @@ with one more level of cuts, a `via4`, at the track; the via on K is the smaller
 change. With the hop on `m4` from K to a via of its own, as the picture first
 drew it, the cell was 1993.2 µm², in 7 lowerings: a completed order kept the
 hop's via from K. A width per column or row, which isn't built
-(decisions/routing.md, "A picture's width names the metals that it sizes
-(`layers=`), ..."), would leave the lane at its least on `m2` and `m3` (1995.3
-µm²), and with the lane on `m4`, M7's two drain tracks at their least too, a
-further 10.9 µm² less (1966.4 µm²), but only with arrays over the overlap of
-`out`'s 0.9 µm strap and a narrower track as well: the square of the narrower
-leaves each landing one cut of `via2`, 1.05 of its limit.
+(decisions/routing.md, "A width is a statement on nets, ..."), would leave the
+lane at its least on `m2` and `m3` (1995.3 µm²), and with the lane on `m4`, M7's
+two drain tracks at their least too, a further 10.9 µm² less (1966.4 µm²), but
+only with arrays over the overlap of `out`'s 0.9 µm strap and a narrower track
+as well: the square of the narrower leaves each landing one cut of `via2`, 1.05
+of its limit.
 
 ### The well tap between the tail and the pair
 
@@ -1696,15 +1696,16 @@ Where the rows drawn differ from those wanted, and why:
 
 The parameter files put the input pair's row and the mirror's each in a group
 whose columns were clear (`pair_columns: CLEAR`, `load_columns: CLEAR`, fields
-that went with the rows engine's layouts; a picture states it with `clear`, see
-"Techniques" in [pictures.md](../../docs/pictures.md#techniques)): only the
-group's own nets' columns cross its row, the pair's (the inputs', `x`'s, `y`'s,
-`tail`'s and `vdd`'s, its bulk's) and the mirror's (`x`'s, `y`'s and `vss`'s),
-and the library stands the others beside the row's diffusion: `vss`'s and
-`out`'s beside the pair, `out`'s and `vdd`'s beside the mirror, all three pins
-over the cell's height. `tail`'s columns take the place nearer the axis that
-they leave (±2.52 rather than ±6.3 µm on sky130A). Unset, or `ANY`, drew the
-rows without groups, as before.
+that went with the rows engine's layouts; a stick diagram states it with
+`clear`, see
+[stick_format.md, Other statements](../../docs/stick_format.md#other-statements)):
+only the group's own nets' columns cross its row, the pair's (the inputs',
+`x`'s, `y`'s, `tail`'s and `vdd`'s, its bulk's) and the mirror's (`x`'s, `y`'s
+and `vss`'s), and the library stands the others beside the row's diffusion:
+`vss`'s and `out`'s beside the pair, `out`'s and `vdd`'s beside the mirror, all
+three pins over the cell's height. `tail`'s columns take the place nearer the
+axis that they leave (±2.52 rather than ±6.3 µm on sky130A). Unset, or `ANY`,
+drew the rows without groups, as before.
 
 A sweep compared the two on each PDK, through layout, DRC, LVS, the matching
 test, the symmetry test and the spec after layout (worst over each test's
