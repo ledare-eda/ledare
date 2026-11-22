@@ -1350,16 +1350,14 @@ impl<'a> Checker<'a> {
 
     /// Why a `clear` refuses wire `id`, whose extent is `extent`, on its
     /// lines, against the cleared rows whose ends are `ends`, `rows` among
-    /// them, as a safety check where an involved place takes part: `None`
-    /// where the bound relations prove it disjoint from each such row, its
-    /// joins and its free ends together, each wholly left of the row's left
-    /// end or wholly right of its right end. A free end stands where its
-    /// images put it ([`Checker::free_end`]). Where nothing that it compares
-    /// is involved, a wire with no free end is the list's to read, as
-    /// before the word, and `None` here; one with a free end takes the same
-    /// proof, as the list's place of the image column proves nothing of
-    /// where the column stands unless `columns` binds it against the row,
-    /// and the free end's side proves nothing of its joins'.
+    /// them, as a safety check, involved or not: `None` where the bound
+    /// relations prove it disjoint from each such row, its joins and its
+    /// free ends together, each wholly left of the row's left end or wholly
+    /// right of its right end. A free end stands where its images put it
+    /// ([`Checker::free_end`]). The list's place of a column or a set, the
+    /// wire's own or its free end's image, proves nothing of where it stands
+    /// unless `columns` binds it against the row, and the free end's side
+    /// proves nothing of its joins'.
     fn unproven_wire(
         &self,
         id: Id,
@@ -1391,9 +1389,6 @@ impl<'a> Checker<'a> {
                 .chain(free.iter().flat_map(|f| f.places.iter().copied()))
                 .collect();
             let involved = o.any_involved(places);
-            if !involved && sides.is_empty() {
-                continue;
-            }
             let left = extent.proven_left_of(o, l) && free.iter().all(|f| f.left);
             let right = extent.proven_right_of(o, r) && free.iter().all(|f| f.right);
             if left || right {
@@ -1438,6 +1433,9 @@ impl<'a> Checker<'a> {
                     wire.net,
                     self.name(row)
                 ));
+            }
+            if !involved && sides.is_empty() {
+                return Some(self.unbound_route("wire", &wire.net, &[row]));
             }
             if !involved {
                 let images: Vec<String> =
@@ -1658,6 +1656,19 @@ impl<'a> Checker<'a> {
     /// allows within the rows' ends but doesn't stand there for certain:
     /// the columns and bands of its joins, and the cleared rows, that a
     /// column's `unordered` leaves ordered by the bound relations alone.
+    /// Why a `clear` refuses a wire on its lines that nothing involves, of
+    /// no free end, which the bound relations don't prove clear of `rows`.
+    fn unbound_route(&self, what: &str, net: &str, rows: &[Id]) -> String {
+        format!(
+            "this {what} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+             clear of other nets and the lowering doesn't hold: the written order relates its \
+             joins to the rows' ends only through what `columns` binds. Bound its joins on one \
+             side of each row: a column written outside its ends and run across it, or a set of \
+             a row whose ends `columns` writes there",
+            self.names(rows)
+        )
+    }
+
     fn unproven_route(&self, what: &str, net: &str, columns: &[Id], bands: &[Id]) -> String {
         format!(
             "this {what} on {net:?} isn't proven clear of the rows' ends over the bands that a \
@@ -3305,26 +3316,37 @@ impl<'a> Checker<'a> {
         // compares, a column, wire or strap is accepted against a cleared
         // row only where the bound relations prove it disjoint from the
         // row, wholly left of its left end or wholly right of its right end,
-        // every link of the proof a bound relation. So too a wire with a
-        // free end, involved or not: the list's place of the free end's
-        // image column proves nothing of where it stands unless `columns`
-        // binds it, nor does the free end's side prove its joins'. Where
-        // nothing that it compares is involved, a column, a strap or a wire
-        // with no free end is read by the list as before the word, refused
-        // where it stands within the row for certain.
+        // every link of the proof a bound relation. So too every column and
+        // wire, involved or not: the list's place of a column or a set, or
+        // of a free end's image column, proves nothing of where it stands
+        // unless `columns` binds it, nor does a free end's side prove its
+        // joins'. A strap side by side that nothing involves is read by the
+        // list, refused where it stands within the row for certain: none of
+        // another net stands on the cleared lines, each of whose rows and
+        // rails names its nets as allowed, a strap standing on its own net's.
+        // A strap one above the other crosses every line between its bands,
+        // and takes the bound order's proof against each cleared row there.
+        // What stands within a row for certain is judged by the bound
+        // relations alone.
         let ends: Vec<(Place, Place)> = rows
             .iter()
             .filter_map(|&r| self.ix.ends_places(r))
             .collect();
         let o = &self.ix.order;
+        // What stands within a row for certain, by the bound relations alone,
+        // as the list's place of what `columns` binds to nothing proves
+        // nothing of where it stands: such a thing is refused as unproven,
+        // not as within.
+        let bound = o.bound_only();
+        let b = &bound;
         // Where a wire or a strap certainly runs over a row's ends, or one
         // of its sets stands wholly within them. Strictly within: a set's
         // place equals a row's end only where one `left_end` or `right_end`
         // names both bands, which doesn't order their ends ("Row ends"), so
         // the set's band may be the wider.
         let within_row = |extent: &Extent, l: Place, r: Place| {
-            (extent.runs(o) && extent.starts_left_of(o, r) && extent.ends_right_of(o, l))
-                || extent.sets.iter().any(|set| order::inside(o, set, l, r))
+            (extent.runs(b) && extent.starts_left_of(b, r) && extent.ends_right_of(b, l))
+                || extent.sets.iter().any(|set| order::inside(b, set, l, r))
         };
         let stands_within = |extent: &Extent| ends.iter().any(|&(l, r)| within_row(extent, l, r));
         // The rows that a wire or a strap is to be proven clear of, as an
@@ -3376,25 +3398,20 @@ impl<'a> Checker<'a> {
                 continue;
             }
             // Outside each row: left of its left end or right of its right
-            // end, by the list where neither is involved, else proven by the
-            // bound relations.
+            // end, proven by the bound relations, as the list's place of a
+            // column that `columns` doesn't bind against the row proves
+            // nothing of where it stands.
             let unproven: Vec<(Place, Place)> = ends
                 .iter()
                 .copied()
-                .filter(|&(l, r)| {
-                    if o.any_involved([at, l, r]) {
-                        !(o.forced(at, l) || o.forced(r, at))
-                    } else {
-                        !(o.before(at, l) || o.before(r, at))
-                    }
-                })
+                .filter(|&(l, r)| !(o.forced(at, l) || o.forced(r, at)))
                 .collect();
             if unproven.is_empty() {
                 continue;
             }
             let certain = unproven
                 .iter()
-                .any(|&(l, r)| o.before(l, at) && o.before(at, r));
+                .any(|&(l, r)| o.forced(l, at) && o.forced(at, r));
             let message = if certain {
                 format!(
                     "{} on {net:?} stands within the rows' ends over the bands that a `clear` \
@@ -3403,16 +3420,29 @@ impl<'a> Checker<'a> {
                 )
             } else {
                 let bands: Vec<Id> = unproven.iter().filter_map(|(l, _)| band_of(*l)).collect();
-                format!(
-                    "{} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+                let released = self.released_words(&[column], &bands);
+                if released.is_empty() {
+                    format!(
+                        "{} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+                         clear of other nets, and which the lowering doesn't hold: `columns` \
+                         binds a column against a row only where it reaches the row's height, so \
+                         its place in the list proves nothing of where it stands; run the column \
+                         across the row, so that `columns` orders it against the row's ends",
+                        self.name(column),
+                        self.names(&bands)
+                    )
+                } else {
+                    format!(
+                        "{} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
                      clear of other nets, and which the lowering doesn't hold: {}, so the \
                      written order relates them only through what `columns` binds; run the \
                      column across the row, so that `columns` orders it against the row's \
                      ends, or write its side of the row and don't free it there",
-                    self.name(column),
-                    self.names(&bands),
-                    self.released_words(&[column], &bands)
-                )
+                        self.name(column),
+                        self.names(&bands),
+                        released
+                    )
+                }
             };
             self.fail(self.v.thing(column).range, message);
         }
@@ -3442,7 +3472,111 @@ impl<'a> Checker<'a> {
             }
         }
         for strap in all_straps(self.v) {
-            if allowed.contains(&strap.net) || Index::vertical(strap) {
+            if allowed.contains(&strap.net) {
+                continue;
+            }
+            if Index::vertical(strap) {
+                // One above the other: across every line between its bands,
+                // which a cleared row among them doesn't keep it off.
+                let places: Vec<(usize, usize)> = strap
+                    .joins
+                    .iter()
+                    .flat_map(Item::joins)
+                    .filter_map(|j| match j {
+                        StrapJoin::Contacts(c) => self.ix.height(c.of.band),
+                        StrapJoin::Gate(g) => self.ix.height(g.of.band),
+                        _ => None,
+                    })
+                    .collect();
+                let (Some(lo), Some(hi)) = (
+                    places.iter().map(|p| p.1).min(),
+                    places.iter().map(|p| p.1).max(),
+                ) else {
+                    continue;
+                };
+                if places.iter().any(|p| p.0 != ff) || hi < top || lo > bottom {
+                    continue;
+                }
+                let extent = self.strap_extent(strap);
+                let unproven: Vec<Id> = ends
+                    .iter()
+                    .filter(|&&(l, r)| !order::proven_disjoint(o, &extent, l, r))
+                    .filter_map(|&(l, _)| band_of(l))
+                    .collect();
+                if !unproven.is_empty() {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "this strap on {:?} joins its contacts one above the other across \
+                             the lines of {}, which a `clear` keeps clear of other nets and the \
+                             lowering doesn't hold, and the bound relations don't prove it clear \
+                             of their ends: stand its contacts' rows wholly beside the cleared \
+                             rows, by a column that `columns` binds between them, or route it \
+                             beside them",
+                            strap.net,
+                            self.names(&unproven)
+                        ),
+                    );
+                }
+                continue;
+            }
+            // Side by side across frames: at the height of its lines in the
+            // other frames, which nothing relates to this frame's lines, so
+            // one that passes the cleared frame, joining no line of it, may
+            // run over the cleared rows; one that joins a line of it stands
+            // at that line's height, outside the cleared lines, as a line
+            // among them would be of an allowed net.
+            let frames: Vec<(usize, Option<Id>)> = strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .filter_map(|j| match j {
+                    StrapJoin::Rail(Landing { rail, .. }) => {
+                        self.ix.height(*rail).map(|(f, _)| (f, Some(*rail)))
+                    }
+                    StrapJoin::Contacts(c) => {
+                        self.ix.height(c.of.band).map(|(f, _)| (f, Some(c.of.band)))
+                    }
+                    StrapJoin::Gate(g) => {
+                        self.ix.height(g.of.band).map(|(f, _)| (f, Some(g.of.band)))
+                    }
+                    StrapJoin::Via(via) => {
+                        let column = self.v.via(*via).column;
+                        self.ix.column.get(&column).map(|x| (x.0, None))
+                    }
+                })
+                .collect();
+            let (Some(lo), Some(hi)) = (
+                frames.iter().map(|f| f.0).min(),
+                frames.iter().map(|f| f.0).max(),
+            ) else {
+                continue;
+            };
+            if lo != hi && lo <= ff && ff <= hi {
+                let joins_here = frames.iter().any(|&(f, line)| f == ff && line.is_some());
+                // Or where the bound order proves its whole run beside each
+                // cleared row, as a column bound beside the row and a rail of
+                // the next frame put it, whatever its height.
+                let extent = self.strap_extent(strap);
+                let beside = ends
+                    .iter()
+                    .all(|&(l, r)| order::proven_disjoint(o, &extent, l, r));
+                if !joins_here && !beside {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "this strap on {:?} runs side by side from frame to frame past the \
+                             frame of {}, which a `clear` keeps clear of other nets and the \
+                             lowering doesn't hold, at the height of its lines in the other \
+                             frames, which nothing relates to that frame's lines, and the bound \
+                             relations don't stand it wholly beside them: join it to a line of \
+                             that frame outside the cleared rows, whose height it then takes, or \
+                             bound its joins on one side of the rows",
+                            strap.net,
+                            self.names(&rows)
+                        ),
+                    );
+                }
                 continue;
             }
             let Some(line) = self.ix.strap_line(strap) else {

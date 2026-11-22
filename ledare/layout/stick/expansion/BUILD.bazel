@@ -518,6 +518,7 @@ _LOWERED = [
     "cells_order_pin_via",
     "cells_twin_columns",
     "cells_twin_columns_turned",
+    "cells_twin_mixed",
     "cells_pin_terminal",
     "cells_pin_wide",
     "cells_pin_wide_gap",
