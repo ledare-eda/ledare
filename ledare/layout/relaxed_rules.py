@@ -1745,7 +1745,11 @@ def end_pads(
     new line takes none: so at the end each pad, with its fill, that the
     drawing leaves in a notch, a gap or a corner meeting of its net's
     metal that `Layout.finish` refuses goes without too, with the pads
-    tied to it (`_withdrawn_notches`). In each
+    tied to it (`_withdrawn_notches`); and the outcome of an end left
+    without a pad stands only where the finished drawing still reads the
+    end there (`_still_ends`), as a pad drawn after it was judged may
+    cover it, so that every outcome is of an end of the finished cell. In
+    each
     reading, every pad, or pair of mirrored pads, is judged against what
     is drawn so far, and those that stand clear of each other are drawn;
     pads of one net that would leave a notch between them are filled
@@ -1940,7 +1944,7 @@ def end_pads(
                     added = True
         if not added:
             break
-    return _withdrawn_notches(
+    outcomes = _withdrawn_notches(
         tech,
         room,
         [
@@ -1951,6 +1955,52 @@ def end_pads(
         images,
         matched_groups,
     )
+    return _still_ends(tech, outcomes, obstacles, candidates)
+
+
+def _still_ends(
+    tech: Tech,
+    outcomes: Sequence[EndPad],
+    obstacles: Sequence[Shape],
+    candidates: Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]],
+) -> list[EndPad]:
+    """`outcomes` without each that left its end without a pad, but for one
+    already covered, whose end the finished drawing, `obstacles` and the
+    outcomes' pads and fills, no longer reads at its cut, on its conductor
+    along or across x, by `candidates`, the reading that judged it. A
+    reading judges an end among what is drawn so far, and a later one reads
+    again only the ends that it finds: a pad drawn after the end was judged
+    may cover it, or make its line no narrow line's end, as the pad of a
+    via2 does a via3's end on m3 at the same place, and the end's outcome
+    would stand for an end that the finished cell doesn't have, which the
+    deck doesn't read either. An end that the finished drawing still reads
+    keeps its outcome, its latest, though a pad that `_withdrawn_notches`
+    took out may have changed its line since."""
+    by_net: dict[str, list[Shape]] = defaultdict(list)
+    for shape in obstacles:
+        by_net[shape.net].append(shape)
+    drawn: set[Shape] = set()
+    for outcome in outcomes:
+        pads = () if outcome.pad is None else (outcome.pad,)
+        for shape in (*pads, *outcome.fills):
+            if shape not in drawn:
+                drawn.add(shape)
+                by_net[shape.net].append(shape)
+    ends: dict[Shape, set[tuple[str, bool]]] = {}
+    kept: list[EndPad] = []
+    for outcome in outcomes:
+        if outcome.pad is None and outcome.why != COVERED:
+            cut = outcome.cut
+            if cut not in ends:
+                ends[cut] = {
+                    (line.layer, line.rect.height > line.rect.width)
+                    for line, _ in candidates(tech, cut, by_net[cut.net])
+                }
+            line = outcome.line
+            if (line.layer, line.rect.height > line.rect.width) not in ends[cut]:
+                continue
+        kept.append(outcome)
+    return kept
 
 
 def _withdrawn_notches(

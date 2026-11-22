@@ -1824,7 +1824,10 @@ show as theirs do. A DMF.5 finding on a landing that Ledare generated shows what
 kept its pad out, Not OK: no room, a notch that no fill closes and why, the pad
 left out to keep a mirrored pair or a matched group alike, or a neighbouring pad
 that wanted the same room. One where the pass recorded no blocker fails, as a
-difference between Ledare's reading of DMF.5 and the deck's.
+difference between Ledare's reading of DMF.5 and the deck's, and so does the
+other way: an end that the pass left without a pad where the deck finds none,
+which the DRC test names with its cut, metal and reason. "Route end pads" is
+rated by the deck's findings alone.
 
 The sign-off check, `:<block>_<pdk>_signoff_report` (`ledare/signoff`), holds
 the cells and the circuit that the layout action drew to the hazards of the

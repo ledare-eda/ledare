@@ -15,7 +15,7 @@
 entries {
   name: "double_tail gf180mcuD"
   drawn {
-    sha256: "3ce3f1ac08edb280467677cff95ce1cda431767f3812dc2c2cd6cbdbe3c601c1"
+    sha256: "b5b66e391a4d1267be1637d4e2a6672e423c47ca2ab04a6d62cdada2231945b3"
     shapes: 1396
     pins: 8
     cells: 1
@@ -23,6 +23,6 @@ entries {
     description_sha256: "5f298eed4667689dda999b943903f9a3264267db620ceafe1e94d7eb8895e2cf"
     pins_sha256: "6efa7790cc9c1118e6eecf931fe9a6b643754ff04b9388a8bc91fcef194888e0"
     shapes_sha256: "dc7e5d13ac4fed1dd7b77d916020d4e3d8b2dace491ff1512dc4686adbbb4f69"
-    other_sha256: "12ad412c37228b84bf22c840f5f3db4ca486d13be41bea3b3e70c848def77430"
+    other_sha256: "366577d3b0b8c61a3013c5f3005611e7aceda76658b1092b1beba3fe5b5da62a"
   }
 }

@@ -507,9 +507,16 @@ the new line takes none, though the pads judged beside it found the room between
 them and more of their net covered by it and took no fill. An inverter with a
 well tap between its rows on gf180mcuD drew such a pad 205 nm from the contact's
 relaxed enclosure, under m1's 230, which `finish` refused; none of the layouts
-that the golden tests draw has one. *Rejected:* keeping a withdrawn pad drawn,
-which the later readings read (it added shapes to the cells of 15 golden files,
-and the inverter's then failed DRC); withdrawing only a pad that faces its net's
+that the golden tests draw has one. Last, an end that the pass left without a
+pad keeps its outcome only where the finished drawing still reads it, by the
+reading that judged it (`relaxed_rules._still_ends`): a later reading reads
+again only the ends that it finds, so a pad drawn after an end was judged, which
+covers it or makes its line no narrow line's end, as a via2's pad does a via3's
+end on m3 at the same place, left an outcome of an end that the finished cell
+doesn't have, which the DRC test now refuses (verification.md, "G13's check
+reads the finished cell ..."). *Rejected:* keeping a withdrawn pad drawn, which
+the later readings read (it added shapes to the cells of 15 golden files, and
+the inverter's then failed DRC); withdrawing only a pad that faces its net's
 metal across a gap (a corner can meet that metal under the space where no edges
 face, which `finish` refuses too); withdrawing a pad's own mirror images and
 matched pads but not theirs in turn (the diagonal one of four mirrored pads, or
@@ -528,7 +535,10 @@ made another via1 one of a matched device's first vias, which failed their
 matched cuts, and the low-offset OTA's inn and inp took different resistances);
 filling over gates and leaving matched coverage to the matching check (a parent
 doesn't see its children's groups, and its fill over a child's pair failed the
-pair's same metal in a test of Ledare's).
+pair's same metal in a test of Ledare's); keeping each end's latest outcome
+whatever the finished drawing reads (12 outcomes of the gf180mcuD layouts' own
+passes at 2888db4ad, the inverter's one carried up into the buffer too, stood
+for ends that their finished cells pad or don't have).
 
 **G13 lengthens a gate's end cap and grows a cut's metal past its least
 enclosure where the finished cell has room, as it widens lines.** GF180MCU 5.3
@@ -1296,21 +1306,24 @@ drawing's in its cell (`fingers`), and the taps of its scope, the nearest tap
 the whole cell's; the redundant cuts and the end pads each cut by its scope's
 statements and named cuts, the sign-off report giving each stated cut, each end
 at it among the assembled metal and each end's outcome its drawing and
-direction, so that a DMF.5 marker is explained only with evidence of each end at
-its cut (verification.md, "G13's check reads the finished cell ..."); the stated
-tables its statements by its path, and a least-width line by the statements of
-each drawing that drew it, stated only where each states it, the report giving
-each drawing's unstated line too, a placed block's in its parent's frame as
-well, so that a DFM.2 marker is waived only where each drawing whose line meets
-it states one there; and matching its allowance, reported with its path, as
-covering what it drew alone. The cell's lowering reads the cell's own statements
-alone, and keeps its routing off a subcell's matched gates whatever the subcell
-allows. A subcell turned a quarter is flattened as any other: its shapes, its
-records' places and directions, and its scope's frame turn with it, so each
-check reads it where its placement puts it, as it reads a turned child block
-(`cut_turned`). Its MIM capacitors and resistors do too: a subcell's own drawing
-records each that it draws, whatever its turn, with all of a capacitor's top
-plates (`Cell.turned`), and the flatten composes each record with the subcell's
+direction, a padless one only where the assembled metal still reads its end,
+drawn by no drawing outside the one that judged it, a block that a subcell
+placed within the subcell's, as its scope records (`SubcellScope.instances`), so
+that a DMF.5 marker is explained only with evidence of each end at its cut
+(verification.md, "G13's check reads the finished cell ..."); the stated tables
+its statements by its path, and a least-width line by the statements of each
+drawing that drew it, stated only where each states it, the report giving each
+drawing's unstated line too, a placed block's in its parent's frame as well, so
+that a DFM.2 marker is waived only where each drawing whose line meets it states
+one there; and matching its allowance, reported with its path, as covering what
+it drew alone. The cell's lowering reads the cell's own statements alone, and
+keeps its routing off a subcell's matched gates whatever the subcell allows. A
+subcell turned a quarter is flattened as any other: its shapes, its records'
+places and directions, and its scope's frame turn with it, so each check reads
+it where its placement puts it, as it reads a turned child block (`cut_turned`).
+Its MIM capacitors and resistors do too: a subcell's own drawing records each
+that it draws, whatever its turn, with all of a capacitor's top plates
+(`Cell.turned`), and the flatten composes each record with the subcell's
 placement, its plates where it stood them, keeping every one in a placer that is
 a subcell itself, whose own placer composes it again, and in the block's cell
 those that stand turned a quarter, which LVS's reference and the extraction read

@@ -193,6 +193,10 @@ message SubcellScope {
   repeated RelaxationStatement least_widths = 14;
   repeated NamedCut named_cuts = 15;
   repeated AllowUnrelatedConductors allow_unrelated_conductors = 16;
+  // The blocks that its drawing placed, by their instance names, sorted,
+  // which the flatten places in the cell under those names, so that a
+  // check tells what they draw as within its drawing.
+  repeated string instances = 17;
 }
 
 // A device whose drawing a cell turns a quarter (`Geometry.turned`): its

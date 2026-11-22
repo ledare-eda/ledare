@@ -15,7 +15,7 @@
 entries {
   name: "inverter gf180mcuD"
   drawn {
-    sha256: "7812cd13eaf9afb5fff9f1373ed5fd65e788c1a643926b25779d00fc8fbf34c9"
+    sha256: "138890f22adea4b5b67350c223983959dba197aa644f4f603a581b8035bf177d"
     shapes: 173
     pins: 4
     cells: 1
@@ -23,7 +23,7 @@ entries {
     description_sha256: "256b52f00e0a2770ad86da25d3898372fc29a1ddfb847457447be466e0607519"
     pins_sha256: "5a676d7f1063d247512a9da1d13223535384f882882a9ed7d5faed67ba46ae86"
     shapes_sha256: "06863bb48660bc6db031d3e261957f5e390940755d3a40b09437d707775c404f"
-    other_sha256: "0f26f0af39c702b8ed9f84b4140f5016c484ad0edbdb2c6a8a0be404b1ccdfef"
+    other_sha256: "31fbdadda8e73d9db2e4adf2da720e6a82a1ba7bf310c105546e334318595239"
   }
 }
 entries {

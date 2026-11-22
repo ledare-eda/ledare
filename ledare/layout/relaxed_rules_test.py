@@ -1036,6 +1036,47 @@ class EndPadsTest(unittest.TestCase):
                 relaxed_rules.end_pad_candidates_at_cut(GF, cut, shapes), []
             )
 
+    def test_an_end_that_a_later_pad_covers_keeps_no_outcome(self) -> None:
+        """p's via2 and via3 stand at one place on the end of an m3 line,
+        and q's via2 at its mirror image, without a via3: the first reading
+        pads the via2s, a mirrored pair, and leaves p's via3 without, as it
+        has no mirrored cut, but the via2's pad pads the via3's end on m3
+        too, as the double tail's stacks have it. The finished drawing
+        reads no end there, nor does the deck, so the via3 keeps no
+        outcome of its m3, which would stand for an end that the cell
+        doesn't have."""
+        images = {"p": "q", "q": "p"}
+
+        def stack(net: str, x: int, *layers: str) -> list[Shape]:
+            cuts = [
+                Shape(layer, Rect(x - 130, -130, x + 130, 130), net) for layer in layers
+            ]
+            return [*cuts, Shape("m3", Rect(x - 140, -1000, x + 140, 190), net)]
+
+        shapes = [*stack("p", -1000, "via2", "via3"), *stack("q", 1000, "via2")]
+        cuts = [s for s in shapes if s.layer.startswith("via")]
+        alone = relaxed_rules.end_pads(
+            GF,
+            [c for c in cuts if c.layer == "via3"],
+            shapes,
+            Room(GF, BOX),
+            net_images=images,
+        )
+        self.assertEqual(
+            [(pad.cut.layer, pad.line.layer, pad.why) for pad in alone],
+            [("via3", "m3", relaxed_rules.NO_IMAGE_PAD)],
+        )
+        pads = relaxed_rules.end_pads(
+            GF, cuts, shapes, Room(GF, BOX), net_images=images
+        )
+        self.assertEqual(
+            [(pad.cut.layer, pad.cut.net, pad.pad is not None) for pad in pads],
+            [("via2", "p", True), ("via2", "q", True)],
+        )
+        drawn = [*shapes, *(pad.pad for pad in pads if pad.pad)]
+        (via3,) = (c for c in cuts if c.layer == "via3")
+        self.assertEqual(relaxed_rules.end_pad_candidates_at_cut(GF, via3, drawn), [])
+
     def test_a_pad_that_a_withdrawn_pad_covered_goes_without_too(self) -> None:
         """Two via1 cuts of a's along an m1 line, the lower beside a's
         relaxed enclosure of the contact below, and y's metal down to its
