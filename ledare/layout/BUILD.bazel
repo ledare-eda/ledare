@@ -107,6 +107,22 @@ py_test(
     ],
 )
 
+# Every field of a layout as a value that compares equal where nothing in them
+# changed (layout_state.py), for the tests that hold a step that fails to
+# leaving the layout as it was given (`Layout.transaction`).
+py_library(
+    name = "layout_state",
+    testonly = True,
+    srcs = ["layout_state.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":layout",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # End pads whose notches G13's same-net fill closes (notch_fill_case.py),
 # and DRC of them on gf180mcuD, the PDK whose descriptor names end pads.
 py_library(
@@ -2300,6 +2316,7 @@ py_test(
         ":golden",
         ":inverter_case",
         ":layout",
+        ":layout_state",
         ":layout_test_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",

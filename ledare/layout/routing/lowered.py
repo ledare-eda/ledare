@@ -61,7 +61,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
-from ledare.layout.layout import Layout, Routed, Snapshot, Stated
+from ledare.layout.layout import Layout, Routed, Snapshot
 from ledare.layout.routing.graph import AccessBound, Graph
 from ledare.layout.routing.graph_messages import Unheld
 from ledare.layout.routing.lowering import lowering_pb2, messages
@@ -225,24 +225,17 @@ def apply_lowering(
     objects: Mapping[str, Object] | None = None,
     *,
     widen: bool = True,
-    statements: Sequence[Stated] = (),
 ) -> DrawnGraph:
     """Lowers ``graph`` on a snapshot of ``layout`` and applies what it drew
     to ``layout``: the caller's side of a lowering, for a caller that only
     lowers and applies. ``lower`` draws nothing into the layout; this
     applies its result (``Layout.apply``), which a caller that tries
     lowerings, or reads one before applying it, does itself. At a build's
-    limits, as ``lower`` lowers.
-
-    ``statements``, techniques that the lowering is to keep, are staged on
-    the snapshot (``Snapshot.state``), refused as ``Layout.state`` refuses
-    them, and stated of the layout with what the lowering drew, as a
-    picture's ``draw`` stages its own: a lowering that fails, or statements
-    that are refused, leave the layout as it was given, its statements, its
-    rows, its shapes and its records."""
-    drawn = lower(
-        layout.snapshot().state(*statements), graph, pins, objects, widen=widen
-    )
+    limits, as ``lower`` lowers. A lowering that fails leaves the layout as
+    it was given, its statements, its rows, its shapes and its records; a
+    step that writes more than the lowering, as a stick diagram's drawing,
+    draws all of it on a copy of the layout (``Layout.transaction``)."""
+    drawn = lower(layout.snapshot(), graph, pins, objects, widen=widen)
     layout.apply(drawn.routed)
     return drawn
 

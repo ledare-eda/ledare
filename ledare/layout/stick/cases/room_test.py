@@ -279,10 +279,10 @@ class RoomTest(unittest.TestCase):
         # layout as it was given: its statements, its rows, its shapes and
         # its fill's mark. What the room's request reads of the failed
         # lowering stays on the error. The case states nothing, so this
-        # lowers as the lowering is called; the drawing step stages a
-        # diagram's statements with it, which its own test holds
+        # lowers as the lowering is called; the drawing step draws all of
+        # its writes on a copy of the layout, which its own test holds
         # (ledare/layout/stick/diagram_test.py,
-        # `test_statements_are_rolled_back_when_the_lowering_fails`).
+        # `test_a_failed_lowering_leaves_the_layout_as_given`).
         layout, native, graph = _prepared("gf180mcuD", (0, 0))
         before = (
             list(layout.cell.shapes),

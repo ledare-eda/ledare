@@ -390,6 +390,42 @@ fast-moving API, and layouts that are objects, not data); BAG3 (YAML, per-PDK
 plugins, heavy); Layout21 and Substrate (Rust, without a Python API for block
 code); staying with glayout and working around it.
 
+**A step that draws many things draws them as one transaction, on a copy of the
+layout, which the layout takes in one commit once the step succeeds, so that a
+step that fails leaves the layout exactly as it was given
+(`Layout.transaction`).** A stick diagram's drawing step (`diagram.draw`) writes
+the cell's abutting edges and its pins' places, its statements, the routing, the
+fill's mark, the pins passed through, the fill's exclusions and what `finish`
+records: it does all of it on the copy, and the layout takes the copy's state
+after `finish`. So the guarantee holds by construction, of every field, a field
+that a later change adds or writes among them: no write is staged, so none can
+be forgotten. The copy is deep, every cell its own, the placed blocks' and
+subcells' frozen cells among them, and the children with the cells that they
+made, the same as those placed, so that no write of a draw's reaches a cell that
+another layout places; it shares the inputs that nothing drawn changes, the PDK,
+the schematic, each child's cells as given, by whose identity the children find
+the cells made of them, the part, the rows as placed and their messages, and the
+rules' caches, each copy with its own options (`Tech.with_least_rows`). A
+finished layout draws no transaction, and the copy, once the layout has taken
+its state, refuses any use, as the two would share it. Two limits are a Python
+transaction's, and stated rather than guarded: a reference into the copy, or a
+bound method of one of its values, that a step keeps past the commit writes to
+the layout's state; and the derived data that copies share, memoized, the PDK's
+and the rules' caches, is neither rolled back nor compared, so writing one
+directly is a bug of its own. It is cheap: 200 ms for buck_stage's layout on
+sky130A, 22,519 shapes, before a lowering of 51 s; 70 ms for dac_comparator's,
+most of its shapes its blocks', before 1 s; 24 ms for the folded cascode's,
+before 76 s; copying the frozen cells costs no more than sharing them did. The
+routing lowering's own transaction stands (routing.md, "The lowering is a pure
+function from data to data, ..."): it lowers on a snapshot and applies once both
+its requests succeed, inside the step's. *Rejected:* staging each write of the
+step (!1012 staged the statements on the lowering's snapshot and left the edges
+and the pins' places set, and any new write could be forgotten, as the edges and
+pins' places were); a failed step spending the layout, so that any later use
+raises (it would leave a layout that can't be read, to save a copy that costs
+little); rolling back by recording each field before the step (the same
+forgotten field, the other way).
+
 **Generating a layout needs no PDK files.** The rules layouts are drawn with are
 in the PDK's descriptor; PDK files are only read by DRC and LVS. The layout
 action depends only on the descriptor, which keeps it small and cacheable. That

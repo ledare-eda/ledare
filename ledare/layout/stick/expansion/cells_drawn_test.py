@@ -7,7 +7,8 @@ draw a parent:
 the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's `dac`: a
 comparator XC, latch.txtpb's cell, over two arrays XP and XN, half.txtpb's,
 mirror images): its two `meet`s checked on the drawn cell, a crossed one
-refused at its place, and a meet's half deciding which of a net's pins on
+refused at its place, leaving the layout exactly as it was given, and a
+meet's half deciding which of a net's pins on
 both halves it checks; and its arrays, given areas that they state
 fill-sensitive, kept from the fill together, the parent's exclusion
 spanning the gap between them.
@@ -37,7 +38,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, statements_pb2
+from ledare.layout import cell_pb2, layout_state, statements_pb2
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.fill import fill_exclusion
@@ -193,13 +194,15 @@ def drawn(
     found: Chain,
     expanded: expansion_pb2.Expanded | None = None,
     moved: list[bool] | None = None,
+    given: list[tuple[Layout, object]] | None = None,
 ) -> Layout:
     """`found`'s rows placed again in a layout of `block` given the
     children's cells `libraries`, as the drawing step places them, and
     drawn there from `expanded`, `found`'s where None, by `diagram.draw`,
     the diagram `text`, named diagram.stk. Into `moved`, where given,
     whether the lowering moved each instance from where the rows first
-    placed it."""
+    placed it; into `given`, where given, the layout as it was given to
+    `draw`, with its every field (`layout_state.state`)."""
     layout = Layout(
         block,
         pdk_lib.load(PDK),
@@ -211,6 +214,8 @@ def drawn(
     )
     assert diagram.rows_of(native) == found.rows
     first = {i.name: i.transform for i in layout.cell.instances}
+    if given is not None:
+        given.append((layout, layout_state.state(layout)))
     with tempfile.TemporaryDirectory() as temporary:
         path = Path(temporary) / "diagram.stk"
         path.write_text(text)
@@ -410,13 +415,20 @@ class DacTest(unittest.TestCase):
         crossed = expansion_pb2.Expanded()
         crossed.CopyFrom(found.expanded)
         crossed.meets[0].b[:] = ["arrays.XN.top"]
+        given: list[tuple[Layout, object]] = []
         with self.assertRaisesRegex(
             LayoutError,
             rf"fixture: diagram\.stk:{_MEET_LINE}:9: meet\(.*\): its pins don't meet "
             r"on 'topp' in the drawn cell: arrays\.XN\.top is on 'topn'; "
             r"comparator\.XC\.inp touches no pin of the other set",
         ):
-            drawn(_DAC, block, libraries, found, crossed)
+            drawn(_DAC, block, libraries, found, crossed, given=given)
+        # Refused after the lowering, the meet leaves the layout exactly as
+        # it was given, every field of it: the drawing step drew the
+        # routing, its statements and its marks on a copy of the layout
+        # (`Layout.transaction`).
+        ((layout, before),) = given
+        self.assertEqual(layout_state.state(layout), before)
 
     def test_a_meets_half_chooses_the_pins_that_it_checks(self) -> None:
         # vss is a pin of both arrays: a meet of the left half's checks the

@@ -24,6 +24,7 @@ from ledare.layout import (
     connectivity,
     golden,
     inverter_case,
+    layout_state,
     statements,
     techniques,
 )
@@ -2243,6 +2244,91 @@ class HierarchyTest(unittest.TestCase):
             r"instance X2 is not placed \(in a row of cells, or Cell.place\)",
         ):
             partial.finish()
+
+
+class TransactionTest(unittest.TestCase):
+    """A step drawn as one transaction (`Layout.transaction`), on `two`'s
+    layout with its inverters placed, the cells that their layouts drew."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.layout = _two(units.um(2), self.pdk)
+        _place_two(self.layout)
+
+    def test_a_failure_reaches_no_cell(self) -> None:
+        # Writes to the copy's own cell and to a placed block's, a frozen
+        # cell's list, as a mistake might write it, before the step fails:
+        # neither reaches the layout, nor the child's cell that its children
+        # give, which another layout would place, as every cell is the
+        # copy's own.
+        child = self.layout.cell.instances[0].cell
+        shapes = list(child.shapes)
+        before = layout_state.state(self.layout)
+        with (
+            self.assertRaisesRegex(LayoutError, "refused"),
+            self.layout.transaction() as drawing,
+        ):
+            drawing.cell.instances[0].cell.shapes.append(
+                Shape("m1", Rect(0, 0, 10, 10))
+            )
+            drawing.add("m2", Rect(0, 0, 500, 500), "a")
+            raise LayoutError("refused")
+        self.assertIs(self.layout.cell.instances[0].cell, child)
+        self.assertEqual(child.shapes, shapes)
+        self.assertEqual(layout_state.state(self.layout), before)
+
+    def test_a_failure_reaches_no_cell_that_the_children_made(self) -> None:
+        # The copy's children find the copy's own cell of X1, the one that
+        # it places; a write to it, before the step fails, reaches neither
+        # the layout's cell of X1 nor the one that its children give again.
+        block = self.layout.schematic.instance("X1")
+        child = self.layout.children.cell("X1", block, self.pdk)
+        shapes = list(child.shapes)
+        before = layout_state.state(self.layout)
+        with (
+            self.assertRaisesRegex(LayoutError, "refused"),
+            self.layout.transaction() as drawing,
+        ):
+            found = drawing.children.cell("X1", block, self.pdk)
+            self.assertIs(found, drawing.cell.instances[0].cell)
+            found.shapes.append(Shape("m1", Rect(0, 0, 10, 10)))
+            raise LayoutError("refused")
+        self.assertIs(self.layout.children.cell("X1", block, self.pdk), child)
+        self.assertEqual(child.shapes, shapes)
+        self.assertEqual(layout_state.state(self.layout), before)
+
+    def test_the_copy_refuses_any_use_once_committed(self) -> None:
+        # The layout took the copy's state, which the two would share: the
+        # copy refuses any use, and the layout draws on.
+        with self.layout.transaction() as drawing:
+            drawing.add("m2", Rect(0, 0, 500, 500), "a")
+        with self.assertRaisesRegex(LayoutError, "was committed"):
+            drawing.add("m2", Rect(1000, 0, 1500, 500), "a")
+        with self.assertRaisesRegex(LayoutError, "was committed"):
+            drawing.cell.add("m2", Rect(1000, 0, 1500, 500), "a")
+        self.assertIn(Shape("m2", Rect(0, 0, 500, 500), "a"), self.layout.cell.shapes)
+        self.layout.add("m2", Rect(1000, 0, 1500, 500), "a")
+
+    def test_a_finished_layout_draws_no_transaction(self) -> None:
+        self.layout.finish()
+        with (
+            self.assertRaisesRegex(LayoutError, "the layout is finished"),
+            self.layout.transaction(),
+        ):
+            pass
+
+    def test_the_layouts_state_reads_its_rules(self) -> None:
+        # A rule of the PDK's that a step changed, which the copy shares, is
+        # a change of the layout's state.
+        before = layout_state.state(self.layout)
+        metals = self.layout.tech.rules.metals
+        last = metals[-1]
+        del metals[-1]
+        try:
+            self.assertNotEqual(layout_state.state(self.layout), before)
+        finally:
+            metals.append(last)
+        self.assertEqual(layout_state.state(self.layout), before)
 
 
 class GeneratorTest(unittest.TestCase):
