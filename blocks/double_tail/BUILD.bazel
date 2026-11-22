@@ -627,9 +627,11 @@ _DIAGRAM_DATA = [
 # the dummy switches, at the single cuts that it states then, and the
 # dummy switches at ratios of their own (double_tail_layout_test.py). The
 # tests of Ledare on the diagram are //framework_tests:double_tail_stick_test.
+# Medium: it took 22.4 s in a run of 4,224 tests at 16 jobs, other builds
+# alongside (2026-11-22).
 py_test(
     name = "double_tail_layout_test",
-    size = "small",
+    size = "medium",
     srcs = ["double_tail_layout_test.py"],
     args = [
         "--cells=%s=$(rlocationpath :double_tail_%s_cells.binpb)" % (pdk, pdk)

@@ -112,11 +112,12 @@ py_test(
 # (current_mirror_stick_test.py), each draw in the test's process, of its
 # diagram or of a copy changed in memory, at its and its variants'
 # parameters or at others that no target declares, its labels renamed with
-# its output collected on either layer. Small: its draws took 6.0 s while
-# other builds ran (2026-11-20).
+# its output collected on either layer. Its draws took 6.0 s while other
+# builds ran (2026-11-20), and 23.7 s in a run of 4,224 tests at 16 jobs,
+# other builds alongside (2026-11-22), so medium.
 py_test(
     name = "current_mirror_stick_test",
-    size = "small",
+    size = "medium",
     srcs = ["current_mirror_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/current_mirror:current_mirror_diagram)",
@@ -354,14 +355,14 @@ py_test(
 # The low-offset OTA, which draws from its own stick diagram: the
 # counterparts on Stick of what its pictures' test held
 # (ota_low_offset_stick_test.py), each draw in the test's process, of its
-# diagram or of a copy changed in memory, on both PDKs. Medium: its draws
-# took 28 s beside the other framework tests (2026-11-20), which a loaded
-# machine's slower draws could take past small's 60 s. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# diagram or of a copy changed in memory, on both PDKs. Its draws took
+# 28 s beside the other framework tests (2026-11-20), and 79.5 s in a run
+# of 4,224 tests at 16 jobs, other builds alongside (2026-11-22), so large.
+# See decisions/netlists_and_simulation.md, "A test's size is the least
+# whose timeout ...".
 py_test(
     name = "ota_low_offset_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["ota_low_offset_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/ota:ota_low_offset_diagram)",
@@ -395,13 +396,14 @@ py_test(
 # The power switch, which draws from its own stick diagram: the
 # counterparts on Stick of what its picture's test held
 # (power_switch_stick_test.py), each draw in the test's process, of its
-# diagram or of a copy changed in memory. Small: its four lowerings, two
-# expansions and two placements took 12 s at a low load (2026-11-20), which
-# four times holds in small's 60 s. See decisions/netlists_and_simulation.md,
-# "A test's size is the least whose timeout ...".
+# diagram or of a copy changed in memory. Its four lowerings, two
+# expansions and two placements took 12 s at a low load (2026-11-20), and
+# 51.1 s in a run of 4,224 tests at 16 jobs, other builds alongside
+# (2026-11-22), so medium. See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
 py_test(
     name = "power_switch_stick_test",
-    size = "small",
+    size = "medium",
     srcs = ["power_switch_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/power_switch:power_switch_diagram)",
@@ -437,13 +439,14 @@ py_test(
 # The current DAC, which draws from its own stick diagram: the
 # counterparts on Stick of what its picture's test held
 # (current_dac_stick_test.py), each draw in the test's process, of its
-# diagram or of a copy changed in memory. Medium: its five lowerings took
-# 52 s at a low load (2026-11-19), which a loaded machine's slower draws
-# could take past small's 60 s. See decisions/netlists_and_simulation.md,
-# "A test's size is the least whose timeout ...".
+# diagram or of a copy changed in memory. Its five lowerings took 52 s at
+# a low load (2026-11-19), and 200.9 s in a run of 4,224 tests at 16 jobs,
+# other builds alongside (2026-11-22), so large. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "current_dac_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["current_dac_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/current_dac:current_dac_diagram)",
@@ -475,13 +478,13 @@ py_test(
 # The Miller OTA, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (miller_ota_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in
-# memory. Medium: its six lowerings took 50 s at a low load (2026-11-20),
-# which a loaded machine's slower draws could take past small's 60 s. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# memory. Its six lowerings took 50 s at a low load (2026-11-20), and
+# 90.0 s in a run of 4,224 tests at 16 jobs, other builds alongside
+# (2026-11-22), so large. See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
 py_test(
     name = "miller_ota_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["miller_ota_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/miller_ota:miller_ota_diagram)",
@@ -676,11 +679,12 @@ py_test(
 # The preamplifier, which draws from its own stick diagram: the
 # counterparts on Stick of what its picture's test held
 # (preamp_stick_test.py), each draw in the test's process, of its diagram
-# or of a copy changed in memory. Small: its four draws took 6.8 s at a
-# low load (2026-11-20).
+# or of a copy changed in memory. Its four draws took 6.8 s at a low load
+# (2026-11-20), and 21.0 s in a run of 4,224 tests at 16 jobs, other
+# builds alongside (2026-11-22), so medium.
 py_test(
     name = "preamp_stick_test",
-    size = "small",
+    size = "medium",
     srcs = ["preamp_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/preamp:preamp_diagram)",
@@ -711,11 +715,13 @@ py_test(
 # The resistor-load preamplifier, which draws from its own stick diagram:
 # the counterparts on Stick of what its picture's test held
 # (resistor_preamp_stick_test.py), each draw in the test's process, of its
-# diagram or of a copy changed in memory. Medium: its four draws and the
-# front end's refusal took 26 s at a load average of 20 (2026-11-21).
+# diagram or of a copy changed in memory. Its four draws and the front
+# end's refusal took 26 s at a load average of 20 (2026-11-21), and 143.5 s
+# in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
+# so large.
 py_test(
     name = "resistor_preamp_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["resistor_preamp_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/resistor_preamp:resistor_preamp_diagram)",
@@ -1001,13 +1007,14 @@ py_test(
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in
-# memory, both crossings on both PDKs. Medium: its draws took 31 s at a
-# low load (2026-11-20), which a loaded machine's slower draws could take
-# past small's 60 s. See decisions/netlists_and_simulation.md, "A test's
-# size is the least whose timeout ...".
+# memory, both crossings on both PDKs. Its draws took 31 s at a low load
+# (2026-11-20), and 158.2 s in a run of 4,224 tests at 16 jobs, other
+# builds alongside (2026-11-22), so large. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
 py_test(
     name = "strongarm_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["strongarm_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/strongarm:strongarm_diagram)",
@@ -1197,6 +1204,7 @@ py_test(
 # 55 to 92 s, so it is large. In a `bazel test //...` that started at a
 # load average of 30, the authored construction's and the Miller OTA's
 # timed out at small's 60 s, and the current DAC's at medium's 300 s.
+# Later runs' times, beside their entries, enlarge some of these.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",
@@ -1205,6 +1213,9 @@ _SIZE_CHANGES = [
 
 layout_golden_test(
     name = "ota_size_variants_golden",
+    # It took 22.4 s in a run of 4,224 tests at 16 jobs, other builds
+    # alongside (2026-11-22): medium.
+    size = "medium",
     block = "//blocks/ota",
     changes = _SIZE_CHANGES,
     golden = "golden/ota_size_variants_golden.txtpb",
@@ -1264,6 +1275,9 @@ layout_golden_test(
 
 layout_golden_test(
     name = "preamp_size_variants_golden",
+    # It took 20.1 s in a run of 4,224 tests at 16 jobs, other builds
+    # alongside (2026-11-22): medium.
+    size = "medium",
     block = "//blocks/preamp",
     changes = _SIZE_CHANGES,
     golden = "golden/preamp_size_variants_golden.txtpb",
@@ -1276,8 +1290,9 @@ layout_golden_test(
     # against the replica and the reference. It took 72.7 s, its longest,
     # among 352 tests at a load of 40 to 49 on 32 cores (2026-11-22): medium.
     # Earlier runs took 30.0 s (one variant) and 51.7 s, and one among 139
-    # tests was cut off at a small test's 60 s.
-    size = "medium",
+    # tests was cut off at a small test's 60 s. It took 94.9 s in a run of
+    # 4,224 tests at 16 jobs, other builds alongside (2026-11-22): large.
+    size = "large",
     block = "//blocks/resistor_preamp",
     changes = _SIZE_CHANGES,
     golden = "golden/resistor_preamp_size_variants_golden.txtpb",
@@ -1286,7 +1301,9 @@ layout_golden_test(
 
 layout_golden_test(
     name = "strongarm_size_variants_golden",
-    size = "medium",
+    # Its longest shard took 95.5 s in a run of 4,224 tests at 16 jobs, other
+    # builds alongside (2026-11-22): large.
+    size = "large",
     block = "//blocks/strongarm",
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_size_variants_golden.txtpb",
@@ -1296,7 +1313,9 @@ layout_golden_test(
 
 layout_golden_test(
     name = "strongarm_four_tracks_size_variants_golden",
-    size = "medium",
+    # Its longest shard took 109.5 s in a run of 4,224 tests at 16 jobs,
+    # other builds alongside (2026-11-22): large.
+    size = "large",
     block = "//blocks/strongarm:strongarm_four_tracks_library",
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_four_tracks_size_variants_golden.txtpb",
@@ -1322,7 +1341,9 @@ layout_golden_test(
 # under latch_n, 0.2 um of height on sky130A.
 layout_golden_test(
     name = "double_tail_size_variants_golden",
-    size = "medium",
+    # Its longest shard took 234.4 s in a run of 4,224 tests at 16 jobs,
+    # other builds alongside (2026-11-22): large.
+    size = "large",
     block = "//blocks/double_tail:double_tail",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.txtpb",
@@ -1336,8 +1357,9 @@ layout_golden_test(
 layout_golden_test(
     name = "double_tail_procedural_size_variants_golden",
     # Its longest shard took 14 to 30 s at a low load, drawn by the
-    # authored construction's Python (above).
-    size = "medium",
+    # authored construction's Python (above), and 138.2 s in a run of
+    # 4,224 tests at 16 jobs, other builds alongside (2026-11-22): large.
+    size = "large",
     block = "//blocks/double_tail:double_tail_procedural_library",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_procedural_size_variants_golden.txtpb",
@@ -1358,11 +1380,14 @@ layout_golden_test(
 # completes no order, which the perturbation would leave as it is. Their
 # sizes follow decisions/netlists_and_simulation.md, "A test's size is the
 # least whose timeout ...", by their longest shards' times in two runs of 165
-# and 243 tests that started at a low load: the OTA's, the fast OTA's and the
-# preamplifier's took 12 to 15 s, so they are small; the
-# StrongARM's 51 s, the low-offset OTA's 54 s and the mirror
-# bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19), so
-# they are medium; and the double tail's 78 s and the current DAC's picture's
+# and 243 tests that started at a low load: the fast OTA's took 12 to 15 s,
+# so it is small; the OTA's and the preamplifier's took 12 to 15 s there,
+# and 21.4 and 24.1 s in a run of 4,224 tests at 16 jobs, other builds
+# alongside (2026-11-22), so they are medium; the low-offset OTA's 54 s and
+# the mirror bank's picture's 55 s (from its diagram, 16 s at a low load,
+# 2026-11-19), so they are medium; the StrongARM's 51 s there, and 123.0 s
+# in that run of 4,224 tests, so it is large; and the double tail's 78 s
+# and the current DAC's picture's
 # 199 s (from its diagram, 37 s at a low load, 2026-11-19), so they are
 # large. The Miller OTA's took 54 s there, and 91.6 s in a run of 160 tests at
 # a load of about 30 on 32 cores (2026-11-22), with 11 of its 24 variants
@@ -1407,13 +1432,13 @@ layout_golden_test(
         "double_tail": ("//blocks/double_tail:double_tail", _PDKS, "large", 2),
         "miller_ota": ("//blocks/miller_ota", _PDKS, "large", 4),
         "mirror_bank": ("//blocks/mirror_bank", _PDKS, "medium", 1),
-        "ota": ("//blocks/ota", _PDKS, "small", 1),
+        "ota": ("//blocks/ota", _PDKS, "medium", 1),
         "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "small", 1),
         "ota_low_offset": ("//blocks/ota:ota_low_offset", _PDKS, "medium", 4),
         "preamp": (
             "//blocks/preamp",
             ["gf180mcuD"],
-            "small",
+            "medium",
             1,
         ),
         "resistor_preamp": (
@@ -1422,7 +1447,7 @@ layout_golden_test(
             "large",
             1,
         ),
-        "strongarm": ("//blocks/strongarm", _PDKS, "medium", 2),
+        "strongarm": ("//blocks/strongarm", _PDKS, "large", 2),
         "strongarm_four_tracks": (
             "//blocks/strongarm:strongarm_four_tracks_library",
             _PDKS,
@@ -1585,9 +1610,9 @@ _MIRRORS = [
 # from its parameters on each PDK, a PDK a shard: its arguments are its
 # block's reference to its diagram and its parameters, as a golden test's
 # rule writes them of a block (`rules_for_tests.golden_arguments`), no
-# golden file read. Medium: its longer shard took 28 s at a load average of
-# 13 (2026-11-19), which a loaded machine's slower draws could take past
-# small's 60 s, as the picture's 62 s did.
+# golden file read. Its longer shard took 28 s at a load average of 13
+# (2026-11-19), and 76.0 s in a run of 4,224 tests at 16 jobs, other builds
+# alongside (2026-11-22), so large.
 rules_for_tests.golden_arguments(
     name = "buck_stage_proof_soundness_arguments",
     testonly = True,
@@ -1600,7 +1625,7 @@ rules_for_tests.golden_arguments(
 
 py_test(
     name = "buck_stage_proof_soundness_test",
-    size = "medium",
+    size = "large",
     srcs = ["proof_soundness_test.py"],
     args = ["@$(rlocationpath :buck_stage_proof_soundness_arguments)"],
     data = [":buck_stage_proof_soundness_arguments"],
@@ -2394,11 +2419,14 @@ _STICK_CHECK_SIZES = {
     "buck_stage": "enormous",
     "current_dac": "enormous",
     # Its 12 variants took 7.7 s on gf180mcuD and 5.8 s on sky130A, DRC
-    # and LVS included (2026-11-19), so small.
-    "current_mirror": "small",
+    # and LVS included (2026-11-19), and 40.0 s on gf180mcuD in a run of
+    # 4,224 tests at 16 jobs, other builds alongside (2026-11-22), so
+    # medium.
+    "current_mirror": "medium",
     # Its one variant took 5 s on gf180mcuD and 3 s on sky130A, DRC and LVS
-    # included (2026-11-20), so small.
-    "double_tail": "small",
+    # included (2026-11-20), and 18.3 s on gf180mcuD in a run of 4,224 tests
+    # at 16 jobs, other builds alongside (2026-11-22), so medium.
+    "double_tail": "medium",
     # Its lowering took 119 s, and 155 s with its statements stated (2f,
     # beside the other ten check tests), so large; the harness stops a
     # lowering at 600 s of CPU time (stick_layouts.LOWERING_CPU), which
@@ -2415,8 +2443,10 @@ _STICK_CHECK_SIZES = {
     # and LVS included (2026-11-20), so small.
     "ota": "small",
     # Its one variant took 4 s on gf180mcuD and 7 s on sky130A, DRC and LVS
-    # included (2026-11-20), so small.
-    "ota_low_offset": "small",
+    # included (2026-11-20), and 18.4 s on sky130A in a run of 4,224 tests
+    # at 16 jobs, other builds alongside (2026-11-22), so medium.
+    "ota_low_offset": "medium",
+
     # Its two lowerings took 1.1 and 2.9 s, and DRC and LVS 2.2 and 1.4 s,
     # each test under 6 s (2026-11-20).
     "power_switch": "small",
