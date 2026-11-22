@@ -1,17 +1,20 @@
 # Proposal: hierarchy in Stick
 
-Status: Phase 1 is done, Phase 2 is under way, and Phase 3 isn't started. Of
-Phase 1, steps 1 to 9 are merged, with the rows' placement's follow-ups: the
-buffer and the DAC comparator are drawn from their diagrams, Ledare's fixtures
-are diagrams or place cells by `Cell.place`, and `instance`, `side_by_side` and
-`connect` are deleted. Of Phase 2, the proposal in `def` form (Q0), step 10,
-Stick's reading of `def` (S0), and step 12, a pin on a strap (Q9), are merged,
-and of step 11 a subcell's part, a cut of its block's circuit (S1), the rows'
-placement of a subcell (R), its drawing held through `finish`'s checks and
-checked as a cut (D1), flattened as `finish`'s last step (D2), and the build of
-its chain at depth 1 (Q4). Written on 2026-11-20 from a design discussion with
-the user, whose decisions are in [The user's decisions](#the-users-decisions),
-and from a read of the code that
+Status: Phases 1 and 2 are done, and Phase 3 isn't started. Of Phase 1, steps 1
+to 9 are merged, with the rows' placement's follow-ups: the buffer and the DAC
+comparator are drawn from their diagrams, Ledare's fixtures are diagrams or
+place cells by `Cell.place`, and `instance`, `side_by_side` and `connect` are
+deleted. Of Phase 2, steps 10 to 12 are merged: a subcell is a `def` of its
+block's diagram (Q0, S0); its part, a cut of its block's circuit (S1), placed by
+the rows (R), drawn, checked as a cut and flattened as `finish`'s last step (D1,
+D2), its chain built level by level at any depth (Q4, N) and drawn alike in a
+tool's process (Q5); each record judged by the drawing that made it (D3, D4);
+symmetry across a cut (Q8); quarter turns (Q6), with a turned MIM capacitor's or
+resistor's figures composed (Q7); and a pin on a strap (Q9). Step 13's trial was
+decided by the user as decision 24: the folded cascode stays uncut, and its cut
+into subcells is a specimen of `framework_tests` (`folded_cascode_cut`). Written
+on 2026-11-20 from a design discussion with the user, whose decisions are in
+[The user's decisions](#the-users-decisions), and from a read of the code that
 [What the code does today](#what-the-code-does-today) records. The words that it
 introduces are provisional until step 1 settles them with the thread that owns
 Stick. Phase 2 was revised on 2026-11-21 by the user's later decisions: a
@@ -1214,7 +1217,8 @@ the MR that changes what the entry governs.
 ## The user's decisions
 
 Of 2026-11-20, in the discussion that this proposal records; 05 and 14 revised,
-and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written.
+and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written;
+24 added on 2026-11-22, from step 13's trial.
 
 01. **Stick is extended for hierarchy,** and a language of its own would have
     been taken had Stick fallen short: a feature set that is useful and powerful
@@ -1261,26 +1265,41 @@ Of 2026-11-21:
 
 18. **A subcell is placed exactly once,** by a call in a row of cells,
     `cells(name())`, mirrored or turned as cells are.
+
 19. **A subcell's labels live in Python's function scope.** The top-level
     formulas are visible inside it. A name may shadow one of an enclosing scope,
     as in Python, while a formula and a label may not collide within one scope.
+
 20. **Defs stand only at the top level,** in any order before the final
     `layout(...)`, and a def inside a def is refused. Nesting is by calls, with
     no cycle, and a def called from nowhere is refused.
+
 21. **A subcell has no schematic of its own.** It is a cut of the layout alone,
     and its part a cut of the block's own circuit, never a circuit of its own:
     moving a cut must not change the netlist, the device names, the simulations
     or the spec, and a schematic-level editor treats a cut as a grouping of the
     block's devices. The routing that a cut changes may still change the
     extracted parasitics and the post-layout results.
+
 22. **Notes are docstrings at both levels.** A def's docstring is its subcell's
     note, and the file's module docstring the diagram's. Both are optional;
     comments stay refused, and `why` stays on entries.
+
 23. **One file, and no `ledare_subcell` targets:** an editor would otherwise
     have to edit BUILD files, which are Starlark rather than data, and can't in
     every case. The build expands the chain of each subcell at execution time
     with `ctx.actions.map_directory`, as ledare/spec/simulation.bzl already
-    does.
+    does. Of 2026-11-22:
+
+24. **A block doesn't adopt a cut for speed: the folded cascode stays one
+    diagram, and its cut lives on as a specimen.** Step 13's trial cut it
+    between `vdd_mid` and `vss_mid` into two subcells: its solve's critical path
+    fell from 54.5 to 31.3 units of CP-SAT work, by 43 %, and its area by 2.1 %,
+    but its pins moved to m4, two matched groups fell short of same metal, and
+    `bp`'s coupling to the inputs lost its balance. Solves run on several cores
+    are to address its wall time instead. The cut is
+    `//framework_tests:folded_cascode_cut`, a snapshot drawn against the block's
+    schematic, checked by layout, DRC, LVS, symmetry and matching, with no spec.
 
 Two rules that the thread building Phase 2 set, not the user's: one subcell
 stands alone in its row of cells in Phase 2, and a def in another file, named by
