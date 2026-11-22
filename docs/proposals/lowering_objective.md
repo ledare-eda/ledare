@@ -860,9 +860,12 @@ which the solve doesn't model.
 
 **The current DAC, the user's decision of 2026-11-22.** Its "Route end pads" Not
 OK is accepted, with a follow-up: whether the sign-off should be adjusted or
-fixed, as the deck counted none of the 16 ends that the crosses left padless, so
-the OK that it rated before hid them (decisions/routing.md, "The lowering keeps
-the room of the end pad ...", its later stages).
+fixed. Settled: the OK that it rated before hid nothing, as G13 had padded the
+16 via1 ends at the crosses through the pads of the via2s stacked on them, which
+the pass's outcomes there, kept from its first reading, didn't say; the rating
+reads the deck's findings alone, and a padless end of the pass's that the deck
+doesn't find fails the DRC test (decisions/verification.md, "G13's check reads
+the finished cell ...").
 
 ## Step 6: the objective, measured
 

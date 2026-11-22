@@ -37,6 +37,22 @@ def _report(name: str, sources: list[int]) -> drc_report_pb2.DrcReport:
     return found
 
 
+def _marker(report: drc_report_pb2.DrcReport, name: str, x: int = 0) -> None:
+    """Adds to `report` a generated landing's marker of the output `name`
+    over (x, 0) to (x + 1, 1), after its others."""
+    output = report.guidelines.add(
+        name=name, guideline=name.partition("_")[0], kind=rules_pb2.guideline
+    )
+    output.purposes.append(rules_pb2.manufacturing_yield)
+    output.violations.add().places.add(
+        cell="top",
+        value=f"polygon: ({x},0;{x},1;{x + 1},1;{x + 1},0)",
+        bounds_nm=package_report_pb2.Rect(x0=x, y0=0, x1=x + 1, y1=1),
+    )
+    report.guideline_origins.add(source=cell_pb2.Shape.GENERATED)
+    report.guideline_findings += 1
+
+
 def _problems(
     report: drc_report_pb2.DrcReport,
     accepted: dict[str, tuple[dict[str, int], str]],
@@ -270,6 +286,8 @@ class GuidelineGateTest(unittest.TestCase):
         landing, and another drawing's landing only with its own reason."""
         report = _report("DMF.5_Via2_Metal2", [cell_pb2.Shape.GENERATED])
         (finding,) = guidelines.grouped(report)["DMF.5"]
+        # The via1's own end on m2, which its blocker explains.
+        _marker(report, "DMF.5_Via1_Metal2")
         box = cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
         via1 = cell_pb2.Shape(layer="via1", net="clk", rect=box)
         via2 = cell_pb2.Shape(layer="via2", net="clk", rect=box)
@@ -330,6 +348,67 @@ class GuidelineGateTest(unittest.TestCase):
         self.assertEqual(guidelines.stated_pad_why(marker, sub), "the subcell's")
         sub.end_pad_landings.add(cell="top", cut=via2, metal="m2", along="y")
         self.assertEqual(guidelines.stated_pad_why(marker, sub), "")
+
+    def test_an_end_left_without_a_pad_where_the_deck_finds_none_fails(
+        self,
+    ) -> None:
+        """The other way of a generated marker without a recorded blocker:
+        an end that G13's end-pad pass left without a pad, in the cell that
+        DRC checked, where the deck finds no marker of its cut's layer on
+        its metal at its cut, is where Ledare's reading and the deck's
+        differ, whatever kept the pad out, a blocker or a statement; a pad
+        that the pass drew, or found already covered, is no such end, nor
+        is one that it recorded under a placed block's own cell. A PDK
+        whose end pads are no guideline's has nothing to compare."""
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.GENERATED])
+        _marker(report, "DMF.5_Via1_Metal2", x=5)
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+
+        def cut(x: int) -> cell_pb2.Shape:
+            return cell_pb2.Shape(
+                layer="via1", net="clk", rect=cell_pb2.Rect(x0=x, y0=0, x1=x + 1, y1=1)
+            )
+
+        blocked = "metal or cut spacing, or abutment"
+        signoff.end_pads.add(cell="top", cut=cut(0), metal="m1", blocker=blocked)
+        signoff.end_pads.add(cell="top", cut=cut(5), metal="m2", blocker=blocked)
+        self.assertEqual(_problems(report, {}, signoff), [])
+        # Padded, already covered, or a placed block's own cell's: no end.
+        signoff.end_pads.add(cell="top", cut=cut(9), metal="m1", drawn=True)
+        signoff.end_pads.add(
+            cell="top", cut=cut(9), metal="m2", blocker=guidelines.ALREADY_COVERED
+        )
+        signoff.end_pads.add(cell="inverter", cut=cut(9), metal="m1", blocker=blocked)
+        self.assertEqual(_problems(report, {}, signoff), [])
+        for metal, why in (("m1", ""), ("m2", "measured coupling")):
+            with self.subTest(metal=metal):
+                unflagged = report_pb2.SignoffReport()
+                unflagged.CopyFrom(signoff)
+                # A via1 on m2 where the marker is of m1 alone, or a stated
+                # end where no marker stands.
+                unflagged.end_pads.add(
+                    cell="top",
+                    cut=cut(0 if metal == "m2" else 7),
+                    metal=metal,
+                    blocker="" if why else blocked,
+                    statement_why=why,
+                    along="y",
+                )
+                (error,) = _problems(report, {}, unflagged)
+                self.assertIn(
+                    "DMF.5: 1 end(s) that G13's end-pad pass left without a pad, "
+                    "where the deck finds none",
+                    error,
+                )
+                self.assertIn(f"top via1 of clk on {metal} at", error)
+                self.assertIn(why or blocked, error)
+                self.assertNotIn(
+                    "end-pad pass",
+                    " ".join(_problems(report, {}, unflagged, end_pads=set())),
+                )
+        # A report whose deck finds no end pad at all still reads the ends.
+        empty = _report("DMF.5_Via1_Metal1", [])
+        self.assertIn("DMF.5: 2 end(s)", " ".join(_problems(empty, {}, signoff)))
 
     def test_generated_route_reason_cannot_cover_a_hand_drawn_pad(self) -> None:
         self.assertIn(

@@ -4457,12 +4457,14 @@ nothing).
 
 **G13's check reads the finished cell apart from the width pass, and a DMF.5
 finding on a generated landing needs the blocker that the end-pad pass measured
-there.** G13's check (`relaxed_rules.room_findings`) finds each least-width
-metal line of a cell that the finished cell leaves below the relaxed figure
-although it has room for the whole of it, measured as the pass measures room but
-without its pairing or matching. A line without room is no finding: GF180MCU 5.3
-item 2 asks for the relaxation where density is not limited. Every finding is
-Not OK in Guidelines: covered by the block's `least_widths` statement,
+there; "Route end pads" is rated from the deck's findings alone, and an end that
+the pass left without a pad where the deck finds none fails the DRC test.**
+G13's check (`relaxed_rules.room_findings`) finds each least-width metal line of
+a cell that the finished cell leaves below the relaxed figure although it has
+room for the whole of it, measured as the pass measures room but without its
+pairing or matching. A line without room is no finding: GF180MCU 5.3 item 2 asks
+for the relaxation where density is not limited. Every finding is Not OK in
+Guidelines: covered by the block's `least_widths` statement,
 `Accepts least_widths (count): <why>`; or by a decline of `G13` pinned to the
 findings' count by layer (`guideline_declines`),
 `Accepts guideline_declines (count): <why>`; or explained by the outcome that
@@ -4491,7 +4493,30 @@ net's metal the notch ..."), or the pad left out to keep a mirrored pair or a
 matched group alike, or two neighbouring pads that wanted the same room, each
 named; one at a cut where the pass recorded no blocker, or drew the pad, or
 found the end already covered, fails, as a difference between Ledare's reading
-of DMF.5 and the deck's. A `no_end_pads` statement's cuts show as
+of DMF.5 and the deck's. The other way fails the block's DRC test too
+(`:<block>_<pdk>_drc`, `guidelines.unflagged_ends`): an end of the cell that the
+pass left without a pad, but for one already covered, at a cut that Ledare
+generated, the only cuts that it judges, where the deck finds no marker of the
+cut's layer on the end's metal, whatever kept the pad out. So an outcome is of
+an end of the finished cell: the pass reads each padless end again in its
+finished drawing, as a pad drawn after the end was judged may cover it
+(`relaxed_rules._still_ends`), and the sign-off records a placed block's or a
+subcell's padless outcome under the cell above only where that cell's metal
+still reads its end, drawn by no drawing outside the one that judged it, as the
+parent's metal may cover it, or reach its far station, as a widening strip
+beside its line does (`record_end_pads`); a parent's own outcome at its via on a
+block's rail is its own judgment of the rail's end, and stands, as does a
+subcell's where the block is one that the subcell placed, which its flatten
+places in the cell under its own name (`SubcellScope.instances`). An outcome
+recorded without a direction is of the end along the direction that its own
+cell's pass judged, there, never of another end that the cell above makes at its
+cut. "Route end pads" is rated from the deck's findings alone, each with its
+reason as above: on the finished cell Ledare's reading and the deck's are one,
+the crate `end_pads` reading DMF.5 as dmf5.drc does, and on gf180mcuD's 30
+layouts they agreed at every cut (598 findings at 2888db4ad, none on one side
+alone); the 53 padless outcomes there that the deck didn't flag were outcomes
+kept from an earlier reading, or a block's carried up, of ends that the finished
+cells pad or don't have. A `no_end_pads` statement's cuts show as
 `Accepts no_end_pads (count): <why>`, of one that names the routing's vias
 (`at`) the cuts that they drew alone, which the cell records (`Cell.named_cuts`,
 as single cuts' are), a pad that a `no_notch_fill` statement keeps out as
@@ -4532,10 +4557,16 @@ crediting a reason by the marker's box alone (a block's statement explained its
 parent's end, a via1's blocker a via2's marker, and a parent's stated line a
 wire that an unstated block continued), a `pass_through`'s copy drawn as the
 block's own hand-drawn metal (its landing under a subcell's generated via needed
-a decline, at depth 1 as at depth 2), and the DRC reader skipping a block's
-shape that coincides with a placed cell's pin, or a passed pin's drawing found
-again by its rectangle (ownership read from geometry, which a hand-drawn shape,
-or a second pin on the same metal, could match).
+a decline, at depth 1 as at depth 2), the DRC reader skipping a block's shape
+that coincides with a placed cell's pin, or a passed pin's drawing found again
+by its rectangle (ownership read from geometry, which a hand-drawn shape, or a
+second pin on the same metal, could match), rating "Route end pads" by the
+pass's padless outcomes that the deck doesn't flag too (it would have rated the
+current DAC and the current mirrors Not OK before !1026, for ends that their
+finished cells pad), and widening the deck's DMF.5 to the end of a crossing arm
+or of a bar (it rests on an analogy with Vn.3's note 1, and would add 64
+findings on 10 layouts; the folded cascode's 310 nm bar of two cuts, padless, is
+no end by either reading).
 
 **Each process has separate Rules and Guidelines parts; guideline findings are
 on by default and a block declines one by ID, with a reason and a pin of each

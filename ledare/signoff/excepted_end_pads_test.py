@@ -455,6 +455,108 @@ class UnjudgedEndsTest(unittest.TestCase):
             guidelines.measured_pad_blocker(marker, self._found(alone)), "no room"
         )
 
+    def test_a_blocks_end_that_its_parent_covers_is_none_of_the_parents(
+        self,
+    ) -> None:
+        # A block's generated via, its m1 line ending at it along x, which
+        # its pass left without a pad at its boundary, with no direction
+        # and with one. The parent's m1, wider than twice the cut, covers
+        # the cut and the line's end, as the dac comparator's m4 covers the
+        # capacitor arrays' via3 and via4 ends: under the parent the cut has
+        # no end, and the block's outcome stands under the block alone,
+        # where DRC of the block reads its end; under the parent no end of
+        # it is left that the deck doesn't flag. Where the parent's metal
+        # only lands beside the end, the end still reads under the parent.
+        for along in ("", "x"):
+            with self.subTest(along=along):
+                block = Cell("block")
+                block.add(self.cut.layer, self.cut.rect, self.cut.net)
+                block.add("m1", Rect(-1500, 90, 370, 370), "n")
+                block.end_pad_outcomes = [
+                    EndPadOutcome(self.cut, "m1", False, "cell boundary", along=along)
+                ]
+                block.freeze()
+                top = Cell("top")
+                top.place("X1", block)
+                top.add("m1", Rect(-300, -300, 760, 760), "n")
+                top.freeze()
+                found = self._found(top)
+                self.assertEqual(
+                    [(o.cell, o.blocker, o.along) for o in found.end_pads],
+                    [("block", "cell boundary", "x")],
+                )
+                self.assertEqual(guidelines.unflagged_ends([], found, "top"), [])
+                beside = Cell("top")
+                beside.place("X1", block)
+                beside.add("m1", Rect(90, 370, 370, 2000), "n")
+                beside.freeze()
+                self.assertEqual(
+                    sorted(
+                        (o.cell, o.scope, o.along) for o in self._found(beside).end_pads
+                    ),
+                    [("block", "", "x"), ("top", "X1", "x")],
+                )
+
+    def test_a_blocks_blocker_explains_no_end_that_its_parent_changed(
+        self,
+    ) -> None:
+        # A block's generated via, its m1 line ending at it along x, which
+        # its pass left without a pad for want of room, and the parent's
+        # widening strip beside the line, out past its far station: the end
+        # still reads along x under the parent, but the parent's metal draws
+        # it too, an end that the block's pass never judged, so the block's
+        # blocker stands under the block alone and explains no marker of the
+        # parent's. Beside it, the parent's own via on the block's rail,
+        # whose end its pass judged among its own metal: its blocker
+        # explains the marker, its strip there or not.
+        line = Rect(-1500, 90, 370, 370)
+        strip = Rect(-1500, 370, -200, 400)
+        marker = _marker("DMF.5_Via1_Metal1", self.cut.rect, cell_pb2.Shape.GENERATED)
+        block = Cell("block")
+        block.add(self.cut.layer, self.cut.rect, self.cut.net)
+        block.add("m1", line, "n")
+        block.end_pad_outcomes = [
+            EndPadOutcome(self.cut, "m1", False, "no room", along="x")
+        ]
+        block.freeze()
+        top = Cell("top")
+        top.place("X1", block)
+        top.add("m1", strip, "n")
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual(
+            [(o.cell, o.along, o.scope) for o in found.end_pads], [("block", "x", "")]
+        )
+        self.assertEqual(
+            [(x.along, x.scope) for x in found.end_pad_landings if x.cell == "top"],
+            [("x", ""), ("x", "X1")],
+        )
+        self.assertEqual(guidelines.measured_pad_blocker(marker, found), "")
+        alone = Cell("top")
+        alone.place("X1", block)
+        alone.freeze()
+        self.assertEqual(
+            guidelines.measured_pad_blocker(marker, self._found(alone)), "no room"
+        )
+        rail = Cell("rail")
+        rail.add("m1", line, "n")
+        rail.freeze()
+        for strips in ((), (strip,)):
+            with self.subTest(strips=strips):
+                parent = Cell("top")
+                parent.place("X1", rail)
+                parent.add(self.cut.layer, self.cut.rect, self.cut.net)
+                for r in strips:
+                    parent.add("m1", r, "n")
+                parent.end_pad_outcomes = [
+                    EndPadOutcome(self.cut, "m1", False, "metal spacing", along="x")
+                ]
+                parent.freeze()
+                self.assertEqual(
+                    guidelines.measured_pad_blocker(marker, self._found(parent)),
+                    "metal spacing",
+                )
+
     def test_a_parents_blocker_explains_the_blocks_end_it_judged(self) -> None:
         # The parent's own via on a block's m1 rail, at its end: the parent's
         # pass measured a blocker for the rail's end, and records its
@@ -480,6 +582,149 @@ class UnjudgedEndsTest(unittest.TestCase):
         self.assertEqual(
             guidelines.measured_pad_blocker(marker, found), "metal spacing"
         )
+        # So too where the via's drawing is a subcell `held` that places the
+        # block, which its placer flattened, placing the block under its own
+        # name: the scope records the block as `held`'s
+        # (`SubcellScope.instances`), so the rail's end is within the
+        # drawing that judged it, as where `held` is a block placed itself.
+        outcome = EndPadOutcome(self.cut, "m1", False, "metal spacing", along="x")
+        held = Cell("top/held")
+        held.place("X1", block)
+        held.add(self.cut.layer, self.cut.rect, self.cut.net)
+        held.end_pad_outcomes = [outcome]
+        held.subcell = True
+        held.freeze()
+        placer = Cell("top")
+        placer.place("held", held)
+        subcells_lib.flatten(placer, circuit_pb2.Module())
+        placer.freeze()
+        self.assertEqual(
+            [(s.path, s.instances) for s in placer.subcells], [("held", ("X1",))]
+        )
+        as_block = Cell("held")
+        as_block.place("X1", block)
+        as_block.add(self.cut.layer, self.cut.rect, self.cut.net)
+        as_block.end_pad_outcomes = [outcome]
+        as_block.freeze()
+        parent = Cell("top")
+        parent.place("held", as_block)
+        parent.freeze()
+        for name, given in (
+            ("flattened", placer),
+            ("loaded", from_library(placer.library(PDK))),
+            ("a block", parent),
+        ):
+            with self.subTest(held=name):
+                found = self._found(given)
+                self.assertIn(
+                    ("top", "x", "held"),
+                    [(o.cell, o.along, o.scope) for o in found.end_pads],
+                )
+                self.assertEqual(
+                    guidelines.measured_pad_blocker(marker, found), "metal spacing"
+                )
+
+    def test_a_nested_subcells_blocker_is_of_its_deepest_placer(self) -> None:
+        # The parent-via case two subcells deep: `held` places the block X1
+        # and judges its via at the end of X1's rail, and `outer` places
+        # `held`, each flattened by its placer, so the cell places X1 under
+        # its own name, which both scopes record, and the blocker is
+        # `outer/held`'s. The rail's end is within the deepest placer's
+        # drawing, so the blocker stands, `outer/held`'s; where a strip of
+        # the cell's, or of `outer`'s, beside the rail reaches its far
+        # station, neither drawing is within `outer/held`, and the blocker
+        # explains no marker.
+        line = Rect(-1500, 90, 370, 370)
+        strip = Rect(-1500, 370, -200, 400)
+        marker = _marker("DMF.5_Via1_Metal1", self.cut.rect, cell_pb2.Shape.GENERATED)
+        rail = Cell("rail")
+        rail.add("m1", line, "n")
+        rail.freeze()
+
+        def nested(by: str) -> Cell:
+            held = Cell("top/outer/held")
+            held.place("X1", rail)
+            held.add(self.cut.layer, self.cut.rect, self.cut.net)
+            held.end_pad_outcomes = [
+                EndPadOutcome(self.cut, "m1", False, "metal spacing", along="x")
+            ]
+            held.subcell = True
+            held.freeze()
+            outer = Cell("top/outer")
+            outer.place("held", held)
+            subcells_lib.flatten(outer, circuit_pb2.Module())
+            if by == "outer":
+                outer.add("m1", strip, "n")
+            outer.subcell = True
+            outer.freeze()
+            top = Cell("top")
+            top.place("outer", outer)
+            subcells_lib.flatten(top, circuit_pb2.Module())
+            if by == "top":
+                top.add("m1", strip, "n")
+            top.freeze()
+            return top
+
+        top = nested("")
+        self.assertEqual(
+            sorted((s.path, s.instances) for s in top.subcells),
+            [("outer", ("X1",)), ("outer/held", ("X1",))],
+        )
+        for name, given in (
+            ("flattened", top),
+            ("loaded", from_library(top.library(PDK))),
+        ):
+            with self.subTest(top=name):
+                found = self._found(given)
+                self.assertEqual(
+                    [(o.cell, o.along, o.scope) for o in found.end_pads],
+                    [("top", "x", "outer/held")],
+                )
+                self.assertEqual(
+                    guidelines.measured_pad_blocker(marker, found), "metal spacing"
+                )
+        for by in ("top", "outer"):
+            with self.subTest(strip=by):
+                found = self._found(nested(by))
+                self.assertEqual(list(found.end_pads), [])
+                self.assertEqual(guidelines.measured_pad_blocker(marker, found), "")
+
+    def test_an_undirected_blocker_is_of_the_end_that_its_cell_judged(
+        self,
+    ) -> None:
+        # A block's generated via, its m1 line ending at it along x, which
+        # its pass left without a pad for want of room, its one end there,
+        # so recorded with no direction; and the block's own m1 rail of the
+        # net above the cut, which its landing doesn't join. The parent
+        # widens the line at its far station past twice the cut, so that no
+        # end along x is left, and bridges the landing to the rail short of
+        # the rail's far station: under the parent the cut's one end runs
+        # along y, the block's rail's, which the block's pass never judged.
+        # The blocker is of the end along x, as its cell judged it, so it
+        # stands under the block alone and explains no marker of the
+        # parent's.
+        block = Cell("block")
+        block.add(self.cut.layer, self.cut.rect, self.cut.net)
+        block.add("m1", Rect(-1500, 90, 370, 370), "n")
+        block.add("m1", Rect(90, 700, 370, 2500), "n")
+        block.end_pad_outcomes = [EndPadOutcome(self.cut, "m1", False, "no room")]
+        block.freeze()
+        top = Cell("top")
+        top.place("X1", block)
+        top.add("m1", Rect(-1500, 90, -100, 700), "n")
+        top.add("m1", Rect(90, 370, 370, 700), "n")
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual(
+            [(o.cell, o.blocker, o.along) for o in found.end_pads],
+            [("block", "no room", "x")],
+        )
+        self.assertEqual(
+            [(x.along, x.scope) for x in found.end_pad_landings if x.cell == "top"],
+            [("y", "X1")],
+        )
+        marker = _marker("DMF.5_Via1_Metal1", self.cut.rect, cell_pb2.Shape.GENERATED)
+        self.assertEqual(guidelines.measured_pad_blocker(marker, found), "")
 
 
 class QuarterTurnTest(unittest.TestCase):

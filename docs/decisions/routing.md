@@ -5443,13 +5443,15 @@ them draw none, each cell as small or smaller, to 7.5 % less (the current
 mirror's), the gf180mcuD layouts' padless ends from 528 to 474, the 15's DMF.5
 findings from 204 to 182, and no other layout moved. Where the stacks now stand
 along one axis, G13 still leaves some of their ends padless for other reasons,
-which the deck reads where it read no end at a cross: the current DAC's 8 on m2,
-where G13 widens xc's track 30 nm toward the room on one side alone, past the
-room's growth of 15 nm (below), its "Route end pads" from OK to Not OK, its
-DMF.5 findings from 0 to 8, where its 16 ends at the crosses were padless
-before, which the user accepted on 2026-11-22 (the follow-up is among the later
-stages below); the low-offset OTA's 8 on m3, its findings from 14 to 22, an
-objective's trade-off (the later stages); others on m1, which keeps no room.
+which the deck reads: the current DAC's 8 on m2, where G13 widens xc's track 30
+nm toward the room on one side alone, past the room's growth of 15 nm (below),
+its "Route end pads" from OK to Not OK, its DMF.5 findings from 0 to 8, which
+the user accepted on 2026-11-22; at its crosses before, G13 had padded the 16
+via1 ends through the pads of the via2s stacked on them, which the pass's
+outcomes there, kept from its first reading, didn't say, so the OK hid nothing
+(verification.md, "G13's check reads the finished cell ..."); the low-offset
+OTA's 8 on m3, its findings from 14 to 22, an objective's trade-off (the later
+stages); others on m1, which keeps no room.
 
 `no_end_pads(nets, layers, why)`, which G13 reads, releases the room of its nets
 on its metals, a paired net's covering its image, as `Layout.state` holds; with
@@ -5479,17 +5481,18 @@ Measured on gf180mcuD's 30 layouts (!801, 2026-11-20): the cut ends left without
 the pad that G13 asks went from 690 to 450, DMF.5's findings from 797 to 574, 16
 ends released by statements at their vias where G13 asks a pad; the current
 DAC's, drawn from its stick diagram, from 60 to 16 and 44 to 0, its sign-off's
-"Route end pads" from Not OK to OK, its 16 left the crossed via stacks below;
-the cells 0.1 % to 13.8 % larger, the StrongARM's four tracks' past its limit,
-which its requirements raise; no connection took one cut for a room, every
-layout's connections by one cut 0. Reading the metal at G13's far stations made
-the rooms, and with them the cells, larger than the run's own reading did, by up
-to 6.6 % (the preamplifier's; the StrongARM's 3.5 and 3.7 %, the low-offset
-OTA's 3.8 %), the counts of padless ends and findings as they were but the
-double tail's, two fewer of each, and the Miller OTA's, two more ends and six
-more findings. The mirror bank keeps 20 of its 111 ends padless that rooms would
-pad, at ibias's via2 between its vss shields, which stand nearer than a room
-keeps. Four layouts state `no_end_pads` at the vias where no room fits, or where
+"Route end pads" from Not OK to OK, its 16 the pass's outcomes at the crossed
+via stacks below, of ends that the via2s' pads there padded; the cells 0.1 % to
+13.8 % larger, the StrongARM's four tracks' past its limit, which its
+requirements raise; no connection took one cut for a room, every layout's
+connections by one cut 0. Reading the metal at G13's far stations made the
+rooms, and with them the cells, larger than the run's own reading did, by up to
+6.6 % (the preamplifier's; the StrongARM's 3.5 and 3.7 %, the low-offset OTA's
+3.8 %), the counts of padless ends and findings as they were but the double
+tail's, two fewer of each, and the Miller OTA's, two more ends and six more
+findings. The mirror bank keeps 20 of its 111 ends padless that rooms would pad,
+at ibias's via2 between its vss shields, which stand nearer than a room keeps.
+Four layouts state `no_end_pads` at the vias where no room fits, or where
 another guideline or a check wins over the pad: the StrongARM's two (the m3
 lines between its inputs' pins, which the parameters stand 1.18 um apart; and
 the ends of M1's and M10's drain collectors over the tail's collector, whose
@@ -5511,34 +5514,35 @@ low-offset OTA's stacks at its inputs' gates, along x, stand two via2s of a net
 draws none of the 8; held along y, its stacks leave none padless, its cell
 37,755 nm tall as before rather than 37,385, for 3.7 um more wire, at the same
 connections by one cut and line ends, so the objective rightly takes x where
-nothing tells it of the conflict (the review of !1026 measured it); the
-sign-off's rating of a cross's ends, the user's follow-up of 2026-11-22 to the
-current DAC's "Route end pads" Not OK, which they accept: whether to adjust or
-fix it, as the deck counted none of the 16 ends that the DAC's crosses left
-padless, so the OK that it rated before hid them; and room for G13's relaxed
-widths and enclosures themselves, beyond what the end pads need. *Rejected:* an
-opt-in technique (the guideline would hold only where a block asks for it, where
-the PDK asks for it everywhere); a term of the objective alone (the rows' span
-ranked before it, so the solve took the room whenever it shortened the rows, as
-the stick diagrams' ports showed, and the lengths' level, which replaced it,
-trades the room for K nm of wire a nm); a second lowering after G13 measured the
-pads (decides by failing and solving again, "The lowering decides every open
-choice inside one solve, ..."); G13 moving metal to make room
-(layout_library.md, "A finished cell draws G13's ...": no route, pin or child
-moves after routing); a uniform drawn space on the end-pad metals (it keeps room
-at every edge of every shape, and on m1 it failed 22 of the 30 layouts); a
-spacing per diagram (a statement for what the PDK asks by default, which every
-diagram would repeat); the room grown by the whole of the width's increase, 30
-nm, as G13 may widen a line on one side alone (the folded cascode's m3 columns
-and the preamp's could keep no room then); `no_end_pads` by nets and layers
-alone (the folded cascode's two facing ends released 114, its DMF.5 findings
-rising from 110 to 174); for the crossed stacks, a term of the objective (a pad
-that G13 can't draw is the guideline's matter, which a constraint holds by
-default and a statement releases, the user's decision of 2026-11-20), the two
-vias of a stack in one group (they would take one cut alike too, where the cross
-alone asks them apart), and a bar of any two vias whose pads the drawing may
-overlap (where they stand is the solve's, so the bar would rest on a drawing;
-the IR's stacks are the crosses that the study counted).
+nothing tells it of the conflict (the review of !1026 measured it); and room for
+G13's relaxed widths and enclosures themselves, beyond what the end pads need.
+The user's follow-up of 2026-11-22 to the current DAC's "Route end pads" Not OK,
+whether to adjust or fix the sign-off's rating of a cross's ends, is settled:
+the rating reads the deck's findings alone, and the pass's padless ends that the
+deck doesn't find fail the DRC test (verification.md, "G13's check reads the
+finished cell ..."). *Rejected:* an opt-in technique (the guideline would hold
+only where a block asks for it, where the PDK asks for it everywhere); a term of
+the objective alone (the rows' span ranked before it, so the solve took the room
+whenever it shortened the rows, as the stick diagrams' ports showed, and the
+lengths' level, which replaced it, trades the room for K nm of wire a nm); a
+second lowering after G13 measured the pads (decides by failing and solving
+again, "The lowering decides every open choice inside one solve, ..."); G13
+moving metal to make room (layout_library.md, "A finished cell draws G13's ...":
+no route, pin or child moves after routing); a uniform drawn space on the
+end-pad metals (it keeps room at every edge of every shape, and on m1 it failed
+22 of the 30 layouts); a spacing per diagram (a statement for what the PDK asks
+by default, which every diagram would repeat); the room grown by the whole of
+the width's increase, 30 nm, as G13 may widen a line on one side alone (the
+folded cascode's m3 columns and the preamp's could keep no room then);
+`no_end_pads` by nets and layers alone (the folded cascode's two facing ends
+released 114, its DMF.5 findings rising from 110 to 174); for the crossed
+stacks, a term of the objective (a pad that G13 can't draw is the guideline's
+matter, which a constraint holds by default and a statement releases, the user's
+decision of 2026-11-20), the two vias of a stack in one group (they would take
+one cut alike too, where the cross alone asks them apart), and a bar of any two
+vias whose pads the drawing may overlap (where they stand is the solve's, so the
+bar would rest on a drawing; the IR's stacks are the crosses that the study
+counted).
 
 **A pad's side is stated by `side`, which holds a via's pads on a layer apart
 from a shape of an item's, on its side, by the space that the solve's choice of

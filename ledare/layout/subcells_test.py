@@ -1231,6 +1231,9 @@ class FlattenTest(unittest.TestCase):
                         tuple(sub.least_widths),
                         tuple(sub.named_cuts),
                         tuple(sub.allow_unrelated_conductors),
+                        # The block that the subcell placed, which its
+                        # placer now places.
+                        ("X1",),
                     ),
                 )
                 self.assertEqual(inner.path, "first/inner")

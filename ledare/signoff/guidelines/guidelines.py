@@ -27,6 +27,9 @@ from ledare.signoff.drc import drc_report_pb2
 # `no_notch_fill` statement keeps out a pad that needs a same-net fill
 # (relaxed_rules.STATED_FILL), with the statement's reason beside it.
 NO_NOTCH_FILL = "no_notch_fill"
+# The blocker that it records where the metal there already covers the
+# pad (relaxed_rules.COVERED): the end is padded.
+ALREADY_COVERED = "already covered"
 
 # What explains a finding of G13's check of the finished cell
 # (`G13Line.statement` in cell.proto): a block's statement of its kind's
@@ -246,7 +249,7 @@ def _end_reasons(
             )
     found: list[tuple[bool, str, signoff_pb2.EndPadFinding | None]] = []
     for (cell, _), (outcomes, drawers) in ends.items():
-        if any(o.drawn or o.blocker == "already covered" for o in outcomes):
+        if any(o.drawn or o.blocker == ALREADY_COVERED for o in outcomes):
             continue
         blocker = next((o for o in outcomes if o.blocker), None)
         if blocker is not None:
@@ -315,6 +318,49 @@ def stated_fill_why(finding: Finding, signoff: signoff_pb2.SignoffReport | None)
             if not stated and why == NO_NOTCH_FILL and outcome is not None
         ),
         "",
+    )
+
+
+def unflagged_ends(
+    findings: Sequence[Finding], signoff: signoff_pb2.SignoffReport, cell: str
+) -> list[signoff_pb2.EndPadFinding]:
+    """The ends in `cell` that G13's end-pad pass left without a pad, but
+    for those that it found already covered, where `findings`, the markers
+    of the PDK's guideline of end pads, have none of the end's cut layer on
+    its metal at its cut: each at a cut that Ledare generated, the only
+    cuts that the pass judges, where Ledare's reading of the guideline and
+    the deck's differ, as a generated marker without a recorded blocker is
+    the other way (`measured_pad_blocker`). A marker names its cut and
+    metal but no direction, so an end is flagged by any marker at its cut
+    on its metal."""
+    flagged = [
+        (finding, _pad_cut(finding), _pad_metal(finding)) for finding in findings
+    ]
+    return [
+        outcome
+        for outcome in signoff.end_pads
+        if outcome.cell == cell
+        and not outcome.drawn
+        and outcome.blocker != ALREADY_COVERED
+        and not any(
+            layer == outcome.cut.layer
+            and metal == outcome.metal
+            and _at_cut(finding, cell, outcome.cut.rect)
+            for finding, layer, metal in flagged
+        )
+    ]
+
+
+def _ends(outcomes: Sequence[signoff_pb2.EndPadFinding]) -> str:
+    """Each end that G13's end-pad pass left without a pad, for a reviewer:
+    its cut, metal, place and why, by its blocker or statement."""
+    return "; ".join(
+        f"{o.cell} {o.cut.layer} of {o.cut.net} on {o.metal} at "
+        f"({o.cut.rect.x0}, {o.cut.rect.y0}, {o.cut.rect.x1}, {o.cut.rect.y1}) nm"
+        f"{f' along {o.along}' if o.along else ''}"
+        f"{f' by {o.scope}' if o.scope else ''}: "
+        f"{o.blocker or f'no_end_pads, {o.statement_why}'}"
+        for o in outcomes
     )
 
 
@@ -399,18 +445,30 @@ def problems(
     statement of `signoff` covers; those of `end_pads`, the guidelines
     that find narrow lines' end landings, are judged by their landings'
     provenance, a generated one's by the blocker that G13 recorded
-    (`measured_pad_blocker`). Each set is the PDK's answer
-    (`Signoff.package_guidelines`)."""
+    (`measured_pad_blocker`), and each end that G13's pass left without a
+    pad where they find none fails (`unflagged_ends`). Each set is the
+    PDK's answer (`Signoff.package_guidelines`)."""
+    found = grouped(report)
     groups = {
         name: [f for f in findings if not stated_width_why(f, signoff)]
         if name in relaxed_widths
         else findings
-        for name, findings in grouped(report).items()
+        for name, findings in found.items()
     }
     errors: list[str] = []
     if signoff is not None:
         _, disagreements = scope(report, signoff, matched)
         errors.extend(disagreements)
+        for name in sorted(end_pads):
+            if name not in found:
+                continue
+            unflagged = unflagged_ends(found[name], signoff, report.cell)
+            if unflagged:
+                errors.append(
+                    f"{name}: {len(unflagged)} end(s) that G13's end-pad pass left "
+                    "without a pad, where the deck finds none, where Ledare's "
+                    f"end-pad reading and the deck's differ: {_ends(unflagged)}"
+                )
     for name, (counts, _) in accepted.items():
         if name == "G13":
             # G13's check is Ledare's, its outputs no deck's; it is held

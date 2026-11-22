@@ -176,6 +176,9 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
             tuple(sub.least_widths),
             tuple(sub.named_cuts),
             tuple(sub.allow_unrelated_conductors),
+            # The blocks that the subcell placed, its own subcells' among
+            # them, which the cell now places under their names.
+            tuple(sorted(child.name for child in sub.instances)),
         ),
         *(
             dataclasses.replace(

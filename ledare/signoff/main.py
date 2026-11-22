@@ -428,7 +428,16 @@ def record_end_pads(found: report_pb2.SignoffReport, tech: Tech, cell: Cell) -> 
     evidence of every end there, one that no outcome judged among them. An
     outcome is recorded with its line's direction, which, where its cell doesn't
     record one, is that of the one end there that the outcome's own drawing
-    draws, if it draws one (`_Metal.ends`). A reader matches a statement to
+    draws, if it draws one (`_Metal.ends`), in the cell whose pass judged
+    it, turned with each frame that it is recorded in. An outcome that left
+    its end without a pad, but for one already covered, is recorded under a
+    cell only where that cell's metal reads its end, by its direction, or,
+    where it has none, an end, that no drawing outside the one that judged
+    it draws, a block that a flattened subcell placed within the subcell's
+    (`_Metal.inside`): a block's outcome carried up to its parent, or a
+    subcell's into its placer, is of an end that the drawing above may cover
+    or change, reaching its far station, and then its reason explains no end
+    there, which that drawing didn't judge. A reader matches a statement to
     an end by them, never by the cut alone, as several drawings may draw
     the ends of one cut, a parent's metal at a block's cut among them
     (guidelines.py, `_end_reasons`)."""
@@ -502,6 +511,22 @@ def record_end_pads(found: report_pb2.SignoffReport, tech: Tech, cell: Cell) -> 
                     )
                 land(owner, root, shape, rect, metal)
         for outcome in part.end_pad_outcomes:
+            padless = not outcome.drawn and outcome.blocker != relaxed_rules.COVERED
+            direction = outcome.along
+            if padless and not direction:
+                # The direction of the one end at the cut that the outcome's
+                # own drawing draws, in the cell whose pass judged it, before
+                # any cell above reads it: none where it draws none or more,
+                # never another drawing's end.
+                own = [
+                    along
+                    for along, drawers in metal_of(part).ends(
+                        outcome.cut.layer, outcome.cut.rect, outcome.metal
+                    )
+                    if outcome.scope in drawers
+                ]
+                if len(own) == 1:
+                    direction = own[0]
             for owner, frame, at, root in owners:
                 rect = frame.rect(outcome.cut.rect)
                 scope = _within(at, outcome.scope)
@@ -510,26 +535,30 @@ def record_end_pads(found: report_pb2.SignoffReport, tech: Tech, cell: Cell) -> 
                 # metal that joins the landing beside the cut, needs its own
                 # evidence too.
                 land(owner, root, outcome.cut, rect, outcome.metal)
-                along = outcome.along
+                along = direction
                 if along and frame.rotation % 180:
                     along = "x" if along == "y" else "y"
-                if (
-                    not along
-                    and not outcome.drawn
-                    and outcome.blocker != relaxed_rules.COVERED
-                ):
-                    # The direction of the one end there that the outcome's
-                    # own drawing draws; none where it draws none or more,
-                    # never another drawing's end.
-                    own = [
-                        direction
-                        for direction, drawers in metal_of(root).ends(
+                if padless:
+                    # An end left without a pad stands where the metal of
+                    # the cell recorded under still reads it as the drawing
+                    # that judged it read it, by its direction, or where it
+                    # has none any end, which no drawing outside that one
+                    # draws (`_Metal.inside`): a parent's metal may cover a
+                    # placed block's end, or reach its far station, as a
+                    # widening strip beside its line does, and its placer's
+                    # a subcell's, and then the reason explains no end
+                    # there. A parent's own outcome at its via on a block's
+                    # rail judged the rail's end among the parent's metal.
+                    metal = metal_of(root)
+                    judged = {
+                        end
+                        for end, drawers in metal.ends(
                             outcome.cut.layer, rect, outcome.metal
                         )
-                        if scope in drawers
-                    ]
-                    if len(own) == 1:
-                        along = own[0]
+                        if all(metal.inside(drawer, scope) for drawer in drawers)
+                    }
+                    if not judged or (along and along not in judged):
+                        continue
                 found.end_pads.add(
                     cell=owner,
                     cut=cell_pb2.Shape(
@@ -552,7 +581,10 @@ class _Metal:
     the drawing that drew it, "" for the cell's own (`Shape.scope`, after
     the path of the instances that it is in), by layer and from the left,
     so that the ends at a cut are read among them all, as the deck reads
-    the assembled cell."""
+    the assembled cell; and of each block that a flattened subcell placed,
+    by its path, the subcell's path in the cell that places the block
+    (`SubcellScope.instances`), the deepest's where subcells nest, as its
+    flatten placed the block in that cell under its own name."""
 
     def __init__(self, tech: Tech, cell: Cell) -> None:
         self.tech = tech
@@ -562,6 +594,11 @@ class _Metal:
                 layers.setdefault(shape.layer, []).append(
                     (shape.rect, _within(path, shape.scope))
                 )
+        self.placers: dict[str, str] = {}
+        for at, placed in cell.walk():
+            for scope in sorted(placed.subcells, key=lambda s: s.path.count("/")):
+                for name in scope.instances:
+                    self.placers[_within(at, name)] = scope.path
         self.layers = {
             layer: sorted(found, key=lambda item: item[0].x0)
             for layer, found in layers.items()
@@ -574,6 +611,31 @@ class _Metal:
             for layer, found in self.layers.items()
         }
         self.read: dict[tuple[str, Rect, str], list[tuple[str, frozenset[str]]]] = {}
+
+    def drawing(self, path: str) -> str:
+        """The drawing at `path` in the cell, a drawing's path as
+        `Shape.scope` and the instances give it, with the drawings that it
+        is within: each block that a flattened subcell placed after the
+        subcell's path, so that "X1", which the subcell `held` placed, is
+        "held/X1"."""
+        within: list[str] = []
+        at = ""
+        for name in path.split("/") if path else ():
+            at = _within(at, name)
+            if at in self.placers:
+                within.append(self.placers[at])
+            within.append(name)
+        return "/".join(within)
+
+    def inside(self, drawer: str, drawing: str) -> bool:
+        """Whether the drawing at the path `drawer` in the cell is within
+        the drawing at `drawing`: it, or what it places or flattened, a
+        block that a subcell of it placed among them (`drawing`); every
+        drawing is within the cell's own, ""."""
+        if not drawing:
+            return True
+        drawer, drawing = self.drawing(drawer), self.drawing(drawing)
+        return drawer == drawing or drawer.startswith(f"{drawing}/")
 
     def near(self, layer: str, around: Rect) -> list[tuple[Rect, str]]:
         """The rectangles of `layer` that share area or an edge with

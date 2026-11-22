@@ -293,7 +293,9 @@ class SubcellScope:
     vias that they name drew, and its statements that allow other nets'
     conductors over a matched group's gates, each of which covers what its
     own drawing drew alone, the shapes of the cell of its scope
-    (`Shape.scope`)."""
+    (`Shape.scope`); and the blocks that its drawing placed, by their
+    instance names, sorted, which the flatten places in the cell under
+    those names, within its drawing (`instances`)."""
 
     path: str
     transform: Transform
@@ -308,6 +310,7 @@ class SubcellScope:
     least_widths: tuple[RelaxationStatement, ...] = ()
     named_cuts: tuple[NamedCut, ...] = ()
     allow_unrelated_conductors: tuple[AllowUnrelatedStatement, ...] = ()
+    instances: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -975,6 +978,7 @@ def _scope_proto(scope: SubcellScope) -> cell_pb2.SubcellScope:
             cell_pb2.AllowUnrelatedConductors(members=s.members, why=s.why)
             for s in scope.allow_unrelated_conductors
         ],
+        instances=scope.instances,
     )
     for stated in scope.single_cuts:
         proto.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
@@ -1002,6 +1006,7 @@ def _scope_record(scope: cell_pb2.SubcellScope) -> SubcellScope:
             AllowUnrelatedStatement(tuple(s.members), s.why)
             for s in scope.allow_unrelated_conductors
         ),
+        tuple(scope.instances),
     )
 
 
