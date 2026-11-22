@@ -275,6 +275,38 @@ class EachDrawingTest(unittest.TestCase):
                     waived,
                 )
 
+    def test_a_placed_blocks_line_is_its_parents_to_read(self) -> None:
+        """A cell states its m1 least widths and draws a line of n, which
+        a placed block X1 continues by a line of its own that it doesn't
+        state: under the cell, X1's line stands in the cell's frame by X1's
+        path, unstated, so a DFM.2 marker along the wire that the two make,
+        which the deck reads as one, isn't waived; one on the cell's line
+        alone is."""
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        w = tech.width("m1")
+        block = Cell("block")
+        block.add("m1", Rect(0, 0, w, 3000), "n")
+        block.freeze()
+        top = Cell("top")
+        top.add("m1", Rect(0, 0, w, 3000), "n")
+        top.least_widths = [RelaxationStatement((), ("m1",), "the cell's")]
+        top.place("X1", block).transform = Transform(0, 3000)
+        top.freeze()
+        found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        main.record_least_widths(found, tech, top)
+        self.assertEqual(
+            [(x.cell, Rect.of(x.line), x.scope) for x in found.unstated_least_widths],
+            [("block", Rect(0, 0, w, 3000), ""), ("top", Rect(0, 3000, w, 6000), "X1")],
+        )
+        self.assertEqual(
+            bool(guidelines.stated_width_why(_dfm2(Rect(0, 2500, w, 3500)), found)),
+            False,
+        )
+        self.assertEqual(
+            bool(guidelines.stated_width_why(_dfm2(Rect(0, 1000, w, 2000)), found)),
+            True,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

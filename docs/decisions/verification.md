@@ -4496,12 +4496,23 @@ of DMF.5 and the deck's. A `no_end_pads` statement's cuts show as
 (`at`) the cuts that they drew alone, which the cell records (`Cell.named_cuts`,
 as single cuts' are), a pad that a `no_notch_fill` statement keeps out as
 `Accepts no_notch_fill (count): <why>`, and a block's own landing needs its
-decline. *Rejected:* treating the PDK's recommendation as a hard DRC rule (it
-allows density trade-offs), a silent opt-out (hides the circuit cost), calling a
+decline. Each reason is held to an end at the marker's cut, of its layer and
+metal, read in the frame of the cell that records it, every block that the cell
+places included, by the drawing whose metal draws the end (signoff/main.py,
+`record_end_pads`): a statement explains only the ends that its own drawing
+draws, and a blocker only its own end, so a block's statement at its via
+explains no end that its parent's metal makes there. A `least_widths` statement
+covers a DFM.2 marker only where each drawing whose least-width line meets the
+marker states one there, a placed block's line in its parent's frame among them.
+*Rejected:* treating the PDK's recommendation as a hard DRC rule (it allows
+density trade-offs), a silent opt-out (hides the circuit cost), calling a
 blocked line a width failure (the condition is "where room allows"), comparing
 the pass with itself run without the block's statements (finds no line that the
-pass skips by its own pairing), and passing every generated DMF.5 finding (hides
-a difference between Ledare's reading and the deck's).
+pass skips by its own pairing), passing every generated DMF.5 finding (hides a
+difference between Ledare's reading and the deck's), and crediting a reason by
+the marker's box alone (a block's statement explained its parent's end, a via1's
+blocker a via2's marker, and a parent's stated line a wire that an unstated
+block continued).
 
 **Each process has separate Rules and Guidelines parts; guideline findings are
 on by default and a block declines one by ID, with a reason and a pin of each

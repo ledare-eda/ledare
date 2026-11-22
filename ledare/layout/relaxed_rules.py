@@ -1343,6 +1343,24 @@ def end_pad_candidates_at_cut(
     return result
 
 
+def draws_end(metal: Rect, line: Rect, cut: Rect) -> bool:
+    """Whether `metal` is of the metal from which the end-pad reading takes
+    `line`, the end of a narrow line at `cut` as it gives it
+    (`end_pad_candidates_at_cut`): it stands at the line's far station,
+    past the cut along the line, across the line's span there (end_pads.rs'
+    `span_at`). The drawing that drew such metal draws the end; one whose
+    metal only meets the cut, a via's landing or a pad, doesn't."""
+    if line.height > line.width:
+        station = line.y0 if line.y0 < cut.y0 else line.y1
+        return metal.y0 <= station < metal.y1 and (
+            metal.x0 < line.x1 and line.x0 < metal.x1
+        )
+    station = line.x0 if line.x0 < cut.x0 else line.x1
+    return metal.x0 <= station < metal.x1 and (
+        metal.y0 < line.y1 and line.y0 < metal.y1
+    )
+
+
 def _between(a: Rect, b: Rect) -> Rect | None:
     """The room between two rectangles that stand apart: across their gap
     over the run along which they face each other, or the box between

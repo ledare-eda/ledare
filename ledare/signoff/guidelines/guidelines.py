@@ -209,26 +209,30 @@ def _end_reasons(
 ) -> list[tuple[bool, str, signoff_pb2.EndPadFinding | None]] | None:
     """Each end at a DMF.5 marker's cut, of its layer, on its metal, that
     the marker may be of, with its own reason, whether a statement's and
-    which; None where an end says no reason. The ends are those that G13's
-    end-pad pass judged (`end_pads`) and the lines that land on a stated
-    cut (`end_pad_landings`), each by its cell, the drawing that drew or
-    judged it and its direction. An end that the pass padded, or found
-    already covered, is no end that the marker is of; any other's reason
-    is a blocker that the pass measured, else a statement of its own
-    drawing at the cut (`StatedNoEndPad.scope`) or the one that its
-    outcome names. One drawing's reason is never another's end's, where a
-    placer's metal lands on a subcell's cut (layout/subcells.py), and a
-    cut's never another cut's on another layer at the same place."""
+    which; None where an end says no reason. An end is one of the cut's
+    ends in a cell, by its direction: one that G13's end-pad pass judged
+    (`end_pads`), or one that the sign-off read at a stated cut among the
+    assembled metal (`end_pad_landings`), with each drawing whose metal
+    draws it. An end that the pass padded, or found already covered, is no
+    end that the marker is of; any other's reason is a blocker that the
+    pass measured, else a statement of each drawing that draws it, the
+    drawing that drew the cut's at the cut (`StatedNoEndPad.scope`) or the
+    one that its own outcome names, an end that no landing gives drawn by
+    the drawings whose outcomes judged it. So a block's statement at its cut explains no end that
+    its parent's metal draws there, nor one drawing's reason another's
+    end, nor a cut's another cut's on another layer at the same place."""
     layer, metal = _pad_cut(finding), _pad_metal(finding)
-    stated = _stated_at(finding, signoff)
-    ends: dict[tuple[str, str, str], list[signoff_pb2.EndPadFinding]] = {}
+    stated: dict[tuple[str, str], str] = {}
+    for s in _stated_at(finding, signoff):
+        stated.setdefault((s.cell, s.scope), s.why)
+    ends: dict[tuple[str, str], tuple[list[signoff_pb2.EndPadFinding], set[str]]] = {}
     for outcome in signoff.end_pads:
         if (
             outcome.metal == metal
             and outcome.cut.layer == layer
             and _at_cut(finding, outcome.cell, outcome.cut.rect)
         ):
-            ends.setdefault((outcome.cell, outcome.scope, outcome.along), []).append(
+            ends.setdefault((outcome.cell, outcome.along), ([], set()))[0].append(
                 outcome
             )
     for landing in signoff.end_pad_landings:
@@ -237,19 +241,23 @@ def _end_reasons(
             and landing.cut.layer == layer
             and _at_cut(finding, landing.cell, landing.cut.rect)
         ):
-            ends.setdefault((landing.cell, landing.scope, landing.along), [])
+            ends.setdefault((landing.cell, landing.along), ([], set()))[1].add(
+                landing.scope
+            )
     found: list[tuple[bool, str, signoff_pb2.EndPadFinding | None]] = []
-    for (cell, scope, _), outcomes in ends.items():
+    for (cell, _), (outcomes, drawers) in ends.items():
         if any(o.drawn or o.blocker == "already covered" for o in outcomes):
             continue
         blocker = next((o for o in outcomes if o.blocker), None)
         if blocker is not None:
             found.append((False, blocker.blocker, blocker))
             continue
-        why = next(
-            (s.why for s in stated if (s.cell, s.scope) == (cell, scope)),
-            next((o.statement_why for o in outcomes if o.statement_why), ""),
-        )
+        own = {o.scope: o.statement_why for o in outcomes if o.statement_why}
+        whys = [
+            stated.get((cell, d)) or own.get(d, "")
+            for d in sorted(drawers or {o.scope for o in outcomes})
+        ]
+        why = whys[0] if whys and all(whys) else ""
         if not why:
             return None
         found.append((True, why, outcomes[0] if outcomes else None))

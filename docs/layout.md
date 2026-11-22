@@ -1675,6 +1675,16 @@ the pad out. A mirrored pair's fill is its own mirror image, and a matched
 group's pads are filled alike, or not at all. A cut drawn with `add` is the
 block's own.
 
+The pass also pads a placed block's end where the cell's metal lands on the
+block's cut or its own via lands on the block's line, and the block had no room;
+a statement of the cell's explains only an end that the cell's own metal alone
+draws. It keeps pads alike across the cell's own mirror images and matched
+groups alone: on a block's port that the cell's symmetry doesn't pair, it may
+pad one side of the block's matched pair. Matching may not see that pad: "same
+metal" sees it only over a member's gate, "same wiring" weighs resistance, which
+a stub off the current path barely moves, and no matching rule weighs its
+coupling, which extraction and post-layout simulation do.
+
 Before the end pads, on a PDK whose descriptor gives the figure
 (`relaxed_enclosure_percent`, gf180mcuD's 10 %, GF180MCU 5.3 item 3), the same
 rounds grow the metal past each of those cuts to its least enclosure plus that

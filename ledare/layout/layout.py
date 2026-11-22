@@ -3623,19 +3623,20 @@ class Layout:
         }
         # A parent's rail may meet a cut in a finished child or a subcell.
         # The parent may add its own pad there; the child never measures or
-        # changes in response to that parent connection. A line there that
-        # the parent's own metal doesn't draw, the child's end on another
-        # metal or along another line, carries the drawing that drew the cut
-        # (`_drawn_landings`), so that no statement of the parent's explains
-        # it (relaxed_rules.covers): the parent explains only a landing that
+        # changes in response to that parent connection. At any cut, the
+        # cell's own as a child's, a line that the cell's own metal doesn't
+        # draw, a child's rail that the cell's via lands on or the child's
+        # end at its own cut, carries the drawing that draws it
+        # (`_drawn_landings`), so that no statement of the cell's explains
+        # it (relaxed_rules.covers): the cell explains only a landing that
         # it draws.
         own_metal = [s for s in self.cell.shapes if s.layer in self.tech.metals]
-        drawers = {
-            (shape.layer, shape.net, shape.rect): path
-            for path, shape in _flat_by_instance(self.cell, self.schematic)
-            if path and self.tech.is_cut(shape.layer)
-        }
-        admitted: dict[tuple[str, str, Rect], str] = {}
+        drawn: dict[tuple[str, str], list[tuple[str, Rect]]] = {}
+        for path, shape in _flat_by_instance(self.cell, self.schematic):
+            if not self.tech.is_cut(shape.layer):
+                drawn.setdefault((shape.layer, shape.net), []).append(
+                    (path, shape.rect)
+                )
         for cut in current:
             if (
                 cut.source != cell_pb2.Shape.GENERATED
@@ -3649,16 +3650,14 @@ class Layout:
                 and metal.rect.overlaps(cut.rect)
                 for metal in own_metal
             ):
-                key = (cut.layer, cut.net, cut.rect)
-                recorded[key] = cut
-                admitted[key] = drawers.get(key, cut.scope)
+                recorded[(cut.layer, cut.net, cut.rect)] = cut
         # The relaxed enclosures of the cuts, by the same rounds, fills and
         # matching as the end pads, and before them, so that a pad widens
         # the landing as relaxed, which the end-pad guideline reads.
         enclosed = tuple(s for s in self._stated if isinstance(s, LeastEnclosures))
         current = list(_flat(self.cell, self.schematic, "", {}, scoped=True))
         enclosure_landings = _drawn_landings(
-            relaxed_rules.enclosure_candidates_at_cut, admitted, own_metal, False
+            relaxed_rules.enclosure_candidates_at_cut, drawn, False
         )
 
         def room_of(shapes: Sequence[Shape]) -> relaxed_rules.Room:
@@ -3712,7 +3711,7 @@ class Layout:
             no_end_pads=pads,
             no_notch_fill=unfilled,
             candidates=_drawn_landings(
-                relaxed_rules.end_pad_candidates_at_cut, admitted, own_metal, True
+                relaxed_rules.end_pad_candidates_at_cut, drawn, True
             ),
             cut_vias=cut_vias,
         )
@@ -3742,9 +3741,19 @@ class Layout:
         # Where a flatten can meet two outcomes of one cut, a subcell's own
         # drawing's and its placer's at a subcell's cut, each says the
         # direction of its line, as the pass tells two ends of one cut on
-        # one metal apart (subcells.py).
+        # one metal apart (subcells.py); and so does each where the pass
+        # judged two ends of one cut on one metal, which a reader of the
+        # outcomes can't tell apart otherwise (signoff/main.py), or an end
+        # that another drawing draws (`_drawn_landings`), whose end the
+        # sign-off can't find by the cell's own metal. Elsewhere the
+        # sign-off gives an outcome the direction of the one end that the
+        # cell draws there.
         directed = self.part is not None or any(
             instance.cell.subcell for instance in self.cell.instances
+        )
+        ends = Counter(
+            (outcome.cut.layer, outcome.cut.rect, outcome.line.layer)
+            for outcome in self._end_pads
         )
         self.cell.end_pad_outcomes = [
             EndPadOutcome(
@@ -3760,6 +3769,9 @@ class Layout:
                 along=(
                     ("y" if outcome.line.rect.height > outcome.line.rect.width else "x")
                     if directed
+                    or outcome.line.scope
+                    or ends[(outcome.cut.layer, outcome.cut.rect, outcome.line.layer)]
+                    > 1
                     else ""
                 ),
             )
@@ -4277,64 +4289,48 @@ def _flattened(
 
 def _drawn_landings(
     read: Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]],
-    admitted: Mapping[tuple[str, str, Rect], str],
-    own: Sequence[Shape],
+    drawn: Mapping[tuple[str, str], Sequence[tuple[str, Rect]]],
     directed: bool,
 ) -> Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]]:
     """`read`, a reading of the landings at a cut that G13's finishing pads
     (`relaxed_rules.end_pad_candidates_at_cut` or
-    `enclosure_candidates_at_cut`), where at a cut that another drawing
-    drew, one of `admitted` by its layer, net and rectangle, a placed
-    block's or a subcell's, with the path of the drawing that drew it, a
-    landing that `own`, the cell's own metal, doesn't draw carries that
-    drawing's path (`Shape.scope` of its line), so that no statement of the
-    cell's explains it (relaxed_rules.covers). The cell draws a landing
-    where, if `directed`, its metal of the cut's net stands at the station
-    past the cut from which the reading takes the line, through the cut's
-    centre (`end_pads.rs`' `REMOTE`); else where its metal of the cut's net
-    meets the cut on the landing's metal. The cell may still pad the
-    other's end where it has room, as its own judgment."""
+    `enclosure_candidates_at_cut`), where each landing that another
+    drawing's metal draws, alone or with the cell's own, carries that
+    drawing's path (`Shape.scope` of its line), at any cut, the cell's own
+    or another drawing's, so that no statement of the cell's explains it
+    (relaxed_rules.covers): the cell explains only a landing that it draws
+    alone. `drawn` is the metal of the cell and of what it
+    places, by layer and net, each piece with the path of the drawing that
+    drew it, "" for the cell's own (`_flat_by_instance`). A drawing draws a
+    landing where, if `directed`, its metal stands at the line's far
+    station (`relaxed_rules.draws_end`); else where its metal meets the cut
+    on the landing's metal. The cell may still pad another's end where it
+    has room, as its own judgment."""
 
     def landings(
         tech: Tech, cut: Shape, shapes: Sequence[Shape]
     ) -> list[tuple[Shape, Shape]]:
-        found = read(tech, cut, shapes)
-        drawer = admitted.get((cut.layer, cut.net, cut.rect))
-        if drawer is None:
-            return found
-        return [
-            (
-                line
-                if any(
-                    metal.net == cut.net
-                    and metal.layer == line.layer
-                    and (
-                        _reaches(metal.rect, line.rect, cut.rect)
-                        if directed
-                        else metal.rect.overlaps(cut.rect)
-                    )
-                    for metal in own
+        found: list[tuple[Shape, Shape]] = []
+        for line, pad in read(tech, cut, shapes):
+            drawers = {
+                path
+                for path, rect in drawn.get((line.layer, cut.net), ())
+                if (
+                    relaxed_rules.draws_end(rect, line.rect, cut.rect)
+                    if directed
+                    else rect.overlaps(cut.rect)
                 )
-                else replace(line, scope=drawer),
-                pad,
-            )
-            for line, pad in found
-        ]
+            }
+            # Another drawing's contribution keeps the line its, where the
+            # cell's metal draws it too: the cell explains only an end that
+            # it draws alone.
+            others = sorted(drawer for drawer in drawers if drawer)
+            if others:
+                line = replace(line, scope=others[0])
+            found.append((line, pad))
+        return found
 
     return landings
-
-
-def _reaches(metal: Rect, line: Rect, cut: Rect) -> bool:
-    """Whether `metal` stands at the far station of `line`, the end of a
-    narrow line at `cut` as the end-pad reading gives it, through the
-    cut's centre: the metal from which the reading takes the line, which
-    reaches past the cut to the station along the line (end_pads.rs'
-    `span_at`)."""
-    if line.height > line.width:
-        station = line.y0 if line.y0 < cut.y0 else line.y1
-        return metal.y0 <= station < metal.y1 and metal.x0 <= cut.cx <= metal.x1
-    station = line.x0 if line.x0 < cut.x0 else line.x1
-    return metal.x0 <= station < metal.x1 and metal.y0 <= cut.cy <= metal.y1
 
 
 def _placements(native: NativeRows) -> dict[str, Transform]:

@@ -42,12 +42,13 @@ actions do.
 from __future__ import annotations
 
 import argparse
+import bisect
 import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, relaxed_rules
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.fingers import Finger, FingerError
@@ -321,25 +322,38 @@ def record_least_widths(
     found: report_pb2.SignoffReport, tech: Tech, cell: Cell
 ) -> None:
     """Records in `found` the least-width lines of `cell` and of each cell
-    in it (`least_width_lines`), each under its cell, once: a line that
-    each drawing that drew it states among the stated ones, with each
-    drawing's reason, and a drawing's line that it doesn't state among the
-    unstated ones, which a DFM.2 marker's reader holds each drawing to."""
+    in it (`least_width_lines`), once, under the cell whose drawing it is
+    and under `cell`, where `cell` places it, each in that cell's frame and
+    with its drawing by its path there, as the end pads are
+    (`record_end_pads`): a line that each drawing that drew it states among
+    the stated ones, with each drawing's reason, and a drawing's line that
+    it doesn't state among the unstated ones, which a DFM.2 marker's reader
+    holds each drawing to, a block's under its parent too, where a marker
+    may run along a wire that the parent continues from the block's."""
     recorded: set[tuple[str, str, str, str, int, int, int, int, str]] = set()
-    for _, part, _ in _cells(cell):
-        for net, layer, r, scope, why in least_width_lines(tech, part):
-            key = (part.name, scope, net, layer, r.x0, r.y0, r.x1, r.y1, why)
-            if key in recorded:
-                continue
-            recorded.add(key)
-            (found.stated_least_widths if why else found.unstated_least_widths).add(
-                cell=part.name,
-                net=net,
-                layer=layer,
-                line=r.proto(),
-                why=why,
-                scope=scope,
-            )
+    for path, part, to_top in _cells(cell):
+        owners = [(part.name, Transform(), "")]
+        if path:
+            owners.append((cell.name, to_top, path))
+        for net, layer, line, scope, why in least_width_lines(tech, part):
+            for owner, frame, at in owners:
+                r = frame.rect(line)
+                drawer = _within(at, scope)
+                key = (owner, drawer, net, layer, r.x0, r.y0, r.x1, r.y1, why)
+                if key in recorded:
+                    continue
+                recorded.add(key)
+                records = (
+                    found.stated_least_widths if why else found.unstated_least_widths
+                )
+                records.add(
+                    cell=owner,
+                    net=net,
+                    layer=layer,
+                    line=r.proto(),
+                    why=why,
+                    scope=drawer,
+                )
 
 
 def least_width_lines(
@@ -386,98 +400,215 @@ def least_width_lines(
 
 
 def record_end_pads(found: report_pb2.SignoffReport, tech: Tech, cell: Cell) -> None:
-    """Records in `found` the end pads of `cell` and of each cell in it:
-    each cut whose end pads a `no_end_pads` statement excepts
-    (`excepted_end_pads`), with each line that lands on it on the
-    statement's metal (`EndPadLanding`), and each outcome of the end-pad
-    pass, under the cell whose drawing it is and under `cell`, where `cell`
-    places it, each with the drawing that drew the cut, the line or judged
-    the end, by its path in the cell that it is recorded under
-    (`StatedNoEndPad.scope`), and a landing and an outcome with its line's
-    direction, in that cell's frame. A reader matches a statement to an
-    end by them, never by the cut alone, as two drawings may each judge an
-    end of one cut (layout/subcells.py)."""
-    recorded: set[tuple[str, str, str, int, int, int, int, str]] = set()
-    landed: set[tuple[str, str, str, str, int, int, int, int, str, str]] = set()
-    for path, part, to_top in _cells(cell):
-        owners = [(part.name, Transform(), "")]
-        if path:
-            owners.append((cell.name, to_top, path))
-        metal_of: dict[tuple[str, str], list[Shape]] = {}
-        for shape in part.shapes:
-            if shape.layer in tech.metals and not shape.relaxed_strip:
-                metal_of.setdefault((shape.layer, shape.net), []).append(shape)
-        for shape, metal, why in excepted_end_pads(tech, part):
-            # Each line that lands on the cut there, of whichever drawing
-            # drew it, by its direction, which a reader holds each to its
-            # own drawing's statement or its own reason.
-            for line in metal_of.get((metal, shape.net), []):
-                if not line.rect.overlaps(shape.rect):
+    """Records in `found` the end pads of `cell` and of each cell in it,
+    under the cell whose drawing it is and under `cell`, where `cell`
+    places it, each in that cell's frame and with the drawing that drew or
+    judged it by its path there (`StatedNoEndPad.scope`): each cut whose
+    end pads a `no_end_pads` statement excepts (`excepted_end_pads`); each
+    outcome of the end-pad pass; and the ends of each such cut, on the
+    statement's or the outcome's metal, as the end-pad reading reads them
+    among all the metal of the cell recorded under, `cell`'s every block's
+    under `cell`, each with each drawing whose metal draws it
+    (`EndPadLanding`, `relaxed_rules.draws_end`), so that a reader asks
+    evidence of every end there, one that no outcome judged among them. An
+    outcome is recorded with its line's direction, which, where its cell doesn't
+    record one, is that of the one end there that the outcome's own drawing
+    draws, if it draws one (`_Metal.ends`). A reader matches a statement to
+    an end by them, never by the cut alone, as several drawings may draw
+    the ends of one cut, a parent's metal at a block's cut among them
+    (guidelines.py, `_end_reasons`)."""
+    recorded: set[tuple[str, str, str, str, int, int, int, int, str]] = set()
+    landed: set[tuple[str, str, str, int, int, int, int, str, str]] = set()
+    metals: dict[str, _Metal] = {}
+
+    def metal_of(root: Cell) -> _Metal:
+        if root.name not in metals:
+            metals[root.name] = _Metal(tech, root)
+        return metals[root.name]
+
+    def land(owner: str, root: Cell, cut: Shape, rect: Rect, metal: str) -> None:
+        """Records the ends of `cut`, standing at `rect` in `root`, which is
+        recorded under `owner`, on `metal`, each with each drawing that
+        draws it, once."""
+        for along, drawers in metal_of(root).ends(cut.layer, rect, metal):
+            for drawer in sorted(drawers):
+                end = (
+                    owner,
+                    cut.layer,
+                    metal,
+                    rect.x0,
+                    rect.y0,
+                    rect.x1,
+                    rect.y1,
+                    along,
+                    drawer,
+                )
+                if end in landed:
                     continue
-                for owner, frame, at in owners:
-                    rect = frame.rect(shape.rect)
-                    along = _along(frame.rect(line.rect))
-                    scope = _within(at, line.scope)
-                    key = (
-                        owner,
-                        shape.layer,
-                        metal,
-                        scope,
-                        rect.x0,
-                        rect.y0,
-                        rect.x1,
-                        rect.y1,
-                        along,
-                        shape.net,
-                    )
-                    if key in landed:
-                        continue
-                    landed.add(key)
-                    found.end_pad_landings.add(
+                landed.add(end)
+                found.end_pad_landings.add(
+                    cell=owner,
+                    cut=cell_pb2.Shape(layer=cut.layer, net=cut.net, rect=rect.proto()),
+                    metal=metal,
+                    along=along,
+                    scope=drawer,
+                )
+
+    for path, part, to_top in _cells(cell):
+        owners = [(part.name, Transform(), "", part)]
+        if path:
+            owners.append((cell.name, to_top, path, cell))
+        for shape, metal, why in excepted_end_pads(tech, part):
+            for owner, frame, at, root in owners:
+                rect = frame.rect(shape.rect)
+                scope = _within(at, shape.scope)
+                key = (
+                    owner,
+                    shape.layer,
+                    scope,
+                    metal,
+                    rect.x0,
+                    rect.y0,
+                    rect.x1,
+                    rect.y1,
+                    why,
+                )
+                if key not in recorded:
+                    recorded.add(key)
+                    found.stated_no_end_pads.add(
                         cell=owner,
+                        net=shape.net,
+                        metal=metal,
                         cut=cell_pb2.Shape(
                             layer=shape.layer, net=shape.net, rect=rect.proto()
                         ),
-                        metal=metal,
-                        along=along,
+                        why=why,
                         scope=scope,
                     )
-            for owner, frame, at in owners:
-                rect = frame.rect(shape.rect)
-                scope = _within(at, shape.scope)
-                key = (owner, scope, metal, rect.x0, rect.y0, rect.x1, rect.y1, why)
-                if key in recorded:
-                    continue
-                recorded.add(key)
-                found.stated_no_end_pads.add(
-                    cell=owner,
-                    net=shape.net,
-                    metal=metal,
-                    cut=cell_pb2.Shape(
-                        layer=shape.layer, net=shape.net, rect=rect.proto()
-                    ),
-                    why=why,
-                    scope=scope,
-                )
+                land(owner, root, shape, rect, metal)
         for outcome in part.end_pad_outcomes:
-            for owner, frame, at in owners:
+            for owner, frame, at, root in owners:
+                rect = frame.rect(outcome.cut.rect)
+                scope = _within(at, outcome.scope)
+                # The cut's ends on the metal, among the assembled metal, so
+                # that an end that no outcome judged, as another drawing's
+                # metal that joins the landing beside the cut, needs its own
+                # evidence too.
+                land(owner, root, outcome.cut, rect, outcome.metal)
                 along = outcome.along
                 if along and frame.rotation % 180:
                     along = "x" if along == "y" else "y"
+                if (
+                    not along
+                    and not outcome.drawn
+                    and outcome.blocker != relaxed_rules.COVERED
+                ):
+                    # The direction of the one end there that the outcome's
+                    # own drawing draws; none where it draws none or more,
+                    # never another drawing's end.
+                    own = [
+                        direction
+                        for direction, drawers in metal_of(root).ends(
+                            outcome.cut.layer, rect, outcome.metal
+                        )
+                        if scope in drawers
+                    ]
+                    if len(own) == 1:
+                        along = own[0]
                 found.end_pads.add(
                     cell=owner,
                     cut=cell_pb2.Shape(
                         layer=outcome.cut.layer,
                         net=outcome.cut.net,
-                        rect=frame.rect(outcome.cut.rect).proto(),
+                        rect=rect.proto(),
                     ),
                     metal=outcome.metal,
                     drawn=outcome.drawn,
                     blocker=outcome.blocker,
                     statement_why=outcome.statement_why,
                     along=along,
-                    scope=_within(at, outcome.scope),
+                    scope=scope,
                 )
+
+
+class _Metal:
+    """The conductors of a cell and of the cells in it, a cut's landings'
+    layers, where they stand in it, each rectangle with the path in it of
+    the drawing that drew it, "" for the cell's own (`Shape.scope`, after
+    the path of the instances that it is in), by layer and from the left,
+    so that the ends at a cut are read among them all, as the deck reads
+    the assembled cell."""
+
+    def __init__(self, tech: Tech, cell: Cell) -> None:
+        self.tech = tech
+        layers: dict[str, list[tuple[Rect, str]]] = {}
+        for path, shape in cell.flat():
+            if not tech.is_cut(shape.layer):
+                layers.setdefault(shape.layer, []).append(
+                    (shape.rect, _within(path, shape.scope))
+                )
+        self.layers = {
+            layer: sorted(found, key=lambda item: item[0].x0)
+            for layer, found in layers.items()
+        }
+        self.starts = {
+            layer: [r.x0 for r, _ in found] for layer, found in self.layers.items()
+        }
+        self.widest = {
+            layer: max(r.width for r, _ in found)
+            for layer, found in self.layers.items()
+        }
+        self.read: dict[tuple[str, Rect, str], list[tuple[str, frozenset[str]]]] = {}
+
+    def near(self, layer: str, around: Rect) -> list[tuple[Rect, str]]:
+        """The rectangles of `layer` that share area or an edge with
+        `around`, each with its drawing."""
+        found = self.layers.get(layer, [])
+        if not found:
+            return []
+        starts = self.starts[layer]
+        low = bisect.bisect_left(starts, around.x0 - self.widest[layer])
+        high = bisect.bisect_right(starts, around.x1)
+        return [
+            (r, drawer)
+            for r, drawer in found[low:high]
+            if r.x0 <= around.x1
+            and around.x0 <= r.x1
+            and r.y0 <= around.y1
+            and around.y0 <= r.y1
+        ]
+
+    def ends(
+        self, cut_layer: str, cut: Rect, metal: str
+    ) -> list[tuple[str, frozenset[str]]]:
+        """The ends of narrow lines of `metal` at the cut `cut` of
+        `cut_layer` among the cell's conductors, as the end-pad reading
+        reads them (`Tech.end_pad_candidates`), each by its direction, "x"
+        or "y", with the drawings whose metal draws it, standing at its far
+        station (`relaxed_rules.draws_end`)."""
+        key = (cut_layer, cut, metal)
+        if key not in self.read:
+            near = self.near(metal, cut.grown(_END_REACH))
+            self.read[key] = [
+                (
+                    _along(line),
+                    frozenset(
+                        drawer
+                        for r, drawer in near
+                        if relaxed_rules.draws_end(r, line, cut)
+                    ),
+                )
+                for line, _ in self.tech.end_pad_candidates(
+                    cut_layer, cut, metal, [r for r, _ in near]
+                )
+            ]
+        return self.read[key]
+
+
+# How far from a cut the end-pad reading looks: a line's far station 500 nm
+# past it, and its corridor 1 um beside it (end_pads.rs' `REMOTE`,
+# `BESIDE`), with room for the metal that reaches them.
+_END_REACH = 2000
 
 
 def _along(line: Rect) -> str:
