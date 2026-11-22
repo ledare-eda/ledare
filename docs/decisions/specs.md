@@ -1639,6 +1639,33 @@ fixture; ..."); one warm-up for both (wrong for one comparator, above); the
 clock's period and edges as parameters (stated twice, the fixture's pulse's and
 the instance's, with nothing to hold them alike).
 
+**OutputNoise integrates each noise spectrum as a piecewise power law over its
+band `[start, stop]` and reads each `spot` density from the same segments.** Its
+parameters (`ledare/spec/measurements/output_noise.proto`) bind `output`
+(`ledare.Net`) and `source` (`ledare.Source`, requiring a nonzero finite AC
+magnitude), state the band (`start`, `stop` in `Hz`, and `per_decade`) and any
+`spot` frequencies within it, refusing a spot outside `[start, stop]`; its
+result reports `output_noise` and `input_noise` in `V`, and `output_density` and
+`input_density` in `V/Hz^(1/2)` (which `ledare/quantity` reads already).
+Integrating `P(f) = s(f)^2` on each positive segment as
+`s(f) = s0 * (f / f0)^alpha` via `expm1(x) / x` (with the non-positive-exponent
+form so the factor stays in `(0, 1]`, and segment RMS values combined with
+`math.hypot` to avoid squaring overflow or underflow) is exact for both white
+noise (`alpha = 0`) and `1/f` flicker noise (`alpha = -1/2`, where `x = 0`)
+without cancellation. When either endpoint of a segment is zero, both spot
+lookup and integration treat the original segment as linear in density `s(f)`
+and integrate `s(f)^2` on any subinterval `[a, b]` of it as
+`(b - a) / 3 * (sa^2 + sa * sb + sb^2)`. When `stop / start` is not an exact
+whole number of decade steps, `plan` extends ngspice's stop frequency to the
+first grid step at or above `stop` so the simulated grid always brackets `stop`,
+and `extract` integrates and evaluates spots strictly on `[start, stop]`.
+*Rejected:* reading ngspice's integrated-noise plot (requires two outputs per
+analysis and covers only ngspice's whole simulated grid); linear trapezoidal
+integration on density or power (both `1/f` power and `1/sqrt(f)` density are
+convex in linear frequency, so trapezoidal integration overestimates them at
+coarse decade spacing); a flag on `OpenLoopResponse` or `Ac` (a type measures
+one thing of one kind of fixture).
+
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
 `ledare.Source`, an independent voltage source there, each by its name, and

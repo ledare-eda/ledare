@@ -94,6 +94,17 @@ message SourceDrain {
   int64 end_nm = 2;
 }
 
+// Whether a PDK resistor class's models give its thermal noise, sqrt(4kTR).
+// Planning a Noise analysis of a circuit that holds a resistor of a class
+// whose models don't is refused until Ledare estimates it (proposals/noise.md).
+// Conformance tests hold each class to its statement: within tolerance of
+// sqrt(4kTR) where true, and below it where false.
+message ResistorNoise {
+  optional bool thermal = 1;
+  // Where this statement comes from (what the models were measured to give).
+  string source = 2;
+}
+
 // A kind of PDK resistor, e.g. "poly_high".
 message ResistorClass {
   string name = 1;
@@ -115,6 +126,8 @@ message ResistorClass {
   // If nonzero, the only allowed width.
   int64 fixed_width_nm = 7;
   SpiceGeometry spice = 8;
+  // Whether this class's models give its thermal noise, with its source.
+  ResistorNoise noise = 11;
 }
 
 // A kind of PDK capacitor, e.g. "mim".

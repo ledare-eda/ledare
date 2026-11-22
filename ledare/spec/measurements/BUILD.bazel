@@ -106,6 +106,7 @@ no_dependency_test(
         ":measurements",
         ":open_loop_response_program",
         ":operating_point_program",
+        ":output_noise_program",
         ":propagation_delay_program",
         ":regeneration_offset_program",
         ":swept_offset_program",
@@ -139,6 +140,28 @@ proto_library(
     deps = [
         ":roles_proto",
         "//ledare/quantity:quantity_proto",
+    ],
+)
+
+proto_library(
+    name = "output_noise_proto",
+    srcs = ["output_noise.proto"],
+    deps = [
+        ":roles_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "output_noise",
+    src = "output_noise.py",
+    parameters = ":output_noise_proto",
+    result = ":output_noise_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "@pypi//numpy",
     ],
 )
 
@@ -684,6 +707,7 @@ py_test(
         ":low_pass_response_program",
         ":open_loop_response_program",
         ":operating_point_program",
+        ":output_noise_program",
         ":switched_capacitor_step_program",
     ],
     deps = [
@@ -698,6 +722,8 @@ py_test(
         ":measurements",
         ":open_loop_response_py_pb2",
         ":operating_point_py_pb2",
+        ":output_noise_library",
+        ":output_noise_py_pb2",
         ":protocol_py_pb2",
         ":roles_py_pb2",
         ":switched_capacitor_step_library",
@@ -711,6 +737,7 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//tools/python:protobuf",
+        "@pypi//numpy",
     ],
 )
 

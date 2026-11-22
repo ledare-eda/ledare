@@ -49,6 +49,10 @@ resistor_classes {
   min_length_nm: 1000
   # As the PDK's xschem symbol writes it. The model's `par` does nothing.
   spice { width: "r_width" length: "r_length" }
+  noise {
+    thermal: false
+    source: "Measured in ngspice 47 (20 um at 1 um wide, 20.74 kOhm, 27 C): 1.70 nV/sqrt(Hz) against sqrt(4kTR) = 18.54 nV/sqrt(Hz) (0.09x, about 170 Ohm of head resistance alone)."
+  }
 }
 resistor_classes {
   name: "poly_p"
@@ -73,6 +77,10 @@ resistor_classes {
   # the copy of the models reads it, which only Monte Carlo samples write
   # (mismatch_cells).
   spice { width: "r_width" length: "r_length" }
+  noise {
+    thermal: false
+    source: "Measured in ngspice 47 (20 um at 0.8 um wide, 9.50 kOhm, 27 C): 1.63 nV/sqrt(Hz) against sqrt(4kTR) = 12.55 nV/sqrt(Hz) (0.13x, about 160 Ohm of head resistance alone)."
+  }
 }
 
 capacitor_classes {

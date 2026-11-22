@@ -716,6 +716,98 @@ class NoiseTest(unittest.TestCase):
             self.assertEqual(deck.count("option klu\n"), 2)
         self.assertFalse(np.array_equal(spectra[0], spectra[1]))
 
+    def test_pdk_resistor_without_thermal_noise_is_refused(self) -> None:
+        """Planning a Noise analysis refuses a circuit holding a PDK resistor
+        whose descriptor says its models don't give thermal noise, in a
+        schematic child module or in ExternalSpice, while allowing plain `R`
+        wiring resistors in ExternalSpice."""
+        pdk = pdk_lib.load("gf180mcuD")
+        resistor_class = pdk.resistor_class("poly_high")
+        self.assertFalse(resistor_class.descriptor.noise.thermal)
+        child = Netlist()
+        child.add(
+            "RPDK",
+            resistor_class.resistor(l=10_000),
+            a="a",
+            b="y",
+            body="vss",
+        )
+        block = child.build("res_stage", [inp("a"), out("y"), ground("vss")])
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", parts.vsource(0.0, ac=1.0), p="in", n=GROUND)
+        netlist.add("DUT", block, a="in", y="out", vss=GROUND)
+        netlist.add("C1", parts.capacitor(1e-12), a="out", b=GROUND)
+        schematic_bench = netlist.build("pdk_res_schematic", [ground(GROUND)])
+        with self.assertRaisesRegex(
+            SimulationError,
+            r"res_stage.*RPDK.*poly_high.*ppolyf_u_1k.*thermal noise",
+        ):
+            _Simulator(pdk).lowered(schematic_bench, [Noise("out", "VIN", 1.0, 1e6)])
+
+        # Extracted SPICE with a PDK resistor subcircuit instance is refused.
+        extracted_res = Block(
+            circuit_pb2.Package(
+                top="ext_res",
+                modules=[
+                    circuit_pb2.Module(
+                        name="ext_res",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name=p) for p in ("a", "y", "vss")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="ext_res",
+                            spice=".subckt ext_res a y vss\n"
+                            "XR0 a y vss ppolyf_u_1k r_width=1u r_length=10u\n"
+                            ".ends\n",
+                        ),
+                    )
+                ],
+            )
+        )
+        ext_netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        ext_netlist.add("VIN", parts.vsource(0.0, ac=1.0), p="in", n=GROUND)
+        ext_netlist.add("DUT", extracted_res, a="in", y="out", vss=GROUND)
+        ext_netlist.add("C1", parts.capacitor(1e-12), a="out", b=GROUND)
+        ext_bench = ext_netlist.build("pdk_res_extracted", [ground(GROUND)])
+        with self.assertRaisesRegex(
+            SimulationError,
+            r"ext_res\.XR0.*poly_high.*ppolyf_u_1k.*thermal noise",
+        ):
+            _Simulator(pdk).lowered(ext_bench, [Noise("out", "VIN", 1.0, 1e6)])
+
+        # Extracted SPICE with plain wiring R cards (and no PDK resistor) is allowed.
+        wiring = Block(
+            circuit_pb2.Package(
+                top="wiring_only",
+                modules=[
+                    circuit_pb2.Module(
+                        name="wiring_only",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name=p) for p in ("a", "y")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="wiring_only",
+                            spice=".subckt wiring_only a y\nR0 a y 1000\n.ends\n",
+                        ),
+                    )
+                ],
+            )
+        )
+        wiring_netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        wiring_netlist.add("VIN", parts.vsource(0.0, ac=1.0), p="in", n=GROUND)
+        wiring_netlist.add("DUT", wiring, a="in", y="out")
+        wiring_netlist.add("C1", parts.capacitor(1e-12), a="out", b=GROUND)
+        wiring_bench = wiring_netlist.build("wiring_noise", [ground(GROUND)])
+        result = _Simulator(pdk).noise(wiring_bench, "out", "VIN", 1.0, 1e5, 5)
+        self.assertTrue(np.all(result.onoise > 0))
+
+        # An uninstantiated module containing an unmodeled PDK resistor does
+        # not block a Noise analysis of a circuit that never places it.
+        unused_package = circuit_pb2.Package()
+        unused_package.CopyFrom(wiring_bench.package)
+        unused_package.modules.append(block.module)
+        unused_bench = Block(unused_package)
+        unused_result = _Simulator(pdk).noise(unused_bench, "out", "VIN", 1.0, 1e5, 5)
+        self.assertTrue(np.all(unused_result.onoise > 0))
+
 
 class TransientMethodTest(unittest.TestCase):
     def test_each_command_selects_its_own_method(self) -> None:

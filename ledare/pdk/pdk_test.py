@@ -180,6 +180,16 @@ class DescriptorTest(unittest.TestCase):
             self.assertTrue((root / verification.magicrc).is_file())
             self.assertTrue((root / verification.netgen_setup).is_file())
 
+    def test_every_resistor_class_states_its_thermal_noise_with_source(self) -> None:
+        for name in _PDKS:
+            descriptor = pdk.load(name).descriptor
+            self.assertTrue(descriptor.resistor_classes, name)
+            for resistor in descriptor.resistor_classes:
+                with self.subTest(pdk=name, resistor_class=resistor.name):
+                    self.assertTrue(resistor.HasField("noise"))
+                    self.assertTrue(resistor.noise.HasField("thermal"))
+                    self.assertTrue(resistor.noise.source.strip())
+
 
 def _number(text: str) -> float | None:
     """`text` as a number, or None if it isn't one."""

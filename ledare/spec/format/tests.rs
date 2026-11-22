@@ -3602,7 +3602,7 @@ fn a_spec_reads_the_pdks_descriptor() {
                 at_least(pdk().resistor_classes["poly_high"].width, q("1 nm"), label = "width")"#
         ),
         [
-            "spec:33:26: pdk().resistor_classes[\"poly_high\"] has no field width: its fields are name, description, cell, sheet_resistance, end_resistance, heads_in_model, min_width_nm, min_length_nm, fixed_width_nm and spice"
+            "spec:33:26: pdk().resistor_classes[\"poly_high\"] has no field width: its fields are name, description, cell, sheet_resistance, end_resistance, heads_in_model, min_width_nm, min_length_nm, fixed_width_nm, spice and noise"
         ]
     );
     // A bench measures what is simulated.
