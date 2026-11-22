@@ -23,7 +23,7 @@ use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
 use graph_rust_proto::ledare::routing::{
     Boundary, Export, Graph, NativeAccess, Node, Segment, SpatialOrder,
 };
-use keep_off::Gate;
+use keep_off::{Gate, Held};
 use placing::{Coordinates, Expr, Footprint};
 use python_format::repr;
 use request::Request;
@@ -1064,6 +1064,7 @@ pub struct Drawing<'a> {
     pub coordinates: &'a Coordinates,
     pub rows_at: &'a Ordered<String, i64>,
     pub gates: &'a [Gate],
+    pub held: &'a [Held],
     pub constraints: usize,
     pub access_bounds: &'a [AccessBound],
     pub opened: &'a [SpatialOrder],
@@ -1130,6 +1131,29 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         })
         .collect::<Result<_, Error>>()?;
     keep_off::check_kept_off(&gates, &drawn, given.base_shapes).map_err(|error| match error {
+        metric::Error::Refused(text) => Error::Layout(text),
+        other => panic!("the keep-off's check raised {other:?}"),
+    })?;
+    // The members held for no unrelated conductors, their gates where the
+    // rows stand, against every shape drawn (`check_held`).
+    let held: Vec<Held> = given
+        .held
+        .iter()
+        .map(|h| {
+            let gates = h
+                .gates
+                .iter()
+                .map(|g| {
+                    Ok(Gate {
+                        channel: g.at.shape(&at_rows).map_err(Error::Layout)?.rect,
+                        ..g.clone()
+                    })
+                })
+                .collect::<Result<Vec<Gate>, Error>>()?;
+            Ok(Held { gates, ..h.clone() })
+        })
+        .collect::<Result<_, Error>>()?;
+    keep_off::check_held(&held, &drawn, given.base_shapes).map_err(|error| match error {
         metric::Error::Refused(text) => Error::Layout(text),
         other => panic!("the keep-off's check raised {other:?}"),
     })?;

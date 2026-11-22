@@ -4,6 +4,9 @@
 #[path = "keep_off_coverage_tests.rs"]
 mod coverage;
 
+#[path = "keep_off_placed_tests.rs"]
+mod placed_tests;
+
 #[path = "request_testing.rs"]
 mod request_testing;
 
@@ -87,7 +90,12 @@ fn grouped() -> lowering_rust_proto::ledare::lowering::Request {
 
 #[test]
 fn intent_groups_filter_non_mosfets_and_honor_the_whole_group_waiver() {
-    let (groups, own) = intent_groups(&request(&grouped()));
+    let IntentGroups {
+        groups,
+        own,
+        placed,
+    } = intent_groups(&request(&grouped()));
+    assert!(placed.is_empty());
     // Only NC groups count. R9 is not a MOSFET; the M1/R9 group then has
     // one member. The M1/M2/M3 group's waiver is independent of order.
     assert_eq!(
@@ -249,18 +257,97 @@ fn fixed(value: i64) -> Expr {
 }
 
 fn gate(member: &str, channel: Rect) -> Gate {
-    Gate {
-        statement: "e".into(),
-        coverage: "equal".into(),
-        member: member.into(),
+    Gate::own(
+        "e",
+        "equal",
+        member,
         channel,
-        at: footprint(
+        footprint(
             "gate",
             "diff",
             [fixed(channel.x0), fixed(channel.x1)],
             [fixed(channel.y0), fixed(channel.y1)],
         ),
+    )
+}
+
+/// `shapes` as the keep-off reads the shapes drawn before the routing,
+/// each fixed where it stands, with no objects.
+fn fixed_before(shapes: &[Shape]) -> Before<'_> {
+    let rows: &'static Ordered<Shape, String> = Box::leak(Box::new(Ordered::new()));
+    let rows_at: &'static Ordered<String, i64> = Box::leak(Box::new(Ordered::new()));
+    let objects: &'static Ordered<String, lowered_rows::Object> =
+        Box::leak(Box::new(Ordered::new()));
+    Before {
+        shapes,
+        moves: Moves {
+            rows,
+            tops: rows,
+            frames: rows,
+        },
+        rows_at,
+        objects,
     }
+}
+
+/// `kept_off` of `req`'s graph, the shapes drawn before the routing
+/// `shapes`, moving with the rows and frames that `rows` and `frames` give
+/// at `rows_at`, with no objects.
+#[allow(clippy::too_many_arguments)]
+fn kept_with(
+    req: &Request,
+    c: &mut Constraints<metric::Native>,
+    footprints: &[Footprint],
+    shapes: &[Shape],
+    rows: &Ordered<Shape, String>,
+    frames: &Ordered<Shape, String>,
+    rows_at: &Ordered<String, i64>,
+    crossings: Option<&BTreeSet<Crossing>>,
+) -> Result<KeptOff, Error> {
+    let tops = Ordered::new();
+    let objects = req.objects.clone().unwrap_or_default();
+    let before = Before {
+        shapes,
+        moves: Moves {
+            rows,
+            tops: &tops,
+            frames,
+        },
+        rows_at,
+        objects: &objects,
+    };
+    kept_off(
+        req,
+        &req.graph,
+        c,
+        footprints,
+        &before,
+        crossings,
+        &Tech::new(req.rules.clone()).expect("the rules"),
+    )
+}
+
+/// Each member's gate area and the area of it under the conductors of
+/// other nets drawn before the routing, by member (`own_intent`).
+type Areas = (Ordered<String, BigInt>, Ordered<String, BigInt>);
+
+/// `intent_gates` of `req`'s own groups among `shapes`, each fixed where
+/// it stands: each member's gate area and what other nets' conductors
+/// drawn before the routing cover of it.
+fn own_intent(req: &Request, shapes: &[Shape]) -> Result<Areas, Error> {
+    let intent = intent_groups(req);
+    let before = fixed_before(shapes);
+    let tech = Tech::new(req.rules.clone()).expect("the rules");
+    let placing = GatePlaces::of(req, &before, &tech);
+    let found = intent_gates(
+        &intent,
+        shapes,
+        &statements::mosfets(&req.circuit.module),
+        &before,
+        &placing,
+        &mut Vec::new(),
+    )?;
+    Ok((found.area, found.fixed))
 }
 
 fn pair(channels: [Rect; 2]) -> Vec<Gate> {
@@ -323,9 +410,8 @@ fn keep_moved(
         }
         rows_at.insert("$frame.f".into(), at);
     }
-    kept_off(
+    kept_with(
         req,
-        &req.graph,
         c,
         footprints,
         &shapes,
@@ -333,7 +419,6 @@ fn keep_moved(
         &shape_frames,
         &rows_at,
         None,
-        &Tech::new(req.rules.clone()).expect("the rules"),
     )
 }
 
@@ -890,7 +975,8 @@ fn unrelated_crossings_share_the_remaining_budget_and_exempt_only_the_members_ow
         (5, "g", false, true),
         (5, "d1", false, true),
         (5, "d2", false, true),
-        (5, "poly", false, true),
+        (5, "poly", false, false),
+        (0, "poly", false, true),
         (0, "x", true, false),
     ] {
         let mut req = pair_request(NC, None);
@@ -934,11 +1020,12 @@ fn unrelated_crossings_share_the_remaining_budget_and_exempt_only_the_members_ow
         // without old metal: [495,1000] fits. Old 0.5% leaves only
         // 2.5 nm, rounded down to zero grid steps: 505 cannot fit 500.
         // g exempts both; d1 only M1 (min 400), d2 only M2 (min 500).
-        // Poly is not a covering conductor, whatever its net.
+        // Another net's poly counts as MP.10 counts it, as the matching
+        // test's UNDER_METALS do (`counts_over_gate`), as metal does.
         assert_eq!(fits, legal, "old={old_height}, net={net}");
         if legal {
             let want = match net {
-                "g" | "d1" | "poly" => 400,
+                "g" | "d1" => 400,
                 "d2" => 500,
                 _ => 495,
             };
@@ -950,7 +1037,6 @@ fn unrelated_crossings_share_the_remaining_budget_and_exempt_only_the_members_ow
 #[test]
 fn existing_metal_of_a_members_own_net_consumes_none_of_its_allowance() {
     let req = pair_request(NC, None);
-    let (groups, own) = intent_groups(&req);
     for (net, covered) in [
         ("d2", 0),
         ("g", 0),
@@ -964,15 +1050,7 @@ fn existing_metal_of_a_members_own_net_consumes_none_of_its_allowance() {
             .chain(finger(Rect::new(1000, 0, 1500, 1000), "d2"))
             .chain([Shape::new("m1", Rect::new(1000, 500, 1500, 520), net)])
             .collect();
-        let (_, fixed) = intent_gates(
-            &groups,
-            &own,
-            &shapes,
-            &statements::mosfets(&req.circuit.module),
-            &mut Vec::new(),
-            &|m, r| gate(m, *r).at,
-        )
-        .unwrap();
+        let (_, fixed) = own_intent(&req, &shapes).unwrap();
         // M2 owns d2/g/s/b, so its 500*20 nm² strip spends no budget.
         // d1 is M1's terminal only; on M2 it consumes the full 10000 nm².
         assert_eq!(fixed.get("M2"), Some(&BigInt::from(covered)), "{net}");
@@ -1028,6 +1106,8 @@ fn crossing_depth_and_budget_hold_both_signed_64_bit_boundaries_and_wider_depths
             constraints: &mut c,
             area: Ordered::new(),
             fixed: Ordered::new(),
+            zero: BTreeSet::new(),
+            placed: Ordered::new(),
             grid: 1,
             crossed_by: Ordered::new(),
             crossed: Vec::new(),
@@ -1096,6 +1176,8 @@ fn a_partial_remaining_depth_rounds_down_before_the_gap_is_tested() {
         constraints: &mut c,
         area: Ordered::new(),
         fixed: Ordered::new(),
+        zero: BTreeSet::new(),
+        placed: Ordered::new(),
         grid: 5,
         crossed_by: Ordered::new(),
         crossed: Vec::new(),
@@ -1122,9 +1204,8 @@ fn no_gates_add_no_keep_off_and_a_contradiction_before_adds_none() {
         [Expr::new("p.x", -100), Expr::new("p.x", 100)],
         [fixed(-500), fixed(1500)],
     );
-    let kept = kept_off(
+    let kept = kept_with(
         &req,
-        &req.graph,
         &mut c,
         std::slice::from_ref(&column),
         &[],
@@ -1132,7 +1213,6 @@ fn no_gates_add_no_keep_off_and_a_contradiction_before_adds_none() {
         &Ordered::new(),
         &Ordered::new(),
         None,
-        &Tech::new(req.rules.clone()).unwrap(),
     )
     .unwrap();
     assert_eq!((kept.gates.len(), kept.crossed.len()), (0, 0));

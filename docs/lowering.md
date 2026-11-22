@@ -430,12 +430,15 @@ takes it, in rounds, which rules out others'; a choice left none raises
 rule out each, through the options taken before it. Each choice is stated with
 the options left as the rows stand, and `Constraints::freed` states it whole
 again, for the room between the rows, where they move. A fill drawn after the
-solve that stands over a gate raises a `LayoutError`. Lowering refuses a
-statement whose name is empty, starts with `$` or names another one too, members
-that the schematic doesn't group so, or a member with other than its fingers
-drawn before it. It keeps the statement for `finish`, which checks the drawn
-cell, the rows' own metal, what is drawn after the routing and placed blocks'
-metal included (`techniques.covered_gates`).
+solve that stands over a gate raises a `LayoutError`, as does a shape drawn
+before the lowering that stands over one where the drawing stands the rows; one
+that moves with the gate's row and frame, so that no routing can move it off, is
+a `ConstraintError` at once, naming the shape, the gate and the statement.
+Lowering refuses a statement whose name is empty, starts with `$` or names
+another one too, members that the schematic doesn't group so, or a member with
+other than its fingers drawn before it. It keeps the statement for `finish`,
+which checks the drawn cell, the rows' own metal, what is drawn after the
+routing and placed blocks' metal included (`techniques.covered_gates`).
 
 With `coverage="equal"`, `same_metal("MB3", "M0", coverage="equal")`, the
 lowering places what crosses the members' gates for each member's share of its
@@ -454,12 +457,14 @@ are linear; a row for each pair of members and conductor holds their shares.
 `Constraints::transient` adds these rows and variables, which break no tie, the
 tie-breaks fix once the shape's coordinate is fixed (`determined`), `settle`
 drops and `freed` leaves out. What stands over the gates before the routing
-counts as it stands; any other shape is kept off the gates, as with `"none"`.
-Where the shares can't match, the solve's conflict names their rows, each whole,
-its binaries as terms. The solve counts each shape's area alone, so after it the
-lowering measures the union over each gate and raises a `LayoutError` where
-shapes that overlap, or a fill drawn after the solve, leave the shares apart;
-`finish` checks the drawn cell's shares (`techniques.unequal_metal`).
+counts as it stands, but over a placed block's gates only what moves with them,
+the rest measured where the drawing stands the rows; any other shape is kept off
+the gates, as with `"none"`. Where the shares can't match, the solve's conflict
+names their rows, each whole, its binaries as terms. The solve counts each
+shape's area alone, so after it the lowering measures the union over each gate
+and raises a `LayoutError` where shapes that overlap, or a fill drawn after the
+solve, leave the shares apart; `finish` checks the drawn cell's shares
+(`techniques.unequal_metal`).
 
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
@@ -1083,13 +1088,24 @@ lowering states none of them itself.
 
 A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
 other nets' routing kept off its members' gates, all of a member's crossings
-within 1 % of its gate area together. Where a block's construction can't keep it
-so, it states `allow_unrelated_conductors(*members, why=...)`, naming the group
-by all its members, with its reason: the lowering then keeps nothing off those
-gates, the matching test still measures the group, and the sign-off table lists
-the reason with it (decisions/routing.md, "The lowering keeps other nets'
-routing off the gates of a matched group that asks for no unrelated conductors
-...").
+within 1 % of its gate area together, less what other nets' metal, or diffusion,
+taps and poly of a net, drawn before the routing covers there; the drawing holds
+each member's union where it stands the rows. Where a block's construction can't
+keep it so, it states `allow_unrelated_conductors(*members, why=...)`, naming
+the group by all its members, with its reason: the lowering then keeps nothing
+off those gates, the matching test still measures the group, and the sign-off
+table lists the reason with it (decisions/routing.md, "The lowering keeps other
+nets' routing off the gates of a matched group that asks for no unrelated
+conductors ..."). A block that a parent's rows of cells place has its groups
+held so too, from the rows' records of them, by default: within what of the 1 %
+the block's own drawing leaves, and where that drawing already falls short of
+it, the parent's routing adding nothing; never on a layer that the block fills,
+within what its fill reaches, which the reservation holds the routing off but on
+the row's pins. The parent names such a group by its members' paths, `"XC/M1"`,
+to waive its keep-off or to state the same metal of it, which measures the
+finished group's whole coverage, the block's own metal among it
+(decisions/routing.md, "The lowering keeps other nets' routing off a placed
+block's matched gates, ...").
 
 ## Lowering boundary and limits
 

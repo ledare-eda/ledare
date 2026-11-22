@@ -4,11 +4,16 @@
 //! for no unrelated conductors, `intent_groups`), and equal coverage
 //! places what crosses them so that each member's share under it is the
 //! same; each a generator of the solve's choices (`kept_off`) and a check
-//! of the drawing (`check_kept_off`), as decisions/routing.md, "A
-//! statement of the same metal over a matched group's gates, ...", "A
-//! statement of the same metal by equal coverage, ..." and "The lowering
-//! keeps other nets' routing off the gates of a matched group that ...",
-//! hold them.
+//! of the drawing (`check_kept_off`, `check_held`), as decisions/routing.md,
+//! "A statement of the same metal over a matched group's gates, ...", "A
+//! statement of the same metal by equal coverage, ...", "The lowering
+//! keeps other nets' routing off the gates of a matched group that ..."
+//! and "The lowering keeps other nets' routing off a placed block's matched
+//! gates, ..." hold them. Its gates are the layout's own, recognised among
+//! the shapes drawn before the routing less the channels that the blocks
+//! placed in its rows of cells draw (`own_shapes`), and those blocks', from
+//! the rows' records of their groups (`Rows.matched_groups`), named by
+//! their members' paths.
 //!
 //! It computes exactly: the coordinates' sums and differences in i128,
 //! which holds every such value of 64-bit edges; the areas, which a
@@ -37,22 +42,41 @@ use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::Graph;
 use graph_rust_proto::ledare::routing::same_metal::Coverage;
+use lowered_rows::Rows;
 use metric::{BINARY, CHOICE, Conflict, Determined, Error, Row, Solver};
 use num_bigint::{BigInt, Sign};
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
+use placed::{MatchedGroup, MatchedMember};
 use placing::{Expr, Footprint, Wide, um};
+use proofs::{Reserving, fill_ring};
 use python_format::{format_g, format_general};
 use request::Request;
 use results::{Band, Crossing};
 use shapes::Shape;
-use statements::{COVERING, EQUAL_METAL, EQUAL_METAL_PARTS, SameMetal, Stated};
+use statements::{
+    COVERING, EQUAL_METAL, EQUAL_METAL_PARTS, PlacedGroup, SameMetal, Stated, UNDER_COVERING,
+    by_path, counts_over_gate, matched_statement_problem,
+};
 use tech::Tech;
 
-/// A matched device's gate that a statement of the same metal holds the
-/// routing's metal over (`Gate`): the statement, its coverage, the member,
-/// its channel, and the channel as a footprint that moves with its row and
-/// frame.
+/// A matched device's gate that the keep-off holds the routing's metal
+/// over (`Gate`): the statement, or the group that asks for no unrelated
+/// conductors, its coverage, the member, its channel, and the channel as a
+/// footprint that moves with its row and frame. A placed block's gate,
+/// from the rows' records (placed.proto's `MatchedMember`), gives too the
+/// block's cell, as `Object.cells` names it, and the row of cells' bound
+/// (`placed`, by which a conflict over it names the row of cells, which a
+/// client places); the layers on which the routing needs no keep-off over
+/// it (`filled`): those that the cell fills where the gate lies within what
+/// of its box the fill reaches, which the reservation holds the routing
+/// off but on the row's pins, where the routing's metal is the pin's net
+/// and covers only what the pin covers (`proofs::reserved`); the names that
+/// a conflict over it gives besides its shape's owner, the bound and, of a
+/// statement by paths, the statement (`places`); and that it is a record's
+/// (`recorded`), over which only what moves with it counts before the
+/// routing (`Moves::invariant`). A gate of the layout's own gives none of
+/// them, and counts what stands over it where the pass places the rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gate {
     pub statement: String,
@@ -60,10 +84,85 @@ pub struct Gate {
     pub member: String,
     pub channel: Rect,
     pub at: Footprint,
+    pub placed: Option<(String, String)>,
+    pub filled: BTreeSet<String>,
+    pub places: Vec<String>,
+    pub recorded: bool,
+}
+
+impl Gate {
+    /// A gate of the layout's own, of `statement` at `coverage`.
+    pub fn own(
+        statement: &str,
+        coverage: &str,
+        member: &str,
+        channel: Rect,
+        at: Footprint,
+    ) -> Gate {
+        Gate {
+            statement: statement.to_string(),
+            coverage: coverage.to_string(),
+            member: member.to_string(),
+            channel,
+            at,
+            placed: None,
+            filled: BTreeSet::new(),
+            places: Vec::new(),
+            recorded: false,
+        }
+    }
+
+    /// Whether `shape`, drawn before the routing, counts over it as it
+    /// stands before the routing (`counts_before`): over a record's gate,
+    /// where it moves with the gate (`Moves::invariant`), so that the
+    /// child's own metal counts and a parent's shape that the solve may
+    /// move off doesn't, which the drawing measures where the rows stand;
+    /// over the layout's own, wherever it moves, where the pass places the
+    /// rows, as the keep-off counted it before a placed block's gates
+    /// reached it, so that no leaf's solve changes.
+    fn counts_before(&self, shape: &Shape, moves: &Moves<'_>) -> bool {
+        !self.recorded || moves.invariant(shape, &self.at)
+    }
+}
+
+/// How much of a held member's gate area the drawing may leave under other
+/// nets' conductors (`Ceiling`, `check_held`): MP.10's 1 %, or what the
+/// shapes drawn before the routing that count over the gates cover where
+/// that is more (`Gate::counts_before`), as each member's budget is what of
+/// the 1 % they leave, of
+/// the layout's own groups and of a placed block's group that meets the 1 %
+/// before the routing (`OnePercent`); and of a placed block's group that
+/// falls short of it there, no more than those shapes cover, its block's
+/// own metal, its inherited union, which the parent's drawing leaves as it
+/// found it (`Inherited`), so that the parent never adds to a shortfall
+/// that is its child's, though an absolute 1 % would refuse a child left
+/// as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ceiling {
+    OnePercent,
+    Inherited,
+}
+
+/// A member that the keep-off holds for no unrelated conductors, as the
+/// drawing checks it (`Held`, `check_held`): its group's name, the member,
+/// its own nets, its gates, its gate area, what of it the conductors of
+/// other nets drawn before the routing that count over the gates cover
+/// (`fixed`, `Gate::counts_before`: of a placed block's member, its
+/// inherited union, of what moves with it), and its ceiling.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    pub group: String,
+    pub member: String,
+    pub own: BTreeSet<String>,
+    pub gates: Vec<Gate>,
+    pub area: BigInt,
+    pub fixed: BigInt,
+    pub ceiling: Ceiling,
 }
 
 /// What the keep-off states of a lowering (`kept_off`'s result): the gates
 /// that the graph's statements of the same metal hold its metal over, the
+/// members that it holds for no unrelated conductors (`held`), the
 /// conflict of a choice whose every option the other constraints'
 /// differences rule out, if one is, with why its message can't hold it
 /// where a row's bound passes 64 bits (`unheld`), and the shapes that cross
@@ -71,9 +170,104 @@ pub struct Gate {
 #[derive(Clone, Debug, Default)]
 pub struct KeptOff {
     pub gates: Vec<Gate>,
+    pub held: Vec<Held>,
     pub ruled_out: Option<Conflict>,
     pub unheld: Option<String>,
     pub crossed: BTreeSet<Crossing>,
+}
+
+/// The variables that move a shape drawn before the routing, its frame's
+/// across, its row's and the row's that its top stands by, each "$zero"
+/// where none moves it (`Moves`), as `placing::moving` moves it where no
+/// row is pinned: by which an overlap of it with a gate is invariant, the
+/// same wherever the solve places the rows, or movable
+/// (decisions/routing.md, "The lowering keeps other nets' routing off a
+/// placed block's matched gates, ...").
+#[derive(Clone, Copy)]
+pub struct Moves<'m> {
+    pub rows: &'m Ordered<Shape, String>,
+    pub tops: &'m Ordered<Shape, String>,
+    pub frames: &'m Ordered<Shape, String>,
+}
+
+impl Moves<'_> {
+    /// `shape`'s variables: across, its bottom's and its top's.
+    fn of(&self, shape: &Shape) -> (&str, &str, &str) {
+        fn named<'o>(of: &'o Ordered<Shape, String>, shape: &Shape) -> &'o str {
+            of.get(shape)
+                .filter(|v| !v.is_empty())
+                .map_or("$zero", String::as_str)
+        }
+        let row = named(self.rows, shape);
+        let top = if self.tops.get(shape).is_some() {
+            named(self.tops, shape)
+        } else {
+            row
+        };
+        (named(self.frames, shape), row, top)
+    }
+
+    /// Whether `shape`'s overlap with a gate at `gate` is invariant: it
+    /// moves with the gate's frame and the gate's row, and its top stands
+    /// by its own row, as no guard ring's piece's does; or both are fixed.
+    pub fn invariant(&self, shape: &Shape, gate: &Footprint) -> bool {
+        let (across, row, top) = self.of(shape);
+        across == gate.x0.variable && row == gate.y0.variable && top == row
+    }
+}
+
+/// The matched groups of the blocks that `request`'s rows of cells place,
+/// as its rows record them (`Rows.matched_groups`), none without rows.
+fn records(request: &Request) -> &[MatchedGroup] {
+    request
+        .placed
+        .native_rows
+        .as_ref()
+        .map_or(&[], |rows| rows.matched_groups.as_slice())
+}
+
+/// The records' groups as a statement by paths names them
+/// (`statements::PlacedGroup`), which `matched_statement_problem` checks.
+fn placed_groups(request: &Request) -> Vec<PlacedGroup> {
+    records(request)
+        .iter()
+        .map(|g| PlacedGroup {
+            group: g.group.clone(),
+            members: g.members.clone(),
+            mosfets: g.held.iter().map(|m| m.member.clone()).collect(),
+            no_unrelated_conductors: g.no_unrelated_conductors,
+            equal_metal_coverage: g.equal_metal_coverage,
+        })
+        .collect()
+}
+
+/// The shapes drawn before the routing among which the layout's own
+/// devices' gates are recognised (`own_shapes`): `base_shapes` less the
+/// channels that the blocks that its rows of cells place draw
+/// (`Rows.placed_channels`), each a diffusion shape of no net at a recorded
+/// rectangle, which stands where the rows stand, as the shapes do. So a
+/// child's finger whose nets the layout joins to one of its own MOSFET's
+/// terminals isn't taken for that MOSFET, by the identity that the placing
+/// step recorded rather than a guess from its place; a layout that places
+/// no block has none.
+fn own_shapes(request: &Request, base_shapes: &[Shape]) -> Vec<Shape> {
+    let placed: BTreeSet<(i64, i64, i64, i64)> = request
+        .placed
+        .native_rows
+        .iter()
+        .flat_map(|rows| &rows.placed_channels)
+        .flat_map(|p| &p.channels)
+        .map(|r| (r.x0, r.y0, r.x1, r.y1))
+        .collect();
+    base_shapes
+        .iter()
+        .filter(|s| {
+            !(s.layer == "diff"
+                && s.net.is_empty()
+                && placed.contains(&(s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)))
+        })
+        .cloned()
+        .collect()
 }
 
 /// A module's netlist, an empty one where its body is none, as a
@@ -92,18 +286,29 @@ fn entry<'m, V>(map: &'m Ordered<String, V>, key: &str) -> &'m V {
     map.get(key).expect("a member's entry")
 }
 
-/// A matched group that asks for no unrelated conductors, named for a
-/// reason, with its members; and each member's own nets, its terminals'
-/// (`intent_groups`).
-pub type IntentGroups = (
-    Vec<(String, Vec<String>)>,
-    Ordered<String, BTreeSet<String>>,
-);
+/// The matched groups that ask for no unrelated conductors (`IntentGroups`,
+/// `intent_groups`): each named for a reason, with its MOSFET members; each
+/// member's own nets, its terminals', in the layout's names; and of the
+/// groups of the blocks that the rows of cells place, from the rows'
+/// records, each group's record by its name (`placed`).
+#[derive(Clone, Debug, Default)]
+pub struct IntentGroups {
+    pub groups: Vec<(String, Vec<String>)>,
+    pub own: Ordered<String, BTreeSet<String>>,
+    pub placed: Ordered<String, MatchedGroup>,
+}
 
 /// The matched groups that ask for no unrelated conductors, but those that
 /// the layout allows them over (`allow_unrelated_conductors`), each named
-/// for a reason, with its members that are MOSFETs of the schematic, of
-/// two or more; and each member's own nets, its terminals'.
+/// for a reason, with its members that are MOSFETs, of two or more; and
+/// each member's own nets, its terminals'. The layout's own groups are its
+/// schematic's; a placed block's are the rows' records of them
+/// (`Rows.matched_groups`), held by default, as a leaf's are, named as the
+/// matching test names them, "no unrelated conductors over XC:M1/M2", each
+/// member by its path, its nets in the layout's names, and waived by a
+/// statement that names the whole group by its members' paths, as a
+/// leaf's is by its members (decisions/routing.md, "The lowering keeps
+/// other nets' routing off a placed block's matched gates, ...").
 pub fn intent_groups(request: &Request) -> IntentGroups {
     let allowed: Vec<BTreeSet<&str>> = request
         .stated
@@ -115,6 +320,30 @@ pub fn intent_groups(request: &Request) -> IntentGroups {
             _ => None,
         })
         .collect();
+    let mut found = own_intent_groups(request, &allowed);
+    for record in records(request) {
+        let whole: BTreeSet<&str> = record.members.iter().map(String::as_str).collect();
+        if !record.no_unrelated_conductors || record.held.len() < 2 || allowed.contains(&whole) {
+            continue;
+        }
+        let name = format!("no unrelated conductors over {}", record.group);
+        found.groups.push((
+            name.clone(),
+            record.held.iter().map(|m| m.member.clone()).collect(),
+        ));
+        for m in &record.held {
+            found
+                .own
+                .insert(m.member.clone(), m.nets.iter().cloned().collect());
+        }
+        found.placed.insert(name, record.clone());
+    }
+    found
+}
+
+/// The layout's own matched groups that ask for no unrelated conductors,
+/// but those that `allowed` waives (`intent_groups`).
+fn own_intent_groups(request: &Request, allowed: &[BTreeSet<&str>]) -> IntentGroups {
     let known = mosfets_of(&request.circuit.module);
     let asks = match_group::Geometry::NO_UNRELATED_CONDUCTORS as i32;
     let mut groups = Vec::new();
@@ -151,7 +380,38 @@ pub fn intent_groups(request: &Request) -> IntentGroups {
             );
         }
     }
-    (groups, own)
+    IntentGroups {
+        groups,
+        own,
+        placed: Ordered::new(),
+    }
+}
+
+/// Refuses a waiver of `request`'s that names a device by its path
+/// ([`by_path`]) and isn't all the members of one of the matched groups of
+/// the blocks that its rows of cells place that asks for no unrelated
+/// conductors, or names devices both ways, by
+/// `statements::matched_statement_problem`, the check that `Layout.state`
+/// makes of it too (`waivers_checked`); `stated_gates` checks a statement
+/// of the same metal so. A waiver by bare names is `Layout.state`'s to
+/// check, as before.
+fn waivers_checked(request: &Request) -> Result<(), Error> {
+    let groups = placed_groups(request);
+    for s in &request.stated {
+        if let Stated::AllowUnrelatedConductors(a) = s
+            && a.members.iter().any(|m| by_path(m))
+            && let Some(wrong) = matched_statement_problem(
+                &request.circuit.module,
+                &request.circuit.name,
+                request.placed.frozen,
+                s,
+                &groups,
+            )
+        {
+            return Err(Error::Refused(wrong));
+        }
+    }
+    Ok(())
 }
 
 /// The MOSFETs of `module`, by name, in `statements::mosfets`' order.
@@ -225,13 +485,16 @@ struct Crossed {
 /// What `kept_off`'s relations read and add as they go: the constraints;
 /// each member's gate area, and the area of it under the conductors of
 /// other nets drawn before the routing, of the groups that ask for no
-/// unrelated conductors; and the routing's crossings of their gates'
+/// unrelated conductors, and the members that the routing may cover none
+/// of (`zero`, `share`); and the routing's crossings of their gates'
 /// edges, each a variable of the solve's (`crossed`), by member
 /// (`crossed_by`).
 struct Keeping<'c, S: Solver + Clone> {
     constraints: &'c mut Constraints<S>,
     area: Ordered<String, BigInt>,
     fixed: Ordered<String, BigInt>,
+    zero: BTreeSet<String>,
+    placed: Ordered<String, (String, Vec<String>)>,
     grid: i64,
     crossed_by: Ordered<String, Vec<Crossed>>,
     crossed: Vec<String>,
@@ -322,17 +585,25 @@ impl<S: Solver + Clone> Keeping<'_, S> {
         let grid = BigInt::from(self.grid);
         let deepest = covers
             .iter()
-            .map(|(m, length)| {
-                let share = (entry(&self.area, m).div_floor(&BigInt::from(100))
-                    - entry(&self.fixed, m))
-                .max(BigInt::zero());
-                share.div_floor(&BigInt::from(*length.max(&1)))
-            })
+            .map(|(m, length)| self.share(m).div_floor(&BigInt::from(*length.max(&1))))
             .min();
         match deepest {
             None => BigInt::zero(),
             Some(deepest) => deepest.div_floor(&grid) * &grid,
         }
+    }
+
+    /// What of MP.10's 1 % of `member`'s gate area the routing's crossings
+    /// may cover (`share`): the 1 % less what other nets' conductors drawn
+    /// before the routing cover there, none less; and none at all of a
+    /// member of a placed block's group that falls short of the 1 % before
+    /// the routing (`zero`), as the parent's routing then adds nothing.
+    fn share(&self, member: &str) -> BigInt {
+        if self.zero.contains(member) {
+            return BigInt::zero();
+        }
+        (entry(&self.area, member).div_floor(&BigInt::from(100)) - entry(&self.fixed, member))
+            .max(BigInt::zero())
     }
 }
 
@@ -502,10 +773,25 @@ fn kept_rows(rows: Vec<WideRow>) -> Result<Vec<Row>, Error> {
     Ok(kept)
 }
 
+/// What the keep-off reads of the shapes drawn before the routing
+/// (`Before`): the shapes, what moves each with the rows and frames, each
+/// row's and frame's offset by its variable, and the objects that the
+/// routing keeps its shapes from, among which a row of cells' bound gives
+/// its cells (`Object.cells`).
+#[derive(Clone, Copy)]
+pub struct Before<'a> {
+    pub shapes: &'a [Shape],
+    pub moves: Moves<'a>,
+    pub rows_at: &'a Ordered<String, i64>,
+    pub objects: &'a Ordered<String, lowered_rows::Object>,
+}
+
 /// The gates that `graph`'s statements of the same metal hold its metal
 /// over (`kept_off`): each of the members' channels among the shapes drawn
-/// before the routing (`statements::gates`), moving with its row and frame;
-/// and `constraints` that keep each of `footprints` on a conductor that the
+/// before the routing (`statements::gates`), moving with its row and frame,
+/// the layout's own recognised among them less the placed blocks' channels
+/// (`own_shapes`), a placed block's from the rows' records; and
+/// `constraints` that keep each of `footprints` on a conductor that the
 /// matching test reads (`statements::COVERING`) off them, where the
 /// differences don't already. The gates of one extent in y, of one row,
 /// are a band, from left to right. A footprint that the differences hold
@@ -519,31 +805,35 @@ fn kept_rows(rows: Vec<WideRow>) -> Result<Vec<Row>, Error> {
 /// (`crossing`), which the solve places so that each member's share under
 /// them is the same (`covered_equally`), as the discovery problem reads
 /// them, or as it found them (`crossings`, `classifying`), on rows that the
-/// gaps pin. With them, the conflict of a choice whose every option the
-/// other constraints' differences rule out, if one is, and the crossings.
-#[allow(clippy::too_many_arguments)]
+/// gaps pin. A footprint on a layer that a placed block's cell fills needs
+/// no choice over a gate of the block's that lies within what of the cell
+/// its fill reaches (`Gate.filled`). A row that no solve holds, a
+/// conflict, where a shape drawn before the routing stands over a gate of
+/// a statement of coverage "none" and moves with it (`invariant_covered`).
+/// With them, the members held for no
+/// unrelated conductors, which the drawing checks (`check_held`), the
+/// conflict of a choice whose every option the other constraints'
+/// differences rule out, if one is, and the crossings.
 pub fn kept_off<S: Solver + Clone>(
     request: &Request,
     graph: &Graph,
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
-    base_shapes: &[Shape],
-    shape_rows: &Ordered<Shape, String>,
-    shape_frames: &Ordered<Shape, String>,
-    rows_at: &Ordered<String, i64>,
+    before: &Before<'_>,
     crossings: Option<&BTreeSet<Crossing>>,
     tech: &Tech,
 ) -> Result<KeptOff, Error> {
     let statements = &graph.same_metals;
+    waivers_checked(request)?;
     // The matched groups that ask for no unrelated conductors, but those
     // that the layout allows them over (`allow_unrelated_conductors`): the
     // routing of a net other than a member's terminals' is kept off its
     // gates, within MP.10's 1 % of its gate area (decisions/
     // routing.md, "The lowering keeps other nets' routing off the
     // gates of a matched group that asks for no unrelated conductors ...").
-    let (intent_groups, own) = intent_groups(request);
-    let intents: BTreeSet<&str> = intent_groups.iter().map(|(n, _)| n.as_str()).collect();
-    if statements.is_empty() && intent_groups.is_empty() {
+    let intent = intent_groups(request);
+    let intents: BTreeSet<&str> = intent.groups.iter().map(|(n, _)| n.as_str()).collect();
+    if statements.is_empty() && intent.groups.is_empty() {
         return Ok(KeptOff::default());
     }
     let equal: BTreeSet<&str> = statements
@@ -552,20 +842,15 @@ pub fn kept_off<S: Solver + Clone>(
         .map(|m| m.name.as_str())
         .collect();
     let mosfets = statements::mosfets(&request.circuit.module);
-    let gate_at =
-        |member: &str, rect: &Rect| gate_at(member, rect, shape_rows, shape_frames, rows_at);
-    let mut gates = stated_gates(request, graph, base_shapes, &mosfets, &gate_at)?;
+    let own_shapes = own_shapes(request, before.shapes);
+    let placing = GatePlaces::of(request, before, tech);
+    let mut gates = stated_gates(request, graph, &own_shapes, &mosfets, &placing)?;
+    let covered = invariant_covered(&gates, before);
     // Each member's gate area and the area of it under the conductors of
-    // other nets that are drawn before the routing, which the routing's
-    // share of MP.10's 1 % leaves out.
-    let (area, fixed) = intent_gates(
-        &intent_groups,
-        &own,
-        base_shapes,
-        &mosfets,
-        &mut gates,
-        &gate_at,
-    )?;
+    // other nets that are drawn before the routing and count over it
+    // (`Gate::counts_before`), which the routing's share of MP.10's 1 %
+    // leaves out.
+    let found = intent_gates(&intent, &own_shapes, &mosfets, before, &placing, &mut gates)?;
     if gates.is_empty() {
         return Ok(KeptOff::default());
     }
@@ -580,6 +865,7 @@ pub fn kept_off<S: Solver + Clone>(
         Err(Error::Constraint { .. }) => {
             return Ok(KeptOff {
                 gates: stated,
+                held: found.held,
                 ..KeptOff::default()
             });
         }
@@ -587,28 +873,21 @@ pub fn kept_off<S: Solver + Clone>(
     }
     let bands = bands(&gates);
     // More than any distance between two coordinates of the solve: the
-    // drawing's extent, twice round, and 0.1 mm.
+    // drawing's extent, twice round, and 0.1 mm; the extent of the shapes
+    // drawn before the routing and of the gates, of which a placed block's
+    // are its record's, which a request may give without the block's
+    // shapes.
     let span = |low: i64, high: i64| i128::from(high) - i128::from(low);
-    let x0 = base_shapes
+    let extent: Vec<Rect> = before
+        .shapes
         .iter()
-        .map(|s| s.rect.x0)
-        .min()
-        .expect("a shape");
-    let y0 = base_shapes
-        .iter()
-        .map(|s| s.rect.y0)
-        .min()
-        .expect("a shape");
-    let x1 = base_shapes
-        .iter()
-        .map(|s| s.rect.x1)
-        .max()
-        .expect("a shape");
-    let y1 = base_shapes
-        .iter()
-        .map(|s| s.rect.y1)
-        .max()
-        .expect("a shape");
+        .map(|s| s.rect)
+        .chain(gates.iter().map(|g| g.channel))
+        .collect();
+    let x0 = extent.iter().map(|r| r.x0).min().expect("a gate");
+    let y0 = extent.iter().map(|r| r.y0).min().expect("a gate");
+    let x1 = extent.iter().map(|r| r.x1).max().expect("a gate");
+    let y1 = extent.iter().map(|r| r.y1).max().expect("a gate");
     let big = 2 * (span(x0, x1) + span(y0, y1)) + 100_000;
     let mut pending: Vec<Pending> = Vec::new();
     // The shapes that cross the gates of each statement of equal coverage.
@@ -616,20 +895,22 @@ pub fn kept_off<S: Solver + Clone>(
     let mut crossed: BTreeSet<Crossing> = BTreeSet::new();
     let mut keeping = Keeping {
         constraints,
-        area,
-        fixed,
+        area: found.area,
+        fixed: found.fixed,
+        zero: found.zero,
+        placed: found.placed,
         grid: tech.grid(),
         crossed_by: Ordered::new(),
         crossed: Vec::new(),
     };
     let given = Given {
         intents: &intents,
-        own: &own,
+        own: &intent.own,
         equal: &equal,
         crossings,
     };
     for f in footprints {
-        if !COVERING.contains(&f.layer.as_str()) {
+        if !COVERING.contains(&f.layer.as_str()) && !UNDER_COVERING.contains(&f.layer.as_str()) {
             continue;
         }
         pending.extend(footprint_kept(
@@ -648,19 +929,19 @@ pub fn kept_off<S: Solver + Clone>(
         }
         None => (None, None),
     };
-    equal_statements(
-        keeping.constraints,
-        graph,
-        &gates,
-        &crossing,
-        base_shapes,
-        big,
-    )?;
+    equal_statements(keeping.constraints, graph, &gates, &crossing, before, big)?;
     // Each member's gates under the routing's crossings, with what is drawn
     // over them before it, within MP.10's 1 % of their area.
     budgets(&mut keeping)?;
+    // What stands over a statement's gates wherever the rows stand, which no
+    // solve can keep off.
+    if !covered.is_empty() {
+        let rows = kept_rows(covered)?;
+        keeping.constraints.transient(rows, &[], &[]);
+    }
     Ok(KeptOff {
         gates: stated,
+        held: found.held,
         ruled_out: conflict,
         unheld,
         crossed,
@@ -678,21 +959,118 @@ struct Given<'a> {
     crossings: Option<&'a BTreeSet<Crossing>>,
 }
 
-/// `member`'s gate, `rect`, moving with its row and its frame.
-fn gate_at(
+/// How the keep-off places a gate (`GatePlaces`): each of the shapes drawn
+/// before the routing with the variables that move it, each row's and
+/// frame's offset, the frame of each row by its variable where frames stand
+/// side by side, the bounds of the rows of cells with their cells, and the
+/// PDK's fill's ring of each layer that it fills.
+struct GatePlaces<'a> {
+    moves: Moves<'a>,
+    rows_at: &'a Ordered<String, i64>,
+    frames: Ordered<String, String>,
+    reserving: Vec<Reserving>,
+    rings: Vec<(String, i64)>,
+}
+
+impl<'a> GatePlaces<'a> {
+    fn of(request: &Request, before: &Before<'a>, tech: &Tech) -> GatePlaces<'a> {
+        let rows: Option<&Rows> = request.placed.native_rows.as_ref();
+        let mut frames = Ordered::new();
+        if let Some(rows) = rows.filter(|r| !r.frames.is_empty()) {
+            for r in &rows.rows {
+                frames.insert(r.name.clone(), format!("$frame.{}", r.frame));
+            }
+        }
+        let rings = COVERING
+            .iter()
+            .chain(&UNDER_COVERING)
+            .filter_map(|layer| fill_ring(tech, layer).map(|ring| (layer.to_string(), ring)))
+            .collect();
+        GatePlaces {
+            moves: before.moves,
+            rows_at: before.rows_at,
+            frames,
+            reserving: proofs::reserving(request, before.objects),
+            rings,
+        }
+    }
+
+    /// `member`'s gate, `rect`, of the layout's own, moving with its row
+    /// and its frame, of `statement` at `coverage`.
+    fn own(&self, statement: &str, coverage: &str, member: &str, rect: &Rect) -> Gate {
+        let shape = Shape::new("diff", *rect, "");
+        let row = self.moves.rows.get(&shape).filter(|r| !r.is_empty());
+        let frame = self.moves.frames.get(&shape).filter(|f| !f.is_empty());
+        let at = moving_gate(
+            member,
+            rect,
+            row.map(String::as_str),
+            frame.map(String::as_str),
+            self.rows_at,
+        );
+        Gate::own(statement, coverage, member, *rect, at)
+    }
+
+    /// `held`'s gate, `rect`, a placed block's, of `statement` at
+    /// `coverage`, moving with the row of cells that places it and that
+    /// row's frame, as the rows' record of it gives them; with its cell and
+    /// its row's bound, the layers on which it lies within what of the
+    /// cell's box its fill reaches, and `places`, the names besides the
+    /// bound by which a conflict over it says where it is stated.
+    fn placed(
+        &self,
+        statement: &str,
+        coverage: &str,
+        held: &MatchedMember,
+        rect: &Rect,
+        places: &[String],
+    ) -> Gate {
+        let row = format!("$row.{}", held.row);
+        let row = self.rows_at.get(&row).map(|_| row);
+        let frame = self.frames.get(&held.row).cloned();
+        let at = moving_gate(
+            &held.member,
+            rect,
+            row.as_deref(),
+            frame.as_deref(),
+            self.rows_at,
+        );
+        let mut gate = Gate::own(statement, coverage, &held.member, *rect, at);
+        gate.recorded = true;
+        let reserving = self
+            .reserving
+            .iter()
+            .find(|r| r.cells.iter().any(|c| c.instance == held.instance));
+        if let Some(reserving) = reserving {
+            gate.placed = Some((held.instance.clone(), reserving.bound.clone()));
+            gate.places.push(reserving.bound.clone());
+            for (layer, ring) in &self.rings {
+                let within = reserving
+                    .regions(layer, *ring)
+                    .into_iter()
+                    .any(|(instance, region)| instance == held.instance && region.contains(rect));
+                if within {
+                    gate.filled.insert(layer.clone());
+                }
+            }
+        }
+        gate.places.extend(places.iter().cloned());
+        gate
+    }
+}
+
+/// `member`'s gate, `rect`, moving with `row` and `frame` where given.
+fn moving_gate(
     member: &str,
     rect: &Rect,
-    shape_rows: &Ordered<Shape, String>,
-    shape_frames: &Ordered<Shape, String>,
+    row: Option<&str>,
+    frame: Option<&str>,
     rows_at: &Ordered<String, i64>,
 ) -> Footprint {
-    let shape = Shape::new("diff", *rect, "");
-    let row = shape_rows.get(&shape).filter(|r| !r.is_empty());
-    let frame = shape_frames.get(&shape).filter(|f| !f.is_empty());
-    let offset = |v: Option<&String>| v.map_or(0, |v| i128::from(*rows_at.get(v).unwrap_or(&0)));
+    let offset = |v: Option<&str>| v.map_or(0, |v| i128::from(*rows_at.get(v).unwrap_or(&0)));
     let (up, across) = (offset(row), offset(frame));
-    let x = frame.map_or("$zero", String::as_str);
-    let y = row.map_or("$zero", String::as_str);
+    let x = frame.unwrap_or("$zero");
+    let y = row.unwrap_or("$zero");
     let w = i128::from;
     Footprint {
         owner: format!("{member}'s gate"),
@@ -719,21 +1097,37 @@ fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
         .collect()
 }
 
+/// The record of the placed block's matched group whose members, by their
+/// paths, are `members`, of `request`'s rows (`record_of`).
+fn record_of<'r>(request: &'r Request, members: &[String]) -> Option<&'r MatchedGroup> {
+    let named: BTreeSet<&str> = members.iter().map(String::as_str).collect();
+    records(request).iter().find(|g| {
+        g.members
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>()
+            == named
+    })
+}
+
 /// The gates that `graph`'s statements of the same metal hold the
 /// routing's metal over: each member's channels among the shapes drawn
-/// before the routing; refused for a statement without a unique name,
-/// written wrongly, of no matched group, or of a member whose fingers
-/// aren't all drawn before the routing.
+/// before the routing, of the layout's own (`own_shapes`), or, of a
+/// statement whose members name a placed block's group by their paths,
+/// from the rows' records of it; refused for a statement without a unique
+/// name, written wrongly, of no matched group, or of a member whose
+/// fingers aren't all drawn before the routing.
 fn stated_gates(
     request: &Request,
     graph: &Graph,
-    base_shapes: &[Shape],
+    own_shapes: &[Shape],
     mosfets: &[(String, Mosfet)],
-    gate_at: &dyn Fn(&str, &Rect) -> Footprint,
+    placing: &GatePlaces<'_>,
 ) -> Result<Vec<Gate>, Error> {
     let statements = &graph.same_metals;
     let names: Vec<&str> = statements.iter().map(|m| m.name.as_str()).collect();
-    let shapes = spacing_shapes(base_shapes);
+    let shapes = spacing_shapes(own_shapes);
+    let groups = placed_groups(request);
     let mut gates = Vec::new();
     for m in statements {
         if m.name.is_empty()
@@ -755,17 +1149,37 @@ fn stated_gates(
                 statements::Coverage::Nothing
             },
         };
-        let wrong =
-            statements::stated_problem(&Stated::SameMetal(statement.clone())).or_else(|| {
-                statements::block_same_metal_problem(
-                    &request.circuit.module,
-                    &request.circuit.name,
-                    request.placed.frozen,
-                    &statement,
-                )
-            });
+        let stated = Stated::SameMetal(statement.clone());
+        let paths = m.members.iter().any(|member| by_path(member));
+        let wrong = statements::stated_problem(&stated).or_else(|| {
+            matched_statement_problem(
+                &request.circuit.module,
+                &request.circuit.name,
+                request.placed.frozen,
+                &stated,
+                &groups,
+            )
+        });
         if let Some(wrong) = wrong {
             return Err(Error::Refused(format!("same_metal {}: {wrong}", m.name)));
+        }
+        if paths {
+            // A placed block's group, its gates where the rows put them,
+            // which the rows' placement refused unless each member has
+            // all its fingers.
+            let record = record_of(request, &m.members).expect("a recorded group, checked above");
+            for held in &record.held {
+                for rect in &held.channels {
+                    gates.push(placing.placed(
+                        &m.name,
+                        coverage,
+                        held,
+                        rect,
+                        std::slice::from_ref(&m.name),
+                    ));
+                }
+            }
+            continue;
         }
         let held = statements::gates(&shapes, &statement, mosfets);
         let fingers = |member: &str| {
@@ -796,17 +1210,64 @@ fn stated_gates(
         }
         for (member, channels) in &held {
             for rect in channels {
-                gates.push(Gate {
-                    statement: m.name.clone(),
-                    coverage: coverage.into(),
-                    member: member.clone(),
-                    channel: *rect,
-                    at: gate_at(member, rect),
-                });
+                gates.push(placing.own(&m.name, coverage, member, rect));
             }
         }
     }
     Ok(gates)
+}
+
+/// The rows that no solve holds, one for each statement of coverage "none"
+/// of `gates` over one of whose gates a shape drawn before the routing
+/// stands, on a conductor that it counts (`counts_over_gate`, of every
+/// net), where it moves with the gate (`Moves::invariant`), so that it
+/// stands there wherever the solve places the rows: no routing can keep it
+/// off, as the statement measures the finished cell's whole coverage,
+/// every drawing's metal, a placed block's own among it
+/// (`invariant_covered`). Each is a conflict of the solve's, as a statement
+/// of equal coverage's shares that nothing can bring together are
+/// (`shares_held`), naming the shape and the first gate that it stands
+/// over, and, for a client to place, the statement and the row of cells'
+/// bound of a placed block's gate (`Gate.places`). One that moves with
+/// other rows or frames than the gate's may stand clear of it where the
+/// rows finally stand, which the drawing checks (`check_kept_off`).
+fn invariant_covered(gates: &[Gate], before: &Before<'_>) -> Vec<WideRow> {
+    let mut rows: Vec<WideRow> = Vec::new();
+    let mut found: BTreeSet<&str> = BTreeSet::new();
+    for gate in gates.iter().filter(|g| g.coverage == "none") {
+        if found.contains(gate.statement.as_str()) {
+            continue;
+        }
+        let Some(s) = before.shapes.iter().find(|s| {
+            counts_over_gate(&s.layer, &s.net, None)
+                && s.rect.overlaps(&gate.channel)
+                && before.moves.invariant(s, &gate.at)
+        }) else {
+            continue;
+        };
+        found.insert(&gate.statement);
+        let mut names = gate.places.clone();
+        if !names.contains(&gate.statement) {
+            names.push(gate.statement.clone());
+        }
+        rows.push(WideRow::new(
+            Vec::new(),
+            BigInt::one(),
+            None,
+            format!(
+                "{}: a shape ({}, {}) at {}, drawn before the routing, stands over {} wherever \
+                 the rows stand: the statement keeps all metal off the gates, every drawing's, a \
+                 placed block's own among it",
+                gate.statement,
+                s.layer,
+                s.net,
+                s.rect,
+                gate_named(gate)
+            ),
+            names,
+        ));
+    }
+    rows
 }
 
 /// The area that `parts`, each within a gate's channel, cover together,
@@ -824,78 +1285,151 @@ fn union_held(parts: &[Rect], what: &str) -> Result<BigInt, Error> {
     }
 }
 
-/// Each member's gate area, and the area of it under the conductors of
-/// other nets that are drawn before the routing, by member.
-type Areas = (Ordered<String, BigInt>, Ordered<String, BigInt>);
+/// What `intent_gates` finds of the members held for no unrelated
+/// conductors (`Found`): each member's gate area, the area of it under the
+/// conductors of other nets that are drawn before the routing and move
+/// with it, the members of a placed block's group that falls short of
+/// MP.10 before the routing (`zero`), and each member as the drawing checks
+/// it (`held`).
+struct Found {
+    area: Ordered<String, BigInt>,
+    fixed: Ordered<String, BigInt>,
+    zero: BTreeSet<String>,
+    held: Vec<Held>,
+    placed: Ordered<String, (String, Vec<String>)>,
+}
+
+/// The area of `gates` that `shapes` counted by `counts` cover, each
+/// channel's union, of the shapes that count over each gate before the
+/// routing where `moves` is given (`Gate::counts_before`), else of every
+/// shape (`under`); refused past the rules' 128 bits, in words that `what`
+/// begins.
+fn under(
+    gates: &[&Gate],
+    shapes: &[Shape],
+    counts: &dyn Fn(&Shape) -> bool,
+    moves: Option<&Moves<'_>>,
+    what: &str,
+) -> Result<BigInt, Error> {
+    let mut total = BigInt::zero();
+    for g in gates {
+        let c = &g.channel;
+        let parts: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| counts(s) && moves.is_none_or(|m| g.counts_before(s, m)))
+            .filter_map(|s| statements::clipped(&s.rect, c))
+            .collect();
+        total += union_held(
+            &parts,
+            &format!(
+                "{what}: {}'s gate at {c}: its area under other nets' conductors",
+                g.member
+            ),
+        )?;
+    }
+    Ok(total)
+}
 
 /// `gates` with the gates of the groups that ask for no unrelated
-/// conductors; and each member's gate area and the area of it under the
-/// conductors of other nets that are drawn before the routing, which the
-/// routing's share of MP.10's 1 % leaves out.
+/// conductors: the layout's own recognised among `own_shapes`, a placed
+/// block's from the rows' records; and what `Found` holds of their members.
+/// A member's share before the routing is the area of its gates under the
+/// conductors of other nets than its own, by the predicate that the
+/// drawing's check and `finish` read (`counts_over_gate`), that are drawn
+/// before the routing and count over its gates (`Gate::counts_before`):
+/// over a placed block's, those that stand there wherever the rows stand,
+/// its own metal among them; over the layout's own, those that stand there
+/// where the pass places the rows, as before the records. A placed
+/// block's group of which any member's share passes MP.10's 1 % gets no
+/// budget at all, for any member, so that the parent's routing never adds
+/// to a group that already falls short; a group of the layout's own keeps
+/// its budget per member.
 fn intent_gates(
-    intent_groups: &[(String, Vec<String>)],
-    own: &Ordered<String, BTreeSet<String>>,
-    base_shapes: &[Shape],
+    intent: &IntentGroups,
+    own_shapes: &[Shape],
     mosfets: &[(String, Mosfet)],
+    before: &Before<'_>,
+    placing: &GatePlaces<'_>,
     gates: &mut Vec<Gate>,
-    gate_at: &dyn Fn(&str, &Rect) -> Footprint,
-) -> Result<Areas, Error> {
-    let shapes = spacing_shapes(base_shapes);
-    let mut area: Ordered<String, BigInt> = Ordered::new();
-    let mut fixed: Ordered<String, BigInt> = Ordered::new();
-    for (name, members) in intent_groups {
-        let statement = SameMetal {
-            members: members.clone(),
-            coverage: statements::Coverage::Nothing,
-        };
-        let held = statements::gates(&shapes, &statement, mosfets);
-        for (member, channels) in &held {
-            let mut total = BigInt::zero();
-            for c in channels {
-                total += BigInt::from(i128::from(c.x1) - i128::from(c.x0))
-                    * BigInt::from(i128::from(c.y1) - i128::from(c.y0));
+) -> Result<Found, Error> {
+    let shapes = spacing_shapes(own_shapes);
+    let mut found = Found {
+        area: Ordered::new(),
+        fixed: Ordered::new(),
+        zero: BTreeSet::new(),
+        held: Vec::new(),
+        placed: Ordered::new(),
+    };
+    for (name, members) in &intent.groups {
+        let record = intent.placed.get(name);
+        let mut of: Vec<(String, Vec<Gate>)> = Vec::new();
+        match record {
+            Some(record) => {
+                for held in &record.held {
+                    let found_gates = held
+                        .channels
+                        .iter()
+                        .map(|rect| placing.placed(name, "none", held, rect, &[]))
+                        .collect();
+                    of.push((held.member.clone(), found_gates));
+                }
             }
-            area.insert(member.clone(), total);
-            let nets = entry(own, member);
-            let mut under = BigInt::zero();
-            for c in channels {
-                let parts: Vec<Rect> = base_shapes
-                    .iter()
-                    .filter(|s| {
-                        COVERING.contains(&s.layer.as_str())
-                            && !nets.contains(&s.net)
-                            && s.rect.overlaps(c)
-                    })
-                    .map(|s| {
-                        let r = s.rect;
-                        Rect::new(
-                            r.x0.max(c.x0),
-                            r.y0.max(c.y0),
-                            r.x1.min(c.x1),
-                            r.y1.min(c.y1),
-                        )
-                    })
-                    .collect();
-                under += union_held(
-                    &parts,
-                    &format!(
-                        "{name}: {member}'s gate at {c}: its area under other nets' conductors"
-                    ),
-                )?;
-            }
-            fixed.insert(member.clone(), under);
-            for rect in channels {
-                gates.push(Gate {
-                    statement: name.clone(),
-                    coverage: "none".into(),
-                    member: member.clone(),
-                    channel: *rect,
-                    at: gate_at(member, rect),
-                });
+            None => {
+                let statement = SameMetal {
+                    members: members.clone(),
+                    coverage: statements::Coverage::Nothing,
+                };
+                for (member, channels) in statements::gates(&shapes, &statement, mosfets) {
+                    let found_gates = channels
+                        .iter()
+                        .map(|rect| placing.own(name, "none", &member, rect))
+                        .collect();
+                    of.push((member, found_gates));
+                }
             }
         }
+        let mut group: Vec<Held> = Vec::new();
+        for (member, member_gates) in &of {
+            let mut area = BigInt::zero();
+            for g in member_gates {
+                let c = &g.channel;
+                area += BigInt::from(i128::from(c.x1) - i128::from(c.x0))
+                    * BigInt::from(i128::from(c.y1) - i128::from(c.y0));
+            }
+            let nets = entry(&intent.own, member);
+            let counts = |s: &Shape| counts_over_gate(&s.layer, &s.net, Some(nets));
+            let refs: Vec<&Gate> = member_gates.iter().collect();
+            let fixed = under(&refs, before.shapes, &counts, Some(&before.moves), name)?;
+            found.area.insert(member.clone(), area.clone());
+            found.fixed.insert(member.clone(), fixed.clone());
+            if let Some(g) = member_gates.first().filter(|g| g.placed.is_some()) {
+                found
+                    .placed
+                    .insert(member.clone(), (placed_in(g), g.places.clone()));
+            }
+            group.push(Held {
+                group: name.clone(),
+                member: member.clone(),
+                own: nets.clone(),
+                gates: member_gates.clone(),
+                area,
+                fixed,
+                ceiling: Ceiling::OnePercent,
+            });
+            gates.extend(member_gates.iter().cloned());
+        }
+        // A placed block's group that falls short before the parent
+        // routes: no member's share may grow.
+        let short = group.iter().any(|h| &h.fixed * 100 > h.area);
+        if record.is_some() && short {
+            for h in &mut group {
+                h.ceiling = Ceiling::Inherited;
+                found.zero.insert(h.member.clone());
+            }
+        }
+        found.held.extend(group);
     }
-    Ok((area, fixed))
+    Ok(found)
 }
 
 /// `gates` by band (`Band`), the gates of one statement, of one extent in y
@@ -984,7 +1518,15 @@ fn holds<S: Solver + Clone>(
 /// keep it off already: beside a band's gates or between two where it
 /// fits, below or above them, or on one side of each gate; or, under a
 /// statement of equal coverage, its crossing of the band (`crossing`,
-/// `crossed`).
+/// `crossed`). A gate needs none on a layer that its placed block's cell
+/// fills where it lies within what of the cell its fill reaches
+/// (`Gate.filled`): the reservation holds `f` off that there, or within one
+/// of the row's pins, on the pin's net, as the separate check of shorts
+/// holds, where `f` covers no more of the gate than the pin covers already
+/// (`proofs::reserved`). Each difference of a choice over a placed block's
+/// gates names, besides `f`'s owner, the row of cells' bound, and of a
+/// statement by paths the statement (`Gate.places`), which a client
+/// places.
 fn footprint_kept<S: Solver + Clone>(
     keeping: &mut Keeping<'_, S>,
     f: &Footprint,
@@ -998,15 +1540,33 @@ fn footprint_kept<S: Solver + Clone>(
     for (key, whole) in bands.iter() {
         let statement = whole[0].statement.as_str();
         let intent = given.intents.contains(statement);
-        // Of a group's gates, those of the members that f's net isn't a
-        // terminal of, as MP.10 counts a member's own nets.
+        // Of a group's gates, those of the members whose own nets f's net
+        // isn't one of, on a conductor that MP.10 counts, as the drawing's
+        // check and `finish` count it (`counts_over_gate`); of a statement's,
+        // on a conductor that the same metal reads. Of either, but those
+        // within a placed block's fill on f's layer.
         let band: Vec<Gate> = whole
             .iter()
-            .filter(|g| !intent || !entry(given.own, &g.member).contains(&f.net))
+            .filter(|g| {
+                let counted = if intent {
+                    counts_over_gate(&f.layer, &f.net, Some(entry(given.own, &g.member)))
+                } else {
+                    COVERING.contains(&f.layer.as_str())
+                };
+                counted && !g.filled.contains(&f.layer)
+            })
             .cloned()
             .collect();
         if band.is_empty() {
             continue;
+        }
+        let mut places: Vec<String> = Vec::new();
+        for g in &band {
+            for p in &g.places {
+                if !places.contains(p) {
+                    places.push(p.clone());
+                }
+            }
         }
         let (first, last) = (&band[0].at, &band[band.len() - 1].at);
         let constraints = &mut *keeping.constraints;
@@ -1057,6 +1617,11 @@ fn footprint_kept<S: Solver + Clone>(
             choices.push(along_gates(keeping, f, &what, statement, &band, intent)?);
         } else {
             choices.extend(off_each_gate(keeping, f, &what, statement, &band, intent)?);
+        }
+        for (options, _) in &mut choices {
+            for d in options.iter_mut().flatten() {
+                d.names.extend(places.iter().cloned());
+            }
         }
         pending.extend(
             choices
@@ -1728,11 +2293,23 @@ fn at_zero(terms: &[(&String, i64)]) -> Vec<(String, i64)> {
 fn gate_named(gate: &Gate) -> String {
     let c = &gate.channel;
     format!(
-        "{}'s gate at x = {} to {} um",
+        "{}'s gate at x = {} to {} um{}",
         gate.member,
         um(c.x0.into()),
-        um(c.x1.into())
+        um(c.x1.into()),
+        placed_in(gate)
     )
+}
+
+/// Where a placed block's gate stands, as a reason says it, ", in XC of
+/// row.cells": its cell and the bound of the row of cells that places it,
+/// which a client places; "" of a gate of the layout's own.
+fn placed_in(gate: &Gate) -> String {
+    gate.placed
+        .as_ref()
+        .map_or_else(String::new, |(cell, bound)| {
+            format!(", in {cell} of {bound}")
+        })
 }
 
 /// The members whose gates `band` holds, in its order, as a reason lists
@@ -1851,7 +2428,7 @@ fn equal_statements<S: Solver + Clone>(
     graph: &Graph,
     gates: &[Gate],
     crossing: &Ordered<String, Vec<CrossingShape>>,
-    base_shapes: &[Shape],
+    before: &Before<'_>,
     big: i128,
 ) -> Result<(), Error> {
     for (number, m) in graph.same_metals.iter().enumerate() {
@@ -1868,7 +2445,7 @@ fn equal_statements<S: Solver + Clone>(
                 &m.members,
                 &of,
                 crossing.get(&m.name).map_or(&[], Vec::as_slice),
-                base_shapes,
+                before,
                 big,
             )?;
         }
@@ -1889,21 +2466,29 @@ struct Shares {
     moving: HashMap<(String, String), Ordered<String, BigInt>>,
 }
 
-/// The area of `channels`, `member`'s, under `shapes` on `layer`, the
-/// union of their parts over each channel, as statements.py's
-/// `covered_area` measures it, each channel's union held in the rules' 128
-/// bits (`union_held`) of statement `name`.
+/// The area of `gates`, `member`'s, under `shapes` on `layer` that count
+/// over them before the routing (`Gate::counts_before`): over a record's,
+/// those that stand there wherever the rows stand; over the layout's own,
+/// those that stand there where the pass places the rows. The union of
+/// their parts over each channel, as statements.py's `covered_area`
+/// measures it, each channel's union held in the rules' 128 bits
+/// (`union_held`) of statement `name`. A shape that moves with other rows
+/// or frames than a record's gate may stand elsewhere where the rows
+/// finally stand, which the drawing measures (`check_kept_off`).
 fn covered_area(
     name: &str,
     member: &str,
     layer: &str,
-    channels: &[Rect],
+    gates: &[&Gate],
     shapes: &[&Shape],
+    moves: &Moves<'_>,
 ) -> Result<BigInt, Error> {
     let mut total = BigInt::zero();
-    for g in channels {
+    for gate in gates {
+        let g = &gate.channel;
         let parts: Vec<Rect> = shapes
             .iter()
+            .filter(|s| gate.counts_before(s, moves))
             .filter_map(|s| statements::clipped(&s.rect, g))
             .collect();
         total += union_held(
@@ -1919,8 +2504,9 @@ fn covered_area(
 /// on each conductor that the matching test reads, the members' shares of
 /// their gate area under metal within its tolerance of each other
 /// (`statements::EQUAL_METAL`). A member's share is the area of its gates
-/// under the shapes drawn before the routing, which move with the gates,
-/// and under the shapes that cross a band of them, `crossing`, which the
+/// under the shapes drawn before the routing that count over them
+/// (`Gate::counts_before`), and under the shapes that cross a band of them,
+/// `crossing`, which the
 /// solve places along an axis (`crossing_shape`). Between the
 /// points at which an edge of such a shape meets an edge of a gate, the
 /// area that it covers of each member's gates is linear in where it
@@ -1941,21 +2527,26 @@ fn covered_equally<S: Solver + Clone>(
     members: &[String],
     gates: &[Gate],
     crossing: &[CrossingShape],
-    base_shapes: &[Shape],
+    before: &Before<'_>,
     big: i128,
 ) -> Result<(), Error> {
     let grid = constraints.grid;
     // Further than any coordinate of the solve's from another.
     let reach = -floor_div_wide(-big, grid.into()) * i128::from(grid);
     let mut channels: Ordered<String, Vec<Rect>> = Ordered::new();
+    let mut of: Ordered<String, Vec<&Gate>> = Ordered::new();
     for m in members {
         channels.setdefault(m.clone(), Vec::new);
+        of.setdefault(m.clone(), Vec::new);
     }
     for gate in gates {
         channels
             .get_mut(gate.member.as_str())
             .expect("a gate of a member")
             .push(gate.channel);
+        of.get_mut(gate.member.as_str())
+            .expect("a gate of a member")
+            .push(gate);
     }
     let square = BigInt::from(grid) * BigInt::from(grid);
     // Each member's gate area, in grid units squared.
@@ -1972,11 +2563,11 @@ fn covered_equally<S: Solver + Clone>(
     // By conductor and member: the area of its gates covered wherever the
     // shapes stand, and each place's variable's coefficient in it.
     for layer in COVERING {
-        let on: Vec<&Shape> = base_shapes.iter().filter(|s| s.layer == layer).collect();
-        for (m, found) in channels.iter() {
+        let on: Vec<&Shape> = before.shapes.iter().filter(|s| s.layer == layer).collect();
+        for (m, found) in of.iter() {
             st.fixed.insert(
                 (layer.to_string(), m.clone()),
-                covered_area(name, m, layer, found, &on)?.div_floor(&square),
+                covered_area(name, m, layer, found, &on, &before.moves)?.div_floor(&square),
             );
         }
     }
@@ -1993,6 +2584,25 @@ fn covered_equally<S: Solver + Clone>(
         )?;
     }
     shares_held(name, members, &area, grid, &mut st)?;
+    // Of a statement by paths, every row names the row of cells' bound and
+    // the statement too, which a client places (`Gate.places`): its shares
+    // that nothing can bring together, and the places and the shares that
+    // the crossings take.
+    let mut places: Vec<&String> = Vec::new();
+    for g in gates {
+        for p in &g.places {
+            if !places.contains(&p) {
+                places.push(p);
+            }
+        }
+    }
+    for row in &mut st.rows {
+        for p in &places {
+            if !row.names.contains(p) {
+                row.names.push((*p).clone());
+            }
+        }
+    }
     let rows = kept_rows(std::mem::take(&mut st.rows))?;
     constraints.transient(rows, &st.auxiliary, &st.determined);
     Ok(())
@@ -2571,10 +3181,7 @@ fn budgets<S: Solver + Clone>(keeping: &mut Keeping<'_, S>) -> Result<(), Error>
     for (member, crossed_here) in keeping.crossed_by.iter() {
         let (area, fixed) = (entry(&keeping.area, member), entry(&keeping.fixed, member));
         let mut terms: Vec<(String, BigInt)> = Vec::new();
-        let mut constant = (area.div_floor(&BigInt::from(100)) - fixed)
-            .max(BigInt::zero())
-            .div_floor(&grid)
-            * &grid;
+        let mut constant = keeping.share(member).div_floor(&grid) * &grid;
         for c in crossed_here {
             let k = BigInt::from(c.sign * c.length);
             terms.push((c.name.clone(), k.clone()));
@@ -2594,6 +3201,24 @@ fn budgets<S: Solver + Clone>(keeping: &mut Keeping<'_, S>) -> Result<(), Error>
                 .iter()
                 .fold(BigInt::zero(), |g, (_, k)| g.gcd(&k.abs()))
         };
+        let (placed, names) = keeping.placed.get(member).cloned().unwrap_or_default();
+        let reason = if keeping.zero.contains(member) {
+            format!(
+                "no unrelated conductors over {member}'s gates{placed}: the routing's crossings \
+                 of their edges cover none of their {} um2, as its block's own drawing leaves \
+                 its group short of 1 % before the routing ({} um2 of them)",
+                format_g(to_float(area) / 1e6),
+                format_g(to_float(fixed) / 1e6)
+            )
+        } else {
+            format!(
+                "no unrelated conductors over {member}'s gates{placed}: the routing's crossings \
+                 of their edges cover at most 1 % of their {} um2 with what is drawn there \
+                 before it ({} um2)",
+                format_g(to_float(area) / 1e6),
+                format_g(to_float(fixed) / 1e6)
+            )
+        };
         let mut row = WideRow::new(
             linear
                 .iter()
@@ -2601,14 +3226,8 @@ fn budgets<S: Solver + Clone>(keeping: &mut Keeping<'_, S>) -> Result<(), Error>
                 .collect(),
             -bound.div_floor(&divisor),
             None,
-            format!(
-                "no unrelated conductors over {member}'s gates: the routing's crossings of their \
-                 edges cover at most 1 % of their {} um2 with what is drawn there before it ({} \
-                 um2)",
-                format_g(to_float(area) / 1e6),
-                format_g(to_float(fixed) / 1e6)
-            ),
-            Vec::new(),
+            reason,
+            names,
         );
         row.unit = format!("in {} um2", format_g(to_float(&(&divisor * &grid)) / 1e6));
         rows.push(row);
@@ -2634,7 +3253,7 @@ pub fn check_kept_off(
     base_shapes: &[Shape],
 ) -> Result<(), Error> {
     for (owner, shape) in drawn {
-        if !COVERING.contains(&shape.layer.as_str()) {
+        if !counts_over_gate(&shape.layer, &shape.net, None) {
             continue;
         }
         for gate in gates {
@@ -2643,6 +3262,24 @@ pub fn check_kept_off(
                     "{}: {owner} ({}, {}) at {} stands over {}'s gate at {}, though the solve \
                      kept the routing off it: the lowering draws it after the solve, at the \
                      chosen coordinates",
+                    gate.statement, shape.layer, shape.net, shape.rect, gate.member, gate.channel
+                )));
+            }
+        }
+    }
+    // What is drawn before the routing and moves with other rows or frames
+    // than a gate's, where the rows finally stand: what moves with the gate
+    // `kept_off` refused already.
+    for shape in base_shapes {
+        if !counts_over_gate(&shape.layer, &shape.net, None) {
+            continue;
+        }
+        for gate in gates {
+            if gate.coverage == "none" && shape.rect.overlaps(&gate.channel) {
+                return Err(Error::Refused(format!(
+                    "{}: a shape ({}, {}) at {}, drawn before the routing, stands over {}'s gate \
+                     at {} where the rows stand, which the statement keeps all metal off, every \
+                     drawing's: it doesn't move with the gate's row and frame",
                     gate.statement, shape.layer, shape.net, shape.rect, gate.member, gate.channel
                 )));
             }
@@ -2712,6 +3349,81 @@ pub fn check_kept_off(
                 wrong.join("; ")
             )));
         }
+    }
+    Ok(())
+}
+
+/// Refuse a member held for no unrelated conductors whose gates, where
+/// the drawing stands them, other nets' conductors cover more of than its
+/// ceiling allows (`Held.ceiling`): the union over its gates of every shape
+/// drawn, the routing's, its fills among them, and those drawn before it,
+/// where the rows finally stand, that MP.10 counts (`counts_over_gate`),
+/// as the matching test measures it (`check_held`). The solve holds the
+/// routing's crossings, each counted alone, and the shapes drawn before
+/// the routing that count over the gates (`Gate::counts_before`); this
+/// holds what it doesn't place: a fill drawn after it, and a shape drawn
+/// before the routing that moves with another row or frame than a placed
+/// block's gates, which may stand elsewhere where the rows finally stand.
+/// A placed block's group
+/// that falls short before the routing is held to its inherited union, its
+/// block's own metal, so that an unchanged shortfall passes and a worsened
+/// one is refused.
+pub fn check_held(
+    held: &[Held],
+    drawn: &[(String, Shape)],
+    base_shapes: &[Shape],
+) -> Result<(), Error> {
+    for h in held {
+        let counted: Vec<&Shape> = base_shapes
+            .iter()
+            .chain(drawn.iter().map(|(_, s)| s))
+            .filter(|s| counts_over_gate(&s.layer, &s.net, Some(&h.own)))
+            .collect();
+        let mut union = BigInt::zero();
+        for g in &h.gates {
+            let parts: Vec<Rect> = counted
+                .iter()
+                .filter_map(|s| statements::clipped(&s.rect, &g.channel))
+                .collect();
+            union += union_held(
+                &parts,
+                &format!(
+                    "{}: {}'s gate at {}: its area under other nets' conductors",
+                    h.group, h.member, g.channel
+                ),
+            )?;
+        }
+        let one_percent = || &union * 100 <= h.area;
+        let held_so = match h.ceiling {
+            Ceiling::OnePercent => one_percent() || union <= h.fixed,
+            Ceiling::Inherited => union <= h.fixed,
+        };
+        if held_so {
+            continue;
+        }
+        let um2 = |v: &BigInt| format_g(to_float(v) / 1e6);
+        let share = statements::quotient(&union, &h.area) * 100.0;
+        let limit = match h.ceiling {
+            Ceiling::OnePercent => "MP.10's 1 %".to_string(),
+            Ceiling::Inherited => format!(
+                "the {} um2 that its block's own drawing covers, as its group falls short \
+                 before the routing, which the routing may not add to",
+                um2(&h.fixed)
+            ),
+        };
+        let placed = h.gates.first().map_or_else(String::new, placed_in);
+        return Err(Error::Refused(format!(
+            "{}: other nets' conductors cover {} um2 of {}'s {} um2 of gates{placed} as drawn, \
+             {} %, past {limit}: what the solve doesn't hold stands over them, a shape drawn \
+             before the routing that doesn't move with the gates' row and frame, where the rows \
+             stand, a fill that the lowering draws after the solve, or the routing on a layer \
+             that a placed block fills, within one of its pins, of another net than the pin's",
+            h.group,
+            um2(&union),
+            h.member,
+            um2(&h.area),
+            format_general(share, 3),
+        )));
     }
     Ok(())
 }

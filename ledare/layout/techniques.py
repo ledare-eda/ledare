@@ -53,6 +53,7 @@ from ledare.layout.statements import (
     COVERING,
     EQUAL_METAL,
     RELAXATIONS,
+    UNDER_COVERING,
     Alike,
     AllowUnrelatedConductors,
     Cleared,
@@ -74,6 +75,7 @@ from ledare.layout.statements import (
     TwoCuts,
     Widened,
     allowed_unrelated,
+    counts_over_gate,
     gates,
     given_layers,
     least_spacing,
@@ -118,6 +120,7 @@ __all__ = [
     "COVERING",
     "EQUAL_METAL",
     "RELAXATIONS",
+    "UNDER_COVERING",
     "Alike",
     "AllowUnrelatedConductors",
     "Cleared",
@@ -139,6 +142,7 @@ __all__ = [
     "TwoCuts",
     "Widened",
     "allowed_unrelated",
+    "counts_over_gate",
     "gates",
     "given_layers",
     "least_spacing",
@@ -947,7 +951,7 @@ def covered_gates(
         if short:
             problems.append(f"{statement}: {'; '.join(short)} in the cell")
             continue
-        covering = [s for s in metal if s.layer in COVERING]
+        covering = [s for s in metal if counts_over_gate(s.layer, s.net)]
         if statement.coverage == "equal":
             problems += unequal_metal(statement, found, covering)
             continue

@@ -3439,6 +3439,24 @@ mod _core {
         statements::COVERING.to_vec()
     }
 
+    /// The conductors below the metals that MP.10 counts over a gate where
+    /// they are a net's (`statements::UNDER_COVERING`).
+    #[pyfunction]
+    fn under_covering() -> Vec<&'static str> {
+        statements::UNDER_COVERING.to_vec()
+    }
+
+    /// Whether a shape on `layer` of `net` counts over a matched member's
+    /// gates: under the same metal, `own` None, and under no unrelated
+    /// conductors, the member's own nets `own`
+    /// (`statements::counts_over_gate`), the one predicate of the routing
+    /// lowering's keep-off and of `finish`'s check of the same metal.
+    #[pyfunction]
+    #[pyo3(signature = (layer, net, own=None))]
+    fn counts_over_gate(layer: &str, net: &str, own: Option<BTreeSet<String>>) -> bool {
+        statements::counts_over_gate(layer, net, own.as_ref())
+    }
+
     /// The same metal's tolerance, in parts of 10,000
     /// (`statements::EQUAL_METAL_PARTS`), and as a fraction
     /// (`statements::EQUAL_METAL`).
