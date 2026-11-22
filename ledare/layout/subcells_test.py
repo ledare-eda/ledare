@@ -19,6 +19,7 @@ pins on X2's pin."""
 
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from collections.abc import Sequence
@@ -63,7 +64,7 @@ from ledare.layout.cell import (
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, NativeRows, no_end_pads
+from ledare.layout.layout import Layout, NativeRows, least_spaces, no_end_pads
 from ledare.layout.layout import layout as layout_generator
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
@@ -443,20 +444,27 @@ class SubcellTest(unittest.TestCase):
 
     def test_the_cells_finishing_takes_a_subcells_cuts_as_foreign(self) -> None:
         # The subcell's own via1 on a, where the subcell stands: G13's end
-        # pads, both passes, take it as another drawing's, which no
-        # statement of the block's covers (relaxed_rules.covers).
+        # pads, both passes, read it as the subcell's, by the scope that it
+        # carries, which no statement of the block's covers
+        # (relaxed_rules.covers), the shapes around it carrying theirs, and
+        # a cut of the block's own its own; that the block pads such a cut
+        # where its statement would cover its own is the next test's.
         chain = _Chain(pdk_lib.load("gf180mcuD"))
         at = Rect(600, 1450, 860, 1710)
         layout, _ = chain.placer(cut=at)
         chain.joined(layout)
-        expected = {("via1", _instance(layout, "first").transform.rect(at))}
+        placed = _instance(layout, "first").transform.rect(at)
         with mock.patch.object(
             relaxed_rules, "end_pads", wraps=relaxed_rules.end_pads
         ) as end_pads:
             layout.finish()
         self.assertEqual(len(end_pads.call_args_list), 2)
         for call in end_pads.call_args_list:
-            self.assertEqual(set(call.kwargs["foreign"]), expected)
+            cuts, shapes = call.args[1], call.args[2]
+            for cut in cuts:
+                self.assertEqual(cut.scope, "first" if cut.rect == placed else "")
+            self.assertEqual({s.scope for s in shapes if s.rect == placed}, {"first"})
+            self.assertIn("", {s.scope for s in shapes})
 
     def test_the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not(
         self,
@@ -497,6 +505,70 @@ class SubcellTest(unittest.TestCase):
         # Each says its line's direction, as a flatten may meet the
         # subcell's own outcome of the cut there.
         self.assertTrue(all(o.along in ("x", "y") for o in theirs), theirs)
+
+    def test_a_cut_that_two_drawings_draw_is_refused(self) -> None:
+        # The subcell's own via1 on a, and the block's own via1 on a where
+        # it stands: one cut, whose end pads, statements and count two
+        # drawings would each claim. `finish` refuses it before G13's
+        # finishing reads the cuts; one beside it is the block's alone.
+        chain = _Chain(pdk_lib.load("gf180mcuD"))
+        at = Rect(600, 1450, 860, 1710)
+        layout, _ = chain.placer(cut=at)
+        chain.joined(layout)
+        placed = _instance(layout, "first").transform.rect(at)
+        layout.add("via1", placed, "a")
+        with (
+            mock.patch.object(layout, "_relax") as relax,
+            self.assertRaisesRegex(
+                LayoutError,
+                r"the cell's own and the subcell first's via1 cuts coincide at "
+                + re.escape(str(placed)),
+            ),
+        ):
+            layout.finish()
+        relax.assert_not_called()
+
+    def test_a_pair_that_a_subcell_keeps_at_the_least_space_is_its_own(
+        self,
+    ) -> None:
+        # The subcell `first` draws m1 of p and of q 230 nm apart, m1's
+        # least space on gf180mcuD, and states why. Its placer's check of
+        # spaces leaves the pair to the subcell's drawing, which judged it:
+        # the finished cell holds the subcell's finding alone, explained by
+        # its reason, and none of the placer's that nothing explains.
+        pdk = pdk_lib.load("gf180mcuD")
+        block = Netlist().build(
+            "close_pair", [inout("p", no_connect=True), inout("q", no_connect=True)]
+        )
+        part = part_pb2.Part(name="first", ports=["p", "q"])
+        drawing = Layout(block, pdk, part=part)
+        for net, x in (("p", 0), ("q", 230 + 230)):
+            r = Rect(x, 0, x + 230, 3000)
+            drawing.add("m1", r, net)
+            drawing.pin(net, "m1", r)
+        drawing.state(least_spaces(("p", "q"), layers="m1", why="pinned pins"))
+        cells = drawing.finish().library(pdk.name)
+        layout = Layout(
+            block, pdk, subcells=[placement_pb2.Subcell(part=part, cells=cells)]
+        )
+        rows = layout.place_rows(native.instances("first", name="sub"))
+        # The block pins each net on m1 of its own that leads away from the
+        # other, which stands no nearer to it than the subcell's.
+        p, q = rows.pins["sub.first.p"].rect, rows.pins["sub.first.q"].rect
+        self.assertLess(p.x1, q.x0)
+        for net, r in (
+            ("p", Rect(p.x0 - 1000, p.y0, p.x0, p.y1)),
+            ("q", Rect(q.x1, q.y0, q.x1 + 1000, q.y1)),
+        ):
+            layout.add("m1", r, net)
+            layout.pin(net, "m1", r)
+        cell = layout.finish()
+        spaces = [line for line in cell.g13_lines if line.kind == "space"]
+        self.assertTrue(spaces)
+        self.assertEqual(
+            {(line.statement, line.why, line.drawn_width_nm) for line in spaces},
+            {(relaxed_rules.STATED_SPACES, "pinned pins", 230)},
+        )
 
     def test_a_subcells_drawing_finishes_by_no_edges(self) -> None:
         # Port a joins the block at its top edge, and the subcell's drawing
@@ -727,8 +799,14 @@ class FlattenTest(unittest.TestCase):
                     [sub.g13_outcomes[0].line.transformed(turn)],
                 )
                 self.assertEqual(
-                    [(o.cut, o.scope) for o in top.end_pad_outcomes],
-                    [(sub.end_pad_outcomes[0].cut.transformed(turn), "first")],
+                    [(o.cut, o.scope, o.cut.scope) for o in top.end_pad_outcomes],
+                    [
+                        (
+                            sub.end_pad_outcomes[0].cut.transformed(turn),
+                            "first",
+                            "first",
+                        )
+                    ],
                 )
                 # Its statement of the parameters' matched enclosures, which
                 # the cell states too, once.

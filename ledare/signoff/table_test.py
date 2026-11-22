@@ -4192,17 +4192,13 @@ class PackageGuidelineTextTest(unittest.TestCase):
         report.guidelines[0].violations[0].places[0].bounds_nm.y0 = 2
         report.guidelines[0].violations[0].places[0].bounds_nm.x1 = 2
         report.guidelines[0].violations[0].places[0].bounds_nm.y1 = 3
-        signoff.stated_no_end_pads.add(
-            cell="toy",
-            net="clk",
-            metal="m1",
-            cut=cell_pb2.Shape(
-                layer="via1",
-                net="clk",
-                rect=cell_pb2.Rect(x0=1, y0=2, x1=2, y1=3),
-            ),
-            why="measured clock coupling",
+        cut = cell_pb2.Shape(
+            layer="via1", net="clk", rect=cell_pb2.Rect(x0=1, y0=2, x1=2, y1=3)
         )
+        signoff.stated_no_end_pads.add(
+            cell="toy", net="clk", metal="m1", cut=cut, why="measured clock coupling"
+        )
+        signoff.end_pad_landings.add(cell="toy", cut=cut, metal="m1", along="y")
         (pad,) = table._package_guidelines(report, {}, (), signoff, (), _END_PADS)
         self.assertIn("Accepts no_end_pads (1): measured clock coupling", pad.result)
         self.assertEqual(pad.status, table.NOT_OK)

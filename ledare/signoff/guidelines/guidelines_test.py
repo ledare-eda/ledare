@@ -60,15 +60,19 @@ def _stated(cell: str = "top") -> report_pb2.SignoffReport:
         line=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1),
         why="the measured clock load needs the least width",
     )
+    cut = cell_pb2.Shape(
+        layer="via1", net="clk", rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+    )
     signoff.stated_no_end_pads.add(
         cell=cell,
         net="clk",
         metal="m1",
-        cut=cell_pb2.Shape(
-            layer="via1", net="clk", rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
-        ),
+        cut=cut,
         why="the measured coupling needs this landing",
     )
+    # The block's own line that lands on the cut there, the end that the
+    # statement keeps.
+    signoff.end_pad_landings.add(cell=cell, cut=cut, metal="m1", along="y")
     return signoff
 
 
@@ -202,6 +206,130 @@ class GuidelineGateTest(unittest.TestCase):
             guidelines.stated_fill_why(guidelines.grouped(report)["DMF.5"][0], signoff),
             "measured clock coupling",
         )
+
+    def test_a_statement_explains_its_own_drawings_ends_alone(self) -> None:
+        """A DMF.5 marker at a cut that a flattened subcell `first` drew,
+        whose statement keeps its own end, along x, without a pad, where
+        its placer's metal lands on the cut along y: the statement explains
+        the marker where the placer padded its end; where the placer left
+        its end without one, that end's own blocker does, and where that
+        end says no reason, nothing does, nor a fill statement of the
+        subcell's."""
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.GENERATED])
+        (finding,) = guidelines.grouped(report)["DMF.5"]
+        cut = cell_pb2.Shape(
+            layer="via1", net="clk", rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+        )
+        why = "the subcell's measured coupling"
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        signoff.stated_no_end_pads.add(
+            cell="top", net="clk", metal="m1", cut=cut, why=why, scope="first"
+        )
+        own = signoff.end_pads.add(
+            cell="top", cut=cut, metal="m1", statement_why=why, along="x", scope="first"
+        )
+        placers = signoff.end_pads.add(
+            cell="top", cut=cut, metal="m1", drawn=True, along="y"
+        )
+        self.assertEqual(guidelines.stated_pad_why(finding, signoff), why)
+        self.assertEqual(_problems(report, {}, signoff), [])
+        placers.drawn, placers.blocker = False, "metal or cut spacing, or abutment"
+        self.assertEqual(guidelines.stated_pad_why(finding, signoff), "")
+        self.assertEqual(
+            guidelines.measured_pad_blocker(finding, signoff),
+            "metal or cut spacing, or abutment",
+        )
+        self.assertEqual(_problems(report, {}, signoff), [])
+        placers.blocker = ""
+        self.assertEqual(guidelines.stated_pad_why(finding, signoff), "")
+        self.assertEqual(guidelines.measured_pad_blocker(finding, signoff), "")
+        self.assertIn("no recorded blocker", " ".join(_problems(report, {}, signoff)))
+        own.blocker = guidelines.NO_NOTCH_FILL
+        signoff.ClearField("stated_no_end_pads")
+        self.assertEqual(guidelines.stated_fill_why(finding, signoff), "")
+        self.assertIn("no recorded blocker", " ".join(_problems(report, {}, signoff)))
+        # A statement of the placer's at the cut explains the placer's end,
+        # not the subcell's: with the subcell's end saying no reason, the
+        # marker stands unexplained; with its own statement, both ends are
+        # their statements'.
+        signoff.stated_no_end_pads.add(
+            cell="top", net="clk", metal="m1", cut=cut, why="the placer's", scope=""
+        )
+        own.blocker, own.statement_why = "", ""
+        self.assertEqual(guidelines.stated_pad_why(finding, signoff), "")
+        self.assertIn("no recorded blocker", " ".join(_problems(report, {}, signoff)))
+        own.statement_why = why
+        self.assertEqual(guidelines.stated_pad_why(finding, signoff), why)
+        self.assertEqual(_problems(report, {}, signoff), [])
+
+    def test_a_reason_is_its_cuts_and_its_ends_alone(self) -> None:
+        """A via1 and a via2 can share one box, each with ends on m2: a
+        via1's blocker or statement explains no Via2_Metal2 marker, the
+        via2's own does. A statement explains a marker only with evidence
+        of each end there: none where no end is known, its own drawing's
+        landing, and another drawing's landing only with its own reason."""
+        report = _report("DMF.5_Via2_Metal2", [cell_pb2.Shape.GENERATED])
+        (finding,) = guidelines.grouped(report)["DMF.5"]
+        box = cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+        via1 = cell_pb2.Shape(layer="via1", net="clk", rect=box)
+        via2 = cell_pb2.Shape(layer="via2", net="clk", rect=box)
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        signoff.end_pads.add(cell="top", cut=via1, metal="m2", blocker="no room")
+        signoff.stated_no_end_pads.add(
+            cell="top", net="clk", metal="m2", cut=via1, why="the via1's"
+        )
+        signoff.end_pad_landings.add(cell="top", cut=via1, metal="m2", along="x")
+        self.assertEqual(guidelines.measured_pad_blocker(finding, signoff), "")
+        self.assertEqual(guidelines.stated_pad_why(finding, signoff), "")
+        self.assertIn("no recorded blocker", " ".join(_problems(report, {}, signoff)))
+        signoff.end_pads.add(cell="top", cut=via2, metal="m2", blocker="contested")
+        self.assertEqual(guidelines.measured_pad_blocker(finding, signoff), "contested")
+        self.assertEqual(_problems(report, {}, signoff), [])
+        # A statement of the via2's: no end known, no evidence; its own
+        # drawing's landing, its own; a subcell's landing beside it, no
+        # reason of its own, none.
+        block = _report("DMF.5_Via2_Metal2", [cell_pb2.Shape.BLOCK])
+        (marker,) = guidelines.grouped(block)["DMF.5"]
+        stated = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        stated.stated_no_end_pads.add(
+            cell="top", net="clk", metal="m2", cut=via2, why="the via2's"
+        )
+        self.assertEqual(guidelines.stated_pad_why(marker, stated), "")
+        stated.end_pad_landings.add(cell="top", cut=via2, metal="m2", along="y")
+        self.assertEqual(guidelines.stated_pad_why(marker, stated), "the via2's")
+        self.assertEqual(_problems(block, {}, stated), [])
+        stated.end_pad_landings.add(
+            cell="top", cut=via2, metal="m2", along="x", scope="first"
+        )
+        self.assertEqual(guidelines.stated_pad_why(marker, stated), "")
+        self.assertIn("undeclined", " ".join(_problems(block, {}, stated)))
+        # A via1's statement at the box explains no via2 end there.
+        other = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        other.stated_no_end_pads.add(
+            cell="top", net="clk", metal="m2", cut=via1, why="the via1's"
+        )
+        other.end_pad_landings.add(cell="top", cut=via2, metal="m2", along="y")
+        self.assertEqual(guidelines.stated_pad_why(marker, other), "")
+        # Each end by its direction too: a subcell's statement and its own
+        # landing, and the placer's end along x, padded, and its line along
+        # y, which no outcome says anything of: the end along y has no
+        # reason, whatever the end along x's pad.
+        sub = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        sub.stated_no_end_pads.add(
+            cell="top",
+            net="clk",
+            metal="m2",
+            cut=via2,
+            why="the subcell's",
+            scope="first",
+        )
+        sub.end_pad_landings.add(
+            cell="top", cut=via2, metal="m2", along="y", scope="first"
+        )
+        sub.end_pads.add(cell="top", cut=via2, metal="m2", drawn=True, along="x")
+        self.assertEqual(guidelines.stated_pad_why(marker, sub), "the subcell's")
+        sub.end_pad_landings.add(cell="top", cut=via2, metal="m2", along="y")
+        self.assertEqual(guidelines.stated_pad_why(marker, sub), "")
 
     def test_generated_route_reason_cannot_cover_a_hand_drawn_pad(self) -> None:
         self.assertIn(

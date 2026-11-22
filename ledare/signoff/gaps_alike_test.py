@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import unittest
 
+from drc import report_pb2 as package_report_pb2
 from ledare import units, units_pb2
-from ledare.layout import child_cells, inverter_case, subcells
-from ledare.layout.cell import Cell, RelaxationStatement
+from ledare.layout import cell_pb2, child_cells, inverter_case, subcells
+from ledare.layout.cell import Cell, RelaxationStatement, SubcellScope
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, alike, layout
 from ledare.layout.routing import graph_texts
@@ -25,7 +26,8 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import main, table
+from ledare.signoff import main, report_pb2, table
+from ledare.signoff.guidelines import guidelines
 
 WHY = "the test's subject"
 PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -194,6 +196,84 @@ class SubcellTest(unittest.TestCase):
         for own in (line, strap):
             self.assertEqual([why for r, why in widths if r == own], ["the cell's"])
         self.assertNotIn(both.rect, [r for r, _ in widths])
+
+
+def _dfm2(r: Rect) -> guidelines.Finding:
+    """A DFM.2 marker on m1 in the cell `top` over `r`."""
+    violation = package_report_pb2.Violation()
+    violation.places.add(
+        cell="top",
+        bounds_nm=package_report_pb2.Rect(x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1),
+    )
+    return guidelines.Finding("DFM.2_Metal1", (), violation, cell_pb2.Shape.BLOCK)
+
+
+class EachDrawingTest(unittest.TestCase):
+    def test_a_marker_is_waived_where_each_drawing_states_its_lines(self) -> None:
+        """A subcell `first` that states its m1 least widths draws a line of
+        n; the cell continues it with a line of n of its own, and draws a
+        line of m beside it, neither of which it states. The sign-off
+        gives each line with its drawing (`main.record_least_widths`): the
+        subcell's stated, the cell's unstated. A DFM.2 marker on the
+        subcell's line alone is waived by its statement; one that meets
+        the cell's continuation, or its line beside, isn't, as the cell
+        states neither; where the cell states its lines too, both are."""
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        w = tech.width("m1")
+        theirs = Rect(0, 0, w, 3000)
+        continued = Rect(0, 3000, w, 6000)
+        beside = Rect(w + 230, 0, 2 * w + 230, 3000)
+        for cells_own, waived in (
+            ((), (True, False, False)),
+            ((RelaxationStatement((), ("m1",), "the cell's"),), (True, True, True)),
+        ):
+            with self.subTest(cells_own=bool(cells_own)):
+                top = Cell("top")
+                top.add("m1", theirs, "n", scope="first")
+                top.add("m1", continued, "n")
+                top.add("m1", beside, "m")
+                top.least_widths = list(cells_own)
+                top.subcells = [
+                    SubcellScope(
+                        "first",
+                        Transform(),
+                        theirs,
+                        least_widths=(
+                            RelaxationStatement((), ("m1",), "the subcell's"),
+                        ),
+                    )
+                ]
+                top.freeze()
+                found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+                main.record_least_widths(found, tech, top)
+                self.assertEqual(
+                    [
+                        (Rect.of(x.line), x.why)
+                        for x in found.stated_least_widths
+                        if x.scope == "first"
+                    ],
+                    [(theirs, "the subcell's")],
+                )
+                if not cells_own:
+                    self.assertEqual(
+                        sorted(
+                            (Rect.of(x.line).x0, Rect.of(x.line).y0, x.scope)
+                            for x in found.unstated_least_widths
+                        ),
+                        [(0, 3000, ""), (beside.x0, 0, "")],
+                    )
+                markers = (
+                    Rect(0, 1000, w, 2000),
+                    Rect(0, 2500, w, 3500),
+                    Rect(0, 1000, beside.x1, 2000),
+                )
+                self.assertEqual(
+                    tuple(
+                        bool(guidelines.stated_width_why(_dfm2(m), found))
+                        for m in markers
+                    ),
+                    waived,
+                )
 
 
 if __name__ == "__main__":

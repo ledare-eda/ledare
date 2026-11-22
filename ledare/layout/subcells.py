@@ -22,7 +22,7 @@ record of a drawing takes it, never by where it stands or how it is named:
   an end, a cut's on a metal along a direction: the placer's, where its
   finishing judged the end again where its metal lands on the subcell's
   cut, which no statement of the placer's covers there
-  (`relaxed_rules.covers`' `foreign`);
+  (`relaxed_rules.covers`, by the cut's `Shape.scope`);
 - its statements of matched enclosures, the block's parameters', which name
   devices of the block's whole circuit, once in the placer's cell;
 - in its scope (`SubcellScope`), in its frame: its records of rows, taps and
@@ -188,14 +188,16 @@ def _g13_line(finding: G13Line, t: Transform) -> G13Line:
 
 def _end_pad_outcome(outcome: EndPadOutcome, t: Transform, path: str) -> EndPadOutcome:
     """`outcome` of the subcell at `path`, placed by `t`, where it stands in
-    its placer, its scope its placer's name of it, and its line's direction
-    as its placer reads it."""
+    its placer, its scope and its cut's its placer's names of them, as the
+    placer's finishing marks a cut of the subcell's that it judged too, and
+    its line's direction as its placer reads it."""
     along = outcome.along
     if along and t.rotation % 180:
         along = "x" if along == "y" else "y"
+    cut = outcome.cut.transformed(t)
     return dataclasses.replace(
         outcome,
-        cut=outcome.cut.transformed(t),
+        cut=dataclasses.replace(cut, scope=within(path, cut.scope)),
         along=along,
         scope=within(path, outcome.scope),
     )

@@ -83,6 +83,17 @@ message SignoffReport {
   // held equal (cell.proto's `gaps_alike`), each gap with its width as the
   // rows stand, which the sign-off table lists with their reasons.
   repeated StatedGapsAlike stated_gaps_alike = 17;
+  // Each least-width metal line of the block's cells that a drawing that
+  // drew it doesn't state (`StatedLeastWidth.scope`, its `why` empty), so
+  // that a statement of one drawing's waives no DFM.2 marker that another
+  // drawing's line meets unstated, a wire that it continues or a line
+  // beside it.
+  repeated StatedLeastWidth unstated_least_widths = 18;
+  // Each line of a drawing that lands on a cut that a `no_end_pads`
+  // statement excepts, on a metal of the statement's, so that a statement
+  // explains a DMF.5 marker only where each end at the cut is its
+  // drawing's or has its own reason.
+  repeated EndPadLanding end_pad_landings = 19;
 }
 
 message StatedGapsAlike {
@@ -134,6 +145,21 @@ message StatedLeastWidth {
   string layer = 3;
   Rect line = 4;
   string why = 5;
+  // The drawing whose statement explains it, or that drew it unstated, by
+  // its path in `cell`: "" for the cell's own, a flattened subcell's path
+  // for its own (cell.proto's `Shape.scope`).
+  string scope = 6;
+}
+
+message EndPadLanding {
+  string cell = 1;
+  Shape cut = 2;
+  string metal = 3;
+  // The direction of the landing line, "x" or "y", in `cell`'s frame, and
+  // the drawing that drew it, by its path in `cell`, as
+  // `EndPadFinding.along` and `scope`.
+  string along = 4;
+  string scope = 5;
 }
 
 message StatedNoEndPad {
@@ -142,6 +168,11 @@ message StatedNoEndPad {
   string metal = 3;
   Shape cut = 4;
   string why = 5;
+  // The drawing whose statement it is, and which drew the cut, by its path
+  // in `cell`: "" for the cell's own, a placed block's or a flattened
+  // subcell's path for its own (cell.proto's `Shape.scope`). It covers that
+  // drawing's ends at the cut alone.
+  string scope = 6;
 }
 
 message EndPadFinding {
@@ -151,6 +182,12 @@ message EndPadFinding {
   bool drawn = 4;
   string blocker = 5;
   string statement_why = 6;
+  // As cell.proto's `EndPadOutcome`'s, in `cell`'s frame: the direction of
+  // the line whose end it is, "x" or "y", where its cell records it; and
+  // the drawing that judged the end, by its path in `cell`, as
+  // `StatedNoEndPad.scope`.
+  string along = 7;
+  string scope = 8;
 }
 
 message G13LineFinding {

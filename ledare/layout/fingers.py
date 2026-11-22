@@ -164,7 +164,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     fingers times its multiplier."""
     modules = {module.name: module for module in package.modules}
     flat = list(cell.flat())
-    diffusion = [s.rect for _, s in flat if s.layer == "diff"]
+    diffusion = [(path, s.scope, s.rect) for path, s in flat if s.layer == "diff"]
     outline = edges(s.rect for _, s in flat if s.layer == "nwell")
     wells = Region(s.rect for _, s in flat if s.layer == "nwell")
     by_path: dict[str, list[Shape]] = defaultdict(list)
@@ -191,14 +191,24 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
         regions = [s for s in shapes if s.layer == "diff" and s.net]
         own: list[Finger] = []
         recognition = _core.Fingers(polys, regions, mosfets | dummies, dummies)
-        for channel in (s.rect for s in shapes if s.layer == "diff" and not s.net):
+        for drawn in (s for s in shapes if s.layer == "diff" and not s.net):
+            channel = drawn.rect
             recognised, wrong = recognition.finger(channel)
             if recognised is None:
                 problems.append(f"{where}: channel at {channel}{wrong}")
                 continue
             device, gate, end = recognised
             direction, source = cast(Direction, gate), cast(Side | None, end)
-            run = _run(channel, direction, diffusion)
+            # Its run in its own cell is its own drawing's, the cell's or a
+            # flattened subcell's (`Shape.scope`): another drawing's
+            # diffusion that touches it there is no part of its source,
+            # as the source taps hold each drawing's rows to its own
+            # shapes. Another cell's joins it as drawn.
+            run = _run(
+                channel,
+                direction,
+                [r for p, scope, r in diffusion if p != path or scope == drawn.scope],
+            )
             well, region = wells.lying(channel)
             nearby = [e for e in outline if e.distance(channel) <= WELL_REACH_NM]
             nearby.sort(key=lambda e: (e.distance(channel), e.x0, e.y0, e.x1, e.y1))
