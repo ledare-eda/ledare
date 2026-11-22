@@ -341,14 +341,13 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   0.82 µm of gf180mcuD's, about two fifths and a third of what the tap rows cost
   then, and `layers=` couldn't leave it out, as it refused `m2` for `vdd`, whose
   only `m2` is its landings' pads. With !298 it is on `m4` at its least
-  (decisions/routing.md, "A picture's width names the metals that it sizes
-  (`layers=`), and a metal where a net has only its vias' pads; ..."), which
-  saves 0.75 and 0.82 µm; but on sky130A each landing's `m3` pad, 0.33 µm wide
-  and 0.75 µm tall to hold its area, stands across the tap row's rail and 0.11
-  µm beyond its well, so the two still set 0.22 µm of the cell's height, 6.8
-  µm². *Proposal:* the lowering lays a landing's pads along the rail that it
-  lands on where their area makes them longer than a cut's, as the rail is there
-  to hold them; it would move other blocks' landings too, and their cells.
+  (decisions/routing.md, "A width is a statement on nets, ..."), which saves
+  0.75 and 0.82 µm; but on sky130A each landing's `m3` pad, 0.33 µm wide and
+  0.75 µm tall to hold its area, stands across the tap row's rail and 0.11 µm
+  beyond its well, so the two still set 0.22 µm of the cell's height, 6.8 µm².
+  *Proposal:* the lowering lays a landing's pads along the rail that it lands on
+  where their area makes them longer than a cut's, as the rail is there to hold
+  them; it would move other blocks' landings too, and their cells.
 
 - **A tap row that holds a row alone at the rows' least gives the lowering only
   its own reach** (!296). `taps.holds` takes the one tap row's L − t − d where
@@ -607,10 +606,10 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   landing on the shorter couldn't be at its line: the conflict named only
   `well2.rail.left.end`'s pin window, 0.26 µm short, not the two rails' heights
   or their middles, 0.26 µm apart. `rail_widths` per row and `align="top"` can
-  make the two disagree. pictures.md documents rail alignment and landing
-  constraints, but the conflict doesn't name both rails' heights and middles.
-  *Proposal:* the conflict names the rails' heights where a run along a line
-  lands on two of them, as it names a rail's height for a width, or
+  make the two disagree. The pictures' guide documented rail alignment and
+  landing constraints, but the conflict doesn't name both rails' heights and
+  middles. *Proposal:* the conflict names the rails' heights where a run along a
+  line lands on two of them, as it names a rail's height for a width, or
   `place_frames` refuses rails of different heights that the picture joins on
   one line.
 
@@ -628,10 +627,10 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   the same widths, the layout is drawn in 5, as at the least widths, and its
   layout test takes 36 s rather than 51. And !262 took it that a picture can't
   hold a second pair of rails level beside the alignment's, which a run between
-  landings on both does (pictures.md, "Frames side by side", says so since).
-  *Proposal:* `draw` reports each frame's height against the least that its own
-  rows and routing need, and names the constraints across frames that widened a
-  gap beyond it.
+  landings on both does (the pictures' guide, "Frames side by side", said so
+  since). *Proposal:* `draw` reports each frame's height against the least that
+  its own rows and routing need, and names the constraints across frames that
+  widened a gap beyond it.
 
 - **A run between two vias may be drawn at no length, a rail taken on in its
   place** (!268). The Miller OTA's first picture with its frames aligned at
@@ -744,7 +743,7 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   apart at most; and so was an `m3` feed from an end head's landing down past
   the head, kept 0.84 µm below it, where the rail stands nearer. Only a run
   straight between them, which a label between them leaves to an overlay, joins
-  them. pictures.md, "Wires", now describes this limitation. *Remaining
+  them. The pictures' guide, "Wires", described this limitation. *Remaining
   proposal:* name the two items and the run that doesn't join them in the
   conflict.
 

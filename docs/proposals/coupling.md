@@ -19,14 +19,15 @@ Step 3 implemented column spacing through `Stack.spacing`, checked from the
 drawn metal; [Step 3 as built](#step-3-as-built) records it. Step 4 used the
 classifications to complete the column-placement order deterministically
 ([Step 4 as built](#step-4-as-built)). !230 deleted steps 2 to 4 with the rows
-engine (step 9 of [composition.md](done/composition.md)); pictures state shields
-and spacings as techniques, which `finish` checks in the drawn cell
-([pictures.md](../pictures.md#techniques)). Step 5 remains a proposal. These
-statements extended a stack's local routing in the `Plan`/`Stack` model, rather
-than the former flat `RowsPlan` or `Layout.plan_rows` API (see
-[groups.md](groups.md)). Structural correspondence (`Symmetric`, `Mirrored`),
-electrical equality (`ParasiticSymmetry` and matching requirements), and these
-coupling classifications are independent. None cancels another's requirements.
+engine (step 9 of [composition.md](done/composition.md)); stick diagrams state
+shields and spacings as techniques, which `finish` checks in the drawn cell
+([stick_format.md](../stick_format.md#other-statements)). Step 5 remains a
+proposal. These statements extended a stack's local routing in the
+`Plan`/`Stack` model, rather than the former flat `RowsPlan` or
+`Layout.plan_rows` API (see [groups.md](groups.md)). Structural correspondence
+(`Symmetric`, `Mirrored`), electrical equality (`ParasiticSymmetry` and matching
+requirements), and these coupling classifications are independent. None cancels
+another's requirements.
 
 Step 3's evidence gate was met by the mirror bank's measured
 [spacing-versus-shield trade-off](#column-spacing-evidence), reproduced through
@@ -1068,8 +1069,9 @@ and an aggressor.
 
 ## Shields and spacing in the plan
 
-Built as steps 2 to 4, and deleted with the rows engine in !230; pictures state
-shields and spacings instead ([pictures.md](../pictures.md#techniques)).
+Built as steps 2 to 4, and deleted with the rows engine in !230; stick diagrams
+state shields and spacings instead
+([stick_format.md](../stick_format.md#other-statements)).
 
 ### The statements
 

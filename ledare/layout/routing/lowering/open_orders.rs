@@ -6,8 +6,8 @@
 //! takes by the rule that the request names (`order_options`, `offered`),
 //! and their rows and terms in the solve (`opened_orders`, `open_orders`,
 //! `order_terms`), with the stated orders held among them (`held_open`,
-//! `held_as_drawn`, `state_held`), as decisions/routing.md, "A
-//! picture's layout completes its orders in the lowering's solve, ...",
+//! `held_as_drawn`, `state_held`), as decisions/routing.md, "Every
+//! layout completes its orders in the lowering's solve, ...",
 //! and "A completed order holds the shapes that the proof lacked an order
 //! for: ...", hold them. A row is exact until the Constraints take it
 //! (`WideRow`), refused there past the 64 bits in which the solve holds a
@@ -839,7 +839,7 @@ fn ruling<S: Solver + Clone>(
 /// rule out (`ruling`), in the order taken: the pair stays the proof's,
 /// which a metric proof may still hold apart, and which, where it can't,
 /// says what the rows rule out, rather than asking for an order
-/// (decisions/routing.md, "A picture's layout completes its
+/// (decisions/routing.md, "Every layout completes its
 /// orders in the lowering's solve, ...").
 fn open_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,

@@ -31,7 +31,7 @@ use shapes::Shape;
 use statements::Stated;
 
 /// The rule by which a request completes the orders that the graph leaves
-/// open (`Rule`, decisions/routing.md, "A picture's layout
+/// open (`Rule`, decisions/routing.md, "Every layout
 /// completes its orders in the lowering's solve, ..."): the IR's, every
 /// relation that keeps two objects apart, none preferred, by line first; or
 /// the IR's with each pair's relations reversed, under which

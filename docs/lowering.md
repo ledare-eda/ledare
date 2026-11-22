@@ -7,10 +7,10 @@ it never chooses a detour, a layer or a topology
 Its clients write the IR: a stick diagram's expansion
 ([stick_format.md](stick_format.md)), a procedural layout's script
 ([procedural_layouts.md](procedural_layouts.md)) and a routing picture's
-expansion ([pictures.md](pictures.md)). Each client's guide says how it writes
-it; this guide says what the lowering does with it, for every client. The IR is
-the routing graph (`ledare/layout/routing/graph.proto`, graph.py in Python) and
-the layout's statements (`ledare/layout/statements.proto`, statements.py).
+expansion. Each client's guide says how it writes it; this guide says what the
+lowering does with it, for every client. The IR is the routing graph
+(`ledare/layout/routing/graph.proto`, graph.py in Python) and the layout's
+statements (`ledare/layout/statements.proto`, statements.py).
 
 The rows are placed first, by the rows' placement
 ([layout.md, Rows](layout.md#rows)): native rows of transistors, of resistors
@@ -69,8 +69,8 @@ boundary. The lowering refuses a node, a segment or an object named
 no object holds. Each client names its things as its guide says: a diagram's
 expansion after the diagram's names ([stick_format.md](stick_format.md)), a
 script by the name that each word takes first
-([procedural_layouts.md](procedural_layouts.md#the-routing)) and a picture by
-its elements ([pictures.md](pictures.md#how-elements-are-named)).
+([procedural_layouts.md](procedural_layouts.md#the-routing)) and a picture after
+its own names for its columns and lines.
 
 A segment is one directed straight wire on a selected layer. A junction is a
 named point on one layer. A via explicitly chooses its bottom and top layers,
@@ -83,9 +83,9 @@ drawn so far, wells included, and the rest of the routing, or as far as the
 wire's minimum area needs. It proves the wire clear of the others over its whole
 length, and `finish` refuses a cell that something drawn after the lowering
 extends past it. Exported, it is a pin that reaches the edge where the schematic
-says a parent joins the port (`out("y", edge="top")`). A routing picture draws
-one as an arrow at a run's end
-([pictures.md](pictures.md#pins-at-the-cells-edge)). Where the cell abuts its
+says a parent joins the port (`out("y", edge="top")`). A stick diagram writes
+one as a wire's or a column's `to`
+([stick_format.md](stick_format.md#edges-and-pins)). Where the cell abuts its
 neighbours on that side (`abut`, see
 [layout.md](layout.md#cells-that-abut-their-neighbours)), everything else keeps
 its margin from the edge (half its layer's spacing, or more for a shape that
@@ -191,8 +191,8 @@ axis as the order between it and what faces it lets it. It refuses a reaching
 junction that ends more than one wire or that no correspondence pairs. A
 correspondence's `free=("y",)` reflects its pairs about a centre across the rows
 that is a variable of its own, the same for all of them, rather than its `about`
-pins'. A routing picture draws a reaching junction as a run's end at nothing
-([pictures.md](pictures.md#ends-at-nothing)), whose image must hold it.
+pins'. A stick diagram writes a reaching junction as a wire's free end, `end()`
+([stick_format.md](stick_format.md#free-ends)), whose image must hold it.
 
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a
@@ -205,8 +205,9 @@ A landing lands a column on a collector's track: a via from the track's layer up
 to `top`, which the lowering keeps on the track's line, at or between the x of
 its first and last contacts, wherever the column's other relations put it. Its
 pad on the track's layer is the track's metal, so no order ties it to the
-track's contacts, and unlike a spine it takes no contact. A picture draws it `◆`
-([pictures.md](pictures.md#labels), "Landings on a track"). Their
+track's contacts, and unlike a spine it takes no contact. A stick diagram writes
+it as a column in brackets with the wire's contacts
+([stick_format.md](stick_format.md#where-the-joins-stand)). Their
 native-clearance bounds remove some repetitive order statements; their layers
 and access sides remain explicit. Bundle sources are supplied left to right. A
 native access expects a fixed-x landing window covered by real same-net metal;
@@ -371,7 +372,8 @@ has, such as a misspelling; one whose two sets have no shapes on one metal from
 that the layout states for it (see below). The lowering keeps each spacing for
 `finish`, which checks it in the drawn cell, placed blocks' metal included,
 whether or not the rows are native, as it checks those that
-`Layout.state(spacing(...))` takes (see [pictures.md](pictures.md#techniques)).
+`Layout.state(spacing(...))` takes (see
+[stick_format.md](stick_format.md#other-statements)).
 
 The same metal over a matched group's gates keeps everything that the lowering
 draws off them, `same_metal("M1", "M2", coverage="none")`, or the graph's
@@ -766,9 +768,9 @@ an empty collection, which would read as that default (statements.py's
 lowering may be drawn by another lowering of the cell, or hold only its vias'
 pads, so `finish` checks that the whole cell has metal of each net on each, a
 wire or a pad, and a wire of it on one of them, as a net whose pads there no
-sized wire meets is one that the width sizes nothing of. A routing picture
-states one as `width(nets, nm)` or `width(nets, nm, layers=...)` (see
-[pictures.md](pictures.md#techniques)).
+sized wire meets is one that the width sizes nothing of. A stick diagram states
+one as `width(nets, nm)` or `width(nets, nm, layers = [...])` (see
+[stick_format.md](stick_format.md#other-statements)).
 
 ## Single cuts
 
@@ -829,17 +831,18 @@ layout itself states them:
 layout.state(single_cuts(("inn", "inp"), why="..."))
 ```
 
-A picture writes the same in its techniques (see
-[pictures.md](pictures.md#techniques)). The lowering doesn't make room on those
-nets, the rows' heads on them hold one cut, and the redundant cuts' check takes
-their single cuts as shortfalls that the block accepts, which the sign-off table
-rates Not OK, naming each net and cut layer with how many single cuts it has and
-the reason. A statement may come before `place_rows` or after it: after it, the
-layout places the rows again where they stood, their heads on the stated nets
-one cut, so state it before drawing anything but the rows. A net in two
-statements is refused, and so are a net that isn't the schematic's, an empty
-reason, and a net whose image under the schematic's symmetry isn't stated too,
-so that the images stay alike; a refused statement states none of its nets.
+A stick diagram writes the same as `single_cuts(nets)` (see
+[stick_format.md](stick_format.md#stating-a-choice)). The lowering doesn't make
+room on those nets, the rows' heads on them hold one cut, and the redundant
+cuts' check takes their single cuts as shortfalls that the block accepts, which
+the sign-off table rates Not OK, naming each net and cut layer with how many
+single cuts it has and the reason. A statement may come before `place_rows` or
+after it: after it, the layout places the rows again where they stood, their
+heads on the stated nets one cut, so state it before drawing anything but the
+rows. A net in two statements is refused, and so are a net that isn't the
+schematic's, an empty reason, and a net whose image under the schematic's
+symmetry isn't stated too, so that the images stay alike; a refused statement
+states none of its nets.
 
 Where a net keeps one cut at a few vias alone, a statement names them, `at`, so
 that every other connection of the net holds two:
@@ -863,16 +866,15 @@ the lowering requires named together.
 In code it is `single_cuts(("f1", "f2"), at=(...), why="...")`. It names the
 vias by the names that the routing objects have, which errors, explain and the
 lowering's report of the vias that it kept at one cut (`Layout._cuts_kept`)
-give: a picture's as
-[How elements are named](pictures.md#how-elements-are-named) gives them,
-`via.E.sink1+3`, an access's `sink1.f1.sd.access.5.via`, and a diagram's and a
-script's by their own. The lowering doesn't try a second cut at the named vias,
-and makes room at every other via of the nets as it does by default; the rows'
-heads on the nets hold two; and the check accepts exactly the single cuts that
-the named vias drew, which the lowering records in the cell (`Cell.named_cuts`),
-and holds any other on the nets. The sign-off table names each via with the
-reason, "Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1,
-at `via.E.sink1+3`), ...: they stand between native pins that the rows fix".
+give: a picture's by its own names for its columns and lines, `via.E.sink1+3`,
+an access's `sink1.f1.sd.access.5.via`, and a diagram's and a script's by their
+own. The lowering doesn't try a second cut at the named vias, and makes room at
+every other via of the nets as it does by default; the rows' heads on the nets
+hold two; and the check accepts exactly the single cuts that the named vias
+drew, which the lowering records in the cell (`Cell.named_cuts`), and holds any
+other on the nets. The sign-off table names each via with the reason, "Accepts
+`f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1, at
+`via.E.sink1+3`), ...: they stand between native pins that the rows fix".
 Several statements of vias may name one net, each with its own reason. Refused,
 each with its cause: a net stated whole and by its vias; a via named twice; by
 the lowering, a name of its routing that isn't a via, a via that isn't on the
@@ -893,9 +895,9 @@ isn't its own; the via that was meant is tried, and the check holds its single
 cut, if it keeps one, naming the cut, not the name. An edit of a picture doesn't
 change a block's `at`: after one, read the names that the parameters state
 against the picture. That is the cost of naming; a column or a line named in the
-picture keeps its vias' names through more edits (pictures.md, "How elements are
-named"). The rows' contacts are no routing objects: a net whose contacts in the
-rows keep one cut, between diffusion and m1, is stated whole.
+picture keeps its vias' names through more edits. The rows' contacts are no
+routing objects: a net whose contacts in the rows keep one cut, between
+diffusion and m1, is stated whole.
 
 Direct drawing draws one cut, as its author asks: `Layout.via`, `Layout.route`
 and `Layout.connect` take `cuts=2` for two side by side (and `along=`, the axis
@@ -964,7 +966,7 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 
 The orders that a graph leaves out, a picture's expansion, a diagram's or a
 script's, are completed in the solve by the IR's rule, of which neither states
-anything (decisions/routing.md, "A picture's layout completes its orders in the
+anything (decisions/routing.md, "Every layout completes its orders in the
 lowering's solve, ..."): where two objects need an order, the solve takes any
 relation that keeps them apart, either left of the other or either below the
 other, wherever the picture draws them, preferring none: where all else ties, by
@@ -1463,8 +1465,8 @@ the unchanged spec.
 The voltage divider's procedural layout routes on passive terminals
 ([voltage_divider.stk.star](../blocks/voltage_divider/voltage_divider.stk.star),
 [procedural_layouts.md](procedural_layouts.md)). It places the units and their
-tap in a row of resistors, as the divider's pictures do (below;
-[pictures.md](pictures.md#passive-terminals)), binds its pins to the row's
+tap in a row of resistors, as the divider's diagram does (below;
+[stick_format.md](stick_format.md#passive-rows)), binds its pins to the row's
 terminals (`chain.R0.a`, `chain.rail`), and the drawing step lowers it on the
 row's pins and objects, as it lowers a diagram's; on SKY130 straight M1 wires
 join them, the last unit's ground end to the tap's rail among them; on GF180MCU

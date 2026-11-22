@@ -240,7 +240,7 @@ class RuledOut:
     together. No completed order can keep the two apart, but an order of
     fewer layers may, and the separation proof may still, of their shapes
     one pair at a time and by every row of the solve
-    (decisions/routing.md, "A picture's layout completes its
+    (decisions/routing.md, "Every layout completes its
     orders in the lowering's solve, ...").
     Its sequences are tuples, whatever it is given."""
 

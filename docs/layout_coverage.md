@@ -27,8 +27,8 @@ frames of those rows side by side, each with its own axis and wells. Pictures
 state topology, layers, vias, local orders and correspondences; Python routing
 complements them. Lowering derives the necessary row and frame gaps where they
 are `auto` or `at_least`, while keeping the declared placement freedoms. It does
-not select topology or placement techniques. See [pictures], [routing][routes]
-and [frames][native-frames].
+not select topology or placement techniques. See [stick diagrams][pictures],
+[routing][routes] and [frames][native-frames].
 
 **The automatic rows router and its public routing plans have been removed.**
 The Miller OTA now draws from pictures on both PDKs, completing the migration.
@@ -440,7 +440,7 @@ implemented.
 [dummies]: layout.md#dummies
 [dummy-switches]: intents.md#dummy-switches
 [em]: proposals/done/electromigration.md
-[ends]: pictures.md#ends-at-nothing
+[ends]: stick_format.md#free-ends
 [ends-tests]: ../ledare/layout/routing/pictures/ends_test.py
 [estimates]: proposals/done/estimates.md#the-inventory
 [estimates-decisions]: decisions/pdks_and_tools.md#estimates
@@ -474,18 +474,18 @@ implemented.
 [pdk-rules]: proposals/done/pdk_rules.md#the-inventory
 [picture-gaps]: proposals/routing_pictures.md#what-the-rows-engine-draws-that-a-picture-cant
 [picture-next]: proposals/routing_pictures.md#next
-[picture-passives]: pictures.md#passive-terminals
-[picture-pins]: pictures.md#pins-at-the-cells-edge
-[picture-symmetry]: pictures.md#symmetry
-[picture-techniques]: pictures.md#techniques
-[picture-wires]: pictures.md#wires
-[pictures]: pictures.md
+[picture-passives]: stick_format.md#passive-rows
+[picture-pins]: stick_format.md#edges-and-pins
+[picture-symmetry]: stick_format.md#symmetry
+[picture-techniques]: stick_format.md#other-statements
+[picture-wires]: stick_format.md#wires-and-joins
+[pictures]: stick_format.md
 [pin-positions]: layout.md#stated-pin-positions
 [planning]: ../ledare/layout/rows/planning.rs
 [power-switch]: ../blocks/power_switch/power_switch.stk
 [preamp]: ../blocks/preamp/preamp.stk
 [primitives]: ../ledare/layout/devices/primitives.py
-[rail-landings]: pictures.md#landings-on-a-rail
+[rail-landings]: stick_format.md#rails
 [resistor-cases]: ../ledare/layout/routing/pictures/resistor_cases.py
 [resistor-preamp]: ../blocks/resistor_preamp/resistor_preamp.stk
 [resistor-preamp-readme]: ../blocks/resistor_preamp/README.md
@@ -500,6 +500,6 @@ implemented.
 [taps]: ../ledare/layout/rows/taps.rs
 [technique-tests]: ../ledare/layout/techniques_test.py
 [verification-deferred]: decisions/verification.md#deferred
-[whole-columns]: pictures.md#whole-columns
+[whole-columns]: stick_format.md#edges-and-pins
 [width-tests]: ../ledare/layout/routing/pictures/widths_test.py
 [widths]: lowering.md#wire-widths

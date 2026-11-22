@@ -358,8 +358,8 @@ layer. A client narrows that with statements, by the objects' names:
   can name.
 
 No client states a rule of its own: every lowering completes by the IR's, a
-picture's and authored routing's alike (decisions/routing.md, "A picture's
-layout completes its orders in the lowering's solve, ..."). In the IR:
+picture's and authored routing's alike (decisions/routing.md, "Every layout
+completes its orders in the lowering's solve, ..."). In the IR:
 
 - A picture states nothing of the completion, which the IR's rule completes,
   preferring no relation. What its drawing binds it states already, as orders: a
@@ -789,7 +789,7 @@ the loop did, and its goldens move with it.
     before the solve, each relation with the rows that rule it out, in each
     completing pass's discovery and, where the proof then lacks the pair, in its
     Unproven, which says what those rows rule out in place of asking for an
-    order (decisions/routing.md, "A picture's layout completes its orders in the
+    order (decisions/routing.md, "Every layout completes its orders in the
     lowering's solve, ..."). And a drawing reports the value of each room, order
     and gap that it took (`Drawn.choices`, `Choices`), which the layout keeps,
     one a lowering (`Layout.lowered_choices`), and which every reader reads, as
@@ -966,43 +966,43 @@ the loop did, and its goldens move with it.
     orders of each picture the same.
 
     Status: the proof's fix, the contract and the first bullet are done
-    (decisions/routing.md, "A picture's layout completes its orders in the
-    lowering's solve, ..."), with G13's end pads checked against the notch rule
-    that `finish` reads, and the pads' sides breaking no tie in the decide pass
-    ("The lowering's objective is lexicographic: ..."). The IR's rule moved
-    eight of the 59 block layouts' cells, none larger, the folded cascode on
-    gf180mcuD 1.1 % smaller, and took the decide passes from 368 order choices
-    to 686 and from 45.8 to 53.6 units of work. The order completion reads which
-    vias are one conductor on a layer of the graph (`graph_rows.joined`), no
-    longer of the picture's expansion, and it moves no layout.
-    `Correspondence.free` is open to authored routing, on any axis that its
-    transform reflects. The rows' objects are typed records (`Object`, of each
-    its rectangle, layers, spaces of its own, row, role and net), which the
-    caller builds from the placement's maps (`objects_of`) and passes as
-    `lower`'s one `objects`, and the graph's order reads their row, role and net
-    in place of their names: its keys are the parse's but for a box of the m1 of
-    a net whose name holds a dot, which the parse keyed by the part after the
-    last dot and the record keys by the whole net; no layout moved. Every
-    lowering completes its orders, authored routing's too, and none against a
-    shape that no object holds; of the 59 block layouts, that moved the authored
-    double tail on SKY130 alone, 0.19 µm taller. Labels are fields: an order's,
-    a spacing's and a width's `label`, which a picture fills and the lowering's
-    reasons quote, else `order <name>`, `spacing <name>` and `width <name>`. A
-    conflict's rows carry the correspondence that they come from (`Row.source`),
-    and the lowering's error of what nothing places its points, each split into
-    a point and an axis (`Unanchored.points`), which `draw` reads in place of
-    their text. The picture's relations left `lower`'s arguments: the lowering
-    takes the IR's rule itself and decides which of its passes complete, as they
-    did, and no layout moved. What a lowering's discovery problem found is a
-    field of its result (`Discovery`, on `Drawn` and `DrawnGraph`): the groups
-    of vias whose cuts its solve chose together, and each pass's orders'
-    candidates and the arrays' selection, which pictures/derived_gaps.py reads
-    in place of its three patches. Gaps held equal are a statement by the rows'
-    names (`alike`), which `draw` states for the picture and the sign-off table
-    lists, in place of the lowering's `alike` argument; no layout moved. The
-    room holds the orders that the layout states as the draw pass holds them,
-    where every room's single-cut pass had left them out once every lowering
-    completed; only room messages moved.
+    (decisions/routing.md, "Every layout completes its orders in the lowering's
+    solve, ..."), with G13's end pads checked against the notch rule that
+    `finish` reads, and the pads' sides breaking no tie in the decide pass ("The
+    lowering's objective is lexicographic: ..."). The IR's rule moved eight of
+    the 59 block layouts' cells, none larger, the folded cascode on gf180mcuD
+    1.1 % smaller, and took the decide passes from 368 order choices to 686 and
+    from 45.8 to 53.6 units of work. The order completion reads which vias are
+    one conductor on a layer of the graph (`graph_rows.joined`), no longer of
+    the picture's expansion, and it moves no layout. `Correspondence.free` is
+    open to authored routing, on any axis that its transform reflects. The rows'
+    objects are typed records (`Object`, of each its rectangle, layers, spaces
+    of its own, row, role and net), which the caller builds from the placement's
+    maps (`objects_of`) and passes as `lower`'s one `objects`, and the graph's
+    order reads their row, role and net in place of their names: its keys are
+    the parse's but for a box of the m1 of a net whose name holds a dot, which
+    the parse keyed by the part after the last dot and the record keys by the
+    whole net; no layout moved. Every lowering completes its orders, authored
+    routing's too, and none against a shape that no object holds; of the 59
+    block layouts, that moved the authored double tail on SKY130 alone, 0.19 µm
+    taller. Labels are fields: an order's, a spacing's and a width's `label`,
+    which a picture fills and the lowering's reasons quote, else `order <name>`,
+    `spacing <name>` and `width <name>`. A conflict's rows carry the
+    correspondence that they come from (`Row.source`), and the lowering's error
+    of what nothing places its points, each split into a point and an axis
+    (`Unanchored.points`), which `draw` reads in place of their text. The
+    picture's relations left `lower`'s arguments: the lowering takes the IR's
+    rule itself and decides which of its passes complete, as they did, and no
+    layout moved. What a lowering's discovery problem found is a field of its
+    result (`Discovery`, on `Drawn` and `DrawnGraph`): the groups of vias whose
+    cuts its solve chose together, and each pass's orders' candidates and the
+    arrays' selection, which pictures/derived_gaps.py reads in place of its
+    three patches. Gaps held equal are a statement by the rows' names (`alike`),
+    which `draw` states for the picture and the sign-off table lists, in place
+    of the lowering's `alike` argument; no layout moved. The room holds the
+    orders that the layout states as the draw pass holds them, where every
+    room's single-cut pass had left them out once every lowering completed; only
+    room messages moved.
 
 11. **The messages and the program.**
 

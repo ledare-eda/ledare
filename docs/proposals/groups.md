@@ -3,16 +3,16 @@
 Status: the rows engine, on which this proposal built, was deleted in !230 (step
 9 of [composition.md](done/composition.md)), and with it plans, stacks, their
 composition and groups; native rows keep its row items (`row(...)`, `tap(...)`),
-and pictures compose frames of rows side by side instead
-([pictures.md](../pictures.md#frames-side-by-side)). The rest of this proposal
-describes what it built as it was. The single-stack migration (!91) and the
-independent-stack/own-region slice were implemented. `Plan` owns a `Stack` or
-nested `Beside` composition, with local routing, typed references and plan-local
-IDs. Composed stacks have independent axes, dimensions and row counts, explicit
-local body membership and tap coverage, and module-wide finger allocation.
-Bounded terminal/rail accesses and declared adjacent-corridor trees are also
-implemented, including fanout and exposed boundary stacks at nested joins.
-Passive stacks now supply intrinsic device, terminal, via and body-return
+and stick diagrams compose frames of rows side by side instead
+([stick_format.md](../stick_format.md#the-layout-and-its-frames)). The rest of
+this proposal describes what it built as it was. The single-stack migration
+(!91) and the independent-stack/own-region slice were implemented. `Plan` owns a
+`Stack` or nested `Beside` composition, with local routing, typed references and
+plan-local IDs. Composed stacks have independent axes, dimensions and row
+counts, explicit local body membership and tap coverage, and module-wide finger
+allocation. Bounded terminal/rail accesses and declared adjacent-corridor trees
+are also implemented, including fanout and exposed boundary stacks at nested
+joins. Passive stacks now supply intrinsic device, terminal, via and body-return
 demands before packing, with straight adjacent joins and the same corridor
 routing. The complete fixed-size Miller composition was the Miller OTA's GF180
 layout: 2177 rather than 2930 µm², clean DRC/LVS, no new matching or coupling

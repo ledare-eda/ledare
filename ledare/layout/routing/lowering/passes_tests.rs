@@ -10064,7 +10064,7 @@ mod reports {
 /// (open_orders.rs's `open_orders`), reported rather than dropped: in the
 /// discovery of every pass that completes, and in the Unproven of a pass
 /// whose proof then lacks the pair, each relation with the rows that rule
-/// it out (decisions/routing.md, "A picture's layout completes its
+/// it out (decisions/routing.md, "Every layout completes its
 /// orders in the lowering's solve, ..."). On sky130A: a 5 nm
 /// grid, m1 and m2 140 nm wide at least and 140 nm apart; a wire ends half
 /// its width past its point, and a pin's window holds the wire's end

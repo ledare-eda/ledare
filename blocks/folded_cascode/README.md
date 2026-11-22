@@ -547,11 +547,10 @@ mirror as a cross-coupled quad in two rows instead, 10.1 µm taller; the four
 places of ABBA BAAB draw (finding 2).
 
 The picture's layout placed these rows natively and routed them from a routing
-picture ([pictures.md](../../docs/pictures.md)), until the stick diagram
-replaced it (The stick diagram, above), which places and routes them alike. The
-rows engine drew the same rows before (git keeps its layout); the picture kept
-its rows, and its pins but for a second strap of `ibias` (9 pins, where the rows
-engine drew 8), and routes them so:
+picture, until the stick diagram replaced it (The stick diagram, above), which
+places and routes them alike. The rows engine drew the same rows before (git
+keeps its layout); the picture kept its rows, and its pins but for a second
+strap of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
 
 - **Pins.** Each port's pin is a strap over the cell's height, as the rows
   engine's were: a strap of `vdd` and of `vss` on each side, landing on their

@@ -1667,8 +1667,8 @@ native_clippy(
     crate = ":row_places_rust_unit_test",
 )
 
-# The orders that a picture leaves open (decisions/routing.md, "A
-# picture's layout completes its orders in the lowering's solve, ..."): the
+# The orders that a layout leaves open (decisions/routing.md, "Every
+# layout completes its orders in the lowering's solve, ..."): the
 # orders that the layout states, the candidates, the completion's options
 # and their rows and terms in the solve, the crate `open_orders`. What links
 # it builds in OR-Tools' configuration, as its relations are the crate

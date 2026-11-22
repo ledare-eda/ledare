@@ -433,9 +433,9 @@ class Ordered:
     native row's object), and the relation between them, `first` "left of",
     "right of", "below" or "above" `second`, on `layers` (every layer where
     empty), as a block states it with `order(first, second, relation)`: the
-    exact value of an order that a picture leaves open between them, which
-    the lowering's solve otherwise takes (decisions/routing.md, "A
-    picture's layout completes its orders in the lowering's solve"), and
+    exact value of an order that a layout leaves open between them, which
+    the lowering's solve otherwise takes (decisions/routing.md, "Every
+    layout completes its orders in the lowering's solve, ..."), and
     which it reports as it took it (`Routed.choices`' orders, `OrderTaken`),
     for a layout to pin. A larger pad's side of a shape is `Sided`'s."""
 

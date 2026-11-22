@@ -399,13 +399,13 @@ class PortsTest(unittest.TestCase):
         # nothing that is placed stands left of it: the wire's length, which
         # the solve makes least, places it, as near its via as the wire can
         # be, as it places inb's end right of its via (decisions/routing.md,
-        # "A run may end at a port alone ..."). On sky130A each pin stands
-        # on its gate's via, on the run's m2. On gf180mcuD the pin, m2's
-        # least width, 280 nm, holds a via2's pad across, so the lowering
-        # holds it the pad's 380 nm long, from the via outward ("A block
-        # whose pins a parent lands on draws its pin columns a via's pad
-        # wide, ..."): from within the via's pad to past its outer edge, as
-        # short as that allows.
+        # "The lowering's objective is lexicographic: ..."). On sky130A each
+        # pin stands on its gate's via, on the run's m2. On gf180mcuD the
+        # pin, m2's least width, 280 nm, holds a via2's pad across, so the
+        # lowering holds it the pad's 380 nm long, from the via outward ("A
+        # block whose pins a parent lands on draws its pin columns a via's
+        # pad wide, ..."): from within the via's pad to past its outer edge,
+        # as short as that allows.
         layout, drawn = _ported("sky130A", reach=False, columns=False)
         for net in ("ina", "inb"):
             (pin,) = _pins(layout, net)

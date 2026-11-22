@@ -1038,9 +1038,9 @@ BUILD, and its layout's actions refuse parameters of it that state any
 (routing.md, "A stick diagram states cuts in the forms of today's statements,
 ..."). A statement of vias, `at`, names them as the routing objects are named,
 which errors, explain and the lowering's report of the vias that it kept
-(`Layout._cuts_kept`) use: a picture's by pictures.md's "How elements are named"
-(`via.E.sink1+3`, `sink1.f1.sd.access.5.via`), a diagram's and a script's by
-their own. Every other connection of its nets then holds two cuts, where a
+(`Layout._cuts_kept`) use: a picture's by its own names for its columns and
+lines (`via.E.sink1+3`, `sink1.f1.sd.access.5.via`), a diagram's and a script's
+by their own. Every other connection of its nets then holds two cuts, where a
 statement of a net whole accepts every single cut of the net for the few vias
 that can't take two (!332 gives the folded cascode's figures). Several
 statements of vias may name one net, each with its reason; a net stated whole
@@ -1391,25 +1391,24 @@ that the spec doesn't need is one that the routing should set).
 **On GF180MCU the StrongARM's clock keeps its metal three times each layer's
 least spacing from the tail's, so that the clock's columns stand over the input
 pair's drains, off its gates (!317).** The clock's columns C and D rise from the
-tail's gate past the pair to the jog, and nothing but the orders fixes their x
-(pictures.md, "What the expansion adds"): under 8c's rows the order that `draw`
-added between C's foot and the input's column E's top held them 1.12 um from the
-axis, between the pair's gates; since the first via1s on the matched rows' metal
-enclose their cuts by 0.12 um (routing.md, "A matched device's first vias,
-..."), `draw` keeps the jog's vias below the latch's outputs' vias by line
-instead, C's and E's pads no longer face, and the columns stood 0.56 um from it,
-against the tail's column, over the pair's gates: 9.33 % of each member's gate
-area under the clock's m3, past the matching test's 1 % of no unrelated
-conductors (verification.md). `spacing("clk", "tail", times=3)` on gf180mcuD
-(`_CLOCK_COLUMNS`) stands them at 1.12 um again, over the drains, where both
-pictures pass their matching tests. *Rejected:* the columns over the gates (the
-matching test fails, and listing it would make the block unfinished, which the
-DAC comparator uses); twice the spacing (0.84 um from the axis, over the gates'
-edges); a picture edit moving the clock's columns or the reset switches' clock
-track from the latch gates' vias (unscoped; the latch gates' vias add 16.1 aF of
-the clock's coupling into the outputs); the statement on sky130A too (its
-columns run over the gates, a listed shortfall, and its layout would move for
-none).
+tail's gate past the pair to the jog, and nothing but the orders fixes their x:
+under 8c's rows the order that `draw` added between C's foot and the input's
+column E's top held them 1.12 um from the axis, between the pair's gates; since
+the first via1s on the matched rows' metal enclose their cuts by 0.12 um
+(routing.md, "A matched device's first vias, ..."), `draw` keeps the jog's vias
+below the latch's outputs' vias by line instead, C's and E's pads no longer
+face, and the columns stood 0.56 um from it, against the tail's column, over the
+pair's gates: 9.33 % of each member's gate area under the clock's m3, past the
+matching test's 1 % of no unrelated conductors (verification.md).
+`spacing("clk", "tail", times=3)` on gf180mcuD (`_CLOCK_COLUMNS`) stands them at
+1.12 um again, over the drains, where both pictures pass their matching tests.
+*Rejected:* the columns over the gates (the matching test fails, and listing it
+would make the block unfinished, which the DAC comparator uses); twice the
+spacing (0.84 um from the axis, over the gates' edges); a picture edit moving
+the clock's columns or the reset switches' clock track from the latch gates'
+vias (unscoped; the latch gates' vias add 16.1 aF of the clock's coupling into
+the outputs); the statement on sky130A too (its columns run over the gates, a
+listed shortfall, and its layout would move for none).
 
 **On GF180MCU the StrongARM with four tracks draws its outputs' `m2` 310 nm
 wide, so that every cut keeps G13's relaxed enclosure.** Since the lowering's
@@ -2588,17 +2587,17 @@ on `m4` to a via of its own (1993 µm²: a completed order keeps its via from K)
 the whole lane on `m5` (1977 µm² too, with a `via4` more at the track); a width
 per column or row, which would leave the lane at its least on `m2` and `m3`
 (1995 µm²), and M7's drain tracks too, a further 11 µm² less, only with arrays
-over a wide column's overlap with a narrower track (routing.md, "A picture's
-width names the metals that it sizes (`layers=`), ..."); 0.88 µm or less (each
-landing one cut, 2.38 of the limit); 0.9 µm wires on 0.38 µm rails (a landing 1
-x 2 cuts, about 0.21 mA a cut); a width of `out`'s whole net (the lowering
-refuses its `m5` in the plate's window); `out` at its least width, its current
-split over several columns (the tracks' labels leave no room for them, and each
-one-cut landing's share would be the solve's); taller rails only where the
-current is most (the core's well rail, which carries least, drawn at its least
-leaves the cell as tall, and the frames' top rails, which one run joined while
-the frames aligned at their tops, had to stand as tall alike); one parameter per
-net (each of the three needs 0.9 µm for its arrays).
+over a wide column's overlap with a narrower track (routing.md, "A width is a
+statement on nets, ..."); 0.88 µm or less (each landing one cut, 2.38 of the
+limit); 0.9 µm wires on 0.38 µm rails (a landing 1 x 2 cuts, about 0.21 mA a
+cut); a width of `out`'s whole net (the lowering refuses its `m5` in the plate's
+window); `out` at its least width, its current split over several columns (the
+tracks' labels leave no room for them, and each one-cut landing's share would be
+the solve's); taller rails only where the current is most (the core's well rail,
+which carries least, drawn at its least leaves the cell as tall, and the frames'
+top rails, which one run joined while the frames aligned at their tops, had to
+stand as tall alike); one parameter per net (each of the three needs 0.9 µm for
+its arrays).
 
 **On gf180mcuD the Miller OTA's frames align at their bottom rails, and `vdd`
 steps between their top rails.** The diagram's straps that join a rail of each
@@ -2800,11 +2799,10 @@ past their 262 µV limit (165 µV where it stands, at the least widths).
 **The folded cascode's `ibias` has a strap each side of the axis.** The mirror's
 gates are one contact on the axis, `x`, which its access reaches in the channel
 above the mirror; a strap on the axis would pass over that access, which a
-picture draws only in an overlay (pictures.md, "A run over what it doesn't
-join"). So `ibias`'s pin is two straps, mirror images, which join the sinks'
-gates on the axis on short tracks. *Rejected:* one strap on the axis, drawn over
-x's access in an overlay (a second picture to keep aligned with the first, for
-one pin where a parent can take either of two).
+picture draws only in an overlay. So `ibias`'s pin is two straps, mirror images,
+which join the sinks' gates on the axis on short tracks. *Rejected:* one strap
+on the axis, drawn over x's access in an overlay (a second picture to keep
+aligned with the first, for one pin where a parent can take either of two).
 
 **The folded cascode's supplies are as wide as electromigration asks of one
 strap and its vias.** Its parameters state the width of `vdd`'s and `vss`'s
@@ -3064,13 +3062,13 @@ least width, and the diagram states the outputs' `m2` 0.2 µm wide (`width`), at
 0.72, which widens their crossings' and the quad's tracks too, for 0.18 µm of
 the cell's height. `vdd`'s strap goes from strap to strap through the upper
 terminals' landings, one wire, as the picture's overlay over each label made its
-run. A width is a size of the PDK, so a parameter (pictures.md, "Techniques"),
-which the layout requires, as the folded cascode's `supply_width`: sky130A is
-the block's only PDK, and at each layer's least width `vdd`'s run carries 1.08
-of the limit. It is 0.3 µm, the least that a width of `vdd` takes, as its straps
-are `m3`: the strap carries 0.50 of its limit, the straps and the cell keep
-their widths, and the straps' `via2` is one cut at 0.48. The outputs' 0.2 µm is
-the diagram's, a table by PDK, as no strap but the outputs' needs it.
+run. A width is a size of the PDK, so a parameter (stick_format.md, "Other
+statements"), which the layout requires, as the folded cascode's `supply_width`:
+sky130A is the block's only PDK, and at each layer's least width `vdd`'s run
+carries 1.08 of the limit. It is 0.3 µm, the least that a width of `vdd` takes,
+as its straps are `m3`: the strap carries 0.50 of its limit, the straps and the
+cell keep their widths, and the straps' `via2` is one cut at 0.48. The outputs'
+0.2 µm is the diagram's, a table by PDK, as no strap but the outputs' needs it.
 *Rejected:* a landing of one cut on each terminal (steered, its cut carries its
 load's whole current, 1.40 of the limit); the outputs' straps on `m4`, at its
 least width, 0.3 µm, which drew a cell 0.18 µm shorter, within 0.70 of the
@@ -3254,11 +3252,12 @@ the row for even chains, which would need an order and a detour where turning
 the units differently needs neither; the research program's restriction to odd
 chains; a notation that names no unit, labels by net (`vin.t`) and an annotation
 that straps neighbouring resistors' terminals on one net (`↔`), as !215 built
-(routing.md, "A passive row's labels are its devices' terminals, ...", gives
-why; here the `m3` pins still took four pictures, one for each pair of the legs'
-parities, as `out`'s column rises from its joint, whose line the bottom leg's
-parity decides); layout cases with DRC and LVS checks of the block's own, which
-a declared variant with the spec replaces ("A block is its schematic, bench and
+(it worked unlike the rest of the notation, the picture showing neither the
+units nor which joints were strapped, which the schematic's nets decided; here
+the `m3` pins still took four pictures, one for each pair of the legs' parities,
+as `out`'s column rises from its joint, whose line the bottom leg's parity
+decides); layout cases with DRC and LVS checks of the block's own, which a
+declared variant with the spec replaces ("A block is its schematic, bench and
 spec, and its layout once drawn").
 
 **The divider's pins are m3, at the cell's edges, which a parent reaches from
@@ -3407,8 +3406,8 @@ of resistor body, close to three 19 µm units' 57 µm).
 
 **The divider's parameters state its chain's width from `m2` up (`wire_width`),
 0.46 µm on GF180MCU, where its wires are no nearer their limit than its heads'
-contacts.** A width is a size of a PDK, so a parameter (pictures.md,
-"Techniques"), which `width` gives every net of the chain, as each carries its
+contacts.** A width is a size of a PDK, so a parameter (stick_format.md, "Other
+statements"), which `width` gives every net of the chain, as each carries its
 current, on sky130A only the nets that its pictures draw from `m2` up. At 0.46
 µm the joints and straps carry 0.83 of their limit, below the contacts' 0.92,
 which no width reaches; no use asks for more margin. 0.62 µm is the widest with
@@ -3643,34 +3642,34 @@ needs, keeps the row 1.68 µm from it. A tap row beyond each row's gates,
 `vdd_upper` and `vdd_lower`, the fewest, one a row, holds every point within
 4.15 µm, 0.69 of 6 µm. W stands beside `vdd`'s column V, away from `sleep`'s
 column G, and lands on all three rails; it carries no current, so it is on `m4`,
-which the width, on `m2` and `m3`, leaves out (routing.md, "A picture's width
-names the metals that it sizes (`layers=`), and a metal where a net has only its
-vias' pads; ..."), while V's landing on `mid` keeps its arrays of cuts. One
-picture drew both PDKs, as one diagram does since ("The power switch's layout is
-its stick diagram, ...", below), so gf180mcuD, whose 20 µm `mid` met (7.43 µm),
-has the two tap rows as well ("Where one picture draws a block on both PDKs, its
-tap rows go on both, ...", the user's decision of 2026-10-30 for this block):
-its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than 384 µm² (10.1
-%), where sky130A's is 1.52 µm taller, 544 rather than 497 µm² (9.4 %), both
-within their limits. The spec after layout moves within its last digits, but on
-gf180mcuD the switch at 300 µm with its wires at their least no longer passes
-its drop (29.9 of 29.7 mV; the block's README, "Widths"). *Rejected:* a picture
-per PDK, the tap rows on sky130A alone, which would keep gf180mcuD's 384 µm² and
-its 300 µm alternative, for a second picture of the same rows and routing, every
-later edit made twice and explain's comparison of the PDKs filled with their
-differences, where the 10 % leaves gf180mcuD 12 % of its area limit (that
-entry); a second picture that a parameter chooses on sky130A, as the inverter's
-was (that entry): the inverter keeps its plain construction for its own sizes,
-which need no tap row between its rows, but every size and use of the switch
-needs these tap rows on sky130A, so the plain picture would be there only for
-gf180mcuD's area, the picture per PDK above under another name; W on `m3` at the
-net's width, 1.5 µm, as this entry first had it (its ends the cell's top and
-bottom edges: 0.97 µm of sky130A's height and 0.82 µm of gf180mcuD's, 23 and 20
-µm² more than on `m4`, where its landings' pads on `m3` still set 0.22 µm of
-sky130A's); V going on down to land on all three rails (its landings stood
-beside G's via to each row's gate contact, which held the tap row 15 nm further
-from the row than sky130A's 6 µm let the lowering move it, so the cell didn't
-draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on gf180mcuD).
+which the width, on `m2` and `m3`, leaves out (routing.md, "A width is a
+statement on nets, ..."), while V's landing on `mid` keeps its arrays of cuts.
+One picture drew both PDKs, as one diagram does since ("The power switch's
+layout is its stick diagram, ...", below), so gf180mcuD, whose 20 µm `mid` met
+(7.43 µm), has the two tap rows as well ("Where one picture draws a block on
+both PDKs, its tap rows go on both, ...", the user's decision of 2026-10-30 for
+this block): its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than
+384 µm² (10.1 %), where sky130A's is 1.52 µm taller, 544 rather than 497 µm²
+(9.4 %), both within their limits. The spec after layout moves within its last
+digits, but on gf180mcuD the switch at 300 µm with its wires at their least no
+longer passes its drop (29.9 of 29.7 mV; the block's README, "Widths").
+*Rejected:* a picture per PDK, the tap rows on sky130A alone, which would keep
+gf180mcuD's 384 µm² and its 300 µm alternative, for a second picture of the same
+rows and routing, every later edit made twice and explain's comparison of the
+PDKs filled with their differences, where the 10 % leaves gf180mcuD 12 % of its
+area limit (that entry); a second picture that a parameter chooses on sky130A,
+as the inverter's was (that entry): the inverter keeps its plain construction
+for its own sizes, which need no tap row between its rows, but every size and
+use of the switch needs these tap rows on sky130A, so the plain picture would be
+there only for gf180mcuD's area, the picture per PDK above under another name; W
+on `m3` at the net's width, 1.5 µm, as this entry first had it (its ends the
+cell's top and bottom edges: 0.97 µm of sky130A's height and 0.82 µm of
+gf180mcuD's, 23 and 20 µm² more than on `m4`, where its landings' pads on `m3`
+still set 0.22 µm of sky130A's); V going on down to land on all three rails (its
+landings stood beside G's via to each row's gate contact, which held the tap row
+15 nm further from the row than sky130A's 6 µm let the lowering move it, so the
+cell didn't draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on
+gf180mcuD).
 
 **The power switch's layout is its stick diagram, which ties its substrate to
 `vss` with a row of the substrate's taps above its rows, `vss_tie`, and lands
