@@ -670,3 +670,82 @@ fn a_tap_of_rows_of_contacts_past_any_layout_is_refused() {
         }
     }
 }
+
+/// The least distance between two rectangles, 0 where they touch or
+/// overlap.
+fn distance(a: &Rect, b: &Rect) -> f64 {
+    let dx = (b.x0 - a.x1).max(a.x0 - b.x1).max(0) as f64;
+    let dy = (b.y0 - a.y1).max(a.y0 - b.y1).max(0) as f64;
+    (dx * dx + dy * dy).sqrt()
+}
+
+#[test]
+fn a_butted_matched_ends_straps_keep_their_space_across_its_gate() {
+    // The left half of a matched pair's row, M3 | M4 about an axis that
+    // its sources share, two fingers on vss, its body, and outn, butted at
+    // its outer end, as cut_paired's load would be (ledare/tests/
+    // subcell_test): the region between the butted tap and the end gate
+    // holds its contacts' column as far from the gate as the matched
+    // group's own end would, so that its straps' pads keep the layer's
+    // space from the drain's across the gate. At the tap's own figures
+    // from the gate, sky130A's li pad stood 65 nm past the region's
+    // diffusion, 95 nm from the drain's (li.3). Unmatched, the tap's
+    // figures hold the pads alike. The same group as a whole row, no half
+    // of a mirrored one, ends on its bulk at both ends, each butted, its
+    // right end drawn by the row's right end.
+    for name in PDKS {
+        let t = tech(name);
+        let length = if name == "sky130A" { 150 } else { 280 };
+        for (matched, axis, taps) in [
+            (true, Some("shared"), 1),
+            (false, Some("shared"), 1),
+            (true, None, 2),
+            (false, None, 2),
+        ] {
+            let group = Group {
+                device: "M3".to_string(),
+                d: "outn".to_string(),
+                g: "bias".to_string(),
+                s: "vss".to_string(),
+                b: "vss".to_string(),
+                polarity: mos::NMOS,
+                width: if name == "sky130A" { 840 } else { 1120 },
+                length,
+                fingers: 2,
+                flipped: false,
+                dummy: false,
+                matched,
+                ..Group::default()
+            };
+            let options = RowOptions {
+                axis: axis.map(str::to_string),
+                butted: true,
+                widths: vec![group.width],
+                ..RowOptions::default()
+            };
+            let row = mos::mos_row(&t, least_rows(), std::slice::from_ref(&group), &options)
+                .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_eq!(row.butts.len(), taps, "{name}, axis {axis:?}");
+            let d = mos::dimensions(&t, least_rows(), length).unwrap();
+            for layer in &d.straps {
+                let space = t.space(layer, None).unwrap() as f64;
+                let shapes: Vec<&Shape> = row.shapes.iter().filter(|s| &s.layer == layer).collect();
+                for (k, a) in shapes.iter().enumerate() {
+                    for b in &shapes[k + 1..] {
+                        if a.net != b.net && !a.net.is_empty() && !b.net.is_empty() {
+                            assert!(
+                                distance(&a.rect, &b.rect) >= space,
+                                "{name}, matched {matched}, axis {axis:?}: {layer} of {} at \
+                                 {:?} and of {} at {:?} are nearer than {space} nm",
+                                a.net,
+                                a.rect,
+                                b.net,
+                                b.rect
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
