@@ -2,22 +2,25 @@
 
 Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b, 7 and 8 are built. Step 5 is
 done: every block draws from its stick diagram, the resistor preamp the last.
-Step 6's reports in the diagram's names remain. Step 7 is done: the comparisons
-of the diagrams with the pictures went with the last picture, and the rest, 7a
-to 7h ([Step 7 in detail](#step-7-in-detail)), revised after !932's review,
-moved Ledare's cases to Stick (`ledare/layout/stick/cases/`, its replay's
-acceptance amended after !977's review,
-[The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test of the
-pictures its counterpart, moved the decisions that outlive them, and deleted the
-pictures' package, its tools and its guide. Step 2 is done, the harness's list
-empty since a frame's tracks keep their written order strictly (2f, below), step
-3 built the framework's build actions that draw a leaf block from its diagram,
-and step 4 ported the first block, the mirror bank, which draws from its own.
-Step 2 is detailed below into six MRs, 2a to 2f
+Step 6's reports in the diagram's names remain but for their first slice, 6b's
+draw report: three MRs, 6c to 6e ([Step 6 in detail](#step-6-in-detail)), the
+lowering's failures at the diagram's places, the room that a conflict needs in
+the diagram's statements, and the lowering's choices by the diagram's places.
+Step 7 is done: the comparisons of the diagrams with the pictures went with the
+last picture, and the rest, 7a to 7h ([Step 7 in detail](#step-7-in-detail)),
+revised after !932's review, moved Ledare's cases to Stick
+(`ledare/layout/stick/cases/`, its replay's acceptance amended after !977's
+review, [The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test
+of the pictures its counterpart, moved the decisions that outlive them, and
+deleted the pictures' package, its tools and its guide. Step 2 is done, the
+harness's list empty since a frame's tracks keep their written order strictly
+(2f, below), step 3 built the framework's build actions that draw a leaf block
+from its diagram, and step 4 ported the first block, the mirror bank, which
+draws from its own. Step 2 is detailed below into six MRs, 2a to 2f
 ([Step 2 in detail](#step-2-in-detail)), and step 3 in one
-([Step 3 in detail](#step-3-in-detail)); step 6 is to be detailed as it comes.
-What step 2 needs has landed: Stick's front end
-([done/stick.md](done/stick.md)), the rows' placement in Rust
+([Step 3 in detail](#step-3-in-detail)), and step 6's remainder in three
+([Step 6 in detail](#step-6-in-detail)). What step 2 needs has landed: Stick's
+front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
 ([lowering.md](lowering.md), steps 10 and 11).
@@ -183,6 +186,31 @@ against their blocks.
    done/procedural_layouts.md's step 6b, the authored construction test code.
    The double tail's port here splits no block: `double_tail` draws from its
    diagram, and `double_tail_procedural` stays as it is.
+9. **Step 6 reports the lowering's choices and writes none of them back into a
+   diagram (the user's decision of 2026-11-22).** Its report gives every choice
+   by the diagram's places, and the statement that states a choice exactly only
+   for a room, a join's `cuts`, and a gap, an `exact_gap` of labelled bands or
+   frames, which stick_format.md, "Stating a choice", defines as the layout's
+   statements of those choices. An order gets none. A `left_of` or an `above`
+   that names a wire, a track or a column orders each of its joins with metal on
+   the layer beside its piece nearest the other (decisions/routing.md, "The
+   expansion states the written order as the graph's orders of the things' own
+   runs, ..."), more than the one pair that the lowering chose; only two `via`
+   joins, each labelled for it, state one pair alone, and few of a lowering's
+   open pairs are two such joins: of the preamplifier's 21 at its work limit
+   ([Step 6 in detail](#step-6-in-detail)), 11 are a via and a piece of a wire
+   or a column, 8 a column's via and a via over a contact or a gate strap, which
+   no `left_of` or `above` names, and 2 two columns' vias. A side gets none, as
+   Stick has no `side`. A writer of pins, which would draw the edited text
+   strictly in every variant, as the search draws a proposal, and write the
+   diagram only with `--apply`, and the statements of orders and sides wait for
+   a block that needs them (decisions/routing.md, "The lowering is a pure
+   function from data to data, ...", which leaves such a writer to Stick). *Not
+   chosen:* the writer in step 6, before any block asks to pin a choice (a tool
+   whose every use would be a test's, and pins agreed across the variants, a
+   search of its own); a statement of an order offered between two wires, tracks
+   or columns (it would state more than the choice, and might draw another
+   cell).
 
 ## Steps
 
@@ -799,14 +827,24 @@ against their blocks.
      comparisons of the diagrams with the pictures (step 7, below).
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
-   choice's value, and the conflicts, by the diagram's labels and places.
+   choice's value, and the conflicts, by the diagram's labels and places, a
+   client of what the lowering reports that changes no lowering. It reports the
+   choices and writes none of them back into the diagram ([Decided](#decided),
+   9).
 
-   - Its first slice is 6b's draw report (below): of one variant drawn from a
-     diagram, how far it drew and the lowering's failure's kind, the cell's
+   - Built, its first slice: 6b's draw report (below): of one variant drawn from
+     a diagram, how far it drew and the lowering's failure's kind, the cell's
      size, what the lowering's discovery opened, and where each track, wire and
      column stands, by the diagram's labels, which the expansion's index
      (`Expanded.frames`) gives; and the lowering's objective's levels and its
      CP-SAT work, as the lowering reports them (lowering.md, step 6).
+   - To build, three MRs, each done as its acceptance in
+     [Step 6 in detail](#step-6-in-detail) says: 6c, each failure of the
+     lowering's that names the diagram's things, at their places, in the build's
+     error and the draw report alike, not the conflict alone; 6d, the room that
+     a conflict needs, said by the diagram's gap statements at their places; and
+     6e, the lowering's choices by the diagram's places, which each drawing, a
+     def's among them, writes beside its cell and the draw report holds.
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
@@ -1889,6 +1927,370 @@ and post-layout results are compared before and after, as
 [Acceptance](#acceptance) says; and `framework_tests`' counterparts of its
 picture's tests are written for a block on Stick, the harness then drawing it
 from the block's own diagram.
+
+## Step 6 in detail
+
+Written on 2026-11-22 from a read of the code at 5968a7e91, and from probes run
+there, none of them kept: the preamplifier's diagram drawn by
+`stick_draw_report`, and by the build's four steps in a probe's process, as
+`DiagramLayout` runs diagram.py's functions, as it is, with its rows pinned too
+near, and at limits low enough to stop its decide pass. Revised the same day
+after !1022's review, the user's decision that step 6 reports and writes no pins
+([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6 asks of
+its code. Step 6's remainder is three MRs, 6c to 6e. Each is a client of what
+the lowering reports (proposals/lowering.md, step 6) and changes no lowering.
+
+### What a designer sees today
+
+| A draw that | The build's error (the draw step's) | The draw report (`Outcome.message`) |
+| -- | -- | -- |
+| fails in the front end, the rows' placement or the expansion | at the diagram's places (step 3) | the same words |
+| meets a conflict | each name of the diagram's with its place, and each place's line after (`located`) | the lowering's words: the graph's names, no place |
+| is unproven, unanchored or decided by the box, or meets a work limit | the lowering's words | the same |
+| is refused, or meets a fault | the lowering's text | the same |
+| draws | nothing of its choices, which only the drawing's process holds (`Layout.lowered_choices`) | where each track and column stands, the levels and the work; nothing of its choices |
+
+The build's error leads with the block, its process and the step: "The layout of
+preamp on gf180mcuD can't be drawn from its stick diagram, preamp.stk (step
+draw): nothing that reads the layout can be built until it can." In Rust, the
+lowering's program writes a failure's records and none of their words
+(decisions/routing.md, "A lowering's failure holds as records ..."), the search
+reads a draw report's kind, its limit met and its area (search/outcome.rs), not
+its message, and `stick_check` checks the text in each variant and lowers
+nothing. So every word that a designer reads of a lowering is Python's,
+failures.py's and diagram.py's.
+
+### Four examples
+
+**Rows pinned too near.** The preamplifier with an `exact_gap` of 0 between each
+two neighbouring bands, as preamp_stick_test pins them, lines 126 to 130 of its
+copy. The draw report gives the lowering's words, cut here:
+
+```text
+ConstraintError: contradictory geometry constraints: these 5 can't all hold, as they add up to 0 >= 1.235 um:
+  order completed: native.vss.rail below t_bias.ibias/tail.ibias.sd.2.via: native.vss.rail below t_bias.ibias/tail.ibias.sd.2.via on m1, native.vss.rail 0.5 um tall, keeping the room of t_bias.ibias/tail.ibias.sd.2.via's end pad on m2, which no_end_pads('ibias', layers='m2', at='t_bias.ibias/tail.ibias.sd.2.via', why=...) would release: t_bias.ibias/tail.ibias.sd.2.via.y >= 1.065 um
+  t_bias.ibias/tail.ibias.sd.1-tail.ibias.sd.2: right alignment: t_bias.ibias/tail.ibias.sd.1.via.y = t_bias.ibias/tail.ibias.sd.2.via.y
+  order completed: t_bias.ibias/tail.ibias.sd.1-tail.ibias.sd.2 below t_tail.tail/tail.tail.sd.3.via: ...
+  above(tail, t_tail): row.tail above t_tail.tail/tail.tail.sd.3-tail.tail.sd.4: $row.tail >= t_tail.tail/tail.tail.sd.3.via.y + 2.145 um
+  tail above vss as placed, pinned: $row.tail <= 2.75 um
+More room between the rows would let them all hold, at the least load to quad1 1075 nm (placed 190), quad1 to quad2 1105 nm (placed 190), quad2 to tail 995 nm (placed 255) and tail to vss 1075 nm (placed 100): Layout.place_rows's gaps=[100, 1075, 1105, 995, 1075] nm, top to bottom.
+```
+
+The build says the same with each name of the diagram's followed by its place,
+`t_bias.ibias/tail.ibias.sd.2.via (preamp.stk:82:48)`, and after it, among five
+places:
+
+```text
+Where the diagram writes them:
+preamp.stk:82:48: t_bias.ibias/tail.ibias.sd.2.via: the via of the wire of "ibias" on `t_bias` over one of `tail`'s contacts of "ibias"
+                t_bias := track(wire("ibias", [contacts(tail, "ibias"), ibias])),
+                                               ^^^^^^^^^^^^^^^^^^^^^^^
+preamp.stk:80:17: row.tail: the bound of `tail`, as the rows place it
+                tail := row("M5 M0 | M0 M5", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+```
+
+Three things fall short. The ground tap's rail, `native.vss.rail`, stays bare,
+as the provenance places a rows' object only where one of the expansion's own
+orders or withins names it, and the completion named this one. The place is put
+inside the statement that the reason quotes,
+`at='t_bias.ibias/tail.ibias.sd.2.via (preamp.stk:82:48)'`. And the room is said
+as `Layout.place_rows`'s gaps, where the diagram states five `exact_gap`s, each
+at its line, which the designer raises or removes. 6c places the rail and leaves
+the quoted statement as it is; 6d says the room by the diagram's statements, in
+a form that its MR settles:
+
+```text
+More room between the rows would let them all hold, at the least these, which the diagram pins nearer: raise each, or remove it to let the lowering derive the gap:
+preamp.stk:127:9: exact_gap(load, quad1, 0): 1075 nm at the least (placed 190)
+        exact_gap(load, quad1, 0),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+```
+
+**Contacts too near on one track.** The expansion's fixture
+`shared_too_near.stk`, whose tail's one drain stands next to the pair's middle
+source on one track, too near for a via each, which `lowered_test` refuses on
+both PDKs, in the build and in the draw report alike in the graph's names alone:
+
+```text
+t_tail.tail/pair.tail.sd.5.via (via1, tail) and t_tail.tail/tail.tail.sd.1.via (via1, tail) lack a proven separation …
+```
+
+The provenance places both, at 12:46 and 12:70 (`fixtures_golden.txt`), so 6c
+gives them as a conflict's are:
+
+```text
+t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) (via1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) (via1, tail) lack a proven separation …
+Where the diagram writes them:
+shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+                t_tail := track(wire("tail", contacts(pair, "tail"), contacts(tail, "tail"))),
+                                             ^^^^^^^^^^^^^^^^^^^^^^
+shared_too_near.stk:12:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
+                t_tail := track(wire("tail", contacts(pair, "tail"), contacts(tail, "tail"))),
+                                                                     ^^^^^^^^^^^^^^^^^^^^^^
+```
+
+**A work limit.** The preamplifier at `--limits=0.05,1000,0.5`. Its report says
+how many choices the pass left open, by the IR's kinds, and nothing of which:
+
+```text
+WorkLimit: the decide pass's metric solve of the cell's extent reached its work limit, 0.05 of CP-SAT's deterministic units (its 1 solve spent 0.1324 of them): it proves nothing of the layouts that the routing states; the pass left open 21 order choices (11 between a via and a segment and 10 between two vias), 2 choices of vias' cuts, 5 gaps between rows and 1 latch-up step choice: state an order between two items, a via's cuts or a gap in nm
+```
+
+Its record (`OpenChoices`) holds each of the 21 pairs by its two items, the
+graph's names, and the 2 rooms by their choices' names alone, `vdd_left@vdd` and
+`vss_left@vss`, each its group's first via's, without the vias that choose with
+them, `vdd_right@vdd` and `vss_right@vss`. The provenance placed every item and
+both names in the probe. 6c lists the pairs after the words, by the diagram's
+tracks and columns that hold their items, the most pairs first, each item at its
+place, as these three of the probe's, in a form that its MR settles:
+
+```text
+preamp.stk:37:76 the via where `inp` joins the wire of "inp" on `i3`, and preamp.stk:38:62 a piece of the wire of "inn" on `i2`
+preamp.stk:40:41 the via where `inn` joins the wire of "inn" on `i0`, and preamp.stk:24:17 a piece of `outp_step`
+preamp.stk:81:47 the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail", and preamp.stk:83:59 the via where `vss_left` lands on `vss`
+```
+
+**A draw that passes.** The preamplifier as it is: its lowering takes 2 rooms,
+163 open orders, no side and 5 gaps, each by the graph's names, which the
+drawing's process alone holds. The provenance places today every name among them
+but ten of the orders' items, the ground tap's rail, `native.vss.rail`, and nine
+contacts' supports, which the completion's orders name and none of the
+expansion's own; 6c places those too. So it places the room `vdd_left@vdd`, two
+cuts along x among every way, its vias where `vdd_left` and `vdd_right` land on
+`vdd`, 45:59 and 45:69; the order
+`order('i2.inp/inp_left-inp_step', 'inn@i3', 'below', layers=('m2',))`, a piece
+of the wire of "inp" on `i2` (38:29) below the via where `inn` joins the wire of
+"inn" on `i3` (37:41); and the gap of 1260 nm between `load` and `quad1`, open
+(`auto`), the bands' own labels, defined at 46:17 and 56:17. 6e writes them so.
+
+### How a name maps back to the diagram
+
+| A name in a failure or a choice | Through | To |
+| -- | -- | -- |
+| A node or a segment: a via, a pin, a junction, an edge's boundary, a piece of a wire or of a column | the provenance (`Expanded.provenance`) | the entry that made it, a wire's or a column's definition or a join's call, and what it is in the diagram's words |
+| A rows' contact | the provenance | the first join that takes it |
+| An order of the graph's | its label, a `left_of` or `above` statement's text or the written order's (`above(tail, t_tail)`), and its provenance | a stated one's place; the written order's by its two things' |
+| A correspondence, a spacing, a width, a same metal, a within | the provenance | its statement's place |
+| A rows' object: a band's bound (`row.tail`), a tap's rail (`native.vss.rail`), a contact's support, a row's metal | the provenance, today only where an order or a within of the expansion's names it | its band's definition, which 6c gives every one, by the object's row and role (`Object.row`, `Object.role`) |
+| A room's choice | in a drawing's report, its vias (`RoomTaken.vias`); in a work limit's record, its name alone, its group's first via's (`OpenChoices.rooms`) | its vias' joins, where `cuts` would state it; a work limit's, its first via's join alone |
+| A row, in a gap, a room or a variable (`$row.tail`) | the rows' names, which are the bands' labels | the band's definition; and a gap that a statement pins, that `exact_gap` or `least_gap`, whose place 6d gives the declarations (`StatedGap.source`) |
+| A frame, in a gap, a room or a variable (`$frame.first`) | the expansion's index (`Expanded.frames`), which 6c gives each frame's declared name and its definition's range beside its label | the frame's definition; a gap statement only where the frame has a label: one without is declared by its top labelled band's label, which names the band in a statement, not the frame |
+| A point's coordinate (`p.x`) | its node | as a node |
+| A name in a statement that a reason quotes (`no_end_pads(..., at='...')`) | none | its words as written, the reason being the lowering's text (decisions/routing.md, "A lowering's failure holds as records ...", "What stays text"); the name is placed in the list after |
+
+Each name is looked up whole, never split by its spelling (decisions/routing.md,
+"A report of a lowering in the diagram's names reads the expansion's index,
+..."). A subcell's own drawing names its derived source's lines, as its steps do
+(decisions/routing.md, "A step of a diagram's build names the diagram's file
+only at its own lines: ..."), and a script's places show their callers, as
+`located` shows a conflict's.
+
+### The MRs
+
+**6c. The lowering's failures at the diagram's places.** `located` (diagram.py)
+takes each failure of the lowering's whose records name the graph's things, not
+the conflict alone: an unproven separation, each lack's two items and a
+ruled-out pair's rows; a work limit's or a budget's open choices, every pair
+listed after its words by the diagram's tracks and columns that hold its items,
+as the expansion's index gives them (`Expanded.frames`), the most pairs first,
+and each room by its name, its group's first via, which is all that the record
+holds of it (`OpenChoices.rooms`): the message says that the via stands for
+those that choose with it, as listing them would change the lowering's record,
+which step 6 doesn't; and unanchored coordinates and values that the box
+decides, by their points' nodes. Each such name is followed by its place, and
+each place's line is shown after, as a conflict's are. A name inside a statement
+that a reason quotes keeps its words. A subcell's failure, in its own chain,
+cites its def's derived source, under `layout` or the def's name, as its steps'
+errors do (decisions/routing.md, "A step of a diagram's build names the
+diagram's file only at its own lines: ..."). The harness's draw locates as the
+build's does, so the draw report's message is the build's, and the report holds
+the places as records, each name with its text range, line, column and what it
+is (`Outcome.places`), for a reader that points at the text, the routing view
+(proposals/routing_view.md) among them. Of the expansion: each object of the
+placed rows that the lowering may name, every band's bound, tap's rail,
+contact's support and row's metal, has its provenance, its band's definition,
+whatever names it, each found by its row and its role (`Object.row`,
+`Object.role`), never by its name's spelling; and each frame of its index has
+its declared name, its label or its top labelled band's, and its definition's
+range (`FrameIndex`), so that a frame in a gap or a variable (`$frame.first`) is
+placed, and a frame's own label is told from its band's. decisions/routing.md's
+"What fails in a diagram is reported at the diagram's places, ..." says so, and
+loses "until the reports in the diagram's names". Done when:
+
+- diagram_test's conflict names the tap's rail at its place
+  (`native.ground.rail (conflict.stk:12:17)`), and the preamplifier's rows
+  pinned too near name every thing of the diagram's at its place, its ground
+  tap's rail among them;
+- lowered_test's `shared_too_near`, through `located`, gives its two vias at
+  12:46 and 12:70;
+- diagram_test locates an `Unanchored` and a `BoxDependent`, each made of the
+  conflict fixture's nodes, every name placed, as no diagram's draw is known to
+  give either (orders_test makes an `Unproven` so);
+- a diagram's work limit, in a test of the draw report's at limits that stop the
+  decide pass, lists its every pair placed, and its rooms by their names, each
+  said to stand for its group;
+- a draw report's conflict holds the build's words and its places;
+- `cut_diagnostics_test` (ledare/tests/subcell_test), the regression of a
+  subcell's places, passes, with a def's lowering failure among its cases, cited
+  at the def's derived source;
+- in a block with `def`s, a note's edit elsewhere in the file leaves each def's
+  `Expanded` the same bytes, its frames' declared names and ranges
+  (`FrameIndex`) among them, as a def's expansion takes its derived source's
+  lines, and its drawing cached, as Hierarchical Stick's Q4 measured of a def's
+  isolation: of subcell_test's `cut`, with its defs `held` and `ringed`. A block
+  without `def`s changes nothing here, its provenance following the file's lines
+  already.
+
+6c starts once Hierarchical Stick's Q5 merges, which draws `DiagramLayout` level
+by level, as both edit `DiagramLayout` in diagram.py. Its provenance rewrites
+the expansion's golden (`fixtures_golden.txt`), as !1020, !1015 and
+[stick_column_places.md](stick_column_places.md)'s step 7 do, so it rebases onto
+them just before its merge train.
+
+**6d. The room in the diagram's statements.** Where a conflict ends with the
+room between rows or frames that it needs, a diagram's error says the room by
+the diagram's gap statements, in place of `Layout.place_rows`' and
+`place_frames`' gaps: each gap that must widen by its two bands' labels, or its
+two frames', which a pinned gap between frames has, as its statement names them,
+the `exact_gap` that pins it at its place, the least that would hold and where
+it stands placed, to raise it or remove it, and a `least_gap` alike; that no
+gaps would do stays as said, its rows placed by 6c. The rows' names are the
+bands' labels and 6c's index gives the frames', so the room's records (`Room`,
+`RowGap`, `FrameGap`) are read as they are, with each stated gap's place, which
+`stick_declarations` gives the declarations (`StatedGap.source`) from the same
+place as its row's: in a block with `def`s, a def's declarations carry its
+derived source's lines, not the file's, as the rows' placement hashes the
+declarations' bytes, so that a note's or a docstring's edit reruns no def's rows
+(decisions/routing.md, "A step of a diagram's build names the diagram's file
+only at its own lines: ...", S1's rule). Done when:
+
+- preamp_stick_test's rows pinned too near name the four `exact_gap`s that must
+  widen, each at its line, with 1075, 1105, 995 and 1075 nm, and the fifth,
+  which the room keeps, nowhere;
+- diagram_test's conflict, whose room widens the gap that it pins, names
+  `exact_gap(ground, m1, 0)` at its line;
+- the stick cases' frames_top, its second pinned gap at 1000 nm, as
+  [lowering.md](../lowering.md)'s example of frames pins it, too narrow for
+  out's column, names `exact_gap(second, compensation, …)` at its line, with the
+  least that the room finds;
+- a note's edit above a def leaves that def's declarations the same bytes, its
+  gaps' places among them.
+
+**6e. The choices by the diagram's places.** Each drawing writes beside its
+drawn cell what the lowering chose of the diagram, in the diagram's names, as
+text (`ledare.stick.DiagramChoices`, in `ledare/layout/stick/`, diagram.py's
+package, which writes it): the lowering's `Choices` as it reports them
+(lowering.proto), its rooms, orders, sides, gaps and frames' gaps, each value as
+reported, and each name in them with its place, as 6c's places hold them. A
+target shows them, `name_<pdk>_choices`, which builds the drawing, as each
+step's outputs are build outputs that a target shows (decisions/routing.md, "A
+block's stick diagram is drawn by a chain of build actions, ..."); so every
+declared variant of every diagram block, in framework_tests' tables or not, has
+them, cached with its drawing, to which they add no solve. Each room says the
+`cuts` that would state it at its vias' joins, and each gap between bands the
+`exact_gap` of their labels at its nm, which stick_format.md, "Stating a
+choice", defines as the layout's `two_cuts` or `single_cuts` at those vias and
+its pinned gap. A gap between frames says its `exact_gap` where both frames have
+labels. A frame without one is declared by its top labelled band's label, which
+a statement takes for the band: the expansion's fixture frames_unordered
+declares its frames `pair` and `roof`, and `resolve` refuses
+`exact_gap(pair, roof, 10000)`, as those labels name bands of two frames. So
+such a frame is named by its definition's place, and the statement is given with
+`<label>` in its stead, to be written once the designer labels the frame there
+(`<label> := frame(...)`), as the report can't know which labels the designer
+will take. An order gives its two items' places, its relation and its layers,
+and a side its via's place and its item's, or the existing geometry that it
+names, each without a statement ([Decided](#decided), 9).
+
+A block with `def`s is lowered once for each def, in level 1's chain, and once
+for the block, and each lowering writes its own: each def's drawing writes its
+choices into its level's directory beside its cells, an output that level 1's
+`map_directory` template declares under a name of its own for each def, as an
+output declared twice crashes Bazel's server (decisions/routing.md, "A diagram's
+subcells are drawn by chains of their own, ..."); the block's drawing writes
+`name_<pdk>_choices.txtpb`, of its own lowering alone; and the target gathers
+the block's file and each def's, so that the block's drawing, a solve's action,
+reads none of the defs' choices and its inputs stay as they are. A def's names
+are placed at its derived source's lines, under `layout` or the def's name, as
+its steps name them. In a tool's process, `DiagramLayout` draws level by level
+since Hierarchical Stick's Q5, so the choices that it gives, each def's and the
+block's, come through that path, and the draw report holds those that that path
+gives (`DrawReport.choices`). Done when:
+
+- Ledare's block drawn from a diagram (`//ledare/tests/stick_block_test:drawn`)
+  builds its choices, every name in them placed; its rooms' `cuts` and its gaps'
+  `exact_gap` written into a copy of its diagram draw the same cell, whose
+  choices then say each stated (`RoomTaken.stated`, a gap's `stated` exact);
+- the stick cases' frames_top, whose frames have labels, gives its two frames'
+  gaps with `exact_gap(first, second, …)` and
+  `exact_gap(second, compensation, …)`, which written back draw the same cell,
+  its frames' gaps then stated; and frames_level, whose frames have none, gives
+  each frame by its definition's place and no statement by a band's label, and,
+  once its frames are labelled there, the statements given draw the same cell;
+- the cases whose lowerings take sides, dummy_switches' stepped on sky130A and
+  widths' square on gf180mcuD (requests_test), give each side with its via
+  placed and its item placed or named as existing geometry;
+- in each of these, every value of the choices equals the lowering's `Choices`,
+  field for field;
+- a block with `def`s in ledare/tests/subcell_test builds each def's choices and
+  the block's, each at its derived source's lines, the target gathering them,
+  and no output declared twice;
+- the voltage divider's draw report holds the choices that its build writes, in
+  `stick_draw_report_voltage_divider_test`.
+
+6c comes first; 6d and 6e build on its places and may go in either order.
+
+### What stays out
+
+- **`Layout.finish`'s failures.** They name nets and the layout's statements in
+  the layout's words (`clear("pair")`), of the drawn cell after the lowering. On
+  a diagram's block a stated technique that the drawn cell breaks is the
+  lowering's fault, as the lowering holds each statement, and a short or an open
+  after it the lowering's or a cell's. A statement's place in `Expanded`, which
+  `finish`'s refusal could then name, waits for a block whose failure needs it.
+- **`stick_check`.** It lowers nothing; its diagnostics and the points that it
+  lists are at their places already.
+- **The lowering's words.** A row's reason, a refusal, a fault and an invalid
+  value stay its text (decisions/routing.md, "A lowering's failure holds as
+  records ..."), and the advice in them that names the layout's statements,
+  `no_end_pads(...)`, `least_spaces(...)`, keeps those names, which
+  stick_format.md's statements of the same names follow; the room, a record, 6d
+  says in the diagram's. Nor does a work limit's record list a room's vias.
+- **The search.** It reads nothing new: its candidates are the text's edits,
+  which a freed draw's write-back gives, not a strict draw's choices.
+- **A writer of pins, and statements of orders and sides,** until a block needs
+  them ([Decided](#decided), 9).
+
+### Agreed with Hierarchical Stick
+
+That thread owns the front end, the expansion, the rows' crate and the build
+(step 7's [With Hierarchical Stick](#with-hierarchical-stick)). On 2026-11-22 it
+agreed to the changes in its code that step 6 asks, with the constraints that
+the MRs above hold; step 6's MRs build them, and the thread reviews what they
+change of its code:
+
+- 6c: the expansion's provenance of every object of the placed rows, by their
+  rows and roles, and of each frame in its index, its declared name and its
+  definition's range (`FrameIndex`), which !1022's review asked for, an
+  unlabelled frame named by its place with a `<label>` left to write, a def's
+  `Expanded` the same bytes after a note's edit elsewhere; a subcell's failure
+  at its def's derived source; once its Q5 has merged; and rebased just before
+  its merge train, its golden's rewrite meeting !1020's, !1015's and
+  stick_column_places.md's step 7's;
+- 6d: `StatedGap.source` in the rows' declarations (declarations.proto), which
+  `stick_declarations` sets from the same place as a row's, a def's at its
+  derived source's lines;
+- 6e: the drawing's new output and its target, in ledare.bzl, layout.bzl and
+  stick_layout.py, each def's declared in level 1's `map_directory` template
+  under a name of its own and the block's beside its cell, the target gathering
+  them, and the choices of a tool's process through `DiagramLayout`'s draw level
+  by level;
+- 6c and 6e: diagram.py's `located` and `draw`, which the thread's subcells'
+  steps edit too.
+
+Its D3 and D4 change nothing that step 6's MRs change.
 
 ## Step 7 in detail
 

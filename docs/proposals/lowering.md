@@ -746,7 +746,8 @@ the loop did, and its goldens move with it.
     them back into a layout file: the lowering reports, its clients state. A
     client pins a choice by stating it, by the statement that lowering.md's
     table gives for its kind ("The lowering's choices and their statements"): a
-    block's author, Stick's step 6 (proposals/stick_blocks.md) or a lockfile's
+    block's author, a diagram's from the report of Stick's step 6
+    (proposals/stick_blocks.md, which defers a writer of pins), or a lockfile's
     search, should step 7 come (decisions/routing.md, "The lowering is a pure
     function from data to data, ..."). The values' keys: a via's room by its
     group's name (`CutChoice.name`), with its vias, their nets and their cuts,
