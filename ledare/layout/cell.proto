@@ -233,7 +233,9 @@ message GapAlike {
 
 // A matched group over whose gates a block allows other nets' conductors,
 // as it states it (`Layout.allow_unrelated_conductors`): its members, all
-// of a matched group that asks for no unrelated conductors, and why.
+// of a matched group that asks for no unrelated conductors, as written, a
+// group of the cell's own module by their names ("M1"), or of a block that
+// it places by their paths from the cell ("X1/M1"), and why.
 message AllowUnrelatedConductors {
   repeated string members = 1;
   string why = 2;

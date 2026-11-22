@@ -1,0 +1,66 @@
+"""
+    Statements by path through nested subcells: `core` places XD, inside `shell`, which waives XD's
+    group, a block that it places through its callee; the block's own layout states the same metal
+    of it, two levels down, and places XC itself.
+"""
+
+
+def shell():
+    """`core`, and its own waiver of XD's group."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(i),
+                    right_end(i),
+                ],
+                rows = [
+                    i := cells(core()),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(i),
+            allow_unrelated_conductors(["XD/M1", "XD/M2"], why = "shell's own routing crosses"),
+        ],
+    )
+
+
+def core():
+    """XD, whose pins pass through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(d),
+                    right_end(d),
+                ],
+                rows = [
+                    d := cells("XD"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(d),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c, o),
+                right_end(c, o),
+            ],
+            rows = [
+                c := cells("XC"),
+                o := cells(shell()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c, o),
+        same_metal(["XD/M1", "XD/M2"], coverage = "equal"),
+    ],
+)

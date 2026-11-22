@@ -15,7 +15,15 @@
 //! derived sources of the fixtures of `same_metal` across subcells: the
 //! block's own layout's, which states it of the pair that `pair` draws two
 //! levels down, passes; `amp`'s, which states it of the pair that its callee
-//! `pair` draws, is refused, as the whole file's front end refuses it.
+//! `pair` draws, is refused, as the whole file's front end refuses it. And
+//! on the derived sources of the fixtures of statements by path: the
+//! block's own layout's, which names the groups of XC, which it places, and
+//! of XD, which its subcell `core` places, passes, as does `core`'s, which
+//! waives XD's; another `core`, which waives the group of XC, which it
+//! doesn't place, is refused, as the whole file's front end refuses it; a
+//! block's own layout without subcells that names a block that it doesn't
+//! place is refused; and a subcell two levels up from the block that it
+//! waives, and the block's own layout over both, pass.
 
 use std::process::{Command, Output};
 use std::sync::Arc;
@@ -111,6 +119,7 @@ fn main() {
 
     derived_sources(&runfiles);
     derived_same_metal(&runfiles);
+    derived_paths(&runfiles);
 }
 
 /// `stick_check` on the derived sources of `subcells_pin_internal.stk`, of
@@ -322,4 +331,152 @@ fn derived_same_metal(runfiles: &runfiles::Runfiles) {
         );
         assert_eq!(out.matches(&said).count(), 1, "{said}\n{out}");
     }
+}
+
+/// `stick_check` on the derived sources of `placed_paths.stk` and
+/// `placed_paths_unplaced.stk`, of their block, placing_circuit.txtpb, in
+/// their variant on gf180mcuD, with the part of `core` that the passing
+/// one's call tree gives, the same in both: the block's own layout, given
+/// its subcells' directory, passes with its statements of XC's and XD's
+/// groups; the passing `core`, given its part, passes with its waiver of
+/// XD's; the other is refused for its waiver of XC's.
+fn derived_paths(runfiles: &runfiles::Runfiles) {
+    let file = |flag: &str| runfile(runfiles, flag);
+    let bytes = |flag: &str| std::fs::read(file(flag)).expect(flag);
+    let tmp =
+        std::path::PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join("paths");
+    let path = |name: &str| tmp.join(name).to_string_lossy().into_owned();
+    let message = "ledare.stick_test.StickTestParameters";
+    let pool = Arc::new(DescriptorPool::decode(&bytes("--descriptors")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).unwrap();
+    let facts = Facts::decode(&bytes("--paths_circuit"), &bytes("--empty_images"), layers).unwrap();
+    let pdks = [Pdk::new("gf180mcuD"), Pdk::new("sky130A")];
+    let schema = Schema::new(&pool, message, &pdks).unwrap();
+    let mut parameters = DynamicMessage::new_by_name(pool.clone(), message).unwrap();
+    parameters.merge(&bytes("--paths_parameters")).unwrap();
+    let pdk = pdks[0].clone();
+    let read_file =
+        |flag: &str| read(&std::fs::read_to_string(file(flag)).unwrap(), &schema).unwrap();
+    let passing = read_file("--paths");
+    let unplaced = read_file("--paths_unplaced");
+    let values = evaluate(&passing, &parameters, pdk.clone()).unwrap();
+    let whole = resolve(
+        &passing,
+        &switches(&passing, &parameters, pdk.clone()),
+        &values,
+        &facts,
+    )
+    .unwrap();
+    let core = &whole.subcells[0].part;
+    let level = tmp.join("subcells/level_1/core");
+    std::fs::create_dir_all(&level).unwrap();
+    std::fs::write(level.join("part.binpb"), core.message().encode_to_vec()).unwrap();
+    std::fs::write(path("block.stk"), derived(&passing, None).unwrap()).unwrap();
+    std::fs::write(path("core.stk"), derived(&passing, Some("core")).unwrap()).unwrap();
+    std::fs::write(
+        path("unplaced.stk"),
+        derived(&unplaced, Some("core")).unwrap(),
+    )
+    .unwrap();
+    let variant = format!(
+        "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+        file("--paths_parameters"),
+        file("--paths_circuit"),
+        file("--empty_images"),
+        file("--pdk")
+    );
+    let check = |diagram: &str, flags: &[String]| {
+        Command::new(file("--stick_check"))
+            .arg(format!("--diagram={}", path(diagram)))
+            .arg(format!("--descriptors={}", file("--descriptors")))
+            .arg(format!("--message={message}"))
+            .arg("--pdks=gf180mcuD,sky130A")
+            .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+            .args(flags)
+            .output()
+            .expect("stick_check runs")
+    };
+    let block = check(
+        "block.stk",
+        &[variant.clone(), format!("--subcells={}", path("subcells"))],
+    );
+    let out = String::from_utf8_lossy(&block.stdout);
+    assert_eq!(block.status.code(), Some(0), "{out}");
+    let part = format!("--part={}", level.join("part.binpb").display());
+    let own = check("core.stk", &[variant.clone(), part.clone()]);
+    let out = String::from_utf8_lossy(&own.stdout);
+    assert_eq!(own.status.code(), Some(0), "{out}");
+    let other = check("unplaced.stk", &[variant.clone(), part]);
+    let out = String::from_utf8_lossy(&other.stdout);
+    assert_eq!(other.status.code(), Some(1), "{out}");
+    let said = "`allow_unrelated_conductors` in the subcell `core` names a group of \"XC\", which \
+                it doesn't place";
+    assert_eq!(out.matches(said).count(), 1, "{said}\n{out}");
+
+    // A block's own layout without subcells that names a group of a block
+    // that it doesn't place, given no subcells' directory.
+    let root = read_file("--paths_root_unplaced");
+    std::fs::write(path("root.stk"), derived(&root, None).unwrap()).unwrap();
+    let refused = check(
+        "root.stk",
+        &[variant.clone(), format!("--subcells={}", path("none"))],
+    );
+    let out = String::from_utf8_lossy(&refused.stdout);
+    assert_eq!(refused.status.code(), Some(1), "{out}");
+    for word in ["allow_unrelated_conductors", "same_metal"] {
+        let said = format!(
+            "`{word}` in the block's own layout names a group of \"XD\", which it doesn't place"
+        );
+        assert_eq!(out.matches(&said).count(), 1, "{said}\n{out}");
+    }
+
+    // Two levels down: `shell` waives the group of XD, which its callee
+    // `core` places, and the block's own layout states its same metal.
+    let nested = read_file("--paths_nested");
+    let values = evaluate(&nested, &parameters, pdk.clone()).unwrap();
+    let tree = resolve(
+        &nested,
+        &switches(&nested, &parameters, pdk.clone()),
+        &values,
+        &facts,
+    )
+    .unwrap();
+    let part_of = |name: &str| {
+        &tree
+            .subcells
+            .iter()
+            .find(|s| s.name == name)
+            .expect(name)
+            .part
+    };
+    let shell = tmp.join("nested/level_1/shell");
+    let core = tmp.join("nested/level_2/core");
+    for (level, name) in [(&shell, "shell"), (&core, "core")] {
+        std::fs::create_dir_all(level).unwrap();
+        std::fs::write(
+            level.join("part.binpb"),
+            part_of(name).message().encode_to_vec(),
+        )
+        .unwrap();
+    }
+    std::fs::write(shell.join("call.core"), b"").unwrap();
+    std::fs::write(path("nested.stk"), derived(&nested, None).unwrap()).unwrap();
+    std::fs::write(path("shell.stk"), derived(&nested, Some("shell")).unwrap()).unwrap();
+    let block = check(
+        "nested.stk",
+        &[variant.clone(), format!("--subcells={}", path("nested"))],
+    );
+    let out = String::from_utf8_lossy(&block.stdout);
+    assert_eq!(block.status.code(), Some(0), "{out}");
+    let waiving = check(
+        "shell.stk",
+        &[
+            variant.clone(),
+            format!("--part={}", shell.join("part.binpb").display()),
+            format!("--callee={}", core.join("part.binpb").display()),
+        ],
+    );
+    let out = String::from_utf8_lossy(&waiving.stdout);
+    assert_eq!(waiving.status.code(), Some(0), "{out}");
 }

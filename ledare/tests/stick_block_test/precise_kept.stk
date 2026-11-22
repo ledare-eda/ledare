@@ -1,0 +1,40 @@
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ground, pair),
+                d1_col := column(
+                    "d1",
+                    width = pin_width,
+                    to = "top",
+                    pin = "top",
+                    why = """
+                        a parent's vias land on the pin columns from m4 by via3, and the lowering
+                        holds a via's pad within the pin: on sky130A 330 nm, via2's pad from m2; on
+                        gf180mcuD both pads are 280 nm across, m3's least
+                    """,
+                ),
+                d2_col := column("d2", width = pin_width, to = "top", pin = "top"),
+                right_end(ground, pair),
+                g_col := column("g", width = pin_width, to = ["top", "bottom"], pin = True),
+                s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                ground := rail("s", contacts(pair, "s"), s_col),
+                t_d := track(
+                    wire("d1", contacts(pair, "d1"), d1_col),
+                    wire("d2", contacts(pair, "d2"), d2_col),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_g := track(wire("g", gate(pair, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d1", "d2", "s"]),
+        leave_open("m4", "m5", why = "a parent routes over the precise pair"),
+        same_metal(["M1", "M2"], coverage = "none"),
+    ],
+)

@@ -1607,3 +1607,342 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# What `precise`'s pair falls short of as `matched`'s diagram draws it, two
+# fingers side by side at the least length, on both PDKs: the rules of its
+# placement that the precise preset asks for, and the same coupling of its
+# drains; a fixture whose subject is what a parent's metal does over its
+# gates, which it keeps clear.
+_PRECISE_SHORTFALLS = {
+    pdk: {
+        "matching": {
+            "M1/M2: common centroid": {"why": "a fixture of a parent's metal over a precise pair: its two fingers side by side"},
+            "M1/M2: current direction": {"why": "the pair shares its source, between its halves"},
+            "M1/M2: dummies": {"why": "nothing beside the row's ends, as `matched`'s diagram draws it"},
+            "M1/M2: interdigitation": {"why": "a fixture of a parent's metal over a precise pair: its two fingers side by side"},
+        },
+        "symmetry": {
+            "M1/M2: same coupling": {"why": "side by side, the halves' drains couple unalike to the gate that they share"},
+        },
+    }
+    for pdk in ("gf180mcuD", "sky130A")
+}
+
+# A block of a precise pair, `precise_match` of a symmetric pair, at
+# `drawn`'s sizes, precise.stk, `matched`'s diagram, leaving m4 and m5 open
+# for a parent's metal: `over_precise`'s child, whose group asks for no
+# unrelated conductors and the same metal, which its parent states by its
+# members' paths.
+ledare_block(
+    name = "precise",
+    srcs = [
+        "precise.py",
+    ],
+    generator = "precise:precise",
+    guideline_declines = {
+        pdk: declines | {"matching": {"M1/M2: non-minimum size": {
+            "why": "a fixture of a parent's metal over a precise pair, at the least length",
+        }}}
+        for pdk, declines in _MATCHED_DECLINES.items()
+    },
+    known_violations = _PRECISE_SHORTFALLS,
+    layout = "precise.stk",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "precise.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED | {
+        "drops": "a fixture of the stick diagrams' actions, which simulates nothing: its spec declares no DC state",
+    },
+    deps = [":drawn_py_pb2"],
+)
+
+# `precise` keeping all its own metal off its pair's gates, its own
+# `same_metal(["M1", "M2"], coverage = "none")`, precise_kept.stk: where
+# `precise`'s own m1 of d1 stands over the end of M1's gate on gf180mcuD,
+# as `matched`'s diagram draws it, this child's lowering keeps it off, so
+# that `over_precise_none`, its parent, can keep every drawing's metal off
+# the pair.
+ledare_block(
+    name = "precise_kept",
+    srcs = [
+        "precise.py",
+    ],
+    generator = "precise:precise",
+    guideline_declines = {
+        pdk: declines | {"matching": {"M1/M2: non-minimum size": {
+            "why": "a fixture of a parent's metal over a precise pair, at the least length",
+        }}}
+        for pdk, declines in _MATCHED_DECLINES.items()
+    },
+    known_violations = _PRECISE_SHORTFALLS,
+    layout = "precise_kept.stk",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "precise.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED | {
+        "drops": "a fixture of the stick diagrams' actions, which simulates nothing: its spec declares no DC state",
+    },
+    deps = [":drawn_py_pb2"],
+)
+
+proto_library(
+    name = "over_precise_proto",
+    srcs = ["over_precise.proto"],
+    deps = [":drawn_proto"],
+)
+
+py_proto_library(
+    name = "over_precise_py_pb2",
+    deps = [":over_precise_proto"],
+)
+
+# The descriptors of over_precise's messages and the condition's, which its
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "over_precise_descriptors",
+    deps = [
+        ":over_precise_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# `over_precise`'s single cuts, its child's, which the child's cell states,
+# restated where it places it.
+_OVER_PRECISE_DECLINES = {
+    pdk: {"redundant_cuts": declines["redundant_cuts"]}
+    for pdk, declines in _MATCHED_DECLINES.items()
+}
+
+# A block drawn from its stick diagram that routes over a placed block's
+# precise pair on a layer that the block leaves open, over_precise.stk: X1,
+# `precise`, its pins passed through, and a and n, nets of the block's own
+# that it passes through on m4 from its bottom edge to its top, across X1, n
+# over M1's gate where nothing keeps it off. Stating nothing of X1's group,
+# its lowering holds the group by default, keeping n's column off its gates
+# within MP.10's 1 %, which its matching test holds: unheld, n would stand
+# over M1's gate; its variants state the group by its members' paths
+# (`OverPreciseParameters.statement`).
+ledare_block(
+    name = "over_precise",
+    srcs = [
+        "over_precise.py",
+    ],
+    children = {"precise": ":precise"},
+    generator = "over_precise:over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    layout = "over_precise.stk",
+    # None of its own: its children's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "over_precise.bench",
+        descriptors = ":over_precise_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "over_precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":over_precise_py_pb2"],
+)
+
+# What X1's group falls short of where n's column crosses M1's gate, which a
+# waiver lets it, by the drawing whose waiver it is, the block's own or its
+# subcell's: the matching test measures the group as it is drawn, and the
+# waiver changes the keep-off alone; nor does the lowering hold X1's same
+# metal, which no statement of the block's states.
+_OVER_PRECISE_WAIVED = {
+    drawing: {
+        pdk: {"matching": {
+            "X1:M1/M2: no unrelated conductors": {
+                "why": "a fixture of %s waiver by path: its column of n crosses M1's gate" % drawing,
+            },
+            "X1:M1/M2: same metal": {
+                "why": "n's column crosses M1's gate alone, and the block states no same metal",
+            },
+        }}
+        for pdk in ("gf180mcuD", "sky130A")
+    }
+    for drawing in ("a parent's", "a subcell's")
+}
+
+# The block waiving X1's group's keep-off by its members' paths
+# (`allow_unrelated_conductors`), its column of n over M1's gate, which the
+# matching test names at the block's own drawing with the waiver's reason.
+ledare_variant(
+    name = "over_precise_waived",
+    block = ":over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    known_violations = _OVER_PRECISE_WAIVED["a parent's"],
+    parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# The block stating the same metal over X1's gates by its members' paths,
+# none of any drawing's metal over them (`same_metal(..., coverage =
+# "none")`), which the lowering holds and `finish` checks of the whole
+# finished cell, X1's own metal among it: over `precise_kept`, which keeps
+# its own metal off the pair. Over `precise`, whose own m1 of d1 stands over
+# the end of M1's gate on gf180mcuD, the lowering refuses the statement
+# with a conflict that no solve can hold, as no routing can move X1's own
+# metal off, which over_precise_none_test.py holds.
+ledare_block(
+    name = "over_precise_none",
+    srcs = [
+        "over_precise.py",
+    ],
+    children = {"precise": ":precise_kept"},
+    generator = "over_precise:over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    layout = "over_precise.stk",
+    parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "over_precise.bench",
+        descriptors = ":over_precise_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "over_precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":over_precise_py_pb2"],
+)
+
+# The block that also runs X1's gate net g up across the pair on m4, from a
+# track below X1 to its own top edge, and states nothing of the pair's
+# group: g is both members' own net, so the lowering's default hold, no
+# unrelated conductors, lets it cross either gate, and it stands where its
+# solve puts it, over one member's gate alone, which falls short of the same
+# metal that the pair asks for, as `over_precise_equal` doesn't.
+ledare_variant(
+    name = "over_precise_unequal",
+    block = ":over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    known_violations = {
+        pdk: {"matching": {"X1:M1/M2: same metal": {
+            "why": "a fixture of what the same metal by equal coverage holds: g's column crosses one member's gate alone",
+        }}}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# The block stating the same metal over X1's gates by its members' paths
+# at equal coverage (`same_metal(..., coverage = "equal")`), its column of g
+# crossing the pair as `over_precise_unequal`'s does, which the lowering
+# then places so that each member's share under it is the same.
+ledare_variant(
+    name = "over_precise_equal",
+    block = ":over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# The block whose subcell `core` places X1 and crosses it as over_precise
+# does, over_precise_def.stk, and waives X1's group by its members' paths
+# for its own column, which the flatten keeps in core's scope and the
+# matching test names at core's drawing.
+ledare_block(
+    name = "over_precise_def",
+    srcs = [
+        "over_precise.py",
+    ],
+    children = {"precise": ":precise"},
+    generator = "over_precise:over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    known_violations = _OVER_PRECISE_WAIVED["a subcell's"],
+    layout = "over_precise_def.stk",
+    # None of its own: its child's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "over_precise.bench",
+        descriptors = ":over_precise_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "over_precise.spec",
+        types = [],
+    ),
+    subcell_depth = 1,
+    unchecked = _UNCHECKED,
+    deps = [":over_precise_py_pb2"],
+)
+
+# A parent's waiver of a placed block's group by its members' paths, the
+# block's own and its subcell's, on `over_precise_waived`'s and
+# `over_precise_def`'s cells and matching reports as their actions wrote
+# them, on both PDKs (over_precise_test.py): each recorded by the members'
+# paths, the subcell's in its scope, and named at its own drawing.
+py_test(
+    name = "over_precise_test",
+    size = "small",
+    srcs = ["over_precise_test.py"],
+    args = [
+        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
+            "over_precise_waived_%s_cells.binpb" % pdk,
+            "over_precise_waived_%s_matching_report" % pdk,
+            "over_precise_def_%s_cells.binpb" % pdk,
+            "over_precise_def_%s_matching_report" % pdk,
+        )])
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":%s_%s_%s" % (name, pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for name in ("over_precise_waived", "over_precise_def")
+        for output in ("cells.binpb", "matching_report")
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# `over_precise` stating the same metal at coverage "none" on gf180mcuD,
+# over `precise`, whose own m1 of d1 stands over the end of M1's gate: the
+# lowering refuses it by the child's own coverage, a conflict at the
+# statement's line and the line of the row of cells that places the child,
+# which a sweep of the block reports as the variant's error
+# (over_precise_none_test.py). Small: the sweep stops at the drawing.
+py_test(
+    name = "over_precise_none_test",
+    size = "small",
+    srcs = ["over_precise_none_test.py"],
+    args = ["$(rlocationpath :over_precise_sweep_arguments)"],
+    data = [
+        ":over_precise_sweep",
+        ":over_precise_sweep_arguments",
+    ],
+    deps = [
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)

@@ -1,0 +1,176 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures of statements of a placed block's matched
+# groups by their members' paths: `placing`, which places two pairs, XC
+# and XD, of `pair`, whose M1 and M2 ask for no unrelated conductors and the
+# same metal, M3 and M4 for no unrelated conductors alone, and M5, M6 and the
+# resistor R1 for the same metal.
+top: "placing"
+modules {
+  name: "placing"
+  kind: MANUFACTURABLE
+  ports { name: "xp" direction: INOUT role: SIGNAL }
+  ports { name: "xn" direction: INOUT role: SIGNAL }
+  ports { name: "dp" direction: INOUT role: SIGNAL }
+  ports { name: "dn" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "dn", "dp", "vss", "xn", "xp" ]
+
+    instances {
+      name: "XC"
+      module: "pair"
+      connections { port: "n" net: "xn" }
+      connections { port: "p" net: "xp" }
+      connections { port: "vss" net: "vss" }
+    }
+
+    instances {
+      name: "XD"
+      module: "pair"
+      connections { port: "n" net: "dn" }
+      connections { port: "p" net: "dp" }
+      connections { port: "vss" net: "vss" }
+    }
+  }
+}
+modules {
+  name: "pair"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INOUT role: SIGNAL }
+  ports { name: "n" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "n", "p", "vss" ]
+
+    devices {
+      name: "M1"
+      mosfet {
+        d: "p"
+        g: "n"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "n"
+        g: "p"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "p"
+        g: "p"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "n"
+        g: "n"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M5"
+      mosfet {
+        d: "p"
+        g: "vss"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M6"
+      mosfet {
+        d: "n"
+        g: "vss"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "p"
+        b: "n"
+        body: "vss"
+        cell: "res"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [ NO_UNRELATED_CONDUCTORS, EQUAL_METAL_COVERAGE ]
+      }
+    }
+    intents {
+      match {
+        members: [ "M3", "M4" ]
+        geometry: [ NO_UNRELATED_CONDUCTORS ]
+      }
+    }
+    intents {
+      match {
+        members: [ "M5", "M6", "R1" ]
+        geometry: [ EQUAL_METAL_COVERAGE ]
+      }
+    }
+  }
+}

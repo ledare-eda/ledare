@@ -8,7 +8,7 @@
 use buffa::{EnumValue, Message};
 use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Mosfet, Netlist, PdkCapacitor, PdkResistor, Polarity, Port,
-    SymmetryPair, device, port,
+    SymmetryPair, device, match_group, port,
 };
 use pdk_rust_proto::ledare::Pdk;
 
@@ -884,6 +884,124 @@ fn unrelated_conductors_are_allowed_over_a_whole_group_that_asks_for_none() {
             "blk: {part}: its devices aren't all the members of one matched group of blk's that \
              asks for no unrelated conductors (those that do: none)"
         )
+    );
+}
+
+/// A parent, `top`, of the tests' block with `intents`: XC, one instance of
+/// it, and X1, an instance of `outer`, which places another, X3.
+fn parent(intents: Vec<Intent>) -> Package {
+    let child = block(intents);
+    let instance = |name: &str, module: &str| circuit_rust_proto::ledare::Instance {
+        name: name.into(),
+        module: module.into(),
+        ..Default::default()
+    };
+    let placing = |name: &str, instances| Module {
+        name: name.into(),
+        body: Some(
+            Netlist {
+                instances,
+                ..Default::default()
+            }
+            .into(),
+        ),
+        ..Default::default()
+    };
+    Package {
+        modules: vec![
+            placing("top", vec![instance("XC", "blk"), instance("X1", "outer")]),
+            placing("outer", vec![instance("X3", "blk")]),
+            child.modules[0].clone(),
+        ],
+        top: "top".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_placed_blocks_group_is_named_whole_by_its_members_paths() {
+    let tech = sky130();
+    let package = parent(intents());
+    let placed = rows();
+    let at = layout(&package, &tech, Some(&placed));
+    let same = |members: &[&str]| {
+        Stated::SameMetal(SameMetal {
+            members: v(members),
+            coverage: Coverage::Nothing,
+        })
+    };
+    // At any depth, in any order.
+    assert_eq!(problem(&at, &[], &[allowed(&["XC/M2", "XC/M1"])]), "");
+    assert_eq!(problem(&at, &[], &[allowed(&["X1/X3/M1", "X1/X3/M2"])]), "");
+    assert_eq!(problem(&at, &[], &[same(&["XC/M1", "XC/M2"])]), "");
+    // A waiver may be stated before the rows, as of the block's own.
+    assert_eq!(
+        problem(
+            &layout(&package, &tech, None),
+            &[],
+            &[allowed(&["XC/M1", "XC/M2"])]
+        ),
+        ""
+    );
+    let mixed = allowed(&["XC/M1", "M1"]);
+    assert_eq!(
+        problem(&at, &[], std::slice::from_ref(&mixed)),
+        format!(
+            "top: {mixed}: names M1 by their names and XC/M1 by their paths, where a matched \
+             group is one block's, the layout's own devices by their names or one placed \
+             block's by their paths"
+        )
+    );
+    for members in [&["XC/M0", "XC/M1"][..], &["XC/M1", "X1/X3/M2"][..]] {
+        let part = allowed(members);
+        assert_eq!(
+            problem(&at, &[], std::slice::from_ref(&part)),
+            format!(
+                "top: {part}: its devices aren't all the members of one matched group of a \
+                 block that the rows of cells place that asks for no unrelated conductors \
+                 (those that do: XC:M1/M2, X1/X3:M1/M2)"
+            )
+        );
+    }
+    // A group that asks for no unrelated conductors alone serves no
+    // statement of the same metal.
+    let unrelated = parent(vec![matched(
+        &["M1", "M2"],
+        &[match_group::Geometry::NO_UNRELATED_CONDUCTORS],
+    )]);
+    let pair = same(&["XC/M1", "XC/M2"]);
+    assert_eq!(
+        problem(
+            &layout(&unrelated, &tech, Some(&placed)),
+            &[],
+            std::slice::from_ref(&pair)
+        ),
+        format!(
+            "top: {pair}: the group XC:M1/M2 doesn't ask for the same metal \
+             (EqualMetalCoverage, which the moderate and precise presets include), the intent \
+             that it serves"
+        )
+    );
+    // A group of a MOSFET pair and a resistor asks for it, but the resistor
+    // has no gate to hold.
+    let with_resistor = parent(vec![matched(
+        &["M1", "M2", "R1"],
+        &[match_group::Geometry::EQUAL_METAL_COVERAGE],
+    )]);
+    let three = same(&["XC/M1", "XC/M2", "XC/R1"]);
+    assert_eq!(
+        problem(
+            &layout(&with_resistor, &tech, Some(&placed)),
+            &[],
+            std::slice::from_ref(&three)
+        ),
+        format!("top: {three}: XC/R1 is not a MOSFET of a block that the rows of cells place")
+    );
+    // Its own block's devices stay its own: M1 isn't top's.
+    let own = same(&["M1", "M2"]);
+    assert_eq!(
+        problem(&at, &[], std::slice::from_ref(&own)),
+        format!("top: {own}: M1 and M2 are not MOSFETs of top")
     );
 }
 

@@ -1529,6 +1529,59 @@ class LinesTest(unittest.TestCase):
         ):
             self.assertIn(words, found.result)
 
+    def test_a_parents_waiver_of_a_placed_blocks_group_is_its_own(self) -> None:
+        """A placed block's group, X1's, which the parent waives by its
+        members' paths for its own routing, and a subcell of the parent's,
+        `core`, for its own: each waiver is named in its drawing, the
+        parent's in the cell's own drawing, as the group is X1's; and X1's
+        own conductors over it, which the parent's waiver doesn't cover, as
+        what no waiver covers."""
+        report = verification_pb2.MatchingReport(
+            cell="parent",
+            pdk="gf180mcuD",
+            groups=[
+                verification_pb2.MatchingGroup(
+                    name="X1:M1/M2",
+                    level="precise",
+                    meets="precise",
+                    rules=[
+                        verification_pb2.MatchingRule(
+                            rule="no unrelated conductors",
+                            passed=True,
+                            crossings=[
+                                verification_pb2.MatchingCrossing(percent=0.4),
+                                verification_pb2.MatchingCrossing(
+                                    drawing="X1", percent=0.2
+                                ),
+                                verification_pb2.MatchingCrossing(
+                                    drawing="core", percent=0.3
+                                ),
+                            ],
+                        )
+                    ],
+                    waivers=[
+                        verification_pb2.MatchingWaiver(
+                            why="the parent's column crosses the pair"
+                        ),
+                        verification_pb2.MatchingWaiver(
+                            drawing="core", why="core's column"
+                        ),
+                    ],
+                )
+            ],
+        )
+        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        for words in (
+            "Allows unrelated conductors over or under `X1:M1/M2` in the cell's "
+            "own drawing (0.4 % of a member's area): the parent's column crosses "
+            "the pair",
+            "Allows unrelated conductors over or under `X1:M1/M2` in `core`'s own "
+            "drawing (0.3 % of a member's area): core's column",
+            "Unrelated conductors over or under `X1:M1/M2` in `X1`'s own drawing "
+            "(0.2 % of a member's area), which no waiver covers",
+        ):
+            self.assertIn(words, found.result)
+
     def test_a_same_well_shortfall_goes_to_its_pdks_line(self) -> None:
         """The same well is a guideline of gf180mcuD's, MP.13, which its
         sign-off file names: a group that falls short of it fails the

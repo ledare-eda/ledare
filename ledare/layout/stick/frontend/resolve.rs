@@ -316,9 +316,17 @@ pub fn resolve_derived(
             let (variant, mut diagnostics) =
                 checked(&document.layout, switches.block(), values, facts, &exports);
             diagnostics.extend(ungiven(&variant, &exports));
-            // Its `same_metal`'s devices: its own rows' or its callees'.
+            // Its `same_metal`'s devices: its own rows' or its callees'; and
+            // the blocks whose groups its statements name by path: those
+            // that it places, itself or through its callees.
             diagnostics.extend(parts::unrowed_same_metal_derived(
                 &variant, None, callees, facts,
+            ));
+            let called: Vec<&parts::Part> = callees.iter().collect();
+            diagnostics.extend(parts::unplaced_paths(
+                "the block's own layout",
+                &variant,
+                &parts::placed(&variant, &called),
             ));
             (variant, diagnostics)
         }
@@ -332,12 +340,19 @@ pub fn resolve_derived(
                 &exports,
             );
             diagnostics.extend(ungiven(&variant, &exports));
-            // Its `same_metal`'s devices: its own rows' alone.
+            // Its `same_metal`'s devices: its own rows' alone; and the
+            // blocks whose groups its statements name by path: those that
+            // it places, itself or through its callees.
             diagnostics.extend(parts::unrowed_same_metal_derived(
                 &variant,
                 Some(&part.name),
                 callees,
                 facts,
+            ));
+            diagnostics.extend(parts::unplaced_paths(
+                &format!("the subcell `{}`", part.name),
+                &variant,
+                &part.instances,
             ));
             if diagnostics.is_empty() {
                 // What it owns and its axis, which its drawing and its
@@ -982,6 +997,37 @@ impl<'a> Builder<'a> {
                 }
             } else if !self.facts.devices.contains_key(device) {
                 self.fail(range, format!("{device:?} is no device of the schematic"));
+            }
+        }
+        devices
+    }
+
+    /// The members of a statement of a matched group, `same_metal`'s or
+    /// `allow_unrelated_conductors`': the schematic's own devices, or a
+    /// placed block's by their paths ("XC/M1", "X1/X3/M1"), each from an
+    /// instance of the schematic's, which the statement's checks hold to one
+    /// of the groups of the blocks that the schematic places
+    /// (`Checker::group`).
+    fn members(&mut self, devices: Vec<String>, range: Span) -> Vec<String> {
+        let (paths, own): (Vec<String>, Vec<String>) =
+            devices.iter().cloned().partition(|d| d.contains('/'));
+        self.devices(own, range);
+        for path in &paths {
+            let instance = path.split('/').next().unwrap_or_default();
+            let placed = self
+                .facts
+                .devices
+                .get(instance)
+                .is_some_and(|d| d.kind == DeviceKind::Instance);
+            if !placed {
+                self.fail(
+                    range,
+                    format!(
+                        "{path:?} names a device of no block of the schematic's: a path names a \
+                         placed block's device from one of the schematic's instances, as \
+                         \"XC/M1\""
+                    ),
+                );
             }
         }
         devices
@@ -2498,7 +2544,7 @@ impl<'a> Builder<'a> {
             }
             K::SameMetal { devices, coverage } => {
                 let devices = self.value(devices).unwrap_or_default();
-                let devices = self.devices(devices, statement.range);
+                let devices = self.members(devices, statement.range);
                 let coverage = match self.value(coverage).as_deref() {
                     Some("equal") => Coverage::Equal,
                     _ => Coverage::None,
@@ -2530,7 +2576,7 @@ impl<'a> Builder<'a> {
             K::AllowUnrelatedConductors { devices } => {
                 let devices = self.value(devices).unwrap_or_default();
                 StatementKind::AllowUnrelatedConductors {
-                    devices: self.devices(devices, statement.range),
+                    devices: self.members(devices, statement.range),
                 }
             }
             K::Abut { edges } => StatementKind::Abut {

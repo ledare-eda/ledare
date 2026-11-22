@@ -2752,27 +2752,39 @@ under a member's units, the largest share of a member's area that its own
 conductors cover (`MatchingRule.crossings`), each conductor's drawing by its
 path in the report's cell (`Shape.scope`, composed with its instance's path, as
 `Cell.flat` names it), and the group records each drawing's waiver at that
-drawing (`MatchingGroup.waivers`): the holder's own, and each flattened
-subcell's of its stick diagram. The sign-off table names each waiver with its
-own drawing's share, on the line of no unrelated conductors alone, whether the
-line passes or fails, and, beside a group that a drawing waives, each other
-drawing's share as what no waiver covers, in words of the conductors over or
-under the group's units, a transistor's gates, a resistor's strips or a
-capacitor's plates. A block that restates a waiver for its straps over a
-subcell's group, as the folded cascode cut into subcells does for M1/M2, M3/M4
-and M9/M10, covers its own m4 straps, and each subcell's waiver its own m3
-columns. The verdict is the rule's, as before: a waiver changes the keep-off,
-never the measure, and a shortfall is listed by the block. A group that several
-diagrams draw is the block's own layout's to waive (routing.md, "Waivers of a
-matched group across a cut"), so a subcell's conductors over it are named as
-what no waiver covers. *Rejected:* the first waiver that names the group for
-every crossing (the block's restated waiver took the subcell's columns, and the
-report credited every crossing to the block's whole drawing, the subcell's
-waiver never read); a block's waiver for its whole cell (it would explain a
-subcell's routing that the block's lowering never drew, as D4 holds a reason to
-what its own drawing draws, and as a subcell's waiver never covers its placer's
-metal); a share for each waiver read from the conductors' places (the drawing
-that drew a conductor is recorded, not inferred).
+drawing (`MatchingGroup.waivers`): of every cell that encloses the group, the
+holder and each cell that places it, at any depth, the report's cell among them,
+its own and each of its flattened subcells', nested ones too. The holder names
+the members by their names, and an enclosing cell by their paths from it, as a
+parent waives a placed block's group ("X3/M1" in X1's cell, "X1/X3/M1" in the
+report's), which its lowering holds by default (routing.md, "The lowering keeps
+other nets' routing off a placed block's matched gates, ..."). So a parent's
+waiver covers its own routing over the block, never the block's own drawing, as
+a block's waiver covers its own and never its parent's (the user's decision of
+2026-11-22). The sign-off table names each waiver with its own drawing's share,
+on the line of no unrelated conductors alone, whether the line passes or fails,
+and, beside a group that a drawing waives, each other drawing's share as what no
+waiver covers, in words of the conductors over or under the group's units, a
+transistor's gates, a resistor's strips or a capacitor's plates. A block that
+restates a waiver for its straps over a subcell's group, as the folded cascode
+cut into subcells does for M1/M2, M3/M4 and M9/M10, covers its own m4 straps,
+and each subcell's waiver its own m3 columns. The verdict is the rule's, as
+before: a waiver changes the keep-off, never the measure, and a shortfall is
+listed by the block. A group that several diagrams draw is the block's own
+layout's to waive (routing.md, "Waivers of a matched group across a cut"), so a
+subcell's conductors over it are named as what no waiver covers. *Rejected:* the
+first waiver that names the group for every crossing (the block's restated
+waiver took the subcell's columns, and the report credited every crossing to the
+block's whole drawing, the subcell's waiver never read); a block's waiver for
+its whole cell (it would explain a subcell's routing that the block's lowering
+never drew, as D4 holds a reason to what its own drawing draws, and as a
+subcell's waiver never covers its placer's metal); a share for each waiver read
+from the conductors' places (the drawing that drew a conductor is recorded, not
+inferred); a child's waiver read as covering its parent's routing over it too
+(the child's reason doesn't explain the parent's wire, and the parent's
+lowering, which holds the group by default, would have added metal that the
+report then charges to the parent); the holder's waivers alone (a parent can
+only waive a placed block's group in its own cell, whose drawing crosses it).
 
 **Every matched group asks for the same contact positions, GF180MCU's DFM.10, in
 every preset: each member's contacts stand in its sources, and in its drains, as

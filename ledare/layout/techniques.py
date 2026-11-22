@@ -34,6 +34,7 @@ drain beside them, as fingers.py recognises them.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from types import MappingProxyType
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core, fingers
@@ -75,6 +76,7 @@ from ledare.layout.statements import (
     TwoCuts,
     Widened,
     allowed_unrelated,
+    by_path,
     counts_over_gate,
     gates,
     given_layers,
@@ -929,24 +931,46 @@ def covered_gates(
     metal: Collection[Shape],
     statements: Sequence[SameMetal],
     mosfets: Mapping[str, circuit_pb2.Mosfet],
+    placed: Mapping[str, tuple[Sequence[Rect], int]] = MappingProxyType({}),
 ) -> list[str]:
     """How the metal over matched devices' gates breaks `statements`: for
     coverage "none", the shapes of `metal` (the cell's, with its subcells'
     and its placed blocks', by the nets that the cell names: every
     drawing's, as the finished group holds them) on each conductor of
-    `COVERING` that cover any of each member's gates (`drawn_gates`, among
-    `drawings`, the shapes of each drawing of the layout's own, the cell's
-    and its subcells'), layer by layer, with their nets and the share of
-    the member's gate area under them, as the matching test's same metal
-    measures it on each layer; and a member with other than its fingers
-    times its multiplier in the cell, which the gates would leave out."""
+    `COVERING` that cover any of each member's gates, layer by layer, with
+    their nets and the share of the member's gate area under them, as the
+    matching test's same metal measures it on each layer; and a member with
+    other than its fingers times its multiplier in the cell, which the
+    gates would leave out. A member of the block's own has its gates among
+    `drawings` (`drawn_gates`), the shapes of each drawing of the layout's
+    own, the cell's and its subcells'; one of a placed block's, named by its
+    path ("XC/M1"), has them in `placed`, with its fingers, where the
+    layout puts them (`placed_gates.placed_groups`)."""
     problems: list[str] = []
     for statement in statements:
-        found = drawn_gates(drawings, statement, mosfets)
+        if by_path(statement.members):
+            # A member that no record gives and whose block's cell gives no
+            # gates, as a cell drawn elsewhere: the statement can't be
+            # checked, which an empty set of gates would pass, or divide by.
+            unread = [m for m in statement.members if placed.get(m, ((), 0))[1] <= 0]
+            if unread:
+                has, it = ("has", "it") if len(unread) == 1 else ("have", "them")
+                problems.append(
+                    f"{statement}: {' and '.join(unread)} {has} no gates that the "
+                    f"layout reads: no row of cells records {it}, and the block's "
+                    "cell gives none, as a cell drawn elsewhere, so nothing "
+                    "measures the metal over them"
+                )
+                continue
+            found = {m: list(placed[m][0]) for m in statement.members}
+            counts = {m: placed[m][1] for m in statement.members}
+        else:
+            found = drawn_gates(drawings, statement, mosfets)
+            counts = {m: _count(mosfets[m]) for m in statement.members}
         short = [
-            f"{m} has {len(found[m])} of its {_count(mosfets[m])} fingers"
+            f"{m} has {len(found[m])} of its {counts[m]} fingers"
             for m in statement.members
-            if len(found[m]) != _count(mosfets[m])
+            if len(found[m]) != counts[m]
         ]
         if short:
             problems.append(f"{statement}: {'; '.join(short)} in the cell")

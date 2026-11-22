@@ -1,0 +1,44 @@
+"""Statements by path that name no placed block's group whole."""
+
+
+def core():
+    """XD, whose pins pass through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(d),
+                    right_end(d),
+                ],
+                rows = [
+                    d := cells("XD"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(d),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c, k),
+                right_end(c, k),
+            ],
+            rows = [
+                c := cells("XC"),
+                k := cells(core()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c, k),
+        same_metal(["XC/M3", "XC/M4"], coverage = "none"),
+        same_metal(["XC/M5", "XC/M6", "XC/R1"], coverage = "none"),
+        allow_unrelated_conductors(["XC/M1", "XD"], why = "mixed"),
+        allow_unrelated_conductors(["XC/M1", "XD/M2"], why = "two blocks"),
+    ],
+)

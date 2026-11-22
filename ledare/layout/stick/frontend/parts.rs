@@ -582,6 +582,67 @@ pub(crate) fn unrowed_same_metal_derived(
     unrowed_in(&name, variant, &others, block, !callees.is_empty(), facts)
 }
 
+/// The statements of the diagram called `diagram` in diagnostics ("the
+/// subcell `core`", "the block's own layout"), whose layout in a variant is
+/// `variant` and which places `instances` there, by its own rows of cells
+/// or through the subcells that it calls ([`placed`]), that name a matched
+/// group of a block that it doesn't place by its members' paths ("XC/M1"),
+/// each a refusal at the statement: a statement covers its own drawing's
+/// routing, so it names a group of a block that its drawing places, as a
+/// diagram that names another's block would hold a group that its routing
+/// may never reach, and a placed block whose rows the layout never draws.
+pub(crate) fn unplaced_paths(
+    diagram: &str,
+    variant: &Variant,
+    instances: &[String],
+) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    for statement in &variant.statements {
+        let (devices, word) = match &statement.kind {
+            StatementKind::SameMetal { devices, .. } => (devices, "same_metal"),
+            StatementKind::AllowUnrelatedConductors { devices } => {
+                (devices, "allow_unrelated_conductors")
+            }
+            _ => continue,
+        };
+        let blocks: BTreeSet<&str> = (devices.iter())
+            .filter_map(|d| d.split_once('/').map(|(block, _)| block))
+            .collect();
+        for block in blocks {
+            if !instances.iter().any(|i| i == block) {
+                found.push(Diagnostic::new(
+                    statement.range,
+                    format!(
+                        "`{word}` in {diagram} names a group of {block:?}, which it doesn't \
+                         place: a statement covers its own drawing, and names a group of a \
+                         block that its rows of cells place, or those of a subcell that it \
+                         calls"
+                    ),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// The instances that `variant`, a diagram's layout in a variant, places:
+/// those in its own rows of cells, and those that the subcells that it calls
+/// own, of `parts`, which own their own callees'.
+pub(crate) fn placed(variant: &Variant, parts: &[&Part]) -> Vec<String> {
+    let mut found: Vec<String> = Drawn::of(variant)
+        .instances
+        .into_iter()
+        .map(|(instance, _)| instance)
+        .collect();
+    let called = callees(variant);
+    for part in parts.iter().filter(|p| called.contains(&p.name)) {
+        found.extend(part.instances.iter().cloned());
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// The devices in `variant`'s rows of transistors.
 fn rowed(variant: &Variant) -> impl Iterator<Item = &str> {
     variant.things.iter().flat_map(|thing| match &thing.def {
@@ -862,7 +923,12 @@ pub(crate) fn check_tree(
                         subcell.name
                     ),
                 )),
-                StatementKind::AllowUnrelatedConductors { devices } => {
+                // A placed block's group, which the block draws whole, is
+                // the subcell's to waive where it places the block
+                // ([`unplaced_paths`]).
+                StatementKind::AllowUnrelatedConductors { devices }
+                    if !devices.iter().any(|d| d.contains('/')) =>
+                {
                     let mut members = devices.clone();
                     members.sort();
                     // A member that another diagram draws, a subcell that
@@ -892,6 +958,21 @@ pub(crate) fn check_tree(
                 _ => {}
             }
         }
+    }
+    // The blocks whose groups each diagram's statements name by path: those
+    // that it places, itself or through the subcells that it calls.
+    let every: Vec<&Part> = parts.values().copied().collect();
+    found.extend(unplaced_paths(
+        "the block's own layout",
+        block,
+        &placed(block, &every),
+    ));
+    for subcell in subcells {
+        found.extend(unplaced_paths(
+            &format!("the subcell `{}`", subcell.name),
+            &subcell.variant,
+            &subcell.part.instances,
+        ));
     }
     // A subcell turned a quarter, in a row of cells of the block's own
     // layout or of a subcell's, stands as a turned child block does, its

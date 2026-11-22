@@ -617,7 +617,7 @@ def report(
             unchecked=_unchecked(group, layout),
             waivers=[
                 matching_report_pb2.MatchingWaiver(drawing=drawing, why=why)
-                for drawing, why in _waivers(holders[group.path], group)
+                for drawing, why in _waivers(holders, group)
             ],
         )
         if entry.unchecked:
@@ -663,27 +663,41 @@ def report(
     return out
 
 
-def _waivers(holder: Cell, group: Group) -> list[tuple[str, str]]:
-    """Each waiver of `group`'s keep-off that a drawing of `holder`, the
-    cell that holds it, states, by the drawing's path in the report's cell,
-    as the conductors' drawings are named there (`MatchingCrossing.drawing`),
-    in the order of their paths, with its reason: the cell's own, at the
-    group's path, and each flattened subcell's of its stick diagram
-    (`Cell.subcells`), at its path after that. Each covers its own
-    drawing's conductors alone, so that where the cell and a subcell both
-    waive the group, the cell's covers its own straps and the subcell's its
-    own columns (decisions/verification.md, "A drawing's waiver of a
-    matched group's keep-off covers that drawing's conductors alone ...")."""
-    members = set(group.members)
-    stated = [("", s) for s in holder.allow_unrelated_conductors] + [
-        (scope.path, s)
-        for scope in holder.subcells
-        for s in scope.allow_unrelated_conductors
-    ]
+def _waivers(holders: Mapping[str, Cell], group: Group) -> list[tuple[str, str]]:
+    """Each waiver of `group`'s keep-off that a drawing states, by the
+    drawing's path in the report's cell, as the conductors' drawings are
+    named there (`MatchingCrossing.drawing`), in the order of their paths,
+    with its reason. `holders` are the report's cell and the cells placed
+    in it, by their paths (`_placed`). Every cell that encloses the group
+    may state one, the cell that holds it and each that places that cell,
+    at any depth: the holder names its members bare ("M1"), and an
+    enclosing cell by their paths from it ("X3/M1" in X1's cell, "X1/X3/M1"
+    in the report's), as a parent waives a placed block's group by its
+    members' paths; each of them by its own drawing, at its path, and by
+    each of its flattened subcells' (`Cell.subcells`), nested ones too, at
+    theirs. Each covers its own drawing's conductors alone, so that where
+    the cell and a subcell both waive the group, the cell's covers its own
+    straps and the subcell's its own columns, and a parent's waiver covers
+    its own routing over a placed block, never the block's own
+    (decisions/verification.md, "A drawing's waiver of a matched group's
+    keep-off covers that drawing's conductors alone ...")."""
+    parts = group.path.split("/") if group.path else []
     found: dict[str, str] = {}
-    for path, s in stated:
-        if set(s.members) == members:
-            found.setdefault(drawing(group.path, path), s.why)
+    for depth in range(len(parts) + 1):
+        at = "/".join(parts[:depth])
+        holder = holders.get(at)
+        if holder is None:
+            continue
+        rest = "/".join(parts[depth:])
+        members = {f"{rest}/{m}" if rest else m for m in group.members}
+        stated = [("", s) for s in holder.allow_unrelated_conductors] + [
+            (scope.path, s)
+            for scope in holder.subcells
+            for s in scope.allow_unrelated_conductors
+        ]
+        for path, s in stated:
+            if set(s.members) == members:
+                found.setdefault(drawing(at, path), s.why)
     return sorted(found.items())
 
 

@@ -2565,20 +2565,122 @@ class AllowedTest(unittest.TestCase):
                 )
                 held.allow_unrelated_conductors = []
                 self.assertEqual(
-                    matching._waivers(held, group),
+                    matching._waivers({path: held}, group),
                     [(f"{path}/first" if path else "first", "its straps")],
                 )
                 held.allow_unrelated_conductors = [
                     AllowUnrelatedStatement(("M1", "M2"), "the block's")
                 ]
                 self.assertEqual(
-                    matching._waivers(held, group),
+                    matching._waivers({path: held}, group),
                     [
                         (path, "the block's"),
                         (f"{path}/first" if path else "first", "its straps"),
                     ],
                 )
-                self.assertEqual(matching._waivers(Cell("other"), group), [])
+                self.assertEqual(matching._waivers({path: Cell("other")}, group), [])
+
+    def test_every_enclosing_cell_waives_by_the_members_paths(self) -> None:
+        """A group of X3, placed inside X1, is waived by every cell that
+        encloses it, each naming its members by their paths from it: X3's
+        cell bare, X1's as X3/M1, the report's cell as X1/X3/M1, in any
+        order; each by its own drawing and by each of its flattened
+        subcells', at their paths in the report's cell. A cell that names
+        them by another path, or names a part of the group, waives
+        nothing."""
+
+        def waiving(*stated: tuple[str, tuple[str, ...], str]) -> Cell:
+            """A cell whose drawings, "" its own and a subcell's by its
+            path, waive groups by `stated`'s members."""
+            cell = Cell("cell")
+            cell.allow_unrelated_conductors = [
+                AllowUnrelatedStatement(members, why)
+                for path, members, why in stated
+                if not path
+            ]
+            cell.subcells = [
+                SubcellScope(
+                    path,
+                    Transform(),
+                    Rect(0, 0, 100, 100),
+                    allow_unrelated_conductors=(AllowUnrelatedStatement(members, why),),
+                )
+                for path, members, why in stated
+                if path
+            ]
+            return cell
+
+        holders = {
+            "": waiving(
+                ("", ("X1/X3/M2", "X1/X3/M1"), "the parent's track"),
+                ("core", ("X1/X3/M1", "X1/X3/M2"), "core's column"),
+                ("", ("X3/M1", "X3/M2"), "another path"),
+                ("", ("X1/X3/M1",), "a part"),
+            ),
+            "X1": waiving(
+                ("", ("X3/M1", "X3/M2"), "X1's strap"),
+                ("s/t", ("X3/M1", "X3/M2"), "a nested subcell's"),
+                ("", ("M1", "M2"), "X1's own group's"),
+            ),
+            "X1/X3": waiving(("", ("M1", "M2"), "the pair's own")),
+        }
+        group = matching.Group("X1/X3", circuit_pb2.Module(), ("M1", "M2"), "precise")
+        self.assertEqual(
+            matching._waivers(holders, group),
+            [
+                ("", "the parent's track"),
+                ("X1", "X1's strap"),
+                ("X1/X3", "the pair's own"),
+                ("X1/s/t", "a nested subcell's"),
+                ("core", "core's column"),
+            ],
+        )
+
+    def test_a_parents_waiver_by_path_covers_its_own_crossing(self) -> None:
+        """X1, a placed block that draws MA and MB and crosses MB's gate
+        with its own m3, and its parent's m4 over MA's: the parent waives
+        X1's group by its members' paths for its own routing, and a
+        flattened subcell of the parent's, `core`, does for its own. Each
+        crossing is its own drawing's, the parent's 60 % of MA's gate and
+        X1's 20 % of MB's, and each waiver is at its own drawing; X1's
+        crossing is no waiver's, as a parent's waiver covers its own
+        routing over a placed block, never the block's own."""
+        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        x1 = _two(block)
+        # MA's channel is from x = 0.6 to 1.1 um, MB's from 3.3 to 3.8.
+        x1.add("m3", Rect(3400, -1000, 3500, 2000), "y")
+        x1.freeze()
+        netlist = Netlist()
+        netlist.add("X1", block, a="a1", b="b1", g="g", s="s", vss="vss")
+        parent = netlist.build("parent", [inout(net) for net in netlist.nets])
+        top = Cell(parent.name)
+        top.place("X1", x1)
+        top.add("m4", Rect(700, -1000, 1000, 2000), "x")
+        top.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("X1/MB", "X1/MA"), "the parent's track")
+        ]
+        top.subcells = [
+            SubcellScope(
+                "core",
+                Transform(),
+                Rect(0, 0, 100, 100),
+                allow_unrelated_conductors=(
+                    AllowUnrelatedStatement(("X1/MA", "X1/MB"), "core's column"),
+                ),
+            )
+        ]
+        top.freeze()
+        (group,) = _report(top, parent.package, "gf180mcuD").groups
+        self.assertEqual(group.name, "X1:MA/MB")
+        rule = _rules_of(group)["no unrelated conductors"]
+        self.assertEqual(
+            {c.drawing: round(c.percent, 6) for c in rule.crossings},
+            {"": 60.0, "X1": 20.0},
+        )
+        self.assertEqual(
+            [(w.drawing, w.why) for w in group.waivers],
+            [("", "the parent's track"), ("core", "core's column")],
+        )
 
     def test_a_parents_crossing_fails_whatever_a_subcells_allowance(self) -> None:
         """MA and MB drawn by a subcell `first`, which allows other nets'

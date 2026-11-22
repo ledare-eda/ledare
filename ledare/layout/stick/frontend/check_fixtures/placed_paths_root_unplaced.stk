@@ -1,0 +1,20 @@
+"""Statements by path, in a diagram without subcells, of a block that it doesn't place."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                right_end(c),
+            ],
+            rows = [
+                c := cells("XC"),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c),
+        allow_unrelated_conductors(["XD/M1", "XD/M2"], why = "not placed here"),
+        same_metal(["XD/M1", "XD/M2"], coverage = "none"),
+    ],
+)

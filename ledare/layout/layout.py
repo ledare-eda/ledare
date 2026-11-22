@@ -96,6 +96,7 @@ from ledare.layout import (
     intervening_rows,
     latchup,
     pinning,
+    placed_gates,
     relaxed_rules,
     techniques,
 )
@@ -175,6 +176,7 @@ from ledare.layout.spacing import obstacles_of as _obstacles
 from ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ledare.layout.spacing import plate_problems as _plate_problems
 from ledare.layout.spacing import wide_stub_problems as _wide_stub_problems
+from ledare.layout.statements import by_path
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
@@ -419,7 +421,10 @@ def width(
 def same_metal(*members: str, coverage: str) -> SameMetal:
     """A statement for `Layout.state`: the same metal over the gates of
     devices `members`, a matched group of the schematic's that asks for the
-    same metal, held by `coverage`: "none", no metal of any net over any
+    same metal, or of a block that it places, named by its members' paths
+    from the layout's cell ("X1/M1", "X1/X3/M1"), never both, held by
+    `coverage`, over the whole finished group, a placed block's own metal
+    among it: "none", no metal of any net over any
     member's gate, on any conductor that the matching test reads (see
     `techniques.covered_gates`), which the routing lowering keeps its
     metal off; "equal", the same share of each member's gate area under
@@ -548,8 +553,10 @@ def side(
 def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConductors:
     """A statement for `Layout.state`, before the routing is lowered: the
     matched group of devices `members`, all its members, that asks for no
-    unrelated conductors (GF180MCU's MP.10), over whose gates the layout
-    allows other nets' conductors, for `why`, a reason, which the sign-off
+    unrelated conductors (GF180MCU's MP.10), the schematic's own or a placed
+    block's, named by its members' paths from the layout's cell ("X1/M1"),
+    over whose gates the layout allows its own routing's other nets'
+    conductors, for `why`, a reason, which the sign-off
     table names on the matching line: the routing lowering doesn't keep
     other nets' routing off their gates, as it keeps it off the gates of
     every other such group, within MP.10's 1 % of each member's gate area
@@ -558,8 +565,9 @@ def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConduct
     ..."). Nothing else changes: the matching test measures the group, and
     the target's known violations record a shortfall. A LayoutError if it
     gives no reason, names fewer than two devices or one twice, or names
-    devices that aren't one matched group of the schematic's that asks for
-    no unrelated conductors."""
+    devices that aren't one matched group that asks for no unrelated
+    conductors, of the schematic's or of a block that it places, which
+    `Layout.state` refuses."""
     return _written(techniques.allowed_unrelated(members, why))
 
 
@@ -2113,10 +2121,12 @@ class Layout:
         beside it; a width of a net that isn't the schematic's, or of a net
         stated another width; the same metal over devices that aren't one
         of the schematic's matched groups that asks for it
-        (`EqualMetalCoverage`); single cuts of a net that isn't the
-        schematic's, that another statement names, whose image under the
-        schematic's symmetry keeps two cuts, or stated after something
-        other than the rows is drawn; and single cuts at vias (`at`) of a
+        (`EqualMetalCoverage`), or, named by their paths, one of a block's
+        that it places (statements.rs's `matched_statement_problem`); single
+        cuts of a net that isn't the schematic's, that another statement
+        names, whose image under the schematic's symmetry keeps two cuts,
+        or stated after something other than the rows is drawn; and single
+        cuts at vias (`at`) of a
         net that another statement states whole, at a via that another
         names, or stated after a routing lowering has drawn, whose vias the
         lowering checks that they name (`routing.lowering`), and `finish`
@@ -3609,9 +3619,11 @@ class Layout:
         # The same metal over matched devices' gates, stated or kept by
         # the routing lowering (graph.SameMetal): the gates that the cell's
         # own drawings draw, its own and its subcells', each recognised in
-        # the drawing that drew it (`_drawings`), under every drawing's
-        # metal, the placed blocks' among it, as the finished group holds
-        # it.
+        # the drawing that drew it (`_drawings`), or, of a placed block's
+        # group that it names by its members' paths, those that the rows
+        # record or its cell gives (`_placed_groups`), under every
+        # drawing's metal, the placed blocks' among it, as the finished
+        # group holds it.
         covered = [s for s in self._stated if isinstance(s, SameMetal)]
         if covered:
             drawn = (
@@ -3619,8 +3631,13 @@ class Layout:
                 if self.cell.instances
                 else self.cell.shapes
             )
+            placed = (
+                self._placed_groups().gates()
+                if any(by_path(s.members) for s in covered)
+                else {}
+            )
             problems += techniques.covered_gates(
-                _drawings(self.cell), drawn, covered, self._mosfets()
+                _drawings(self.cell), drawn, covered, self._mosfets(), placed
             )
         # The dummy switches that the schematic states, each beside its
         # switch, whatever drew them, across a subcell's cut too, on the cell
@@ -4065,21 +4082,59 @@ class Layout:
 
     def _kept_off_gates(self) -> list[relaxed_rules.KeepOff]:
         """The gates that G13 adds no metal over: each member's of a
-        statement of the same metal (`same_metal`), of any net, and each
-        of a matched group that asks for no unrelated conductors
-        (`_unrelated_metal_gates`), of other nets than its own; of the cell's
-        own drawings, its own and its subcells', each recognised in the
-        drawing that drew it (`_drawings`), as its lines may pass over a
-        subcell's gates as over its own."""
+        statement of the same metal (`same_metal`), of any net, of the
+        block's own devices or of a placed block's that it names by their
+        paths; and each of a matched group that asks for no unrelated
+        conductors, of other nets than its own, the block's own transistors'
+        (`_unrelated_metal_gates`) and every placed block's group's but one
+        that the layout's own waiver names, as its lowering doesn't keep its
+        own routing off that group either. The
+        block's own are recognised in the cell's own drawings, its own and
+        its subcells', each in the drawing that drew it (`_drawings`), as its
+        lines may pass over a subcell's gates as over its own; a placed
+        block's are those that the rows record or its cell gives
+        (`_placed_groups`), as the lowering holds them, so that G13 never
+        spends a group's budget."""
         drawings = _drawings(self.cell)
         mosfets = self._mosfets()
+        placed = self._placed_groups()
+        gates = placed.gates()
         return [
-            relaxed_rules.KeepOff(gate)
-            for statement in self._stated
-            if isinstance(statement, SameMetal)
-            for gates in techniques.drawn_gates(drawings, statement, mosfets).values()
-            for gate in gates
-        ] + self._unrelated_metal_gates(drawings)
+            *(
+                relaxed_rules.KeepOff(gate)
+                for statement in self._stated
+                if isinstance(statement, SameMetal)
+                for found in (
+                    [gates.get(m, ((), 0))[0] for m in statement.members]
+                    if by_path(statement.members)
+                    else techniques.drawn_gates(drawings, statement, mosfets).values()
+                )
+                for gate in found
+            ),
+            *self._unrelated_metal_gates(drawings),
+            *(
+                relaxed_rules.KeepOff(channel, frozenset(member.nets))
+                for member in placed.unrelated(
+                    {frozenset(s.members) for s in self.allowed_unrelated()}
+                )
+                for channel in member.channels
+            ),
+        ]
+
+    def _placed_groups(self) -> placed_gates.PlacedGroups:
+        """The matched groups of the blocks that the layout places, each
+        MOSFET member with its gates where the layout puts them and its
+        terminals' nets in its names: the rows' records of those that its
+        rows of cells place, as the rows stand, and those of every other
+        block that it places (`Cell.place`), recognised in its own cell
+        (placed_gates.py)."""
+        native = self._native_rows
+        return placed_gates.placed_groups(
+            self.cell,
+            self.schematic,
+            native.matched_groups if native is not None else (),
+            {c.name for c in self._row_cells},
+        )
 
     def _unrelated_metal_gates(
         self, drawings: Sequence[Sequence[Shape]]

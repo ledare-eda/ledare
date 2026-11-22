@@ -6052,6 +6052,37 @@ and hydrogen passivation.
   block's own layout's to state (`parts::unrowed_same_metal`; stick_format.md,
   "Same metal"). A subcell may state a group that it draws whole, and the block
   state it too: each holds its own drawing's routing.
+- **A placed block's group, by its members' paths.** A parent states the same
+  metal of a group of a block that it places, at any depth, by its members'
+  paths from its own cell, `same_metal(["X1/M1", "X1/M2"], ...)`, the matching
+  test's group "X1:M1/M2", as it waives one's keep-off; a child's own statement
+  binds no placer, as it is a technique of the child's drawing (the user's
+  decision 2 of 2026-11-22). A statement names one group whole, of the layout's
+  own devices by their names or of one placed block's by their paths, never
+  both, as groups are module-local. `Layout.state` holds the paths to one group
+  of a block that the schematic places that asks for the same metal, of those
+  that the rows of cells record (two MOSFET members or more), each a MOSFET, by
+  the lowering's own check of a statement's members
+  (`statements::matched_statement_problem`), over the groups of every block that
+  the schematic places (`circuit::intents::placed_groups`), and the front end to
+  one placed by a row of cells of the stating diagram or of one of its callees
+  (`Checker::placed_group`, `parts::unplaced_paths`); the expansion writes the
+  paths as written. `finish` finds the members' gates where the rows' records
+  put them (`Rows.matched_groups`, "A row of cells records the matched groups of
+  the blocks that it places, ..."), or, of a block that a Python layout places
+  by `Cell.place`, which no row records, in the block's own cell, by the
+  records' rule (placed_gates.py), and G13 keeps off them as off the layout's
+  own, and off every placed group that asks for no unrelated conductors, of
+  other nets than each member's own, but one that the layout's own waiver names
+  whole, as its lowering keeps nothing of its own routing off that group either.
+  A member whose gates neither a record nor its cell gives, as a block drawn
+  elsewhere, `finish` refuses, as nothing would measure the metal over it.
+  *Rejected:* inheriting a child's own statement (it would need a record of the
+  child's statements, moving the records golden of every block that states one,
+  and no placer could opt out); every placed group that asks for the same metal
+  held by default at `"equal"` (it would change every parent's solve, and refuse
+  drawings that no one asked to hold); a member named by the child's own name in
+  the parent's statement (two placed blocks of one module would share it).
 - **What metal counts.** What the matching test's same metal reads, so that a
   statement held is one that it passes: every conductor that it reads over a
   gate (`li`, the metals and a MIM capacitor's top plate, `techniques.COVERING`,
@@ -7429,9 +7460,14 @@ subcell is drawn and checked against"); the rules are
   matching measures it on the block's cell; a subcell waives only a group that
   its own rows draw whole, not one that it owns through a callee, and its waiver
   covers its own drawing alone, which the step that flattens it must keep to the
-  geometry that the subcell owns. `same_metal` follows the same rule of who
-  states it, but holds the finished group, every drawing's metal ("A statement
-  of the same metal over a matched group's gates, ..."). The block's parameters'
+  geometry that the subcell owns. A placed block draws its groups whole, so a
+  subcell may waive, or state the same metal of, a group of a block that its
+  rows of cells place, or its callees', by the members' paths
+  (`parts::unplaced_paths`), which the flatten keeps in its scope
+  (`SubcellScope`) unchanged: a subcell is transparent, and the block stands at
+  its own path in the cell. `same_metal` follows the same rule of who states it,
+  but holds the finished group, every drawing's metal ("A statement of the same
+  metal over a matched group's gates, ..."). The block's parameters'
   `no_matched_enclosures`, which no diagram states (rows/place_rows.rs), are the
   block's, and cover its whole assembled drawing, its subcells' among it
   (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against").
