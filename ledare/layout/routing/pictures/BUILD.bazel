@@ -1040,15 +1040,16 @@ py_test(
 # Writes the graphs that ledare/layout's stated_techniques_test and
 # abutting_pins_test keep as text (ledare/layout/testdata, its `kept_graphs`)
 # from this package's pictures, expanded: statements_test's SHIELDED and
-# STRAPPED, unrelated_conductors_test's FIXED, supplies_test's and
-# edges_test's SIDES. `bazel run` it to write them again. Manual: a program run
-# by hand, which 7h deletes with the pictures.
+# STRAPPED, unrelated_conductors_test's FIXED, supplies_test's, edges_test's
+# SIDES and same_metal_test's FREE and FIXED. `bazel run` it to write them
+# again. Manual: a program run by hand, which 7h deletes with the pictures.
 py_binary(
     name = "kept_graphs",
     testonly = True,
     srcs = [
         "edges_test.py",
         "kept_graphs.py",
+        "same_metal_test.py",
         "statements_test.py",
         "supplies_test.py",
         "unrelated_conductors_test.py",
@@ -1071,10 +1072,12 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/signoff/matching",
+        "//ledare/signoff/matching:matching_measures",
         "//tools/python:protobuf",
     ],
 )
@@ -1082,17 +1085,21 @@ py_binary(
 # The kept graphs (kept_graphs.py, ledare/layout/testdata) still their
 # pictures' expansions, each drawing its picture's cell byte for byte, the
 # shielded one's spacings too: so that a regeneration can't change what
-# stated_techniques_test and abutting_pins_test don't assert. Temporary: 7h
-# deletes it with the pictures. Small: it took 10.9 s in a run of //ledare/...
-# and //framework_tests/... that started at a 1-minute load near 34 on 32 cores
-# (2026-11-21); four times that, 44 s, is within small's 60 s.
+# stated_techniques_test, abutting_pins_test, same_metal_test and
+# routing/lowering's matched_gates_test don't assert. Temporary: 7h deletes it
+# with the pictures. Medium: with the matched pair's two graphs, it took 11.4 s
+# in a run of three tests at a 1-minute load near 30 on 32 cores (2026-11-21),
+# by the decision's rule for a run alone up to 22.8 s in a run of many, four
+# times which, 91 s, is past small's 60 s. Before them, 10.9 s in a run of
+# //ledare/... and //framework_tests/....
 py_test(
     name = "kept_graphs_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "edges_test.py",
         "kept_graphs.py",
         "kept_graphs_test.py",
+        "same_metal_test.py",
         "statements_test.py",
         "supplies_test.py",
         "unrelated_conductors_test.py",
@@ -1115,10 +1122,12 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/signoff/matching",
+        "//ledare/signoff/matching:matching_measures",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],

@@ -35,6 +35,7 @@ from ledare.layout.routing.pictures import (
 )
 from ledare.layout.routing.pictures import clear as clear_rows
 from ledare.layout.routing.pictures import edges_test as edges
+from ledare.layout.routing.pictures import same_metal_test as same_metal
 from ledare.layout.routing.pictures import statements_test as statements
 from ledare.layout.routing.pictures import supplies_test as supplies
 from ledare.layout.routing.pictures import unrelated_conductors_test as unrelated
@@ -195,6 +196,32 @@ KEPT = (
         placed=lambda pdk: edges._placed(pdk, {}, edges.SIDES),
         stated=(),
         finishes=False,
+    ),
+    Kept(
+        name="matched_free",
+        about=(
+            "matched_pair_case.py's matched pair M1 M2, diodes of two fingers "
+            "each, above a tap of vss and M3, a diode of one finger, below it: "
+            "x rises from M3's drain, accessed up, beside it on the column T, "
+            "over the pair, to the top edge, nothing but the access's order "
+            "placing T, its x the solve's. Expanded with no statement, which "
+            "the lowering's tests of the same metal and of unrelated "
+            "conductors add."
+        ),
+        picture=same_metal.FREE,
+        placed=lambda pdk: same_metal._placed(pdk),
+        stated=(),
+    ),
+    Kept(
+        name="matched_fixed",
+        about=(
+            "matched_pair_case.py's pair as matched_free.txtpb's, but T rises "
+            "from M3's drain where it stands, its x the access's, over a gate "
+            "of the pair."
+        ),
+        picture=same_metal.FIXED,
+        placed=lambda pdk: same_metal._placed(pdk),
+        stated=(),
     ),
 )
 
