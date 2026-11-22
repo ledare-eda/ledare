@@ -99,9 +99,11 @@ class Export:
     segment. ``parts`` are the pin's other members, which with the segment
     make one pin, the rectangle that their shapes cover: pins of one rail
     and segments that continue it, each from a pin of the rail or from the
-    end of another member, as the lowering holds them. A tap row's rail
-    exported to both edges is so one pin from edge to edge, its pin on the
-    rail and its pieces to the edges."""
+    end of another member, or segments of the segment's straight run in
+    turn, as the lowering holds them. A tap row's rail exported to both
+    edges is so one pin from edge to edge, its pin on the rail and its
+    pieces to the edges, and a wire's pin between columns landed among a set
+    the run from the set's first via to its last."""
 
     net: str
     segment: str

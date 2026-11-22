@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(load, ground),
+                a := column("vss"),
+                b := column("vss"),
+                right_end(load, ground),
+                c := column("vss"),
+            ],
+            rows = [
+                load := row("M1 M2", sd = "down"),
+                t := track(wire("vss", [contacts(load, "vss"), a, b], c, pin = [a, b])),
+                ground := rail("vss", c),
+            ],
+            straps = [
+                strap("x", contacts(load, "x"), gate(load, "x")),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], 400, layers = ["m2"]),
+        leave_open("m2", "m3", "m4", why = "the parent's strap lands on its pin over it"),
+    ],
+)

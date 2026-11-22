@@ -212,7 +212,7 @@ pub fn read<'a>(
         .flat_map(|n| n.rails())
         .map(|(c, upright)| (c.name.as_str(), upright))
         .collect();
-    check_parts(&graph, &nodes, &continued, &rail_names, &nets)?;
+    check_parts(&graph, &nodes, &continued, &rail_names, &nets, &runs)?;
     let mut rails = BTreeSet::new();
     let mut upright = BTreeSet::new();
     for (name, n) in nodes.iter() {
@@ -328,7 +328,9 @@ pub fn read<'a>(
 /// members the routing's relations don't hold to one rectangle
 /// (decisions/routing.md, "An export's `parts` are pins of one rail and
 /// segments that continue it, ..."). Its members, its segment and its parts,
-/// are each a pin of one rail, a tap row's or a row of cells' (`Rows::rails`),
+/// are segments of one straight run (`runs`) in turn, none between, each on
+/// the export's net and none twice, which are one width on one line; or each
+/// a pin of one rail, a tap row's or a row of cells' (`Rows::rails`),
 /// or a segment that continues that rail (`continued`) from a pin of it or from
 /// the end of another member; a pin of the rail among them; each on the
 /// export's net and none twice; and no `run`, whose straight run would take in
@@ -344,6 +346,7 @@ fn check_parts(
     continued: &Ordered<String, String>,
     rails: &HashMap<&str, bool>,
     nets: &Ordered<String, String>,
+    runs: &[Vec<Segment>],
 ) -> Result<(), Error> {
     let segments: HashMap<&str, &Segment> = graph
         .segments
@@ -362,7 +365,8 @@ fn check_parts(
             Err(Error::Layout(format!(
                 "the export of {} at {} with {}: {why}; an export's parts are pins of one rail \
                  and segments that continue it, each from a pin of the rail or from the end \
-                 of another member, which make one rectangle",
+                 of another member, or segments of one straight run in turn, which make one \
+                 rectangle",
                 export.net,
                 export.segment,
                 export.parts.join(", ")
@@ -375,6 +379,40 @@ fn check_parts(
                 "it takes {}'s whole straight run too, which its parts don't name",
                 export.segment
             ));
+        }
+        // Segments of one straight run in turn, none a rail's: one width
+        // and one line, each from the end of the one before, so they cover
+        // one rectangle wherever the solve puts the run.
+        if members
+            .iter()
+            .all(|m| segments.contains_key(m) && !continued.contains_key(*m))
+        {
+            let Some(run) = runs.iter().find(|r| r.iter().any(|s| s.name == members[0])) else {
+                return refused(format!("{} is in no straight run", members[0]));
+            };
+            let mut at: Vec<usize> = Vec::new();
+            for &member in &members {
+                let Some(i) = run.iter().position(|s| s.name == member) else {
+                    return refused(format!("{member} isn't of {}'s straight run", members[0]));
+                };
+                if at.contains(&i) {
+                    return refused(format!("{member} comes twice"));
+                }
+                if let Some(net) = nets.get(&run[i].start)
+                    && *net != export.net
+                {
+                    return refused(format!("{member} is on {net}"));
+                }
+                at.push(i);
+            }
+            at.sort_unstable();
+            if at.windows(2).any(|w| w[1] != w[0] + 1) {
+                return refused(
+                    "they aren't segments of their straight run in turn, with none between"
+                        .to_string(),
+                );
+            }
+            continue;
         }
         let mut rail: Option<String> = None;
         let mut pinned = false;

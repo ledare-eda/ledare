@@ -7974,7 +7974,7 @@ mod pin_lengths {
         pin::NativeArea,
         segment::Direction::{DOWN, LEFT},
     };
-    use request_testing::{boundary, descriptor, pin, request_pin, shape, via};
+    use request_testing::{boundary, descriptor, junction, pin, request_pin, shape, via};
 
     /// A child on `pdk`: its port x's m2 pin p, 800 by 400 nm about the
     /// origin, on metal drawn before the routing, which holds the stub's
@@ -8050,6 +8050,70 @@ mod pin_lengths {
             stub(&drawn(&child("gf180mcuD", 380, true))),
             stub(&drawn(&child("gf180mcuD", 380, false)))
         );
+    }
+
+    #[test]
+    fn a_pin_of_a_straight_runs_pieces_is_held_a_pad_long_as_a_whole() {
+        // The stub split at a junction j into two pieces, the upper from p
+        // and the lower to the edge, exported as one pin, the lower among
+        // the upper's parts (`Export.parts`, a straight run's segments in
+        // turn): the rule holds the union a pad long, 380 nm, from the
+        // upper's start to the lower's end, as it holds the stub whole,
+        // where unexported the two are shorter, as short as their metal and
+        // their grid steps allow. The pin is the run as drawn, one
+        // rectangle.
+        let split = |exported: bool| {
+            let mut m = child("gf180mcuD", 0, false);
+            let g = graph(&mut m);
+            g.nodes.push(junction("j", "m2", false));
+            g.segments = vec![
+                segment("upper", "m2", "p", "j", DOWN, 0, false),
+                segment("lower", "m2", "j", "edge", DOWN, 0, false),
+            ];
+            if exported {
+                g.exports.push(graph::Export {
+                    net: "x".into(),
+                    segment: "upper".into(),
+                    parts: vec!["lower".into()],
+                    ..Default::default()
+                });
+            }
+            m
+        };
+        let length = |b: (i64, i64, i64, i64)| b.3 - b.1;
+        // The run's m2 as drawn, one shape of its pieces' owner, which
+        // the drawing names by one of them.
+        let run = |d: &lowering::Drawn| {
+            let boxes: Vec<(i64, i64, i64, i64)> = d
+                .shapes
+                .iter()
+                .filter(|s| ["upper", "lower"].contains(&s.owner.as_str()) && s.shape.layer == "m2")
+                .map(|s| {
+                    let r = &s.shape.rect;
+                    (r.x0, r.y0, r.x1, r.y1)
+                })
+                .collect();
+            assert!(!boxes.is_empty(), "the run's m2");
+            boxes.iter().fold(boxes[0], |a, b| {
+                (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+            })
+        };
+        let free = run(&drawn(&split(false)));
+        assert!(length(free) < 380, "{free:?}");
+        let d = drawn(&split(true));
+        let held = run(&d);
+        assert_eq!(held, stub(&drawn(&child("gf180mcuD", 0, true))));
+        assert_eq!(length(held), 380);
+        let pins: Vec<(i64, i64, i64, i64)> = d
+            .pins
+            .iter()
+            .filter(|p| p.net == "x")
+            .map(|p| {
+                let r = &p.shape.rect;
+                (r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        assert_eq!(pins, vec![held]);
     }
 
     #[test]

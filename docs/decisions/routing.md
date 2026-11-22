@@ -4564,32 +4564,39 @@ outside the routing graph, which would leave the graph without the complete port
 interface.
 
 **An export's `parts` are pins of one rail and segments that continue it, each
-from a pin of the rail or from the end of another member, which with the
-export's segment make one pin, the rectangle that their shapes cover; the
-lowering refuses any other parts as it reads the graph, before any solve, and
-checks the drawn union again.** A graph `Export` names its first member in
-`segment` and the others in `parts`. A pin of a rail, a tap row's or a row of
-cells' (`Rows::rails`), is all of the rail's metal, and a segment that continues
-it runs on its own layer along its middle line, as wide as it is across, from
-its end or from the end of the one before ("A wire that continues a rail
-continues a tap row's rail or a row of cells' rail pin, ..."), so such members,
-one pin of the rail among them, each on the export's net and none twice, with no
-`run` (which would take in a straight run that the parts don't name), cover one
-rectangle wherever the solve puts the rail and its pieces, with no relation of
-their own. The reading refuses any other members (reading.rs's `check_parts`),
-in every pass, the single-cut pass's too, which draws nothing and so meets no
-check of the drawing's; the drawing checks each member's net and draws the box
-of their shapes, refused where they don't cover it on one layer
-(realization.rs's `one_rectangle`), which the form keeps from happening. Every
-member is the export's: a pin among the parts needs no wire of its own, as one
-that an export names first doesn't ("Export a native terminal as a port without
-a wire"), and where the schematic puts the port at an edge and the parameters
-state its place along it (`pins_at`), each member segment's boundary at that
-edge is held there, whatever the first member, as a continued rail's piece
-stands at the pin's middle across: the rows that `assembled`, the one assembly
-of every pass, states of any export's boundary, no others. A native access still
-lands on a terminal that one shape of its net covers, its bar, which its fill
-between the pad and the bar needs (graph_rows.rs's `access_lane`,
+from a pin of the rail or from the end of another member, or segments of the
+export's segment's straight run in turn, which with the export's segment make
+one pin, the rectangle that their shapes cover; the lowering refuses any other
+parts as it reads the graph, before any solve, and checks the drawn union
+again.** A graph `Export` names its first member in `segment` and the others in
+`parts`. A pin of a rail, a tap row's or a row of cells' (`Rows::rails`), is all
+of the rail's metal, and a segment that continues it runs on its own layer along
+its middle line, as wide as it is across, from its end or from the end of the
+one before ("A wire that continues a rail continues a tap row's rail or a row of
+cells' rail pin, ..."), so such members, one pin of the rail among them, each on
+the export's net and none twice, with no `run` (which would take in a straight
+run that the parts don't name), cover one rectangle wherever the solve puts the
+rail and its pieces, with no relation of their own. Segments of one straight run
+in turn, none between and none a rail's, are one width on one line, each from
+the end of the one before (`straight_runs`), so they too cover one rectangle
+wherever the solve puts the run, as a `run` export's segments do, and a pin
+between columns landed among a set is so the run from its first via to its last,
+a pad long as a whole (`pin_lengths`), where separate exports of its pieces were
+two rectangles of one port, which a parent's `Instance.pin` refuses and a
+parent's rows read as two pins. The reading refuses any other members
+(reading.rs's `check_parts`), in every pass, the single-cut pass's too, which
+draws nothing and so meets no check of the drawing's; the drawing checks each
+member's net and draws the box of their shapes, refused where they don't cover
+it on one layer (realization.rs's `one_rectangle`), which the form keeps from
+happening. Every member is the export's: a pin among the parts needs no wire of
+its own, as one that an export names first doesn't ("Export a native terminal as
+a port without a wire"), and where the schematic puts the port at an edge and
+the parameters state its place along it (`pins_at`), each member segment's
+boundary at that edge is held there, whatever the first member, as a continued
+rail's piece stands at the pin's middle across: the rows that `assembled`, the
+one assembly of every pass, states of any export's boundary, no others. A native
+access still lands on a terminal that one shape of its net covers, its bar,
+which its fill between the pad and the bar needs (graph_rows.rs's `access_lane`,
 realization.rs's `native_joins`): a native row draws each terminal on one bar,
 and an access lands on no export's pin. *Rejected:* any members, their union
 held rectangular in the solve (rows of their own for a rectangle that the rail's
@@ -7123,17 +7130,21 @@ and most often a subcell's, is a device's terminal, which Stick couldn't state
 it). `pin = True` exports each straight run of a strap side by side, as a
 wire's, and each piece of a strap one above the other or of a diode;
 `pin = [a, b]` the piece between two of its columns, two that differ. Where the
-columns land among the sets in its brackets (`Via.on`), the pin is the run's own
-pieces between the stops that they land between, which hold both landings
-wherever the lowering stands them, not a segment of its own over the run: the
+columns land among the sets in its brackets (`Via.on`), the pin, a wire's as a
+strap's, is the run's own pieces between the stops that they land between, which
+hold both landings wherever the lowering stands them, one pin, the rectangle
+that the pieces of one straight run cover (`Export.parts`, a straight run's
+segments in turn), as a parent takes a port's pin: one rectangle, which
+`Instance.pin` refuses two of; not a segment of its own over the run: the
 separation proof would hold such a segment apart from the pads at the run's
 stops, as shapes of one net that the routing doesn't join on that layer, which
-two resistor terminals one unit apart leave no room for on sky130A. That refusal
-of same-net shapes that overlap but that the routing doesn't join is the proof's
-known, conservative limit, which this leaves as it is. Its ends are the symmetry
-statements' pin ends, as a wire's are, a whole row's set at an end being the
-half's at that end. A strap's pin reaches no edge: on a port that a parent joins
-at an edge, another pin must reach it.
+two resistor terminals one unit apart leave no room for on sky130A, under a
+strap's run as under a wire's that lists them from a neighbouring frame. That
+refusal of same-net shapes that overlap but that the routing doesn't join is the
+proof's known, conservative limit, which this leaves as it is. Its ends are the
+symmetry statements' pin ends, as a wire's are, a whole row's set at an end
+being the half's at that end. A strap's pin reaches no edge: on a port that a
+parent joins at an edge, another pin must reach it.
 
 - **The lone terminal's own metal is a parent's landing only where it holds a
   via's pad,** as the pin columns above are drawn a pad wide, checked by

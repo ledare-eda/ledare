@@ -2604,10 +2604,28 @@ fn pin_lengths<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
 ) -> Result<(), Error> {
     let tech = read.tech;
-    for export in read.graph.exports.iter().filter(|e| !e.parts.is_empty()) {
+    // An export's parts are a rail's, a pin of it among them, or a
+    // straight run's segments in turn, none a pin (`check_parts`).
+    let railed = |e: &&graph_rust_proto::ledare::routing::Export| {
+        std::iter::once(&e.segment)
+            .chain(&e.parts)
+            .any(|m| read.terminals.contains_key(m.as_str()))
+    };
+    for export in read
+        .graph
+        .exports
+        .iter()
+        .filter(|e| !e.parts.is_empty())
+        .filter(railed)
+    {
         rail_pin_length(read, held_rows, local_segments, export, constraints)?;
     }
-    for export in read.graph.exports.iter().filter(|e| e.parts.is_empty()) {
+    for export in read
+        .graph
+        .exports
+        .iter()
+        .filter(|e| e.parts.is_empty() || !railed(e))
+    {
         let Some(segment) = read
             .graph
             .segments
@@ -2616,13 +2634,21 @@ fn pin_lengths<S: Solver + Clone>(
         else {
             continue;
         };
-        let piece: Vec<&Segment> = if export.run {
-            // The runs hold every segment; one that none holds is a bug.
+        // The runs hold every segment; one that none holds is a bug.
+        let run = || {
             read.runs
                 .iter()
                 .find(|r| r.iter().any(|s| s.name == export.segment))
                 .expect("a run of every segment")
+        };
+        let piece: Vec<&Segment> = if export.run {
+            run().iter().collect()
+        } else if !export.parts.is_empty() {
+            // The parts' straight run's segments that they name, in turn
+            // along it, as the reading holds them.
+            run()
                 .iter()
+                .filter(|s| s.name == export.segment || export.parts.contains(&s.name))
                 .collect()
         } else {
             vec![segment]

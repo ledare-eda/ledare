@@ -9,7 +9,7 @@ layout(
                 vss_col := column("vss", width = 600, to = "bottom", pin = "bottom"),
             ],
             rows = [
-                chain := resistors("R1 R2", body := rail("vss"), turned = ["R1"]),
+                chain := resistors("R1 R2 R3", body := rail("vss"), turned = ["R1"]),
             ],
             straps = [
                 strap("outp", contacts(chain, "outp"), pin = True),

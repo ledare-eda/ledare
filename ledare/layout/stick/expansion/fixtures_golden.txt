@@ -1335,6 +1335,60 @@ refused: cells_rail_alone.stk:11:57: the wire of "vss" on `t_vss` takes one of `
                     below = [t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m1"))],
                                                         ^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_rail_pin_columns.stk
+nodes:
+  boundary a.bottom on m2 side BOTTOM
+  boundary c.bottom on m2 side BOTTOM
+  boundary b.bottom on m2 side BOTTOM
+  via a@t_vss m1 to m2
+  via c@t_vss m1 to m2
+  via b@t_vss m1 to m2
+  boundary t_vss.vss.right on m1 side RIGHT
+  pin t_vss.vss/stages.X1.vss.left_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X1.vss.right_end source stages.X1.vss native_area off
+  pin t_vss.vss/stages.X2.vss.left_end source stages.X2.vss native_area off
+  pin t_vss.vss/stages.X2.vss.right_end source stages.X2.vss native_area off
+segments:
+  a/bottom-t_vss on m2: a.bottom up to a@t_vss
+  c/bottom-t_vss on m2: c.bottom up to c@t_vss
+  b/bottom-t_vss on m2: b.bottom up to b@t_vss
+  t_vss.vss/c-a on m1: c@t_vss left to a@t_vss, continues
+  t_vss.vss/b-c on m1: b@t_vss left to c@t_vss, continues
+  t_vss.vss/stages.X1.vss.left_end-b on m1: t_vss.vss/stages.X1.vss.left_end left to b@t_vss, continues
+  t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end on m1: t_vss.vss/stages.X1.vss.right_end right to t_vss.vss/stages.X2.vss.left_end, continues
+  t_vss.vss/stages.X2.vss.right_end-right on m1: t_vss.vss/stages.X2.vss.right_end right to t_vss.vss.right, continues
+accesses:
+exports:
+  vss at t_vss.vss/c-a
+  vss at t_vss.vss/b-c
+orders:
+  left_of(a, c)/a/bottom-t_vss/c/bottom-t_vss: a/bottom-t_vss left of c/bottom-t_vss on m2, own, labelled left_of(a, c)
+  left_of(a, b)/a/bottom-t_vss/b/bottom-t_vss: a/bottom-t_vss left of b/bottom-t_vss on m2, own, labelled left_of(a, b)
+  left_of(c, b)/c/bottom-t_vss/b/bottom-t_vss: c/bottom-t_vss left of b/bottom-t_vss on m2, own, labelled left_of(c, b)
+provenance:
+  a.bottom: cells_rail_pin_columns.stk:5:17: the end of `a` at the cell's bottom edge
+  c.bottom: cells_rail_pin_columns.stk:6:17: the end of `c` at the cell's bottom edge
+  b.bottom: cells_rail_pin_columns.stk:7:17: the end of `b` at the cell's bottom edge
+  a@t_vss: cells_rail_pin_columns.stk:18:33: the via where `a` joins the wire of "vss" on `t_vss`
+  c@t_vss: cells_rail_pin_columns.stk:19:33: the via where `c` joins the wire of "vss" on `t_vss`
+  b@t_vss: cells_rail_pin_columns.stk:20:33: the via where `b` joins the wire of "vss" on `t_vss`
+  t_vss.vss.right: cells_rail_pin_columns.stk:16:29: the end of the wire of "vss" on `t_vss` at the cell's right edge
+  t_vss.vss/stages.X1.vss.left_end: cells_rail_pin_columns.stk:21:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X1.vss.right_end: cells_rail_pin_columns.stk:21:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X2.vss.left_end: cells_rail_pin_columns.stk:21:33: the pin at the left end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  t_vss.vss/stages.X2.vss.right_end: cells_rail_pin_columns.stk:21:33: the pin at the right end of one of `stages`'s pins of "vss", a cell's rail pin, which the wire of "vss" on `t_vss` continues
+  a/bottom-t_vss: cells_rail_pin_columns.stk:5:17: a piece of `a`
+  c/bottom-t_vss: cells_rail_pin_columns.stk:6:17: a piece of `c`
+  b/bottom-t_vss: cells_rail_pin_columns.stk:7:17: a piece of `b`
+  t_vss.vss/c-a: cells_rail_pin_columns.stk:16:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" leftward
+  t_vss.vss/b-c: cells_rail_pin_columns.stk:16:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" leftward
+  t_vss.vss/stages.X1.vss.left_end-b: cells_rail_pin_columns.stk:16:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" leftward
+  t_vss.vss/stages.X1.vss.right_end-stages.X2.vss.left_end: cells_rail_pin_columns.stk:16:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  t_vss.vss/stages.X2.vss.right_end-right: cells_rail_pin_columns.stk:16:29: a piece of the wire of "vss" on `t_vss`, which continues one of `stages`'s pins of "vss" rightward
+  left_of(a, c)/a/bottom-t_vss/c/bottom-t_vss: cells_rail_pin_columns.stk:6:17: the order of `a` left of `c`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(a, b)/a/bottom-t_vss/b/bottom-t_vss: cells_rail_pin_columns.stk:7:17: the order of `a` left of `b`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(c, b)/c/bottom-t_vss/b/bottom-t_vss: cells_rail_pin_columns.stk:7:17: the order of `c` left of `b`, as `columns` writes them and their metal on m2 overlaps in height
+
 == cells_rails.stk
 nodes:
   boundary vss_col.bottom on m2 side BOTTOM
@@ -8635,14 +8689,13 @@ segments:
   t_vdd.vdd/load.vdd.sd.5.escape on m1: load.vdd.sd.5 down to t_vdd.vdd/load.vdd.sd.5.via
   t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4 on m2: t_vdd.vdd/load.vdd.sd.3.via right to t_vdd.vdd/load.vdd.sd.4.via
   t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5 on m2: t_vdd.vdd/load.vdd.sd.4.via right to t_vdd.vdd/load.vdd.sd.5.via
-  t_vdd.vdd/a-b on m2: a@t_vdd right to b@t_vdd
 accesses:
   t_vdd.vdd/load.vdd.sd.3 of load.vdd.sd.3 at t_vdd.vdd/load.vdd.sd.3.via down, envelope [t_vdd.vdd/load.vdd.sd.3.via, t_vdd.vdd/load.vdd.sd.4.via, t_vdd.vdd/load.vdd.sd.5.via]
   t_vdd.vdd/load.vdd.sd.4 of load.vdd.sd.4 at t_vdd.vdd/load.vdd.sd.4.via down, envelope [t_vdd.vdd/load.vdd.sd.3.via, t_vdd.vdd/load.vdd.sd.4.via, t_vdd.vdd/load.vdd.sd.5.via]
   t_vdd.vdd/load.vdd.sd.5 of load.vdd.sd.5 at t_vdd.vdd/load.vdd.sd.5.via down, envelope [t_vdd.vdd/load.vdd.sd.3.via, t_vdd.vdd/load.vdd.sd.4.via, t_vdd.vdd/load.vdd.sd.5.via]
 exports:
   vdd at top.pin
-  vdd at t_vdd.vdd/a-b
+  vdd at t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4, with t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5
 orders:
   left_of(a, b)/a/bottom-t_vdd/b/bottom-t_vdd: a/bottom-t_vdd left of b/bottom-t_vdd on m3, own, labelled left_of(a, b)
   above(load, t_vdd)/row.load/t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4: row.load above t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4, own, labelled above(load, t_vdd)
@@ -8665,7 +8718,6 @@ provenance:
   t_vdd.vdd/load.vdd.sd.5.escape: pin_landings.stk:13:45: the escape from one of `load`'s contacts of "vdd" to the wire of "vdd" on `t_vdd`
   t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4: pin_landings.stk:13:32: a piece of the wire of "vdd" on `t_vdd`
   t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5: pin_landings.stk:13:32: a piece of the wire of "vdd" on `t_vdd`
-  t_vdd.vdd/a-b: pin_landings.stk:13:32: the piece of the wire of "vdd" on `t_vdd` between `a` and `b`, its pin
   t_vdd.vdd/load.vdd.sd.3: pin_landings.stk:13:45: the access from the wire of "vdd" on `t_vdd` to one of `load`'s contacts of "vdd"
   t_vdd.vdd/load.vdd.sd.4: pin_landings.stk:13:45: the access from the wire of "vdd" on `t_vdd` to one of `load`'s contacts of "vdd"
   t_vdd.vdd/load.vdd.sd.5: pin_landings.stk:13:45: the access from the wire of "vdd" on `t_vdd` to one of `load`'s contacts of "vdd"
@@ -10528,6 +10580,42 @@ provenance:
 refused: wire_no_piece.stk:12:33: a wire's pin is no piece of its run as the expansion draws it
                 t_bias := track(wire("bias", [gate(tail, "bias"), bias_col], pin = True)),
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== wire_pin_landed.stk
+nodes:
+  pin chain.R1.b source chain.R1.b native_area off
+  via t.mid/chain.R1.b.via m1 to m2 at chain.R1.b
+  pin chain.R2.a source chain.R2.a native_area off
+  via t.mid/chain.R2.a.via m1 to m2 at chain.R2.a
+  via a@t m2 to m3 on t.mid/chain.R1.b.via t.mid/chain.R2.a.via
+  via b@t m2 to m3 on t.mid/chain.R1.b.via t.mid/chain.R2.a.via
+  boundary a.top on m3 side TOP
+  boundary b.top on m3 side TOP
+segments:
+  t.mid/chain.R1.b-chain.R2.a on m2: t.mid/chain.R1.b.via right to t.mid/chain.R2.a.via
+  a/t-top on m3: a@t up to a.top
+  b/t-top on m3: b@t up to b.top
+accesses:
+exports:
+  mid at t.mid/chain.R1.b-chain.R2.a
+orders:
+  left_of(a, b)/a/t-top/b/t-top: a/t-top left of b/t-top on m3, own, labelled left_of(a, b)
+  above(t, tail)/t.mid/chain.R1.b-chain.R2.a/row.tail: t.mid/chain.R1.b-chain.R2.a above row.tail, own, labelled above(t, tail)
+provenance:
+  chain.R1.b: wire_pin_landed.stk:11:54: one of `chain`'s terminals of "mid"
+  t.mid/chain.R1.b.via: wire_pin_landed.stk:11:54: the via of the wire of "mid" on `t` on one of `chain`'s terminals of "mid"
+  chain.R2.a: wire_pin_landed.stk:11:54: one of `chain`'s terminals of "mid"
+  t.mid/chain.R2.a.via: wire_pin_landed.stk:11:54: the via of the wire of "mid" on `t` on one of `chain`'s terminals of "mid"
+  a@t: wire_pin_landed.stk:11:78: the landing of `a` on the wire of "mid" on `t` among the sets in its brackets
+  b@t: wire_pin_landed.stk:11:81: the landing of `b` on the wire of "mid" on `t` among the sets in its brackets
+  a.top: wire_pin_landed.stk:21:17: the end of `a` at the cell's top edge
+  b.top: wire_pin_landed.stk:22:17: the end of `b` at the cell's top edge
+  t.mid/chain.R1.b-chain.R2.a: wire_pin_landed.stk:11:41: a piece of the wire of "mid" on `t`
+  a/t-top: wire_pin_landed.stk:21:17: a piece of `a`
+  b/t-top: wire_pin_landed.stk:22:17: a piece of `b`
+  left_of(a, b)/a/t-top/b/t-top: wire_pin_landed.stk:22:17: the order of `a` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t, tail)/t.mid/chain.R1.b-chain.R2.a/row.tail: wire_pin_landed.stk:11:30: the order of `t` above `tail`, the nearest band below its row `pair`
+  row.tail: wire_pin_landed.stk:14:17: the bound of `tail`, as the rows place it
 
 == within.stk
 nodes:

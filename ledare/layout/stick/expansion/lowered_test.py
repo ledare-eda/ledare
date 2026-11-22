@@ -71,6 +71,9 @@ drawing step lowers it.
 - strap_span_joined.stk: a strap's pin between two columns that land
   among two resistors' bracketed terminals, the run's own piece between
   their vias;
+- wire_pin_landed.stk: a wire's pin between two columns that land among
+  two resistors' bracketed terminals, the run's own piece between their
+  vias;
 - rail_landings.stk: a strap landing on each end of a rail, and one
   landing on a rail's end where its metal is taken on to a column beyond
   it, each held at its end;
@@ -80,8 +83,9 @@ drawing step lowers it.
   above the other, and terminals and a body joined to columns beside them;
 - over_shared.stk: a column over the lower row's contact that shares the
   upper row's via, which rises to the column;
-- pin_landings.stk: a pin between two columns that land among a set, a
-  span of its own, and a rail's own pin, where it has none;
+- pin_landings.stk: a pin between two columns that land among a set, the
+  wire's own pieces from the first to the last of its vias, one pin, and a
+  rail's own pin, where it has none;
 - substrate_tie.stk: a rail of vss, a ground port that no transistor of
   the rows, PMOS alone, has as its bulk: a substrate tie, the substrate's
   taps outside the well, its rail vss's pin;
@@ -134,6 +138,10 @@ drawing step lowers it.
   at each other's mirror places, two of them on m2 and m3, whose straps'
   vias aren't images and give no centre, and two on m3, which give it,
   about which the lowering stands the columns that it pairs;
+- cells_rail_pin_columns.stk: a wire on m1 that continues a row of cells'
+  rail pin out through three columns on m2 beyond the cells, `a`, `c` and
+  `b`, its pin between `a` and `b`: each piece of it a pin of its own, as
+  pieces that continue a rail are;
 - cells_lowered.stk: a row of cells, two instances of a child block placed
   as the cell that the child drew (fixtures/library.txtpb), given to the
   layout by its module, a track over the row landed on their pins by via3,
@@ -450,6 +458,7 @@ _CELLS = (
     "cells_pin_terminal",
     "cells_pin_wide",
     "cells_pin_wide_gap",
+    "cells_rail_pin_columns",
 )
 
 
@@ -1060,11 +1069,29 @@ class LoweredTest(unittest.TestCase):
     def test_a_pin_between_two_landings_and_a_rails_own_pin_lower(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _, _ = self.lowered("pin_landings", pdk)
+                graph, _, points = self.lowered("pin_landings", pdk)
+                # The pin between `a` and `b`, which land among the three vdd
+                # contacts, is the wire's own pieces from the first to the
+                # last of their vias, one pin: one rectangle that they make.
                 self.assertEqual(
-                    sorted(e.segment for e in graph.exports),
-                    ["t_vdd.vdd/a-b", "top.pin"],
+                    sorted((e.segment, e.parts) for e in graph.exports),
+                    [
+                        (
+                            "t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4",
+                            ("t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5",),
+                        ),
+                        ("top.pin", ()),
+                    ],
                 )
+                # Drawn so: two pins of vdd, the rail's and the wire's, the
+                # wire's from the first via to the last.
+                pins = [p for net, p in self.drawn.routed.pins if net == "vdd"]
+                self.assertEqual(len(pins), 2, pins)
+                vias = [points[f"t_vdd.vdd/load.vdd.sd.{k}.via"][0] for k in (3, 4, 5)]
+                wire = [p for p in pins if p.layer == "m2"]
+                self.assertEqual(len(wire), 1, pins)
+                self.assertLessEqual(wire[0].rect.x0, min(vias))
+                self.assertGreaterEqual(wire[0].rect.x1, max(vias))
 
     def test_a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well(
         self,
@@ -2556,6 +2583,52 @@ class LoweredTest(unittest.TestCase):
                 self.assertLessEqual(pin.rect.x0, a)
                 self.assertGreaterEqual(pin.rect.x1, b)
 
+    def test_a_pin_on_pieces_that_continue_a_rail_is_each_piece(self) -> None:
+        # a, c and b stand left of the cells, on the vss rail pin that the
+        # wire continues leftward: the pieces between a and b both continue
+        # it, and the lowering holds an export's parts that continue a rail
+        # to a pin of the rail among them, which the pin between two columns
+        # beyond the rail doesn't take. So each piece is a pin of its own,
+        # and the lowering draws both.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_rail_pin_columns", pdk)
+                exports = [(e.segment, e.parts) for e in graph.exports]
+                self.assertEqual(len(exports), 2, exports)
+                self.assertTrue(all(parts == () for _, parts in exports), exports)
+                continuing = {s.name for s in graph.segments if s.continues}
+                self.assertTrue(
+                    all(segment in continuing for segment, _ in exports), exports
+                )
+                pins = [p for net, p in self.drawn.routed.pins if net == "vss"]
+                self.assertEqual(len(pins), 2, pins)
+
+    def test_a_wires_pin_between_landings_is_its_runs_own_piece(self) -> None:
+        # `a` and `b` land on the wire's run among R1's and R2's `mid`
+        # terminals: the pin between them is the run's own piece between the
+        # two terminals' vias, as a strap's is, on sky130A too, where a span
+        # of its own over the run, which the proof held apart from the vias'
+        # pads, had no room.
+        piece = "t.mid/chain.R1.b-chain.R2.a"
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("wire_pin_landed", pdk)
+                self.assertEqual(
+                    [(e.net, e.segment) for e in graph.exports], [("mid", piece)]
+                )
+                (pin,) = [p for net, p in self.drawn.routed.pins if net == "mid"]
+                drawn = [s for owner, s in self.drawn.shapes if owner == piece]
+                self.assertEqual(
+                    [(s.layer, s.rect) for s in drawn], [(pin.layer, pin.rect)]
+                )
+                a, b = (
+                    points[next(n for n in points if n.startswith(f"{c}@"))][0]
+                    for c in ("a", "b")
+                )
+                self.assertLess(a, b)
+                self.assertLessEqual(pin.rect.x0, a)
+                self.assertGreaterEqual(pin.rect.x1, b)
+
     def test_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad(
         self,
     ) -> None:
@@ -2719,6 +2792,7 @@ def main() -> None:
         "--strap_pins",
         "--strap_pin_mim",
         "--strap_span_joined",
+        "--wire_pin_landed",
         "--rail_landings",
         "--rail_landing_brackets",
         "--rail_landing_cuts",
@@ -2777,6 +2851,7 @@ def main() -> None:
         "--single_cuts",
         "--abut",
         "--cells_lowered",
+        "--cells_rail_pin_columns",
         "--cells_flush",
         "--cells_flush_both",
         "--cells_flush_both_open",

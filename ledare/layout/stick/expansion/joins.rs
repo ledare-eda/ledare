@@ -167,25 +167,41 @@ impl<'a> Expander<'a> {
                     let (i, j) = (stop(first)?, stop(last)?);
                     Some((i.min(j), i.max(j)))
                 };
+                // Of a column landed among the sets in its brackets, the
+                // pin is the run's own pieces between the stops that it
+                // lands between, which hold the landing wherever it stands:
+                // no metal of its own over the run, which the separation
+                // proof would hold apart from the pads at the run's stops,
+                // as shapes of one net that the routing doesn't join on
+                // that layer.
                 match (at(self, *a), at(self, *b)) {
-                    // A strap's pin between columns landed among the sets
-                    // in its brackets is the run's own pieces between the
-                    // stops that they land between, which hold both
-                    // landings wherever they stand: no metal of its own
-                    // over the run, which the separation proof would hold
-                    // apart from the run's end pads, as shapes of one net
-                    // that the routing doesn't join on that layer.
-                    (Some((i0, i1)), Some((j0, j1)))
-                        if run.wire.is_none() || (i0 == i1 && j0 == j1) =>
-                    {
+                    (Some((i0, i1)), Some((j0, j1))) => {
                         let (i, j) = (i0.min(j0), i1.max(j1));
-                        made.pieces[i..j].iter().map(|(p, ..)| p.clone()).collect()
+                        let names: Vec<String> =
+                            made.pieces[i..j].iter().map(|(p, ..)| p.clone()).collect();
+                        // Pieces of one straight run are one pin, the
+                        // rectangle that they cover (`Export.parts`), as a
+                        // parent takes a port's pin: one rectangle. Not
+                        // pieces that continue a cell's rail pin, whose
+                        // parts the lowering holds to a pin of the rail,
+                        // which a pin between two columns beyond the rail
+                        // doesn't take: each is a pin of its own, as before.
+                        let continuing = names.iter().any(|n| {
+                            self.graph
+                                .segments
+                                .iter()
+                                .any(|s| s.name == *n && s.continues)
+                        });
+                        if names.len() > 1
+                            && !continuing
+                            && made.runs.iter().any(|r| (i..j).all(|k| r.contains(&k)))
+                        {
+                            self.export_parts(net, &names[0], names[1..].to_vec());
+                            return;
+                        }
+                        names
                     }
-                    // A wire's column that lands among the sets in its
-                    // brackets is no stop of the run: the pin is a span of
-                    // its own on the run's layer, from the one left to the
-                    // other.
-                    _ => self.span(range, run, *a, *b).into_iter().collect(),
+                    _ => Vec::new(),
                 }
             }
         };
@@ -198,38 +214,6 @@ impl<'a> Expander<'a> {
         for piece in pieces {
             self.export(net, &piece, false);
         }
-    }
-
-    /// The span of a wire's run, `run`, written at `range`, between the
-    /// joins of columns `a` and `b`, left to right as `columns` places them,
-    /// which a pin between them asks for where either lands among the sets
-    /// in its brackets: its name. A strap's pin there is its run's own
-    /// pieces instead (`run_pin`).
-    fn span(&mut self, range: Span, run: &Run, a: Id, b: Id) -> Option<String> {
-        let place = |column: Id| self.lines.column.get(&column).copied();
-        let (left, right) = if place(a) <= place(b) { (a, b) } else { (b, a) };
-        let start = self.stations.get(&(left, run.line))?.name.clone();
-        let end = self.stations.get(&(right, run.line))?.name.clone();
-        let piece = format!("{}/{}-{}", run.name, self.label(left), self.label(right));
-        if !self.claim(&piece, range) {
-            return None;
-        }
-        self.segment(
-            &piece,
-            &run.layer,
-            &start,
-            &end,
-            segment::Direction::RIGHT,
-            false,
-            range,
-            format!(
-                "the piece of {} between {} and {}, its pin",
-                run.words,
-                self.variant.name(left),
-                self.variant.name(right)
-            ),
-        );
-        Some(piece)
     }
 
     /// Expands column `id`: its segments, its boundaries and its pin.
