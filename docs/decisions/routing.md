@@ -9617,6 +9617,47 @@ both use (three rules, which the front end reports layer by layer at a diagram's
 ranges, where the host stops at the call; `Layout.leave_open` holds again in the
 drawing only the duplicates within one call).
 
+**A script's program is a function of no parameters, `def layout():`, which the
+host calls once the script's top level has run; the top level holds functions
+and values, which only the reading words read.** The program is the module's own
+`def layout():`, a statement of its top level, which the host checks in the
+script's text before the top level runs: it refuses a script without `layout`,
+one that binds the name otherwise (a value, a lambda, a function that another
+makes, a `def` within an `if`, a second binding) and a `def` of parameters, at
+the binding, and, once it has run, one that returns a value, each saying what to
+write. It refuses every word that declares, states or routes where it runs at
+the top level, at its call, naming `layout()`, before its arguments bind
+(`procedural_host::program_words`), so that a call there of wrong arguments
+reports the program's form, not their arity: while the top level runs, each such
+word's name is the module's own, bound to a guard that refuses it, and once it
+has run, to the word itself, so that the program calls each word that it names
+in its call's own frame and the bound on the calls' depth holds as the guide
+says for those calls (Starlark's evaluator gives no way to call a word from
+another in one frame). A value that the top level takes of such a word, as
+`r = row`, a default argument or a comprehension there, keeps the guard: called
+in the program it forwards to the word, two frames deeper, so a chain of calls
+meets the bound two calls sooner, and it isn't equal to the word (`r == row` is
+False). The names stay the module's after the rebinding, among `Module::names`,
+which is why an unbound name's suggestion may be a word's: a later lookup of the
+script's own functions, as a plan of the script's subcells must make, tells them
+from the host's words by the binding's source or the callable's kind, not by the
+name alone. `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` work at the
+top level. It finds the function by its name whatever its visibility, as a
+subcell's, `_compensation`, must be found by the name that the plan read from
+its value. Subcells, next
+([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), Phase 3), need
+each cut as a function that the host can call alone, and one form for every
+script is easier to learn than two. The shared host (`procedural_host`,
+`evaluate_calling`) calls the function named, so that a subcell's is called
+alike, and holds whether the top level runs, which a word reads at its call: the
+words' places are the stack's, which can't tell a helper that the top level
+called from one that `layout()` did. The top level and the program share one
+bound of steps. A schematic script keeps its flat top level, as nothing calls a
+part of one alone. *Rejected:* a flat top level for leaf scripts beside
+functions for scripts with subcells (two forms); a flat top level evaluated
+selectively for a subcell (the top-level values that a subcell reads would be
+lost).
+
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,
 `segment` and `terminal` for `Design`'s `wire` and `pin`.** The rows' words,

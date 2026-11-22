@@ -1,3 +1,4 @@
 """A script that doesn't parse."""
 
-place_rows([
+def layout():
+    place_rows([

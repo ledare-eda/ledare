@@ -1,3 +1,4 @@
 """A guard ring of the ground's taps around the pair and the tail."""
 
-place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), rail("outer", "vss"), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss", ring = "outer")])
+def layout():
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), rail("outer", "vss"), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss", ring = "outer")])

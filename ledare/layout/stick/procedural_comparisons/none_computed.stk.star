@@ -5,4 +5,5 @@ no_count = None if p().units > 0 else 1
 
 no_flag = None if p().units > 0 else True
 
-place_rows([rail("top", "vdd", width = p().wire_width), row("loads", "M3 M4", sd = "down", dummies = no_count, butted = no_flag), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss", contact_rows = no_count)])
+def layout():
+    place_rows([rail("top", "vdd", width = p().wire_width), row("loads", "M3 M4", sd = "down", dummies = no_count, butted = no_flag), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss", contact_rows = no_count)])

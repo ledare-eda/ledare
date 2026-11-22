@@ -1,13 +1,13 @@
-use crate::testing::{ROWS, error};
+use crate::testing::{ROWS, error, program};
 
 /// The error of `routing`, after the rows that every test places and the
 /// pair's input gates, `inp` and `inn`, without its place.
 fn refusal(routing: &str) -> String {
-    let shown = error(&format!(
+    let shown = error(&program(&format!(
         "place_rows({ROWS})\n[inp] = gate(\"pair\", \"inp\")\n[inn] = gate(\"pair\", \"inn\")\n\
          stub = segment(\"stub\", junction(\"a\", layer = \"m3\"), junction(\"b\", layer = \
          \"m3\"), layer = \"m3\", direction = \"right\")\n{routing}\n"
-    ));
+    )));
     shown
         .split_once(": ")
         .map_or(shown.clone(), |(_, message)| message.to_string())
@@ -62,7 +62,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
         (
             "junction(\"i.a\", layer = \"m3\")\n\
              image(\"i\", [stub], kind = \"mirror_x\", attach = {}, about = (inp, inn))",
-            "the name `i.a`, the image `i`'s copy of `a`, is given twice, first at line 5",
+            "the name `i.a`, the image `i`'s copy of `a`, is given twice, first at line 6",
         ),
     ] {
         assert_eq!(refusal(routing), message, "{routing}");
@@ -71,7 +71,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
 
 #[test]
 fn a_counterpart_is_the_copy_and_an_attached_terminal_its_image() {
-    let shown = error(&format!(
+    let shown = error(&program(&format!(
         "place_rows({ROWS})\n[outn] = contacts(\"pair\", \"outn\")\n\
          [outp] = contacts(\"pair\", \"outp\")\n\
          reach = access(\"reach\", outn, layer = \"m2\", side = \"up\")\n\
@@ -79,7 +79,7 @@ fn a_counterpart_is_the_copy_and_an_attached_terminal_its_image() {
          outp))\n\
          fail(i.counterpart(reach).name, i.counterpart(reach.landing).name, \
          i.counterpart(outn) == outp, i.counterpart(reach).side, i.kind)\n"
-    ));
+    )));
     assert!(
         shown.ends_with(": i.reach i.reach.via True up mirror_x"),
         "{shown}"

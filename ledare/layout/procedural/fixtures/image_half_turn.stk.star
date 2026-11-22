@@ -2,31 +2,32 @@
 access up to m2 with two cuts along y, and a stub left from it; its image
 the outp drain's, the access's side and the stub's direction turned."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[outn] = contacts("pair", "outn")
-[outp] = contacts("pair", "outp")
-reach = access("outn_reach", outn, layer = "m2", side = "up", cuts = "two_y")
-stub = segment(
-    "outn_stub",
-    reach.landing,
-    junction("outn_tip", layer = "m2"),
-    layer = "m2",
-    direction = "left",
-)
-turned = image(
-    "turned",
-    [reach, stub],
-    kind = "half_turn",
-    attach = {outn: outp},
-    about = (outn, outp),
-    free = ["x", "y"],
-)
-export("outn", stub)
-export("outp", turned.counterpart(stub))
+    [outn] = contacts("pair", "outn")
+    [outp] = contacts("pair", "outp")
+    reach = access("outn_reach", outn, layer = "m2", side = "up", cuts = "two_y")
+    stub = segment(
+        "outn_stub",
+        reach.landing,
+        junction("outn_tip", layer = "m2"),
+        layer = "m2",
+        direction = "left",
+    )
+    turned = image(
+        "turned",
+        [reach, stub],
+        kind = "half_turn",
+        attach = {outn: outp},
+        about = (outn, outp),
+        free = ["x", "y"],
+    )
+    export("outn", stub)
+    export("outp", turned.counterpart(stub))

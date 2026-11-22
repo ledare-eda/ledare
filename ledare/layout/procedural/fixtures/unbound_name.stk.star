@@ -1,3 +1,4 @@
 """A name that nothing binds."""
 
-place_rows([pair])
+def layout():
+    place_rows([pair])

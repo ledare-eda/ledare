@@ -1,11 +1,12 @@
 """The gates of a row of resistors, which has none."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-    resistors("divider", "R0 R1"),
-])
-gate("divider", "bias")
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+        resistors("divider", "R0 R1"),
+    ])
+    gate("divider", "bias")

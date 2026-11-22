@@ -4,13 +4,14 @@ and the gap between the pair and the tail."""
 
 dummies = int(value_in(p().current, "uA")) // 10
 
-place_rows(
-    [
-        rail("top", "vdd"),
-        row("loads", "M3 M4", sd = p().sd, dummies = dummies),
-        row("pair", "M1 M2", sd = "up"),
-        row("tail", "M0", sd = "up"),
-        rail("ground", "vss", width = p().wire_width),
-    ],
-    gaps = [least_gap("pair", "tail", p().gap)],
-)
+def layout():
+    place_rows(
+        [
+            rail("top", "vdd"),
+            row("loads", "M3 M4", sd = p().sd, dummies = dummies),
+            row("pair", "M1 M2", sd = "up"),
+            row("tail", "M0", sd = "up"),
+            rail("ground", "vss", width = p().wire_width),
+        ],
+        gaps = [least_gap("pair", "tail", p().gap)],
+    )

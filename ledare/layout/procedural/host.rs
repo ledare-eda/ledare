@@ -231,10 +231,16 @@ fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagn
     Ok(stated.into_iter().zip(fields).collect())
 }
 
+/// The function that is a script's program, which the host calls once the
+/// script's top level has run.
+pub(crate) const PROGRAM: &str = "layout";
+
 /// Evaluates the script of `inputs` with the layout's words and at most
-/// `max_steps` steps, `stated` the statements stated before it runs, and
-/// gives what its calls recorded, or the error that stopped it; and the
-/// steps that it took.
+/// `max_steps` steps, then calls its program, `layout()` (`PROGRAM`), `stated`
+/// the statements stated before it runs, and gives what its calls recorded,
+/// or the error that stopped it; and the steps that it took. The top level
+/// defines the script's functions and values, and `layout()` runs the words
+/// that declare, state and route (`words::layout_call`).
 pub(crate) fn evaluate(
     inputs: &Inputs,
     stated: Vec<(Stated, String)>,
@@ -244,8 +250,13 @@ pub(crate) fn evaluate(
         inputs,
         recorder: RefCell::new(Recorder::new(stated)),
     };
-    let (outcome, steps) =
-        procedural_host::evaluate(&inputs.script, words::host_words, &layout, max_steps);
+    let (outcome, steps) = procedural_host::evaluate_calling(
+        &inputs.script,
+        words::host_words,
+        &layout,
+        PROGRAM,
+        max_steps,
+    );
     (outcome.map(|()| layout.recorder.into_inner()), steps)
 }
 

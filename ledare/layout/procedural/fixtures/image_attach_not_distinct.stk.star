@@ -1,16 +1,17 @@
 """An image whose `attach` gives two terminals one image."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[outn] = contacts("pair", "outn")
-[outp] = contacts("pair", "outp")
-[inp] = gate("pair", "inp")
-[inn] = gate("pair", "inn")
-s = segment("s", outn, inp, layer = "m1", direction = "right")
-image("other", [s], kind = "mirror_x", attach = {outn: outp, inp: outp}, about = (inp, inn))
+    [outn] = contacts("pair", "outn")
+    [outp] = contacts("pair", "outp")
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    s = segment("s", outn, inp, layer = "m1", direction = "right")
+    image("other", [s], kind = "mirror_x", attach = {outn: outp, inp: outp}, about = (inp, inn))

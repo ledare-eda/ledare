@@ -4,18 +4,19 @@ mirrored, not butted; the top rail 700 nm high and the ground's two contact
 rows; the bias divider's resistors, R0 turned over; and a gap of each word,
 and one of none."""
 
-place_rows(
-    [
-        rail("top", "vdd", width = 700),
-        row("loads", "M3 | M4", sd = "down", dummies = 1),
-        row("pair", "M1 | M2", sd = "up", butted = False),
-        row("tail", "M0", sd = "up"),
-        rail("ground", "vss", contact_rows = 2),
-        resistors("divider", "R0 R1", turned = ["R0"]),
-    ],
-    gaps = [
-        least_gap("loads", "pair", 300),
-        exact_gap("tail", "pair", 200),
-        least_gap("tail", "ground", None),
-    ],
-)
+def layout():
+    place_rows(
+        [
+            rail("top", "vdd", width = 700),
+            row("loads", "M3 | M4", sd = "down", dummies = 1),
+            row("pair", "M1 | M2", sd = "up", butted = False),
+            row("tail", "M0", sd = "up"),
+            rail("ground", "vss", contact_rows = 2),
+            resistors("divider", "R0 R1", turned = ["R0"]),
+        ],
+        gaps = [
+            least_gap("loads", "pair", 300),
+            exact_gap("tail", "pair", 200),
+            least_gap("tail", "ground", None),
+        ],
+    )

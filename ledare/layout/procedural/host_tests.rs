@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::{NAME, ROWS, error, inputs, package, parameters, pdk};
+use crate::testing::{NAME, ROWS, error, inputs, package, parameters, pdk, program, top_level};
 use statements_rust_proto::ledare::statement;
 
 #[test]
@@ -20,7 +20,7 @@ fn inputs_need_the_circuits_top_module_and_the_pdks_rules() {
 
 #[test]
 fn the_rows_statements_are_the_parameters_stated_first() {
-    let outputs = run(&inputs(&format!("place_rows({ROWS})\n"))).expect("the rows place");
+    let outputs = run(&inputs(&program(&format!("place_rows({ROWS})")))).expect("the rows place");
     let kinds: Vec<&str> = outputs
         .statements
         .statements
@@ -48,8 +48,9 @@ fn the_rows_statements_are_the_parameters_stated_first() {
 
 #[test]
 fn a_run_that_completes_fails_with_every_check_in_the_order_of_the_text() {
-    let text = "spare = row(\"spare\", \"M0\", sd = \"up\")\ngap = least_gap(\"a\", \"b\", 1)\n";
-    let failures = run(&inputs(text)).expect_err("nothing is placed");
+    let text =
+        program("spare = row(\"spare\", \"M0\", sd = \"up\")\ngap = least_gap(\"a\", \"b\", 1)");
+    let failures = run(&inputs(&text)).expect_err("nothing is placed");
     let messages: Vec<&str> = failures.iter().map(|d| d.message.as_str()).collect();
     assert_eq!(messages.len(), 3);
     assert!(
@@ -70,7 +71,7 @@ fn a_run_that_completes_fails_with_every_check_in_the_order_of_the_text() {
 #[test]
 fn a_word_stops_the_run_at_its_call() {
     assert_eq!(
-        error("pdk(x = 1)\n"),
+        error(&top_level("pdk(x = 1)")),
         "test.stk.star:1:1: `pdk` takes no `x`: it takes no keywords"
     );
 }

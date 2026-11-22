@@ -156,14 +156,14 @@ class DrawTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/layout/procedural:transistor: its procedural layout fails in "
             "the variant:\n"
-            "ledare/layout/procedural/refused.stk.star:12:12: `width` is -1: a "
+            "ledare/layout/procedural/refused.stk.star:7:12: `width` is -1: a "
             "segment's width is a whole number of nm from 0, 0 for its layer's "
             "least\n"
             "    return segment(\n"
             "           ^^^^^^^^\n"
-            "ledare/layout/procedural/refused.stk.star:23:1: called here\n"
-            '_column("d_column", drain.landing, -1)\n'
-            "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "ledare/layout/procedural/refused.stk.star:24:5: called here\n"
+            '    _column("d_column", drain.landing, -1)\n'
+            "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
 
     def test_a_lowering_conflict_names_the_scripts_places_and_callers(self) -> None:
@@ -177,8 +177,8 @@ class DrawTest(unittest.TestCase):
             _layout("conflict").draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn(
-            "order there: d_column (conflict.stk.star:15:12) left of g_column "
-            "(conflict.stk.star:15:12) on m3",
+            "order there: d_column (conflict.stk.star:10:12) left of g_column "
+            "(conflict.stk.star:10:12) on m3",
             said,
         )
         column = 'segment(name, start, edge, layer = "m3", direction = direction)'
@@ -187,20 +187,20 @@ class DrawTest(unittest.TestCase):
 
         self.assertIn(
             "Where the script writes them:\n"
-            "conflict.stk.star:15:12: d_column: the segment `d_column` on m3, from "
+            "conflict.stk.star:10:12: d_column: the segment `d_column` on m3, from "
             "`d_reach.via` up to `d_column_edge`\n"
             f"    return {column}\n"
             f"           {'^' * len(column)}\n"
-            "conflict.stk.star:26:12: called here\n"
-            f"d_column = {d_call}\n"
-            f"           {'^' * len(d_call)}\n"
-            "conflict.stk.star:15:12: g_column: the segment `g_column` on m3, from "
+            "conflict.stk.star:28:16: called here\n"
+            f"    d_column = {d_call}\n"
+            f"               {'^' * len(d_call)}\n"
+            "conflict.stk.star:10:12: g_column: the segment `g_column` on m3, from "
             "`g_reach.via` down to `g_column_edge`\n",
             said,
         )
         for name, line, call in (
-            ("there", 19, 'left_of(one, other, layers = ["m3"], name = "there")'),
-            ("back", 20, 'left_of(other, one, layers = ["m3"], name = "back")'),
+            ("there", 14, 'left_of(one, other, layers = ["m3"], name = "there")'),
+            ("back", 15, 'left_of(other, one, layers = ["m3"], name = "back")'),
         ):
             with self.subTest(order=name):
                 self.assertIn(
@@ -210,9 +210,9 @@ class DrawTest(unittest.TestCase):
                 self.assertIn(
                     f"    {call}\n"
                     f"    {'^' * len(call)}\n"
-                    "conflict.stk.star:35:1: called here\n"
-                    f"{both}\n"
-                    f"{'^' * len(both)}",
+                    "conflict.stk.star:37:5: called here\n"
+                    f"    {both}\n"
+                    f"    {'^' * len(both)}",
                     said,
                 )
 

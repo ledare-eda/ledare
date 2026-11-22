@@ -1,12 +1,13 @@
 """An access whose layer isn't above its terminal's."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[bias] = gate("tail", "bias")
-access("reach", bias, layer = "m1", side = "down")
+    [bias] = gate("tail", "bias")
+    access("reach", bias, layer = "m1", side = "down")

@@ -1,3 +1,4 @@
 """A mirrored row of resistors that lays one of a pair across and not its mirror image."""
 
-resistors("divider", "R0 | R1", turned = {"R0": 90})
+def layout():
+    resistors("divider", "R0 | R1", turned = {"R0": 90})

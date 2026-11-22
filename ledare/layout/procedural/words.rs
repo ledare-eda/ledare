@@ -10,10 +10,14 @@
 //! `p` and `value_in`.
 //!
 //! Here, what a script reads beside its rows: `pdk`, `rules` and
-//! `matched_nets`; the rows' words and `place_rows` are rows.rs', the
-//! routing's routing.rs' and images.rs', and the statements' stating.rs'.
+//! `matched_nets`, which its top level may call too; the rows' words and
+//! `place_rows` are rows.rs', the routing's routing.rs' and images.rs', and
+//! the statements' stating.rs', each of which runs in `layout()` alone:
+//! `host_words` gives them as the program's words, refused at the top
+//! level before their arguments bind (`procedural_host::program_words`),
+//! and each call starts from `layout_call`, which refuses it there too.
 
-use procedural_host::{Call, described, no_keywords, str_of};
+use procedural_host::{Call, described, no_keywords, program_words, str_of};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -21,7 +25,7 @@ use starlark::values::dict::DictRef;
 use starlark::values::structs::AllocStruct;
 use starlark::values::{UnpackValue, Value};
 
-use crate::host::Layout;
+use crate::host::{Layout, PROGRAM};
 use crate::matched;
 use crate::values::RulesValue;
 
@@ -43,6 +47,35 @@ pub(crate) fn int_of(
             value.to_str()
         ))),
     }
+}
+
+/// Why `word`, a word that declares, states or routes, is refused at the
+/// script's top level, which holds its functions and values, which the
+/// reading words alone read (`p`, `value_in`, `pdk`, `rules` and
+/// `matched_nets`): it runs in `layout()`, the script's program.
+fn top_level_refusal(word: &str) -> String {
+    format!(
+        "`{word}` is called at the script's top level: a word that declares, states or routes \
+         runs in `{PROGRAM}()`, the script's program, which the host calls; the top level holds \
+         functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and \
+         `matched_nets` read"
+    )
+}
+
+/// The call that `eval` is making of `word`, a word that declares, states
+/// or routes, which runs in `layout()`, the script's program: refused at
+/// the script's top level (`top_level_refusal`). `host_words` refuses its
+/// words there before their arguments bind, so this refuses a word there
+/// that it gives otherwise.
+pub(crate) fn layout_call<'h, 'e>(
+    eval: &Evaluator<'_, 'h, 'e>,
+    word: &str,
+) -> starlark::Result<Call<'h, 'e>> {
+    let call = Call::new(eval);
+    if call.host.at_top_level() {
+        return Err(call.fail(top_level_refusal(word)));
+    }
+    Ok(call)
 }
 
 /// What a script reads beside its rows.
@@ -98,15 +131,20 @@ fn reading_words(builder: &mut GlobalsBuilder) {
     }
 }
 
-/// Every word of the host's own: what a script reads beside its rows, the
-/// rows' words (rows.rs), the routing's (routing.rs, images.rs) and the
-/// statements' (stating.rs).
+/// Every word of the host's own: what a script reads beside its rows; and
+/// as the program's words, refused at the top level before their arguments
+/// bind (`program_words`), the rows' words (rows.rs), the routing's
+/// (routing.rs, images.rs) and the statements' (stating.rs).
 pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
     reading_words(builder);
-    crate::rows::rows_words(builder);
-    crate::routing::routing_words(builder);
-    crate::images::image_words(builder);
-    crate::stating::statement_words(builder);
+    for words in [
+        crate::rows::rows_words,
+        crate::routing::routing_words,
+        crate::images::image_words,
+        crate::stating::statement_words,
+    ] {
+        program_words(builder, words, top_level_refusal);
+    }
 }
 
 #[cfg(test)]

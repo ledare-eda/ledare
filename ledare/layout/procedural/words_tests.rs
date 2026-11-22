@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::testing::error;
+use crate::testing::{error, top_level};
 
 /// The words of a host's own, beside every host's (`p`, `value_in`) and
 /// Starlark's: these, the rows' (rows.rs), the routing's (routing.rs) and
@@ -88,7 +88,7 @@ fn the_reading_words_refuse_their_arguments_in_their_words() {
             "`other` is None: a layer's name, a str",
         ),
     ] {
-        let shown = error(&format!("{script}\n"));
+        let shown = error(&top_level(script));
         let message_of = shown
             .split_once(": ")
             .map_or(shown.as_str(), |(_, message)| message);
@@ -99,11 +99,11 @@ fn the_reading_words_refuse_their_arguments_in_their_words() {
 #[test]
 fn an_int_is_one_within_64_bits() {
     assert_eq!(
-        error("rules().snap_up(\"7\")\n"),
+        error(&top_level("rules().snap_up(\"7\")")),
         "test.stk.star:1:1: `nm` is a str: a length, an int of nm"
     );
     assert_eq!(
-        error("rules().snap_up(1180591620717411303424)\n"),
+        error(&top_level("rules().snap_up(1180591620717411303424)")),
         "test.stk.star:1:1: `nm` is 1180591620717411303424, beyond the 64 bits that the host holds"
     );
 }

@@ -7,14 +7,6 @@ pair, between the loads and the pair above it, and each escape exported on
 its net; and each of the tail's vss sources strapped down on m1 to a
 terminal of the ground rail, the first exported."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
-
 def matched(name, net, mate, terminals, side, bounds):
     [a] = terminals("pair", net)
     [b] = terminals("pair", mate)
@@ -31,11 +23,20 @@ def matched(name, net, mate, terminals, side, bounds):
     export(net, first.escape)
     export(mate, second.counterpart(first.escape))
 
-outputs = matched_nets("outp")
-matched("inputs", "inp", "inn", gate, "down", [bound("pair"), bound("tail")])
-matched("outputs", outputs.a, outputs.b, contacts, "up", [bound("loads"), bound("pair")])
-for i, source in enumerate(contacts("tail", "vss")):
-    rail_end = terminal("ground.rail%d" % i, source = "ground.rail")
-    strap = segment("ground.strap%d" % i, source, rail_end, layer = "m1", direction = "down")
-    if i == 0:
-        export("vss", strap)
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+
+    outputs = matched_nets("outp")
+    matched("inputs", "inp", "inn", gate, "down", [bound("pair"), bound("tail")])
+    matched("outputs", outputs.a, outputs.b, contacts, "up", [bound("loads"), bound("pair")])
+    for i, source in enumerate(contacts("tail", "vss")):
+        rail_end = terminal("ground.rail%d" % i, source = "ground.rail")
+        strap = segment("ground.strap%d" % i, source, rail_end, layer = "m1", direction = "down")
+        if i == 0:
+            export("vss", strap)

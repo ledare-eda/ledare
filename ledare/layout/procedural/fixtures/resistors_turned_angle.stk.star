@@ -1,3 +1,4 @@
 """A row of resistors that turns a unit by an angle that is no turn."""
 
-resistors("divider", "R0 R1", turned = {"R0": 45})
+def layout():
+    resistors("divider", "R0 R1", turned = {"R0": 45})

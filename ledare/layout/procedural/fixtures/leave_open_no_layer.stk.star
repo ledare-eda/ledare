@@ -1,3 +1,4 @@
 """A `leave_open` that names no layer."""
 
-leave_open(why = "no layer")
+def layout():
+    leave_open(why = "no layer")
