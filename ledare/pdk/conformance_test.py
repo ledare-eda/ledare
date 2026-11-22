@@ -85,7 +85,7 @@ from ledare.sim import kernel, mismatch, session_pb2
 from ledare.sim import simulator as simulation
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.kernel import SimulationError
-from ledare.sim.simulator import Ac, Analysis, Op
+from ledare.sim.simulator import Ac, Analysis, Noise, Op
 from ledare.spec.conditions import (
     ALL_PASSIVE_CORNERS,
     TYPICAL_PASSIVE_CORNER,
@@ -1388,6 +1388,115 @@ class ConformanceTest(unittest.TestCase):
                     1,
                     delta=0.1,
                 )
+
+    def test_mosfet_noise_has_flicker_and_thermal_floor(self) -> None:
+        """A core NMOS in saturation with a noiseless load, through the PDK's
+        subcircuit and Ledare's model copy, has a 1/f region far above its
+        thermal floor, and a high-frequency floor that flattens within physical
+        bounds of sqrt(4kT/gm), its short-circuit transconductance read from an
+        isolated replica in the same bench."""
+        vdd = self.core.nominal_supply
+        device = self.core.nmos(w=units.um(10), l=units.um(1))
+        bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+        bench.add("IBIAS", parts.isource(50e-6), p="vdd", n="out")
+        bench.add("LF", parts.inductor(1e9), a="out", b="g")
+        bench.add("VIN", parts.vsource(0.0, ac=1.0), p="in", n="gnd")
+        bench.add("CF", parts.capacitor(1.0), a="in", b="g")
+        bench.add("M1", device, d="out", g="g", s="gnd", b="gnd")
+        # Replica biased at M1's exact DC operating point (via LF2) with an
+        # AC-shorted drain (CSHORT) so AC measures short-circuit gm without
+        # adding any resistor or loading M1's noise output.
+        bench.add("IBIAS2", parts.isource(50e-6), p="vdd", n="d2")
+        bench.add("LF2", parts.inductor(1e9), a="out", b="d2")
+        bench.add("CSHORT", parts.capacitor(1.0), a="d2", b="gnd")
+        bench.add("VS", parts.vsource(0.0), p="s2", n="gnd")
+        bench.add("M2", device, d="d2", g="g", s="s2", b="gnd")
+        block = bench.build("mosfet_noise", [ground("gnd")])
+        simulator = _nominal(self.pdk)._simulator
+        noise, ac = simulator.run(
+            block,
+            [
+                Noise("out", "VIN", 1.0, 1e9, points_per_decade=5),
+                Ac(1e4, 1e7, points_per_decade=5),
+            ],
+        )
+        # Mid-band short-circuit transconductance: well above LF/CF poles and below f_T.
+        mid_ac, _ = min(enumerate(ac.x.tolist()), key=lambda pair: abs(pair[1] - 1e5))
+        gm = abs(complex(ac.i("VS")[mid_ac]))
+        self.assertGreater(gm, 1e-5)
+        k_boltzmann = 1.380649e-23
+        expected_floor = math.sqrt(4.0 * k_boltzmann * 300.15 / gm)
+
+        def at(target_hz: float) -> float:
+            idx, _ = min(
+                enumerate(noise.x.tolist()), key=lambda pair: abs(pair[1] - target_hz)
+            )
+            return float(noise.inoise[idx])
+
+        flicker_1hz = at(1.0)
+        flicker_100hz = at(1e2)
+        floor_100m = at(1e8)
+        floor_1g = at(1e9)
+        # Strong 1/f flicker region at low frequencies, falling roughly as 1/sqrt(f).
+        self.assertGreater(flicker_1hz, 50.0 * floor_1g)
+        self.assertGreater(flicker_1hz / flicker_100hz, 3.0)
+        self.assertLess(flicker_1hz / flicker_100hz, 30.0)
+        # High-frequency channel thermal floor within physical bounds of
+        # sqrt(4kT/gm) and flat across the 100 MHz..1 GHz decade.
+        self.assertGreater(floor_1g, 0.5 * expected_floor)
+        self.assertLess(floor_1g, 3.0 * expected_floor)
+        self.assertGreater(floor_100m / floor_1g, 0.8)
+        self.assertLess(floor_100m / floor_1g, 1.3)
+
+    def test_resistor_noise_matches_descriptor(self) -> None:
+        """Each resistor class's thermal noise density is held to sqrt(4kTR)
+        where the descriptor states its models give it, and to well below that
+        where it states they don't; planning a Noise analysis of a circuit with
+        a class whose models don't is refused."""
+        k_boltzmann = 1.380649e-23
+        for resistor_class in self.pdk.descriptor.resistor_classes:
+            with self.subTest(resistor_class=resistor_class.name):
+                resistor = self.pdk.resistor_class(resistor_class.name).resistor(
+                    l=units.um(20)
+                )
+                bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+                bench.add("VIN", parts.vsource(0.0, ac=1.0), p="in", n="gnd")
+                bench.add("R1", resistor, a="in", b="out", body="gnd")
+                bench.add("C1", parts.capacitor(1e-12), a="out", b="gnd")
+                bench.add("VR", parts.vsource(0.1), p="r", n="gnd")
+                bench.add("R2", resistor, a="r", b="gnd", body="gnd")
+                block = bench.build(f"res_noise_{resistor_class.name}", [ground("gnd")])
+                # Build a copy of the descriptor claiming thermal=True so the
+                # conformance test can probe what the raw PDK models produce.
+                probed = pdk_pb2.Pdk()
+                probed.CopyFrom(self.pdk.descriptor)
+                for entry in probed.resistor_classes:
+                    entry.noise.thermal = True
+                probed_sim = _nominal(pdk_lib.Pdk(probed))._simulator
+                op, noise = probed_sim.run(
+                    block,
+                    [Op(), Noise("out", "VIN", 1.0, 1e5, points_per_decade=5)],
+                )
+                resistance = 0.1 / abs(op.scalar_i("VR"))
+                self.assertGreater(resistance, 100.0)
+                expected = math.sqrt(4.0 * k_boltzmann * 300.15 * resistance)
+                # 1 kHz is well below the RC corner (~5+ MHz).
+                at_1k, _ = min(
+                    enumerate(noise.x.tolist()), key=lambda pair: abs(pair[1] - 1e3)
+                )
+                measured = float(noise.onoise[at_1k])
+                if resistor_class.noise.thermal:
+                    self.assertAlmostEqual(measured / expected, 1.0, delta=0.05)
+                else:
+                    self.assertLess(measured, 0.5 * expected)
+                    with self.assertRaisesRegex(
+                        SimulationError,
+                        rf"R1.*{resistor_class.name}.*thermal noise",
+                    ):
+                        _nominal(self.pdk)._simulator.lowered(
+                            block, [Noise("out", "VIN", 1.0, 1e5, 5)]
+                        )
 
 
 # A 10 by 10 um diode's junction capacitance at no bias, by PDK and class,

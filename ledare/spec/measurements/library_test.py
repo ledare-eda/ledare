@@ -45,6 +45,7 @@ import math
 import unittest
 from collections.abc import Mapping, Sequence
 
+import numpy as np
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
@@ -82,6 +83,11 @@ from ledare.spec.measurements.open_loop_response_pb2 import (
 from ledare.spec.measurements.operating_point_pb2 import (
     OperatingPointParameters,
     OperatingPointResult,
+)
+from ledare.spec.measurements.output_noise import integrate_rms, spot_density
+from ledare.spec.measurements.output_noise_pb2 import (
+    OutputNoiseParameters,
+    OutputNoiseResult,
 )
 from ledare.spec.measurements.protocol import (
     condition_proto,
@@ -765,6 +771,258 @@ class LibraryTest(unittest.TestCase):
                         _divided(),
                     ),
                 )
+
+    def test_output_noise_rc_thermal_and_kt_over_c(self) -> None:
+        """On the ideal RC low-pass (_R_FILTER = 1 kohm, _C = 1 pF, fc = 159 MHz),
+        at 27 C: spot density below fc equals sqrt(4kTR), input-referred density
+        equals sqrt(4kTR) everywhere, integrated output rms over 1 Hz..100 GHz
+        equals sqrt(kT/C), and integrated input rms equals sqrt(4kTR*(f2-f1))."""
+        k_boltzmann = 1.380649e-23
+        temp_k = 300.15
+        thermal = math.sqrt(4.0 * k_boltzmann * temp_k * _R_FILTER)
+        kt_over_c = math.sqrt(k_boltzmann * temp_k / _C)
+        params = OutputNoiseParameters(
+            output=Net(name="out"),
+            source=Source(name="VIN"),
+            start=Quantity(value=1.0, unit="Hz"),
+            stop=Quantity(value=100e9, unit="Hz"),
+            per_decade=20,
+            spot=[
+                Quantity(value=1e3, unit="Hz"),
+                Quantity(value=1e6, unit="Hz"),
+                Quantity(value=1e9, unit="Hz"),
+            ],
+        )
+        found = unpack(
+            _measured("output_noise", params, _low_pass()), OutputNoiseResult
+        )
+        self.assertEqual(found.output_noise.unit, "V")
+        self.assertEqual(found.input_noise.unit, "V")
+        self.assertEqual([q.unit for q in found.output_density], ["V/Hz^(1/2)"] * 3)
+        self.assertEqual([q.unit for q in found.input_density], ["V/Hz^(1/2)"] * 3)
+        # Integrated output noise over [1 Hz, 100 GHz] matches sqrt(kT/C)
+        # (truncated at 100 GHz / 159 MHz ~ 628 fc, which misses < 0.1%).
+        self.assertAlmostEqual(
+            value_in(found.output_noise, "V") / kt_over_c, 1.0, delta=2e-3
+        )
+        expected_input_rms = thermal * math.sqrt(100e9 - 1.0)
+        self.assertAlmostEqual(
+            value_in(found.input_noise, "V") / expected_input_rms, 1.0, delta=1e-3
+        )
+        # Spot densities: input is flat sqrt(4kTR), output rolls off as 1/sqrt(1+(f/fc)^2).
+        for freq_hz, out_q, in_q in zip(
+            (1e3, 1e6, 1e9), found.output_density, found.input_density, strict=True
+        ):
+            expected_out = thermal / math.sqrt(1.0 + (freq_hz / _CUTOFF_HZ) ** 2)
+            self.assertAlmostEqual(
+                value_in(out_q, "V/Hz^(1/2)") / expected_out, 1.0, delta=1e-3
+            )
+            self.assertAlmostEqual(
+                value_in(in_q, "V/Hz^(1/2)") / thermal, 1.0, delta=1e-3
+            )
+
+    def test_output_noise_non_decade_band_and_spot(self) -> None:
+        """A band whose stop isn't a decade step (1 Hz to 500 Hz at 10 pts/dec)
+        brackets stop so both the integrated rms and a spot near stop (450 Hz)
+        are exact without extrapolation."""
+        k_boltzmann = 1.380649e-23
+        thermal = math.sqrt(4.0 * k_boltzmann * 300.15 * _R_FILTER)
+        params = OutputNoiseParameters(
+            output=Net(name="out"),
+            source=Source(name="VIN"),
+            start=Quantity(value=1.0, unit="Hz"),
+            stop=Quantity(value=500.0, unit="Hz"),
+            per_decade=10,
+            spot=[Quantity(value=450.0, unit="Hz"), Quantity(value=500.0, unit="Hz")],
+        )
+        found = unpack(
+            _measured("output_noise", params, _low_pass()), OutputNoiseResult
+        )
+        expected_rms = thermal * math.sqrt(500.0 - 1.0)
+        self.assertAlmostEqual(
+            value_in(found.output_noise, "V") / expected_rms, 1.0, delta=1e-3
+        )
+        for out_q in found.output_density:
+            self.assertAlmostEqual(
+                value_in(out_q, "V/Hz^(1/2)") / thermal, 1.0, delta=1e-3
+            )
+
+    def test_output_noise_power_law_integration_is_exact(self) -> None:
+        """Piecewise power-law integration and spot lookup are exact for pure
+        white noise (beta=0), pure 1/f noise (beta=-1), and zero spectra."""
+        freqs = np.array([1.0, 10.0, 100.0, 1000.0], dtype=np.float64)
+        # White noise: s(f) = 5e-9 V/sqrt(Hz).
+        white = np.full_like(freqs, 5e-9)
+        self.assertAlmostEqual(
+            integrate_rms(freqs, white, 1.0, 1000.0),
+            5e-9 * math.sqrt(999.0),
+            places=15,
+        )
+        self.assertAlmostEqual(
+            integrate_rms(freqs, white, 2.0, 50.0),
+            5e-9 * math.sqrt(48.0),
+            places=15,
+        )
+        self.assertAlmostEqual(spot_density(freqs, white, 37.0), 5e-9, places=15)
+        # 1/f flicker noise: P(f) = c / f => s(f) = sqrt(c / f).
+        c = 1e-12
+        flicker = np.sqrt(c / freqs)
+        self.assertAlmostEqual(
+            integrate_rms(freqs, flicker, 1.0, 1000.0),
+            math.sqrt(c * math.log(1000.0)),
+            places=15,
+        )
+        self.assertAlmostEqual(
+            integrate_rms(freqs, flicker, 3.0, 300.0),
+            math.sqrt(c * math.log(100.0)),
+            places=15,
+        )
+        self.assertAlmostEqual(
+            spot_density(freqs, flicker, 25.0), math.sqrt(c / 25.0), places=15
+        )
+        # Zero spectrum.
+        zeros = np.zeros_like(freqs)
+        self.assertEqual(integrate_rms(freqs, zeros, 1.0, 1000.0), 0.0)
+        self.assertEqual(spot_density(freqs, zeros, 25.0), 0.0)
+        # Zero-endpoint segment: spot lookup and integration use the same
+        # linear-in-density curve on both the full segment and clipped bands.
+        edge_f = np.array([1.0, 2.0], dtype=np.float64)
+        for edge_s in (
+            np.array([0.0, 1.0], dtype=np.float64),
+            np.array([1.0, 0.0], dtype=np.float64),
+        ):
+            self.assertAlmostEqual(spot_density(edge_f, edge_s, 1.5), 0.5, places=15)
+            full = integrate_rms(edge_f, edge_s, 1.0, 2.0)
+            self.assertAlmostEqual(full, math.sqrt(1.0 / 3.0), places=15)
+            mid = integrate_rms(edge_f, edge_s, 1.25, 1.75)
+            self.assertAlmostEqual(mid, math.sqrt((0.75**3 - 0.25**3) / 3.0), places=15)
+            left = integrate_rms(edge_f, edge_s, 1.0, 1.25)
+            right = integrate_rms(edge_f, edge_s, 1.75, 2.0)
+            self.assertAlmostEqual(math.hypot(left, mid, right), full, places=15)
+        # Narrow band without log(stop / start) precision loss.
+        narrow_f = np.array([3.0, 4.0], dtype=np.float64)
+        narrow_s = np.array([5e-9, 5e-9], dtype=np.float64)
+        narrow_stop = 3.0000000000000018
+        self.assertAlmostEqual(
+            integrate_rms(narrow_f, narrow_s, 3.0, narrow_stop)
+            / (5e-9 * math.sqrt(narrow_stop - 3.0)),
+            1.0,
+            places=12,
+        )
+        # Extreme representable densities avoid squaring underflow and overflow.
+        for level in (1e-200, 1e200):
+            flat = np.full_like(freqs, level)
+            self.assertAlmostEqual(
+                integrate_rms(freqs, flat, 1.0, 2.0) / level, 1.0, places=12
+            )
+            self.assertAlmostEqual(
+                integrate_rms(freqs, flat, 1.0, 1000.0) / (level * math.sqrt(999.0)),
+                1.0,
+                places=12,
+            )
+        # Grouping prevents intermediate overflow when combining huge density and frequency.
+        huge_f = np.array([1e99, 2e99], dtype=np.float64)
+        huge_edge = np.array([0.0, 1e220], dtype=np.float64)
+        self.assertAlmostEqual(
+            spot_density(huge_f, huge_edge, 1.5e99) / 5e219, 1.0, places=12
+        )
+        self.assertTrue(
+            math.isfinite(integrate_rms(huge_f, huge_edge, 1.25e99, 1.75e99))
+        )
+        huge_flat = np.array([1e260, 1e260], dtype=np.float64)
+        huge_stop = 1e99 + 2e87
+        self.assertAlmostEqual(
+            integrate_rms(huge_f, huge_flat, 1e99, huge_stop)
+            / (1e260 * math.sqrt(huge_stop - 1e99)),
+            1.0,
+            places=12,
+        )
+
+    def test_output_noise_refuses_bad_parameters_and_pdk_resistors(self) -> None:
+        base = OutputNoiseParameters(
+            output=Net(name="out"),
+            source=Source(name="VIN"),
+            start=Quantity(value=10.0, unit="Hz"),
+            stop=Quantity(value=1e6, unit="Hz"),
+            per_decade=10,
+        )
+        for spot_hz in (5.0, 2e6):
+            bad = OutputNoiseParameters()
+            bad.CopyFrom(base)
+            bad.spot.add(value=spot_hz, unit="Hz")
+            with self.subTest(spot_hz=spot_hz):
+                self.assertIn(
+                    "outside the band",
+                    _refused("output_noise", bad, _low_pass()),
+                )
+        bad_band = OutputNoiseParameters()
+        bad_band.CopyFrom(base)
+        bad_band.stop.value = 5.0
+        self.assertIn(
+            "must exceed start_hz",
+            _refused("output_noise", bad_band, _low_pass()),
+        )
+        narrow_band = OutputNoiseParameters()
+        narrow_band.CopyFrom(base)
+        narrow_band.start.value = 3.0
+        narrow_band.stop.value = 3.0000000000000018
+        self.assertIn(
+            "relative span",
+            _refused("output_noise", narrow_band, _low_pass()),
+        )
+        subnormal_start = OutputNoiseParameters()
+        subnormal_start.CopyFrom(base)
+        subnormal_start.start.value = 1e-310
+        self.assertIn(
+            "between 1e-100 and 1e+100 Hz",
+            _refused("output_noise", subnormal_start, _low_pass()),
+        )
+        bad_pts = OutputNoiseParameters()
+        bad_pts.CopyFrom(base)
+        bad_pts.per_decade = 0
+        self.assertIn(
+            "points_per_decade",
+            _refused("output_noise", bad_pts, _low_pass()),
+        )
+        # A band near the upper frequency ceiling whose first bracketing grid
+        # sample lies at 1e100 Hz succeeds, while one needing a sample past
+        # 1e100 Hz is refused.
+        ceiling_ok = OutputNoiseParameters(
+            output=Net(name="out"),
+            source=Source(name="VIN"),
+            start=Quantity(value=1e99, unit="Hz"),
+            stop=Quantity(value=9e99, unit="Hz"),
+            per_decade=20,
+        )
+        ceiling_found = unpack(
+            _measured("output_noise", ceiling_ok, _low_pass()), OutputNoiseResult
+        )
+        self.assertGreater(value_in(ceiling_found.input_noise, "V"), 0.0)
+        ceiling_bad = OutputNoiseParameters(
+            output=Net(name="out"),
+            source=Source(name="VIN"),
+            start=Quantity(value=2e99, unit="Hz"),
+            stop=Quantity(value=9.5e99, unit="Hz"),
+            per_decade=20,
+        )
+        self.assertIn(
+            "between 1e-100 and 1e+100 Hz",
+            _refused("output_noise", ceiling_bad, _low_pass()),
+        )
+        # A circuit holding a PDK resistor whose models don't give thermal noise
+        # is refused during planning.
+        pdk_res_bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        pdk_res_bench.add("VIN", parts.vsource(_LEVEL, ac=1.0), p="inp", n="gnd")
+        pdk_res_bench.add("DUT", divider(_PDK), top="inp", bottom="gnd")
+        pdk_res_bench.add("C1", parts.capacitor(1e-12), a="inp", b="gnd")
+        built = pdk_res_bench.build("pdk_res_noise", [ground("gnd")])
+        pdk_params = OutputNoiseParameters()
+        pdk_params.CopyFrom(base)
+        pdk_params.output.name = "inp"
+        self.assertIn(
+            "thermal noise",
+            _refused("output_noise", pdk_params, built),
+        )
 
 
 if __name__ == "__main__":

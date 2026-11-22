@@ -1,0 +1,31 @@
+// The schemas of the measurement type OutputNoise (output_noise.py).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Small-signal noise of a fixture at its DC operating point, at one output
+// net and referred to one driving voltage source, over the band [start, stop].
+message OutputNoiseParameters {
+  // The net whose noise it measures, and the source that it refers it to.
+  ledare.Net output = 1;
+  ledare.Source source = 2;
+  // The band: the analysis's range, and what the rms figures integrate.
+  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 5;
+  // The frequencies, within the band, whose densities it gives.
+  repeated ledare.Quantity spot = 6 [(ledare.dimension) = "Hz"];
+}
+
+message OutputNoiseResult {
+  // The rms noise over the band, at the output and referred to the source.
+  ledare.Quantity output_noise = 1 [(ledare.dimension) = "V"];
+  ledare.Quantity input_noise = 2 [(ledare.dimension) = "V"];
+  // The densities at each of `spot`, in its order.
+  repeated ledare.Quantity output_density = 3 [(ledare.dimension) = "V/Hz^(1/2)"];
+  repeated ledare.Quantity input_density = 4 [(ledare.dimension) = "V/Hz^(1/2)"];
+}

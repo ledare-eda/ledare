@@ -58,6 +58,10 @@ resistor_classes {
   # As the PDK's xschem symbol writes it: no w, which the model fixes and
   # Magic's extraction leaves out (netgen would report a property error).
   spice { length: "l" parallel: "mult" }
+  noise {
+    thermal: false
+    source: "Measured in ngspice 47 (20 um at 0.35 um wide, 22.85 kOhm, 27 C): 0 nV/sqrt(Hz) against sqrt(4kTR) = 19.46 nV/sqrt(Hz)."
+  }
 }
 
 capacitor_classes {

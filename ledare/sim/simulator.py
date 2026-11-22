@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from numbers import Integral, Real
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Protocol, assert_never
+from typing import ClassVar, Literal, Protocol, assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -221,6 +221,9 @@ class Noise:
     start_hz: float
     stop_hz: float
     points_per_decade: int = 20
+
+    MIN_HZ: ClassVar[float] = _NOISE_MIN_HZ
+    MAX_HZ: ClassVar[float] = _NOISE_MAX_HZ
 
     def __post_init__(self) -> None:
         if not isinstance(self.output, str) or _NET_NAME.fullmatch(self.output) is None:
@@ -826,11 +829,14 @@ class _Simulator:
         lines.append(circuit)
         lines.append(".control")
         lines.append("set filetype=binary")
+        has_noise = any(isinstance(a, Noise) for a in analyses)
         for analysis in analyses:
             if isinstance(analysis, Noise):
                 _check_noise(bench, analysis)
+        if has_noise and descriptor is not None:
+            _check_noise_resistors(bench.package, descriptor)
         saved = _saved(bench, probes, descriptor)
-        if any(isinstance(a, Noise) for a in analyses):
+        if has_noise:
             saved.extend(_NOISE_VECTORS)
         save = "save " + " ".join(saved)
         # ngspice seeds its random numbers from its process ID at startup, so
@@ -1150,6 +1156,62 @@ def _check_noise(bench: Block, analysis: Noise) -> None:
             f"noise source {analysis.source!r} of {bench.name} needs a nonzero "
             f"finite AC magnitude, got {ac_magnitude!r}"
         )
+
+
+def _check_noise_resistors(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> None:
+    """Refuses a Noise analysis of a circuit holding a PDK resistor whose
+    class's models don't give its thermal noise (`ResistorClass.noise`), in
+    schematic modules and in modules of SPICE text reachable from `package.top`
+    (as `pdk_diodes` reads them). Plain `R` cards in extracted netlists (wiring
+    resistors) are noisy and allowed."""
+    by_cell = {c.cell.lower(): c for c in pdk.resistor_classes}
+    modules = {m.name: m for m in package.modules}
+    placed: list[str] = [package.top]
+    seen: set[str] = set()
+    while placed:
+        name = placed.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        module = modules.get(name)
+        if module is None:
+            continue
+        if module.HasField("external_spice"):
+            spice = netlister.parsed(module.name, module.external_spice.spice, pdk)
+            for card in spice.cards:
+                if card.kind != "X":
+                    continue
+                resistor_class = by_cell.get(card.cell.lower())
+                if resistor_class is not None and not resistor_class.noise.thermal:
+                    raise SimulationError(
+                        f"noise analysis refused: {module.name}.{card.name} is a "
+                        f"resistor of {pdk.name}'s class {resistor_class.name!r} "
+                        f"({resistor_class.cell}), whose models do not give its "
+                        "thermal noise"
+                    )
+            continue
+        if module.WhichOneof("body") != "netlist":
+            continue
+        placed.extend(instance.module for instance in module.netlist.instances)
+        for device in module.netlist.devices:
+            if device.WhichOneof("kind") != "pdk_resistor":
+                continue
+            resistor = device.pdk_resistor
+            resistor_class = by_cell.get(resistor.cell.lower())
+            if resistor_class is None:
+                label = resistor.device_class or resistor.cell
+                raise SimulationError(
+                    f"noise analysis refused: {module.name}.{device.name} is a "
+                    f"PDK resistor of unknown class {label!r} ({resistor.cell}) "
+                    f"on {pdk.name}, whose thermal noise is not verified"
+                )
+            if not resistor_class.noise.thermal:
+                raise SimulationError(
+                    f"noise analysis refused: {module.name}.{device.name} is a "
+                    f"resistor of {pdk.name}'s class {resistor_class.name!r} "
+                    f"({resistor_class.cell}), whose models do not give its "
+                    "thermal noise"
+                )
 
 
 def _source_commands(bench: Block, sources: Mapping[str, float]) -> list[str]:

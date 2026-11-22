@@ -186,9 +186,29 @@ order NMOS and PMOS currents as named, and resistors and capacitors are typical
 at every corner and match the descriptor's estimates; each passive corner moves
 the resistor and the capacitor as its letters say, alike at every MOSFET corner,
 and leaves the MOSFETs as they are, to the bit, which a circuit without the
-PDK's resistors and capacitors relies on. Its first run found SKY130's reversed
-corner names. What sign-off checks has a suite of its own, of layouts that break
-each hazard ("A deck's answer is checked on every PDK by a fixture ...").
+PDK's resistors and capacitors relies on; a core MOSFET exhibits 1/f noise above
+a thermal floor within physical bounds of `sqrt(4kT/gm)`; and each resistor
+class's thermal noise matches its descriptor's statement. Its first run found
+SKY130's reversed corner names. What sign-off checks has a suite of its own, of
+layouts that break each hazard ("A deck's answer is checked on every PDK by a
+fixture ...").
+
+**Every PDK resistor class states whether its models give thermal noise, with
+its source, and planning a `Noise` analysis refuses circuits holding any class
+whose models don't.** `ResistorClass.noise` (`ResistorNoise` in `pdk.proto`:
+`thermal` and `source`, required on every resistor class by `pdk_test.py`)
+records whether the PDK's models produce `sqrt(4kTR)` thermal noise. Both
+`gf180mcuD` (`poly_high` and `poly_p`, about a tenth of `sqrt(4kTR)`) and
+`sky130A` (`poly_high`, zero) set `thermal: false`, and `conformance_test.py`
+holds each class to its statement in both directions (within 5 % of `sqrt(4kTR)`
+where `true`, below half of it where `false`), so a PDK model update that fixes
+resistor thermal noise fails conformance until the descriptor updates. Planning
+a `Noise` analysis (`_check_noise_resistors` in `ledare/sim/simulator.py`)
+refuses any circuit holding a PDK resistor whose class lacks `thermal: true`, in
+schematic modules and in `ExternalSpice` `X` cards alike (plain `R` wiring
+resistors in extracted netlists are noisy and allowed), naming the device and
+class. *Rejected:* simulating with a warning (a silently understated noise
+figure in a report that a spec or sweep judges is worse than none).
 
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
