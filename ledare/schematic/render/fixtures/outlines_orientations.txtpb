@@ -1,0 +1,1181 @@
+# proto-file: ledare/schematic/geometry/scene.proto
+# proto-message: ledare.schematic.Scene
+
+module: "outlines_orientations"
+doc: "Box, triangle, and trapezoid outlines across all 8 orientations."
+symbols {
+  id: "module:demo_box"
+  symbol {
+    box { min_x: -2 min_y: -3 max_x: 2 max_y: 3 }
+    text_room { min_x: -2 min_y: -5 max_x: 2 max_y: -3 }
+    pins {
+      name: "in"
+      at { x: -2 y: -1 }
+      direction: LEFT
+      label: "in"
+      has_label: true
+      label_at { x: -1.65 y: -1 }
+      label_anchor: START
+    }
+    pins {
+      name: "bias"
+      at { x: -2 y: 1 }
+      direction: LEFT
+      label: "bias"
+      has_label: true
+      label_at { x: -1.65 y: 1 }
+      label_anchor: START
+    }
+    pins {
+      name: "out"
+      at { x: 2 }
+      direction: RIGHT
+      label: "out"
+      has_label: true
+      label_at { x: 1.65 }
+      label_anchor: END
+    }
+    pins {
+      name: "vdd"
+      at { y: -3 }
+      direction: UP
+      label: "vdd"
+      has_label: true
+      label_at { y: -2.45 }
+      label_anchor: MIDDLE
+    }
+    pins {
+      name: "vss"
+      at { y: 3 }
+      direction: DOWN
+      label: "vss"
+      has_label: true
+      label_at { y: 2.45 }
+      label_anchor: MIDDLE
+    }
+    shapes {
+      css_class: "outline"
+      rect { x: -2 y: -3 width: 4 height: 6 }
+    }
+    texts { anchor: MIDDLE text: "BUF" css_class: "label" }
+  }
+}
+symbols {
+  id: "module:demo_trapezoid"
+  symbol {
+    box { min_x: -3 min_y: -3 max_x: 3 max_y: 3 }
+    text_room { min_x: -3 min_y: -5 max_x: 3 max_y: -3 }
+    pins {
+      name: "d0"
+      at { x: -3 y: -1 }
+      direction: LEFT
+      label: "d0"
+      has_label: true
+      label_at { x: -1.65 y: -1 }
+      label_anchor: START
+    }
+    pins {
+      name: "d1"
+      at { x: -3 y: 1 }
+      direction: LEFT
+      label: "d1"
+      has_label: true
+      label_at { x: -1.65 y: 1 }
+      label_anchor: START
+    }
+    pins {
+      name: "y"
+      at { x: 3 }
+      direction: RIGHT
+      label: "y"
+      has_label: true
+      label_at { x: 1.65 }
+      label_anchor: END
+    }
+    pins {
+      name: "sel"
+      at { x: -1 y: 3 }
+      direction: DOWN
+      label: "sel"
+      has_label: true
+      label_at { x: -1 y: 2.145 }
+      label_anchor: MIDDLE
+    }
+    pins {
+      name: "vdd"
+      at { y: -3 }
+      direction: UP
+      label: "vdd"
+      has_label: true
+      label_at { y: -1.77 }
+      label_anchor: MIDDLE
+    }
+    pins {
+      name: "vss"
+      at { x: 1 y: 3 }
+      direction: DOWN
+      label: "vss"
+      has_label: true
+      label_at { x: 1 y: 1.395 }
+      label_anchor: MIDDLE
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -2 y: -3 }
+        points { x: 2 y: -1.5 }
+        points { x: 2 y: 1.5 }
+        points { x: -2 y: 3 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -3 y: -1 }
+        to { x: -2 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -3 y: 1 }
+        to { x: -2 y: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 3 }
+        to { x: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -3 }
+        to { y: -2.25 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1 y: 3 }
+        to { x: -1 y: 2.625 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 1 y: 3 }
+        to { x: 1 y: 1.875 }
+      }
+    }
+    texts { anchor: MIDDLE text: "MUX" css_class: "label" }
+  }
+}
+symbols {
+  id: "module:demo_triangle"
+  symbol {
+    box { min_x: -2 min_y: -3 max_x: 2 max_y: 3 }
+    text_room { min_x: -2 min_y: -5 max_x: 2 max_y: -3 }
+    pins {
+      name: "inp"
+      at { x: -2 y: -1 }
+      direction: LEFT
+      label: "+"
+      has_label: true
+      label_at { x: -0.65 y: -1 }
+      label_anchor: START
+    }
+    pins {
+      name: "inn"
+      at { x: -2 y: 1 }
+      direction: LEFT
+      label: "\342\210\222"
+      has_label: true
+      label_at { x: -0.65 y: 1 }
+      label_anchor: START
+    }
+    pins {
+      name: "out"
+      at { x: 2 }
+      direction: RIGHT
+      label: "out"
+      has_label: true
+      label_at { x: 1.75 y: -0.35 }
+      label_anchor: END
+    }
+    pins {
+      name: "vdd"
+      at { y: -3 }
+      direction: UP
+      label: "vdd"
+      has_label: true
+      label_at { x: 0.25 y: -2.55 }
+      label_anchor: START
+    }
+    pins {
+      name: "vss"
+      at { y: 3 }
+      direction: DOWN
+      label: "vss"
+      has_label: true
+      label_at { x: 0.25 y: 2.55 }
+      label_anchor: START
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -1 y: -3 }
+        points { x: -1 y: 3 }
+        points { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: -1 }
+        to { x: -1 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: 1 }
+        to { x: -1 y: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 2 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -3 }
+        to { y: -1.5 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 3 }
+        to { y: 1.5 }
+      }
+    }
+    texts { x: -0.4 anchor: MIDDLE text: "A" css_class: "mark" }
+  }
+}
+parts {
+  name: "XB_0"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 8 y: 8 }
+  box { min_x: 6 min_y: 5 max_x: 10 max_y: 11 }
+  text_room { min_x: 6 min_y: 3 max_x: 10 max_y: 5 }
+  pins {
+    name: "in"
+    at { x: 6 y: 7 }
+    direction: LEFT
+  }
+  pins {
+    name: "bias"
+    at { x: 6 y: 9 }
+    direction: LEFT
+  }
+  pins {
+    name: "out"
+    at { x: 10 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 8 y: 5 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 8 y: 11 }
+    direction: DOWN
+  }
+  child_module: "box"
+  doc: "box outline (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "XB_f0"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 22 y: 8 }
+  flip: true
+  box { min_x: 20 min_y: 5 max_x: 24 max_y: 11 }
+  text_room { min_x: 20 min_y: 3 max_x: 24 max_y: 5 }
+  pins {
+    name: "in"
+    at { x: 24 y: 7 }
+    direction: RIGHT
+  }
+  pins {
+    name: "bias"
+    at { x: 24 y: 9 }
+    direction: RIGHT
+  }
+  pins {
+    name: "out"
+    at { x: 20 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "vdd"
+    at { x: 22 y: 5 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 22 y: 11 }
+    direction: DOWN
+  }
+  child_module: "box"
+  doc: "box outline (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "XB_90"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 36 y: 8 }
+  turn: 90
+  box { min_x: 33 min_y: 6 max_x: 39 max_y: 10 }
+  text_room { min_x: 31 min_y: 6 max_x: 33 max_y: 10 }
+  pins {
+    name: "in"
+    at { x: 35 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "bias"
+    at { x: 37 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "out"
+    at { x: 36 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "vdd"
+    at { x: 33 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "vss"
+    at { x: 39 y: 8 }
+    direction: RIGHT
+  }
+  child_module: "box"
+  doc: "box outline (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "XB_f90"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 50 y: 8 }
+  flip: true
+  turn: 90
+  box { min_x: 47 min_y: 6 max_x: 53 max_y: 10 }
+  text_room { min_x: 45 min_y: 6 max_x: 47 max_y: 10 }
+  pins {
+    name: "in"
+    at { x: 49 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "bias"
+    at { x: 51 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "out"
+    at { x: 50 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 47 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "vss"
+    at { x: 53 y: 8 }
+    direction: RIGHT
+  }
+  child_module: "box"
+  doc: "box outline (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "XB_180"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 64 y: 8 }
+  turn: 180
+  box { min_x: 62 min_y: 5 max_x: 66 max_y: 11 }
+  text_room { min_x: 62 min_y: 11 max_x: 66 max_y: 13 }
+  pins {
+    name: "in"
+    at { x: 66 y: 9 }
+    direction: RIGHT
+  }
+  pins {
+    name: "bias"
+    at { x: 66 y: 7 }
+    direction: RIGHT
+  }
+  pins {
+    name: "out"
+    at { x: 62 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "vdd"
+    at { x: 64 y: 11 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 64 y: 5 }
+    direction: UP
+  }
+  child_module: "box"
+  doc: "box outline (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "XB_f180"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 78 y: 8 }
+  flip: true
+  turn: 180
+  box { min_x: 76 min_y: 5 max_x: 80 max_y: 11 }
+  text_room { min_x: 76 min_y: 11 max_x: 80 max_y: 13 }
+  pins {
+    name: "in"
+    at { x: 76 y: 9 }
+    direction: LEFT
+  }
+  pins {
+    name: "bias"
+    at { x: 76 y: 7 }
+    direction: LEFT
+  }
+  pins {
+    name: "out"
+    at { x: 80 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 78 y: 11 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 78 y: 5 }
+    direction: UP
+  }
+  child_module: "box"
+  doc: "box outline (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "XB_270"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 92 y: 8 }
+  turn: 270
+  box { min_x: 89 min_y: 6 max_x: 95 max_y: 10 }
+  text_room { min_x: 95 min_y: 6 max_x: 97 max_y: 10 }
+  pins {
+    name: "in"
+    at { x: 93 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "bias"
+    at { x: 91 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "out"
+    at { x: 92 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 95 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vss"
+    at { x: 89 y: 8 }
+    direction: LEFT
+  }
+  child_module: "box"
+  doc: "box outline (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "XB_f270"
+  kind: "instance"
+  symbol_id: "module:demo_box"
+  at { x: 106 y: 8 }
+  flip: true
+  turn: 270
+  box { min_x: 103 min_y: 6 max_x: 109 max_y: 10 }
+  text_room { min_x: 109 min_y: 6 max_x: 111 max_y: 10 }
+  pins {
+    name: "in"
+    at { x: 107 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "bias"
+    at { x: 105 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "out"
+    at { x: 106 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "vdd"
+    at { x: 109 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vss"
+    at { x: 103 y: 8 }
+    direction: LEFT
+  }
+  child_module: "box"
+  doc: "box outline (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "XT_0"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 8 y: 22 }
+  box { min_x: 6 min_y: 19 max_x: 10 max_y: 25 }
+  text_room { min_x: 6 min_y: 17 max_x: 10 max_y: 19 }
+  pins {
+    name: "inp"
+    at { x: 6 y: 21 }
+    direction: LEFT
+  }
+  pins {
+    name: "inn"
+    at { x: 6 y: 23 }
+    direction: LEFT
+  }
+  pins {
+    name: "out"
+    at { x: 10 y: 22 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 8 y: 19 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 8 y: 25 }
+    direction: DOWN
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "XT_f0"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 22 y: 22 }
+  flip: true
+  box { min_x: 20 min_y: 19 max_x: 24 max_y: 25 }
+  text_room { min_x: 20 min_y: 17 max_x: 24 max_y: 19 }
+  pins {
+    name: "inp"
+    at { x: 24 y: 21 }
+    direction: RIGHT
+  }
+  pins {
+    name: "inn"
+    at { x: 24 y: 23 }
+    direction: RIGHT
+  }
+  pins {
+    name: "out"
+    at { x: 20 y: 22 }
+    direction: LEFT
+  }
+  pins {
+    name: "vdd"
+    at { x: 22 y: 19 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 22 y: 25 }
+    direction: DOWN
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "XT_90"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 36 y: 22 }
+  turn: 90
+  box { min_x: 33 min_y: 20 max_x: 39 max_y: 24 }
+  text_room { min_x: 31 min_y: 20 max_x: 33 max_y: 24 }
+  pins {
+    name: "inp"
+    at { x: 35 y: 24 }
+    direction: DOWN
+  }
+  pins {
+    name: "inn"
+    at { x: 37 y: 24 }
+    direction: DOWN
+  }
+  pins {
+    name: "out"
+    at { x: 36 y: 20 }
+    direction: UP
+  }
+  pins {
+    name: "vdd"
+    at { x: 33 y: 22 }
+    direction: LEFT
+  }
+  pins {
+    name: "vss"
+    at { x: 39 y: 22 }
+    direction: RIGHT
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "XT_f90"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 50 y: 22 }
+  flip: true
+  turn: 90
+  box { min_x: 47 min_y: 20 max_x: 53 max_y: 24 }
+  text_room { min_x: 45 min_y: 20 max_x: 47 max_y: 24 }
+  pins {
+    name: "inp"
+    at { x: 49 y: 20 }
+    direction: UP
+  }
+  pins {
+    name: "inn"
+    at { x: 51 y: 20 }
+    direction: UP
+  }
+  pins {
+    name: "out"
+    at { x: 50 y: 24 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 47 y: 22 }
+    direction: LEFT
+  }
+  pins {
+    name: "vss"
+    at { x: 53 y: 22 }
+    direction: RIGHT
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "XT_180"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 64 y: 22 }
+  turn: 180
+  box { min_x: 62 min_y: 19 max_x: 66 max_y: 25 }
+  text_room { min_x: 62 min_y: 25 max_x: 66 max_y: 27 }
+  pins {
+    name: "inp"
+    at { x: 66 y: 23 }
+    direction: RIGHT
+  }
+  pins {
+    name: "inn"
+    at { x: 66 y: 21 }
+    direction: RIGHT
+  }
+  pins {
+    name: "out"
+    at { x: 62 y: 22 }
+    direction: LEFT
+  }
+  pins {
+    name: "vdd"
+    at { x: 64 y: 25 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 64 y: 19 }
+    direction: UP
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "XT_f180"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 78 y: 22 }
+  flip: true
+  turn: 180
+  box { min_x: 76 min_y: 19 max_x: 80 max_y: 25 }
+  text_room { min_x: 76 min_y: 25 max_x: 80 max_y: 27 }
+  pins {
+    name: "inp"
+    at { x: 76 y: 23 }
+    direction: LEFT
+  }
+  pins {
+    name: "inn"
+    at { x: 76 y: 21 }
+    direction: LEFT
+  }
+  pins {
+    name: "out"
+    at { x: 80 y: 22 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 78 y: 25 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 78 y: 19 }
+    direction: UP
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "XT_270"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 92 y: 22 }
+  turn: 270
+  box { min_x: 89 min_y: 20 max_x: 95 max_y: 24 }
+  text_room { min_x: 95 min_y: 20 max_x: 97 max_y: 24 }
+  pins {
+    name: "inp"
+    at { x: 93 y: 20 }
+    direction: UP
+  }
+  pins {
+    name: "inn"
+    at { x: 91 y: 20 }
+    direction: UP
+  }
+  pins {
+    name: "out"
+    at { x: 92 y: 24 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 95 y: 22 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vss"
+    at { x: 89 y: 22 }
+    direction: LEFT
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "XT_f270"
+  kind: "instance"
+  symbol_id: "module:demo_triangle"
+  at { x: 106 y: 22 }
+  flip: true
+  turn: 270
+  box { min_x: 103 min_y: 20 max_x: 109 max_y: 24 }
+  text_room { min_x: 109 min_y: 20 max_x: 111 max_y: 24 }
+  pins {
+    name: "inp"
+    at { x: 107 y: 24 }
+    direction: DOWN
+  }
+  pins {
+    name: "inn"
+    at { x: 105 y: 24 }
+    direction: DOWN
+  }
+  pins {
+    name: "out"
+    at { x: 106 y: 20 }
+    direction: UP
+  }
+  pins {
+    name: "vdd"
+    at { x: 109 y: 22 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vss"
+    at { x: 103 y: 22 }
+    direction: LEFT
+  }
+  child_module: "triangle"
+  doc: "triangle outline (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "XM_0"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 8 y: 36 }
+  box { min_x: 5 min_y: 33 max_x: 11 max_y: 39 }
+  text_room { min_x: 5 min_y: 31 max_x: 11 max_y: 33 }
+  pins {
+    name: "d0"
+    at { x: 5 y: 35 }
+    direction: LEFT
+  }
+  pins {
+    name: "d1"
+    at { x: 5 y: 37 }
+    direction: LEFT
+  }
+  pins {
+    name: "y"
+    at { x: 11 y: 36 }
+    direction: RIGHT
+  }
+  pins {
+    name: "sel"
+    at { x: 7 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 8 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 9 y: 39 }
+    direction: DOWN
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "XM_f0"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 22 y: 36 }
+  flip: true
+  box { min_x: 19 min_y: 33 max_x: 25 max_y: 39 }
+  text_room { min_x: 19 min_y: 31 max_x: 25 max_y: 33 }
+  pins {
+    name: "d0"
+    at { x: 25 y: 35 }
+    direction: RIGHT
+  }
+  pins {
+    name: "d1"
+    at { x: 25 y: 37 }
+    direction: RIGHT
+  }
+  pins {
+    name: "y"
+    at { x: 19 y: 36 }
+    direction: LEFT
+  }
+  pins {
+    name: "sel"
+    at { x: 23 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 22 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 21 y: 39 }
+    direction: DOWN
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "XM_90"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 36 y: 36 }
+  turn: 90
+  box { min_x: 33 min_y: 33 max_x: 39 max_y: 39 }
+  text_room { min_x: 31 min_y: 33 max_x: 33 max_y: 39 }
+  pins {
+    name: "d0"
+    at { x: 35 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "d1"
+    at { x: 37 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "y"
+    at { x: 36 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "sel"
+    at { x: 39 y: 37 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 33 y: 36 }
+    direction: LEFT
+  }
+  pins {
+    name: "vss"
+    at { x: 39 y: 35 }
+    direction: RIGHT
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "XM_f90"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 50 y: 36 }
+  flip: true
+  turn: 90
+  box { min_x: 47 min_y: 33 max_x: 53 max_y: 39 }
+  text_room { min_x: 45 min_y: 33 max_x: 47 max_y: 39 }
+  pins {
+    name: "d0"
+    at { x: 49 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "d1"
+    at { x: 51 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "y"
+    at { x: 50 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "sel"
+    at { x: 53 y: 35 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 47 y: 36 }
+    direction: LEFT
+  }
+  pins {
+    name: "vss"
+    at { x: 53 y: 37 }
+    direction: RIGHT
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "XM_180"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 64 y: 36 }
+  turn: 180
+  box { min_x: 61 min_y: 33 max_x: 67 max_y: 39 }
+  text_room { min_x: 61 min_y: 39 max_x: 67 max_y: 41 }
+  pins {
+    name: "d0"
+    at { x: 67 y: 37 }
+    direction: RIGHT
+  }
+  pins {
+    name: "d1"
+    at { x: 67 y: 35 }
+    direction: RIGHT
+  }
+  pins {
+    name: "y"
+    at { x: 61 y: 36 }
+    direction: LEFT
+  }
+  pins {
+    name: "sel"
+    at { x: 65 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "vdd"
+    at { x: 64 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 63 y: 33 }
+    direction: UP
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "XM_f180"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 78 y: 36 }
+  flip: true
+  turn: 180
+  box { min_x: 75 min_y: 33 max_x: 81 max_y: 39 }
+  text_room { min_x: 75 min_y: 39 max_x: 81 max_y: 41 }
+  pins {
+    name: "d0"
+    at { x: 75 y: 37 }
+    direction: LEFT
+  }
+  pins {
+    name: "d1"
+    at { x: 75 y: 35 }
+    direction: LEFT
+  }
+  pins {
+    name: "y"
+    at { x: 81 y: 36 }
+    direction: RIGHT
+  }
+  pins {
+    name: "sel"
+    at { x: 77 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "vdd"
+    at { x: 78 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 79 y: 33 }
+    direction: UP
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "XM_270"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 92 y: 36 }
+  turn: 270
+  box { min_x: 89 min_y: 33 max_x: 95 max_y: 39 }
+  text_room { min_x: 95 min_y: 33 max_x: 97 max_y: 39 }
+  pins {
+    name: "d0"
+    at { x: 93 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "d1"
+    at { x: 91 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "y"
+    at { x: 92 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "sel"
+    at { x: 89 y: 35 }
+    direction: LEFT
+  }
+  pins {
+    name: "vdd"
+    at { x: 95 y: 36 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vss"
+    at { x: 89 y: 37 }
+    direction: LEFT
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "XM_f270"
+  kind: "instance"
+  symbol_id: "module:demo_trapezoid"
+  at { x: 106 y: 36 }
+  flip: true
+  turn: 270
+  box { min_x: 103 min_y: 33 max_x: 109 max_y: 39 }
+  text_room { min_x: 109 min_y: 33 max_x: 111 max_y: 39 }
+  pins {
+    name: "d0"
+    at { x: 107 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "d1"
+    at { x: 105 y: 39 }
+    direction: DOWN
+  }
+  pins {
+    name: "y"
+    at { x: 106 y: 33 }
+    direction: UP
+  }
+  pins {
+    name: "sel"
+    at { x: 103 y: 37 }
+    direction: LEFT
+  }
+  pins {
+    name: "vdd"
+    at { x: 109 y: 36 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vss"
+    at { x: 103 y: 35 }
+    direction: LEFT
+  }
+  child_module: "trapezoid"
+  doc: "trapezoid outline (flip=true, turn=270\302\260)"
+}

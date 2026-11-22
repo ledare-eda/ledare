@@ -372,7 +372,7 @@ pub fn build_outline(
                 let u = (px_f - x_left) / (x_right - x_left);
                 let y_edge = -hh_f + u * (hh_f - trap_short_hh);
                 shapes.push(pin_stub(Point::new(px_f, -hh_f), Point::new(px_f, y_edge)));
-                (Point::new(px_f + 0.25, -hh_f + 0.45), TextAnchor::Start)
+                (Point::new(px_f, y_edge + 0.48), TextAnchor::Middle)
             }
         };
         pins.push(make_symbol_pin(
@@ -402,7 +402,7 @@ pub fn build_outline(
                 let u = (px_f - x_left) / (x_right - x_left);
                 let y_edge = hh_f - u * (hh_f - trap_short_hh);
                 shapes.push(pin_stub(Point::new(px_f, hh_f), Point::new(px_f, y_edge)));
-                (Point::new(px_f + 0.25, hh_f - 0.45), TextAnchor::Start)
+                (Point::new(px_f, y_edge - 0.48), TextAnchor::Middle)
             }
         };
         pins.push(make_symbol_pin(

@@ -1,0 +1,2844 @@
+# proto-file: ledare/schematic/geometry/scene.proto
+# proto-message: ledare.schematic.Scene
+
+module: "devices_orientations"
+doc: "Built-in device symbols across all 8 flip \303\227 turn orientations."
+symbols {
+  id: "device:capacitor"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "a"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -0.25 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -0.75 y: -0.25 }
+        to { x: 0.75 y: -0.25 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -0.75 y: 0.25 }
+        to { x: 0.75 y: 0.25 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 0.25 }
+        to { y: 2 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:diode"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "a"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "c"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -0.6 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -0.6 y: -0.6 }
+        points { x: 0.6 y: -0.6 }
+        points { y: 0.5 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -0.6 y: 0.5 }
+        to { x: 0.6 y: 0.5 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 0.5 }
+        to { y: 2 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:ideal_resistor"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "a"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -1.2 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      polyline {
+        points { y: -1.2 }
+        points { x: 0.45 y: -1 }
+        points { x: -0.45 y: -0.6 }
+        points { x: 0.45 y: -0.2 }
+        points { x: -0.45 y: 0.2 }
+        points { x: 0.45 y: 0.6 }
+        points { x: -0.45 y: 1 }
+        points { y: 1.2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 1.2 }
+        to { y: 2 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:inductor"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "a"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -1.2 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      path {
+        segments { move_to { to { y: -1.2 } } }
+        segments {
+          arc_to {
+            rx: 0.3
+            ry: 0.3
+            sweep: true
+            to { y: -0.6 }
+          }
+        }
+        segments {
+          arc_to {
+            rx: 0.3
+            ry: 0.3
+            sweep: true
+            to {}
+          }
+        }
+        segments {
+          arc_to {
+            rx: 0.3
+            ry: 0.3
+            sweep: true
+            to { y: 0.6 }
+          }
+        }
+        segments {
+          arc_to {
+            rx: 0.3
+            ry: 0.3
+            sweep: true
+            to { y: 1.2 }
+          }
+        }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 1.2 }
+        to { y: 2 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:isource"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "p"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "n"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      circle { r: 0.85 }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 0.85 }
+        to { y: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -0.5 }
+        to { y: 0.32 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { y: 0.52 }
+        points { x: -0.17 y: 0.22 }
+        points { x: 0.17 y: 0.22 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:nmos"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "d"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "g"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "s"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "b"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.45 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.45 y: -0.85 }
+        to { x: -1.45 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.85 }
+        to { x: -1.1 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -0.85 } } }
+        segments { line_to { to { x: -1.1 y: -0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 0.85 } } }
+        segments { line_to { to { x: -1.1 y: 0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1.1 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.06 y: 0.85 }
+        points { x: -0.51 y: 0.68 }
+        points { x: -0.51 y: 1.02 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:npn"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "c"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "e"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.1 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.9 }
+        to { x: -1.1 y: 0.9 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -1 } } }
+        segments { line_to { to { x: -1.1 y: -0.4 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 1 } } }
+        segments { line_to { to { x: -1.1 y: 0.4 } } }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.088 y: 0.952 }
+        points { x: -0.565 y: 0.886 }
+        points { x: -0.402 y: 0.587 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:pmos"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "s"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "g"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "d"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "b"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.45 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.45 y: -0.85 }
+        to { x: -1.45 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.85 }
+        to { x: -1.1 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -0.85 } } }
+        segments { line_to { to { x: -1.1 y: -0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 0.85 } } }
+        segments { line_to { to { x: -1.1 y: 0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1.1 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.88 y: -0.85 }
+        points { x: -0.43 y: -1.02 }
+        points { x: -0.43 y: -0.68 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:pnp"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "e"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "c"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.1 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.9 }
+        to { x: -1.1 y: 0.9 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -1 } } }
+        segments { line_to { to { x: -1.1 y: -0.4 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 1 } } }
+        segments { line_to { to { x: -1.1 y: 0.4 } } }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.88 y: -0.52 }
+        points { x: -0.566 y: -0.885 }
+        points { x: -0.403 y: -0.586 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:resistor"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "a"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "body"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -1.2 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      polyline {
+        points { y: -1.2 }
+        points { x: 0.45 y: -1 }
+        points { x: -0.45 y: -0.6 }
+        points { x: 0.45 y: -0.2 }
+        points { x: -0.45 y: 0.2 }
+        points { x: 0.45 y: 0.6 }
+        points { x: -0.45 y: 1 }
+        points { y: 1.2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 1.2 }
+        to { y: 2 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: 0.46 }
+        points { x: 0.72 y: -0.15 }
+        points { x: 0.72 y: 0.15 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 0.7 }
+        to { x: 1 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:vsource"
+  symbol {
+    box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "p"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "n"
+      at { y: 2 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      circle { r: 0.85 }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 0.85 }
+        to { y: 2 }
+      }
+    }
+    texts { y: -0.38 anchor: MIDDLE text: "+" css_class: "mark" }
+    texts { y: 0.38 anchor: MIDDLE text: "\342\210\222" css_class: "mark" }
+  }
+}
+parts {
+  name: "MN_0"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 8 y: 8 }
+  box { min_x: 6 min_y: 6 max_x: 9 max_y: 10 }
+  text_room { min_x: 9 min_y: 6 max_x: 13 max_y: 10 }
+  pins {
+    name: "d"
+    at { x: 8 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "g"
+    at { x: 6 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "s"
+    at { x: 8 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 9 y: 8 }
+    direction: RIGHT
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "MN_f0"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 21 y: 8 }
+  flip: true
+  box { min_x: 20 min_y: 6 max_x: 23 max_y: 10 }
+  text_room { min_x: 16 min_y: 6 max_x: 20 max_y: 10 }
+  pins {
+    name: "d"
+    at { x: 21 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "g"
+    at { x: 23 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "s"
+    at { x: 21 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 20 y: 8 }
+    direction: LEFT
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "MN_90"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 34 y: 8 }
+  turn: 90
+  box { min_x: 32 min_y: 7 max_x: 36 max_y: 10 }
+  text_room { min_x: 32 min_y: 3 max_x: 36 max_y: 7 }
+  pins {
+    name: "d"
+    at { x: 32 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "g"
+    at { x: 34 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "s"
+    at { x: 36 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 34 y: 7 }
+    direction: UP
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "MN_f90"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 47 y: 8 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 6 max_x: 49 max_y: 9 }
+  text_room { min_x: 45 min_y: 9 max_x: 49 max_y: 13 }
+  pins {
+    name: "d"
+    at { x: 45 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "g"
+    at { x: 47 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "s"
+    at { x: 49 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 47 y: 9 }
+    direction: DOWN
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "MN_180"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 60 y: 8 }
+  turn: 180
+  box { min_x: 59 min_y: 6 max_x: 62 max_y: 10 }
+  text_room { min_x: 55 min_y: 6 max_x: 59 max_y: 10 }
+  pins {
+    name: "d"
+    at { x: 60 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "g"
+    at { x: 62 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "s"
+    at { x: 60 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 59 y: 8 }
+    direction: LEFT
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "MN_f180"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 73 y: 8 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 6 max_x: 74 max_y: 10 }
+  text_room { min_x: 74 min_y: 6 max_x: 78 max_y: 10 }
+  pins {
+    name: "d"
+    at { x: 73 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "g"
+    at { x: 71 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "s"
+    at { x: 73 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 74 y: 8 }
+    direction: RIGHT
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "MN_270"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 86 y: 8 }
+  turn: 270
+  box { min_x: 84 min_y: 6 max_x: 88 max_y: 9 }
+  text_room { min_x: 84 min_y: 9 max_x: 88 max_y: 13 }
+  pins {
+    name: "d"
+    at { x: 88 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "g"
+    at { x: 86 y: 6 }
+    direction: UP
+  }
+  pins {
+    name: "s"
+    at { x: 84 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 86 y: 9 }
+    direction: DOWN
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "MN_f270"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 99 y: 8 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 7 max_x: 101 max_y: 10 }
+  text_room { min_x: 97 min_y: 3 max_x: 101 max_y: 7 }
+  pins {
+    name: "d"
+    at { x: 101 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "g"
+    at { x: 99 y: 10 }
+    direction: DOWN
+  }
+  pins {
+    name: "s"
+    at { x: 97 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 99 y: 7 }
+    direction: UP
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+  doc: "nmos (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "MP_0"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 8 y: 20 }
+  box { min_x: 6 min_y: 18 max_x: 9 max_y: 22 }
+  text_room { min_x: 9 min_y: 18 max_x: 13 max_y: 22 }
+  pins {
+    name: "s"
+    at { x: 8 y: 18 }
+    direction: UP
+  }
+  pins {
+    name: "g"
+    at { x: 6 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "d"
+    at { x: 8 y: 22 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 9 y: 20 }
+    direction: RIGHT
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "MP_f0"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 21 y: 20 }
+  flip: true
+  box { min_x: 20 min_y: 18 max_x: 23 max_y: 22 }
+  text_room { min_x: 16 min_y: 18 max_x: 20 max_y: 22 }
+  pins {
+    name: "s"
+    at { x: 21 y: 18 }
+    direction: UP
+  }
+  pins {
+    name: "g"
+    at { x: 23 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "d"
+    at { x: 21 y: 22 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 20 y: 20 }
+    direction: LEFT
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "MP_90"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 34 y: 20 }
+  turn: 90
+  box { min_x: 32 min_y: 19 max_x: 36 max_y: 22 }
+  text_room { min_x: 32 min_y: 15 max_x: 36 max_y: 19 }
+  pins {
+    name: "s"
+    at { x: 32 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "g"
+    at { x: 34 y: 22 }
+    direction: DOWN
+  }
+  pins {
+    name: "d"
+    at { x: 36 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 34 y: 19 }
+    direction: UP
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "MP_f90"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 47 y: 20 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 18 max_x: 49 max_y: 21 }
+  text_room { min_x: 45 min_y: 21 max_x: 49 max_y: 25 }
+  pins {
+    name: "s"
+    at { x: 45 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "g"
+    at { x: 47 y: 18 }
+    direction: UP
+  }
+  pins {
+    name: "d"
+    at { x: 49 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 47 y: 21 }
+    direction: DOWN
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "MP_180"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 60 y: 20 }
+  turn: 180
+  box { min_x: 59 min_y: 18 max_x: 62 max_y: 22 }
+  text_room { min_x: 55 min_y: 18 max_x: 59 max_y: 22 }
+  pins {
+    name: "s"
+    at { x: 60 y: 22 }
+    direction: DOWN
+  }
+  pins {
+    name: "g"
+    at { x: 62 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "d"
+    at { x: 60 y: 18 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 59 y: 20 }
+    direction: LEFT
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "MP_f180"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 73 y: 20 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 18 max_x: 74 max_y: 22 }
+  text_room { min_x: 74 min_y: 18 max_x: 78 max_y: 22 }
+  pins {
+    name: "s"
+    at { x: 73 y: 22 }
+    direction: DOWN
+  }
+  pins {
+    name: "g"
+    at { x: 71 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "d"
+    at { x: 73 y: 18 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 74 y: 20 }
+    direction: RIGHT
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "MP_270"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 86 y: 20 }
+  turn: 270
+  box { min_x: 84 min_y: 18 max_x: 88 max_y: 21 }
+  text_room { min_x: 84 min_y: 21 max_x: 88 max_y: 25 }
+  pins {
+    name: "s"
+    at { x: 88 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "g"
+    at { x: 86 y: 18 }
+    direction: UP
+  }
+  pins {
+    name: "d"
+    at { x: 84 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 86 y: 21 }
+    direction: DOWN
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "MP_f270"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 99 y: 20 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 19 max_x: 101 max_y: 22 }
+  text_room { min_x: 97 min_y: 15 max_x: 101 max_y: 19 }
+  pins {
+    name: "s"
+    at { x: 101 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "g"
+    at { x: 99 y: 22 }
+    direction: DOWN
+  }
+  pins {
+    name: "d"
+    at { x: 97 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 99 y: 19 }
+    direction: UP
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265"
+  doc: "pmos (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "QN_0"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 8 y: 32 }
+  box { min_x: 6 min_y: 30 max_x: 9 max_y: 34 }
+  text_room { min_x: 9 min_y: 30 max_x: 13 max_y: 34 }
+  pins {
+    name: "c"
+    at { x: 8 y: 30 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 6 y: 32 }
+    direction: LEFT
+  }
+  pins {
+    name: "e"
+    at { x: 8 y: 34 }
+    direction: DOWN
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "QN_f0"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 21 y: 32 }
+  flip: true
+  box { min_x: 20 min_y: 30 max_x: 23 max_y: 34 }
+  text_room { min_x: 16 min_y: 30 max_x: 20 max_y: 34 }
+  pins {
+    name: "c"
+    at { x: 21 y: 30 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 23 y: 32 }
+    direction: RIGHT
+  }
+  pins {
+    name: "e"
+    at { x: 21 y: 34 }
+    direction: DOWN
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "QN_90"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 34 y: 32 }
+  turn: 90
+  box { min_x: 32 min_y: 31 max_x: 36 max_y: 34 }
+  text_room { min_x: 32 min_y: 27 max_x: 36 max_y: 31 }
+  pins {
+    name: "c"
+    at { x: 32 y: 32 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 34 y: 34 }
+    direction: DOWN
+  }
+  pins {
+    name: "e"
+    at { x: 36 y: 32 }
+    direction: RIGHT
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "QN_f90"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 47 y: 32 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 30 max_x: 49 max_y: 33 }
+  text_room { min_x: 45 min_y: 33 max_x: 49 max_y: 37 }
+  pins {
+    name: "c"
+    at { x: 45 y: 32 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 47 y: 30 }
+    direction: UP
+  }
+  pins {
+    name: "e"
+    at { x: 49 y: 32 }
+    direction: RIGHT
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "QN_180"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 60 y: 32 }
+  turn: 180
+  box { min_x: 59 min_y: 30 max_x: 62 max_y: 34 }
+  text_room { min_x: 55 min_y: 30 max_x: 59 max_y: 34 }
+  pins {
+    name: "c"
+    at { x: 60 y: 34 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 62 y: 32 }
+    direction: RIGHT
+  }
+  pins {
+    name: "e"
+    at { x: 60 y: 30 }
+    direction: UP
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "QN_f180"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 73 y: 32 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 30 max_x: 74 max_y: 34 }
+  text_room { min_x: 74 min_y: 30 max_x: 78 max_y: 34 }
+  pins {
+    name: "c"
+    at { x: 73 y: 34 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 71 y: 32 }
+    direction: LEFT
+  }
+  pins {
+    name: "e"
+    at { x: 73 y: 30 }
+    direction: UP
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "QN_270"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 86 y: 32 }
+  turn: 270
+  box { min_x: 84 min_y: 30 max_x: 88 max_y: 33 }
+  text_room { min_x: 84 min_y: 33 max_x: 88 max_y: 37 }
+  pins {
+    name: "c"
+    at { x: 88 y: 32 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 86 y: 30 }
+    direction: UP
+  }
+  pins {
+    name: "e"
+    at { x: 84 y: 32 }
+    direction: LEFT
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "QN_f270"
+  kind: "npn"
+  symbol_id: "device:npn"
+  at { x: 99 y: 32 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 31 max_x: 101 max_y: 34 }
+  text_room { min_x: 97 min_y: 27 max_x: 101 max_y: 31 }
+  pins {
+    name: "c"
+    at { x: 101 y: 32 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 99 y: 34 }
+    direction: DOWN
+  }
+  pins {
+    name: "e"
+    at { x: 97 y: 32 }
+    direction: LEFT
+  }
+  device_class: "npn"
+  size_text: "1\303\227"
+  doc: "npn (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "QP_0"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 8 y: 44 }
+  box { min_x: 6 min_y: 42 max_x: 9 max_y: 46 }
+  text_room { min_x: 9 min_y: 42 max_x: 13 max_y: 46 }
+  pins {
+    name: "e"
+    at { x: 8 y: 42 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 6 y: 44 }
+    direction: LEFT
+  }
+  pins {
+    name: "c"
+    at { x: 8 y: 46 }
+    direction: DOWN
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "QP_f0"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 21 y: 44 }
+  flip: true
+  box { min_x: 20 min_y: 42 max_x: 23 max_y: 46 }
+  text_room { min_x: 16 min_y: 42 max_x: 20 max_y: 46 }
+  pins {
+    name: "e"
+    at { x: 21 y: 42 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 23 y: 44 }
+    direction: RIGHT
+  }
+  pins {
+    name: "c"
+    at { x: 21 y: 46 }
+    direction: DOWN
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "QP_90"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 34 y: 44 }
+  turn: 90
+  box { min_x: 32 min_y: 43 max_x: 36 max_y: 46 }
+  text_room { min_x: 32 min_y: 39 max_x: 36 max_y: 43 }
+  pins {
+    name: "e"
+    at { x: 32 y: 44 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 34 y: 46 }
+    direction: DOWN
+  }
+  pins {
+    name: "c"
+    at { x: 36 y: 44 }
+    direction: RIGHT
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "QP_f90"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 47 y: 44 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 42 max_x: 49 max_y: 45 }
+  text_room { min_x: 45 min_y: 45 max_x: 49 max_y: 49 }
+  pins {
+    name: "e"
+    at { x: 45 y: 44 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 47 y: 42 }
+    direction: UP
+  }
+  pins {
+    name: "c"
+    at { x: 49 y: 44 }
+    direction: RIGHT
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "QP_180"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 60 y: 44 }
+  turn: 180
+  box { min_x: 59 min_y: 42 max_x: 62 max_y: 46 }
+  text_room { min_x: 55 min_y: 42 max_x: 59 max_y: 46 }
+  pins {
+    name: "e"
+    at { x: 60 y: 46 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 62 y: 44 }
+    direction: RIGHT
+  }
+  pins {
+    name: "c"
+    at { x: 60 y: 42 }
+    direction: UP
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "QP_f180"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 73 y: 44 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 42 max_x: 74 max_y: 46 }
+  text_room { min_x: 74 min_y: 42 max_x: 78 max_y: 46 }
+  pins {
+    name: "e"
+    at { x: 73 y: 46 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 71 y: 44 }
+    direction: LEFT
+  }
+  pins {
+    name: "c"
+    at { x: 73 y: 42 }
+    direction: UP
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "QP_270"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 86 y: 44 }
+  turn: 270
+  box { min_x: 84 min_y: 42 max_x: 88 max_y: 45 }
+  text_room { min_x: 84 min_y: 45 max_x: 88 max_y: 49 }
+  pins {
+    name: "e"
+    at { x: 88 y: 44 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 86 y: 42 }
+    direction: UP
+  }
+  pins {
+    name: "c"
+    at { x: 84 y: 44 }
+    direction: LEFT
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "QP_f270"
+  kind: "pnp"
+  symbol_id: "device:pnp"
+  at { x: 99 y: 44 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 43 max_x: 101 max_y: 46 }
+  text_room { min_x: 97 min_y: 39 max_x: 101 max_y: 43 }
+  pins {
+    name: "e"
+    at { x: 101 y: 44 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 99 y: 46 }
+    direction: DOWN
+  }
+  pins {
+    name: "c"
+    at { x: 97 y: 44 }
+    direction: LEFT
+  }
+  device_class: "pnp"
+  size_text: "1\303\227"
+  doc: "pnp (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "R_0"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 8 y: 56 }
+  box { min_x: 7 min_y: 54 max_x: 9 max_y: 58 }
+  text_room { min_x: 9 min_y: 54 max_x: 13 max_y: 58 }
+  pins {
+    name: "a"
+    at { x: 8 y: 54 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 8 y: 58 }
+    direction: DOWN
+  }
+  pins {
+    name: "body"
+    at { x: 9 y: 56 }
+    direction: RIGHT
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "R_f0"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 21 y: 56 }
+  flip: true
+  box { min_x: 20 min_y: 54 max_x: 22 max_y: 58 }
+  text_room { min_x: 16 min_y: 54 max_x: 20 max_y: 58 }
+  pins {
+    name: "a"
+    at { x: 21 y: 54 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 21 y: 58 }
+    direction: DOWN
+  }
+  pins {
+    name: "body"
+    at { x: 20 y: 56 }
+    direction: LEFT
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "R_90"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 34 y: 56 }
+  turn: 90
+  box { min_x: 32 min_y: 55 max_x: 36 max_y: 57 }
+  text_room { min_x: 32 min_y: 51 max_x: 36 max_y: 55 }
+  pins {
+    name: "a"
+    at { x: 32 y: 56 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 36 y: 56 }
+    direction: RIGHT
+  }
+  pins {
+    name: "body"
+    at { x: 34 y: 55 }
+    direction: UP
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "R_f90"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 47 y: 56 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 55 max_x: 49 max_y: 57 }
+  text_room { min_x: 45 min_y: 57 max_x: 49 max_y: 61 }
+  pins {
+    name: "a"
+    at { x: 45 y: 56 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 49 y: 56 }
+    direction: RIGHT
+  }
+  pins {
+    name: "body"
+    at { x: 47 y: 57 }
+    direction: DOWN
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "R_180"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 60 y: 56 }
+  turn: 180
+  box { min_x: 59 min_y: 54 max_x: 61 max_y: 58 }
+  text_room { min_x: 55 min_y: 54 max_x: 59 max_y: 58 }
+  pins {
+    name: "a"
+    at { x: 60 y: 58 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 60 y: 54 }
+    direction: UP
+  }
+  pins {
+    name: "body"
+    at { x: 59 y: 56 }
+    direction: LEFT
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "R_f180"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 73 y: 56 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 54 max_x: 74 max_y: 58 }
+  text_room { min_x: 74 min_y: 54 max_x: 78 max_y: 58 }
+  pins {
+    name: "a"
+    at { x: 73 y: 58 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 73 y: 54 }
+    direction: UP
+  }
+  pins {
+    name: "body"
+    at { x: 74 y: 56 }
+    direction: RIGHT
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "R_270"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 86 y: 56 }
+  turn: 270
+  box { min_x: 84 min_y: 55 max_x: 88 max_y: 57 }
+  text_room { min_x: 84 min_y: 57 max_x: 88 max_y: 61 }
+  pins {
+    name: "a"
+    at { x: 88 y: 56 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 84 y: 56 }
+    direction: LEFT
+  }
+  pins {
+    name: "body"
+    at { x: 86 y: 57 }
+    direction: DOWN
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "R_f270"
+  kind: "resistor"
+  symbol_id: "device:resistor"
+  at { x: 99 y: 56 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 55 max_x: 101 max_y: 57 }
+  text_room { min_x: 97 min_y: 51 max_x: 101 max_y: 55 }
+  pins {
+    name: "a"
+    at { x: 101 y: 56 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 97 y: 56 }
+    direction: LEFT
+  }
+  pins {
+    name: "body"
+    at { x: 99 y: 55 }
+    direction: UP
+  }
+  device_class: "poly_high"
+  size_text: "10k\316\251"
+  doc: "resistor (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "C_0"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 8 y: 68 }
+  box { min_x: 7 min_y: 66 max_x: 9 max_y: 70 }
+  text_room { min_x: 9 min_y: 66 max_x: 13 max_y: 70 }
+  pins {
+    name: "a"
+    at { x: 8 y: 66 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 8 y: 70 }
+    direction: DOWN
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "C_f0"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 21 y: 68 }
+  flip: true
+  box { min_x: 20 min_y: 66 max_x: 22 max_y: 70 }
+  text_room { min_x: 16 min_y: 66 max_x: 20 max_y: 70 }
+  pins {
+    name: "a"
+    at { x: 21 y: 66 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 21 y: 70 }
+    direction: DOWN
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "C_90"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 34 y: 68 }
+  turn: 90
+  box { min_x: 32 min_y: 67 max_x: 36 max_y: 69 }
+  text_room { min_x: 32 min_y: 63 max_x: 36 max_y: 67 }
+  pins {
+    name: "a"
+    at { x: 32 y: 68 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 36 y: 68 }
+    direction: RIGHT
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "C_f90"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 47 y: 68 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 67 max_x: 49 max_y: 69 }
+  text_room { min_x: 45 min_y: 69 max_x: 49 max_y: 73 }
+  pins {
+    name: "a"
+    at { x: 45 y: 68 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 49 y: 68 }
+    direction: RIGHT
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "C_180"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 60 y: 68 }
+  turn: 180
+  box { min_x: 59 min_y: 66 max_x: 61 max_y: 70 }
+  text_room { min_x: 55 min_y: 66 max_x: 59 max_y: 70 }
+  pins {
+    name: "a"
+    at { x: 60 y: 70 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 60 y: 66 }
+    direction: UP
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "C_f180"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 73 y: 68 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 66 max_x: 74 max_y: 70 }
+  text_room { min_x: 74 min_y: 66 max_x: 78 max_y: 70 }
+  pins {
+    name: "a"
+    at { x: 73 y: 70 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 73 y: 66 }
+    direction: UP
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "C_270"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 86 y: 68 }
+  turn: 270
+  box { min_x: 84 min_y: 67 max_x: 88 max_y: 69 }
+  text_room { min_x: 84 min_y: 69 max_x: 88 max_y: 73 }
+  pins {
+    name: "a"
+    at { x: 88 y: 68 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 84 y: 68 }
+    direction: LEFT
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "C_f270"
+  kind: "capacitor"
+  symbol_id: "device:capacitor"
+  at { x: 99 y: 68 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 67 max_x: 101 max_y: 69 }
+  text_room { min_x: 97 min_y: 63 max_x: 101 max_y: 67 }
+  pins {
+    name: "a"
+    at { x: 101 y: 68 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 97 y: 68 }
+    direction: LEFT
+  }
+  device_class: "mim"
+  size_text: "1.2pF"
+  doc: "capacitor (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "D_0"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 8 y: 80 }
+  box { min_x: 7 min_y: 78 max_x: 9 max_y: 82 }
+  text_room { min_x: 9 min_y: 78 max_x: 13 max_y: 82 }
+  pins {
+    name: "a"
+    at { x: 8 y: 78 }
+    direction: UP
+  }
+  pins {
+    name: "c"
+    at { x: 8 y: 82 }
+    direction: DOWN
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "D_f0"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 21 y: 80 }
+  flip: true
+  box { min_x: 20 min_y: 78 max_x: 22 max_y: 82 }
+  text_room { min_x: 16 min_y: 78 max_x: 20 max_y: 82 }
+  pins {
+    name: "a"
+    at { x: 21 y: 78 }
+    direction: UP
+  }
+  pins {
+    name: "c"
+    at { x: 21 y: 82 }
+    direction: DOWN
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "D_90"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 34 y: 80 }
+  turn: 90
+  box { min_x: 32 min_y: 79 max_x: 36 max_y: 81 }
+  text_room { min_x: 32 min_y: 75 max_x: 36 max_y: 79 }
+  pins {
+    name: "a"
+    at { x: 32 y: 80 }
+    direction: LEFT
+  }
+  pins {
+    name: "c"
+    at { x: 36 y: 80 }
+    direction: RIGHT
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "D_f90"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 47 y: 80 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 79 max_x: 49 max_y: 81 }
+  text_room { min_x: 45 min_y: 81 max_x: 49 max_y: 85 }
+  pins {
+    name: "a"
+    at { x: 45 y: 80 }
+    direction: LEFT
+  }
+  pins {
+    name: "c"
+    at { x: 49 y: 80 }
+    direction: RIGHT
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "D_180"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 60 y: 80 }
+  turn: 180
+  box { min_x: 59 min_y: 78 max_x: 61 max_y: 82 }
+  text_room { min_x: 55 min_y: 78 max_x: 59 max_y: 82 }
+  pins {
+    name: "a"
+    at { x: 60 y: 82 }
+    direction: DOWN
+  }
+  pins {
+    name: "c"
+    at { x: 60 y: 78 }
+    direction: UP
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "D_f180"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 73 y: 80 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 78 max_x: 74 max_y: 82 }
+  text_room { min_x: 74 min_y: 78 max_x: 78 max_y: 82 }
+  pins {
+    name: "a"
+    at { x: 73 y: 82 }
+    direction: DOWN
+  }
+  pins {
+    name: "c"
+    at { x: 73 y: 78 }
+    direction: UP
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "D_270"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 86 y: 80 }
+  turn: 270
+  box { min_x: 84 min_y: 79 max_x: 88 max_y: 81 }
+  text_room { min_x: 84 min_y: 81 max_x: 88 max_y: 85 }
+  pins {
+    name: "a"
+    at { x: 88 y: 80 }
+    direction: RIGHT
+  }
+  pins {
+    name: "c"
+    at { x: 84 y: 80 }
+    direction: LEFT
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "D_f270"
+  kind: "diode"
+  symbol_id: "device:diode"
+  at { x: 99 y: 80 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 79 max_x: 101 max_y: 81 }
+  text_room { min_x: 97 min_y: 75 max_x: 101 max_y: 79 }
+  pins {
+    name: "a"
+    at { x: 101 y: 80 }
+    direction: RIGHT
+  }
+  pins {
+    name: "c"
+    at { x: 97 y: 80 }
+    direction: LEFT
+  }
+  device_class: "ndiode"
+  size_text: "2\302\265\303\2272\302\265"
+  doc: "diode (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "V_0"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 8 y: 92 }
+  box { min_x: 7 min_y: 90 max_x: 9 max_y: 94 }
+  text_room { min_x: 9 min_y: 90 max_x: 13 max_y: 94 }
+  pins {
+    name: "p"
+    at { x: 8 y: 90 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 8 y: 94 }
+    direction: DOWN
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "V_f0"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 21 y: 92 }
+  flip: true
+  box { min_x: 20 min_y: 90 max_x: 22 max_y: 94 }
+  text_room { min_x: 16 min_y: 90 max_x: 20 max_y: 94 }
+  pins {
+    name: "p"
+    at { x: 21 y: 90 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 21 y: 94 }
+    direction: DOWN
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "V_90"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 34 y: 92 }
+  turn: 90
+  box { min_x: 32 min_y: 91 max_x: 36 max_y: 93 }
+  text_room { min_x: 32 min_y: 87 max_x: 36 max_y: 91 }
+  pins {
+    name: "p"
+    at { x: 32 y: 92 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 36 y: 92 }
+    direction: RIGHT
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "V_f90"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 47 y: 92 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 91 max_x: 49 max_y: 93 }
+  text_room { min_x: 45 min_y: 93 max_x: 49 max_y: 97 }
+  pins {
+    name: "p"
+    at { x: 45 y: 92 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 49 y: 92 }
+    direction: RIGHT
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "V_180"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 60 y: 92 }
+  turn: 180
+  box { min_x: 59 min_y: 90 max_x: 61 max_y: 94 }
+  text_room { min_x: 55 min_y: 90 max_x: 59 max_y: 94 }
+  pins {
+    name: "p"
+    at { x: 60 y: 94 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 60 y: 90 }
+    direction: UP
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "V_f180"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 73 y: 92 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 90 max_x: 74 max_y: 94 }
+  text_room { min_x: 74 min_y: 90 max_x: 78 max_y: 94 }
+  pins {
+    name: "p"
+    at { x: 73 y: 94 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 73 y: 90 }
+    direction: UP
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "V_270"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 86 y: 92 }
+  turn: 270
+  box { min_x: 84 min_y: 91 max_x: 88 max_y: 93 }
+  text_room { min_x: 84 min_y: 93 max_x: 88 max_y: 97 }
+  pins {
+    name: "p"
+    at { x: 88 y: 92 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 84 y: 92 }
+    direction: LEFT
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "V_f270"
+  kind: "vsource"
+  symbol_id: "device:vsource"
+  at { x: 99 y: 92 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 91 max_x: 101 max_y: 93 }
+  text_room { min_x: 97 min_y: 87 max_x: 101 max_y: 91 }
+  pins {
+    name: "p"
+    at { x: 101 y: 92 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 97 y: 92 }
+    direction: LEFT
+  }
+  size_text: "1.8V"
+  doc: "vsource (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "I_0"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 8 y: 104 }
+  box { min_x: 7 min_y: 102 max_x: 9 max_y: 106 }
+  text_room { min_x: 9 min_y: 102 max_x: 13 max_y: 106 }
+  pins {
+    name: "p"
+    at { x: 8 y: 102 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 8 y: 106 }
+    direction: DOWN
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "I_f0"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 21 y: 104 }
+  flip: true
+  box { min_x: 20 min_y: 102 max_x: 22 max_y: 106 }
+  text_room { min_x: 16 min_y: 102 max_x: 20 max_y: 106 }
+  pins {
+    name: "p"
+    at { x: 21 y: 102 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 21 y: 106 }
+    direction: DOWN
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "I_90"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 34 y: 104 }
+  turn: 90
+  box { min_x: 32 min_y: 103 max_x: 36 max_y: 105 }
+  text_room { min_x: 32 min_y: 99 max_x: 36 max_y: 103 }
+  pins {
+    name: "p"
+    at { x: 32 y: 104 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 36 y: 104 }
+    direction: RIGHT
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "I_f90"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 47 y: 104 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 103 max_x: 49 max_y: 105 }
+  text_room { min_x: 45 min_y: 105 max_x: 49 max_y: 109 }
+  pins {
+    name: "p"
+    at { x: 45 y: 104 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 49 y: 104 }
+    direction: RIGHT
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "I_180"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 60 y: 104 }
+  turn: 180
+  box { min_x: 59 min_y: 102 max_x: 61 max_y: 106 }
+  text_room { min_x: 55 min_y: 102 max_x: 59 max_y: 106 }
+  pins {
+    name: "p"
+    at { x: 60 y: 106 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 60 y: 102 }
+    direction: UP
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "I_f180"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 73 y: 104 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 102 max_x: 74 max_y: 106 }
+  text_room { min_x: 74 min_y: 102 max_x: 78 max_y: 106 }
+  pins {
+    name: "p"
+    at { x: 73 y: 106 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 73 y: 102 }
+    direction: UP
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "I_270"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 86 y: 104 }
+  turn: 270
+  box { min_x: 84 min_y: 103 max_x: 88 max_y: 105 }
+  text_room { min_x: 84 min_y: 105 max_x: 88 max_y: 109 }
+  pins {
+    name: "p"
+    at { x: 88 y: 104 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 84 y: 104 }
+    direction: LEFT
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "I_f270"
+  kind: "isource"
+  symbol_id: "device:isource"
+  at { x: 99 y: 104 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 103 max_x: 101 max_y: 105 }
+  text_room { min_x: 97 min_y: 99 max_x: 101 max_y: 103 }
+  pins {
+    name: "p"
+    at { x: 101 y: 104 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 97 y: 104 }
+    direction: LEFT
+  }
+  size_text: "20\302\265A"
+  doc: "isource (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "L_0"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 8 y: 116 }
+  box { min_x: 7 min_y: 114 max_x: 9 max_y: 118 }
+  text_room { min_x: 9 min_y: 114 max_x: 13 max_y: 118 }
+  pins {
+    name: "a"
+    at { x: 8 y: 114 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 8 y: 118 }
+    direction: DOWN
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "L_f0"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 21 y: 116 }
+  flip: true
+  box { min_x: 20 min_y: 114 max_x: 22 max_y: 118 }
+  text_room { min_x: 16 min_y: 114 max_x: 20 max_y: 118 }
+  pins {
+    name: "a"
+    at { x: 21 y: 114 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 21 y: 118 }
+    direction: DOWN
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "L_90"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 34 y: 116 }
+  turn: 90
+  box { min_x: 32 min_y: 115 max_x: 36 max_y: 117 }
+  text_room { min_x: 32 min_y: 111 max_x: 36 max_y: 115 }
+  pins {
+    name: "a"
+    at { x: 32 y: 116 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 36 y: 116 }
+    direction: RIGHT
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "L_f90"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 47 y: 116 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 115 max_x: 49 max_y: 117 }
+  text_room { min_x: 45 min_y: 117 max_x: 49 max_y: 121 }
+  pins {
+    name: "a"
+    at { x: 45 y: 116 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 49 y: 116 }
+    direction: RIGHT
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "L_180"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 60 y: 116 }
+  turn: 180
+  box { min_x: 59 min_y: 114 max_x: 61 max_y: 118 }
+  text_room { min_x: 55 min_y: 114 max_x: 59 max_y: 118 }
+  pins {
+    name: "a"
+    at { x: 60 y: 118 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 60 y: 114 }
+    direction: UP
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "L_f180"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 73 y: 116 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 114 max_x: 74 max_y: 118 }
+  text_room { min_x: 74 min_y: 114 max_x: 78 max_y: 118 }
+  pins {
+    name: "a"
+    at { x: 73 y: 118 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 73 y: 114 }
+    direction: UP
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "L_270"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 86 y: 116 }
+  turn: 270
+  box { min_x: 84 min_y: 115 max_x: 88 max_y: 117 }
+  text_room { min_x: 84 min_y: 117 max_x: 88 max_y: 121 }
+  pins {
+    name: "a"
+    at { x: 88 y: 116 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 84 y: 116 }
+    direction: LEFT
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "L_f270"
+  kind: "inductor"
+  symbol_id: "device:inductor"
+  at { x: 99 y: 116 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 115 max_x: 101 max_y: 117 }
+  text_room { min_x: 97 min_y: 111 max_x: 101 max_y: 115 }
+  pins {
+    name: "a"
+    at { x: 101 y: 116 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 97 y: 116 }
+    direction: LEFT
+  }
+  size_text: "10nH"
+  doc: "inductor (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "RL_0"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 8 y: 128 }
+  box { min_x: 7 min_y: 126 max_x: 9 max_y: 130 }
+  text_room { min_x: 9 min_y: 126 max_x: 13 max_y: 130 }
+  pins {
+    name: "a"
+    at { x: 8 y: 126 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 8 y: 130 }
+    direction: DOWN
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "RL_f0"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 21 y: 128 }
+  flip: true
+  box { min_x: 20 min_y: 126 max_x: 22 max_y: 130 }
+  text_room { min_x: 16 min_y: 126 max_x: 20 max_y: 130 }
+  pins {
+    name: "a"
+    at { x: 21 y: 126 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 21 y: 130 }
+    direction: DOWN
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "RL_90"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 34 y: 128 }
+  turn: 90
+  box { min_x: 32 min_y: 127 max_x: 36 max_y: 129 }
+  text_room { min_x: 32 min_y: 123 max_x: 36 max_y: 127 }
+  pins {
+    name: "a"
+    at { x: 32 y: 128 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 36 y: 128 }
+    direction: RIGHT
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "RL_f90"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 47 y: 128 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 127 max_x: 49 max_y: 129 }
+  text_room { min_x: 45 min_y: 129 max_x: 49 max_y: 133 }
+  pins {
+    name: "a"
+    at { x: 45 y: 128 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 49 y: 128 }
+    direction: RIGHT
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "RL_180"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 60 y: 128 }
+  turn: 180
+  box { min_x: 59 min_y: 126 max_x: 61 max_y: 130 }
+  text_room { min_x: 55 min_y: 126 max_x: 59 max_y: 130 }
+  pins {
+    name: "a"
+    at { x: 60 y: 130 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 60 y: 126 }
+    direction: UP
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "RL_f180"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 73 y: 128 }
+  flip: true
+  turn: 180
+  box { min_x: 72 min_y: 126 max_x: 74 max_y: 130 }
+  text_room { min_x: 74 min_y: 126 max_x: 78 max_y: 130 }
+  pins {
+    name: "a"
+    at { x: 73 y: 130 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 73 y: 126 }
+    direction: UP
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "RL_270"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 86 y: 128 }
+  turn: 270
+  box { min_x: 84 min_y: 127 max_x: 88 max_y: 129 }
+  text_room { min_x: 84 min_y: 129 max_x: 88 max_y: 133 }
+  pins {
+    name: "a"
+    at { x: 88 y: 128 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 84 y: 128 }
+    direction: LEFT
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "RL_f270"
+  kind: "ideal_resistor"
+  symbol_id: "device:ideal_resistor"
+  at { x: 99 y: 128 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 127 max_x: 101 max_y: 129 }
+  text_room { min_x: 97 min_y: 123 max_x: 101 max_y: 127 }
+  pins {
+    name: "a"
+    at { x: 101 y: 128 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 97 y: 128 }
+    direction: LEFT
+  }
+  size_text: "50\316\251"
+  doc: "ideal_resistor (flip=true, turn=270\302\260)"
+}

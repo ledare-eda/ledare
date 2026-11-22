@@ -31,8 +31,10 @@ pub use input::{
     WireInput, WirePlace, WireStep, part_places, resolve_wire_places,
 };
 pub use notes::{
-    CHAR_WIDTH_GRID, SHORT_SIGNAL_LABEL_DISTANCE, TEXT_LINE_HEIGHT_GRID, label_text_bounds,
-    part_text_bounds, part_text_line_bounds, part_text_lines,
+    CHAR_WIDTH_GRID, LabelLayout, PART_LINE_STEP_GRID, PartPinLabel, PartTextLine,
+    SHORT_SIGNAL_LABEL_DISTANCE, TEXT_LINE_HEIGHT_GRID, WIRE_BRIDGE_RADIUS_GRID,
+    display_device_class, label_text_bounds, layout_label, layout_part_text, part_text_bounds,
+    part_text_line_bounds, part_text_lines,
 };
 pub use outline::{OutlineKind, OutlineSpec, PortSpec, build_outline, default_box};
 pub use scene::{Resolved, resolve, resolve_connectivity};
@@ -40,7 +42,9 @@ pub use svg::{ALLOWED_CLASSES, ArtError, ParsedArt, parse_art};
 pub use symbols::{
     DEVICE_TEXT_ROOM_WIDTH, INSTANCE_TEXT_ROOM_HEIGHT, SymbolError, SymbolPinSpec,
     capacitor_symbol, device_symbol, device_symbol_id, diode_symbol, drawn, drawn_with_text_room,
-    flag_symbol, flag_symbol_id, nmos_symbol, pmos_symbol, resistor_symbol, validate_symbol,
+    flag_symbol, flag_symbol_id, ideal_resistor_symbol, inductor_symbol, isource_symbol,
+    nmos_symbol, npn_symbol, pmos_symbol, pnp_symbol, resistor_symbol, validate_symbol,
+    vsource_symbol,
 };
 
 #[cfg(test)]

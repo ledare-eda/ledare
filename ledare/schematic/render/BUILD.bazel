@@ -1,0 +1,220 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# Deterministic Scene -> SVG renderer (`schematic_svg`;
+# proposals/schematic_geometry.md, "The SVG" and step 2). Links no rasterizer
+# (`@resvg_crates` stays strictly inside `schematic_png`).
+rust_library(
+    name = "svg",
+    srcs = ["svg_lib.rs"],
+    crate_name = "schematic_svg",
+    deps = [
+        "//ledare/schematic/geometry",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "//ledare/schematic/geometry:symbol_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_binary(
+    name = "schematic_svg",
+    srcs = ["svg_main.rs"],
+    deps = [
+        ":svg",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "svg_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":svg",
+)
+
+# Deterministic SVG / Scene -> PNG rasterizer (`schematic_png`;
+# proposals/schematic_geometry.md, "The PNG" and step 2). Embeds checked-in
+# Roboto Regular and Bold TrueType fonts and never loads host system fonts.
+rust_library(
+    name = "png",
+    srcs = ["png_lib.rs"],
+    compile_data = [
+        "fonts/Roboto-Bold.ttf",
+        "fonts/Roboto-Regular.ttf",
+    ],
+    crate_name = "schematic_png",
+    deps = [
+        ":svg",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "@resvg_crates//:resvg",
+    ],
+)
+
+rust_binary(
+    name = "schematic_png",
+    srcs = ["png_main.rs"],
+    deps = [
+        ":png",
+        ":svg",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "png_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":png",
+)
+
+descriptor_set(
+    name = "scene_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/schematic/geometry:scene_proto"],
+)
+
+rust_library(
+    name = "showcases",
+    testonly = True,
+    srcs = ["showcases.rs"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/schematic/geometry",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "//ledare/schematic/geometry:symbol_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Compiles each showcase `.txtpb` fixture into binary `ledare.schematic.Scene`
+# (`.binpb`) via `protoc --encode`, matching `ledare/schematic/format`.
+_FIXTURES = [
+    "devices_orientations",
+    "outlines_orientations",
+    "example_symbols",
+    "wires_and_annotations",
+    "ota",
+]
+
+[
+    genrule(
+        name = "fixture_" + name + "_binpb",
+        testonly = True,
+        srcs = [
+            "fixtures/%s.txtpb" % name,
+            ":scene_descriptors",
+        ],
+        outs = ["fixtures/%s.binpb" % name],
+        cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :scene_descriptors) " +
+              "--encode=ledare.schematic.Scene ledare/schematic/geometry/scene.proto " +
+              "< $(execpath fixtures/%s.txtpb) > $@" % name,
+        tools = ["@protobuf//:protoc"],
+        visibility = ["//visibility:private"],
+    )
+    for name in _FIXTURES
+]
+
+# Byte-for-byte golden SVG comparison for all 5 showcase fixtures (plain, plus
+# `--grid` ruler goldens for `wires_and_annotations` and `ota`). Update goldens
+# after an intentional rendering change with:
+# `bazel run //ledare/schematic/render:golden_test -- --update`
+rust_test(
+    name = "golden_test",
+    size = "small",
+    srcs = ["golden_test.rs"],
+    args = [
+        "--case=$(rlocationpath :fixture_devices_orientations_binpb):$(rlocationpath fixtures/devices_orientations.svg):plain",
+        "--case=$(rlocationpath :fixture_outlines_orientations_binpb):$(rlocationpath fixtures/outlines_orientations.svg):plain",
+        "--case=$(rlocationpath :fixture_example_symbols_binpb):$(rlocationpath fixtures/example_symbols.svg):plain",
+        "--case=$(rlocationpath :fixture_wires_and_annotations_binpb):$(rlocationpath fixtures/wires_and_annotations.svg):plain",
+        "--case=$(rlocationpath :fixture_wires_and_annotations_binpb):$(rlocationpath fixtures/wires_and_annotations_grid.svg):grid",
+        "--case=$(rlocationpath :fixture_ota_binpb):$(rlocationpath fixtures/ota.svg):plain",
+        "--case=$(rlocationpath :fixture_ota_binpb):$(rlocationpath fixtures/ota_grid.svg):grid",
+    ],
+    data = [
+        "fixtures/devices_orientations.svg",
+        "fixtures/example_symbols.svg",
+        "fixtures/ota.svg",
+        "fixtures/ota_grid.svg",
+        "fixtures/outlines_orientations.svg",
+        "fixtures/wires_and_annotations.svg",
+        "fixtures/wires_and_annotations_grid.svg",
+        ":fixture_devices_orientations_binpb",
+        ":fixture_example_symbols_binpb",
+        ":fixture_ota_binpb",
+        ":fixture_outlines_orientations_binpb",
+        ":fixture_wires_and_annotations_binpb",
+    ],
+    use_libtest_harness = False,
+    deps = [
+        ":svg",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "render_tests",
+    size = "small",
+    srcs = ["render_tests.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":fixture_devices_orientations_binpb",
+        ":fixture_example_symbols_binpb",
+        ":fixture_ota_binpb",
+        ":fixture_outlines_orientations_binpb",
+        ":fixture_wires_and_annotations_binpb",
+        ":schematic_png",
+        ":schematic_svg",
+    ],
+    env = {
+        "FIXTURE_DEVICES_ORIENTATIONS": "$(rlocationpath :fixture_devices_orientations_binpb)",
+        "FIXTURE_EXAMPLE_SYMBOLS": "$(rlocationpath :fixture_example_symbols_binpb)",
+        "FIXTURE_OTA": "$(rlocationpath :fixture_ota_binpb)",
+        "FIXTURE_OUTLINES_ORIENTATIONS": "$(rlocationpath :fixture_outlines_orientations_binpb)",
+        "FIXTURE_WIRES_AND_ANNOTATIONS": "$(rlocationpath :fixture_wires_and_annotations_binpb)",
+        "SCHEMATIC_PNG_BIN": "$(rlocationpath :schematic_png)",
+        "SCHEMATIC_SVG_BIN": "$(rlocationpath :schematic_svg)",
+    },
+    deps = [
+        ":png",
+        ":showcases",
+        ":svg",
+        "//ledare/schematic/geometry",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Manual helper binary for regenerating showcase `.txtpb` fixtures and scratch
+# PNG inspection renders (`bazel run //ledare/schematic/render:gen_fixtures --
+# --write-fixtures --png-dir=scratch/step2_renders`).
+rust_binary(
+    name = "gen_fixtures",
+    testonly = True,
+    srcs = ["gen_fixtures.rs"],
+    args = [
+        "--protoc=$(rlocationpath @protobuf//:protoc)",
+        "--descriptors=$(rlocationpath :scene_descriptors)",
+    ],
+    data = [
+        ":scene_descriptors",
+        "@protobuf//:protoc",
+    ],
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":png",
+        ":showcases",
+        ":svg",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
