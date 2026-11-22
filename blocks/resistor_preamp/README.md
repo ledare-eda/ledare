@@ -375,19 +375,21 @@ Each of the loads' terminals is left on `m2` by one landing of two cuts of
 join each other and `vdd`'s straps at the cell's edges by one `m2` strap through
 their landings, 0.3 µm wide (`vdd_width`). The loads' lower terminals join the
 outputs' pins, the left column of `outn` and the right one of `outp`, each by an
-`m2` strap, as wide as the diagram states the outputs' `m2`, 0.2 µm. The
+`m2` strap 0.17 µm wide, the strap's own width (`strap(..., width = 170)`). The
 outputs' pins reach the top edge, where the schematic says a parent joins the
 outputs. The loads' rail, their body, has a strap to `vss`'s straps at each end,
 which stand over the quad and beside the rows below it, and land on every tap's
 rail. The tail's columns land on the tracks that collect the quad's sources,
-above each of its rows, and on the tail rows' drains, standing within the
-replica's row's ends and beside the reference's. The replica's drains collect on
-a track whose spine is `ibias`'s column on the axis, which joins the reference's
-and the tail rows' gates on its way to the bottom edge; the reference's drain
-joins the track below it that collects the replica's sources by an `m1` escape
-on the axis, under `ibias`'s column. The two tail rows' gates face each other
-across the tap between them, so that `ibias`'s pin reaches from the lower one's
-gate, through its row, to the bottom edge.
+above each of its rows, and on the tail rows' drains, each over the outer tail
+contact of its half of the upper tail row (`over`), and unordered against the
+replica's and the reference's rows (`unordered`), which the tail rows outgrow
+where the bias devices are longer. The replica's drains collect on a track whose
+spine is `ibias`'s column on the axis, which joins the reference's and the tail
+rows' gates on its way to the bottom edge; the reference's drain joins the track
+below it that collects the replica's sources by an `m1` escape on the axis,
+under `ibias`'s column. The two tail rows' gates face each other across the tap
+between them, so that `ibias`'s pin reaches from the lower one's gate, through
+its row, to the bottom edge.
 
 Every port's pin is an `m3` column: `vdd`'s and `vss`'s a strap over the cell's
 height on each side; the outputs' from the loads to the top edge; the inputs'
@@ -435,29 +437,28 @@ MHz at its worst condition ("Verification").
 
 The diagram is written for the parameter file's tail ratio, eight, and finger
 counts: sixteen of each input transistor and two of the reference's, so two of
-each replica transistor and sixteen of the tail's. It stands the tail's columns
-within the replica's row's ends and beside the reference's, and lands them on
-the tail rows' drains' tracks, which those counts make wider than the replica;
-and it stands the supplies' straps within the tail rows' ends and beside the
-replica. Other counts order those rows' widths otherwise, so its `require`
-refuses them by name, before any row is declared. It draws one strip a load, as
-it lands each terminal once, where the picture's two landings needed two strips'
-head, 0.34 µm short with one. It draws other widths of the pair, 32 and 96 µm,
-the loads' lengths that the load sweep tries, and bias devices twice as wide. It
-doesn't draw bias devices longer than the replica is wide, as 1 µm long: the
-reference's row then outgrows the replica's, which the tail's columns stand
-within and beside the reference, an order that the expansion refuses where the
-rows place them otherwise, where the picture drew them, in an 18.84 × 53.91 µm
-cell. The bias sweep's longer ones, 16/1 µm, the rows refuse first, beyond
-sky130A's 6 µm (Reproducing comparisons). Of the framework's size changes, one
-more finger, twice the fingers and twice the length of each transistor
-(`:resistor_preamp_size_variants_golden` in
-[framework_tests](../../framework_tests)), it draws one of six, the pair twice
-as long, where the picture drew two, that one and the bias devices twice as
-long: one more of the pair's fingers is a fraction of a replica finger, which
-the schematic refuses; twice them, and one more or twice the bias devices'
-fingers, its `require` refuses; and the bias devices twice as long widen the
-reference's row past the replica's.
+each replica transistor and sixteen of the tail's. It lands the tail's columns
+on the tail rows' drains' tracks, which those counts make wider than the
+replica, within the replica's row's ends; and it stands the supplies' straps
+within the tail rows' ends and beside the replica. Other counts order those
+rows' widths otherwise, so its `require` refuses them by name, before any row is
+declared. It draws one strip a load, as it lands each terminal once, where the
+picture's two landings needed two strips' head, 0.34 µm short with one. It draws
+other widths of the pair, 32 and 96 µm, the loads' lengths that the load sweep
+tries, bias devices twice as wide, and bias devices longer than the replica is
+wide, as 1 µm long, which the picture drew too, in an 18.84 × 53.91 µm cell: the
+tail's columns stand over the upper tail row's outer contacts, unordered against
+the replica's and the reference's rows (proposals/stick_column_places.md, step
+2), so they stand beyond both where the tail rows outgrow them, where the
+diagram refused those sizes while it wrote the columns within the replica's ends
+and beside the reference's. The bias sweep's longer ones, 16/1 µm, the rows
+refuse first, beyond sky130A's 6 µm (Reproducing comparisons). Of the
+framework's size changes, one more finger, twice the fingers and twice the
+length of each transistor (`:resistor_preamp_size_variants_golden` in
+[framework_tests](../../framework_tests)), it draws two of six, as the picture
+did, the pair and the bias devices twice as long: one more of the pair's fingers
+is a fraction of a replica finger, which the schematic refuses; and twice them,
+and one more or twice the bias devices' fingers, its `require` refuses.
 
 ### The stick diagram
 
@@ -482,10 +483,11 @@ what the picture's drawing held:
   axis (`left_of`), 0.66 µm from it, the nearest contacts that leave a step
   room; the lowering then stood each step's `m2` 0.14 µm from the other net's
   free end across the axis, as the picture drew them, the inputs' steps with
-  their centres 0.14 µm from the axis and the outputs', 0.2 µm wide (below),
-  0.17 µm from it; and the nearest of the 851 parasitics that the symmetry test
-  compared was 19.1 % of its tolerance apart, the picture's 17.4 %, for 0.26 µm
-  of the cell's height. Since the lowering's lengths are one level
+  their centres 0.14 µm from the axis and the outputs', then 0.2 µm wide
+  (below), 0.17 µm from it, now 0.14 µm too; and the nearest of the 851
+  parasitics that the symmetry test compared was 19.1 % of its tolerance apart,
+  the picture's 17.4 %, for 0.26 µm of the cell's height. Since the lowering's
+  lengths are one level
   ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7)
   it stands the steps there unstated, the same cell, and the diagram states none
   of the four `left_of`s. Their place is worth 260 nm of height against 47.5 µm
@@ -494,14 +496,19 @@ what the picture's drawing held:
 - **The outputs' straps' width.** One landing on each output's terminal joins
   one strap, which carries the whole tail where the inputs are held apart: at
   `m2`'s least width, 0.14 µm, it carried 1.03 of SKY130's limit, where the
-  picture's two runs, one from each landing, carried 0.55 each. The diagram
-  states the outputs' `m2` 0.2 µm wide (`width`), at 0.72 of the limit, which
-  widens their crossings' and the quad's tracks too, as no diagram sizes one
-  strap apart from its net's other wires on a layer, for 0.18 µm of the cell's
-  height. An `m4` strap from each terminal to its column, at `m4`'s least width,
-  0.3 µm, drew a cell 0.18 µm shorter, its wires and cuts within 0.70 of their
-  limits, for a stack of vias up to `m4` at each end and metal on a layer that
-  the block otherwise leaves to its parents.
+  picture's two runs, one from each landing, carried 0.55 each. Each output's
+  strap is 0.17 µm wide, the strap's own width (`strap(..., width = 170)`,
+  !990), at 0.85 of the limit, the least width on `m2`'s 10 nm steps that keeps
+  15 % of it; 0.16 µm would be 0.90. Their crossings' and the quad's tracks stay
+  at `m2`'s least width. The diagram stated the outputs' `m2` 0.2 µm wide
+  (`width`) before a strap could be sized apart from its net's other wires on a
+  layer, at 0.72 of the limit, which widened those tracks too, for 0.18 µm of
+  the cell's height: the cell is 16.58 × 43.5 µm, 721.2 µm², from 43.675 µm and
+  724.1 µm², and its bandwidth after layout 733.1 MHz from 728.7. An `m4` strap
+  from each terminal to its column, at `m4`'s least width, 0.3 µm, drew a cell
+  0.18 µm shorter, its wires and cuts within 0.70 of their limits, for a stack
+  of vias up to `m4` at each end and metal on a layer that the block otherwise
+  leaves to its parents.
 
 The rows engine's layout, which drew the block until the picture replaced it,
 offered three choices in the parameters, which went with it
@@ -594,12 +601,12 @@ over the loads and that strap's `via2`.
 Each of the loads' terminals is left on `m2` by one landing of two cuts of
 `via1` ("Layout"), so that each cut carries about half of its terminal's
 current: `vdd`'s strap over the loads is `m2`, 0.3 µm wide (`vdd_width`), and
-each output's strap to its column `m2` 0.2 µm wide, as the diagram states the
-outputs' `m2`. The picture left each terminal by two landings, which halved each
-cut's current again, and each output by two runs at `m2`'s least width, one from
-each landing. Nothing is over its limit, and `known_violations` lists nothing.
-When the picture drew those runs on `m1` at its least width, 0.14 µm, with one
-cut where each landed, `known_overcurrents` listed `vdd`'s until step 7 of
+each output's strap to its column `m2` 0.17 µm wide, its own width. The picture
+left each terminal by two landings, which halved each cut's current again, and
+each output by two runs at `m2`'s least width, one from each landing. Nothing is
+over its limit, and `known_violations` lists nothing. When the picture drew
+those runs on `m1` at its least width, 0.14 µm, with one cut where each landed,
+`known_overcurrents` listed `vdd`'s until step 7 of
 [proposals/done/electromigration.md](../../docs/proposals/done/electromigration.md),
 and the outputs' were over their limits in the steered states, which the spec
 didn't yet declare; a `width` sizes wires from `m2` up and leaves an `m1` run,
@@ -611,14 +618,14 @@ SKY130's limits at 90 °C:
 | `vdd`'s run | 3.01 mA per µm, 1.08 | 1.41 mA per µm, 0.50: `m2`, 0.3 µm | 1.41 mA per µm, 0.50: `m2`, 0.3 µm | 2.8 mA per µm |
 | `vdd`'s `via1` | 0.422 mA, 1.45: one cut at a strap | 0.100 mA, 0.34: two landings a terminal | 0.202 mA, 0.70: two cuts, one landing a terminal | 0.29 mA a cut |
 | `vdd`'s `via2` at a strap | 0.422 mA, 0.88 | 0.219 mA, 0.46 | 0.228 mA, 0.48 | 0.48 mA a cut |
-| Each output's run | 2.90 mA per µm, 1.04 | 1.55 mA per µm, 0.55: two `m2` runs | 2.02 mA per µm, 0.72: one `m2` strap, 0.2 µm | 2.8 mA per µm |
+| Each output's run | 2.90 mA per µm, 1.04 | 1.55 mA per µm, 0.55: two `m2` runs | 2.38 mA per µm, 0.85: one `m2` strap, 0.17 µm | 2.8 mA per µm |
 | Each output's `via1` | 0.406 mA, 1.40: one cut at its column | 0.108 mA, 0.37: two landings a terminal | 0.202 mA, 0.70: two cuts, one landing a terminal | 0.29 mA a cut |
 | Each output's `via2` at its column | 0.406 mA, 0.85 | 0.118 mA, 0.25: one a run | 0.220 mA, 0.46 | 0.48 mA a cut |
 | `vss`'s `via1` on the base tap's rail |  | 0.180 mA, 0.62: one cut | 0.180 mA, 0.62: one cut | 0.29 mA a cut |
 | The terminals' `m1` |  | 0.361 mA per µm, 0.13 | 0.361 mA per µm, 0.13 | 2.8 mA per µm |
 | The resistors' heads' contacts, `licon` |  | 0.135 mA, 0.48 | 0.135 mA, 0.48 | 0.28 mA a contact, Ledare's rough estimate |
 
-The worst wire or cut is each output's strap, at 0.72, steered, then the
+The worst wire or cut is each output's strap, at 0.85, steered, then the
 landings' `via1`s on the loads' terminals at 0.70, where the picture's two
 landings a terminal held them at 0.37 and 0.34, and `vss`'s single `via1` on the
 base tap's rail at 0.62, the picture's worst (`vss` keeps single cuts, which the

@@ -3036,72 +3036,81 @@ outputs' the top, which the schematic declares (`edge="bottom"`, `edge="top"`),
 as in the SAR ADC the capacitor array stands below the preamplifier and the
 comparator above it. The diagram is written for the parameter file's tail ratio
 and finger counts, which its `require` refuses otherwise by name, as the folded
-cascode's does: other counts order the replica's, the reference's and the tail
-rows' widths otherwise than the tail's and the supplies' columns stand within
-and beside them, which its expansion or the lowering would refuse. The picture
-refused one strip a load too, which its two landings a terminal couldn't stand
-on; the diagram draws it. The picture's cell was larger than the rows engine's
-layout, wider by the columns beside the quad, and its bandwidth after layout
-lower (its README's "Layout" and "Verification"). *Rejected:* the inputs' and
-outputs' columns over the quad, as the rows engine drew them and the
-preamplifier's diagram draws its inputs' (on sky130A an `m3` column on a contact
-covers the edges of the gates beside it, 0.8 % of a member's gate area for each
-of its rows that the column crosses, against the precise level's 1 %); the two
-outputs' columns side by side, and their tracks next to each other (3.51 fF
-between the outputs, against the rows engine's 2.36 fF and 1.65 fF as built, and
-775.4 MHz after layout); `vss`'s strap on the axis and `ibias`'s each side, as
-composition.md drew them (a column more each side); the reference's drain joined
-to the replica's source by a join (`ref.sd↕`), which the lowering's proof can't
-keep apart from the via of the collector that takes that source
-(proposals/routing_pictures.md, gap 18); the lower tail row's gate below it,
-which left `ibias`'s pin 0.99 µm tall, too short for `Layout.connect` to find a
-height for a parent's wire on it; the inputs and `ibias` drawn to the bottom
-edge with no edge in the schematic, as this picture first had them, which
+cascode's does: other counts order the replica's and the tail rows' widths
+otherwise than the tail's and the supplies' columns stand within and beside
+them, which its expansion or the lowering would refuse. The tail's columns stand
+over the upper tail row's outer tail contacts and are unordered against the
+replica's and the reference's rows (proposals/stick_column_places.md, step 2),
+which the tail rows outgrow where the bias devices are longer: so it draws the
+bias devices twice as long, 2 of the framework's 6 size variants, as its picture
+did, where it drew 1 while it wrote the columns within the replica's ends and
+beside the reference's. The picture refused one strip a load too, which its two
+landings a terminal couldn't stand on; the diagram draws it. The picture's cell
+was larger than the rows engine's layout, wider by the columns beside the quad,
+and its bandwidth after layout lower (its README's "Layout" and "Verification").
+*Rejected:* the inputs' and outputs' columns over the quad, as the rows engine
+drew them and the preamplifier's diagram draws its inputs' (on sky130A an `m3`
+column on a contact covers the edges of the gates beside it, 0.8 % of a member's
+gate area for each of its rows that the column crosses, against the precise
+level's 1 %); the two outputs' columns side by side, and their tracks next to
+each other (3.51 fF between the outputs, against the rows engine's 2.36 fF and
+1.65 fF as built, and 775.4 MHz after layout); `vss`'s strap on the axis and
+`ibias`'s each side, as composition.md drew them (a column more each side); the
+reference's drain joined to the replica's source by a join (`ref.sd↕`), which
+the lowering's proof can't keep apart from the via of the collector that takes
+that source (proposals/routing_pictures.md, gap 18); the lower tail row's gate
+below it, which left `ibias`'s pin 0.99 µm tall, too short for `Layout.connect`
+to find a height for a parent's wire on it; the inputs and `ibias` drawn to the
+bottom edge with no edge in the schematic, as this picture first had them, which
 promised a parent none (layout_library.md, "Where a parent joins a port is the
 schematic's, on the port, ...").
 
 **The resistor-load preamplifier's loads are left on `m2` by one landing of two
-cuts on each terminal, the outputs' `m2` is 0.2 µm wide, and its parameters
-state `vdd`'s width (`vdd_width`, 0.3 µm), which its layout requires.** Where a
-parent joins `vdd` at one strap alone, the tail's current, 0.422 mA at most on
-sky130A at 90 °C, reaches the loads through one end of `vdd`'s strap; and where
-the inputs are held apart, as a SAR holds them while its residue is large (the
-spec's steered states), the whole tail, 0.406 mA, runs through one load and its
-output. On `m1`, which a `width` doesn't size, at its least width, 0.14 µm,
-`vdd`'s run carried 1.08 of SKY130's limit and each output's 1.04, and the one
-`via1` where each landed 1.45 and 1.40 (proposals/done/electromigration.md, step
-7). So each of the loads' terminals is left on `m2` by a landing of two cuts of
-`via1`, at 0.70 of the limit steered. The routing picture left each by two
-landings of a cut each, one each side of its label, at 0.37 and 0.34, and each
-output by two runs at `m2`'s least width, one from each landing, at 0.55: a
-stick diagram joins a terminal by one via, whose `cuts` is its room
-(proposals/stick_blocks.md, "What a picture says that a stick diagram can't"),
-so each output's one strap carries the whole tail, 1.03 of the limit at `m2`'s
-least width, and the diagram states the outputs' `m2` 0.2 µm wide (`width`), at
-0.72, which widens their crossings' and the quad's tracks too, for 0.18 µm of
-the cell's height. `vdd`'s strap goes from strap to strap through the upper
-terminals' landings, one wire, as the picture's overlay over each label made its
-run. A width is a size of the PDK, so a parameter (stick_format.md, "Other
-statements"), which the layout requires, as the folded cascode's `supply_width`:
-sky130A is the block's only PDK, and at each layer's least width `vdd`'s run
-carries 1.08 of the limit. It is 0.3 µm, the least that a width of `vdd` takes,
-as its straps are `m3`: the strap carries 0.50 of its limit, the straps and the
-cell keep their widths, and the straps' `via2` is one cut at 0.48. The outputs'
-0.2 µm is the diagram's, a table by PDK, as no strap but the outputs' needs it.
-*Rejected:* a landing of one cut on each terminal (steered, its cut carries its
-load's whole current, 1.40 of the limit); the outputs' straps on `m4`, at its
-least width, 0.3 µm, which drew a cell 0.18 µm shorter, within 0.70 of the
-limits (a stack of vias up to `m4` at each end, and metal on a layer that the
-block otherwise leaves to its parents); the picture's two landings a terminal
-(no diagram can say them); 0.78 µm of `vdd`, the least at which the straps'
-`via2` is an array of four cuts (the picture's cell 0.86 µm wider, 6.2 % more
-area, for a `via2` far within its limit); 0.6 µm (the run at 0.25, the cell 0.5
-µm wider, the `via2` still one cut); `vdd_width` optional, the least where
-unset, as the divider's (a size that the framework would pick, which fails only
-in the electromigration test, far from its cause); listing the shortfalls as
-gaps in Ledare (decision 17 of proposals/done/electromigration.md: the block
-states the fix); a width that sizes `m1` runs, a framework change that the block
-doesn't need.
+cuts on each terminal, each output's `m2` strap to its load is 170 nm wide by
+its own `width`, the outputs' crossings' and the quads' tracks at `m2`'s least
+width, and its parameters state `vdd`'s width (`vdd_width`, 0.3 µm), which its
+layout requires.** Where a parent joins `vdd` at one strap alone, the tail's
+current, 0.422 mA at most on sky130A at 90 °C, reaches the loads through one end
+of `vdd`'s strap; and where the inputs are held apart, as a SAR holds them while
+its residue is large (the spec's steered states), the whole tail, 0.406 mA, runs
+through one load and its output. On `m1`, which a `width` doesn't size, at its
+least width, 0.14 µm, `vdd`'s run carried 1.08 of SKY130's limit and each
+output's 1.04, and the one `via1` where each landed 1.45 and 1.40
+(proposals/done/electromigration.md, step 7). So each of the loads' terminals is
+left on `m2` by a landing of two cuts of `via1`, at 0.70 of the limit steered.
+The routing picture left each by two landings of a cut each, one each side of
+its label, at 0.37 and 0.34, and each output by two runs at `m2`'s least width,
+one from each landing, at 0.55: a stick diagram joins a terminal by one via,
+whose `cuts` is its room (proposals/stick_blocks.md, "What a picture says that a
+stick diagram can't"), so each output's one strap carries the whole tail, 1.03
+of the limit at `m2`'s least width, and each output's strap is 0.17 µm wide, its
+own width (`strap(..., width = 170)`), at 0.85 of the limit, which leaves their
+crossings' and the quad's tracks at `m2`'s least width; a `width` of the
+outputs' `m2`, 0.2 µm, at 0.72, widened those too, for 0.18 µm of the cell's
+height, before a strap took a width of its own (!990). `vdd`'s strap goes from
+strap to strap through the upper terminals' landings, one wire, as the picture's
+overlay over each label made its run. A width is a size of the PDK, so a
+parameter (stick_format.md, "Other statements"), which the layout requires, as
+the folded cascode's `supply_width`: sky130A is the block's only PDK, and at
+each layer's least width `vdd`'s run carries 1.08 of the limit. It is 0.3 µm,
+the least that a width of `vdd` takes, as its straps are `m3`: the strap carries
+0.50 of its limit, the straps and the cell keep their widths, and the straps'
+`via2` is one cut at 0.48. The straps' 0.17 µm is the diagram's, the least on
+`m2`'s 10 nm steps that keeps 15 % of the limit (0.16 µm is 0.90), as no strap
+but the outputs' needs a width of its own. *Rejected:* a landing of one cut on
+each terminal (steered, its cut carries its load's whole current, 1.40 of the
+limit); the outputs' straps on `m4`, at its least width, 0.3 µm, which drew a
+cell 0.18 µm shorter, within 0.70 of the limits (a stack of vias up to `m4` at
+each end, and metal on a layer that the block otherwise leaves to its parents);
+the picture's two landings a terminal (no diagram can say them); 0.78 µm of
+`vdd`, the least at which the straps' `via2` is an array of four cuts (the
+picture's cell 0.86 µm wider, 6.2 % more area, for a `via2` far within its
+limit); 0.6 µm (the run at 0.25, the cell 0.5 µm wider, the `via2` still one
+cut); `vdd_width` optional, the least where unset, as the divider's (a size that
+the framework would pick, which fails only in the electromigration test, far
+from its cause); listing the shortfalls as gaps in Ledare (decision 17 of
+proposals/done/electromigration.md: the block states the fix); a width that
+sizes `m1` runs, a framework change that the block doesn't need.
 
 **The resistor-load preamplifier's crossings' steps stand within the quad's tail
 contacts second from its axis, where the lowering's objective places them at K =
