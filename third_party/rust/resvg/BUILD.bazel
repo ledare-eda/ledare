@@ -1,0 +1,9 @@
+# The lockfiles of @resvg_crates, the crate repository of resvg (with `text`
+# only and no host font or raster-image features), used solely by
+# `schematic_png` (MODULE.bazel), which
+# `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=resvg_crates bazel query @resvg_crates//:all`
+# writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])

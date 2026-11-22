@@ -25,6 +25,16 @@ fn builtin_device_and_flag_symbols_are_valid_and_roundtrip_proto() {
             &["s", "g", "d", "b"][..],
         ),
         (
+            DeviceKind::Npn,
+            GridBox::new(-2, -2, 1, 2),
+            &["c", "b", "e"][..],
+        ),
+        (
+            DeviceKind::Pnp,
+            GridBox::new(-2, -2, 1, 2),
+            &["e", "b", "c"][..],
+        ),
+        (
             DeviceKind::Resistor,
             GridBox::new(-1, -2, 1, 2),
             &["a", "b", "body"][..],
@@ -38,6 +48,26 @@ fn builtin_device_and_flag_symbols_are_valid_and_roundtrip_proto() {
             DeviceKind::Diode,
             GridBox::new(-1, -2, 1, 2),
             &["a", "c"][..],
+        ),
+        (
+            DeviceKind::Vsource,
+            GridBox::new(-1, -2, 1, 2),
+            &["p", "n"][..],
+        ),
+        (
+            DeviceKind::Isource,
+            GridBox::new(-1, -2, 1, 2),
+            &["p", "n"][..],
+        ),
+        (
+            DeviceKind::Inductor,
+            GridBox::new(-1, -2, 1, 2),
+            &["a", "b"][..],
+        ),
+        (
+            DeviceKind::IdealResistor,
+            GridBox::new(-1, -2, 1, 2),
+            &["a", "b"][..],
         ),
     ];
 

@@ -1,0 +1,832 @@
+# proto-file: ledare/schematic/geometry/scene.proto
+# proto-message: ledare.schematic.Scene
+
+module: "wires_and_annotations"
+doc: "Wire crossings, 3-way and 4-way junctions, labels, supplies, grounds, stubs, and port flags."
+symbols {
+  id: "device:nmos"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "d"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "g"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "s"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "b"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.45 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.45 y: -0.85 }
+        to { x: -1.45 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.85 }
+        to { x: -1.1 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -0.85 } } }
+        segments { line_to { to { x: -1.1 y: -0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 0.85 } } }
+        segments { line_to { to { x: -1.1 y: 0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1.1 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.06 y: 0.85 }
+        points { x: -0.51 y: 0.68 }
+        points { x: -0.51 y: 1.02 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:pmos"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "s"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "g"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "d"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "b"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.45 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.45 y: -0.85 }
+        to { x: -1.45 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.85 }
+        to { x: -1.1 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -0.85 } } }
+        segments { line_to { to { x: -1.1 y: -0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 0.85 } } }
+        segments { line_to { to { x: -1.1 y: 0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1.1 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.88 y: -0.85 }
+        points { x: -0.43 y: -1.02 }
+        points { x: -0.43 y: -0.68 }
+      }
+    }
+  }
+}
+symbols {
+  id: "flag:inout"
+  symbol {
+    box { min_y: -1 max_x: 2 max_y: 1 }
+    text_room { min_y: -1 max_x: 2 max_y: 1 }
+    pins {
+      name: "p"
+      at {}
+      direction: LEFT
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points {}
+        points { x: 0.45 y: -0.45 }
+        points { x: 1.35 y: -0.45 }
+        points { x: 1.8 }
+        points { x: 1.35 y: 0.45 }
+        points { x: 0.45 y: 0.45 }
+      }
+    }
+  }
+}
+symbols {
+  id: "flag:input"
+  symbol {
+    box { min_y: -1 max_x: 2 max_y: 1 }
+    text_room { min_y: -1 max_x: 2 max_y: 1 }
+    pins {
+      name: "p"
+      at {}
+      direction: LEFT
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points {}
+        points { x: 0.5 y: -0.45 }
+        points { x: 1.8 y: -0.45 }
+        points { x: 1.8 y: 0.45 }
+        points { x: 0.5 y: 0.45 }
+      }
+    }
+  }
+}
+symbols {
+  id: "flag:output"
+  symbol {
+    box { min_y: -1 max_x: 2 max_y: 1 }
+    text_room { min_y: -1 max_x: 2 max_y: 1 }
+    pins {
+      name: "p"
+      at {}
+      direction: LEFT
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { y: -0.45 }
+        points { x: 1.3 y: -0.45 }
+        points { x: 1.8 }
+        points { x: 1.3 y: 0.45 }
+        points { y: 0.45 }
+      }
+    }
+  }
+}
+symbols {
+  id: "module:inverter"
+  symbol {
+    box { min_x: -3 min_y: -2 max_x: 3 max_y: 2 }
+    text_room { min_x: -3 min_y: -4 max_x: 3 max_y: -2 }
+    pins {
+      name: "a"
+      at { x: -3 }
+      direction: LEFT
+    }
+    pins {
+      name: "y"
+      at { x: 3 }
+      direction: RIGHT
+    }
+    pins {
+      name: "vdd"
+      at { y: -1 }
+      direction: UP
+    }
+    pins {
+      name: "vss"
+      at { y: 1 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -2 y: -2 }
+        points { x: -2 y: 2 }
+        points { x: 2 }
+      }
+    }
+    shapes {
+      css_class: "mark"
+      circle { cx: 2.3 r: 0.3 }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { x: -3 } } }
+        segments { line_to { to { x: -2 } } }
+        segments { move_to { to { x: 2.6 } } }
+        segments { line_to { to { x: 3 } } }
+      }
+    }
+  }
+}
+parts {
+  name: "MP"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 38 y: 6 }
+  box { min_x: 36 min_y: 4 max_x: 39 max_y: 8 }
+  text_room { min_x: 39 min_y: 4 max_x: 43 max_y: 8 }
+  pins {
+    name: "s"
+    at { x: 38 y: 4 }
+    direction: UP
+    net: "vdd"
+  }
+  pins {
+    name: "g"
+    at { x: 36 y: 6 }
+    direction: LEFT
+    net: "gp"
+  }
+  pins {
+    name: "d"
+    at { x: 38 y: 8 }
+    direction: DOWN
+    net: "mid"
+  }
+  pins {
+    name: "b"
+    at { x: 39 y: 6 }
+    direction: RIGHT
+    net: "vdd"
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265"
+}
+parts {
+  name: "MN"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 48 y: 13 }
+  flip: true
+  box { min_x: 47 min_y: 11 max_x: 50 max_y: 15 }
+  text_room { min_x: 43 min_y: 11 max_x: 47 max_y: 15 }
+  pins {
+    name: "d"
+    at { x: 48 y: 11 }
+    direction: UP
+    net: "mid"
+  }
+  pins {
+    name: "g"
+    at { x: 50 y: 13 }
+    direction: RIGHT
+    net: "gn"
+  }
+  pins {
+    name: "s"
+    at { x: 48 y: 15 }
+    direction: DOWN
+    net: "vss"
+  }
+  pins {
+    name: "b"
+    at { x: 47 y: 13 }
+    direction: LEFT
+    net: "vss"
+  }
+  device_class: "core"
+  size_text: "1\302\265/0.5\302\265"
+}
+parts {
+  name: "X_inv"
+  kind: "instance"
+  symbol_id: "module:inverter"
+  at { x: 48 y: 25 }
+  box { min_x: 45 min_y: 23 max_x: 51 max_y: 27 }
+  text_room { min_x: 45 min_y: 21 max_x: 51 max_y: 23 }
+  pins {
+    name: "a"
+    at { x: 45 y: 25 }
+    direction: LEFT
+    net: "inv_a"
+  }
+  pins {
+    name: "y"
+    at { x: 51 y: 25 }
+    direction: RIGHT
+    net: "inv_y"
+  }
+  pins {
+    name: "vdd"
+    at { x: 48 y: 24 }
+    direction: UP
+    net: "vdd"
+  }
+  pins {
+    name: "vss"
+    at { x: 48 y: 26 }
+    direction: DOWN
+    net: "sub_gnd"
+  }
+  child_module: "inverter"
+}
+wires {
+  net: "cross_h"
+  points { x: 4 y: 6 }
+  points { x: 9 y: 6 }
+}
+wires {
+  net: "cross_v"
+  points { x: 7 y: 3 }
+  points { x: 7 y: 9 }
+}
+wires {
+  net: "j3"
+  points { x: 15 y: 6 }
+  points { x: 21 y: 6 }
+}
+wires {
+  net: "j3"
+  points { x: 18 y: 9 }
+  points { x: 18 y: 6 }
+}
+wires {
+  net: "j4"
+  points { x: 26 y: 6 }
+  points { x: 30 y: 6 }
+}
+wires {
+  net: "j4"
+  points { x: 28 y: 4 }
+  points { x: 28 y: 8 }
+}
+wires {
+  net: "lbl_side"
+  points { x: 6 y: 14 }
+  points { x: 22 y: 14 }
+}
+wires {
+  net: "mid"
+  points { x: 38 y: 8 }
+  points { x: 38 y: 10 }
+  points { x: 48 y: 10 }
+  points { x: 48 y: 11 }
+}
+wires {
+  net: "in_l"
+  points { x: 6 y: 20 }
+  points { x: 9 y: 20 }
+}
+wires {
+  net: "in_r"
+  points { x: 15 y: 20 }
+  points { x: 18 y: 20 }
+}
+wires {
+  net: "in_u"
+  points { x: 26 y: 20 }
+  points { x: 26 y: 22 }
+}
+wires {
+  net: "in_d"
+  points { x: 26 y: 26 }
+  points { x: 26 y: 28 }
+}
+wires {
+  net: "out_l"
+  points { x: 6 y: 25 }
+  points { x: 9 y: 25 }
+}
+wires {
+  net: "out_r"
+  points { x: 15 y: 25 }
+  points { x: 18 y: 25 }
+}
+wires {
+  net: "out_u"
+  points { x: 32 y: 20 }
+  points { x: 32 y: 22 }
+}
+wires {
+  net: "out_d"
+  points { x: 32 y: 26 }
+  points { x: 32 y: 28 }
+}
+wires {
+  net: "io_l"
+  points { x: 6 y: 30 }
+  points { x: 9 y: 30 }
+}
+wires {
+  net: "io_r"
+  points { x: 15 y: 30 }
+  points { x: 18 y: 30 }
+}
+wires {
+  net: "io_u"
+  points { x: 38 y: 20 }
+  points { x: 38 y: 22 }
+}
+wires {
+  net: "io_d"
+  points { x: 38 y: 26 }
+  points { x: 38 y: 28 }
+}
+junctions {
+  net: "j3"
+  at { x: 18 y: 6 }
+  degree: 3
+}
+junctions {
+  net: "j4"
+  at { x: 28 y: 6 }
+  degree: 4
+}
+labels {
+  net: "cross_h"
+  at { x: 4 y: 6 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "cross_h"
+  at { x: 9 y: 6 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "cross_v"
+  at { x: 7 y: 3 }
+  kind: NET
+  side: UP
+}
+labels {
+  net: "cross_v"
+  at { x: 7 y: 9 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "j3"
+  at { x: 15 y: 6 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "j3"
+  at { x: 21 y: 6 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "j3"
+  at { x: 18 y: 9 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "j4"
+  at { x: 26 y: 6 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "j4"
+  at { x: 30 y: 6 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "j4"
+  at { x: 28 y: 4 }
+  kind: NET
+  side: UP
+}
+labels {
+  net: "j4"
+  at { x: 28 y: 8 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "lbl_side"
+  at { x: 6 y: 14 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "lbl_side"
+  at { x: 11 y: 14 }
+  kind: NET
+  side: UP
+}
+labels {
+  net: "lbl_side"
+  at { x: 17 y: 14 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "lbl_side"
+  at { x: 22 y: 14 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "vdd"
+  at { x: 38 y: 4 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "MP" pin: "s" }
+}
+labels {
+  net: "vdd"
+  at { x: 39 y: 6 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "MP" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "gp"
+  at { x: 36 y: 6 }
+  kind: NET
+  side: LEFT
+  pin { part: "MP" pin: "g" }
+}
+labels {
+  net: "vss"
+  at { x: 48 y: 15 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "MN" pin: "s" }
+}
+labels {
+  net: "vss"
+  at { x: 47 y: 13 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "MN" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "gn"
+  at { x: 50 y: 13 }
+  kind: NET
+  side: RIGHT
+  pin { part: "MN" pin: "g" }
+}
+labels {
+  net: "vdd"
+  at { x: 48 y: 23 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "X_inv" pin: "vdd" }
+  stub_from { x: 48 y: 24 }
+  has_stub: true
+}
+labels {
+  net: "inv_a"
+  at { x: 45 y: 25 }
+  kind: NET
+  side: LEFT
+  pin { part: "X_inv" pin: "a" }
+}
+labels {
+  net: "inv_y"
+  at { x: 51 y: 25 }
+  kind: NET
+  side: RIGHT
+  pin { part: "X_inv" pin: "y" }
+}
+labels {
+  net: "in_l"
+  at { x: 9 y: 20 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "in_r"
+  at { x: 15 y: 20 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "in_u"
+  at { x: 26 y: 22 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "in_d"
+  at { x: 26 y: 26 }
+  kind: NET
+  side: UP
+}
+labels {
+  net: "out_l"
+  at { x: 9 y: 25 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "out_r"
+  at { x: 15 y: 25 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "out_u"
+  at { x: 32 y: 22 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "out_d"
+  at { x: 32 y: 26 }
+  kind: NET
+  side: UP
+}
+labels {
+  net: "io_l"
+  at { x: 9 y: 30 }
+  kind: NET
+  side: RIGHT
+}
+labels {
+  net: "io_r"
+  at { x: 15 y: 30 }
+  kind: NET
+  side: LEFT
+}
+labels {
+  net: "io_u"
+  at { x: 38 y: 22 }
+  kind: NET
+  side: DOWN
+}
+labels {
+  net: "io_d"
+  at { x: 38 y: 26 }
+  kind: NET
+  side: UP
+}
+flags {
+  port: "sub_gnd"
+  direction: INOUT
+  symbol_id: "flag:inout"
+  at { x: 48 y: 27 }
+  facing: DOWN
+  box { min_x: 47 min_y: 27 max_x: 49 max_y: 29 }
+  pin { part: "X_inv" pin: "vss" }
+  stub_from { x: 48 y: 26 }
+  has_stub: true
+}
+flags {
+  port: "in_l"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 6 y: 20 }
+  facing: LEFT
+  box { min_x: 4 min_y: 19 max_x: 6 max_y: 21 }
+}
+flags {
+  port: "in_r"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 18 y: 20 }
+  facing: RIGHT
+  box { min_x: 18 min_y: 19 max_x: 20 max_y: 21 }
+}
+flags {
+  port: "in_u"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 26 y: 20 }
+  facing: UP
+  box { min_x: 25 min_y: 18 max_x: 27 max_y: 20 }
+}
+flags {
+  port: "in_d"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 26 y: 28 }
+  facing: DOWN
+  box { min_x: 25 min_y: 28 max_x: 27 max_y: 30 }
+}
+flags {
+  port: "out_l"
+  direction: OUTPUT
+  symbol_id: "flag:output"
+  at { x: 6 y: 25 }
+  facing: LEFT
+  box { min_x: 4 min_y: 24 max_x: 6 max_y: 26 }
+}
+flags {
+  port: "out_r"
+  direction: OUTPUT
+  symbol_id: "flag:output"
+  at { x: 18 y: 25 }
+  facing: RIGHT
+  box { min_x: 18 min_y: 24 max_x: 20 max_y: 26 }
+}
+flags {
+  port: "out_u"
+  direction: OUTPUT
+  symbol_id: "flag:output"
+  at { x: 32 y: 20 }
+  facing: UP
+  box { min_x: 31 min_y: 18 max_x: 33 max_y: 20 }
+}
+flags {
+  port: "out_d"
+  direction: OUTPUT
+  symbol_id: "flag:output"
+  at { x: 32 y: 28 }
+  facing: DOWN
+  box { min_x: 31 min_y: 28 max_x: 33 max_y: 30 }
+}
+flags {
+  port: "io_l"
+  direction: INOUT
+  symbol_id: "flag:inout"
+  at { x: 6 y: 30 }
+  facing: LEFT
+  box { min_x: 4 min_y: 29 max_x: 6 max_y: 31 }
+}
+flags {
+  port: "io_r"
+  direction: INOUT
+  symbol_id: "flag:inout"
+  at { x: 18 y: 30 }
+  facing: RIGHT
+  box { min_x: 18 min_y: 29 max_x: 20 max_y: 31 }
+}
+flags {
+  port: "io_u"
+  direction: INOUT
+  symbol_id: "flag:inout"
+  at { x: 38 y: 20 }
+  facing: UP
+  box { min_x: 37 min_y: 18 max_x: 39 max_y: 20 }
+}
+flags {
+  port: "io_d"
+  direction: INOUT
+  symbol_id: "flag:inout"
+  at { x: 38 y: 28 }
+  facing: DOWN
+  box { min_x: 37 min_y: 28 max_x: 39 max_y: 30 }
+}
+notes {
+  kind: FOUR_WAY_JUNCTION
+  message: "four-way junction on net `j4` at (28, 6): offset one branch into two three-way junctions"
+}

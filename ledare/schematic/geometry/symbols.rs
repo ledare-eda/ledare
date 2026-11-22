@@ -614,9 +614,15 @@ pub const fn device_symbol_id(kind: DeviceKind) -> &'static str {
     match kind {
         DeviceKind::Nmos => "device:nmos",
         DeviceKind::Pmos => "device:pmos",
+        DeviceKind::Npn => "device:npn",
+        DeviceKind::Pnp => "device:pnp",
         DeviceKind::Resistor => "device:resistor",
         DeviceKind::Capacitor => "device:capacitor",
         DeviceKind::Diode => "device:diode",
+        DeviceKind::Vsource => "device:vsource",
+        DeviceKind::Isource => "device:isource",
+        DeviceKind::Inductor => "device:inductor",
+        DeviceKind::IdealResistor => "device:ideal_resistor",
     }
 }
 
@@ -634,14 +640,24 @@ pub fn device_symbol(kind: DeviceKind) -> proto::Symbol {
     match kind {
         DeviceKind::Nmos => nmos_symbol(),
         DeviceKind::Pmos => pmos_symbol(),
+        DeviceKind::Npn => npn_symbol(),
+        DeviceKind::Pnp => pnp_symbol(),
         DeviceKind::Resistor => resistor_symbol(),
         DeviceKind::Capacitor => capacitor_symbol(),
         DeviceKind::Diode => diode_symbol(),
+        DeviceKind::Vsource => vsource_symbol(),
+        DeviceKind::Isource => isource_symbol(),
+        DeviceKind::Inductor => inductor_symbol(),
+        DeviceKind::IdealResistor => ideal_resistor_symbol(),
     }
 }
 
 /// Built-in 4-terminal NMOS symbol: `d(0,-2)` up, `g(-2,0)` left, `s(0,2)`
 /// down, `b(1,0)` right, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Uses boxy proportions (equal-length gate and channel bars shifted left to
+/// give generous horizontal drain/source arms flush to the bar endpoints) and
+/// an outward source arrow clear of the channel bar.
 pub fn nmos_symbol() -> proto::Symbol {
     drawn_with_text_room(
         GridPoint::new(-2, -2),
@@ -654,13 +670,13 @@ pub fn nmos_symbol() -> proto::Symbol {
             SymbolPinSpec::new("b", GridPoint::new(1, 0), "right"),
         ],
         r#"
-            <line x1="-2" y1="0" x2="-0.9" y2="0" class="pin"/>
-            <line x1="-0.9" y1="-1" x2="-0.9" y2="1" class="outline"/>
-            <line x1="-0.5" y1="-1.1" x2="-0.5" y2="1.1" class="outline"/>
-            <path d="M0 -2 V-0.8 H-0.5" class="pin"/>
-            <path d="M0 2 V0.8 H-0.5" class="pin"/>
-            <line x1="-0.5" y1="0" x2="1" y2="0" class="pin"/>
-            <polygon points="-0.05,0.8 -0.4,0.6 -0.4,1" class="fill"/>
+            <line x1="-2" y1="0" x2="-1.45" y2="0" class="pin"/>
+            <line x1="-1.45" y1="-0.85" x2="-1.45" y2="0.85" class="outline"/>
+            <line x1="-1.1" y1="-0.85" x2="-1.1" y2="0.85" class="outline"/>
+            <path d="M0 -2 V-0.85 H-1.1" class="pin"/>
+            <path d="M0 2 V0.85 H-1.1" class="pin"/>
+            <line x1="-1.1" y1="0" x2="1" y2="0" class="pin"/>
+            <polygon points="-0.06,0.85 -0.51,0.68 -0.51,1.02" class="fill"/>
         "#,
         None,
     )
@@ -669,6 +685,10 @@ pub fn nmos_symbol() -> proto::Symbol {
 
 /// Built-in 4-terminal PMOS symbol: `s(0,-2)` up, `g(-2,0)` left, `d(0,2)`
 /// down, `b(1,0)` right, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Uses boxy proportions (equal-length gate and channel bars shifted left to
+/// give generous horizontal source/drain arms flush to the bar endpoints) and
+/// an inward source arrow clearly separated from the channel bar.
 pub fn pmos_symbol() -> proto::Symbol {
     drawn_with_text_room(
         GridPoint::new(-2, -2),
@@ -681,17 +701,72 @@ pub fn pmos_symbol() -> proto::Symbol {
             SymbolPinSpec::new("b", GridPoint::new(1, 0), "right"),
         ],
         r#"
-            <line x1="-2" y1="0" x2="-0.9" y2="0" class="pin"/>
-            <line x1="-0.9" y1="-1" x2="-0.9" y2="1" class="outline"/>
-            <line x1="-0.5" y1="-1.1" x2="-0.5" y2="1.1" class="outline"/>
-            <path d="M0 -2 V-0.8 H-0.5" class="pin"/>
-            <path d="M0 2 V0.8 H-0.5" class="pin"/>
-            <line x1="-0.5" y1="0" x2="1" y2="0" class="pin"/>
-            <polygon points="-0.45,-0.8 -0.1,-1 -0.1,-0.6" class="fill"/>
+            <line x1="-2" y1="0" x2="-1.45" y2="0" class="pin"/>
+            <line x1="-1.45" y1="-0.85" x2="-1.45" y2="0.85" class="outline"/>
+            <line x1="-1.1" y1="-0.85" x2="-1.1" y2="0.85" class="outline"/>
+            <path d="M0 -2 V-0.85 H-1.1" class="pin"/>
+            <path d="M0 2 V0.85 H-1.1" class="pin"/>
+            <line x1="-1.1" y1="0" x2="1" y2="0" class="pin"/>
+            <polygon points="-0.88,-0.85 -0.43,-1.02 -0.43,-0.68" class="fill"/>
         "#,
         None,
     )
     .expect("built-in pmos symbol is valid")
+}
+
+/// Built-in 3-terminal NPN BJT symbol: `c(0,-2)` up, `b(-2,0)` left,
+/// `e(0,2)` down, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Matches MOSFET column alignment and boxy width (circle-free analog IC
+/// style), with an outward emitter arrow along the lower diagonal.
+pub fn npn_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("c", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("b", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("e", GridPoint::new(0, 2), "down"),
+        ],
+        r#"
+            <line x1="-2" y1="0" x2="-1.1" y2="0" class="pin"/>
+            <line x1="-1.1" y1="-0.9" x2="-1.1" y2="0.9" class="outline"/>
+            <path d="M0 -2 V-1 L-1.1 -0.4" class="pin"/>
+            <path d="M0 2 V1 L-1.1 0.4" class="pin"/>
+            <polygon points="-0.088,0.952 -0.565,0.886 -0.402,0.587" class="fill"/>
+        "#,
+        None,
+    )
+    .expect("built-in npn symbol is valid")
+}
+
+/// Built-in 3-terminal PNP BJT symbol: `e(0,-2)` up, `b(-2,0)` left,
+/// `c(0,2)` down, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Matches MOSFET column alignment and boxy width (circle-free analog IC
+/// style), with an inward emitter arrow along the upper diagonal clear of the
+/// base bar.
+pub fn pnp_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("e", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("b", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("c", GridPoint::new(0, 2), "down"),
+        ],
+        r#"
+            <line x1="-2" y1="0" x2="-1.1" y2="0" class="pin"/>
+            <line x1="-1.1" y1="-0.9" x2="-1.1" y2="0.9" class="outline"/>
+            <path d="M0 -2 V-1 L-1.1 -0.4" class="pin"/>
+            <path d="M0 2 V1 L-1.1 0.4" class="pin"/>
+            <polygon points="-0.88,-0.52 -0.566,-0.885 -0.403,-0.586" class="fill"/>
+        "#,
+        None,
+    )
+    .expect("built-in pnp symbol is valid")
 }
 
 /// Built-in 3-terminal PDK resistor symbol: `a(0,-2)` up, `b(0,2)` down,
@@ -710,7 +785,8 @@ pub fn resistor_symbol() -> proto::Symbol {
             <line x1="0" y1="-2" x2="0" y2="-1.2" class="pin"/>
             <polyline points="0,-1.2 0.45,-1 -0.45,-0.6 0.45,-0.2 -0.45,0.2 0.45,0.6 -0.45,1 0,1.2" class="outline"/>
             <line x1="0" y1="1.2" x2="0" y2="2" class="pin"/>
-            <line x1="0.55" y1="0" x2="1" y2="0" class="pin"/>
+            <polygon points="0.46,0 0.72,-0.15 0.72,0.15" class="fill"/>
+            <line x1="0.7" y1="0" x2="1" y2="0" class="pin"/>
         "#,
         None,
     )
@@ -759,6 +835,98 @@ pub fn diode_symbol() -> proto::Symbol {
         None,
     )
     .expect("built-in diode symbol is valid")
+}
+
+/// Built-in ideal voltage source symbol: `p(0,-2)` up (`+`), `n(0,2)` down
+/// (`-`), box `(-1,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Uses upright `<text>` marks for `+` and `−` so polarity stays horizontal
+/// and legible when the source is rotated 90° or 270°.
+pub fn vsource_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-1, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("p", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("n", GridPoint::new(0, 2), "down"),
+        ],
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-0.85" class="pin"/>
+            <circle cx="0" cy="0" r="0.85" class="outline"/>
+            <line x1="0" y1="0.85" x2="0" y2="2" class="pin"/>
+            <text x="0" y="-0.38" text-anchor="middle" class="mark">+</text>
+            <text x="0" y="0.38" text-anchor="middle" class="mark">−</text>
+        "#,
+        None,
+    )
+    .expect("built-in vsource symbol is valid")
+}
+
+/// Built-in ideal current source symbol: `p(0,-2)` up, `n(0,2)` down (SPICE
+/// current flows downward `p -> n`), box `(-1,-2)..(1,2)`, text room
+/// `(1,-2)..(5,2)`.
+pub fn isource_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-1, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("p", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("n", GridPoint::new(0, 2), "down"),
+        ],
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-0.85" class="pin"/>
+            <circle cx="0" cy="0" r="0.85" class="outline"/>
+            <line x1="0" y1="0.85" x2="0" y2="2" class="pin"/>
+            <line x1="0" y1="-0.5" x2="0" y2="0.32" class="pin"/>
+            <polygon points="0,0.52 -0.17,0.22 0.17,0.22" class="fill"/>
+        "#,
+        None,
+    )
+    .expect("built-in isource symbol is valid")
+}
+
+/// Built-in 2-terminal ideal inductor symbol: `a(0,-2)` up, `b(0,2)` down,
+/// box `(-1,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+pub fn inductor_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-1, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("b", GridPoint::new(0, 2), "down"),
+        ],
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-1.2" class="pin"/>
+            <path d="M0 -1.2 A0.3 0.3 0 0 1 0 -0.6 A0.3 0.3 0 0 1 0 0 A0.3 0.3 0 0 1 0 0.6 A0.3 0.3 0 0 1 0 1.2" class="outline"/>
+            <line x1="0" y1="1.2" x2="0" y2="2" class="pin"/>
+        "#,
+        None,
+    )
+    .expect("built-in inductor symbol is valid")
+}
+
+/// Built-in 2-terminal ideal resistor symbol (no body pin): `a(0,-2)` up,
+/// `b(0,2)` down, box `(-1,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+pub fn ideal_resistor_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-1, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("b", GridPoint::new(0, 2), "down"),
+        ],
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-1.2" class="pin"/>
+            <polyline points="0,-1.2 0.45,-1 -0.45,-0.6 0.45,-0.2 -0.45,0.2 0.45,0.6 -0.45,1 0,1.2" class="outline"/>
+            <line x1="0" y1="1.2" x2="0" y2="2" class="pin"/>
+        "#,
+        None,
+    )
+    .expect("built-in ideal resistor symbol is valid")
 }
 
 /// Built-in port flag symbol in base orientation: attachment point at `(0, 0)`,

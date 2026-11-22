@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4.6 13.6 1095.2 636.4" width="1095.2" height="636.4">
+  <title>wires_and_annotations — Wire crossings, 3-way and 4-way junctions, labels, supplies, grounds, stubs, and port flags.</title>
+  <style>
+    .bg { fill: #ffffff; }
+    .grid-minor { fill: none; stroke: #f1f5f9; stroke-width: 0.75; }
+    .grid-major { fill: none; stroke: #cbd5e1; stroke-width: 1.05; }
+    .grid-label { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+    .wire { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .junction { fill: #111827; stroke: none; }
+    .outline { fill: none; stroke: #111827; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .inst-body { fill: #ffffff; stroke: #111827; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .pin { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .thin { fill: none; stroke: #111827; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .fill { fill: #111827; stroke: #111827; stroke-width: 0.6; stroke-linejoin: round; }
+    .mark { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .mark-bubble { fill: #ffffff; stroke: #111827; stroke-width: 1.75; }
+    .mark-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 13px; font-weight: 700; }
+    .art-label { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 12.5px; font-weight: 700; }
+    .pin-label { fill: #374151; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
+    .pin-sign { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 13.5px; font-weight: 700; }
+    .pin-hit { fill: none; stroke: none; pointer-events: all; }
+    .part-name { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 12px; font-weight: 700; }
+    .part-class { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+    .part-size { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
+    .part-module { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
+    .net-label { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11px; font-weight: 700; }
+    .supply-stem { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .supply-bar { fill: none; stroke: #111827; stroke-width: 2.6; stroke-linecap: round; }
+    .supply-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11px; font-weight: 700; }
+    .ground-stem { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .ground-bar { fill: none; stroke: #111827; stroke-width: 1.8; stroke-linecap: round; }
+    .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+    .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .ta-start { text-anchor: start; }
+    .ta-middle { text-anchor: middle; }
+    .ta-end { text-anchor: end; }
+  </style>
+  <rect class="bg" x="-4.6" y="13.6" width="1095.2" height="636.4"/>
+  <g class="wires">
+    <path class="wire" data-net="cross_h" d="M80 120 L135.2 120 A4.8 4.8 0 0 1 144.8 120 L180 120"><title>net: cross_h</title></path>
+    <polyline class="wire" data-net="cross_v" points="140,60 140,180"><title>net: cross_v</title></polyline>
+    <polyline class="wire" data-net="j3" points="300,120 420,120"><title>net: j3</title></polyline>
+    <polyline class="wire" data-net="j3" points="360,180 360,120"><title>net: j3</title></polyline>
+    <polyline class="wire" data-net="j4" points="520,120 600,120"><title>net: j4</title></polyline>
+    <polyline class="wire" data-net="j4" points="560,80 560,160"><title>net: j4</title></polyline>
+    <polyline class="wire" data-net="lbl_side" points="120,280 440,280"><title>net: lbl_side</title></polyline>
+    <polyline class="wire" data-net="mid" points="760,160 760,200 960,200 960,220"><title>net: mid</title></polyline>
+    <polyline class="wire" data-net="in_l" points="120,400 180,400"><title>net: in_l</title></polyline>
+    <polyline class="wire" data-net="in_r" points="300,400 360,400"><title>net: in_r</title></polyline>
+    <polyline class="wire" data-net="in_u" points="520,400 520,440"><title>net: in_u</title></polyline>
+    <polyline class="wire" data-net="in_d" points="520,520 520,560"><title>net: in_d</title></polyline>
+    <polyline class="wire" data-net="out_l" points="120,500 180,500"><title>net: out_l</title></polyline>
+    <polyline class="wire" data-net="out_r" points="300,500 360,500"><title>net: out_r</title></polyline>
+    <polyline class="wire" data-net="out_u" points="640,400 640,440"><title>net: out_u</title></polyline>
+    <polyline class="wire" data-net="out_d" points="640,520 640,560"><title>net: out_d</title></polyline>
+    <polyline class="wire" data-net="io_l" points="120,600 180,600"><title>net: io_l</title></polyline>
+    <polyline class="wire" data-net="io_r" points="300,600 360,600"><title>net: io_r</title></polyline>
+    <polyline class="wire" data-net="io_u" points="760,400 760,440"><title>net: io_u</title></polyline>
+    <polyline class="wire" data-net="io_d" points="760,520 760,560"><title>net: io_d</title></polyline>
+  </g>
+  <g class="junctions">
+    <circle class="junction" data-net="j3" cx="360" cy="120" r="3.2"><title>net: j3</title></circle>
+    <circle class="junction" data-net="j4" cx="560" cy="120" r="3.2"><title>net: j4</title></circle>
+  </g>
+  <g class="parts">
+    <g class="part pmos" data-part="MP">
+      <title>MP (pmos, core, 2µ/0.5µ)</title>
+      <line class="pin" x1="720" y1="120" x2="731" y2="120"/>
+      <line class="outline" x1="731" y1="103" x2="731" y2="137"/>
+      <line class="outline" x1="738" y1="103" x2="738" y2="137"/>
+      <path class="pin" d="M760 80 L760 103 L738 103"/>
+      <path class="pin" d="M760 160 L760 137 L738 137"/>
+      <line class="pin" x1="738" y1="120" x2="780" y2="120"/>
+      <polygon class="fill" points="742.4,103 751.4,99.6 751.4,106.4"/>
+      <g class="pin-target" data-pin="MP.s" data-net="vdd"><circle class="pin-hit" cx="760" cy="80" r="4"/><title>MP.s (net: vdd)</title></g>
+      <g class="pin-target" data-pin="MP.g" data-net="gp"><circle class="pin-hit" cx="720" cy="120" r="4"/><title>MP.g (net: gp)</title></g>
+      <g class="pin-target" data-pin="MP.d" data-net="mid"><circle class="pin-hit" cx="760" cy="160" r="4"/><title>MP.d (net: mid)</title></g>
+      <g class="pin-target" data-pin="MP.b" data-net="vdd"><circle class="pin-hit" cx="780" cy="120" r="4"/><title>MP.b (net: vdd)</title></g>
+      <text class="part-name ta-start" x="785" y="137.4" dy="0.35em">MP</text>
+      <text class="part-size ta-start" x="785" y="148.6" dy="0.35em">2µ/0.5µ</text>
+    </g>
+    <g class="part nmos" data-part="MN">
+      <title>MN (nmos, core, 1µ/0.5µ)</title>
+      <line class="pin" x1="1000" y1="260" x2="989" y2="260"/>
+      <line class="outline" x1="989" y1="243" x2="989" y2="277"/>
+      <line class="outline" x1="982" y1="243" x2="982" y2="277"/>
+      <path class="pin" d="M960 220 L960 243 L982 243"/>
+      <path class="pin" d="M960 300 L960 277 L982 277"/>
+      <line class="pin" x1="982" y1="260" x2="940" y2="260"/>
+      <polygon class="fill" points="961.2,277 970.2,273.6 970.2,280.4"/>
+      <g class="pin-target" data-pin="MN.d" data-net="mid"><circle class="pin-hit" cx="960" cy="220" r="4"/><title>MN.d (net: mid)</title></g>
+      <g class="pin-target" data-pin="MN.g" data-net="gn"><circle class="pin-hit" cx="1000" cy="260" r="4"/><title>MN.g (net: gn)</title></g>
+      <g class="pin-target" data-pin="MN.s" data-net="vss"><circle class="pin-hit" cx="960" cy="300" r="4"/><title>MN.s (net: vss)</title></g>
+      <g class="pin-target" data-pin="MN.b" data-net="vss"><circle class="pin-hit" cx="940" cy="260" r="4"/><title>MN.b (net: vss)</title></g>
+      <text class="part-name ta-end" x="935" y="231.4" dy="0.35em">MN</text>
+      <text class="part-size ta-end" x="935" y="242.6" dy="0.35em">1µ/0.5µ</text>
+    </g>
+    <g class="part instance" data-part="X_inv" data-child-module="inverter">
+      <title>X_inv (instance, module: inverter)</title>
+      <polygon class="inst-body" points="920,460 920,540 1000,500"/>
+      <circle class="mark-bubble" cx="1006" cy="500" r="6"/>
+      <path class="pin" d="M900 500 L920 500 M1012 500 L1020 500"/>
+      <g class="pin-target" data-pin="X_inv.a" data-net="inv_a"><circle class="pin-hit" cx="900" cy="500" r="4"/><title>X_inv.a (net: inv_a)</title></g>
+      <g class="pin-target" data-pin="X_inv.y" data-net="inv_y"><circle class="pin-hit" cx="1020" cy="500" r="4"/><title>X_inv.y (net: inv_y)</title></g>
+      <g class="pin-target" data-pin="X_inv.vdd" data-net="vdd"><circle class="pin-hit" cx="960" cy="480" r="4"/><title>X_inv.vdd (net: vdd)</title></g>
+      <g class="pin-target" data-pin="X_inv.vss" data-net="sub_gnd"><circle class="pin-hit" cx="960" cy="520" r="4"/><title>X_inv.vss (net: sub_gnd)</title></g>
+      <text class="part-name ta-start" x="903" y="432.3" dy="0.35em">X_inv</text>
+      <text class="part-module ta-start" x="903" y="444.9" dy="0.35em">inverter</text>
+    </g>
+  </g>
+  <g class="labels">
+    <g class="label net" data-net="cross_h"><title>net: cross_h</title>
+      <text class="net-label ta-end" x="74.4" y="120" dy="0.35em">cross_h</text>
+    </g>
+    <g class="label net" data-net="cross_h"><title>net: cross_h</title>
+      <text class="net-label ta-start" x="185.6" y="120" dy="0.35em">cross_h</text>
+    </g>
+    <g class="label net" data-net="cross_v"><title>net: cross_v</title>
+      <text class="net-label ta-middle" x="140" y="51.2" dy="0.35em">cross_v</text>
+    </g>
+    <g class="label net" data-net="cross_v"><title>net: cross_v</title>
+      <text class="net-label ta-middle" x="140" y="189.2" dy="0.35em">cross_v</text>
+    </g>
+    <g class="label net" data-net="j3"><title>net: j3</title>
+      <text class="net-label ta-end" x="294.4" y="120" dy="0.35em">j3</text>
+    </g>
+    <g class="label net" data-net="j3"><title>net: j3</title>
+      <text class="net-label ta-start" x="425.6" y="120" dy="0.35em">j3</text>
+    </g>
+    <g class="label net" data-net="j3"><title>net: j3</title>
+      <text class="net-label ta-middle" x="360" y="189.2" dy="0.35em">j3</text>
+    </g>
+    <g class="label net" data-net="j4"><title>net: j4</title>
+      <text class="net-label ta-end" x="514.4" y="120" dy="0.35em">j4</text>
+    </g>
+    <g class="label net" data-net="j4"><title>net: j4</title>
+      <text class="net-label ta-start" x="605.6" y="120" dy="0.35em">j4</text>
+    </g>
+    <g class="label net" data-net="j4"><title>net: j4</title>
+      <text class="net-label ta-middle" x="560" y="71.2" dy="0.35em">j4</text>
+    </g>
+    <g class="label net" data-net="j4"><title>net: j4</title>
+      <text class="net-label ta-middle" x="560" y="169.2" dy="0.35em">j4</text>
+    </g>
+    <g class="label net" data-net="lbl_side"><title>net: lbl_side</title>
+      <text class="net-label ta-end" x="114.4" y="280" dy="0.35em">lbl_side</text>
+    </g>
+    <g class="label net" data-net="lbl_side"><title>net: lbl_side</title>
+      <text class="net-label ta-middle" x="220" y="271.2" dy="0.35em">lbl_side</text>
+    </g>
+    <g class="label net" data-net="lbl_side"><title>net: lbl_side</title>
+      <text class="net-label ta-middle" x="340" y="289.2" dy="0.35em">lbl_side</text>
+    </g>
+    <g class="label net" data-net="lbl_side"><title>net: lbl_side</title>
+      <text class="net-label ta-start" x="445.6" y="280" dy="0.35em">lbl_side</text>
+    </g>
+    <g class="label supply" data-net="vdd"><title>supply: vdd</title>
+      <line class="supply-stem" x1="760" y1="80" x2="760" y2="67"/>
+      <line class="supply-bar" x1="749.6" y1="67" x2="770.4" y2="67"/>
+      <text class="supply-text ta-middle" x="760" y="58" dy="0.35em">vdd</text>
+    </g>
+    <g class="label supply" data-net="vdd"><title>supply: vdd</title>
+      <polyline class="supply-stem" points="780,120 794,120 794,109"/>
+      <line class="supply-bar" x1="785.6" y1="109" x2="802.4" y2="109"/>
+      <text class="supply-text ta-middle" x="794" y="100.4" dy="0.35em">vdd</text>
+    </g>
+    <g class="label net" data-net="gp"><title>net: gp</title>
+      <text class="net-label ta-end" x="714.4" y="120" dy="0.35em">gp</text>
+    </g>
+    <g class="label ground" data-net="vss"><title>ground: vss</title>
+      <line class="ground-stem" x1="960" y1="300" x2="960" y2="311"/>
+      <line class="ground-bar" x1="949.6" y1="311" x2="970.4" y2="311"/>
+      <line class="ground-bar" x1="953.552" y1="315.4" x2="966.448" y2="315.4"/>
+      <line class="ground-bar" x1="957.192" y1="319.8" x2="962.808" y2="319.8"/>
+      <text class="ground-text ta-middle" x="960" y="327.6" dy="0.35em">vss</text>
+    </g>
+    <g class="label ground" data-net="vss"><title>ground: vss</title>
+      <polyline class="ground-stem" points="940,260 926,260 926,269.6"/>
+      <line class="ground-bar" x1="917.2" y1="269.6" x2="934.8" y2="269.6"/>
+      <line class="ground-bar" x1="920.544" y1="273.6" x2="931.456" y2="273.6"/>
+      <line class="ground-bar" x1="923.624" y1="277.6" x2="928.376" y2="277.6"/>
+      <text class="ground-text ta-middle" x="926" y="284.8" dy="0.35em">vss</text>
+    </g>
+    <g class="label net" data-net="gn"><title>net: gn</title>
+      <text class="net-label ta-start" x="1005.6" y="260" dy="0.35em">gn</text>
+    </g>
+    <g class="label supply" data-net="vdd"><title>supply: vdd</title>
+      <line class="pin" x1="960" y1="480" x2="960" y2="460"/>
+      <line class="supply-stem" x1="960" y1="460" x2="960" y2="447"/>
+      <line class="supply-bar" x1="949.6" y1="447" x2="970.4" y2="447"/>
+      <text class="supply-text ta-middle" x="960" y="438" dy="0.35em">vdd</text>
+    </g>
+    <g class="label net" data-net="inv_a"><title>net: inv_a</title>
+      <text class="net-label ta-end" x="894.4" y="500" dy="0.35em">inv_a</text>
+    </g>
+    <g class="label net" data-net="inv_y"><title>net: inv_y</title>
+      <text class="net-label ta-start" x="1025.6" y="500" dy="0.35em">inv_y</text>
+    </g>
+    <g class="label net" data-net="in_l"><title>net: in_l</title>
+      <text class="net-label ta-start" x="185.6" y="400" dy="0.35em">in_l</text>
+    </g>
+    <g class="label net" data-net="in_r"><title>net: in_r</title>
+      <text class="net-label ta-end" x="294.4" y="400" dy="0.35em">in_r</text>
+    </g>
+    <g class="label net" data-net="in_u"><title>net: in_u</title>
+      <text class="net-label ta-middle" x="520" y="449.2" dy="0.35em">in_u</text>
+    </g>
+    <g class="label net" data-net="in_d"><title>net: in_d</title>
+      <text class="net-label ta-middle" x="520" y="511.2" dy="0.35em">in_d</text>
+    </g>
+    <g class="label net" data-net="out_l"><title>net: out_l</title>
+      <text class="net-label ta-start" x="185.6" y="500" dy="0.35em">out_l</text>
+    </g>
+    <g class="label net" data-net="out_r"><title>net: out_r</title>
+      <text class="net-label ta-end" x="294.4" y="500" dy="0.35em">out_r</text>
+    </g>
+    <g class="label net" data-net="out_u"><title>net: out_u</title>
+      <text class="net-label ta-middle" x="640" y="449.2" dy="0.35em">out_u</text>
+    </g>
+    <g class="label net" data-net="out_d"><title>net: out_d</title>
+      <text class="net-label ta-middle" x="640" y="511.2" dy="0.35em">out_d</text>
+    </g>
+    <g class="label net" data-net="io_l"><title>net: io_l</title>
+      <text class="net-label ta-start" x="185.6" y="600" dy="0.35em">io_l</text>
+    </g>
+    <g class="label net" data-net="io_r"><title>net: io_r</title>
+      <text class="net-label ta-end" x="294.4" y="600" dy="0.35em">io_r</text>
+    </g>
+    <g class="label net" data-net="io_u"><title>net: io_u</title>
+      <text class="net-label ta-middle" x="760" y="449.2" dy="0.35em">io_u</text>
+    </g>
+    <g class="label net" data-net="io_d"><title>net: io_d</title>
+      <text class="net-label ta-middle" x="760" y="511.2" dy="0.35em">io_d</text>
+    </g>
+  </g>
+  <g class="flags">
+    <g class="flag inout" data-port="sub_gnd" data-net="sub_gnd"><title>port: sub_gnd (inout)</title>
+      <line class="pin" x1="960" y1="520" x2="960" y2="540"/>
+      <polygon class="flag-body" points="960,540 969,549 969,567 960,576 951,567 951,549"/>
+      <text class="flag-text ta-middle" x="960" y="585" dy="0.35em">sub_gnd</text>
+    </g>
+    <g class="flag input" data-port="in_l" data-net="in_l"><title>port: in_l (input)</title>
+      <polygon class="flag-body" points="120,400 110,409 84,409 84,391 110,391"/>
+      <text class="flag-text ta-end" x="78" y="400" dy="0.35em">in_l</text>
+    </g>
+    <g class="flag input" data-port="in_r" data-net="in_r"><title>port: in_r (input)</title>
+      <polygon class="flag-body" points="360,400 370,391 396,391 396,409 370,409"/>
+      <text class="flag-text ta-start" x="402" y="400" dy="0.35em">in_r</text>
+    </g>
+    <g class="flag input" data-port="in_u" data-net="in_u"><title>port: in_u (input)</title>
+      <polygon class="flag-body" points="520,400 511,390 511,364 529,364 529,390"/>
+      <text class="flag-text ta-middle" x="520" y="355" dy="0.35em">in_u</text>
+    </g>
+    <g class="flag input" data-port="in_d" data-net="in_d"><title>port: in_d (input)</title>
+      <polygon class="flag-body" points="520,560 529,570 529,596 511,596 511,570"/>
+      <text class="flag-text ta-middle" x="520" y="605" dy="0.35em">in_d</text>
+    </g>
+    <g class="flag output" data-port="out_l" data-net="out_l"><title>port: out_l (output)</title>
+      <polygon class="flag-body" points="120,509 94,509 84,500 94,491 120,491"/>
+      <text class="flag-text ta-end" x="78" y="500" dy="0.35em">out_l</text>
+    </g>
+    <g class="flag output" data-port="out_r" data-net="out_r"><title>port: out_r (output)</title>
+      <polygon class="flag-body" points="360,491 386,491 396,500 386,509 360,509"/>
+      <text class="flag-text ta-start" x="402" y="500" dy="0.35em">out_r</text>
+    </g>
+    <g class="flag output" data-port="out_u" data-net="out_u"><title>port: out_u (output)</title>
+      <polygon class="flag-body" points="631,400 631,374 640,364 649,374 649,400"/>
+      <text class="flag-text ta-middle" x="640" y="355" dy="0.35em">out_u</text>
+    </g>
+    <g class="flag output" data-port="out_d" data-net="out_d"><title>port: out_d (output)</title>
+      <polygon class="flag-body" points="649,560 649,586 640,596 631,586 631,560"/>
+      <text class="flag-text ta-middle" x="640" y="605" dy="0.35em">out_d</text>
+    </g>
+    <g class="flag inout" data-port="io_l" data-net="io_l"><title>port: io_l (inout)</title>
+      <polygon class="flag-body" points="120,600 111,609 93,609 84,600 93,591 111,591"/>
+      <text class="flag-text ta-end" x="78" y="600" dy="0.35em">io_l</text>
+    </g>
+    <g class="flag inout" data-port="io_r" data-net="io_r"><title>port: io_r (inout)</title>
+      <polygon class="flag-body" points="360,600 369,591 387,591 396,600 387,609 369,609"/>
+      <text class="flag-text ta-start" x="402" y="600" dy="0.35em">io_r</text>
+    </g>
+    <g class="flag inout" data-port="io_u" data-net="io_u"><title>port: io_u (inout)</title>
+      <polygon class="flag-body" points="760,400 751,391 751,373 760,364 769,373 769,391"/>
+      <text class="flag-text ta-middle" x="760" y="355" dy="0.35em">io_u</text>
+    </g>
+    <g class="flag inout" data-port="io_d" data-net="io_d"><title>port: io_d (inout)</title>
+      <polygon class="flag-body" points="760,560 769,569 769,587 760,596 751,587 751,569"/>
+      <text class="flag-text ta-middle" x="760" y="605" dy="0.35em">io_d</text>
+    </g>
+  </g>
+</svg>

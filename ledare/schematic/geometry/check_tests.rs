@@ -1007,6 +1007,45 @@ fn style_note_current_flow() {
         "horizontal switch should not emit CURRENT_FLOW: {:?}",
         res.scene.notes
     );
+
+    // Upside-down BJTs (turn = 180) also emit CURRENT_FLOW notes, while upright
+    // BJTs (turn = 0) do not.
+    let mut qn = dev("QN", DeviceKind::Npn, (10, 10));
+    qn.turn = 180;
+    let mut qp = dev("QP", DeviceKind::Pnp, (20, 10));
+    qp.turn = 180;
+    let s_bjt = SceneInput {
+        module: "bjt_flip".into(),
+        ports: vec![
+            port("vb", PortDirection::Input, PortRole::Bias, None),
+            port("vdd", PortDirection::Inout, PortRole::Supply, None),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![qn, qp],
+        labels: vec![
+            pin_label("vss", "QN", "e"),
+            pin_label("vb", "QN", "b"),
+            pin_label("vdd", "QN", "c"),
+            pin_label("vdd", "QP", "e"),
+            pin_label("vb", "QP", "b"),
+            pin_label("vss", "QP", "c"),
+        ],
+        check_nets_rule: false,
+        ..Default::default()
+    };
+    let bjt_res = resolve(&s_bjt).expect("upside-down BJTs resolve");
+    let bjt_flow: Vec<_> = bjt_res
+        .scene
+        .notes
+        .iter()
+        .filter(|n| n.kind.as_known() == Some(StyleNoteKind::CURRENT_FLOW))
+        .collect();
+    // 2 upside-down BJTs + 2 wrong-direction supply/ground pins (QN.c/QP.e Down + QN.e/QP.c Up)
+    assert!(
+        bjt_flow.iter().any(|n| n.message.contains("BJT `QN`"))
+            && bjt_flow.iter().any(|n| n.message.contains("BJT `QP`")),
+        "expected BJT CURRENT_FLOW notes, got: {bjt_flow:?}"
+    );
 }
 
 #[test]
@@ -2046,9 +2085,9 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
         res.scene.notes
     );
 
-    // 2. A 13-character device_class in a 4-step side room extends 0.1 steps
-    //    past the room edge once `PART_TEXT_PAD_GRID` (0.2) is included
-    //    (0.2 + 13 * 0.3 = 4.1 > 4.0) and MUST trigger TEXT_OVERFLOW.
+    // 2. A 13-character device_class in a 4-step side room extends 0.15 steps
+    //    past the room edge once `PART_TEXT_PAD_GRID` (0.25) is included
+    //    (0.25 + 13 * 0.3 = 4.15 > 4.0) and MUST trigger TEXT_OVERFLOW.
     let mut s2 = base_inverter();
     s2.parts[0].device_class = "thirteenchars".to_string();
     assert_eq!(s2.parts[0].device_class.len(), 13);
@@ -2060,8 +2099,129 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
             .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVERFLOW)
                 && n.message.contains("device_class")
                 && n.message.contains("`MP`")),
-        "13-char class with 0.2 padding (4.1 > 4.0) must trigger TEXT_OVERFLOW: {:?}",
+        "13-char class with 0.25 padding (4.15 > 4.0) must trigger TEXT_OVERFLOW: {:?}",
         res2.scene.notes
+    );
+
+    // 3. `layout_part_text` shifts `MP`'s text into the lower half of its text
+    //    room (y=6.35..7.95) to clear its bulk `vdd` elbow at (13, 6). A wire
+    //    crossing y=7 through that shifted text MUST trigger TEXT_OVER_WIRE!
+    let mut s3 = base_inverter();
+    s3.parts[0].size_text = "1234567890".to_string();
+    s3.ports[1].at = Some(PortAt::Point(GridPoint::new(22, 7)));
+    s3.wires[3] = wire(
+        "y",
+        vec![
+            WireStep::Port("y".into()),
+            WireStep::Track(Track::X(15)),
+            WireStep::Track(Track::Y(10)),
+            WireStep::Track(Track::X(12)),
+        ],
+    );
+    let res3 = resolve(&s3).expect("wire through shifted text resolves");
+    assert!(
+        res3.scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)
+                && n.message.contains("`MP`'s text")),
+        "wire crossing shifted bulk-avoidance text at y=7 must trigger TEXT_OVER_WIRE: {:?}",
+        res3.scene.notes
+    );
+
+    // 4. An upward net label is drawn centered at `ay - 0.44` (y = ay - 0.715..ay - 0.165),
+    //    so a horizontal wire one full grid step above (`ay - 1`) clears it and
+    //    must NOT trigger TEXT_OVER_WIRE.
+    let mut s4 = base_inverter();
+    s4.labels.push(pt_label("y", (15, 10), Some(Direction::Up)));
+    s4.ports[1].at = Some(PortAt::Point(GridPoint::new(18, 9)));
+    s4.wires[3] = wire(
+        "y",
+        vec![
+            WireStep::Port("y".into()),
+            WireStep::Track(Track::X(13)),
+            WireStep::Track(Track::Y(10)),
+            WireStep::Track(Track::X(12)),
+        ],
+    );
+    // Stub along y=10 from (13, 10) to the Up label at (15, 10), directly under
+    // the horizontal y=9 wire `(13, 9)..(18, 9)`.
+    s4.wires.push(wire(
+        "y",
+        vec![
+            WireStep::Point(GridPoint::new(13, 10)),
+            WireStep::Point(GridPoint::new(15, 10)),
+        ],
+    ));
+    let res4 = resolve(&s4).expect("wire one grid step above Up net label resolves");
+    assert!(
+        !res4
+            .scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)
+                && n.message.contains("label `y`")),
+        "wire one grid step above Up net label clears drawn text and must not trigger TEXT_OVER_WIRE: {:?}",
+        res4.scene.notes
+    );
+
+    // 5. An upward crossing bridge arch on horizontal wire `gggggg` `(2,5)..(8,5)`
+    //    over vertical wire `v` `(5,2)..(5,8)` rises into `y = 4.76..5.0`,
+    //    overlapping an upward `gggggg` label at `(6,5)` (`x = 5.1..6.9`,
+    //    `y = 4.285..4.835`) and MUST trigger TEXT_OVER_WIRE; placing the same
+    //    label Down clears the upward arch and must NOT trigger TEXT_OVER_WIRE.
+    let make_bridge_scene = |side: Direction| SceneInput {
+        module: "bridge_label".into(),
+        ports: vec![],
+        parts: vec![],
+        wires: vec![
+            wire(
+                "gggggg",
+                vec![
+                    WireStep::Point(GridPoint::new(2, 5)),
+                    WireStep::Point(GridPoint::new(8, 5)),
+                ],
+            ),
+            wire(
+                "v",
+                vec![
+                    WireStep::Point(GridPoint::new(5, 2)),
+                    WireStep::Point(GridPoint::new(5, 8)),
+                ],
+            ),
+        ],
+        labels: vec![
+            pt_label("gggggg", (2, 5), Some(Direction::Left)),
+            pt_label("gggggg", (8, 5), Some(Direction::Right)),
+            pt_label("v", (5, 2), Some(Direction::Up)),
+            pt_label("v", (5, 8), Some(Direction::Down)),
+            pt_label("gggggg", (6, 5), Some(side)),
+        ],
+        check_nets_rule: false,
+        ..Default::default()
+    };
+    let res_up = resolve(&make_bridge_scene(Direction::Up)).expect("upward bridge scene resolves");
+    assert!(
+        res_up
+            .scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)
+                && n.message.contains("label `gggggg` at (6, 5)")),
+        "upward label clipped by crossing bridge must trigger TEXT_OVER_WIRE: {:?}",
+        res_up.scene.notes
+    );
+    let res_down =
+        resolve(&make_bridge_scene(Direction::Down)).expect("downward bridge scene resolves");
+    assert!(
+        !res_down
+            .scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)
+                && n.message.contains("label `gggggg` at (6, 5)")),
+        "downward label below upward crossing bridge must NOT trigger TEXT_OVER_WIRE: {:?}",
+        res_down.scene.notes
     );
 }
 

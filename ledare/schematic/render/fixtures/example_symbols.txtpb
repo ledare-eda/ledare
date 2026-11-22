@@ -1,0 +1,573 @@
+# proto-file: ledare/schematic/geometry/scene.proto
+# proto-message: ledare.schematic.Scene
+
+module: "example_symbols"
+doc: "Guide example block symbols: amplifier, clocked comparator, inverter, and multiplexer."
+symbols {
+  id: "module:amplifier"
+  symbol {
+    box { min_x: -3 min_y: -3 max_x: 3 max_y: 3 }
+    text_room { min_x: -3 min_y: -5 max_x: 3 max_y: -3 }
+    pins {
+      name: "inp"
+      at { x: -3 y: -1 }
+      direction: LEFT
+      label: "+"
+      has_label: true
+      label_at { x: -1.65 y: -1 }
+      label_anchor: START
+    }
+    pins {
+      name: "inn"
+      at { x: -3 y: 1 }
+      direction: LEFT
+      label: "\342\210\222"
+      has_label: true
+      label_at { x: -1.65 y: 1 }
+      label_anchor: START
+    }
+    pins {
+      name: "out"
+      at { x: 3 }
+      direction: RIGHT
+      label: "out"
+      has_label: true
+      label_at { x: 2.75 y: -0.35 }
+      label_anchor: END
+    }
+    pins {
+      name: "vdd"
+      at { y: -3 }
+      direction: UP
+      label: "vdd"
+      has_label: true
+      label_at { x: 0.25 y: -2.55 }
+      label_anchor: START
+    }
+    pins {
+      name: "ibias"
+      at { x: -1 y: 3 }
+      direction: DOWN
+      label: "ibias"
+      has_label: true
+      label_at { x: -0.75 y: 2.55 }
+      label_anchor: START
+    }
+    pins {
+      name: "vss"
+      at { x: 1 y: 3 }
+      direction: DOWN
+      label: "vss"
+      has_label: true
+      label_at { x: 1.25 y: 2.55 }
+      label_anchor: START
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -2 y: -3 }
+        points { x: -2 y: 3 }
+        points { x: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -3 y: -1 }
+        to { x: -2 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -3 y: 1 }
+        to { x: -2 y: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 3 }
+        to { x: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -3 }
+        to { y: -1.5 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1 y: 3 }
+        to { x: -1 y: 2.25 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 1 y: 3 }
+        to { x: 1 y: 0.75 }
+      }
+    }
+  }
+}
+symbols {
+  id: "module:comparator"
+  symbol {
+    box { min_x: -4 min_y: -4 max_x: 4 max_y: 4 }
+    text_room { min_x: -4 min_y: -6 max_x: 4 max_y: -4 }
+    pins {
+      name: "inp"
+      at { x: -4 y: -2 }
+      direction: LEFT
+      label: "+"
+      has_label: true
+      label_at { x: -2.65 y: -2 }
+      label_anchor: START
+    }
+    pins {
+      name: "clk"
+      at { x: -4 }
+      direction: LEFT
+    }
+    pins {
+      name: "inn"
+      at { x: -4 y: 2 }
+      direction: LEFT
+      label: "\342\210\222"
+      has_label: true
+      label_at { x: -2.65 y: 2 }
+      label_anchor: START
+    }
+    pins {
+      name: "outp"
+      at { x: 4 y: -1 }
+      direction: RIGHT
+      label: "outp"
+      has_label: true
+      label_at { x: 3.75 y: -1.35 }
+      label_anchor: END
+    }
+    pins {
+      name: "outn"
+      at { x: 4 y: 1 }
+      direction: RIGHT
+      label: "outn"
+      has_label: true
+      label_at { x: 3.75 y: 0.65 }
+      label_anchor: END
+    }
+    pins {
+      name: "vdd"
+      at { y: -4 }
+      direction: UP
+      label: "vdd"
+      has_label: true
+      label_at { x: 0.25 y: -3.55 }
+      label_anchor: START
+    }
+    pins {
+      name: "vss"
+      at { y: 4 }
+      direction: DOWN
+      label: "vss"
+      has_label: true
+      label_at { x: 0.25 y: 3.55 }
+      label_anchor: START
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -3 y: -4 }
+        points { x: -3 y: 4 }
+        points { x: 3 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -4 y: -2 }
+        to { x: -3 y: -2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -4 }
+        to { x: -3 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -4 y: 2 }
+        to { x: -3 y: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 4 y: -1 }
+        to { x: 1.5 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 4 y: 1 }
+        to { x: 1.5 y: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -4 }
+        to { y: -2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 4 }
+        to { y: 2 }
+      }
+    }
+    shapes {
+      css_class: "mark"
+      polyline {
+        points { x: -3 y: -0.45 }
+        points { x: -2.2 }
+        points { x: -3 y: 0.45 }
+      }
+    }
+    shapes {
+      css_class: "thin"
+      path {
+        segments { move_to { to { x: -1.1 y: 0.55 } } }
+        segments { line_to { to { x: -0.2 y: 0.55 } } }
+        segments { line_to { to { x: 0.15 y: -0.55 } } }
+        segments { line_to { to { x: 1 y: -0.55 } } }
+        segments { move_to { to { x: -0.55 y: 0.55 } } }
+        segments { line_to { to { x: -0.2 y: -0.55 } } }
+      }
+    }
+  }
+}
+symbols {
+  id: "module:inverter"
+  symbol {
+    box { min_x: -3 min_y: -2 max_x: 3 max_y: 2 }
+    text_room { min_x: -3 min_y: -4 max_x: 3 max_y: -2 }
+    pins {
+      name: "a"
+      at { x: -3 }
+      direction: LEFT
+    }
+    pins {
+      name: "y"
+      at { x: 3 }
+      direction: RIGHT
+    }
+    pins {
+      name: "vdd"
+      at { y: -1 }
+      direction: UP
+    }
+    pins {
+      name: "vss"
+      at { y: 1 }
+      direction: DOWN
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -2 y: -2 }
+        points { x: -2 y: 2 }
+        points { x: 2 }
+      }
+    }
+    shapes {
+      css_class: "mark"
+      circle { cx: 2.3 r: 0.3 }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { x: -3 } } }
+        segments { line_to { to { x: -2 } } }
+        segments { move_to { to { x: 2.6 } } }
+        segments { line_to { to { x: 3 } } }
+      }
+    }
+  }
+}
+symbols {
+  id: "module:mux2"
+  symbol {
+    box { min_x: -3 min_y: -3 max_x: 3 max_y: 3 }
+    text_room { min_x: -3 min_y: -5 max_x: 3 max_y: -3 }
+    pins {
+      name: "d0"
+      at { x: -3 y: -1 }
+      direction: LEFT
+      label: "d0"
+      has_label: true
+      label_at { x: -1.65 y: -1 }
+      label_anchor: START
+    }
+    pins {
+      name: "d1"
+      at { x: -3 y: 1 }
+      direction: LEFT
+      label: "d1"
+      has_label: true
+      label_at { x: -1.65 y: 1 }
+      label_anchor: START
+    }
+    pins {
+      name: "y"
+      at { x: 3 }
+      direction: RIGHT
+      label: "y"
+      has_label: true
+      label_at { x: 1.65 }
+      label_anchor: END
+    }
+    pins {
+      name: "sel"
+      at { x: -1 y: 3 }
+      direction: DOWN
+      label: "sel"
+      has_label: true
+      label_at { x: -1 y: 2.145 }
+      label_anchor: MIDDLE
+    }
+    pins {
+      name: "vdd"
+      at { y: -3 }
+      direction: UP
+      label: "vdd"
+      has_label: true
+      label_at { y: -1.77 }
+      label_anchor: MIDDLE
+    }
+    pins {
+      name: "vss"
+      at { x: 1 y: 3 }
+      direction: DOWN
+      label: "vss"
+      has_label: true
+      label_at { x: 1 y: 1.395 }
+      label_anchor: MIDDLE
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { x: -2 y: -3 }
+        points { x: 2 y: -1.5 }
+        points { x: 2 y: 1.5 }
+        points { x: -2 y: 3 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -3 y: -1 }
+        to { x: -2 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -3 y: 1 }
+        to { x: -2 y: 1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 3 }
+        to { x: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -3 }
+        to { y: -2.25 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1 y: 3 }
+        to { x: -1 y: 2.625 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: 1 y: 3 }
+        to { x: 1 y: 1.875 }
+      }
+    }
+  }
+}
+parts {
+  name: "X_amp"
+  kind: "instance"
+  symbol_id: "module:amplifier"
+  at { x: 8 y: 8 }
+  box { min_x: 5 min_y: 5 max_x: 11 max_y: 11 }
+  text_room { min_x: 5 min_y: 3 max_x: 11 max_y: 5 }
+  pins {
+    name: "inp"
+    at { x: 5 y: 7 }
+    direction: LEFT
+  }
+  pins {
+    name: "inn"
+    at { x: 5 y: 9 }
+    direction: LEFT
+  }
+  pins {
+    name: "out"
+    at { x: 11 y: 8 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 8 y: 5 }
+    direction: UP
+  }
+  pins {
+    name: "ibias"
+    at { x: 7 y: 11 }
+    direction: DOWN
+  }
+  pins {
+    name: "vss"
+    at { x: 9 y: 11 }
+    direction: DOWN
+  }
+  child_module: "amplifier"
+  doc: "Differential amplifier triangle outline"
+}
+parts {
+  name: "X_cmp"
+  kind: "instance"
+  symbol_id: "module:comparator"
+  at { x: 22 y: 8 }
+  box { min_x: 18 min_y: 4 max_x: 26 max_y: 12 }
+  text_room { min_x: 18 min_y: 2 max_x: 26 max_y: 4 }
+  pins {
+    name: "inp"
+    at { x: 18 y: 6 }
+    direction: LEFT
+  }
+  pins {
+    name: "clk"
+    at { x: 18 y: 8 }
+    direction: LEFT
+  }
+  pins {
+    name: "inn"
+    at { x: 18 y: 10 }
+    direction: LEFT
+  }
+  pins {
+    name: "outp"
+    at { x: 26 y: 7 }
+    direction: RIGHT
+  }
+  pins {
+    name: "outn"
+    at { x: 26 y: 9 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 22 y: 4 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 22 y: 12 }
+    direction: DOWN
+  }
+  child_module: "comparator"
+  doc: "Clocked comparator with clock wedge and hysteresis mark"
+}
+parts {
+  name: "X_inv"
+  kind: "instance"
+  symbol_id: "module:inverter"
+  at { x: 8 y: 20 }
+  box { min_x: 5 min_y: 18 max_x: 11 max_y: 22 }
+  text_room { min_x: 5 min_y: 16 max_x: 11 max_y: 18 }
+  pins {
+    name: "a"
+    at { x: 5 y: 20 }
+    direction: LEFT
+  }
+  pins {
+    name: "y"
+    at { x: 11 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "vdd"
+    at { x: 8 y: 19 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 8 y: 21 }
+    direction: DOWN
+  }
+  child_module: "inverter"
+  doc: "Drawn inverter with inversion bubble and interior supply pins"
+}
+parts {
+  name: "X_mux"
+  kind: "instance"
+  symbol_id: "module:mux2"
+  at { x: 22 y: 20 }
+  box { min_x: 19 min_y: 17 max_x: 25 max_y: 23 }
+  text_room { min_x: 19 min_y: 15 max_x: 25 max_y: 17 }
+  pins {
+    name: "d0"
+    at { x: 19 y: 19 }
+    direction: LEFT
+  }
+  pins {
+    name: "d1"
+    at { x: 19 y: 21 }
+    direction: LEFT
+  }
+  pins {
+    name: "y"
+    at { x: 25 y: 20 }
+    direction: RIGHT
+  }
+  pins {
+    name: "sel"
+    at { x: 21 y: 23 }
+    direction: DOWN
+  }
+  pins {
+    name: "vdd"
+    at { x: 22 y: 17 }
+    direction: UP
+  }
+  pins {
+    name: "vss"
+    at { x: 23 y: 23 }
+    direction: DOWN
+  }
+  child_module: "mux2"
+  doc: "2:1 multiplexer trapezoid outline"
+}

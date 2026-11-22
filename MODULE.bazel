@@ -208,6 +208,7 @@ use_repo(rust_prost, "rrprd")
 # repin its repository alone:
 #   @crates:          CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crates bazel query @crates//:all
 #   @starlark_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=starlark_crates bazel query @starlark_crates//:all
+#   @resvg_crates:    CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=resvg_crates bazel query @resvg_crates//:all
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
 # The protobuf runtime of Ledare's Rust but the solver kernel's and the merge
@@ -357,6 +358,34 @@ starlark_crate.from_specs(
     ],
 )
 use_repo(starlark_crate, "starlark_crates")
+
+# SVG rasterizer for `schematic_png` (proposals/schematic_geometry.md, step 2),
+# in a crate repository of its own so its transitive crate features never alter
+# `@crates` or `@starlark_crates`. Default features are disabled so host system
+# fonts, memmapped fonts, and raster-image decoders are never linked: only
+# `text` is enabled, reading checked-in fonts alone.
+resvg_crate = use_extension(
+    "@rules_rust//crate_universe:extensions.bzl",
+    "crate",
+    isolate = True,
+)
+resvg_crate.spec(
+    default_features = False,
+    features = ["text"],
+    package = "resvg",
+    version = "0.50.0",
+)
+resvg_crate.from_specs(
+    name = "resvg_crates",
+    cargo_lockfile = "//third_party/rust/resvg:Cargo.lock",
+    lockfile = "//third_party/rust/resvg:Cargo.Bazel.lock",
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(resvg_crate, "resvg_crates")
 
 # ---------------------------------------------------------------------------
 # OR-Tools' CP-SAT, the metric solve's solver; see //third_party/ortools

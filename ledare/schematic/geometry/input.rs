@@ -197,19 +197,31 @@ pub struct PortInput {
     pub source: Option<SourceSpan>,
 }
 
-/// Built-in PDK device kind.
+/// Built-in device kind (PDK devices and ideal testbench elements).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DeviceKind {
     /// NMOS transistor.
     Nmos,
     /// PMOS transistor.
     Pmos,
+    /// Three-terminal NPN bipolar junction transistor (`c` top, `b` left, `e` bottom).
+    Npn,
+    /// Three-terminal PNP bipolar junction transistor (`e` top, `b` left, `c` bottom).
+    Pnp,
     /// Three-terminal PDK resistor.
     Resistor,
-    /// Two-terminal PDK capacitor.
+    /// Two-terminal PDK or ideal capacitor.
     Capacitor,
     /// Two-terminal PDK diode.
     Diode,
+    /// Ideal independent voltage source (`p` positive, `n` negative).
+    Vsource,
+    /// Ideal independent current source (current flows `p -> n`).
+    Isource,
+    /// Two-terminal ideal inductor.
+    Inductor,
+    /// Two-terminal ideal resistor (no substrate body terminal).
+    IdealResistor,
 }
 
 impl DeviceKind {
@@ -218,9 +230,15 @@ impl DeviceKind {
         match self {
             Self::Nmos => "nmos",
             Self::Pmos => "pmos",
+            Self::Npn => "npn",
+            Self::Pnp => "pnp",
             Self::Resistor => "resistor",
             Self::Capacitor => "capacitor",
             Self::Diode => "diode",
+            Self::Vsource => "vsource",
+            Self::Isource => "isource",
+            Self::Inductor => "inductor",
+            Self::IdealResistor => "ideal_resistor",
         }
     }
 
@@ -230,9 +248,15 @@ impl DeviceKind {
         match self {
             Self::Nmos => &["d", "g", "s", "b"],
             Self::Pmos => &["s", "g", "d", "b"],
+            Self::Npn => &["c", "b", "e"],
+            Self::Pnp => &["e", "b", "c"],
             Self::Resistor => &["a", "b", "body"],
             Self::Capacitor => &["a", "b"],
             Self::Diode => &["a", "c"],
+            Self::Vsource => &["p", "n"],
+            Self::Isource => &["p", "n"],
+            Self::Inductor => &["a", "b"],
+            Self::IdealResistor => &["a", "b"],
         }
     }
 }

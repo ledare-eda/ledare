@@ -875,13 +875,20 @@ impl Transform {
                     }))
                 }
                 shape::Kind::Rect(rect) => {
-                    let x2 = rect.x + rect.width;
-                    let y2 = rect.y + rect.height;
-                    if !x2.is_finite()
-                        || !y2.is_finite()
+                    if !rect.width.is_finite()
+                        || !rect.height.is_finite()
+                        || rect.width < 0.0
+                        || rect.height < 0.0
                         || !rect.rx.is_finite()
                         || !rect.ry.is_finite()
+                        || rect.rx < 0.0
+                        || rect.ry < 0.0
                     {
+                        return None;
+                    }
+                    let x2 = rect.x + rect.width;
+                    let y2 = rect.y + rect.height;
+                    if !x2.is_finite() || !y2.is_finite() {
                         return None;
                     }
                     let p1 = self.apply_point(Point::new(rect.x, rect.y))?;
@@ -907,7 +914,7 @@ impl Transform {
                     }))
                 }
                 shape::Kind::Circle(circle) => {
-                    if !circle.r.is_finite() {
+                    if !circle.r.is_finite() || circle.r < 0.0 {
                         return None;
                     }
                     let c = self.apply_point(Point::new(circle.cx, circle.cy))?;
@@ -926,7 +933,11 @@ impl Transform {
                     }))
                 }
                 shape::Kind::Ellipse(ellipse) => {
-                    if !ellipse.rx.is_finite() || !ellipse.ry.is_finite() {
+                    if !ellipse.rx.is_finite()
+                        || !ellipse.ry.is_finite()
+                        || ellipse.rx < 0.0
+                        || ellipse.ry < 0.0
+                    {
                         return None;
                     }
                     let c = self.apply_point(Point::new(ellipse.cx, ellipse.cy))?;

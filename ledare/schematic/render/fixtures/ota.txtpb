@@ -1,0 +1,630 @@
+# proto-file: ledare/schematic/geometry/scene.proto
+# proto-message: ledare.schematic.Scene
+
+module: "ota"
+source_path: "blocks/ota/ota.schi"
+doc: "A five-transistor OTA."
+symbols {
+  id: "device:nmos"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "d"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "g"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "s"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "b"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.45 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.45 y: -0.85 }
+        to { x: -1.45 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.85 }
+        to { x: -1.1 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -0.85 } } }
+        segments { line_to { to { x: -1.1 y: -0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 0.85 } } }
+        segments { line_to { to { x: -1.1 y: 0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1.1 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.06 y: 0.85 }
+        points { x: -0.51 y: 0.68 }
+        points { x: -0.51 y: 1.02 }
+      }
+    }
+  }
+}
+symbols {
+  id: "device:pmos"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "s"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "g"
+      at { x: -2 }
+      direction: LEFT
+    }
+    pins {
+      name: "d"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "b"
+      at { x: 1 }
+      direction: RIGHT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 }
+        to { x: -1.45 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.45 y: -0.85 }
+        to { x: -1.45 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { x: -1.1 y: -0.85 }
+        to { x: -1.1 y: 0.85 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: -2 } } }
+        segments { line_to { to { y: -0.85 } } }
+        segments { line_to { to { x: -1.1 y: -0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      path {
+        segments { move_to { to { y: 2 } } }
+        segments { line_to { to { y: 0.85 } } }
+        segments { line_to { to { x: -1.1 y: 0.85 } } }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -1.1 }
+        to { x: 1 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { x: -0.88 y: -0.85 }
+        points { x: -0.43 y: -1.02 }
+        points { x: -0.43 y: -0.68 }
+      }
+    }
+  }
+}
+symbols {
+  id: "flag:input"
+  symbol {
+    box { min_y: -1 max_x: 2 max_y: 1 }
+    text_room { min_y: -1 max_x: 2 max_y: 1 }
+    pins {
+      name: "p"
+      at {}
+      direction: LEFT
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points {}
+        points { x: 0.5 y: -0.45 }
+        points { x: 1.8 y: -0.45 }
+        points { x: 1.8 y: 0.45 }
+        points { x: 0.5 y: 0.45 }
+      }
+    }
+  }
+}
+symbols {
+  id: "flag:output"
+  symbol {
+    box { min_y: -1 max_x: 2 max_y: 1 }
+    text_room { min_y: -1 max_x: 2 max_y: 1 }
+    pins {
+      name: "p"
+      at {}
+      direction: LEFT
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { y: -0.45 }
+        points { x: 1.3 y: -0.45 }
+        points { x: 1.8 }
+        points { x: 1.3 y: 0.45 }
+        points { y: 0.45 }
+      }
+    }
+  }
+}
+parts {
+  name: "M1"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 12 y: 16 }
+  box { min_x: 10 min_y: 14 max_x: 13 max_y: 18 }
+  text_room { min_x: 13 min_y: 14 max_x: 17 max_y: 18 }
+  pins {
+    name: "d"
+    at { x: 12 y: 14 }
+    direction: UP
+    net: "x"
+  }
+  pins {
+    name: "g"
+    at { x: 10 y: 16 }
+    direction: LEFT
+    net: "inp"
+  }
+  pins {
+    name: "s"
+    at { x: 12 y: 18 }
+    direction: DOWN
+    net: "tail"
+  }
+  pins {
+    name: "b"
+    at { x: 13 y: 16 }
+    direction: RIGHT
+    net: "vss"
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265 \303\2274"
+  size_formula: "p().input"
+  doc: "Non-inverting input transistor"
+}
+parts {
+  name: "M2"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 24 y: 16 }
+  flip: true
+  box { min_x: 23 min_y: 14 max_x: 26 max_y: 18 }
+  text_room { min_x: 19 min_y: 14 max_x: 23 max_y: 18 }
+  pins {
+    name: "d"
+    at { x: 24 y: 14 }
+    direction: UP
+    net: "out"
+  }
+  pins {
+    name: "g"
+    at { x: 26 y: 16 }
+    direction: RIGHT
+    net: "inn"
+  }
+  pins {
+    name: "s"
+    at { x: 24 y: 18 }
+    direction: DOWN
+    net: "tail"
+  }
+  pins {
+    name: "b"
+    at { x: 23 y: 16 }
+    direction: LEFT
+    net: "vss"
+  }
+  device_class: "core"
+  size_text: "2\302\265/0.5\302\265 \303\2274"
+  size_formula: "p().input"
+  doc: "Inverting input transistor"
+}
+parts {
+  name: "M3"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 12 y: 8 }
+  flip: true
+  box { min_x: 11 min_y: 6 max_x: 14 max_y: 10 }
+  text_room { min_x: 7 min_y: 6 max_x: 11 max_y: 10 }
+  pins {
+    name: "s"
+    at { x: 12 y: 6 }
+    direction: UP
+    net: "vdd"
+  }
+  pins {
+    name: "g"
+    at { x: 14 y: 8 }
+    direction: RIGHT
+    net: "x"
+  }
+  pins {
+    name: "d"
+    at { x: 12 y: 10 }
+    direction: DOWN
+    net: "x"
+  }
+  pins {
+    name: "b"
+    at { x: 11 y: 8 }
+    direction: LEFT
+    net: "vdd"
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265 \303\2272"
+  size_formula: "p().load"
+  doc: "Diode-connected mirror load"
+}
+parts {
+  name: "M4"
+  kind: "pmos"
+  symbol_id: "device:pmos"
+  at { x: 24 y: 8 }
+  box { min_x: 22 min_y: 6 max_x: 25 max_y: 10 }
+  text_room { min_x: 25 min_y: 6 max_x: 29 max_y: 10 }
+  pins {
+    name: "s"
+    at { x: 24 y: 6 }
+    direction: UP
+    net: "vdd"
+  }
+  pins {
+    name: "g"
+    at { x: 22 y: 8 }
+    direction: LEFT
+    net: "x"
+  }
+  pins {
+    name: "d"
+    at { x: 24 y: 10 }
+    direction: DOWN
+    net: "out"
+  }
+  pins {
+    name: "b"
+    at { x: 25 y: 8 }
+    direction: RIGHT
+    net: "vdd"
+  }
+  device_class: "core"
+  size_text: "4\302\265/0.5\302\265 \303\2272"
+  size_formula: "p().load"
+  doc: "Active mirror load"
+}
+parts {
+  name: "M5"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 18 y: 23 }
+  box { min_x: 16 min_y: 21 max_x: 19 max_y: 25 }
+  text_room { min_x: 19 min_y: 21 max_x: 23 max_y: 25 }
+  pins {
+    name: "d"
+    at { x: 18 y: 21 }
+    direction: UP
+    net: "tail"
+  }
+  pins {
+    name: "g"
+    at { x: 16 y: 23 }
+    direction: LEFT
+    net: "ibias"
+  }
+  pins {
+    name: "s"
+    at { x: 18 y: 25 }
+    direction: DOWN
+    net: "vss"
+  }
+  pins {
+    name: "b"
+    at { x: 19 y: 23 }
+    direction: RIGHT
+    net: "vss"
+  }
+  device_class: "core"
+  size_text: "2\302\265/1\302\265 \303\2274"
+  size_formula: "p().bias * p().tail_ratio"
+  doc: "Tail current source"
+}
+parts {
+  name: "M6"
+  kind: "nmos"
+  symbol_id: "device:nmos"
+  at { x: 8 y: 23 }
+  flip: true
+  box { min_x: 7 min_y: 21 max_x: 10 max_y: 25 }
+  text_room { min_x: 3 min_y: 21 max_x: 7 max_y: 25 }
+  pins {
+    name: "d"
+    at { x: 8 y: 21 }
+    direction: UP
+    net: "ibias"
+  }
+  pins {
+    name: "g"
+    at { x: 10 y: 23 }
+    direction: RIGHT
+    net: "ibias"
+  }
+  pins {
+    name: "s"
+    at { x: 8 y: 25 }
+    direction: DOWN
+    net: "vss"
+  }
+  pins {
+    name: "b"
+    at { x: 7 y: 23 }
+    direction: LEFT
+    net: "vss"
+  }
+  device_class: "core"
+  size_text: "2\302\265/1\302\265"
+  size_formula: "p().bias"
+  doc: "Bias mirror diode"
+}
+wires {
+  net: "inp"
+  points { x: 6 y: 16 }
+  points { x: 10 y: 16 }
+}
+wires {
+  net: "inn"
+  points { x: 30 y: 16 }
+  points { x: 26 y: 16 }
+}
+wires {
+  net: "x"
+  points { x: 14 y: 8 }
+  points { x: 22 y: 8 }
+}
+wires {
+  net: "x"
+  points { x: 12 y: 10 }
+  points { x: 12 y: 14 }
+}
+wires {
+  net: "x"
+  points { x: 12 y: 12 }
+  points { x: 16 y: 12 }
+  points { x: 16 y: 8 }
+}
+wires {
+  net: "out"
+  points { x: 24 y: 10 }
+  points { x: 24 y: 14 }
+}
+wires {
+  net: "out"
+  points { x: 29 y: 12 }
+  points { x: 24 y: 12 }
+}
+wires {
+  net: "tail"
+  points { x: 12 y: 18 }
+  points { x: 12 y: 19 }
+  points { x: 24 y: 19 }
+  points { x: 24 y: 18 }
+}
+wires {
+  net: "tail"
+  points { x: 18 y: 21 }
+  points { x: 18 y: 19 }
+}
+wires {
+  net: "ibias"
+  points { x: 10 y: 23 }
+  points { x: 16 y: 23 }
+}
+wires {
+  net: "ibias"
+  points { x: 4 y: 19 }
+  points { x: 8 y: 19 }
+  points { x: 8 y: 21 }
+}
+wires {
+  net: "ibias"
+  points { x: 8 y: 19 }
+  points { x: 11 y: 19 }
+  points { x: 11 y: 23 }
+}
+junctions {
+  net: "ibias"
+  at { x: 8 y: 19 }
+  degree: 3
+}
+junctions {
+  net: "ibias"
+  at { x: 11 y: 23 }
+  degree: 3
+}
+junctions {
+  net: "out"
+  at { x: 24 y: 12 }
+  degree: 3
+}
+junctions {
+  net: "tail"
+  at { x: 18 y: 19 }
+  degree: 3
+}
+junctions {
+  net: "x"
+  at { x: 12 y: 12 }
+  degree: 3
+}
+junctions {
+  net: "x"
+  at { x: 16 y: 8 }
+  degree: 3
+}
+labels {
+  net: "vdd"
+  at { x: 12 y: 6 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "M3" pin: "s" }
+}
+labels {
+  net: "vdd"
+  at { x: 11 y: 8 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "M3" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "vdd"
+  at { x: 24 y: 6 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "M4" pin: "s" }
+}
+labels {
+  net: "vdd"
+  at { x: 25 y: 8 }
+  kind: SUPPLY
+  side: UP
+  pin { part: "M4" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "vss"
+  at { x: 13 y: 16 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "M1" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "vss"
+  at { x: 23 y: 16 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "M2" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "vss"
+  at { x: 18 y: 25 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "M5" pin: "s" }
+}
+labels {
+  net: "vss"
+  at { x: 19 y: 23 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "M5" pin: "b" }
+  elbow: true
+}
+labels {
+  net: "vss"
+  at { x: 8 y: 25 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "M6" pin: "s" }
+}
+labels {
+  net: "vss"
+  at { x: 7 y: 23 }
+  kind: GROUND
+  side: DOWN
+  pin { part: "M6" pin: "b" }
+  elbow: true
+}
+flags {
+  port: "inp"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 6 y: 16 }
+  facing: LEFT
+  box { min_x: 4 min_y: 15 max_x: 6 max_y: 17 }
+}
+flags {
+  port: "inn"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 30 y: 16 }
+  facing: RIGHT
+  box { min_x: 30 min_y: 15 max_x: 32 max_y: 17 }
+}
+flags {
+  port: "out"
+  direction: OUTPUT
+  symbol_id: "flag:output"
+  at { x: 29 y: 12 }
+  facing: RIGHT
+  box { min_x: 29 min_y: 11 max_x: 31 max_y: 13 }
+}
+flags {
+  port: "ibias"
+  direction: INPUT
+  symbol_id: "flag:input"
+  at { x: 4 y: 19 }
+  facing: LEFT
+  box { min_x: 2 min_y: 18 max_x: 4 max_y: 20 }
+}
