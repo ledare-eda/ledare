@@ -43,8 +43,8 @@ expansion and the blocks' port to it.
 - The short metal 1 pieces from a contact to the wire that collects it.
 - What a solve chose and nobody decided. The solve chooses it again. (A block
   whose solve is too slow may keep a lockfile, which is built only if a block
-  needs one: [proposals/lowering.md](proposals/lowering.md), "The lockfile".)
-  The diagram states a choice where the design wants it (see
+  needs one: [proposals/done/lowering.md](proposals/done/lowering.md), "The
+  lockfile".) The diagram states a choice where the design wants it (see
   [Stating a choice](#stating-a-choice)).
 - The schematic's intents. Its symmetry statements pair the points that it
   draws, and its other statements are techniques, which serve the intents and
@@ -1744,7 +1744,7 @@ that held it, and say in the merge request which columns moved.
 An order that the lowering keeps narrows what it may choose, and is never what
 keeps the layout legal: the lowering keeps every two things apart that the PDK's
 rules require apart, whatever relation it chooses between them, with no order
-written ([proposals/lowering.md](proposals/lowering.md), "The orders'
+written ([proposals/done/lowering.md](proposals/done/lowering.md), "The orders'
 completion"). So the orders below are what a diagram means, and a diagram with
 fewer of them is still drawn correctly.
 

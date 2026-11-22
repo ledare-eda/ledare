@@ -460,7 +460,7 @@ def two_cuts(at: str | Sequence[str], *, along: str) -> TwoCuts:
     objects, whose cuts stand two side by side along `along`, "x" or "y",
     at each of their cuts that a connection would have alone: the exact
     value of the open choice that the lowering's solve otherwise makes
-    (proposals/lowering.md, "Open choices"), for a block whose solve is
+    (proposals/done/lowering.md, "Open choices"), for a block whose solve is
     too large or that pins what it chose: each room that a lowering took,
     which it reports with its vias and its way (`Layout.lowered_choices`,
     `RoomTaken`), as routing/pins.py's `pinning` states it. Mirror images,

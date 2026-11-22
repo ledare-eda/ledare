@@ -1,4 +1,4 @@
-// The lowering's requests as its callers made them (proposals/lowering.md,
+// The lowering's requests as its callers made them (proposals/done/lowering.md,
 // step 11): each entry the requests that one case's lowerings made, in their
 // order, each what the program reads (lowering.proto's `LoweringRequest`). A
 // request that holds another, a drawing request its first request or a room's

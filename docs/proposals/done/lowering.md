@@ -1,17 +1,21 @@
 # Proposal: the lowering as one pure solve, with open choices
 
-Status: started; steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step
-5's orders, under its contract ("The lowering's input, the IR and the
-statements, and its definition of optimality are a stable contract ...", "The
-lowering's objective is lexicographic: ..."), and step 8 ("The files"), before
-step 6: the lowering's code in a package of its own, its long functions broken
-up; and step 9 ("The request as a value"): the lowering reads requests of plain
-values, apart from its caller's code. The concepts of "What the IR means", "The
-line between the IR and the lowering", "One solve" and "A pure function" below
-are decisions in [decisions/routing.md](../decisions/routing.md) ("The routing
-IR denotes the set of layouts that have what it states, ...", "The IR fixes what
-is discrete; ...", "The lowering decides every open choice inside one solve,
-...", "The lowering is a pure function from data to data, ..."), and the
+Status: done, with step 7 deferred. Every step is built but step 7, the
+lockfile, which the user deferred on 2026-11-22, as no block needs it: stating
+choices in the layout file has been enough (decisions/routing.md, "The lowering
+decides every open choice inside one solve, ..."), and step 4 was merged into
+step 3. Steps 1 to 3 and 5 are done, step 3 with step 4's gaps and step 5's
+orders, under its contract ("The lowering's input, the IR and the statements,
+and its definition of optimality are a stable contract ...", "The lowering's
+objective is lexicographic: ..."), and step 8 ("The files"), before step 6: the
+lowering's code in a package of its own, its long functions broken up; and step
+9 ("The request as a value"): the lowering reads requests of plain values, apart
+from its caller's code. The concepts of "What the IR means", "The line between
+the IR and the lowering", "One solve" and "A pure function" below are decisions
+in [decisions/routing.md](../../decisions/routing.md) ("The routing IR denotes
+the set of layouts that have what it states, ...", "The IR fixes what is
+discrete; ...", "The lowering decides every open choice inside one solve, ...",
+"The lowering is a pure function from data to data, ..."), and the
 [profile](#profile) orders the steps after it. Step 2 made the lowering pure, as
 "A pure function" below says, its loops unchanged and no layout moved. Decided
 here too: the solve's limits on its work, not its time, a build's always and a
@@ -22,15 +26,15 @@ it in decisions/routing.md. Steps 9 to 11 were done before step 6: the
 lowering's input and result as protobuf messages, so that it could run as a
 program of its own, on an IR that its clients expand into alike ("A program on a
 general IR"). After step 11 the lowering moved to Rust as that program
-([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes after
-that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step 12,
-the changes that the port deferred, is done. Step 6, reporting with no command,
-is done: the lowering reports each open choice's value, by the graph's names,
-and its clients state what they pin: the objective's levels and the CP-SAT work,
-a work limit that names what spent it and what its pass left open, the pairs
-whose every relation the differences rule out, the values of the rooms, the
-orders and the gaps, read from the report alone, and the pads' sides that the
-solve chose, which a statement of its own pins (`side`).
+([lowering_in_rust.md](lowering_in_rust.md)), and step 6 comes after that swap,
+written once in Rust (lowering_in_rust.md's Decided, 12). Step 12, the changes
+that the port deferred, is done. Step 6, reporting with no command, is done: the
+lowering reports each open choice's value, by the graph's names, and its clients
+state what they pin: the objective's levels and the CP-SAT work, a work limit
+that names what spent it and what its pass left open, the pairs whose every
+relation the differences rule out, the values of the rooms, the orders and the
+gaps, read from the report alone, and the pads' sides that the solve chose,
+which a statement of its own pins (`side`).
 
 The lowering (`ledare/layout/routing/lowering/`) binds a routing graph, the IR
 that pictures and authored routing expand into, to placed geometry. This
@@ -294,8 +298,8 @@ are its request's statements (`Alike`). Steps 9 to 11 make the lowering's input
 and result protobuf messages, so that it could run as a program of its own on a
 request. They also make its input an IR that its clients expand into alike:
 authored routing in Python, the pictures, and stick diagrams
-([done/stick.md](done/stick.md)), a stored form of a block's rows, tracks and
-columns that a stick view reads.
+([stick.md](stick.md)), a stored form of a block's rows, tracks and columns that
+a stick view reads.
 
 General means general across these clients, not a router's input. Each of them
 draws its wires on tracks on placed terminals, most often between and over
@@ -639,12 +643,12 @@ lines was broken up. A split by lines alone would keep the coupling of the loops
 that steps 3 and 5 removed, so it comes after step 5, and before steps 6 and 7
 (step 8). Step 11 added graph.proto to the IR's library, and lowering.proto, the
 program's binary and the requests' corpus to the package. The port to Rust
-([done/lowering_in_rust.md](done/lowering_in_rust.md)) made each of the
-package's modules above a crate of its name, the native solver's binding and
-stub and the curated corpus went with the Python, and the package's Python is
-the face of the contract: the requests' and the results' records (request.py,
-rows.py, results.py, failures.py, metric.py's errors and their formatters) and
-their messages (messages.py, rows_messages.py).
+([lowering_in_rust.md](lowering_in_rust.md)) made each of the package's modules
+above a crate of its name, the native solver's binding and stub and the curated
+corpus went with the Python, and the package's Python is the face of the
+contract: the requests' and the results' records (request.py, rows.py,
+results.py, failures.py, metric.py's errors and their formatters) and their
+messages (messages.py, rows_messages.py).
 
 ## Steps
 
@@ -676,7 +680,7 @@ the loop did, and its goldens move with it.
     their rooms, the gaps that may widen and the orders that a picture leaves
     open, under the objective; and the draw pass, on the rows placed again
     there, whose proof, or the decide pass's where it draws, nothing being open,
-    is the lowering's ([decisions/routing.md](../decisions/routing.md), "A
+    is the lowering's ([decisions/routing.md](../../decisions/routing.md), "A
     clearance proof is sought only where ..."). `draw` lowers once, and
     `_lower_doubled`, its recovery, step 3's hold and the widening retry but for
     frames are gone. All 59 layouts draw in 558.5 s of CPU, against main's 632
@@ -694,7 +698,7 @@ the loop did, and its goldens move with it.
     then takes 53.2 units, and the budget is 110 units. The frames' gaps and the
     arrays' rule stayed outside the solve until step 5; and the realization
     draws no cut beyond a room of two
-    ([decisions/routing.md](../decisions/routing.md) says why).
+    ([decisions/routing.md](../../decisions/routing.md) says why).
 
 04. **Merged into step 3.**
 
@@ -712,8 +716,8 @@ the loop did, and its goldens move with it.
     one, in place of `_lower_clustered`'s re-solves: it has no mode, as it is no
     choice, and no re-solve for arrays occurred in the 59 layouts profiled, so
     no repeated cost was measured to remove. Status: done
-    ([decisions/routing.md](../decisions/routing.md), "Frames side by side are
-    placed in the one solve, ...", "Where the lowering's cuts make a cluster
+    ([decisions/routing.md](../../decisions/routing.md), "Frames side by side
+    are placed in the one solve, ...", "Where the lowering's cuts make a cluster
     ..."). Each two shapes of two frames that the rules keep apart are a choice
     of sides of the solve's, paired only within reach of each other across; a
     pinned gap between frames is the larger of the stated gap and the required
@@ -837,10 +841,11 @@ the loop did, and its goldens move with it.
     the fixtures' cases and 7 block layouts and moved a cell, where `side` draws
     the same on all.
 
-07. **The lockfile, only if a block needs it:** its format (textproto), the
-    search, the update, the check that it still works. Steps 1 to 6 are built
-    and measured first; this step comes only if stating choices in the layout
-    file isn't enough for some block.
+07. **The lockfile, only if a block needs it,** deferred by the user on
+    2026-11-22, as no block does: its format (textproto), the search, the
+    update, the check that it still works. Steps 1 to 6 are built and measured
+    first; this step comes only if stating choices in the layout file isn't
+    enough for some block.
 
 08. **The files**, as "The files" says: all of the lowering's code in the
     `lowering/` package, lowering.py split by responsibility, and
@@ -1018,7 +1023,7 @@ the loop did, and its goldens move with it.
       requests and the room, failures included; and a full recording of every
       block's requests and the lowering's tests', made on demand outside the
       source tree, for the port to Rust
-      ([done/lowering_in_rust.md](done/lowering_in_rust.md)).
+      ([lowering_in_rust.md](lowering_in_rust.md)).
 
     Status: the order completion's rule is a field of the request
     (`Request.completion`), the IR's or the IR's reversed, which the caller's
@@ -1075,12 +1080,11 @@ the loop did, and its goldens move with it.
     its former `--compare` lowered each request both ways: of 2,262 requests,
     all gave the same results. Step 11 is done. The curated corpus and its test,
     and the recorder's `--curated` and `--compare`, went with the port's
-    comparisons ([done/lowering_in_rust.md](done/lowering_in_rust.md), step
-    10c).
+    comparisons ([lowering_in_rust.md](lowering_in_rust.md), step 10c).
 
 12. **The changes that the port to Rust deferred,** each written once, in Rust
-    ([done/lowering_in_rust.md](done/lowering_in_rust.md), "Deferred until after
-    the swap"):
+    ([lowering_in_rust.md](lowering_in_rust.md), "Deferred until after the
+    swap"):
 
     - **A stated order that the decide pass's differences rule out.** Where
       every relation of a stated order's pair is ruled out by the decide pass's
@@ -1132,7 +1136,7 @@ the loop did, and its goldens move with it.
 Steps 9 to 11 come after step 8, and step 12 after the swap. Step 6, which
 reports each open choice's value as a field of their result, by the graph's
 names, comes after the lowering's swap to Rust, written there once
-([done/lowering_in_rust.md](done/lowering_in_rust.md), Decided, 12).
+([lowering_in_rust.md](lowering_in_rust.md), Decided, 12).
 
 ## Open questions
 

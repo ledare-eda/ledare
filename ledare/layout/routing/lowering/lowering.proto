@@ -8,7 +8,7 @@
 // (`DecidedBounds`), its passes' CP-SAT work (`Work`) and its
 // open choices' values (`Choices`), what a failed request raised
 // (`Failure`), the room's request of a failed lowering and the room that it
-// finds (docs/proposals/lowering.md, "The messages and the
+// finds (docs/proposals/done/lowering.md, "The messages and the
 // program"); and the program's request and result, one of each of those
 // (`LoweringRequest`, `Result`), which the program, `lower` (lower.rs), reads
 // and writes, the result with the limits that its solves were held to
@@ -670,7 +670,7 @@ message LandingBound {
 }
 
 // The value of each open choice that a request drew, keyed by the graph's
-// and the rows' names of what it is about (proposals/lowering.md, step 6),
+// and the rows' names of what it is about (proposals/done/lowering.md, step 6),
 // for a client to pin by the statement that lowering.md gives for its kind
 // ("The lowering's choices and their statements"): each choice of vias'
 // rooms that draws a via, in the single-cut pass's order of its choices,

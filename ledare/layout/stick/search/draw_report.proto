@@ -9,7 +9,7 @@
 //
 // It holds what the lowering returns: where it drew, its objective's levels
 // and its CP-SAT work, in all and of each pass of its discovery, which its
-// Rust reports (proposals/lowering.md, step 6); the limits that it solved
+// Rust reports (proposals/done/lowering.md, step 6); the limits that it solved
 // at, a build's or a tool's; and where it failed, its failure's kind, the
 // case of the lowering's own `Failure` (routing/lowering/lowering.proto),
 // and of a limit met, the limit at its value.

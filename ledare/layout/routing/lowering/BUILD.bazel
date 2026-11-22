@@ -48,7 +48,7 @@ py_library(
 
 # The lowering's requests and its decision as data (request.py's `Request`
 # and `Drawing`, results.py's `Decision`), which messages.py converts both
-# ways (proposals/lowering.md, "The messages and the program").
+# ways (proposals/done/lowering.md, "The messages and the program").
 proto_library(
     name = "lowering_proto",
     srcs = ["lowering.proto"],

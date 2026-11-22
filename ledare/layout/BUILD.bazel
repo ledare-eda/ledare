@@ -301,7 +301,7 @@ py_library(
 
 # The layout's statements as data (statements.py's `Stated`), which
 # statements_messages.py converts both ways: the lowering's request's
-# statements (proposals/lowering.md, "The messages and the program").
+# statements (proposals/done/lowering.md, "The messages and the program").
 proto_library(
     name = "statements_proto",
     srcs = ["statements.proto"],

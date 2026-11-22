@@ -937,19 +937,19 @@ than at their least, which each option implies as no gap narrows below its
 least. So the discovery reads no statement, and a step is what the rules allow
 wherever its space holds, which the solve's choice holds exactly. On gf180mcuD,
 whose LU.3 and LU.4 allow 15 µm under 1 µm of an n-well and DF.13 and DF.14 20
-µm, 18 rows of four of the 59 layouts that proposals/lowering.md profiles have a
-step, each to 20 µm, which their cells hold, and no layout moves. The rule is
-derived from the premise that a point's distance to a tap row grows by no more
-than the gaps between them widen. Widened by s1 below the row and s2 above it, a
-point is then at most min(dA + s1, dB + s2) from the two tap rows, which is at
-most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2: within L − t
-where s1 + s2 ≤ L − t − F, or where (S + s1 + s2) / 2 ≤ L − t. The rows keep the
-premise. Placed again wider (`Layout._widened`), each row moves up whole by the
-gaps below it, its x kept, and rows/stacking.rs's `edged` draws each run of rows
-in a well as one rectangle from edge to edge of the rows, which stretches where
-a gap within the run widens. As no row of the other kind stands between a row
-and a tap row that reaches it (rows/taps.rs's `reaching`), no well stands
-between them, and a point's shortest path to the tap row's contacts is a
+µm, 18 rows of four of the 59 layouts that proposals/done/lowering.md profiles
+have a step, each to 20 µm, which their cells hold, and no layout moves. The
+rule is derived from the premise that a point's distance to a tap row grows by
+no more than the gaps between them widen. Widened by s1 below the row and s2
+above it, a point is then at most min(dA + s1, dB + s2) from the two tap rows,
+which is at most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2:
+within L − t where s1 + s2 ≤ L − t − F, or where (S + s1 + s2) / 2 ≤ L − t. The
+rows keep the premise. Placed again wider (`Layout._widened`), each row moves up
+whole by the gaps below it, its x kept, and rows/stacking.rs's `edged` draws
+each run of rows in a well as one rectangle from edge to edge of the rows, which
+stretches where a gap within the run widens. As no row of the other kind stands
+between a row and a tap row that reaches it (rows/taps.rs's `reaching`), no well
+stands between them, and a point's shortest path to the tap row's contacts is a
 straight segment, outside every well or within the one rectangle of both, which
 crosses each gap between them once and no other. A well that sent a path across
 a widened gap and back, as one beside the row whose arm the path climbs over

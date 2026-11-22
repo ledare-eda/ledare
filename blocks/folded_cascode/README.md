@@ -741,7 +741,7 @@ and accepted 113, at 261 solves; the draw's cost is framework_feedback.md's
 solves").
 
 Since the lowering chooses the vias' cuts and the rows' gaps in one solve (step
-3 of proposals/lowering.md), the picture's layout stated two things more
+3 of proposals/done/lowering.md), the picture's layout stated two things more
 (`cut_statements` in its module):
 
 - `inn`'s and `inp`'s m2 may stand at the least space (`least_spaces`): the

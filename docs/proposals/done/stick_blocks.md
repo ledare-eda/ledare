@@ -24,7 +24,7 @@ Step 2 is detailed below into six MRs, 2a to 2f
 front end ([stick.md](stick.md)), the rows' placement in Rust
 ([rows_in_rust.md](rows_in_rust.md)), which reads `declarations.proto` and gives
 the placed rows (`placed.proto`), and the general IR and its messages
-([lowering.md](../lowering.md), steps 10 and 11).
+([lowering.md](lowering.md), steps 10 and 11).
 
 ## Why
 
@@ -51,7 +51,7 @@ front end, which it depends on ([Decided](#decided)):
   finger count on the placed rows, as a picture expands a collector: a set of
   contacts or gate straps, a half, `over`. It states the written order where it
   binds, and prefers none where it doesn't; the lowering completes the orders
-  that it lacks by the IR's rule ([lowering.md](../lowering.md), "The orders'
+  that it lacks by the IR's rule ([lowering.md](lowering.md), "The orders'
   completion").
 - **The statements on the layout:** the expansion gives each statement, and its
   caller states it on the layout, as `Layout.state` states a picture's today,
@@ -1137,7 +1137,7 @@ each with its net (`shape.net`); a tap's rail, `Row.rail`; the pins by name
 (`Rows.pins`), which the lowering's request takes; and the rows' objects by
 their row and role (`Object.row`, `Object.role`), a row's bound where an order
 names its end. It selects by row, kind, net and order, and never reads a name's
-spelling, as the lowering reads none (proposals/lowering.md, "Names are the
+spelling, as the lowering reads none (proposals/done/lowering.md, "Names are the
 clients' keys"): native.rs names a contact `{row}.{net}.{gate|sd}.{i}`, its `i`
 counting the row's contacts of both kinds, and a passive device's terminal
 `{row}.{device}.{a|b}`, neither of which the expansion takes apart.
@@ -1944,8 +1944,8 @@ near, and at limits low enough to stop its decide pass. Revised the same day
 after !1022's review, the user's decision that step 6 reports and writes no pins
 ([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6 asks of
 its code. Step 6's remainder was three MRs, 6c to 6e, all built. Each is a
-client of what the lowering reports (proposals/lowering.md, step 6) and changes
-no lowering.
+client of what the lowering reports (proposals/done/lowering.md, step 6) and
+changes no lowering.
 
 ### What a designer sees today
 

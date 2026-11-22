@@ -8,7 +8,7 @@ limits that a result names (`Limits`), and `request_of_message`,
 `limits_of_message`, each `message_of`'s inverse, with `result_limits`, a
 program's result's limits; and `failure_of` a failure that a request raised
 (`Failure`), whose inverse is `error_of_message`
-(docs/proposals/lowering.md, "The messages and the program"). A
+(docs/proposals/done/lowering.md, "The messages and the program"). A
 message holds every value of its record: the PDK's descriptor and the
 schematic's module as copies of their messages; the statements, the graph,
 its orders and the native rows as their own messages

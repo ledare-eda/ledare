@@ -749,7 +749,7 @@ pub struct FrameGapTaken {
 }
 
 /// Each open choice's value as a request drew it, by the graph's and the
-/// rows' names (`Choices`, proposals/lowering.md, step 6): the rooms of the
+/// rows' names (`Choices`, proposals/done/lowering.md, step 6): the rooms of the
 /// vias' cuts that drew a via, in the order of the choices; the orders that
 /// the solve stated or chose of those that the graph leaves open, in its
 /// order; the sides that the solve chose of the pads that their rooms

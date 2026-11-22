@@ -4,7 +4,7 @@
 (`order_message`, `order_of_message`), each of the same
 frozen records that graph.py and orders.py hold, a node's class its
 oneof's case, each tuple a repeated field in its order and each `Literal`
-an enum (docs/proposals/lowering.md, "The messages and the
+an enum (docs/proposals/done/lowering.md, "The messages and the
 program").
 
 The way there refuses what a record holds that its message can't: a word
