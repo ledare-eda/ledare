@@ -1033,14 +1033,15 @@ where elsewhere it lands on the run from above it: it stands on one of the pins
 in its brackets, the one that a part in its `over` names, or the only one, on
 the pin's metal where the pin is on that layer, as the run stops on it there,
 and rises from the via at the pin where the pin is below. So the DAC
-comparator's arrays' `vss` pins, columns on m3 from each array's bottom edge to
-its top, take the comparator's ground by columns on m3:
+comparator's arrays' `vss` pins, columns on m2 from each array's bottom edge to
+its top, take the comparator's ground by columns on m2, which a via1 joins to
+the comparator's ground rail continued on m1:
 
 ```python
-vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m3"),
+vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2"),
 ```
 
-with `strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m3")` on
+with `strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m2")` on
 the arrays' line, which draws nothing of its own: its one pin is the column's
 station. Where a cell fills the column's layer, a parent's metal over the cell
 stands on the cell's own metal alone, which `finish` checks: the lowering holds
@@ -1175,13 +1176,17 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
   frames side by side, so it is refused in a layout of several.
 - **`pass_through(row, ...)`** gives each port of this block that nothing in the
   diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
-  the rows' cells, where they stand, as its own. A port that the diagram pins
-  keeps its own pin, and none of its cells' pins is passed. In the DAC
-  comparator, `pass_through(comparator, arrays)` passes `clk`, both pins of
-  `clkb`, `outp`, `outn`, the top plates' pins at the arrays' bottom edge and
-  each bottom plate's, whatever their number, and not `vdd` and `vss`, which its
-  wires pin. Each row is passed through once, and a `pass_through` passes a port
-  at least.
+  the rows' cells, where they stand, as its own; but of a port that the
+  schematic places at an edge, where a parent joins it (`edge = "bottom"`), its
+  cells' pins that reach that edge of the drawn cell alone, where one does. A
+  port that the diagram pins keeps its own pin, and none of its cells' pins is
+  passed. In the DAC comparator, `pass_through(comparator, arrays)` passes
+  `clk`, both pins of `clkb`, `outp`, `outn`, each bottom plate's, whatever
+  their number, and `topp` and `topn` at the arrays' top plates' columns, which
+  reach its bottom edge, where the schematic places them, and not at the
+  comparator's inputs, which the plates meet inside the cell; and not `vdd` and
+  `vss`, which its wires pin. Each row is passed through once, and a
+  `pass_through` passes a port at least.
 - **`exclude_fill(row, ..., why = ...)`** is `Layout.exclude_fill` of the rows'
   cells, for the reason that `why` gives, as it states blocks that a Python
   parent places: each cell's member is the areas that its own layout states,

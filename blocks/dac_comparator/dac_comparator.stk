@@ -1,0 +1,75 @@
+"""
+    The DAC's two capacitor arrays, XP mirrored and XN, under the StrongARM comparator, XC, on their
+    axis: the rows abut, and each array's top plate's pin meets the comparator's input above it at
+    the seam, which places the arrays, as the comparator's parameters state its inputs' pins and the
+    arrays' own layouts their top plates'. The comparator's supply rails go on at their own width to
+    this cell's edges, where they are its pins, and each array's ground, its vss column on m2 from
+    its bottom edge to its top, goes on up on m2 to the ground rail, which a via1 joins: the rail
+    stands 0.24 um above the arrays on sky130A, where only m1 and a via1's pads keep their spaces
+    from them. Every other port is the cells' own pins, where they stand.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays),
+                vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2"),
+                left_end(comparator),
+                right_end(comparator),
+                vss_right := column("vss", over = contact_set(right(arrays), "vss"), layer = "m2"),
+                right_end(arrays),
+            ],
+            rows = [
+                comparator := cells(
+                    "XC",
+                    above = [
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(comparator, "vdd"),
+                                layer = "m1",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                vss_left,
+                                contacts(comparator, "vss"),
+                                vss_right,
+                                layer = "m1",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+            straps = [
+                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m2"),
+                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        pass_through(comparator, arrays),
+        exclude_fill(
+            arrays,
+            why = """
+                the arrays keep the fill out, and their areas, nearer each other than the layer's
+                space, merge over the gap between them
+            """,
+        ),
+    ],
+)

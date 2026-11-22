@@ -580,20 +580,58 @@ def cells(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) ->
     (`Layout.native_rows`), before `finish` checks the cell: each pin that a
     `pass_through` passes (`Expanded.passed`) drawn as a copy of the cell's
     pin, its contact's metal, on the port's net, and pinned as the port,
-    as a Python parent pins a placed block's pin (blocks/dac_comparator's
-    `_pin`); each `meet` checked on the drawn cell (`met`); and each
-    `exclude_fill` stated as `Layout.exclude_fill`, its rows' instances its
-    members."""
+    as a Python parent pins a placed block's pin; but of a port that the
+    schematic places at an edge (`Block.edges`), where a parent joins it,
+    the pins that reach that edge of the cell drawn so far alone, where one
+    does (`_at_edge`), of every pin that any statement passes of the port
+    (`_by_port`), so that one statement for each row passes what one for
+    both does: the DAC comparator's `topp` at its arrays' top plates'
+    columns, which reach its bottom edge, and not at the comparator's input
+    that each meets; each `meet` checked on the drawn
+    cell (`met`); and each `exclude_fill` stated as `Layout.exclude_fill`,
+    its rows' instances its members."""
     native = layout.native_rows
-    for passed in expanded.passed:
+    edges = layout.schematic.edges
+    box = layout.cell.bbox if expanded.passed else None
+    for port, contacts in _by_port(expanded).items():
         assert native is not None, "a pin passed through is a row's"
-        for contact in passed.contacts:
-            pin = native.pins[contact]
-            layout.add(pin.layer, pin.rect, passed.port)
-            layout.pin(passed.port, pin.layer, pin.rect)
+        assert box is not None, "a cell with rows of cells drawn"
+        pins = [native.pins[contact] for contact in contacts]
+        edge = edges.get(port)
+        if edge is not None:
+            pins = [p for p in pins if _at_edge(p.rect, box, edge)] or pins
+        for pin in pins:
+            layout.add(pin.layer, pin.rect, port)
+            layout.pin(port, pin.layer, pin.rect)
     met(layout, expanded, diagram)
     for excluded in expanded.fill_exclusions:
         layout.exclude_fill(*excluded.members, why=excluded.why)
+
+
+def _by_port(expanded: expansion_pb2.Expanded) -> dict[str, list[str]]:
+    """The contacts that `expanded`'s `pass_through` statements pass
+    (`Expanded.passed`), by the port that they pass, in their order, each
+    once: a port's pins are passed together, whichever statements pass them
+    (`pass_through(x1, x2)` or `pass_through(x1)` and `pass_through(x2)`)."""
+    found: dict[str, list[str]] = {}
+    for passed in expanded.passed:
+        contacts = found.setdefault(passed.port, [])
+        for contact in passed.contacts:
+            if contact not in contacts:
+                contacts.append(contact)
+    return found
+
+
+def _at_edge(rect: Rect, box: Rect, edge: Edge) -> bool:
+    """Whether `rect` reaches `edge` of `box`, as `pinning.unreached` takes
+    a pin to reach it."""
+    if edge == "top":
+        return rect.y1 >= box.y1
+    if edge == "bottom":
+        return rect.y0 <= box.y0
+    if edge == "right":
+        return rect.x1 >= box.x1
+    return rect.x0 <= box.x0
 
 
 def met(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> None:

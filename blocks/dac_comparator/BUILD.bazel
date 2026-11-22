@@ -1,14 +1,13 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block")
 
 # The comparator's clkb columns end in a via of two cuts across them,
 # whose landings its own routes draw. This cell's pins copy the
-# comparator's, metal and all, and so cover them: a pin must be on metal
-# of this cell, and the flat extraction names the nets where the pins
-# stand, so a pin's metal that stopped above the via would move clkb's
-# node from where the comparator's pin puts it.
+# comparator's, metal and all (its diagram's `pass_through`), and so cover
+# them: a pin must be on metal of this cell, and the flat extraction names
+# the nets where the pins stand, so a pin's metal that stopped above the
+# via would move clkb's node from where the comparator's pin puts it.
 package(default_visibility = ["//blocks:users"])
 
 # The routing parameters state why these single cuts remain; the BUILD
@@ -187,6 +186,10 @@ _REDUNDANT_CUT_DECLINES = {
             "at_most": 6,
             "why": "the rows' contacts are no routing objects, so vdd, whose contacts at M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and its vias keep one cut with them; drawn with two cuts at every via, measured on the stick diagram's cells, both crossings pass DRC, LVS, matching, symmetry, electromigration and the spec after layout, but this check refuses the two single contacts that no statement then states",
         },
+        "vss: via2": {
+            "at_most": 22,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
         "vss: via3": {
             "at_most": 22,
             "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
@@ -313,6 +316,10 @@ _REDUNDANT_CUT_DECLINES = {
             "at_most": 1,
             "why": "with second cuts on the inputs' vias beside the clock's the extracted threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % of its limit, and a decision takes 549 rather than 531 ps; the four tracks' crossing takes them at no cost",
         },
+        "vss: via2": {
+            "at_most": 22,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
         "vss: via3": {
             "at_most": 22,
             "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
@@ -357,8 +364,7 @@ ledare_block(
         "gf180mcuD": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"]},
         "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
     },
-    layout_py = "dac_comparator_layout:dac_comparator_layout",
-    layout_py_srcs = ["dac_comparator_layout.py"],
+    layout = "dac_comparator.stk",
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "blocks.dac_comparator.DacComparatorParameters",
@@ -374,21 +380,4 @@ ledare_block(
         "voltages": "no spec yet, so nothing declares its DC states or its activity, nor states its use's supplies",
     },
     deps = [":dac_comparator_py_pb2"],
-)
-
-# What the layout's own rules ask of the placement, which the block's checks
-# don't see: that the comparator's inputs meet the arrays' top plates by
-# abutment, and that the arrays are mirror images about its axis, read from
-# the cells that its layout actions drew.
-py_test(
-    name = "dac_comparator_layout_test",
-    size = "small",
-    srcs = ["dac_comparator_layout_test.py"],
-    data = [":dac_comparator_%s_layout" % pdk for pdk in _PDKS],
-    deps = [
-        ":dac_comparator_parameters",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "@rules_python//python/runfiles",
-    ],
 )

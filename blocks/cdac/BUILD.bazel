@@ -61,6 +61,10 @@ _REDUNDANT_CUT_DECLINES = {
             "at_most": 1,
             "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
         },
+        "vss: via2": {
+            "at_most": 11,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
         "vss: via3": {
             "at_most": 11,
             "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
@@ -93,6 +97,10 @@ _REDUNDANT_CUT_DECLINES = {
         },
         "bd: via3": {
             "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "vss: via2": {
+            "at_most": 11,
             "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
         },
         "vss: via3": {

@@ -6120,26 +6120,40 @@ passes each port that no wire's, column's or rail's `pin` pins and that a cell
 of its rows joins, which `resolve` lists in the `Variant` for the expansion; a
 port that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and
 `vss` do while the statement passes everything else of its comparator and
-arrays, the bottom plates whatever their number. A `pass_through` that passes no
-port is refused, and a row is passed through, and excluded from the fill, once.
-*Rejected:* parts of a set in a meet (two sets meet whole; a part's count is the
-placement's, which a meet moves); a meet of either order (the placement moves
-`b`'s cells under `a`'s, and the statement reads as it acts); a meet that
-implies its rows' gap, or one left to the placement's refusal (the gap would be
-said by a statement that doesn't name it, and a missing gap would surface only
-at the placement, after the front end has passed the diagram); a whole mirrored
-row as `b` (the placement moves only a half with its image); a meet within one
-of several frames (the placement refuses it, so the front end would pass what
-can't be placed); refusing a port that is pinned and passed through (the DAC's
-rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
-ports that it passes where their number follows a parameter); the expansion
-finding the ports passed (the front end reads the pins and the schematic's ports
-already, and refuses a statement that passes none); naming a fill exclusion's
-instances (a diagram names rows, and an instance stands in one row of cells); a
-passed pin or a meet's set named by its instance and port (the expansion never
-takes a contact's name apart, and the rows' contacts are the pins as placed); a
-meet held by the rows' placement alone (a lowering that places the rows again
-moves them, and the drawn cell is what touches).
+arrays, the bottom plates whatever their number. Of a port that the schematic
+places at an edge, where a parent joins it, the drawing step pins the passed
+pins that reach that edge of the cell drawn so far, where one does, and those
+alone (ledare/layout/stick/diagram.py's `cells`): the DAC comparator's `topp` at
+its arrays' top plates' columns, which reach its bottom edge, as its Python
+pinned them, and not at the comparator's input that each meets inside the cell,
+which made a second pin of the port, so that the matching check measured the
+arrays' wiring to their top plates' pin to both and found it unlike the arrays'
+own cell's, 49 % apart, a shortfall of the parent's. A `pass_through` that
+passes no port is refused, and a row is passed through, and excluded from the
+fill, once. *Rejected:* parts of a set in a meet (two sets meet whole; a part's
+count is the placement's, which a meet moves); a meet of either order (the
+placement moves `b`'s cells under `a`'s, and the statement reads as it acts); a
+meet that implies its rows' gap, or one left to the placement's refusal (the gap
+would be said by a statement that doesn't name it, and a missing gap would
+surface only at the placement, after the front end has passed the diagram); a
+whole mirrored row as `b` (the placement moves only a half with its image); a
+meet within one of several frames (the placement refuses it, so the front end
+would pass what can't be placed); refusing a port that is pinned and passed
+through (the DAC's rows join `vdd` and `vss`, which its wires pin, and a diagram
+can't list the ports that it passes where their number follows a parameter); the
+expansion finding the ports passed (the front end reads the pins and the
+schematic's ports already, and refuses a statement that passes none); naming a
+fill exclusion's instances (a diagram names rows, and an instance stands in one
+row of cells); a passed pin or a meet's set named by its instance and port (the
+expansion never takes a contact's name apart, and the rows' contacts are the
+pins as placed); a meet held by the rows' placement alone (a lowering that
+places the rows again moves them, and the drawn cell is what touches); every pin
+of a port passed, where the port has pins at its edge too (a pin inside the cell
+is no place where a parent joins the port, as the schematic says, and it changes
+what the checks measure to the port's pins); of a meet's two pins, one passed
+(which of the two is a parent's to join depends on the port's edge, which the
+schematic states); a keyword that names the pins to pass (the schematic's edge
+says it already).
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
@@ -6253,40 +6267,40 @@ names, or the only one, its station is a pin of the graph's on the contact,
 named as the station is, which the run stops on as on any pin of its own layer,
 and where the pin is below, the via at it, up to the column's layer
 (stick_format.md, "Rows of cells"). The DAC comparator joins its arrays' `vss`
-pins, columns on m3 from edge to edge, to its ground so on sky130A
-(proposals/stick_hierarchy.md). Over a cell, a parent's metal on a layer that
-the cell fills stands on the cell's own metal alone, which `finish` checks
-(fill_exclusion.py's `over_reserved`): the lowering holds a pin's window shrunk
-by the square of each segment's end at it, so the column's end, and the straight
-column across, stands within the pin, and a column wider than the pin is a
-conflict that names the pin's window and both widths; along it, the pin holds
-the column up to the edge where it reaches it, so the expansion refuses at the
-column one that goes on from the pin toward an edge that the pin doesn't reach,
-on such a layer. The row's bound gives the edge, the box of its cells, as the
-rows place no cell's own box, which refuses a pin that reaches a shorter cell's
-edge in a row of taller cells too. A piece of the column between two of its
-stations on one pin needs no edge, as both its ends stand within the pin; two
-columns on one pin each have their station there, joined by the pin's metal, and
-take no order between them where they meet only there, the proof taking them as
-one conductor by the pin's piece of merged metal ("The lowering fills the gap
-between two shapes of one net that its proof takes as one conductor, ..."),
-while over a pin below them a via rises to one column alone and a second is
-refused. The check runs once every column is made, whatever order the frame's
-keywords are written in. A pin stands for its contact in the centre's search
-under the station's name, so that a statement that pairs two such columns takes
-its centre from their pins. *Rejected:* m4 straps on the arrays' pins under m5
-columns (on sky130A m4 is the CDAC's own channel metal, where `finish` refuses a
-parent's, and m5's 1.6 um width puts its via 2.4 um above the arrays, which
-pinned rows can't give); a keyword that asks for the join (a column on a pin's
-own layer over the pin touches it, which means nothing else); a within of the
-pin's object to hold the column (the pin's window holds its end, and the column
-is straight); the cell's fill ring as the edge, as `finish` takes metal within
-it (the ring is the PDK's, 5 nm on sky130A and 6 um on gf180mcuD, and the
-expansion reads no PDK; the edge is simpler and never more than the check
-allows); leaving a pin short of the edge to `finish` (refused after the
-lowering, at no line of the diagram); a column standing between two pins of its
-brackets (the run's metal between them would lie over the cells, on their
-layer).
+pins, columns on m2 from edge to edge, to its ground so, a via1 joining each
+column to the ground rail continued on m1 (proposals/stick_hierarchy.md, "The
+DAC comparator"). Over a cell, a parent's metal on a layer that the cell fills
+stands on the cell's own metal alone, which `finish` checks (fill_exclusion.py's
+`over_reserved`): the lowering holds a pin's window shrunk by the square of each
+segment's end at it, so the column's end, and the straight column across, stands
+within the pin, and a column wider than the pin is a conflict that names the
+pin's window and both widths; along it, the pin holds the column up to the edge
+where it reaches it, so the expansion refuses at the column one that goes on
+from the pin toward an edge that the pin doesn't reach, on such a layer. The
+row's bound gives the edge, the box of its cells, as the rows place no cell's
+own box, which refuses a pin that reaches a shorter cell's edge in a row of
+taller cells too. A piece of the column between two of its stations on one pin
+needs no edge, as both its ends stand within the pin; two columns on one pin
+each have their station there, joined by the pin's metal, and take no order
+between them where they meet only there, the proof taking them as one conductor
+by the pin's piece of merged metal ("The lowering fills the gap between two
+shapes of one net that its proof takes as one conductor, ..."), while over a pin
+below them a via rises to one column alone and a second is refused. The check
+runs once every column is made, whatever order the frame's keywords are written
+in. A pin stands for its contact in the centre's search under the station's
+name, so that a statement that pairs two such columns takes its centre from
+their pins. *Rejected:* m4 straps on the arrays' pins under m5 columns (on
+sky130A m4 is the CDAC's own channel metal, where `finish` refuses a parent's,
+and m5's 1.6 um width puts its via 2.4 um above the arrays, which pinned rows
+can't give); a keyword that asks for the join (a column on a pin's own layer
+over the pin touches it, which means nothing else); a within of the pin's object
+to hold the column (the pin's window holds its end, and the column is straight);
+the cell's fill ring as the edge, as `finish` takes metal within it (the ring is
+the PDK's, 5 nm on sky130A and 6 um on gf180mcuD, and the expansion reads no
+PDK; the edge is simpler and never more than the check allows); leaving a pin
+short of the edge to `finish` (refused after the lowering, at no line of the
+diagram); a column standing between two pins of its brackets (the run's metal
+between them would lie over the cells, on their layer).
 
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, each piece on either side of it marked `continues`, as far as the route's
@@ -6382,17 +6396,17 @@ cell edge to edge as a rail ("A row of cells places the schematic's instances
 ..."), whose wire on its layer the lowering continues at its width ("A wire or a
 strap on a cell's rail pin's own layer continues the rail from its ends, ..."):
 so a parent continues a child's supply at the rail's width with no statement, as
-the DAC comparator's diagram is to continue the StrongARM's
-(proposals/stick_hierarchy.md, "A child's rail goes on at its own width"), where
-the parent's m1 ran at m1's least width over the rail when its pins were the two
-pieces. A rail to one edge keeps its piece's pin, which spans no cell and is no
-rail. *Rejected:* the split export, a pin for each piece to an edge (no pin
-spans the cell, so a parent's rows read two terminals, and its continuation runs
-at its own width, 140 nm on sky130A against the Python parent's 320 to 500 nm
-rails); a form in the diagram per block that asks for one pin (`pin = True` to
-both edges means nothing else, and each block that a parent places would have to
-write it); a segment drawn over the rail from end to end, whose run would be the
-pin (the rail is the rows' metal, which the routing doesn't draw again).
+the DAC comparator's diagram continues the StrongARM's
+(proposals/stick_hierarchy.md, "The DAC comparator"), where the parent's m1 ran
+at m1's least width over the rail when its pins were the two pieces. A rail to
+one edge keeps its piece's pin, which spans no cell and is no rail. *Rejected:*
+the split export, a pin for each piece to an edge (no pin spans the cell, so a
+parent's rows read two terminals, and its continuation runs at its own width,
+140 nm on sky130A against the Python parent's 320 to 500 nm rails); a form in
+the diagram per block that asks for one pin (`pin = True` to both edges means
+nothing else, and each block that a parent places would have to write it); a
+segment drawn over the rail from end to end, whose run would be the pin (the
+rail is the rows' metal, which the routing doesn't draw again).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
 half or a crossing; a symmetry is a statement, which `resolve` checks, and a
