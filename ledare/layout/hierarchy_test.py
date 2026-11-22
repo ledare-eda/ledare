@@ -10,7 +10,7 @@ from typing import Any
 from ledare import units, units_pb2
 from ledare.layout import child_cells, relaxed_rules
 from ledare.layout import layout as layout_library
-from ledare.layout.cell import EndPadOutcome, Shape
+from ledare.layout.cell import Cell, EndPadOutcome, Shape
 from ledare.layout.layout import (
     Layout,
     LayoutGenerator,
@@ -330,6 +330,26 @@ class DrawnLandingsTest(unittest.TestCase):
         on_m2 = {("m1", "p"): [("X1", theirs.rect)], ("m2", "p"): [("", ours.rect)]}
         self.assertEqual(scopes(on_m2, False), [("x", "X1"), ("y", "X1")])
         self.assertEqual(scopes({}, True), [("x", ""), ("y", "")])
+
+
+class OwnShapesByDrawingTest(unittest.TestCase):
+    def test_a_copy_of_a_placed_cells_pin_is_that_cells(self) -> None:
+        """A shape of the cell's own that another drawing's is, a
+        `pass_through`'s copy of X1's pin (`Layout.pass_pin`), stands at
+        that drawing's path among the cell's shapes by instance, as X1's
+        own do, so that G13's checks of pairs and of the lines at a cut
+        take it as X1's; the cell's own at ""."""
+        block = Netlist().build("copies", [inout("p", no_connect=True)])
+        cell = Cell("copies")
+        cell.add("m3", Rect(0, 0, 280, 1000), "p")
+        cell.add("m3", Rect(1000, 0, 1280, 1000), "p", scope="X1")
+        self.assertEqual(
+            [
+                (path, shape.rect.x0)
+                for path, shape in layout_library._flat_by_instance(cell, block)
+            ],
+            [("", 0), ("X1", 1000)],
+        )
 
 
 class SpaceAcrossChildrenTest(unittest.TestCase):

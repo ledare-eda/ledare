@@ -418,6 +418,12 @@ message Pin {
   // A conductor, e.g. "m3".
   string layer = 2;
   Rect rect = 3;
+  // Where the pin's metal is another drawing's, which the cell re-exports,
+  // a stick diagram's `pass_through` copy of a placed cell's pin: that
+  // drawing's path in the cell, as `Shape.scope` gives it; "" for the
+  // cell's own. A cell that passes the pin on composes it with the path of
+  // the instance that it passes the pin of.
+  string scope = 4;
 }
 
 // A cell whose shapes are in a GDS file rather than in the library, for

@@ -285,6 +285,10 @@ pub struct Contact {
     /// metal of its layer joined to it, each with why: a cell's pin's
     /// (`instances::Pin::no_cuts`); none of any other contact.
     pub no_cuts: Vec<(String, String)>,
+    /// The drawing of the cell's that drew a cell's pin, its path in the
+    /// cell (`instances::Pin::scope`), which a layout that passes the pin
+    /// on composes with the cell's instance; "" of any other contact.
+    pub scope: String,
 }
 
 impl Contact {
@@ -1306,6 +1310,7 @@ fn passive_row(
                     matched: false,
                     upright: false,
                     no_cuts: Vec::new(),
+                    scope: String::new(),
                 });
             }
             continue;
@@ -1319,6 +1324,7 @@ fn passive_row(
             matched: t.matched,
             upright: false,
             no_cuts: Vec::new(),
+            scope: String::new(),
         });
     }
     if rail.is_none() != matches!(declaration, Native::Capacitors(_)) {
@@ -1441,6 +1447,7 @@ fn instance_row(
                 matched: false,
                 upright: pin.upright,
                 no_cuts: pin.no_cuts.clone(),
+                scope: pin.scope.clone(),
             });
         }
     }
@@ -2543,6 +2550,7 @@ fn place_frame(
                 matched: terminal.matched,
                 upright: false,
                 no_cuts: Vec::new(),
+                scope: String::new(),
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), support);
@@ -2562,6 +2570,7 @@ fn place_frame(
                 matched: false,
                 upright: false,
                 no_cuts: Vec::new(),
+                scope: String::new(),
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), r);

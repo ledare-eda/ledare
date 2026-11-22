@@ -358,7 +358,11 @@ class NativeContact:
     pin after a quarter turn, as its cell's transform says. ``no_cuts`` are
     the cuts that no via of the routing may draw on a cell's pin's metal or
     on metal of its layer joined to it, each with why (placed.proto's
-    `Contact.no_cuts`); none of any other contact.
+    `Contact.no_cuts`); none of any other contact. ``scope`` is, of a
+    cell's pin, the drawing of the cell's that drew it, its path in the
+    cell (cell.proto's `Pin.scope`), "" for the cell's own, which a layout
+    that passes the pin on composes with the cell's instance
+    (`Layout.pass_pin`); "" of any other contact.
     """
 
     name: str
@@ -369,6 +373,7 @@ class NativeContact:
     matched: bool = False
     upright: bool = False
     no_cuts: tuple[tuple[str, str], ...] = ()
+    scope: str = ""
 
     @property
     def obstacle(self) -> str:
@@ -789,6 +794,16 @@ class NativeRows:
                 return row
         raise RowsError(f"row {name!r} does not belong to this placement")
 
+    def contact(self, name: str) -> NativeContact:
+        """The contact named ``name``, of a row's contacts or its rail: a
+        contact's name is unique among the rows', as ``pins`` keys it."""
+        for row in self.rows:
+            rail = () if row.rail is None else (row.rail,)
+            for contact in (*row.contacts, *rail):
+                if contact.name == name:
+                    return contact
+        raise RowsError(f"no row of this placement has contact {name!r}")
+
     @property
     def bbox(self) -> Rect:
         return Rect.bounding(s.rect for s in self.shapes)
@@ -1031,6 +1046,7 @@ def _view(
             c.matched,
             c.upright,
             tuple((n.cut, n.why) for n in c.no_cuts),
+            c.scope,
         )
 
     def groups(found: Sequence[placement_pb2.PlannedGroup]) -> list[mos.Group]:

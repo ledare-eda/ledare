@@ -706,6 +706,40 @@ layout_action_test(
     ],
 )
 
+# The pins that a `pass_through` passes, as built (passed_pins_test.py):
+# cut's own vias' landings on `held`'s copies of X1's pins, which the DRC
+# report attributes to Ledare's generated metal, and the widening beside
+# them, `held`'s; and cut_paired_nested's pin of bias, passed twice, each
+# copy keeping the drawing that drew it; on both PDKs. Small: it reads the
+# built cells.
+py_test(
+    name = "passed_pins_test",
+    size = "small",
+    srcs = ["passed_pins_test.py"],
+    args = [
+        "--cells=%s:%s=$(rlocationpath :%s_%s_cells.binpb)" % (block, pdk, block, pdk)
+        for block in ("cut", "cut_paired_nested")
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":%s_%s_cells.binpb" % (block, pdk)
+        for block in ("cut", "cut_paired_nested")
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        "//drc:report_py_pb2",
+        "//drc:rules_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/signoff:main",
+        "//ledare/signoff/drc:drc_check",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # What `cut` says where a step of its own layout fails after its front end
 # (cut_diagnostics_test.py): the build names its own layout's derived source
 # `layout`, which holds none of cut.stk's lines where they stand there, and

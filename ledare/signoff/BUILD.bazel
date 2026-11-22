@@ -624,6 +624,20 @@ py_test(
     ],
 )
 
+# The G13 findings that the report keeps, two drawings' at one line (main.py's
+# `record_g13_lines`). Small: it records a cell of two lines' findings.
+py_test(
+    name = "g13_findings_test",
+    size = "small",
+    srcs = ["g13_findings_test.py"],
+    deps = [
+        ":main",
+        ":report_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:relaxed_rules",
+    ],
+)
+
 py_test(
     name = "gaps_alike_test",
     size = "small",
