@@ -379,7 +379,7 @@ layout_action_test(
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
-    reference = "--layout=stick:generator=ledare.tests.script_layout_test.placing:placing;block=//ledare/tests/script_layout_test:placing;diagram=ledare/tests/script_layout_test/placing.stk;descriptors=ledare/tests/script_layout_test/placing_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb",
+    reference = "--layout=stick:generator=ledare.tests.script_layout_test.placing:placing;block=//ledare/tests/script_layout_test:placing;diagram=ledare/tests/script_layout_test/placing.stk;descriptors=ledare/tests/script_layout_test/placing_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
     target_under_test = ":placing_gf180mcuD_matching_report",
     unread = ["ledare/tests/script_layout_test/drawn.stk.star"],
 )

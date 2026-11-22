@@ -1077,7 +1077,7 @@ layout_action_test(
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
-    reference = "--layout=stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=ledare/tests/known_failure_test/mismatched.stk;descriptors=ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb",
+    reference = "--layout=stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=ledare/tests/known_failure_test/mismatched.stk;descriptors=ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
     target_under_test = ":mismatched_gf180mcuD_matching_report",
 )
 
@@ -1991,7 +1991,7 @@ check_arguments_test(
         "--requirements-file=gf180mcuD=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
         "--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
-        "--child-layout=mismatched|stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=_main/ledare/tests/known_failure_test/mismatched.stk;descriptors=_main/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb",
+        "--child-layout=mismatched|stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=_main/ledare/tests/known_failure_test/mismatched.stk;descriptors=_main/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
         "--layout=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",

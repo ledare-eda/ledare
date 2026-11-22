@@ -515,7 +515,7 @@ class ReferenceTest(unittest.TestCase):
             "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
             "block=//ledare/tests/stick_block_test:drawn;diagram=d.stk;"
             "descriptors=p.binpb;pdks=gf180mcuD,sky130A;declarations=decl;"
-            "expand=exp;pdk_descriptors=pdk.binpb"
+            "expand=exp;pdk_descriptors=pdk.binpb;subcell_depth=1"
         )
         found = diagram.DiagramLayout.of(reference, lambda p: Path("/r") / p)
         self.assertIs(found.schematic, drawn)
@@ -533,6 +533,55 @@ class ReferenceTest(unittest.TestCase):
             diagram.Programs(Path("/r/decl"), Path("/r/exp"), Path("/r/pdk.binpb")),
         )
         self.assertEqual(found.name, "//ledare/tests/stick_block_test:drawn's d.stk")
+        self.assertEqual(found.subcell_depth, 1)
+        with self.assertRaisesRegex(ValueError, "subcell_depth=one is no number"):
+            diagram.DiagramLayout.of(reference.replace("=1", "=one"))
+
+    def test_a_depth_that_nesting_would_need_is_refused_in_process(self) -> None:
+        """A block's diagram drawn in a tool's process at the depth that its
+        reference gives, read from the reference as the build writes it,
+        which the front end reads: one above 1 is refused, as the build
+        refuses it, until nesting is built."""
+        layout = _layout("transistor")
+        reference = (
+            "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
+            f"block={_BLOCK};diagram={layout.diagram.path};"
+            f"descriptors={layout.diagram.descriptors};pdks=gf180mcuD;"
+            f"declarations={layout.programs.declarations};"
+            f"expand={layout.programs.expand};"
+            f"pdk_descriptors={layout.programs.pdk_descriptors};subcell_depth=2"
+        )
+        deeper = diagram.DiagramLayout.of(reference)
+        self.assertEqual(deeper.subcell_depth, 2)
+        with self.assertRaisesRegex(
+            RuntimeError, "a subcell inside a subcell isn't built yet"
+        ):
+            deeper.draw(_DRAWN, _gf180())
+
+    def test_a_subcell_that_calls_another_is_refused_in_process(self) -> None:
+        """A call inside a subcell at a depth of 1, which the front end
+        refuses, so that a `call.<callee>` marker in its directory is a
+        fault of Ledare's: the drawing in a tool's process refuses it before
+        it draws any subcell, as the build's level does, so that a front
+        end that wrote one fails both."""
+        written = diagram.declarations
+
+        def calling(*args: Any, **kwargs: Any) -> None:
+            written(*args, **kwargs)
+            subcells = args[6]
+            marker = subcells.directory / "level_1" / "half" / "call.ghost"
+            marker.parent.mkdir(parents=True)
+            marker.touch()
+
+        with (
+            mock.patch.object(diagram, "declarations", calling),
+            self.assertRaisesRegex(
+                RuntimeError,
+                "the subcell half of level 1 calls ghost, but no level of the "
+                "drawing is below it",
+            ),
+        ):
+            _layout("transistor").draw(_DRAWN, _gf180())
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):

@@ -1754,7 +1754,7 @@ py_test(
 check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=_main/blocks/strongarm/strongarm.stk;descriptors=_main/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb",
+        "--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=_main/blocks/strongarm/strongarm.stk;descriptors=_main/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
         "--source=framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
         "--target=//framework_tests:strongarm_four_tracks_size_variants_golden",
         "--parameters-file=gf180mcuD=_main/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.txtpb",

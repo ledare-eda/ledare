@@ -1326,8 +1326,9 @@ def _drawer_reference(info, path):
     A layout generator of Python's is "module:attribute", `layout`. A
     block's stick diagram is `stick:` and then `field=value` pairs joined
     by `;`: its schematic generator, its label, its diagram's and its
-    descriptor set's paths, its PDKs and Stick's programs' and pdk.proto's
-    descriptor set's paths, as `path` gives each, which the tool finds
+    descriptor set's paths, its PDKs, Stick's programs' and pdk.proto's
+    descriptor set's paths, as `path` gives each, which the tool finds, and
+    its `subcell_depth`, the levels of its subcells, which the tool draws
     (ledare/layout/references.py; ledare/layout/stick/diagram.py,
     `DiagramLayout.of`). A block's procedural layout is `script:` and its
     pairs alike: its schematic generator, its label, its script's and its
@@ -1371,6 +1372,7 @@ def _drawer_reference(info, path):
             "declarations=" + path(diagram.declarations),
             "expand=" + path(diagram.expand),
             "pdk_descriptors=" + path(diagram.pdk_descriptors),
+            "subcell_depth=%d" % diagram.subcell_depth,
         ]),
         files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors],
     )

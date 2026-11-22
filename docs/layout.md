@@ -282,8 +282,13 @@ names the file there (`cut_diagnostics_test`). Ledare's fixture is
 sign-off: `ringed`, a transistor of two fingers in a guard ring whose lower side
 is its tap rail, and `held`, which places `drawn_opened` in a row of cells of
 its own and passes its pins through, each subcell leaving m4 open for the
-block's tracks that join its pins. A subcell inside a subcell isn't drawn yet: a
-block's `name` with `subcell_depth = 2` fails, saying so (`nested_test`).
+block's tracks that join its pins. A tool that draws the block in its process,
+as a sweep or a standalone golden test does, draws it alike, each subcell first
+and then the block, at the depth that the block's reference gives
+(`DiagramLayout`), which `cut_drawn_golden` and `cut_goldens_alike_test` hold to
+the cells that its build's actions drew. A subcell inside a subcell isn't drawn
+yet: a block's `name` with `subcell_depth = 2` fails, saying so (`nested_test`),
+and a tool's process at that depth alike.
 
 ## Rows
 
