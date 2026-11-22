@@ -22,9 +22,11 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   an AC analysis), the three in one solver session at each corner and
   temperature; the follower's loop gain with `inn` joined to `out`, as in use
   (`loop`, a LoopGain, T / (1 - T) of the follower's response T), from which the
-  specs read the unity-gain frequency and the phase margin; and the open-loop DC
-  transfer curve (`transfer_curve`, an AmplifierSwing, the OTA's own measurement
-  type, `measurements/amplifier_swing.py`, whose test, `amplifier_swing_test.py`
+  specs read the unity-gain frequency and the phase margin; the output noise of
+  the follower in use (`noise`, an OutputNoise, integrated from 1 Hz to 10 GHz
+  with a 1 kHz spot density); and the open-loop DC transfer curve
+  (`transfer_curve`, an AmplifierSwing, the OTA's own measurement type,
+  `measurements/amplifier_swing.py`, whose test, `amplifier_swing_test.py`
   beside it, holds its arithmetic on a curve of its own), for the output range
   over which it still amplifies. Each figure is a quantity, the gain a magnitude
   in V/V, which the specs hold to the requirements' limits, in dB for the gain,
@@ -47,9 +49,11 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   at most 33 µA, what the OTA may cost), the offset without mismatch, and the
   output range where the gain is at least half its peak, over 200 mV of input
   either way in steps of 0.1 mV; the 3-sigma offset from mismatch over 50 Monte
-  Carlo samples at the nominal condition; and the cell's area, at most a quarter
-  more than it was when the limit was set, as no use gives the OTA room (see
-  "Area and power" in [the blocks' README](../README.md#area-and-power)).
+  Carlo samples at the nominal condition; the rms output noise of the follower
+  in use from 1 Hz to 10 GHz over corners and temperatures (see
+  [Noise](#noise)); and the cell's area, at most a quarter more than it was when
+  the limit was set, as no use gives the OTA room (see "Area and power" in
+  [the blocks' README](../README.md#area-and-power)).
 - `requirements/`: what a use requires of the base OTA on each PDK, which its
   spec reads: the 1 pF load and the limits above (`OtaRequirements`), with where
   each comes from.
@@ -200,6 +204,7 @@ Before and after layout, the worst case over each test's conditions:
 | Offset without mismatch | 3.31 mV | 3.25 mV | -1.70 mV | -1.57 mV | ±5 mV |
 | Output range | 0.553 to 1.390 V | 0.550 to 1.392 V | 1.140 to 2.687 V | 1.152 to 2.697 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples; its 95 % bound) | 6.62 mV (7.95) | 6.69 mV (8.05) | 4.99 mV (6.00) | 4.90 mV (5.88) | 10 mV |
+| Output noise (1 Hz to 10 GHz) | 186.7 µV | 185.6 µV | 118.5 µV | 119.8 µV | 195 µV, 126 µV |
 | Area | 277.5 µm² |  | 360.4 µm² |  | 415 µm², 538 µm² |
 
 The post-layout figures are the diagram's layout's (2026-11-20, and again since
@@ -371,6 +376,7 @@ Before and after layout, the worst case over each test's conditions:
 | Offset without mismatch | 7.16 mV | 6.47 mV | -12.99 mV | -11.94 mV | ±15 mV |
 | Output range | 0.459 to 1.505 V | 0.460 to 1.505 V | 1.145 to 2.883 V | 1.166 to 2.877 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples; its 95 % bound) | 23.2 mV (27.9) | 24.5 mV (29.4) | 15.1 mV (18.1) | 14.7 mV (17.7) | 30 mV |
+| Output noise (1 Hz to 10 GHz) | 477.8 µV | 473.0 µV | 310.5 µV | 309.2 µV | 497 µV, 325 µV |
 | Area | 148.1 µm² |  | 248.3 µm² |  | 230 µm², 356 µm² |
 
 The post-layout figures are the diagram's layout's (2026-11-20, and since the
@@ -1088,6 +1094,100 @@ was measured on; finding 11 is the picture's.
     inputs' side by side). Trade-off: the crossing keeps the inputs' wiring
     alike on both sides, which the symmetry test checks and the low-offset
     target needs.
+
+## Noise
+
+`ota.bench` measures the small-signal output noise of the follower in use
+(`in_use`, driving the load), integrated from 1 Hz to 10 GHz at 20 points a
+decade (`noise`, an OutputNoise), plus the 1 kHz spot density in the 1/f region.
+`ota.spec` holds `output_noise` over all 15 corner-and-temperature conditions
+(`pvt`) to `max_output_noise`, set to each target's worst post-layout figure
+plus 5 % of room (rounded up to the µV): 126 µV (`gf180mcuD`) and 195 µV
+(`sky130A`) for the base OTA, and 325 µV (`gf180mcuD`) and 497 µV (`sky130A`)
+for `ota_fast` ([proposals/done/noise.md](../../docs/proposals/done/noise.md)).
+`ota_low_offset` shares the bench instance and has no noise test yet.
+
+### Across corners and temperatures
+
+Output rms noise (µV, 1 Hz to 10 GHz) across all 15 PVT conditions (schematic /
+post-layout). Thermal noise rises with temperature, so every worst case is at
+125 °C; parasitic capacitance on `out` and `inn` lowers the closed-loop noise
+bandwidth slightly after layout on sky130A and `ota_fast` gf180mcuD:
+
+| Variant and PDK | Corner | -40 °C | 27 °C | 125 °C | 1 kHz spot at tt, 27 °C (nV/√Hz) |
+| -- | -- | -- | -- | -- | -- |
+| `ota`, gf180mcuD (1 pF) | tt | 91.60 / 93.32 | 103.23 / 104.74 | 117.47 / 118.74 | 175.1 / 173.1 |
+|  | ff | 91.03 / 92.69 | 102.61 / 104.06 | 116.77 / 117.98 |  |
+|  | ss | 92.30 / 94.07 | 103.98 / 105.55 | 118.31 / 119.64 |  |
+|  | fs | 90.89 / 92.60 | 102.41 / 103.92 | 116.50 / 117.78 |  |
+|  | sf | 92.38 / 94.10 | 104.12 / 105.63 | **118.53 / 119.78** |  |
+| `ota`, sky130A (1 pF) | tt | 136.05 / 135.45 | 157.42 / 156.72 | 186.10 / 185.22 | 269.8 / 269.4 |
+|  | ff | 136.48 / 135.71 | 157.95 / 157.08 | **186.71 / 185.63** |  |
+|  | ss | 134.83 / 134.47 | 155.98 / 155.54 | 184.46 / 183.86 |  |
+|  | fs | 134.41 / 133.71 | 155.77 / 154.98 | 184.63 / 183.65 |  |
+|  | sf | 136.23 / 135.86 | 157.49 / 157.02 | 185.85 / 185.21 |  |
+| `ota_fast`, gf180mcuD (100 fF) | tt | 247.43 / 247.87 | 273.72 / 273.36 | 308.69 / 307.50 | 412.7 / 408.2 |
+|  | ff | 248.39 / 248.61 | 274.81 / 274.14 | 309.95 / 308.36 |  |
+|  | ss | 247.23 / 247.83 | 273.42 / 273.25 | 308.09 / 307.19 |  |
+|  | fs | 246.78 / 247.30 | 272.90 / 272.59 | 307.48 / 306.31 |  |
+|  | sf | 248.69 / 249.00 | 275.22 / 274.73 | **310.52 / 309.22** |  |
+| `ota_fast`, sky130A (100 fF) | tt | 346.53 / 345.14 | 401.93 / 399.23 | 473.12 / 468.77 | 602.7 / 609.6 |
+|  | ff | 343.64 / 342.25 | 398.47 / 395.76 | 468.49 / 464.11 |  |
+|  | ss | 347.05 / 345.71 | 402.98 / 400.34 | 475.66 / 471.45 |  |
+|  | fs | 338.79 / 337.88 | 393.87 / 391.72 | 465.61 / 461.89 |  |
+|  | sf | 350.74 / 348.96 | 406.53 / 403.42 | **477.79 / 473.03** |  |
+
+### Upper band sensitivity (10 GHz vs 100 GHz)
+
+Extending the integration band by a decade from 10 GHz to 100 GHz (well past the
+12–15 MHz and 202–227 MHz unity-gain frequencies) moves the schematic rms by
+under 0.5 % across all 15 PVT conditions (`+0.013 %` to `+0.031 %` on `ota`,
+`+0.288 %` to `+0.363 %` at nominal and worst-noise and up to `+0.413 %` across
+PVT on `ota_fast`). After layout, `ota` moves by `+0.238 %` (`gf180mcuD`) and
+`+0.299 %` (`sky130A`) at the worst-noise condition, and `ota_fast` spans
+`+0.855 %` to `+1.091 %` across PVT (`+0.916 %` on `sky130A` and `+1.076 %` on
+`gf180mcuD` at worst-noise; `+1.088 %` on `gf180mcuD` at nominal, slightly over
+1 % across all 15 conditions), rising a further `+0.64 %` to `+1.15 %` between
+100 GHz and 1 THz. That ultra-high-frequency tail comes mostly (66–75 % of its
+power) from thermal noise of Magic's extracted metal and via wiring resistance
+shunted by the 100 fF load (whose RC pole sits well above 10 GHz), not the
+amplifier's own passband noise, so the bench keeps 10 GHz.
+
+### Sizing trade-offs
+
+Sweeping the input pair and load widths through layout, DRC, LVS and post-layout
+extraction with the `noise` requirement in place (`ota_sweep`, `ota_fast_sweep`,
+running `frequency_response`, `operating_point`, `noise` and `area`) shows the
+expected `gm_load / gm_pair` and area trade-offs (worst condition across PVT,
+post-layout):
+
+- **Wider input pair** raises `gm_pair` (reducing the load's relative noise
+  contribution), increases gate area (lowering 1/f noise) and adds capacitance
+  on `out`, lowering `output_noise` at the cost of area, phase margin and, on
+  `ota_fast`, unity-gain frequency (and on `sky130A`, taller pair rows hit the 6
+  µm tap-distance limit). On `ota` (`gf180mcuD`): 6 µm gives 131 µV (fails 126
+  µV at 5 conditions, and fails UGF at 9.18 MHz, 230 µm²), 12 µm (base) gives
+  120 µV (12.2 MHz, 353 µm², 80.8°), and 24 µm gives 113 µV (15.0 MHz, 506 µm²,
+  78.5°). On `ota` (`sky130A`), 6 µm gives 198 µV (fails 195 µV at 5 conditions,
+  174 µm²) against base's 186 µV (277 µm²). On `ota_fast` (`gf180mcuD`): 8 µm
+  gives 319 µV (197 MHz, 228 µm²), 12 µm (base) 309 µV (202 MHz, 248 µm²), 16 µm
+  303 µV (201 MHz, 269 µm²), and 24 µm 294 µV (fails the 194 MHz bandwidth limit
+  at 190 MHz, 319 µm², 69.7°). On `ota_fast` (`sky130A`), 8 µm gives 500 µV
+  (fails 497 µV at 2 conditions, 135 µm²) against base's 473 µV (148 µm²).
+- **Narrower load** lowers `gm_load` at the same bias current and reduces
+  `output_noise`, while moving the mirror's diode voltage (`x`) and thus
+  systematic offset in opposite directions on the two PDKs: on `ota`
+  (`gf180mcuD`), 4 µm keeps cell area at 353 µm², drops noise to 114 µV and
+  improves systematic offset from -1.57 to -1.07 mV (with 24 µm pair and 4 µm
+  load, 109 µV in 506 µm²); on `ota` (`sky130A`), 4 µm keeps cell area at 277
+  µm² and drops noise from 186 to 180 µV, but raises schematic systematic offset
+  to 5.21 mV (failing 5 mV at 2 conditions; post-layout 4.61 mV); on `ota_fast`,
+  2 µm trims area (`238` and `141 µm²`) and noise (`303` and `465 µV`), lowering
+  systematic offset on `gf180mcuD` (-10.5 vs -11.9 mV) while raising it on
+  `sky130A` (7.08 vs 6.47 mV). Conversely, a wider load increases `gm_load` and
+  noise: 16 µm raises `ota` (`gf180mcuD`) to 128 µV (fails 126 µV at 3
+  conditions, 466 µm²), and 6 µm raises `ota_fast` (`gf180mcuD`) schematic noise
+  to 327 µV (fails 325 µV at 2 conditions, post-layout 323 µV, 280 µm²).
 
 ## Sign-off
 

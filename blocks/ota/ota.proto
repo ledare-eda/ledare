@@ -97,6 +97,12 @@ message OtaRequirements {
   // and cuts to (ledare/signoff/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 11;
+  // The most rms output noise of the follower in use, driving the load,
+  // integrated from 1 Hz to 10 GHz (docs/proposals/done/noise.md).
+  ledare.Quantity max_output_noise = 12 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
 }
 
 // What a use requires of ota_low_offset, the OTA as the buffer of a

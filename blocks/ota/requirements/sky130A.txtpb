@@ -63,3 +63,12 @@ lifetime {
   temperature { value: 90 unit: "degC" }
   supply_scales: [ 0.9, 1.0, 1.083 ]
 }
+
+# The rms output noise of the follower in use (1 Hz to 10 GHz), driving
+# the 1 pF load. No use states a noise budget, so as with ota_fast's
+# unity-gain frequency, the limit is what the sizes reach after layout at
+# the worst condition when set (185.63 uV at ff and 125 C; 186.71 uV
+# before layout), with 5 % of room (to the uV above), so that a change of
+# the sizes or the layout that costs more noise than that fails
+# (docs/proposals/done/noise.md).
+max_output_noise { value: 195e-6 unit: "V" }

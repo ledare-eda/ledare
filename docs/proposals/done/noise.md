@@ -1,14 +1,22 @@
 # Proposal: small-signal noise, measured and held by a spec
 
-Status: proposed; nothing is built. A scratch spike ran ngspice's noise analysis
-through Ledare's decks and the unchanged solver kernel, on both PDKs, before and
-after layout; the [appendix](#appendix-the-spike) describes it. Its measurements
-are of `main` at 894bdc88, of 2026-11-22.
+Status: built, steps 1 to 3: step 1, the `Noise` analysis and protocol support
+(!1044); step 2, `OutputNoise`, the PDK resistor noise declarations and refusal,
+and the MOSFET and resistor conformance tests (!1047); and step 3, the OTA's
+bench, spec, requirements and README across both PDKs before and after layout
+(!1049). Each decision is recorded in
+[decisions/netlists_and_simulation.md](../../decisions/netlists_and_simulation.md),
+[decisions/specs.md](../../decisions/specs.md) and
+[decisions/pdks_and_tools.md](../../decisions/pdks_and_tools.md). A scratch
+spike before step 1 ran ngspice's noise analysis through Ledare's decks and the
+unchanged solver kernel, on both PDKs, before and after layout; the
+[appendix](#appendix-the-spike) describes it (measured on `main` at 894bdc88, of
+2026-11-22).
 
 ## Summary
 
 Ledare simulates operating points, DC sweeps, AC responses and transients
-([simulations.md](../simulations.md)). No spec holds a block's noise: the
+([simulations.md](../../simulations.md)). No spec holds a block's noise: the
 requirements reason about it by hand, as ota_fast's load, "a sampling capacitor
 with 0.2 mV rms of kT/C noise", and the SAR ADC's preamplifier gain, which
 "divides the comparator's offset and noise".
@@ -43,7 +51,7 @@ deck's control section, as Ledare's decks run every analysis. Four things about
 it shape the design:
 
 - **KLU can't run it.** Every deck selects KLU
-  ([decisions/netlists_and_simulation.md](../decisions/netlists_and_simulation.md),
+  ([decisions/netlists_and_simulation.md](../../decisions/netlists_and_simulation.md),
   "Every deck selects the KLU solver, and each analysis its tolerance."), and
   ngspice then refuses: "Noise simulation is not (yet) supported with 'option
   KLU'". `option sparse` before the analysis and `option klu` after it switch
@@ -99,7 +107,7 @@ the ideal resistor is.
 
 ### The OTA
 
-The follower in use ([ota.bench](../../blocks/ota/ota.bench)'s `in_use`), its
+The follower in use ([ota.bench](../../../blocks/ota/ota.bench)'s `in_use`), its
 noise at `out` referred to `VIN`, from 1 Hz to 10 GHz at 20 points a decade, at
 the nominal condition:
 
@@ -142,7 +150,7 @@ low-offset OTA's.
 ### The analysis
 
 `Noise` joins the analyses of
-[ledare/sim/simulator.py](../../ledare/sim/simulator.py):
+[ledare/sim/simulator.py](../../../ledare/sim/simulator.py):
 
 ```python
 @dataclass(frozen=True)
@@ -179,7 +187,7 @@ class Noise:
   spectra, in V/√Hz.
 
 `_rebuilt` in
-[ledare/spec/measurements/protocol.py](../../ledare/spec/measurements/protocol.py)
+[ledare/spec/measurements/protocol.py](../../../ledare/spec/measurements/protocol.py)
 admits the four analyses by their classes; it admits the fifth. A sign-off
 check's own measurements (`ledare.spec.bench.Simulation`) take it with no change
 of their own.
@@ -239,7 +247,7 @@ DifferentialLowPassResponse is beside LowPassResponse; see
 ### The PDKs
 
 Two conformance cases on each PDK
-([ledare/pdk/conformance_test.py](../../ledare/pdk/conformance_test.py)):
+([ledare/pdk/conformance_test.py](../../../ledare/pdk/conformance_test.py)):
 
 - **A MOSFET is noisy**, through the PDK's subcircuit and Ledare's copies of its
   models: its density at 1 Hz is far above its floor, and its floor is within
@@ -270,7 +278,7 @@ well past the loop's bandwidth. So the spec holds `output_noise` of the follower
 in use, driving the load. The sampling switch's own noise, the capacitor's kT/C,
 is the use's, not the OTA's.
 
-**The bench**, [ota.bench](../../blocks/ota/ota.bench), gains an instance:
+**The bench**, [ota.bench](../../../blocks/ota/ota.bench), gains an instance:
 
 ```python
 "noise": output_noise(
@@ -299,7 +307,7 @@ with 5 % of room, so that a change of the sizes or the layout that costs more
 noise than that fails. Thermal noise grows with temperature, so the worst
 condition will be at 125 °C; the spike measured the nominal one alone.
 
-**The spec**, [ota.spec](../../blocks/ota/ota.spec), gains a test:
+**The spec**, [ota.spec](../../../blocks/ota/ota.spec), gains a test:
 
 ```python
 "noise": test(
@@ -325,7 +333,7 @@ of minutes.
 at every condition, before and after layout, on both PDKs; that a decade more of
 band moves it by under 1 %; and what the sizes trade for it, from a sweep of the
 pair's and the load's sizes with the requirement in place
-([sweeps.md](../sweeps.md)).
+([sweeps.md](../../sweeps.md)).
 
 The low-offset OTA shares the bench and has a spec and a requirements message of
 its own, so it gains the instance and no test. As an ADC's reference buffer, the
