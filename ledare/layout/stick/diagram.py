@@ -270,11 +270,6 @@ def _run(
 # `ROOT` (expansion/stick_declarations.rs), which names it so.
 ROOT = "layout"
 
-# The name under which the front end writes the block's own layout's derived
-# source, before `declarations` names it as the front end named it in its
-# sources: no diagram's, whose name ends in `.stk`, nor `ROOT`.
-_WRITTEN = ".derived"
-
 
 @dataclass(frozen=True)
 class Subcells:
@@ -318,33 +313,26 @@ def declarations(
     each part that the block's own layout calls is copied apart
     (`Subcells.parts`). The front end names the derived source in its
     declarations' sources and in what it refuses of it, decided before it
-    declares it: as the diagram where it is the diagram itself, byte for
-    byte, as a diagram without subcells or a note is, so that the steps
-    after read the same bytes and name the diagram's own lines; else, as a
-    diagram with subcells, `ROOT`, its lines being no lines of the file's,
-    so that no step names the file at a line that holds another statement.
-    Its file takes that name, by the same comparison, from which the steps
-    after read it (`derived_source`)."""
+    declares it, and writes it under that name into `Subcells.source`: as
+    the diagram where it is the diagram itself, byte for byte, as a diagram
+    without subcells or a note is, so that the steps after read the same
+    bytes and name the diagram's own lines; else, as a diagram with
+    subcells or a note, `ROOT`, its lines being no lines of the file's, so
+    that no step names the file at a line that holds another statement.
+    The steps after read it by its file (`derived_source`), and name it
+    so."""
     flags = [
         f"--output={output}",
         f"--statements={statements}",
         f"--subcell-depth={subcell_depth}",
     ]
     if subcells is not None:
-        subcells.source.mkdir(parents=True, exist_ok=True)
-        flags += [
-            f"--subcells={subcells.directory}",
-            f"--source={subcells.source / _WRITTEN}",
-        ]
+        flags += [f"--subcells={subcells.directory}", f"--source={subcells.source}"]
     ran = _run(programs.declarations, diagram, programs, variant, *flags)
     if ran.returncode:
         raise DiagramError("declarations", diagram.block, ran.stdout)
-    if subcells is None:
-        return
-    written = subcells.source / _WRITTEN
-    itself = written.read_bytes() == diagram.path.read_bytes()
-    written.rename(subcells.source / (diagram.path.name if itself else ROOT))
-    called_parts(subcells.directory, subcells.parts)
+    if subcells is not None:
+        called_parts(subcells.directory, subcells.parts)
 
 
 def derived_source(directory: Path) -> Path:
@@ -534,10 +522,9 @@ def draw(
     they state any, as `LayoutGenerator.draw` holds a Python layout's: the
     same ports in the same order, at the same places in nm (`stated_pins`);
     its statements staged with the lowering, on its snapshot, and stated of
-    the layout with what it drew (`apply_lowering`'s `statements`), as a
-    picture's `draw` stages its own; and, once the graph is lowered, what
-    the expansion says of the drawn cell (`mark`) and of its rows of cells'
-    statements (`cells`).
+    the layout with what it drew (`apply_lowering`'s `statements`); and,
+    once the graph is lowered, what the expansion says of the drawn cell
+    (`mark`) and of its rows of cells' statements (`cells`).
 
     Its statements alone are rolled back where the lowering fails: the
     lowering draws on its snapshot, so the layout's statements, rows,
@@ -571,7 +558,7 @@ def draw(
     graph = graph_of_message(expanded.graph)
     # The statements are staged with the lowering, on its snapshot, and
     # stated of the layout with what it drew: a lowering that fails leaves
-    # them unstated, as a picture's `draw` leaves its own.
+    # them unstated.
     statements = tuple(statement_of_message(m) for m in expanded.statements)
     try:
         lowered = apply_lowering(
@@ -803,11 +790,10 @@ def located(
 ) -> ConstraintError:
     """`error`, a conflict of the lowering's on the graph of `expanded`,
     with each name of the diagram's in its rows named by its place,
-    `name (mirror_bank.stk:12:9)`, as a picture's conflict names its
-    elements by their cells, and after it each of those places, in the order
-    first named, with its line and what it is in the diagram's words, as the
-    front end renders a diagnostic, after its notes. A name of the rows'
-    own, a contact or a tap's rail, has no place and stays as it is."""
+    `name (mirror_bank.stk:12:9)`, and after it each of those places, in the
+    order first named, with its line and what it is in the diagram's words,
+    as the front end renders a diagnostic, after its notes. A name of the
+    rows' own, a contact or a tap's rail, has no place and stays as it is."""
     conflict = error.conflict
     if conflict is None:
         return error

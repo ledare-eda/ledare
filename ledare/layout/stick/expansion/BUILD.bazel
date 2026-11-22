@@ -376,7 +376,8 @@ rust_binary(
 # stick_declarations on diagrams with subcells: refused at each `def`
 # without a directory for them, as today's build gives none; with one, each
 # subcell's outputs and the block's from their derived sources, an edit of
-# one subcell or of the notes leaving the others' bytes alone
+# one subcell or of the notes leaving the others' bytes alone; and its
+# directories refused where an earlier run left what it doesn't write
 # (stick_declarations_test.rs).
 rust_test(
     name = "stick_declarations_test",
@@ -386,12 +387,14 @@ rust_test(
         "--stick_declarations=$(rlocationpath :stick_declarations)",
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
         "--parameters=$(rlocationpath fixtures/contacts.binpb)",
+        "--contacts=$(rlocationpath fixtures/contacts.stk)",
         "--ota_circuit=$(rlocationpath fixtures/ota_circuit.binpb)",
         "--rc_circuit=$(rlocationpath //ledare/layout/stick/frontend:check_fixtures/rc_circuit.binpb)",
         "--empty_images=$(rlocationpath //ledare/layout/stick/frontend:check_fixtures/empty_net_images.binpb)",
     ] + _BLOCK_ARGS,
     data = [
         "fixtures/contacts.binpb",
+        "fixtures/contacts.stk",
         "fixtures/ota_circuit.binpb",
         ":expansion_test_descriptors",
         ":stick_declarations",

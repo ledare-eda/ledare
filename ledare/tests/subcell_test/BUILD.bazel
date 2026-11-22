@@ -219,8 +219,10 @@ layout_action_test(
 # (cut_diagnostics_test.py): the build names its own layout's derived source
 # `layout`, which holds none of cut.stk's lines where they stand there, and
 # the expansion's refusal of a wire of its own layout names that and the
-# line, quoting it, never cut.stk at a line of a subcell's. Small: its two
-# steps take about a second.
+# line, quoting it, never cut.stk at a line of a subcell's, through the
+# build's steps and through Stick's programs alone; and its drawing step's
+# lowering's conflict alike, its rows placed again. Small: its steps take a
+# few seconds.
 py_test(
     name = "cut_diagnostics_test",
     size = "small",
@@ -236,6 +238,7 @@ py_test(
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)",
         "--stick",
         "$(rlocationpaths :cut_gf180mcuD_stick)",
     ],
@@ -247,6 +250,7 @@ py_test(
         ":cut_gf180mcuD_schematic_circuit.binpb",
         ":cut_gf180mcuD_stick",
         ":cut_parameters_descriptors",
+        "//ledare/layout/rows:place_rows",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",

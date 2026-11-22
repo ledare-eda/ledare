@@ -13,7 +13,7 @@
 //!
 //! A diagram with subcells, `def name():` (stick_format.md, "Subcells"), is
 //! checked whole, its call tree among it, at the file's places. Then, with
-//! `--subcells=<dir>` and `--source=<file>`, it writes what the build's
+//! `--subcells=<dir>` and `--source=<dir>`, it writes what the build's
 //! chain of each subcell and of the block reads (decisions/routing.md, "A
 //! subcell's part is a cut of its block's circuit, ..."), each scope from
 //! its derived source, the scope printed apart (`stick_frontend::derived`),
@@ -33,11 +33,18 @@
 //!
 //! A level that no subcell reaches has no directory. The block's own
 //! declarations and statements, `--output` and `--statements`, are then its
-//! derived source's, written to `--source`, which their sources and what is
-//! refused of it name as the diagram where it is the diagram itself, byte
-//! for byte, and as `layout` where it isn't, as in a diagram with subcells,
+//! derived source's, which their sources and what is refused of it name as
+//! the diagram where it is the diagram itself, byte for byte, and as
+//! `layout` where it isn't, as in a diagram with subcells or a note,
 //! decided before it is declared, so that nothing cites the file at a line
-//! of the derived source's.
+//! of the derived source's; and it is written under that name into the
+//! directory `--source`, so that `stick_check` and `stick_expand`, which
+//! name a derived source by its file, name it so too.
+//! Each of the two directories holds nothing that the run doesn't write,
+//! or the run is refused before it writes anything, exit 2: a run of
+//! another text, whose own derived source has the other name or whose
+//! layout calls other subcells, would leave files there that a step after
+//! reads as this run's. The build gives each run new ones.
 //! Without `--subcells`, a diagram with subcells is refused at each `def`:
 //! the build doesn't draw subcells yet, and gives none.
 //!
@@ -49,7 +56,7 @@
 //!     --pdk-descriptors=<pdk.proto's descriptor set>
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
 //!     --output=<declarations.binpb> --statements=<statements.binpb>
-//!     [--subcell-depth=1] [--subcells=<directory> --source=<derived source>]
+//!     [--subcell-depth=1] [--subcells=<directory> --source=<directory>]
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
@@ -57,7 +64,7 @@
 //! `subcell_depth`, 1 where it is left out, as a subcell inside a subcell
 //! isn't built yet.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -223,6 +230,33 @@ fn run() -> Result<bool, String> {
     };
     match given.found(name, &text, args.subcells.is_some(), args.source.is_some()) {
         Ok((declared, subcells)) => {
+            // What each directory gets, the block's own derived source under
+            // the name that its sources give it, refused before anything is
+            // written where a directory holds anything else.
+            let mut directories: Vec<(&Path, Files)> = Vec::new();
+            if let (Some(directory), Some(own)) = (&args.source, &declared.source) {
+                let file = PathBuf::from(root_name(name, &text, own));
+                directories.push((directory, vec![(file, own.as_bytes().to_vec())]));
+            }
+            if let Some(directory) = &args.subcells {
+                directories.push((directory, subcell_files(&subcells)));
+            }
+            let mut stale = Vec::new();
+            for (directory, files) in &directories {
+                stale.extend(unwritten(directory, files)?);
+            }
+            if !stale.is_empty() {
+                return Err(format!(
+                    "{}: written by no step of this run, as a run of another text or diagram \
+                     leaves, which a step after would read as this one's; give --source and \
+                     --subcells directories that hold nothing else, as new ones don't",
+                    stale
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
             write_file(
                 Path::new(&args.output),
                 &declared.declarations.encode_to_vec(),
@@ -231,11 +265,8 @@ fn run() -> Result<bool, String> {
                 Path::new(&args.statements),
                 &declared.statements.encode_to_vec(),
             )?;
-            if let (Some(path), Some(text)) = (&args.source, &declared.source) {
-                write_file(path, text.as_bytes())?;
-            }
-            if let Some(directory) = &args.subcells {
-                write_subcells(directory, &subcells)?;
+            for (directory, files) in &directories {
+                write_files(directory, files)?;
             }
             Ok(true)
         }
@@ -347,32 +378,84 @@ fn declared(
     })
 }
 
-/// Writes each subcell's directory under `directory`'s `level_1`, which a
-/// variant whose layout calls no subcell has none of.
-fn write_subcells(directory: &Path, subcells: &[Subcell]) -> Result<(), String> {
-    std::fs::create_dir_all(directory).map_err(|e| format!("{}: {e}", directory.display()))?;
+/// The files that a run writes in a directory, by their paths in it, and
+/// their bytes.
+type Files = Vec<(PathBuf, Vec<u8>)>;
+
+/// What the run writes in `--subcells`: each subcell's files under
+/// `level_1/<def>/`, of which a variant whose layout calls no subcell has
+/// none.
+fn subcell_files(subcells: &[Subcell]) -> Files {
+    let mut files = Vec::new();
     for subcell in subcells {
-        let at = directory.join("level_1").join(&subcell.part.name);
-        std::fs::create_dir_all(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+        let at = Path::new("level_1").join(&subcell.part.name);
         let declared = &subcell.declared;
         if let Some(text) = &declared.source {
-            write_file(&at.join("source.stk"), text.as_bytes())?;
+            files.push((at.join("source.stk"), text.as_bytes().to_vec()));
         }
-        write_file(
-            &at.join("declarations.binpb"),
-            &declared.declarations.encode_to_vec(),
-        )?;
-        write_file(
-            &at.join("rows_statements.binpb"),
-            &declared.statements.encode_to_vec(),
-        )?;
-        write_file(
-            &at.join("part.binpb"),
-            &subcell.part.message().encode_to_vec(),
-        )?;
+        files.push((
+            at.join("declarations.binpb"),
+            declared.declarations.encode_to_vec(),
+        ));
+        files.push((
+            at.join("rows_statements.binpb"),
+            declared.statements.encode_to_vec(),
+        ));
+        files.push((
+            at.join("part.binpb"),
+            subcell.part.message().encode_to_vec(),
+        ));
         for callee in &subcell.part.subcells {
-            write_file(&at.join(format!("call.{callee}")), b"")?;
+            files.push((at.join(format!("call.{callee}")), Vec::new()));
         }
+    }
+    files
+}
+
+/// What `directory` holds that `files`, by their paths in it, don't name,
+/// nor the directories that hold them: each such path, which an earlier
+/// run of another text or diagram leaves there, none where `directory`
+/// isn't there yet.
+fn unwritten(directory: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<Vec<PathBuf>, String> {
+    let written: BTreeSet<&Path> = files
+        .iter()
+        .flat_map(|(path, _)| path.ancestors())
+        .filter(|path| !path.as_os_str().is_empty())
+        .collect();
+    let mut found = Vec::new();
+    let mut pending = vec![PathBuf::new()];
+    while let Some(at) = pending.pop() {
+        let path = directory.join(&at);
+        let entries = match std::fs::read_dir(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && at.as_os_str().is_empty() => {
+                continue;
+            }
+            entries => entries.map_err(|e| format!("{}: {e}", path.display()))?,
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("{}: {e}", path.display()))?;
+            let relative = at.join(entry.file_name());
+            if !written.contains(relative.as_path()) {
+                found.push(directory.join(&relative));
+            } else if entry.path().is_dir() {
+                pending.push(relative);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// Writes `files`, by their paths in `directory`, which it makes, as the
+/// directories that hold them.
+fn write_files(directory: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+    std::fs::create_dir_all(directory).map_err(|e| format!("{}: {e}", directory.display()))?;
+    for (path, bytes) in files {
+        let at = directory.join(path);
+        if let Some(parent) = at.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        write_file(&at, bytes)?;
     }
     Ok(())
 }

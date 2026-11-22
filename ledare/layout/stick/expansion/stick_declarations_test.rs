@@ -12,15 +12,21 @@
 //! - a subcell whose call a `when` drops has no directory, and a
 //!   `--subcell-depth` above 1 is refused;
 //! - the block's own derived source is named `layout` where it isn't the
-//!   diagram itself, in its declarations' sources and in what is refused of
-//!   it, which quotes its line: the block's own layout of two frames that
-//!   nothing aligns, under a note of the file's, is refused at a line of
-//!   `layout`, never at the diagram's line of that number, though the
-//!   derived source is written under the diagram's name;
+//!   diagram itself, in its declarations' sources, in what is refused of
+//!   it, which quotes its line, and in its file's name in `--source`, by
+//!   which `stick_check` and `stick_expand` name it: the block's own layout
+//!   of two frames that nothing aligns, under a note of the file's, is
+//!   refused at a line of `layout`, never at the diagram's line of that
+//!   number;
 //! - a subcell of passives that its rows turn, of the front end's check
 //!   block `rc`, writes the part that owns its devices and its rows'
 //!   declarations with both turns, which a parent that places it composes
-//!   (proposals/stick_hierarchy.md, Phase 2).
+//!   (proposals/stick_hierarchy.md, Phase 2);
+//! - a directory that an earlier run wrote is refused before anything is
+//!   written where it holds what this run doesn't write: the block's own
+//!   derived source under the diagram's name, once a note names it
+//!   `layout`, or a subcell's directory that this run's layout doesn't
+//!   call; a run of the same text rewrites it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -272,7 +278,7 @@ fn collect(root: &Path, at: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
 fn subcells() -> Vec<String> {
     vec![
         "--subcells={dir}/subcells".to_string(),
-        "--source={dir}/block_source.stk".to_string(),
+        "--source={dir}/source".to_string(),
     ]
 }
 
@@ -327,6 +333,7 @@ fn main() {
         work: inputs.work.clone(),
     });
     let base = diagram("", "", LOAD_NOTE, CALL);
+    let contacts = std::fs::read_to_string(file("--contacts")).expect("the contacts fixture");
 
     // Without a directory for its subcells, as today's build: refused at
     // each `def`, and nothing written.
@@ -349,8 +356,8 @@ fn main() {
     assert_eq!(
         names,
         [
-            "block_source.stk",
             "declarations.binpb",
+            "source/layout",
             "statements.binpb",
             "subcells/level_1/load/declarations.binpb",
             "subcells/level_1/load/part.binpb",
@@ -408,17 +415,15 @@ fn main() {
         String::from_utf8_lossy(&ran.files["subcells/level_1/load/declarations.binpb"])
             .into_owned();
     assert!(declarations.contains("load:12"), "{declarations:?}");
-    let block = String::from_utf8(ran.files["block_source.stk"].clone()).unwrap();
+    let block = String::from_utf8(ran.files["source/layout"].clone()).unwrap();
     assert!(block.contains("loads := cells(load()),"), "{block}");
     assert!(!block.contains("def "), "{block}");
     // Its declarations' sources name it `layout`, as it isn't the diagram,
-    // not by the file that it is written to.
+    // and its file has that name, by which `stick_check` and `stick_expand`
+    // name it.
     let own = String::from_utf8_lossy(&ran.files["declarations.binpb"]).into_owned();
     assert!(own.contains("layout:"), "{own:?}");
-    assert!(
-        !own.contains("block_source.stk") && !own.contains("block.stk"),
-        "{own:?}"
-    );
+    assert!(!own.contains("block.stk"), "{own:?}");
 
     // An edit of `load` alone, a top-level formula that it reads and a
     // statement that reads it, lines above every scope: `tail_source`'s
@@ -474,16 +479,15 @@ fn main() {
     assert!(of(&dropped, Some("load")).is_empty(), "load isn't drawn");
     assert!(!of(&dropped, Some("tail_source")).is_empty());
 
-    // The block's own layout refused at its declarations, its derived
-    // source written under the diagram's own name, as the build's step
-    // first wrote it: what is refused names `layout` and a line of it,
-    // which it quotes, the file's own line of that number another.
+    // The block's own layout refused at its declarations: what is refused
+    // names `layout` and a line of it, which it quotes, the file's own line
+    // of that number another.
     let unaligned = inputs.run(
         "unaligned",
         UNALIGNED,
         &[
             "--subcells={dir}/subcells".to_string(),
-            "--source={dir}/source/block.stk".to_string(),
+            "--source={dir}/source".to_string(),
         ],
     );
     assert_eq!(unaligned.code, Some(1), "{}", unaligned.printed);
@@ -514,6 +518,40 @@ fn main() {
         "{}",
         deep.printed
     );
+
+    // A directory reused across runs. fixtures/contacts.stk, its own derived
+    // source byte for byte, is written under the diagram's name, and so
+    // again by a run of the same text. The same text under a note, whose own
+    // derived source is `layout`, is refused before it writes anything,
+    // naming the earlier run's file, which a step after would read as this
+    // run's.
+    let first = inputs.run("reused", &contacts, &subcells());
+    assert_eq!(first.code, Some(0), "{}", first.printed);
+    assert!(
+        first.files.contains_key("source/block.stk"),
+        "{:?}",
+        first.files.keys()
+    );
+    let again = inputs.run("reused", &contacts, &subcells());
+    assert_eq!(again.code, Some(0), "{}", again.printed);
+    assert!(
+        again.files == first.files,
+        "a rerun of the same text changed an output"
+    );
+    let noted = inputs.run(
+        "reused",
+        &format!("\"\"\"A note of the file's.\"\"\"\n\n{contacts}"),
+        &subcells(),
+    );
+    assert_eq!(noted.code, Some(2), "{}", noted.printed);
+    assert!(
+        noted
+            .printed
+            .contains("reused/source/block.stk: written by no step of this run"),
+        "{}",
+        noted.printed
+    );
+    assert!(noted.files == first.files, "a refused run wrote");
 }
 
 /// The subcell of turned passives, `PASSIVES`: its part owns C1 and R1 and
@@ -564,4 +602,20 @@ fn passives(inputs: &Inputs) {
         ]
     );
     assert_eq!(turns("declarations.binpb"), Vec::new());
+
+    // A directory reused across runs whose layout calls a subcell of
+    // another name than an earlier run's, whose directory this run would
+    // leave beside its own: refused before it writes anything.
+    let before = inputs.run("renamed", PASSIVES, &subcells());
+    assert_eq!(before.code, Some(0), "{}", before.printed);
+    let renamed = inputs.run("renamed", &PASSIVES.replace("network", "web"), &subcells());
+    assert_eq!(renamed.code, Some(2), "{}", renamed.printed);
+    assert!(
+        renamed
+            .printed
+            .contains("renamed/subcells/level_1/network: written by no step of this run"),
+        "{}",
+        renamed.printed
+    );
+    assert!(renamed.files == before.files, "a refused run wrote");
 }
