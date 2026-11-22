@@ -712,6 +712,24 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual((found["MB"].sa, found["MB"].sb), (1700, 600))
         self.assertEqual((found["MA"].source, found["MB"].source), ("left", "right"))
 
+    def test_a_run_is_its_own_drawings_in_its_cell(self) -> None:
+        """Diffusion of vss against MA's source, drawn by a subcell that the
+        cell flattened (`Shape.scope`), is no part of MA's run, which ends
+        where the cell's own drawing ends it; drawn by the cell itself, it
+        is."""
+        block = _transistors(self.pdk, ("MA", "y", "a", "vss", False))
+        for scope, run, sa in (
+            ("first", Rect(0, 0, 1700, 1000), 600),
+            ("", Rect(-500, 0, 1700, 1000), 1100),
+        ):
+            with self.subTest(scope=scope):
+                cell = Cell(block.name)
+                _along_y(cell, 0, "vss", "a", "y")
+                cell.add("diff", Rect(-500, 0, 0, 1000), "vss", scope=scope)
+                cell.freeze()
+                (ma,) = fingers_lib.fingers(cell, block.package)
+                self.assertEqual((ma.source, ma.diffusion, ma.sa), ("left", run, sa))
+
     def test_source_and_drain_on_one_net(self) -> None:
         block = _transistors(self.pdk, ("MA", "vss", "a", "vss", False))
         cell = Cell(block.name)

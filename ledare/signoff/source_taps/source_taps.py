@@ -61,6 +61,7 @@ finding."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -340,7 +341,9 @@ class _Part:
     def of(
         tech: Tech, cell: Cell, module: circuit_pb2.Module, transform: Transform
     ) -> _Part:
-        """Of `cell`, whose module is `module`, placed by `transform`."""
+        """Of `cell`, whose module is `module`, placed by `transform`, held
+        to the shapes that its own drawing drew (`Shape.scope` ""), not a
+        flattened subcell's, which its own part holds (`_scope_cell`)."""
         mosfets = {
             d.name: d.mosfet
             for d in [*module.netlist.devices, *cell.dummies]
@@ -348,7 +351,8 @@ class _Part:
         }
         drawn: dict[str, list[Rect]] = {}
         for shape in cell.shapes:
-            drawn.setdefault(shape.layer, []).append(shape.rect)
+            if not shape.scope:
+                drawn.setdefault(shape.layer, []).append(shape.rect)
         return _Part(
             cell,
             scoped(tech, cell),
@@ -694,10 +698,15 @@ def _scope_cell(cell: Cell, scope: SubcellScope) -> Cell:
     `cell`'s drawing flattened, in its frame: the shapes of `cell` that its
     own drawing drew (`Shape.scope`), the cell's dummies, and the subcell's
     records of rows, taps and rings, its rows' least figures and its
-    statements of single cuts."""
+    statements of single cuts. Its shapes are its own drawing's, of the
+    scope "", as `_Part` holds a part to its own."""
     back = scope.transform.inverse()
     view = Cell(f"{cell.name}/{scope.path}")
-    view.shapes = [s.transformed(back) for s in cell.shapes if s.scope == scope.path]
+    view.shapes = [
+        dataclasses.replace(s.transformed(back), scope="")
+        for s in cell.shapes
+        if s.scope == scope.path
+    ]
     view.dummies = list(cell.dummies)
     view.transistor_rows = list(scope.transistor_rows)
     view.tap_rows = list(scope.tap_rows)

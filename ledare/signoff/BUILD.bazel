@@ -611,9 +611,15 @@ py_test(
     srcs = ["excepted_end_pads_test.py"],
     deps = [
         ":main",
+        ":report_py_pb2",
+        "//drc:report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/signoff/guidelines",
     ],
 )
 
@@ -623,10 +629,13 @@ py_test(
     srcs = ["gaps_alike_test.py"],
     deps = [
         ":main",
+        ":report_py_pb2",
         ":table",
+        "//drc:report_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:inverter_case",
         "//ledare/layout/routing:graph_texts",
@@ -635,6 +644,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/schematic",
         "//ledare/signoff:estimated",
+        "//ledare/signoff/guidelines",
     ],
 )
 

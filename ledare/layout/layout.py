@@ -2967,6 +2967,44 @@ class Layout:
             )
         }
 
+    def _coincident_cuts(self) -> list[str]:
+        """Each cut that two drawings draw at one place on one layer, the
+        cell's own and a subcell's that it places, or two subcells': one
+        cut, whose records, its end pads' outcomes, the statements that
+        cover it and its count among its via's cuts, two drawings would
+        each claim, and which no reader could give to one of them but by
+        where it stands (decisions/layout_library.md, "A layout flattens
+        each subcell ...")."""
+        drawings = [
+            ("the cell's own", list(self.cell.shapes)),
+            *(
+                (
+                    f"the subcell {i.name}'s",
+                    [s.transformed(i.transform) for s in i.cell.shapes],
+                )
+                for i in sorted(
+                    (i for i in self.cell.instances if i.cell.subcell),
+                    key=lambda i: i.name,
+                )
+            ),
+        ]
+        owners: dict[tuple[str, Rect], str] = {}
+        found: dict[tuple[str, Rect], list[str]] = {}
+        for who, shapes in drawings:
+            for shape in shapes:
+                if not self.tech.is_cut(shape.layer):
+                    continue
+                key = (shape.layer, shape.rect)
+                first = owners.setdefault(key, who)
+                if first != who and who not in found.setdefault(key, [first]):
+                    found[key].append(who)
+        return [
+            f"{' and '.join(whos)} {layer} cuts coincide at {rect}, one cut that "
+            "each drawing would claim: draw it in one of them, where the other "
+            "lands its metal on it"
+            for (layer, rect), whos in found.items()
+        ]
+
     def _assembled(self) -> Cell:
         """The cell assembled with the subcells that it places, as their
         flatten will stand them: an unfinished copy of the cell, its own
@@ -3103,6 +3141,11 @@ class Layout:
                 self.tech.rules.latchup_mark,
                 self.tech.rules.second_ring,
             )
+        # A cut is one drawing's, before G13's finishing reads the cuts by
+        # where they stand.
+        coincident = self._coincident_cuts()
+        if coincident:
+            raise LayoutError(f"{name}: " + "; ".join(coincident))
         if self.tech.rules.HasField("relaxed_line_width_percent"):
             self._relax()
         pinned = {pin.net for pin in self.cell.pins}
@@ -3567,31 +3610,32 @@ class Layout:
             G13Outcome(outcome.line, outcome.reason) for outcome in outcomes
         ]
         # The end-pad guideline reads the completed line at a cut. Its pad
-        # must account for the edge metal just added by the width pass.
-        current = list(_flat(self.cell, self.schematic, "", {}))
+        # must account for the edge metal just added by the width pass. A
+        # subcell's shapes carry its scope (`_flat`'s `scoped`), so that no
+        # statement of the cell's covers a cut that the subcell drew
+        # (relaxed_rules.covers), as the flatten scopes the cell's
+        # statements to its own cuts (subcells.py).
+        current = list(_flat(self.cell, self.schematic, "", {}, scoped=True))
         recorded = {
             (cut.layer, cut.net, cut.rect): cut
             for cut in self.cell.shapes
             if cut.source == cell_pb2.Shape.GENERATED and self.tech.is_cut(cut.layer)
         }
-        # A parent's rail may meet a cut in a finished child. The parent
-        # may add its own pad there; the child never measures or changes
-        # in response to that parent connection.
+        # A parent's rail may meet a cut in a finished child or a subcell.
+        # The parent may add its own pad there; the child never measures or
+        # changes in response to that parent connection. A line there that
+        # the parent's own metal doesn't draw, the child's end on another
+        # metal or along another line, carries the drawing that drew the cut
+        # (`_drawn_landings`), so that no statement of the parent's explains
+        # it (relaxed_rules.covers): the parent explains only a landing that
+        # it draws.
         own_metal = [s for s in self.cell.shapes if s.layer in self.tech.metals]
-        # The cuts of the subcells that the cell places, each its own
-        # drawing's, which its own statements answer for: no statement of
-        # the cell's covers them, where the cell's metal lands on one as on
-        # a child's (relaxed_rules.covers), as the flatten scopes the
-        # cell's statements to its own cuts (subcells.py).
-        foreign = {
-            (shape.layer, shape.rect)
-            for instance in self.cell.instances
-            if instance.cell.subcell
-            for shape in (
-                s.transformed(instance.transform) for s in instance.cell.shapes
-            )
-            if self.tech.is_cut(shape.layer)
+        drawers = {
+            (shape.layer, shape.net, shape.rect): path
+            for path, shape in _flat_by_instance(self.cell, self.schematic)
+            if path and self.tech.is_cut(shape.layer)
         }
+        admitted: dict[tuple[str, str, Rect], str] = {}
         for cut in current:
             if (
                 cut.source != cell_pb2.Shape.GENERATED
@@ -3605,12 +3649,17 @@ class Layout:
                 and metal.rect.overlaps(cut.rect)
                 for metal in own_metal
             ):
-                recorded[(cut.layer, cut.net, cut.rect)] = cut
+                key = (cut.layer, cut.net, cut.rect)
+                recorded[key] = cut
+                admitted[key] = drawers.get(key, cut.scope)
         # The relaxed enclosures of the cuts, by the same rounds, fills and
         # matching as the end pads, and before them, so that a pad widens
         # the landing as relaxed, which the end-pad guideline reads.
         enclosed = tuple(s for s in self._stated if isinstance(s, LeastEnclosures))
-        current = list(_flat(self.cell, self.schematic, "", {}))
+        current = list(_flat(self.cell, self.schematic, "", {}, scoped=True))
+        enclosure_landings = _drawn_landings(
+            relaxed_rules.enclosure_candidates_at_cut, admitted, own_metal, False
+        )
 
         def room_of(shapes: Sequence[Shape]) -> relaxed_rules.Room:
             return relaxed_rules.Room(
@@ -3634,11 +3683,10 @@ class Layout:
             matched_groups=matched_groups,
             no_end_pads=enclosed,
             no_notch_fill=unfilled,
-            candidates=relaxed_rules.enclosure_candidates_at_cut,
+            candidates=enclosure_landings,
             stated_why=relaxed_rules.STATED_ENCLOSURES,
             keep_pins=True,
             match_pads=True,
-            foreign=foreign,
         )
         # A fill that joins several pads is on each of their outcomes, and
         # drawn once.
@@ -3653,7 +3701,7 @@ class Layout:
                     self._add_generated(
                         fill.layer, fill.rect, fill.net, relaxed_strip=True
                     )
-        current = list(_flat(self.cell, self.schematic, "", {}))
+        current = list(_flat(self.cell, self.schematic, "", {}, scoped=True))
         self._end_pads = relaxed_rules.end_pads(
             self.tech,
             list(recorded.values()),
@@ -3663,8 +3711,10 @@ class Layout:
             matched_groups=matched_groups,
             no_end_pads=pads,
             no_notch_fill=unfilled,
+            candidates=_drawn_landings(
+                relaxed_rules.end_pad_candidates_at_cut, admitted, own_metal, True
+            ),
             cut_vias=cut_vias,
-            foreign=foreign,
         )
         for outcome in self._end_pads:
             if outcome.pad is not None:
@@ -3684,7 +3734,7 @@ class Layout:
                 (
                     s.why
                     for s in statements
-                    if relaxed_rules.covers(s, line, cut, cut_vias, foreign)
+                    if relaxed_rules.covers(s, line, cut, cut_vias)
                 ),
                 "",
             )
@@ -3693,7 +3743,9 @@ class Layout:
         # drawing's and its placer's at a subcell's cut, each says the
         # direction of its line, as the pass tells two ends of one cut on
         # one metal apart (subcells.py).
-        directed = self.part is not None or bool(foreign)
+        directed = self.part is not None or any(
+            instance.cell.subcell for instance in self.cell.instances
+        )
         self.cell.end_pad_outcomes = [
             EndPadOutcome(
                 outcome.cut,
@@ -3777,7 +3829,7 @@ class Layout:
             room_of(finished),
             enclosures,
             enclosed,
-            foreign,
+            enclosure_landings,
         )
         self.cell.g13_lines += relaxed_rules.end_cap_findings(
             self.tech, gates, finished, room_of(finished), caps, capped
@@ -4142,18 +4194,29 @@ def _draws(cell: Cell, layer: str, seen: dict[int, bool] | None = None) -> bool:
 
 
 def _flat(
-    cell: Cell, block: Block, prefix: str, outer: Mapping[str, str]
+    cell: Cell,
+    block: Block,
+    prefix: str,
+    outer: Mapping[str, str],
+    scoped: bool = False,
 ) -> Iterator[Shape]:
     """The shapes of `cell` and of the cells placed in it, where they are in
     `cell`, with nets named as in the top cell: a block's ports by the nets
-    they are connected to, its other nets by their path ("X1/n3")."""
-    for item in _flattened(cell, block, prefix, outer):
+    they are connected to, its other nets by their path ("X1/n3"). Where
+    `scoped`, each shape that a subcell placed in `cell` drew carries the
+    subcell's scope, as its flatten will mark it (`Shape.scope`,
+    subcells.py), and `cell`'s own and its blocks' the scope ""."""
+    for item in _flattened(cell, block, prefix, outer, scoped):
         if isinstance(item, Shape):
             yield item
 
 
 def _flattened(
-    cell: Cell, block: Block, prefix: str, outer: Mapping[str, str]
+    cell: Cell,
+    block: Block,
+    prefix: str,
+    outer: Mapping[str, str],
+    scoped: bool = False,
 ) -> Iterator[Shape | PlacedPin]:
     """`_flat`'s shapes, and the pins of the cells placed in `cell`, at any
     depth, where they are in it and named as `_flat` names their nets.
@@ -4162,7 +4225,8 @@ def _flattened(
     that the rows' placement reads too (rows/instances.rs's `own`): its
     shapes are `cell`'s module's, on its nets, named as `cell`'s own are,
     the blocks that it places at their own paths in it, and its pins are
-    claims to its placer, no block's pins."""
+    claims to its placer, no block's pins. Where `scoped`, as `_flat` says.
+    """
 
     def name(net: str) -> str:
         return outer.get(net, prefix + net) if net else ""
@@ -4174,6 +4238,7 @@ def _flattened(
             name(shape.net),
             shape.source,
             shape.relaxed_strip,
+            shape.scope if scoped else "",
         )
     if prefix:
         for pin in cell.pins:
@@ -4192,8 +4257,13 @@ def _flattened(
     }
     for instance in cell.instances:
         if instance.cell.subcell:
-            for item in _flattened(instance.cell, block, prefix, outer):
-                yield item.transformed(instance.transform)
+            for item in _flattened(instance.cell, block, prefix, outer, scoped):
+                moved = item.transformed(instance.transform)
+                if scoped and isinstance(moved, Shape):
+                    moved = replace(
+                        moved, scope=subcells_lib.within(instance.name, moved.scope)
+                    )
+                yield moved
             continue
         child = block.instance(instance.name)
         for item in _flattened(
@@ -4205,6 +4275,68 @@ def _flattened(
             yield item.transformed(instance.transform)
 
 
+def _drawn_landings(
+    read: Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]],
+    admitted: Mapping[tuple[str, str, Rect], str],
+    own: Sequence[Shape],
+    directed: bool,
+) -> Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]]:
+    """`read`, a reading of the landings at a cut that G13's finishing pads
+    (`relaxed_rules.end_pad_candidates_at_cut` or
+    `enclosure_candidates_at_cut`), where at a cut that another drawing
+    drew, one of `admitted` by its layer, net and rectangle, a placed
+    block's or a subcell's, with the path of the drawing that drew it, a
+    landing that `own`, the cell's own metal, doesn't draw carries that
+    drawing's path (`Shape.scope` of its line), so that no statement of the
+    cell's explains it (relaxed_rules.covers). The cell draws a landing
+    where, if `directed`, its metal of the cut's net stands at the station
+    past the cut from which the reading takes the line, through the cut's
+    centre (`end_pads.rs`' `REMOTE`); else where its metal of the cut's net
+    meets the cut on the landing's metal. The cell may still pad the
+    other's end where it has room, as its own judgment."""
+
+    def landings(
+        tech: Tech, cut: Shape, shapes: Sequence[Shape]
+    ) -> list[tuple[Shape, Shape]]:
+        found = read(tech, cut, shapes)
+        drawer = admitted.get((cut.layer, cut.net, cut.rect))
+        if drawer is None:
+            return found
+        return [
+            (
+                line
+                if any(
+                    metal.net == cut.net
+                    and metal.layer == line.layer
+                    and (
+                        _reaches(metal.rect, line.rect, cut.rect)
+                        if directed
+                        else metal.rect.overlaps(cut.rect)
+                    )
+                    for metal in own
+                )
+                else replace(line, scope=drawer),
+                pad,
+            )
+            for line, pad in found
+        ]
+
+    return landings
+
+
+def _reaches(metal: Rect, line: Rect, cut: Rect) -> bool:
+    """Whether `metal` stands at the far station of `line`, the end of a
+    narrow line at `cut` as the end-pad reading gives it, through the
+    cut's centre: the metal from which the reading takes the line, which
+    reaches past the cut to the station along the line (end_pads.rs'
+    `span_at`)."""
+    if line.height > line.width:
+        station = line.y0 if line.y0 < cut.y0 else line.y1
+        return metal.y0 <= station < metal.y1 and metal.x0 <= cut.cx <= metal.x1
+    station = line.x0 if line.x0 < cut.x0 else line.x1
+    return metal.x0 <= station < metal.x1 and metal.y0 <= cut.cy <= metal.y1
+
+
 def _placements(native: NativeRows) -> dict[str, Transform]:
     """Where the rows of cells of ``native`` place their cells, each
     instance's placement, by its name, row by row, left to right."""
@@ -4214,9 +4346,11 @@ def _placements(native: NativeRows) -> dict[str, Transform]:
 def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
     """`_flat`'s shapes of `cell`, each with the instance of `cell` that it
     is in ("" for the cell's own), so that a check of pairs across them
-    can leave a child's own pairs to that child's. A subcell placed in it is
-    transparent (`_flattened`): its own shapes are the cell's, and the
-    blocks that it places are each its own instance."""
+    can leave a child's own pairs to that child's. A subcell placed in it
+    is its own drawing's: its shapes, on the block's nets, carry its path,
+    and the blocks that it places their paths after its own, so that a
+    check of pairs leaves the pairs within it to its drawing's, which
+    judged them by its own statements."""
     found: list[tuple[str, Shape]] = [("", shape) for shape in cell.shapes]
     connections = {
         i.name: {c.port: c.net for c in i.connections}
@@ -4225,7 +4359,10 @@ def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
     for instance in cell.instances:
         if instance.cell.subcell:
             found += [
-                (path, shape.transformed(instance.transform))
+                (
+                    subcells_lib.within(instance.name, path),
+                    shape.transformed(instance.transform),
+                )
                 for path, shape in _flat_by_instance(instance.cell, block)
             ]
             continue

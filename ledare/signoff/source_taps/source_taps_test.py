@@ -1061,6 +1061,69 @@ class FindingsTest(unittest.TestCase):
                 measured = source_taps.sources(top, block.package, tech)
                 self.assertTrue([s for s in measured if s.device == "MN"])
 
+    def test_the_cells_own_rows_are_held_to_its_own_drawing(self) -> None:
+        """A flattened subcell's diffusion against an end of MN's row, which
+        the cell's own drawing drew, on the net of the region there, its
+        source's at one end and its drain's at the other: the row is held
+        to the cell's own drawing alone (`Shape.scope` ""), the subcell's
+        diffusion no part of it nor of its fingers' runs, and drawn again,
+        each source measured as without the subcell."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            tech = Tech(pdk)
+            block, cell = _drawn(pdk)
+            own = source_taps.sources(cell, block.package, tech)
+            mn = sorted(
+                (
+                    f
+                    for f in fingers_lib.fingers(cell, block.package)
+                    if f.device == "MN"
+                ),
+                key=lambda f: f.channel.x0,
+            )
+            self.assertEqual({f.direction for f in mn}, {"y"})
+            run = mn[0].diffusion
+            first, last = mn[0], mn[-1]
+            ends = (
+                ("left", Rect(run.x0 - 600, run.y0, run.x0, run.y1), first, "left"),
+                ("right", Rect(run.x1, run.y0, run.x1 + 600, run.y1), last, "right"),
+            )
+            # A source's region reaches an end of the run, which the
+            # subcell's diffusion there would lengthen.
+            self.assertTrue(any(f.source == edge for _, _, f, edge in ends))
+            for side, against, finger, edge in ends:
+                net = "s" if finger.source == edge else "z"
+                with self.subTest(name, side=side, net=net):
+                    sub = Cell(f"{cell.name}/first")
+                    sub.add("diff", Rect(0, 0, against.width, against.height), net)
+                    sub.subcell = True
+                    sub.freeze()
+                    top = Cell(cell.name)
+                    top.shapes = list(cell.shapes)
+                    top.tap_rows = list(cell.tap_rows)
+                    top.transistor_rows = list(cell.transistor_rows)
+                    top.place("first", sub).transform = Transform(
+                        against.x0, against.y0
+                    )
+                    subcells.flatten(top, block.module)
+                    top.freeze()
+                    found = source_taps.sources(top, block.package, tech)
+
+                    def key(
+                        s: source_taps.Source,
+                    ) -> tuple[str, int, int, float, float]:
+                        return (s.device, s.region.x0, s.region.y0, s.distance, s.least)
+
+                    self.assertEqual(sorted(map(key, found)), sorted(map(key, own)))
+                    self.assertEqual(
+                        [
+                            f.diffusion
+                            for f in fingers_lib.fingers(top, block.package)
+                            if f.device == "MN"
+                        ],
+                        [f.diffusion for f in mn],
+                    )
+
     def test_sources_beside_their_tap_rows_are_within_the_least(self) -> None:
         """MN's and MP's fingers, each between tap rows that the rows stack
         at the least gap, turned up and down: held, none further from its

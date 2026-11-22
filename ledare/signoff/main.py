@@ -118,8 +118,6 @@ def measure(
     found = report.report(cell.name, pdk.name, signoff)
     tech = Tech(pdk)
     recorded_g13: set[tuple[str, str, str, int, int, int, int, str]] = set()
-    recorded_least: set[tuple[str, str, str, int, int, int, int, str]] = set()
-    recorded_pads: set[tuple[str, str, int, int, int, int, str]] = set()
     for path, part, to_top in _cells(cell):
         # The statements of the subcells that the cell's drawing flattened
         # are named by their paths after its own (stick_format.md,
@@ -140,13 +138,6 @@ def measure(
                 recorded = found.stated_gaps_alike.add(path=where, why=held.why)
                 for upper, lower, width in held.gaps:
                     recorded.gaps.add(upper=upper, lower=lower, width=width)
-        # A least-width line is explained by the statements of the drawing
-        # that drew it (`Shape.scope`), the cell's own or a flattened
-        # subcell's, whose scope keeps them.
-        drawn_by = {
-            "": part.least_widths,
-            **{scope.path: scope.least_widths for scope in part.subcells},
-        }
         for finding in part.g13_lines:
             r = finding.line.rect
             key = (
@@ -173,84 +164,8 @@ def measure(
                 why=finding.why,
                 kind=finding.kind,
             )
-        # A least-width line is explained where each drawing that drew it,
-        # the cell's own or a flattened subcell's (`Shape.scope`), states
-        # it, by its own statements, with each one's reason; a line that
-        # one of them doesn't state is no stated line.
-        lines: dict[tuple[str, str, Rect], list[str]] = {}
-        for shape in part.shapes:
-            if shape.layer in tech.metals and min(
-                shape.rect.width, shape.rect.height
-            ) == tech.width(shape.layer):
-                lines.setdefault((shape.net, shape.layer, shape.rect), []).append(
-                    shape.scope
-                )
-        for (net, layer, r), scopes in lines.items():
-            whys = [
-                next(
-                    (
-                        stated.why
-                        for stated in drawn_by.get(scope, ())
-                        if not (stated.nets and net not in stated.nets)
-                        and not (stated.layers and layer not in stated.layers)
-                    ),
-                    None,
-                )
-                for scope in dict.fromkeys(scopes)
-            ]
-            if None in whys:
-                continue
-            for why in dict.fromkeys(w for w in whys if w is not None):
-                key = (part.name, net, layer, r.x0, r.y0, r.x1, r.y1, why)
-                if key not in recorded_least:
-                    recorded_least.add(key)
-                    found.stated_least_widths.add(
-                        cell=part.name, net=net, layer=layer, line=r.proto(), why=why
-                    )
-        for shape, metal, why in excepted_end_pads(tech, part):
-            owners = (
-                ((part.name, shape.rect),)
-                if not path
-                else (
-                    (part.name, shape.rect),
-                    (cell.name, to_top.rect(shape.rect)),
-                )
-            )
-            for owner, rect in owners:
-                key = (owner, metal, rect.x0, rect.y0, rect.x1, rect.y1, why)
-                if key in recorded_pads:
-                    continue
-                recorded_pads.add(key)
-                found.stated_no_end_pads.add(
-                    cell=owner,
-                    net=shape.net,
-                    metal=metal,
-                    cut=cell_pb2.Shape(
-                        layer=shape.layer, net=shape.net, rect=rect.proto()
-                    ),
-                    why=why,
-                )
-        for outcome in part.end_pad_outcomes:
-            for owner, rect in (
-                ((part.name, outcome.cut.rect),)
-                if not path
-                else (
-                    (part.name, outcome.cut.rect),
-                    (cell.name, to_top.rect(outcome.cut.rect)),
-                )
-            ):
-                found.end_pads.add(
-                    cell=owner,
-                    cut=cell_pb2.Shape(
-                        layer=outcome.cut.layer,
-                        net=outcome.cut.net,
-                        rect=rect.proto(),
-                    ),
-                    metal=outcome.metal,
-                    drawn=outcome.drawn,
-                    blocker=outcome.blocker,
-                    statement_why=outcome.statement_why,
-                )
+    record_least_widths(found, tech, cell)
+    record_end_pads(found, tech, cell)
     # The transistors' fingers and the taps, which the tap distance and the
     # tap contacts both read, found once; fingers that can't be recognised
     # are the error of each check that runs and reads them.
@@ -400,6 +315,183 @@ def measure(
         _checked(found, resistor_routing.HAZARD, signoff.routing_over_resistors)
     check_circuit(found, package, pdk, filled, held, dummies(library), bins)
     return found
+
+
+def record_least_widths(
+    found: report_pb2.SignoffReport, tech: Tech, cell: Cell
+) -> None:
+    """Records in `found` the least-width lines of `cell` and of each cell
+    in it (`least_width_lines`), each under its cell, once: a line that
+    each drawing that drew it states among the stated ones, with each
+    drawing's reason, and a drawing's line that it doesn't state among the
+    unstated ones, which a DFM.2 marker's reader holds each drawing to."""
+    recorded: set[tuple[str, str, str, str, int, int, int, int, str]] = set()
+    for _, part, _ in _cells(cell):
+        for net, layer, r, scope, why in least_width_lines(tech, part):
+            key = (part.name, scope, net, layer, r.x0, r.y0, r.x1, r.y1, why)
+            if key in recorded:
+                continue
+            recorded.add(key)
+            (found.stated_least_widths if why else found.unstated_least_widths).add(
+                cell=part.name,
+                net=net,
+                layer=layer,
+                line=r.proto(),
+                why=why,
+                scope=scope,
+            )
+
+
+def least_width_lines(
+    tech: Tech, part: Cell
+) -> Iterator[tuple[str, str, Rect, str, str]]:
+    """Each least-width metal line of `part`'s own, by net, layer and
+    rectangle, with each drawing that drew it, the cell's own or a
+    flattened subcell's (`Shape.scope`), whose scope keeps its statements,
+    and that drawing's reason, once for each: the line is explained, its
+    reason not empty, only where each drawing that drew it states it,
+    each by its own statements; else each drawing that doesn't is given
+    with no reason, and the others not at all. A reader of a DFM.2 marker
+    takes a statement only where each drawing whose line meets the marker
+    states one of them there (`guidelines.stated_width_why`)."""
+    drawn_by = {
+        "": part.least_widths,
+        **{scope.path: scope.least_widths for scope in part.subcells},
+    }
+    lines: dict[tuple[str, str, Rect], list[str]] = {}
+    for shape in part.shapes:
+        if shape.layer in tech.metals and min(
+            shape.rect.width, shape.rect.height
+        ) == tech.width(shape.layer):
+            lines.setdefault((shape.net, shape.layer, shape.rect), []).append(
+                shape.scope
+            )
+    for (net, layer, r), scopes in lines.items():
+        whys = {
+            scope: next(
+                (
+                    stated.why
+                    for stated in drawn_by.get(scope, ())
+                    if not (stated.nets and net not in stated.nets)
+                    and not (stated.layers and layer not in stated.layers)
+                ),
+                "",
+            )
+            for scope in dict.fromkeys(scopes)
+        }
+        stated = all(whys.values())
+        for scope, why in whys.items():
+            if stated or not why:
+                yield net, layer, r, scope, why
+
+
+def record_end_pads(found: report_pb2.SignoffReport, tech: Tech, cell: Cell) -> None:
+    """Records in `found` the end pads of `cell` and of each cell in it:
+    each cut whose end pads a `no_end_pads` statement excepts
+    (`excepted_end_pads`), with each line that lands on it on the
+    statement's metal (`EndPadLanding`), and each outcome of the end-pad
+    pass, under the cell whose drawing it is and under `cell`, where `cell`
+    places it, each with the drawing that drew the cut, the line or judged
+    the end, by its path in the cell that it is recorded under
+    (`StatedNoEndPad.scope`), and a landing and an outcome with its line's
+    direction, in that cell's frame. A reader matches a statement to an
+    end by them, never by the cut alone, as two drawings may each judge an
+    end of one cut (layout/subcells.py)."""
+    recorded: set[tuple[str, str, str, int, int, int, int, str]] = set()
+    landed: set[tuple[str, str, str, str, int, int, int, int, str, str]] = set()
+    for path, part, to_top in _cells(cell):
+        owners = [(part.name, Transform(), "")]
+        if path:
+            owners.append((cell.name, to_top, path))
+        metal_of: dict[tuple[str, str], list[Shape]] = {}
+        for shape in part.shapes:
+            if shape.layer in tech.metals and not shape.relaxed_strip:
+                metal_of.setdefault((shape.layer, shape.net), []).append(shape)
+        for shape, metal, why in excepted_end_pads(tech, part):
+            # Each line that lands on the cut there, of whichever drawing
+            # drew it, by its direction, which a reader holds each to its
+            # own drawing's statement or its own reason.
+            for line in metal_of.get((metal, shape.net), []):
+                if not line.rect.overlaps(shape.rect):
+                    continue
+                for owner, frame, at in owners:
+                    rect = frame.rect(shape.rect)
+                    along = _along(frame.rect(line.rect))
+                    scope = _within(at, line.scope)
+                    key = (
+                        owner,
+                        shape.layer,
+                        metal,
+                        scope,
+                        rect.x0,
+                        rect.y0,
+                        rect.x1,
+                        rect.y1,
+                        along,
+                        shape.net,
+                    )
+                    if key in landed:
+                        continue
+                    landed.add(key)
+                    found.end_pad_landings.add(
+                        cell=owner,
+                        cut=cell_pb2.Shape(
+                            layer=shape.layer, net=shape.net, rect=rect.proto()
+                        ),
+                        metal=metal,
+                        along=along,
+                        scope=scope,
+                    )
+            for owner, frame, at in owners:
+                rect = frame.rect(shape.rect)
+                scope = _within(at, shape.scope)
+                key = (owner, scope, metal, rect.x0, rect.y0, rect.x1, rect.y1, why)
+                if key in recorded:
+                    continue
+                recorded.add(key)
+                found.stated_no_end_pads.add(
+                    cell=owner,
+                    net=shape.net,
+                    metal=metal,
+                    cut=cell_pb2.Shape(
+                        layer=shape.layer, net=shape.net, rect=rect.proto()
+                    ),
+                    why=why,
+                    scope=scope,
+                )
+        for outcome in part.end_pad_outcomes:
+            for owner, frame, at in owners:
+                along = outcome.along
+                if along and frame.rotation % 180:
+                    along = "x" if along == "y" else "y"
+                found.end_pads.add(
+                    cell=owner,
+                    cut=cell_pb2.Shape(
+                        layer=outcome.cut.layer,
+                        net=outcome.cut.net,
+                        rect=frame.rect(outcome.cut.rect).proto(),
+                    ),
+                    metal=outcome.metal,
+                    drawn=outcome.drawn,
+                    blocker=outcome.blocker,
+                    statement_why=outcome.statement_why,
+                    along=along,
+                    scope=_within(at, outcome.scope),
+                )
+
+
+def _along(line: Rect) -> str:
+    """The direction of `line`, as G13's end-pad pass gives its line's
+    (`EndPadOutcome.along`): "y" where it is taller than wide, else "x"."""
+    return "y" if line.height > line.width else "x"
+
+
+def _within(path: str, scope: str) -> str:
+    """The path, in a cell, of the drawing `scope` of the cell at `path` in
+    it, `path` "" for the cell itself (layout/subcells.py's `within`)."""
+    if not path:
+        return scope
+    return f"{path}/{scope}" if scope else path
 
 
 def excepted_end_pads(tech: Tech, part: Cell) -> Iterator[tuple[Shape, str, str]]:

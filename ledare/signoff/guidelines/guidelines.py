@@ -109,24 +109,45 @@ def places(findings: Sequence[Finding]) -> str:
 def stated_width_why(
     finding: Finding, signoff: signoff_pb2.SignoffReport | None
 ) -> str:
-    """Why a DFM.2 marker's line keeps the least width, if stated."""
+    """Why a DFM.2 marker's line keeps the least width, if stated: the
+    reason of a stated line that the marker meets, where each drawing whose
+    least-width line meets it (`StatedLeastWidth.scope`), a line that it
+    drew unstated among them (`unstated_least_widths`), states a line that
+    it meets; "" where none does, or where one drawing's line meets it
+    unstated and none of that drawing's that meets it is stated, as a
+    wire that a cell continues from a subcell's stated one, or a line
+    beside it."""
     if signoff is None:
         return ""
     layer = "m" + finding.output.rsplit("Metal", 1)[-1]
     for place in finding.violation.places:
         if not place.HasField("bounds_nm"):
             continue
-        r = place.bounds_nm
-        for stated in signoff.stated_least_widths:
-            s = stated.line
-            if (
-                stated.cell == place.cell
-                and stated.layer == layer
-                and max(r.x0, s.x0) < min(r.x1, s.x1)
-                and max(r.y0, s.y0) < min(r.y1, s.y1)
-            ):
-                return stated.why
+        stated = [
+            line for line in signoff.stated_least_widths if _meets(line, place, layer)
+        ]
+        unstated = {
+            line.scope
+            for line in signoff.unstated_least_widths
+            if _meets(line, place, layer)
+        }
+        if stated and not unstated - {line.scope for line in stated}:
+            return stated[0].why
     return ""
+
+
+def _meets(
+    line: signoff_pb2.StatedLeastWidth, place: report_pb2.Place, layer: str
+) -> bool:
+    """Whether `line`, of `layer`, shares area with a marker's `place`, in
+    its cell."""
+    r, s = place.bounds_nm, line.line
+    return (
+        line.cell == place.cell
+        and line.layer == layer
+        and max(r.x0, s.x0) < min(r.x1, s.x1)
+        and max(r.y0, s.y0) < min(r.y1, s.y1)
+    )
 
 
 def _pad_metal(finding: Finding) -> str:
@@ -161,20 +182,94 @@ def _at_cut(finding: Finding, cell: str, cut: cell_pb2.Rect) -> bool:
     )
 
 
+def _pad_cut(finding: Finding) -> str:
+    """The cut layer of a DMF.5 output: "DMF.5_Via1_Metal1"'s via1, and
+    the contact's for "DMF.5_Contact_Poly2"; "" where it names none."""
+    parts = finding.output.split("_")
+    return parts[1].lower() if len(parts) > 2 else ""
+
+
+def _stated_at(
+    finding: Finding, signoff: signoff_pb2.SignoffReport
+) -> list[signoff_pb2.StatedNoEndPad]:
+    """The `no_end_pads` statements at a DMF.5 marker's cut, of its layer,
+    on its metal, of whichever drawing drew the cut."""
+    layer, metal = _pad_cut(finding), _pad_metal(finding)
+    return [
+        stated
+        for stated in signoff.stated_no_end_pads
+        if stated.metal == metal
+        and stated.cut.layer == layer
+        and _at_cut(finding, stated.cell, stated.cut.rect)
+    ]
+
+
+def _end_reasons(
+    finding: Finding, signoff: signoff_pb2.SignoffReport
+) -> list[tuple[bool, str, signoff_pb2.EndPadFinding | None]] | None:
+    """Each end at a DMF.5 marker's cut, of its layer, on its metal, that
+    the marker may be of, with its own reason, whether a statement's and
+    which; None where an end says no reason. The ends are those that G13's
+    end-pad pass judged (`end_pads`) and the lines that land on a stated
+    cut (`end_pad_landings`), each by its cell, the drawing that drew or
+    judged it and its direction. An end that the pass padded, or found
+    already covered, is no end that the marker is of; any other's reason
+    is a blocker that the pass measured, else a statement of its own
+    drawing at the cut (`StatedNoEndPad.scope`) or the one that its
+    outcome names. One drawing's reason is never another's end's, where a
+    placer's metal lands on a subcell's cut (layout/subcells.py), and a
+    cut's never another cut's on another layer at the same place."""
+    layer, metal = _pad_cut(finding), _pad_metal(finding)
+    stated = _stated_at(finding, signoff)
+    ends: dict[tuple[str, str, str], list[signoff_pb2.EndPadFinding]] = {}
+    for outcome in signoff.end_pads:
+        if (
+            outcome.metal == metal
+            and outcome.cut.layer == layer
+            and _at_cut(finding, outcome.cell, outcome.cut.rect)
+        ):
+            ends.setdefault((outcome.cell, outcome.scope, outcome.along), []).append(
+                outcome
+            )
+    for landing in signoff.end_pad_landings:
+        if (
+            landing.metal == metal
+            and landing.cut.layer == layer
+            and _at_cut(finding, landing.cell, landing.cut.rect)
+        ):
+            ends.setdefault((landing.cell, landing.scope, landing.along), [])
+    found: list[tuple[bool, str, signoff_pb2.EndPadFinding | None]] = []
+    for (cell, scope, _), outcomes in ends.items():
+        if any(o.drawn or o.blocker == "already covered" for o in outcomes):
+            continue
+        blocker = next((o for o in outcomes if o.blocker), None)
+        if blocker is not None:
+            found.append((False, blocker.blocker, blocker))
+            continue
+        why = next(
+            (s.why for s in stated if (s.cell, s.scope) == (cell, scope)),
+            next((o.statement_why for o in outcomes if o.statement_why), ""),
+        )
+        if not why:
+            return None
+        found.append((True, why, outcomes[0] if outcomes else None))
+    return found
+
+
 def stated_pad_why(finding: Finding, signoff: signoff_pb2.SignoffReport | None) -> str:
     """Why a DMF.5 marker's cut keeps its end without a pad, as a block's
-    `no_end_pads` statement says; "" where none covers it."""
+    `no_end_pads` statement says; "" where none covers it. There must be
+    evidence of each end that the marker may be of, each its own drawing's
+    statement's (`_end_reasons`): a subcell's statement explains no end of
+    its placer's where the placer's metal lands on the subcell's cut, nor
+    one that a blocker keeps, which `measured_pad_blocker` gives, nor a
+    marker at a cut where no end is known."""
     if signoff is None:
         return ""
-    metal = _pad_metal(finding)
-    return next(
-        (
-            stated.why
-            for stated in signoff.stated_no_end_pads
-            if stated.metal == metal and _at_cut(finding, stated.cell, stated.cut.rect)
-        ),
-        "",
-    )
+    reasons = _end_reasons(finding, signoff)
+    if not reasons or not all(stated for stated, _, _ in reasons):
+        return ""
+    return reasons[0][1]
 
 
 def measured_pad_blocker(
@@ -187,37 +282,29 @@ def measured_pad_blocker(
     wants the same room, or a block's `no_notch_fill` statement
     (`NO_NOTCH_FILL`); "" where it recorded none, or drew the pad, or found
     the end already covered, each a difference between Ledare's reading
-    of DMF.5 and the deck's."""
+    of DMF.5 and the deck's, or where another end that it left without a
+    pad at the cut, of whichever drawing judged it, says no reason of its
+    own (`_end_reasons`)."""
     if signoff is None:
         return ""
-    metal = _pad_metal(finding)
-    return next(
-        (
-            outcome.blocker
-            for outcome in signoff.end_pads
-            if outcome.metal == metal
-            and outcome.blocker
-            and outcome.blocker != "already covered"
-            and _at_cut(finding, outcome.cell, outcome.cut.rect)
-        ),
-        "",
-    )
+    reasons = _end_reasons(finding, signoff) or []
+    return next((why for stated, why, _ in reasons if not stated), "")
 
 
 def stated_fill_why(finding: Finding, signoff: signoff_pb2.SignoffReport | None) -> str:
     """Why a generated DMF.5 marker's cut keeps its end without a pad that
     needs G13's same-net fill, as a block's `no_notch_fill` statement
-    says; "" where none keeps it out."""
+    says; "" where none keeps it out, or where another end at the cut that
+    the pass left without a pad says no reason of its own
+    (`_end_reasons`)."""
     if signoff is None:
         return ""
-    metal = _pad_metal(finding)
+    reasons = _end_reasons(finding, signoff) or []
     return next(
         (
             outcome.statement_why
-            for outcome in signoff.end_pads
-            if outcome.metal == metal
-            and outcome.blocker == NO_NOTCH_FILL
-            and _at_cut(finding, outcome.cell, outcome.cut.rect)
+            for stated, why, outcome in reasons
+            if not stated and why == NO_NOTCH_FILL and outcome is not None
         ),
         "",
     )

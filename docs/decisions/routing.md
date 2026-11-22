@@ -69,14 +69,22 @@ generated cut of the cell, the routing's vias, `Layout.via`'s stacks and the
 rows' and the passives' contacts and taps alike, and a child's cut that the
 cell's own metal lands on, where the descriptor names the cut's conductor for an
 end pad (layout_library.md, "A finished cell draws G13's wider metal lines and
-cut end pads by default ..."), and fills the notch that a pad would leave beside
-more of its net, routed, drawn directly or a child's alike (layout_library.md,
-"G13 fills with a net's metal the notch ..."), as the lowering fills the gap of
-two shapes of one conductor ("The lowering fills the gap between two shapes of
-one net ..."). A cut drawn with `Layout.add` is the block's own, whose DMF.5
-finding the block answers. *Rejected:* widening picture columns alone (misses
-other clients' and direct routes), and reconstructing which drawing made a cut
-from a flattened GDS (loses it).
+cut end pads by default ..."), where a statement of the cell's explains only the
+landing that the cell's own metal draws, on its conductor and along its line:
+the child's own ends at its cut, which the cell may still pad where the child
+had no room, carry the child's drawing, and no statement of the cell's explains
+them; and fills the notch that a pad would leave beside more of its net, routed,
+drawn directly or a child's alike (layout_library.md, "G13 fills with a net's
+metal the notch ..."), as the lowering fills the gap of two shapes of one
+conductor ("The lowering fills the gap between two shapes of one net ..."). A
+cut drawn with `Layout.add` is the block's own, whose DMF.5 finding the block
+answers. *Rejected:* widening picture columns alone (misses other clients' and
+direct routes); reconstructing which drawing made a cut from a flattened GDS
+(loses it); the cell's statements covering every end at a child's cut that its
+metal lands on (a parent landing on m2 gave the child's m1 end a reason by its
+statement of m1, an end that it never drew); and the cell leaving the child's
+ends there unread (the dac comparator pads the capacitor array's m4 ends, which
+the array had no room for at its boundary).
 
 **Extract the routing-construction core on placed terminals first.**
 `layout/routing` owns graph values, spatial orders, transforms, metric
