@@ -1174,6 +1174,12 @@ correspondences:
     vss_left@vss ~ vss_right@vss
     vss/tail.vss.sd.3 ~ vss/tail.vss.sd.5
     vss/tail.vss.sd.4 ~ vss/tail.vss.sd.4
+  mirror_x(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates}, within = [high, high], why = "the end track's free end at the mirror place of the other net's step, its image, which the frame's mirror_x, pairing the steps, gives it none of"): mirror_x about pmos.outn.sd.14, pmos.outp.sd.17
+    outp_gates@high ~ outn_gates@high
+    outn_step4@high ~ high.outp.right
+  mirror_x(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates}, within = [low, low], why = "the end track's free end at the mirror place of the other net's step, its image, which the frame's mirror_x, pairing the steps, gives it none of"): mirror_x about pmos.outn.sd.14, pmos.outp.sd.17
+    outp_gates@low ~ outn_gates@low
+    outp_step4@low ~ low.outn.left
   half_turn(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4}, within = [high, low]): half_turn about pmos.outn.sd.14, pmos.outp.sd.17, free in y
     outn_step4@high ~ outp_step4@low
     high.outp.right ~ low.outn.left
@@ -2323,7 +2329,9 @@ provenance:
   above(pair, t_tail_tail)/row.pair/t_tail_tail.tail/tail.tail.sd.1-tail.tail.sd.2: strongarm.stk:163:25: the order of `t_tail_tail` below `pair`, the nearest band above its row `tail`
   above(t_tail_tail, vss)/t_tail_tail.tail/tail.tail.sd.1-tail.tail.sd.2/row.vss: strongarm.stk:163:25: the order of `t_tail_tail` above `vss`, the nearest band below its row `tail`
   mirror_x(nets = {"M1.d": "M10.d", "inp": "inn", "outp": "outn"}, columns = {vss_left: vss_right, clkb_left: clkb_right, vdd_left: vdd_right, m1d_trunk: m10d_trunk, m1d_land: m10d_land, clk_left: clk_right, outp_gates: outn_gates, outn: outp, inp: inn, clk: clk, tail_trunk: tail_trunk, outp_step4: outn_step4}): strongarm.stk:199:17: the correspondence of a mirror_x
-  half_turn(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4}, within = [high, low]): strongarm.stk:223:17: the correspondence of a half_turn
+  mirror_x(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates}, within = [high, high], why = "the end track's free end at the mirror place of the other net's step, its image, which the frame's mirror_x, pairing the steps, gives it none of"): strongarm.stk:223:17: the correspondence of a mirror_x
+  mirror_x(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates}, within = [low, low], why = "the end track's free end at the mirror place of the other net's step, its image, which the frame's mirror_x, pairing the steps, gives it none of"): strongarm.stk:233:17: the correspondence of a mirror_x
+  half_turn(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4}, within = [high, low]): strongarm.stk:243:17: the correspondence of a half_turn
   left_end(vdd), vdd_left, right_end(vdd)/vdd_left/t_vdd_2-t_vdd: strongarm.stk:12:17: the hold of `vdd_left` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(vss2), m1d_trunk, right_end(vss2)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:13:17: the hold of `m1d_trunk` within the width of `vss2`, as `columns` writes it between the band's ends
   left_end(pmos), m1d_land, right_end(pmos)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:15:17: the hold of `m1d_land` within the width of `pmos`, as `columns` writes it between the band's ends

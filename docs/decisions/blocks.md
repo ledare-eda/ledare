@@ -1441,13 +1441,35 @@ Not OK. The diagram states `width(["outp", "outn"], 310, layers = ["m2"])` on
 that variant alone (`when = gf180 and four_tracks`), the user's decision of
 2026-11-21, to follow the guideline and pay the height: the tracks stand apart
 by the wider wire's pitch, and every cut keeps its relaxed enclosure, for 90 nm
-of the cell's height, 317.5 rather than 316.1 µm². *Rejected:* the rating left
-Not OK, which verification.md allows, as both findings carry their recorded
-blocker (the user preferred the guideline); dropping the outputs' `m2` end pads
-(it loses the pads); two cuts at those vias (against the outputs' stated single
-cuts); a statement on the crossing's middle tracks alone (a `width` sizes a
-net's metal on a layer, and no statement sizes one track); the statement on the
-three levels' cell or on sky130A (neither has the finding).
+of the cell's height, 317.5 rather than 316.1 µm². Since the outer tracks' free
+ends stand at the other output's steps' mirror places (below), the cuts keep
+their relaxed enclosure without the statement too, in a cell 60 nm shorter,
+322.9 rather than 323.8 µm², but the relaxed line width falls Not OK there: 4
+lines with room left at the least width, whose net's mirror image has no drawn
+line to widen alike; so the statement stays, for the guideline. *Rejected:* the
+rating left Not OK, which verification.md allows, as both findings carry their
+recorded blocker (the user preferred the guideline); dropping the outputs' `m2`
+end pads (it loses the pads); two cuts at those vias (against the outputs'
+stated single cuts); a statement on the crossing's middle tracks alone (a
+`width` sizes a net's metal on a layer, and no statement sizes one track); the
+statement on the three levels' cell or on sky130A (neither has the finding).
+
+**The StrongARM's four tracks place their outer tracks' free ends at the mirror
+places of the other output's steps, by a `mirror_x` of each outer track alone.**
+`high` and `low` each carry one output's free end facing the other output's step
+across the axis; the frame's `mirror_x` pairs the steps and the half turn pairs
+the ends with each other, which places neither, so the lowering drew each where
+its objective put it, on gf180mcuD `outn`'s end on `low` a stub at its join.
+Each outer track's own `mirror_x`, pairing the gates' columns and leaving the
+steps unpaired, the crossings cases' form (stick_format.md, "Free ends"), stands
+each end at the step's mirror place: on gf180mcuD the threshold without mismatch
+after layout from -0.775 to -0.156 mV to -0.100 to -0.019 mV, for 420 nm of the
+cell's height, 323.8 µm² from 317.5 within the use's 345, the worst decision
+1.023 ns from 989.3 ps and the outputs' wiring resistances' nearest symmetry
+comparison 0.382 of the limit from 0.336; on sky130A the same cell, its steps
+140 nm nearer the axis. *Rejected:* the middle tracks' ends placed alike (each
+would stand at the other output's step's mirror place, inside that output's run
+on its track); the ends left unplaced (the threshold above).
 
 **The StrongARM's picture has a tap row between the latch and the pair, on both
 PDKs, which holds every diffusion within sky130A's 6 µm of a tap.** sky130A
