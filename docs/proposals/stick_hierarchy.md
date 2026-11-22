@@ -1,14 +1,17 @@
 # Proposal: hierarchy in Stick
 
-Status: Phase 1 is mostly built, Phase 2 is under way, and Phase 3 isn't
-started. Of Phase 1, steps 1 to 7 are merged, with the rows' placement's
-follow-ups and most of step 9; step 8, the DAC comparator drawn from its
-diagram, is in review, and step 9's last part, which deletes `instance`,
-`side_by_side` and `connect`, follows it. Of Phase 2, step 10, Stick's reading
-of `def` (S0), is merged, and of step 11 a subcell's part, a cut of its block's
-circuit (S1), and the rows' placement of a subcell (R). Written on 2026-11-20
-from a design discussion with the user, whose decisions are in
-[The user's decisions](#the-users-decisions), and from a read of the code that
+Status: Phase 1 is done, Phase 2 is under way, and Phase 3 isn't started. Of
+Phase 1, steps 1 to 9 are merged, with the rows' placement's follow-ups: the
+buffer and the DAC comparator are drawn from their diagrams, Ledare's fixtures
+are diagrams or place cells by `Cell.place`, and `instance`, `side_by_side` and
+`connect` are deleted. Of Phase 2, the proposal in `def` form (Q0), step 10,
+Stick's reading of `def` (S0), and step 12, a pin on a strap (Q9), are merged,
+and of step 11 a subcell's part, a cut of its block's circuit (S1), the rows'
+placement of a subcell (R), its drawing held through `finish`'s checks and
+checked as a cut (D1), flattened as `finish`'s last step (D2), and the build of
+its chain at depth 1 (Q4). Written on 2026-11-20 from a design discussion with
+the user, whose decisions are in [The user's decisions](#the-users-decisions),
+and from a read of the code that
 [What the code does today](#what-the-code-does-today) records. The words that it
 introduces are provisional until step 1 settles them with the thread that owns
 Stick. Phase 2 was revised on 2026-11-21 by the user's later decisions: a
@@ -962,10 +965,12 @@ they are reached.
 7. **The buffer.**
 8. **The DAC comparator.**
 9. **`instance`, `side_by_side` and `connect` deleted,** once the parents in
-   Python that use them are diagrams or place cells by `Cell.place`: of them,
-   two are blocks, the buffer and the DAC comparator (steps 7 and 8); the others
-   are Ledare's fixtures and test helpers, and the tests that build fixtures
-   with them.
+   Python that used them were diagrams or placed cells by `Cell.place`: of them,
+   two were blocks, the buffer and the DAC comparator (steps 7 and 8); the
+   others were Ledare's fixtures and test helpers, which became diagrams, built
+   as cached fixture blocks (`stick_block_test`, `chain_fixture`,
+   `passives_fixture`), or place their children by `Cell.place` with wires of
+   their own; the tests of the three methods themselves went with them.
 
 **Phase 2: subcells.**
 
@@ -1135,11 +1140,11 @@ the MR that changes what the entry governs.
   subcells, and a block's `subcell_depth` bounds their nesting (step 11).
 - [decisions/layout_library.md](../decisions/layout_library.md#hierarchy-and-pins),
   "Blocks side by side are as close as the rules between their shapes allow."
-  and "A run of `connect` calls, ...": the first becomes the rows' placement's,
-  and the second goes with `connect` (step 9). "A layout is a cell per module:
-  ..." gains what a subcell is: a finished child through its placer's checks,
-  flattened as `finish`'s last step, its records kept in their scopes, so that a
-  cut has no cell of its own (step 11).
+  and "A run of `connect` calls, ...": the first became the rows' placement's,
+  and the second went with `connect` (step 9, done). "A layout is a cell per
+  module: ..." gains what a subcell is: a finished child through its placer's
+  checks, flattened as `finish`'s last step, its records kept in their scopes,
+  so that a cut has no cell of its own (step 11).
 - [decisions/layout_library.md](../decisions/layout_library.md#resistors-capacitors-and-diodes),
   "MIM capacitors keep their width along x.": it gains the figures swapped in
   the reference for a subcell turned a quarter (step 11).

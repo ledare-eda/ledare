@@ -1448,8 +1448,8 @@ class ShapesTest(unittest.TestCase):
 
 
 class CutsTest(unittest.TestCase):
-    """Direct drawing draws one cut unless its call asks for more: `via`,
-    `route` and `connect` take `cuts=2` for two in a row about the point,
+    """Direct drawing draws one cut unless its call asks for more: `via` and
+    `route` take `cuts=2` for two in a row about the point,
     along `along`, x unless given (decisions/layout_library.md, "Direct
     drawing draws one cut unless it asks for more, ...")."""
 
@@ -1523,26 +1523,12 @@ class CutsTest(unittest.TestCase):
                         (pad,) = self.cuts(layout, metal)
                         self.assertTrue(pad.contains(both), (metal, pad, both))
 
-    def test_route_and_connect_draw_the_cuts_asked_for(self) -> None:
+    def test_route_draws_the_cuts_asked_for(self) -> None:
         start = Shape("m1", Rect(0, 0, 2000, 400), "a")
         self.layout.route("a", start, 4000, "m3", cuts=2, along="y")
         for layer in ("via1", "via2"):
             first, second = self.cuts(self.layout, layer)
             self.assertEqual((first.cx, second.cx), (4000, 4000), layer)
-        layout = _two(units.um(2), self.pdk)
-        x1 = layout.instance("X1")
-        x2 = layout.instance("X2")
-        x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-        layout.connect("a", cuts=2, along="y")
-        # Two cuts on each via down to each block's pin.
-        drawn = [
-            r
-            for r in self.cuts(layout, "via3")
-            if any(i.bbox.x0 <= r.cx <= i.bbox.x1 for i in (x1, x2))
-        ]
-        self.assertEqual(len(drawn), 4)
-        for left, right in ((drawn[0], drawn[1]), (drawn[2], drawn[3])):
-            self.assertEqual(left.cx, right.cx)
 
     def test_cuts_and_axes_that_it_refuses(self) -> None:
         start = Shape("m1", Rect(0, 0, 2000, 400), "a")
@@ -1557,10 +1543,6 @@ class CutsTest(unittest.TestCase):
                     self.layout.via("a", 0, 0, "m1", "m2", cuts=cuts, along=along)
                 with self.assertRaisesRegex(LayoutError, message):
                     self.layout.route("a", start, 4000, "m3", cuts=cuts, along=along)
-                layout = _two(units.um(2), self.pdk)
-                layout.instance("X1")
-                with self.assertRaisesRegex(LayoutError, message):
-                    layout.connect("a", cuts=cuts, along=along)
         # A refused call draws nothing.
         self.assertEqual(self.layout.cell.shapes, [])
 
@@ -2108,49 +2090,6 @@ class HierarchyTest(unittest.TestCase):
         )
         self.assertEqual(len(cell.library(self.pdk.name).cells), 3)
 
-    def test_connect_joins_blocks_side_by_side(self) -> None:
-        layout = _two(units.um(2), self.pdk)
-        x1 = layout.instance("X1")
-        x2 = layout.instance("X2")
-        x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-        for net in ("a", "y1", "y2", "vdd", "vss"):
-            layout.connect(net)
-        cell = layout.finish()
-        box = cell.bbox
-        trunks = {}
-        for net in ("a", "y1", "y2", "vdd", "vss"):
-            # A port's wire spans the cell, and is its pin.
-            (trunk,) = [p.rect for p in cell.pins if p.net == net and p.layer == "m4"]
-            trunks[net] = trunk
-            with self.subTest(net):
-                self.assertEqual((trunk.x0, trunk.x1), (box.x0, box.x1))
-                self.assertIn(Shape("m4", trunk, net), cell.shapes)
-        # A via down to each block's pin of the net.
-        vias = sorted(
-            (s.rect.cx, s.rect.cy)
-            for s in cell.shapes
-            if s.layer == "via3" and s.net == "a"
-        )
-        pins = sorted((i.pin("a").rect.cx, trunks["a"].cy) for i in cell.instances)
-        self.assertEqual(vias, pins)
-        # The wires are apart.
-        ys = sorted(trunk.cy for trunk in trunks.values())
-        width = trunks["a"].height
-        for low, high in zip(ys, ys[1:]):
-            self.assertGreaterEqual(high - low, width + 280)
-
-    def test_connect_needs_pins_that_overlap_vertically(self) -> None:
-        layout = _two(units.um(2), self.pdk)
-        with self.assertRaisesRegex(LayoutError, "no placed block has a pin on a"):
-            layout.connect("a")
-        x1 = layout.instance("X1")
-        x2 = layout.instance("X2")
-        x2.place(left=x1.bbox.x0, bottom=x1.bbox.y1 + 2000)
-        with self.assertRaisesRegex(
-            LayoutError, "the pins of a don't overlap vertically"
-        ):
-            layout.connect("a")
-
     def test_a_module_has_one_cell(self) -> None:
         # Parameters that differ only in how they are written make the same
         # module, so both instances place one cell.
@@ -2262,28 +2201,17 @@ class HierarchyTest(unittest.TestCase):
         ):
             placing.draw(units.um(3), self.pdk, other)
 
-    def test_every_instance_is_placed_once(self) -> None:
+    def test_every_instance_is_placed(self) -> None:
         partial = _two(units.um(4), self.pdk)
-        partial.instance("X1")
-        with self.assertRaisesRegex(LayoutError, "X1 is placed more than once"):
-            partial.instance("X1")
+        partial.cell.place(
+            "X1",
+            partial.children.cell("X1", partial.schematic.instance("X1"), partial.pdk),
+        )
         with self.assertRaisesRegex(
             LayoutError,
-            r"instance X2 is not placed \(with Cell.place or Layout.instance, or in a "
-            r"row of cells\)",
+            r"instance X2 is not placed \(in a row of cells, or Cell.place\)",
         ):
             partial.finish()
-
-    def test_instances_are_blocks_made_by_generators(self) -> None:
-        with self.assertRaisesRegex(LayoutError, "has no instance 'M1'"):
-            Layout(inverter(units.um(1), self.pdk), self.pdk).instance("M1")
-        netlist = Netlist()
-        netlist.add(
-            "X1", _handmade_inverter(self.pdk), a="a", y="y", vdd="vdd", vss="vss"
-        )
-        handmade = netlist.build("handmade", _PORTS)
-        with self.assertRaisesRegex(LayoutError, "not made by a schematic generator"):
-            Layout(handmade, self.pdk).instance("X1")
 
 
 class GeneratorTest(unittest.TestCase):

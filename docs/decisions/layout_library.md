@@ -53,10 +53,10 @@ data, the circuit's package and module, the rules, the rows' names, frames and
 kinds, and on the circuit's symmetry, `circuit::symmetry::partial`'s.
 
 Then, as the model holds: `connectivity`, `cell`'s `Shape` and `Pin` and
-`geometry`'s values, and `Layout`'s wiring and spacing (`connect`'s via stacks,
-`side_by_side`, the clearances), which call the core through the extension until
-they move. The routing's lowering moved otherwise, once proposals/lowering.md's
-step 11 had made it a pure function of a request message
+`geometry`'s values, and `Layout`'s wiring and spacing (`route`'s via stacks,
+the clearances), which call the core through the extension until they move. The
+routing's lowering moved otherwise, once proposals/lowering.md's step 11 had
+made it a pure function of a request message
 (proposals/done/lowering_in_rust.md): whole, as a program that reads a request
 and writes its result, which is the way that Ledare lowers; its Rust was written
 beside the Python, held to it by a comparison of every model and result over
@@ -605,48 +605,48 @@ places a shape, the drawn space (`Tech.drawn_space`); whether two shapes may
 stand where they do, the PDK's least (`Tech.space`), which the separation
 proof's legality, the shorts check, Ledare's other checks and the decks keep.
 The rows draw their metal, heads and steps at the drawn figures, direct drawing
-(`connect`, `route`, `column_pitch`), the abutment margins and side by side
-placement at the drawn space, and the lowering asks it between every two nets'
-shapes, in its orders and its proof, as it asks a spacing statement's, and
-between the rooms of G13's end pads at its vias' cuts and other nets' shapes
-(routing.md, "The lowering keeps the room of the end pad ..."); G13's finishing
-pass grows lines and pads only up to it. It is set while the cell is drawn, so
-G13's decision not to move metal after routing holds; the cell grows where it
-must. This is stricter than the PDK's text ("where interconnect is not limited",
-"if there is a space"): the opt-out's reason is the PDK's own exception. A block
-states `least_spaces(nets, layers=..., why=...)` where the solve can't make
-room, which the lowering's error names; on `poly` or `diff`, stated before the
-rows, it keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the
-whole block, as the rows' figures are not a net's: a known limitation, as a
-block can't keep one row's; the sign-off rates each such statement Not OK with
-its cells and reason. A via whose second cut fits only at the least space keeps
-one cut unless the block states `least_spaces` for its net, as the lowering's
-solve keeps the relaxed space (the lowering before step 3 of
-proposals/lowering.md stood it there without a statement, its recovery's last
-step before one cut): a single cut that fails opens the net, and the PDK asks
-the relaxed space only where there is room; the sign-off lists each such pair
-under the statement's reason, as it does every pair that `least_spaces` covers.
-G13's check of the finished cell finds every pair of two nets' metal nearer than
-the relaxed space, the cell's own, its own against a child's and two children's
-(but not two of one child's, which the child's check finds), measured as DRC
-measures a space, which a statement must explain or the block's DRC test fails,
-and the sign-off names under "Relaxed metal space". sky130A gives no figure, and
-draws as before. 5.3 item 6's long parallel runs are held by the extracted
-coupling (`layout().coupling`), not a length: the relaxed spaces leave a run at
-least only where a block opts out (`least_spaces`), which the sign-off rates Not
-OK. *Rejected:* writing the relaxed figures into the descriptor's least spaces
-(not the PDK's figure; the legality checks read it, so an opted out pair or a
-second cut couldn't stand at the PDK's least; and it applies to every block
-alike, with no per-net opt-out); the relaxed space as a hard constraint of the
-lowering alone (the rows' own m1 and every other drawer, G13's pass among them,
-stayed at the least, and on m1 the routed escapes couldn't keep it from the
-rows'); the proof at the least with the orders at the relaxed space (a pair that
-no order relates is proven at the least and drawn there, where a picture's
-completion would otherwise order it); and moving metal after routing to make
-room (G13's decision); drawing a via that the recovery turned at the least space
-turned first, as it last drew it (on the folded cascode it changed the
-recovery's path, which kept 58 more connections at one cut, the cell 4.22 um
-shorter for their missing pads, in 1316 solves rather than 266).
+(`route`, `column_pitch`), the abutment margins and side by side placement at
+the drawn space, and the lowering asks it between every two nets' shapes, in its
+orders and its proof, as it asks a spacing statement's, and between the rooms of
+G13's end pads at its vias' cuts and other nets' shapes (routing.md, "The
+lowering keeps the room of the end pad ..."); G13's finishing pass grows lines
+and pads only up to it. It is set while the cell is drawn, so G13's decision not
+to move metal after routing holds; the cell grows where it must. This is
+stricter than the PDK's text ("where interconnect is not limited", "if there is
+a space"): the opt-out's reason is the PDK's own exception. A block states
+`least_spaces(nets, layers=..., why=...)` where the solve can't make room, which
+the lowering's error names; on `poly` or `diff`, stated before the rows, it
+keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the whole
+block, as the rows' figures are not a net's: a known limitation, as a block
+can't keep one row's; the sign-off rates each such statement Not OK with its
+cells and reason. A via whose second cut fits only at the least space keeps one
+cut unless the block states `least_spaces` for its net, as the lowering's solve
+keeps the relaxed space (the lowering before step 3 of proposals/lowering.md
+stood it there without a statement, its recovery's last step before one cut): a
+single cut that fails opens the net, and the PDK asks the relaxed space only
+where there is room; the sign-off lists each such pair under the statement's
+reason, as it does every pair that `least_spaces` covers. G13's check of the
+finished cell finds every pair of two nets' metal nearer than the relaxed space,
+the cell's own, its own against a child's and two children's (but not two of one
+child's, which the child's check finds), measured as DRC measures a space, which
+a statement must explain or the block's DRC test fails, and the sign-off names
+under "Relaxed metal space". sky130A gives no figure, and draws as before. 5.3
+item 6's long parallel runs are held by the extracted coupling
+(`layout().coupling`), not a length: the relaxed spaces leave a run at least
+only where a block opts out (`least_spaces`), which the sign-off rates Not OK.
+*Rejected:* writing the relaxed figures into the descriptor's least spaces (not
+the PDK's figure; the legality checks read it, so an opted out pair or a second
+cut couldn't stand at the PDK's least; and it applies to every block alike, with
+no per-net opt-out); the relaxed space as a hard constraint of the lowering
+alone (the rows' own m1 and every other drawer, G13's pass among them, stayed at
+the least, and on m1 the routed escapes couldn't keep it from the rows'); the
+proof at the least with the orders at the relaxed space (a pair that no order
+relates is proven at the least and drawn there, where a picture's completion
+would otherwise order it); and moving metal after routing to make room (G13's
+decision); drawing a via that the recovery turned at the least space turned
+first, as it last drew it (on the folded cascode it changed the recovery's path,
+which kept 58 more connections at one cut, the cell 4.22 um shorter for their
+missing pads, in 1316 solves rather than 266).
 
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one
@@ -742,24 +742,24 @@ glayout's convention of calling SKY130's `li` "met1", which shifts every metal
 by one.
 
 **Direct drawing draws one cut unless it asks for more, which one argument does:
-`Layout.via`, `Layout.route` and `Layout.connect` take `cuts=2` and the axis
-they stand along (one cut unless asked, and two easy, decided by the user,
-2026-10-31; the arguments, `cuts=` and `along=`, along x unless given, the
-author's call, pending the user's review).** The redundant cuts hold every
-connection to two cuts (verification.md, "The redundant cuts hold every
-connection to two cuts ..."), and the routing's lowering and the rows draw two
-by default; but "for direct drawing my expectation would be that you do it
-because you want full control. The API should make it easy to draw two cuts"
-(the user). So `Layout.via(net, x, y, bottom, top, cuts=2, along="x")` draws
-each cut of the stack as `cuts` cuts in a row about (x, y), along `along`, their
-pads enclosing them (`primitives.via`'s regions, `primitives.row_regions`), and
-`route` and `connect` pass both on to the vias that they draw; the check holds
-what they draw like any cut, and a block whose direct drawing leaves a single
-cut either draws two so or states its net keeps single cuts (`single_cuts`).
-*Rejected:* two cuts by default here too (its author draws it to control every
-shape, which a second cut that the call didn't ask for would move; the user
-decided against it); a helper of its own beside each call (one more name for the
-same drawing, where the calls take their options as arguments).
+`Layout.via` and `Layout.route` take `cuts=2` and the axis they stand along (one
+cut unless asked, and two easy, decided by the user, 2026-10-31; the arguments,
+`cuts=` and `along=`, along x unless given, the author's call, pending the
+user's review).** The redundant cuts hold every connection to two cuts
+(verification.md, "The redundant cuts hold every connection to two cuts ..."),
+and the routing's lowering and the rows draw two by default; but "for direct
+drawing my expectation would be that you do it because you want full control.
+The API should make it easy to draw two cuts" (the user). So
+`Layout.via(net, x, y, bottom, top, cuts=2, along="x")` draws each cut of the
+stack as `cuts` cuts in a row about (x, y), along `along`, their pads enclosing
+them (`primitives.via`'s regions, `primitives.row_regions`), and `route` passes
+both on to the vias that it draws; the check holds what they draw like any cut,
+and a block whose direct drawing leaves a single cut either draws two so or
+states its net keeps single cuts (`single_cuts`). *Rejected:* two cuts by
+default here too (its author draws it to control every shape, which a second cut
+that the call didn't ask for would move; the user decided against it); a helper
+of its own beside each call (one more name for the same drawing, where the calls
+take their options as arguments).
 
 ## Techniques
 
@@ -970,13 +970,13 @@ keep-outs, without drawing metal or joining nets. `route` checks its straight
 path and doglegs, including vias, against the projections and other nets' shapes
 at their layer spacing; it fails if none fits. Only the projections apply on
 every net: a bottom plate's `space_nm` keeps unrelated metal away, and its own
-net may join it. `connect` respects these obstacles too. The authored lowering
-proves separation or enclosure of the whole plate. `finish` checks explicit
-drawing and placed children. PDKs without restricted layers skip this added
-work. *Rejected:* treating X wholly inside capm as allowed (inverts the deck's
-rule); a capm.10 spacing margin (the edge expression permits abutment); a fix in
-rc_lowpass alone (other routes could run under plates); detours chosen by the
-authored lowering (its topology is the author's).
+net may join it. The authored lowering proves separation or enclosure of the
+whole plate. `finish` checks explicit drawing and placed children. PDKs without
+restricted layers skip this added work. *Rejected:* treating X wholly inside
+capm as allowed (inverts the deck's rule); a capm.10 spacing margin (the edge
+expression permits abutment); a fix in rc_lowpass alone (other routes could run
+under plates); detours chosen by the authored lowering (its topology is the
+author's).
 
 **MIM capacitors keep the foundry's fill out from under them.** GF180MCU's
 DCF.1a asks for diffusion (the dummy COMP of fill) in every gap of 20 µm or more
@@ -989,7 +989,7 @@ covers the bottom plate with it, and `passives.capacitor_unit` a unit's (G16),
 so that the capacitor's surroundings are the same wherever it is placed, and
 `finish` checks that it does (see "A block states where the foundry's fill is
 kept out, ..."). NDMY shapes must be 20 µm apart or merged (DE.4), the layer's
-space, which `side_by_side` keeps between blocks; a shape must be at most 15000
+space, which a row of cells keeps between blocks; a shape must be at most 15000
 µm² (DE.3), about 120 × 120 µm, which DRC reports for a larger capacitor.
 *Rejected:* leaving out the deck's dummy rules, as the density rules are (a
 chip's fill would then put dummy diffusion under capacitors, depending on what
@@ -1012,9 +1012,9 @@ finished cell, its pin if the net is a port, as rows do; `Layout.route` joins a
 terminal to it with a wire on the terminal's layer and vias. A capacitor's
 metals are those a parent's wires use (`m3` and `m4` on SKY130, `m4` and `m5` on
 GF180MCU), so a parent that joins the pins across a block with a capacitor must
-pass beside its plates, which `connect` does (see below). *Rejected:* pins only
-beside the capacitor, where those metals are free (a parent could reach them
-only there, and the rule would be the block's alone).
+pass beside its plates, keeping the plates' space. *Rejected:* pins only beside
+the capacitor, where those metals are free (a parent could reach them only
+there, and the rule would be the block's alone).
 
 **Capacitor arrays place their units one at a time.** `Layout.capacitor_unit`
 draws one of a capacitor's multipliers on a bottom plate of its own, where
@@ -1048,12 +1048,12 @@ fill's over every MIM's bottom plate, to those places alone (G16).**
 `layout.exclude_fill(*members, why=...)` names devices of the schematic, each
 with every device that the same `resistors` call or passive row draws; the area
 is the members' bounding box, one a statement, so that members near each other,
-whose exclusions GF180MCU's DE.4 would merge, are stated together. A block
-placed with `instance` is filled on its own and states its own areas ("A block
-carries its own fill, ..."); a parent names blocks only to merge their areas
-where the PDK asks areas nearer each other than its exclusion's space to merge
-(DE.4's 20 µm), as the DAC comparator's arrays on gf180mcuD: the statement draws
-the bounding box of each cluster of their areas, an area or a cluster joining
+whose exclusions GF180MCU's DE.4 would merge, are stated together. A block that
+a parent places is filled on its own and states its own areas ("A block carries
+its own fill, ..."); a parent names blocks only to merge their areas where the
+PDK asks areas nearer each other than its exclusion's space to merge (DE.4's 20
+µm), as the DAC comparator's arrays on gf180mcuD: the statement draws the
+bounding box of each cluster of their areas, an area or a cluster joining
 another where its box stands nearer the other's than the space, transitively
 (`fill_exclusion.bridges`), as two boxes, or a box and an area, so near would
 break the rule between them, over the gaps between them and the strips between
@@ -1168,19 +1168,20 @@ pictures, which no block needs yet.
 A layout is one cell named after its schematic module, `inverter_<hash>`, which
 is also the name of the LVS reference subcircuit, so a layout can't be checked
 against the wrong schematic. Everything a layout generator draws is in it; the
-blocks it places with `Layout.instance` are references to their cells. The GDS
-hierarchy is then the circuit's: netgen pairs each cell with the subcircuit of
-the same name and compares it on its own, then the cells above it with it as a
-black box, so an error is reported in the block it is in, and a block used many
-times is drawn once. Magic's DRC (`drc listall`) lists the errors inside
-subcells too. Tests check on both PDKs that LVS of two instances of a cell
-matches, and fails for a wrong connection between them, and that DRC finds an
-error inside a cell that is used twice. A subcell of the block's stick diagram
-is no module, and no cell of the GDS: its placer flattens it (see "A layout
-flattens each subcell of its stick diagram as `finish`'s last step, ...").
-*Rejected:* flattening everything (LVS errors would no longer say which block
-they are in, and an array's cell would be repeated); cells for primitives (they
-aren't modules, so their names wouldn't pair them with subcircuits).
+blocks it places, in a row of cells or by a fixture's `Cell.place`, are
+references to their cells. The GDS hierarchy is then the circuit's: netgen pairs
+each cell with the subcircuit of the same name and compares it on its own, then
+the cells above it with it as a black box, so an error is reported in the block
+it is in, and a block used many times is drawn once. Magic's DRC (`drc listall`)
+lists the errors inside subcells too. Tests check on both PDKs that LVS of two
+instances of a cell matches, and fails for a wrong connection between them, and
+that DRC finds an error inside a cell that is used twice. A subcell of the
+block's stick diagram is no module, and no cell of the GDS: its placer flattens
+it (see "A layout flattens each subcell of its stick diagram as `finish`'s last
+step, ..."). *Rejected:* flattening everything (LVS errors would no longer say
+which block they are in, and an array's cell would be repeated); cells for
+primitives (they aren't modules, so their names wouldn't pair them with
+subcircuits).
 
 **A layout holds each subcell of its stick diagram placed through `finish`'s
 checks, transparent, and checks the block as one; a subcell's own drawing is
@@ -1301,50 +1302,49 @@ and the source taps would find its fingers in the cell's rows).
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
 part of the circuit and its hash) and the blocks placed in it
-(`Block.instance`). `Layout.instance("X1")` places the cell that X1's own layout
-drew from those parameters, found by them and the generator (see "A placed
-block's cell is the one that its own layout drew, ..."), so the sizes of the
-blocks inside a block are written once, in the schematic, as the sizes of
-devices are. Which layout draws a child is its target's, the one whose tests
-check the cell: a block with more than one layout, or one at other parameters,
-is a variant. So a parent with a layout names only children with layouts, whose
-cells their own tests check; its parameters fail to build, naming a child
-without one and both fixes (blocks.md, "A block is its schematic, bench and
-spec, ..."). *Rejected:* passing the parameters to `Layout.instance` again
-(written twice, and computed parameters computed twice); a registry from
-schematic to layout generators (filled by importing, and one layout per block);
-the child's layout generator passed to `Layout.instance`, as it was (the
-parent's code would import the child's layout, which a child drawn by a chain of
-build actions, as a stick diagram, has none of, and the parent would draw the
-child again; see the next entry).
+(`Block.instance`). A layout places the cell that X1's own layout drew from
+those parameters (see "A placed block's cell is the one that its own layout
+drew, ..."), so the sizes of the blocks inside a block are written once, in the
+schematic, as the sizes of devices are. Which layout draws a child is its
+target's, the one whose tests check the cell: a block with more than one layout,
+or one at other parameters, is a variant. So a parent with a layout names only
+children with layouts, whose cells their own tests check; its parameters fail to
+build, naming a child without one and both fixes (blocks.md, "A block is its
+schematic, bench and spec, ..."). *Rejected:* passing the parameters to the
+layout again (written twice, and computed parameters computed twice); a registry
+from schematic to layout generators (filled by importing, and one layout per
+block); the child's layout generator passed to the parent's layout, as it was
+(the parent's code would import the child's layout, which a child drawn by a
+chain of build actions, as a stick diagram, has none of, and the parent would
+draw the child again; see the next entry).
 
 **A placed block's cell is the one that its own layout drew, given to the parent
 as data, never drawn in the parent's process.** A parent's layout is given the
 cells of the blocks that it places (`Layout.children`, a `ChildCells` of
 ledare/layout/child_cells.py): each child's Library, with the schematic
-generator and the parameters that its layout drew it from, by which
-`Layout.instance` finds an instance's cell; where none is given at the
-instance's parameters, it fails, naming the instance, the block and the fix. A
-row of cells (routing.md, "A row of cells places the schematic's instances ...")
-finds each instance's cell by its module's name instead, the Library's `top`
-(`ChildCells.of_module`), as the rows' placement finds it in its request: a
-stick diagram's parent, whose draw step reads its schematic from the circuit,
-has no generator and no parameters to find a cell by, and the module names the
-cell, as it names the subcircuit that LVS pairs it with; its children's cells
-are given by their module alone (`ChildCell.of_library`), a `--child-cells`
-each, with the child's target, which an error names, and its blocks are its
-circuit's, each instance's its module's closure at any depth
-(`Block.of_package`), by which the layout reads the nets of a placed cell and of
-the cells placed in it (stick/stick_layout.py). Only the modules that the rows
-of cells place are looked up and checked, by the layout and by the rows'
-placement alike (rows/messages.rs, `cells_of`): two different Libraries of one
-are refused when a row places it, naming both sources in the layout, as a layout
-holds one cell of a name ("A module has one layout within a hierarchy."), and a
-Library of a module that no row places, once or twice, is never read. So the
-request that the layout sends, of the Libraries of the modules that its rows
-place, and `place_rows`', of every child's, place the rows byte for byte alike,
-as the draw step's check of the two needs. Python's parents keep
-`Layout.instance`'s lookup until they are ported to diagrams
+generator and the parameters that its layout drew it from, by which a test's
+fixture finds an instance's cell to place by `Cell.place` (`ChildCells.cell`);
+where none is given at the instance's parameters, it fails, naming the instance,
+the block and the fix. A row of cells (routing.md, "A row of cells places the
+schematic's instances ...") finds each instance's cell by its module's name
+instead, the Library's `top` (`ChildCells.of_module`), as the rows' placement
+finds it in its request: a stick diagram's parent, whose draw step reads its
+schematic from the circuit, has no generator and no parameters to find a cell
+by, and the module names the cell, as it names the subcircuit that LVS pairs it
+with; its children's cells are given by their module alone
+(`ChildCell.of_library`), a `--child-cells` each, with the child's target, which
+an error names, and its blocks are its circuit's, each instance's its module's
+closure at any depth (`Block.of_package`), by which the layout reads the nets of
+a placed cell and of the cells placed in it (stick/stick_layout.py). Only the
+modules that the rows of cells place are looked up and checked, by the layout
+and by the rows' placement alike (rows/messages.rs, `cells_of`): two different
+Libraries of one are refused when a row places it, naming both sources in the
+layout, as a layout holds one cell of a name ("A module has one layout within a
+hierarchy."), and a Library of a module that no row places, once or twice, is
+never read. So the request that the layout sends, of the Libraries of the
+modules that its rows place, and `place_rows`', of every child's, place the rows
+byte for byte alike, as the draw step's check of the two needs; no block's
+layout is a Python parent since the last was ported to a diagram
 (proposals/stick_hierarchy.md, step 9). A parent's layout code imports no
 child's layout module. The build gives a parent's layout action the cells that
 its children's own layout actions drew (`--child-cells`,
@@ -1406,7 +1406,7 @@ parameters' reason, so every block has a `name_cells` that gathers them, empty
 without a layout); carrying a block's cells in its own LedareBlockInfo (its
 `name` would depend on its own layout, which depends on its `name`); for a row
 of cells, finding a cell by the generator and the parameters, as
-`Layout.instance` does (a diagram parent's blocks have none); refusing two
+`ChildCells.cell` does (a diagram parent's blocks have none); refusing two
 Libraries of one module when they are given, rather than when a row of cells
 looks one up (a parent's children given at two sets of parameters that make one
 module, as buffer_layout_test gives a second stage at the first's widths with a
@@ -1496,119 +1496,50 @@ drawn inside. A stick diagram's pin is the thing, or the piece of it, that its
 current mirror's `iout`, the mirror bank's `outa` and `outb`), a wire or column
 that its `to` runs on to an edge, or the whole of a column with `pin = True`,
 such as a strap from the bottom edge to the top (layout.md, "Pins"; routing.md,
-"A column's `pin` says which of its metal is the pin: ..."). A block placing
-cells side by side joins their vertical pins below `m4`, over the cells' height
-or reaching the edge where the schematic says that a parent joins the port, with
-one `m4` wire across them (`Layout.connect`), which is in turn a pin of its own
-cell; it joins a pin of another shape where its via's pad fits within it, and a
-parent draws its own route to one that `connect` can't join. (The rows engine
-put every port's pin on an `m3` column over the cell's height.) `finish` checks
-that every pin is on its net's metal: its net's shapes on its layer cover it,
-one or several, as a stick diagram's tap rail exported to both edges is one pin
-over its pieces to the edges and the rows' rail between (routing.md, "A tap
-rail's `pin = True` with both edges in its `to` is one pin ..."). *Rejected:*
-pins at points (a parent's wire must then go to that point, around whatever is
-in the way); a general router for blocks of blocks (not needed by side-by-side
-blocks, and hard to keep predictable); a pin within one shape (a pin over a rail
-and the wires that take it on would need a shape drawn again over them, metal
-that merges with theirs).
+"A column's `pin` says which of its metal is the pin: ..."). A stick diagram's
+parent joins its row of cells' pins with its own routing: a wire on a pin's
+layer continuing it from outside the cell, or a via that lands on it from a
+layer that the cell leaves open, whose pad the pin holds (routing.md, "A wire or
+a strap lands on a row of cells' pins as on a passive row's ..." and "A block
+whose pins a parent lands on draws its pin columns a via's pad wide, ..."). (The
+rows engine put every port's pin on an `m3` column over the cell's height.)
+`finish` checks that every pin is on its net's metal: its net's shapes on its
+layer cover it, one or several, as a stick diagram's tap rail exported to both
+edges is one pin over its pieces to the edges and the rows' rail between
+(routing.md, "A tap rail's `pin = True` with both edges in its `to` is one pin
+..."). *Rejected:* pins at points (a parent's wire must then go to that point,
+around whatever is in the way); a general router for blocks of blocks (not
+needed by side-by-side blocks, and hard to keep predictable); a pin within one
+shape (a pin over a rail and the wires that take it on would need a shape drawn
+again over them, metal that merges with theirs).
 
-**Blocks side by side are as close as the rules between their shapes allow.**
-`Layout.side_by_side` places blocks from left to right, their bottoms level, and
-moves each until its shapes keep the PDK's spacing rules (on one layer, and
-between layers, such as n-well to diffusion) from those of the blocks before it,
-horizontally wherever two shapes are closer together vertically than the rule.
-The rows' placement places a row of cells so, by the same clearance
-(`spacing::clearance`), where a stick diagram's parent places its children
+**Blocks side by side are as close as the rules between their shapes allow.** A
+row of cells places them from left to right, their bottoms level, each as near
+the blocks before it as the PDK's spacing rules between their shapes allow (on
+one layer, and between layers, such as n-well to diffusion;
+`spacing::clearance`), where a stick diagram's parent places its children
 (routing.md, "A row of cells places the schematic's instances as the cells that
-their blocks' own layouts drew, ..."), and this entry moves there with
-`side_by_side`, once no parent in Python places blocks
-(proposals/stick_hierarchy.md, step 9). The buffer's inverters, whose `vss`
-rails reach their cells' sides at one height, are then as close as those rails'
-`m1` spacing allows (0.14 µm on SKY130, 0.23 µm on GF180MCU), their n-wells 1.62
-and 1.63 µm apart, as each keeps its margin from its cell's sides; its glayout
-layout had a fixed 4 µm gap. `Layout.connect` puts a net's wire as low as it and
-its vias keep the rules' space from the shapes drawn so far (in the cell, inside
-the blocks placed in it, and the resistors and capacitors that join the cell
-when it is finished), and the vias' pads stay on the pins, beside the wires of
-the calls before it in its run, which take their heights together (next entry).
-The candidate heights include where a pad meets or aligns with metal of its own
-net, judged by the same spacing and notch checks: a short pin beside its access
-via may have room only at that via's pad. The space between two shapes on one
-layer is the layer's, or more next to wide metal (`wide_width_nm` and
-`wide_space_nm` of a `Layer`: SKY130's met1.3b, met2.3b, met3.3d and met4.5b,
-GF180MCU's M1.2b to M4.2b and MT.2b), or a capacitor's `space_nm` next to its
-bottom plate, which both `side_by_side` and `connect` recognise as the shape on
-the plate's metal under a top plate, as the DRC decks do. A wire keeps it from
-shapes of its own net too, unless it joins them: DRC measures space between
-shapes, not nets, and a bottom plate can't be joined at all. Joining one shape
-of a polygon, it keeps the space from that polygon's others too where no metal
-of the polygon fills the gap between them, which would be a notch: the buffer's
-middle node's via on the first inverter's output pin stood 0.195 µm above the
-pad of the via that the pin starts at, both 15 nm wider than the pin, and failed
-met3.2. With only the layer's space from other nets, a parent's wires across two
-blocks with capacitors passed `finish` and failed DRC on both PDKs (MIMTM.1 and
-M4.2b; met4.5b and met4.2). *Rejected:* a gap chosen by the block (a guess,
-wider than the rules need on one PDK and maybe too narrow on another); cells
-that abut and share their wells (their rows would have to be drawn to fit
-together); placing `connect`'s wires a pitch from the ones it drew before (it
-assumed they were all as wide as the new one, and missed shapes inside the
-blocks); keep-outs around capacitors carried in the cell's data (a new kind of
+their blocks' own layouts drew, ..."), as `Layout.side_by_side` placed them
+until no parent in Python placed blocks and it was deleted
+(proposals/stick_hierarchy.md, step 9). Placed so, until its port (step 7), the
+buffer's inverters, whose `vss` rails reach their cells' sides at one height,
+stood as close as those rails' `m1` spacing allowed (0.14 µm on SKY130, 0.255 µm
+on GF180MCU), where its glayout layout had a fixed 4 µm gap; in its row of
+cells, which keeps between two cells' shapes the largest space that any rule
+asks between their layers (routing.md, "At a seam between two cells, ..."), they
+stand 0.28 and 0.30 µm apart (blocks/buffer/README.md). The space between two
+shapes on one layer is the layer's, or more next to wide metal (`wide_width_nm`
+and `wide_space_nm` of a `Layer`: SKY130's met1.3b, met2.3b, met3.3d and
+met4.5b, GF180MCU's M1.2b to M4.2b and MT.2b), or a capacitor's `space_nm` next
+to its bottom plate, the plate merged as the DRC decks measure it: every shape
+of a piece of metal that holds a shape under a top plate keeps it, a strip that
+joins the plate beyond the top plate's edge too (routing.md, "At a seam between
+two cells, ..."). *Rejected:* a gap chosen by the block (a guess, wider than the
+rules need on one PDK and maybe too narrow on another); cells that abut and
+share their wells (their rows would have to be drawn to fit together, which a
+cell that states `abut` does: "A cell states that it abuts its neighbours,
+..."); keep-outs around capacitors carried in the cell's data (a new kind of
 shape, where the rules already say it from the shapes).
-
-**A run of `connect` calls, made one after another with nothing else drawn
-between them, takes its wires' heights together: each as low as it can, the
-earlier calls' first, among the heights at which every wire fits.** So a run
-joins its nets in any order where any heights fit them, and where the calls fit
-one by one, each at the lowest height left to it, the heights are those. A
-port's wire crosses the cell, so a net joined first could take the only room
-where a later net's short pin holds its via: on sky130A, at
-voltage_divider_units2_2, three of the six orders of `vin`, `out` and `vss`
-found no room for `out`'s wire, and the divider's parent test joined `out` first
-(!346). Now a call that finds no room where the run's wires stand moves them: it
-tries the orders of drawing the run's wires, the calls' own first, each wire at
-the lowest height left to it then, and takes the heights that come first in the
-calls' order. They are the least of all the heights that fit, in that order:
-lower each wire of any heights that fit, from the lowest up, to the lowest
-height that the shapes and the wires below it leave it, and every wire keeps
-clear, as two wires that keep clear do further apart. Where the calls fit one by
-one, no search runs and nothing moves, so no layout that joined moves. The
-search drops an order once a wire has no room left or the heights left can't
-come before the best found, and tries at most Σ n!/(n − k)! sets of placed
-wires, 16 for three wires and 13,700 for seven. It stops at 2,000 lowest
-heights, and the call is refused, naming the room as below and saying that the
-search stopped: every search of six wires or fewer ends within it, which
-computes 1,956 at most, and the longest that a run here needs computes 28, the
-buffer's trial of two cuts on `mid` at a sky130A second stage half as wide as
-its first. A lowest height takes 3.3 ms at the resistor preamplifier's parent,
-of 3,134 shapes, the largest that joins here, so a search stops within about 7
-s. A second call for a net of the run starts a run of its own: two wires of one
-net may join, so they needn't keep clear further apart, which the search's
-argument above needs. `connect` returns the wire (`Trunk`), whose `y` is its
-height; reading it, or drawing anything else, which may rest on where the wires
-stand, ends the run, so a height once read never changes. Where no heights fit,
-the refusal names the heights at which each of the net's pins holds its wire,
-the wires that stand there, those of the run with the heights at which their
-pins hold them, the others fixed, or that the cell's other shapes leave it none.
-*Rejected:* `connect` taking several nets and joining first those with the
-fewest legal heights, framework_feedback.md's proposal (!346) (it moves the
-order into one call, and a parent with two calls still depends on theirs);
-choosing the heights at `finish`, or at the first operation that needs them
-(every other drawing operation, and reading the cell, would first have to place
-the waiting wires, and a refusal would come from a later call than the one whose
-net found no room); moving the run's wires with `connect` returning the height
-(a later call could move a wire whose height its caller holds); leaving room at
-each call for the placed blocks' nets not yet joined (it guesses which the
-parent joins with `connect`, and with what width and cuts, and a net that it
-joins by a route of its own would move the others); an order of connect's own,
-by name or by the fewest legal heights, whatever the calls' (the same heights
-for every order of the calls, but it would move the wires of parents that join
-now, the buffer's among them, which would rerun its checks and simulations after
-layout and every use of it); no bound on the search (a refusal of seven wires
-could compute 13,700 lowest heights, about 45 s at the preamplifier's parent,
-and of ten 9.9 million, about 9 h, estimates, and a layout action has no
-deadline of its own); keeping, at the bound, the best heights found so far (they
-needn't be the first that fit, so the heights would depend on the bound).
 
 **Where a parent joins a port is the schematic's, on the port, and a layout's
 pins must keep it.** A port declares the edge where a parent joins it,
@@ -1630,35 +1561,26 @@ It is part of the circuit and its hash, so a block that declares other edges is
 another module, with a cell of its own: two parents that join one block at
 different edges get two cells, as "A module has one layout" requires. `finish`
 checks from the drawn cell that each port with an edge has a pin that reaches
-it, whoever drew the pins (a picture, `column`, `pin` or `connect`), so a block
-that draws above its rows, or a block of blocks whose port is a `connect` wire
-across it, can't declare an edge that its pins don't reach. `connect` already
-put its wire at a height that all the pins it joins reach; `hierarchy_test`
-joins two inverters whose outputs' pins reach the top and inputs' the bottom,
-side by side, the first's output and the second's input between the first's NMOS
-drain and the second's gates. Pins that don't overlap are refused as before,
-with where each runs (`hierarchy_test` raises one inverter beside the other, so
-that its output's pin, reaching the top, starts above the other's input's).
-*Rejected:* the edge in the layout generator, as an argument of `@layout` or a
-call of `Layout` (one module could then have two layouts, which one GDS can't
-hold, and a parent would ask the child's layout generator rather than its
-module); the block's parameters (a sweep would vary the intent that is to bound
-it); the parent saying where it joins each instance (a block's cell is drawn
-once, from its own module, for every instance); an `Intent` in the circuit, as
-pairs are (a port has one edge, and on the port nothing needs checking: no
-second declaration, no port that doesn't exist); refusing a pin that reaches one
-edge only of a port that declares none, as the rows engine did, which
-proposals/framework_feedback.md proposed of a picture's arrow in `draw` once the
-resistor preamplifier's review had asked for its edges (!210): it would only
-move earlier, to blocks that no parent places, what `connect` refuses once a
-parent places one, pins that don't overlap, saying where each runs, while
-`hierarchy_test`'s chain joins two of Ledare's stages whose ports declare none
-and whose pins reach one edge each; the blocks that draw one, the power switch's
+it, whoever drew the pins (a picture, a diagram, `column` or `pin`), so a block
+that draws above its rows, or a block of blocks whose port is a wire across it,
+can't declare an edge that its pins don't reach. *Rejected:* the edge in the
+layout generator, as an argument of `@layout` or a call of `Layout` (one module
+could then have two layouts, which one GDS can't hold, and a parent would ask
+the child's layout generator rather than its module); the block's parameters (a
+sweep would vary the intent that is to bound it); the parent saying where it
+joins each instance (a block's cell is drawn once, from its own module, for
+every instance); an `Intent` in the circuit, as pairs are (a port has one edge,
+and on the port nothing needs checking: no second declaration, no port that
+doesn't exist); refusing a pin that reaches one edge only of a port that
+declares none, as the rows engine did, which proposals/framework_feedback.md
+proposed of a picture's arrow in `draw` once the resistor preamplifier's review
+had asked for its edges (!210): it would refuse blocks that no parent places for
+what only a parent can judge; the blocks that draw one, the power switch's
 `sleep`, `vdd` and `vvdd` and the divider's `out`, no parent places, and the
-divider's two pictures take `out` to opposite edges from where its legs meet,
-while its procedural layout, of the same schematic, reaches none; and the edge
-is a parent's intent, which a block without a parent would make up, where a
-block whose parent is known declares it in one word.
+divider's `out` reaches the edge on its joint's side, which the bottom leg's
+parity decides; and the edge is a parent's intent, which a block without a
+parent would make up, where a block whose parent is known declares it in one
+word.
 
 **`finish` checks the pins from the drawn cell.** `pinning.unreached` checks
 that each port with an edge has a pin that reaches that edge of the cell's
@@ -1744,15 +1666,15 @@ default layout (31 on the two PDKs; the table is in !138's description), every
 one has shapes within the margins of all four edges, and keeping them everywhere
 would make the cells a median 11 % larger, up to 187 % where GF180MCU's NDMY
 keeps 10 um from each edge, put four past their specs' area limits and change
-every golden, for parents that place cells with `side_by_side` or `connect`, by
-the clearance between their actual shapes, and gain nothing from it. *Rejected:*
-enforcing it everywhere (above); half the layer's spacing for every shape (wide
-metal facing a neighbour's narrow shape, or a bottom plate, would be too near
-it); a boundary stored in each cell, wider than its shapes (a parent would place
-by a box that nothing drew, and a side without a rail or a pin would have
-nothing to meet); margins from the rows' own placement (the edge is where the
-routing ends, which only the lowering knows); exempting markers whose shapes
-merge with a neighbour's, such as NDMY (no cell that abuts draws one yet).
+every golden, for parents that place cells by the clearance between their actual
+shapes, as a row of cells does, and gain nothing from it. *Rejected:* enforcing
+it everywhere (above); half the layer's spacing for every shape (wide metal
+facing a neighbour's narrow shape, or a bottom plate, would be too near it); a
+boundary stored in each cell, wider than its shapes (a parent would place by a
+box that nothing drew, and a side without a rail or a pin would have nothing to
+meet); margins from the rows' own placement (the edge is where the routing ends,
+which only the lowering knows); exempting markers whose shapes merge with a
+neighbour's, such as NDMY (no cell that abuts draws one yet).
 
 **Supplies compose by rails and straps, by a convention of each PDK.** A cell's
 supplies reach its neighbours as its signals do, at its edges, so that a parent

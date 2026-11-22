@@ -16,8 +16,8 @@ where no diagram does yet, or draws passives or shapes directly. The framework's
 build actions draw a diagram or a script, with a `Layout` of their own. A
 diagram's and a script's routing is the routing IR, which
 [the lowering](lowering.md) sizes and places; a Python layout may also draw its
-connections directly, by `Layout.connect`, `via` and `add`, outside the IR. A
-leaf block's Python layout places its transistors in named rows
+connections directly, by `route`, `via` and `add`, outside the IR. A leaf
+block's Python layout places its transistors in named rows
 (`layout.place_rows`), or in frames of rows side by side
 (`layout.place_frames`), as the drawing step does for a diagram or a script; the
 inverter's diagram (`blocks/inverter/inverter.stk`) is the example that
@@ -866,29 +866,29 @@ a guard ring isn't placed
 "A row of cells places the schematic's instances ..." and the entries after it).
 
 `Layout.place_rows` places each cell of a row of cells as an instance of the
-layout's cell, as `Layout.instance` places a block, at its placement
-(`layout.cell.instances`, each `transform` the row's), so that `instance`
-refuses to place it again; `place_frames` refuses a row of cells, as the rows'
-placement doesn't place one in a frame beside others yet. It finds each cell
-among the cells that the layout is given (`Layout.children`) by its module's
-name, the Library's `top`, not by the generator and the parameters that made its
-block as `instance` does. The build's draw step gives a diagram parent's
-children by their module alone (`ChildCell.of_library`); a tool that draws the
-parent in its process gives them with the generator and the parameters that drew
-them (`child_cells.drawn`), and the row finds them by their Library's `top` all
-the same. Only the modules that the rows place are looked up and checked: where
-none is given of one, two different ones are, or they are another PDK's, the
-layout refuses the row before placing it, after the row's source, naming the
-instance and the module; Libraries of other modules are never read
+layout's cell, as `Cell.place` places one, at its placement
+(`layout.cell.instances`, each `transform` the row's), refusing an instance
+placed before it; `place_frames` refuses a row of cells, as the rows' placement
+doesn't place one in a frame beside others yet. It finds each cell among the
+cells that the layout is given (`Layout.children`) by its module's name, the
+Library's `top`, not by the generator and the parameters that made its block as
+`ChildCells.cell` does. The build's draw step gives a diagram parent's children
+by their module alone (`ChildCell.of_library`); a tool that draws the parent in
+its process gives them with the generator and the parameters that drew them
+(`child_cells.drawn`), and the row finds them by their Library's `top` all the
+same. Only the modules that the rows place are looked up and checked: where none
+is given of one, two different ones are, or they are another PDK's, the layout
+refuses the row before placing it, after the row's source, naming the instance
+and the module; Libraries of other modules are never read
 ([decisions/layout_library.md, Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins),
 "A placed block's cell is the one that its own layout drew, ..."). A lowering
 that widens the gaps moves the cells with their row, in the layout and in its
 snapshot, whose shapes are theirs where they then stand; as with every row,
 nothing else may be drawn before the routing that widens a gap. `finish` checks
-them as it checks the blocks that `instance` placed: each instance placed, a pin
-on its net's own metal (a cell's pin is the instance's, so a parent draws its
-own metal to pin a port there), and a parent's shapes kept off the layers that a
-cell fills.
+them as it checks the cells that `Cell.place` placed: each instance placed, a
+pin on its net's own metal (a cell's pin is the instance's, so a parent draws
+its own metal to pin a port there), and a parent's shapes kept off the layers
+that a cell fills.
 
 ### Tap rails
 
@@ -1000,7 +1000,7 @@ native = layout.place_frames(first, second, compensation, align="top")
   would put its rows, its axis at x = 0 and its bottom row's diffusion from y =
   0, from which `pins_at`'s places count.
 - Each frame stands as near the frames before it as the rules between their
-  shapes allow, as `side_by_side` places blocks (`spacing.clearance`, implants
+  shapes allow, as a row of cells places blocks (`spacing.clearance`, implants
   and wells among them; a passive row's drawing's clearance kept from its
   envelope, as rows above and below it keep it; n+ and p+ implants, which no
   rule spaces, never overlapping), but at least the gap stated from the one
@@ -1125,16 +1125,8 @@ rest of it adds capacitance, and couples to the wires beside it.
 
 `finish` checks the intent from the drawn cell (`ledare/layout/pinning.py`):
 that each port with an edge has a pin that reaches that edge of the cell,
-whoever drew it (a diagram, `column`, `pin` or `connect`), naming the port, the
-edge and how far its pins reach instead.
-
-A parent's `connect` joins pins that reach an edge where they overlap: side by
-side, bottoms level, an output's pin that reaches the top from below the gates
-and an input's that reaches the bottom from the gates overlap between them
-(`hierarchy_test`'s `stages`). It refuses pins that don't overlap, naming where
-each runs: an output's pin that reaches the top and an input's that reaches the
-bottom may not overlap if one cell is raised beside the other, where pins that
-reach the same edge would.
+whoever drew it (a diagram, `column` or `pin`), naming the port, the edge and
+how far its pins reach instead.
 
 ### Stated pin positions
 
@@ -1210,46 +1202,20 @@ x1.move(0, 2000)
   trial, to see what fits, is given the same:
   `Layout(layout.schematic, layout.pdk, layout.children)`.
 
-`Layout` also places and joins blocks with three methods of its own
-(proposals/stick_hierarchy.md, step 9, which decides what becomes of them):
-
-- `instance(name)` places schematic instance `name` as `Cell.place` does the
-  cell above, checking that each instance is placed once and that its block was
-  made by a schematic generator. No block's layout calls it since the DAC
-  comparator's was drawn from its stick diagram, the last block that did.
-- `side_by_side(*instances)` places them left to right, bottoms level, as close
-  as the rules between their shapes allow (e.g. their wells' space), as some of
-  Ledare's tests place their fixtures' blocks.
-- `connect(net)` joins the instances' pins on `net` with a horizontal `m4` wire
-  across them, as low as it keeps clear of everything drawn so far (by the
-  rules' spaces, from shapes of its own net too unless it joins them), with vias
-  down to each, and returns the wire (`Trunk`), whose `y` is its height. If
-  `net` is a port, the wire spans the cell and is its pin. Connect after placing
-  every block and device. Calls made one after another, with nothing else drawn
-  between them, take their wires' heights together, each as low as it can, the
-  earlier calls' first: a call that finds no room moves the earlier calls' wires
-  where that leaves room for all, so the calls join their nets in any order
-  where any heights fit them. Reading a wire's `y`, drawing anything else, or
-  joining a net of the run again, whose two wires may join, fixes the wires
-  drawn so far where they stand. Where no heights fit, or the search for them
-  stops at its bound, `connect` names the heights at which each pin holds the
-  wire and the wires that stand there. Some of Ledare's tests join their
-  fixtures' blocks so.
-
-Where `connect` joins blocks, it uses `m4` over the cells that it joins, at a
-height that every pin it joins reaches, so their pins are on the metals below
-it, vertical, over their cell's height or reaching the edge where the schematic
-says that a parent joins them. A pin shorter than the pad of the via that
-`connect` lands on it, such as an `m1` run of the least width, holds `connect`'s
-via at no height: `connect` refuses it, naming the pin, its height and the
-pad's. A cell placed in another is drawn once however often it is used, and LVS
-compares each cell with its own subcircuit. A block may offer parameters that
-change only its layout. Independent hierarchies may choose different layouts of
-the same circuit; `finish` checks that every module has one layout within the
-hierarchy it finishes, including nested blocks. Equal cells share one library
-entry; different cells of one name fail before the connections are checked. A
-block whose pins are `connect`'s `m4` wires can't be joined by `connect` one
-level up yet.
+`finish` checks that each instance of the schematic is placed once, by a row of
+cells or by `Cell.place`, naming those that aren't. A cell placed in another is
+drawn once however often it is used, and LVS compares each cell with its own
+subcircuit. A block may offer parameters that change only its layout.
+Independent hierarchies may choose different layouts of the same circuit;
+`finish` checks that every module has one layout within the hierarchy it
+finishes, including nested blocks. Equal cells share one library entry;
+different cells of one name fail before the connections are checked. A parent
+reaches a child's pin from outside the child's cell where the child fills its
+layers, as a diagram parent reaches the divider's m3 pins at its edges
+(`blocks/voltage_divider`'s `voltage_divider_parent.stk`), or lands on it from a
+layer that the child leaves open, by a via whose pad the pin holds
+(decisions/routing.md, "A block whose pins a parent lands on draws its pin
+columns a via's pad wide, ...").
 
 ### Cells that abut their neighbours
 
@@ -1287,10 +1253,10 @@ records the sides where it abuts (`Geometry.abutting` in
 `ledare/layout/cell.proto`), so that a parent reads them in the child's library.
 A cell that abuts is larger by its margins (the StrongARM, drawn to abut on
 every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose wells keep
-0.7 um from its edges, and 20 % on sky130A), and a parent that places cells with
-`side_by_side` or by their clearance needs none, so the rule holds only for the
-cells that state it (see "A cell states that it abuts its neighbours, and then
-keeps a margin from those edges" in
+0.7 um from its edges, and 20 % on sky130A), and a parent that places cells by
+their clearance, as a row of cells does, needs none, so the rule holds only for
+the cells that state it (see "A cell states that it abuts its neighbours, and
+then keeps a margin from those edges" in
 [decisions/layout_library.md](decisions/layout_library.md)).
 
 Supplies compose by abutment and straps, by a convention of each PDK
@@ -1350,23 +1316,22 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   `column` of the net at x; `column(net, x)` spans the finished cell and is the
   pin of a port; `wire(net, layer, *points)` draws a Manhattan path.
 - A capacitor's plates are on the metals a parent's wires use (`m3`/`m4` on
-  SKY130, `m4`/`m5` on GF180MCU): `connect` across such a block keeps the space
-  its bottom plate needs (1.2 um) and that of wide metal, so it needs pins that
-  reach above or below the capacitor.
+  SKY130, `m4`/`m5` on GF180MCU): a parent's route over such a block keeps the
+  space its bottom plate needs (1.2 um) and that of wide metal, so it needs pins
+  that reach above or below the capacitor.
 - A descriptor may also name layers that the top plate must not straddle
   (`CapacitorLayout.no_straddle`): on sky130A, nwell, diff, tap, poly, li, m1
   and m2, capm.10 by the decks' reading one metal up, not SkyWater's N/A figure.
   Shapes are disjoint from the plate or enclose it, even on the capacitor's own
   nets. Abutment is allowed; an edge under the plate is refused, including a
   shape wholly inside it. `route` takes a dogleg below or above a plate where
-  needed, or fails if none fits; its vias keep the rule too. `connect` avoids
-  those keep-outs, and `finish` checks explicit drawing and placed cells. A PDK
-  without the list draws as before.
+  needed, or fails if none fits; its vias keep the rule too. `finish` checks
+  explicit drawing and placed cells. A PDK without the list draws as before.
 - On GF180MCU, NDMY over a capacitor's bottom plate, and a unit's, keeps the
   foundry's fill out, which DRC would otherwise ask for under a large one
   (DCF.1a). NDMY shapes are 20 µm apart or merged (DE.4): capacitors closer
   together in a block need NDMY over both, an area that the block states (see
-  [Fill exclusion](#fill-exclusion)), and `side_by_side` keeps blocks with it
+  [Fill exclusion](#fill-exclusion)), and a row of cells keeps blocks with it
   that far apart.
 - On GF180MCU, a channel within 20 µm of NDMY or RES_MK larger than 80 µm both
   ways, a capacitor's of more than about 78 µm a side or a stated area's, needs
@@ -1539,9 +1504,9 @@ parent draws and fills there, as its sign-off says. A layer whose fill a PDK's
 mark keeps out with another's opens with it (SKY130's li1 with m1). A block
 leaves a layer open only where every block that it places leaves it open too,
 which `finish` checks, so that no block's fill stands under what a parent routes
-there. `Layout.connect` runs its wires on m4 and lands its vias on pins on m3,
-so a block that a parent joins with it leaves m3 and m4 open, as the inverter
-does.
+there. A parent that runs its wires on m4 over a block and lands its vias on the
+block's pins on m3 needs the block to leave m3 and m4 open, as the inverter does
+for the buffer's tracks.
 
 #### Fill exclusion
 
@@ -1569,7 +1534,7 @@ others each stated area, and none anything else, so a marker drawn with `add`
 fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
 necessary" (DE.1).
 
-A block placed with `instance` states its own areas. A parent names blocks in a
+A block that a parent places states its own areas. A parent names blocks in a
 statement where the PDK asks areas nearer each other than its exclusion's space
 to merge (GF180MCU's DE.4, 20 µm): the statement draws the bounding box of each
 cluster of the blocks' own areas, an area or a cluster joining another whose box
@@ -1946,11 +1911,11 @@ contacts and two cuts up its straps, and the lowering makes room for a second
 cut at every via that would make a connection by one, so they leave none of
 their own but on stated nets, and where the lowering finds no room: there the
 check names the via, which the block states, or draws otherwise. Direct drawing
-(`Layout.via`, `route`, `connect`) draws one cut unless the call asks for more
-(`cuts=2`). A source's or a drain's contacts are as many as its width holds, so
-a finger too narrow for two keeps one, which the block states. Beside a matched
-device's cut, the lowering fills another only where the metal that the matched
-cuts ask for fits around it too.
+(`Layout.via`, `route`) draws one cut unless the call asks for more (`cuts=2`).
+A source's or a drain's contacts are as many as its width holds, so a finger too
+narrow for two keeps one, which the block states. Beside a matched device's cut,
+the lowering fills another only where the metal that the matched cuts ask for
+fits around it too.
 
 The matched cuts hold each matched device's contacts, a transistor's on its
 sources, drains and gates and a resistor's on its heads, the cuts of the straps
@@ -2281,9 +2246,9 @@ on its nets, and each channel holds one.
 `bazel build //blocks/<block>:<block>_<pdk>_layout` runs the generator and shows
 a `LayoutError` with its traceback.
 
-- Raised while drawing, by `place_rows`, `instance`, `connect`, the drawing of a
-  diagram and the like, it says what the call can't do, e.g. for rows, after the
-  line that declared the row:
+- Raised while drawing, by `place_rows`, `route`, the drawing of a diagram and
+  the like, it says what the call can't do, e.g. for rows, after the line that
+  declared the row:
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
@@ -2582,20 +2547,19 @@ diff -r scratch/before scratch/after
    `rows_check_test_<pdk>`, `passives_check_test_<pdk>` and
    `foundry_lvs_test_<pdk>`, with the fixtures of its devices and its KLayout
    LVS deck in `<pdk>_foundry_lvs.txtpb`), the PDK tuples of `tech_test`,
-   `primitives_test`, `passives_test`, `hierarchy_test`, `layout_test` and
-   `source_drain_test`, with its descriptor in their `deps`, and the rows'
-   tests' `PDKS` in `ledare/layout/rows/testing.py`, with its descriptor in the
-   `deps` of the `testing` target there, and the PDK to
-   `extraction_devices_test`'s loop. If its rules index names rules for its
-   extraction, or it publishes figures that the extraction can be held to, give
-   them fixtures' data, `ledare/layout/extraction_rules/<pdk>.txtpb`, and their
-   sources in its documentation in `_EXTRACTION_RULE_SOURCES` there
-   (decisions/verification.md, "Ledare's extraction is tested against a PDK's
-   extraction rules, ..."). Where its Magic tech file contradicts them, a patch
-   of the extraction's copy (`extraction_patches` of its `ciel_pdk`, and
-   `extraction_magicrc` in its descriptor) may bring it to them
-   (decisions/verification.md, "The parasitic extraction reads a copy of a PDK's
-   Magic tech file, ...").
+   `primitives_test`, `passives_test`, `layout_test` and `source_drain_test`,
+   with its descriptor in their `deps`, and the rows' tests' `PDKS` in
+   `ledare/layout/rows/testing.py`, with its descriptor in the `deps` of the
+   `testing` target there, and the PDK to `extraction_devices_test`'s loop. If
+   its rules index names rules for its extraction, or it publishes figures that
+   the extraction can be held to, give them fixtures' data,
+   `ledare/layout/extraction_rules/<pdk>.txtpb`, and their sources in its
+   documentation in `_EXTRACTION_RULE_SOURCES` there (decisions/verification.md,
+   "Ledare's extraction is tested against a PDK's extraction rules, ..."). Where
+   its Magic tech file contradicts them, a patch of the extraction's copy
+   (`extraction_patches` of its `ciel_pdk`, and `extraction_magicrc` in its
+   descriptor) may bring it to them (decisions/verification.md, "The parasitic
+   extraction reads a copy of a PDK's Magic tech file, ...").
 4. Run `//ledare/layout/...`: on the new PDK, the tests place rows of every
    kind, draw via stacks, resistors and capacitors and check them with its DRC
    decks and LVS, and check that DRC, LVS and extraction catch what they should.

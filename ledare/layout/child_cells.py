@@ -6,8 +6,9 @@ cell that the block's own layout drew, never drawing it itself
 own layout drew, given to the parent as data, ..."). The cells come as a
 `Library` each, its top cell the child's, with what drew them: the child's
 schematic generator and the parameters that its layout was drawn from, by
-which `Layout.instance` finds the cell of an instance from the generator
-and the parameters that made the instance's block (`Block.origin`). A row
+which `ChildCells.cell` finds the cell of an instance from the generator
+and the parameters that made the instance's block (`Block.origin`), for a
+test's fixture that places it by the cell's own `Cell.place`. A row
 of cells that the rows' placement places (`Layout.place_rows`'s
 `instances`) finds each instance's cell by its module's name instead, the
 Library's `top`, which needs no origin: a stick diagram's parent, whose
@@ -85,10 +86,10 @@ def _key(generator: Generator[Any], parameters: Message) -> tuple[int, bytes]:
 class ChildCells:
     """The cells of the blocks that a layout places, each a `ChildCell`:
     found by the generator and the parameters that made an instance's block
-    (`cell`, for `Layout.instance`), or by the module that the instance
-    names (`of_module`, for a row of cells). Each library is made into a
-    `Cell` once, when first placed, so that the instances of one child
-    share it, however they found it."""
+    (`cell`, for a fixture that places it by `Cell.place`), or by the
+    module that the instance names (`of_module`, for a row of cells). Each
+    library is made into a `Cell` once, when first placed, so that the
+    instances of one child share it, however they found it."""
 
     def __init__(self, cells: Iterable[ChildCell] = ()) -> None:
         self._cells: dict[tuple[int, bytes], ChildCell] = {}

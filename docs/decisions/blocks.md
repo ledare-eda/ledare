@@ -2034,12 +2034,13 @@ its gate strap, too narrow to hold a via1's pad on sky130A (the window 140 nm
 across against the pad's 260), so a parent continues it on m1 out of the pin
 before it changes layers, as an enclosed via1 can't land inside the pin's
 rectangle; placed in a parent, `connect` found no room for `ibias`'s wire on
-either PDK when the pin was an m2 stub over the gate strap, and can't run one
-wire across the inputs' stubs, 0.14 µm tall, on SKY130, and in a follower can't
-join `inn` to `out` on either, as their pins don't overlap in height. `vdd`'s
-pin, the strap on M3's side as the picture exported it, also moved the load's
-drops apart, 24.1 and 30.9 µV on GF180MCU and SKY130 rather than 0.06 and 1.55
-µV, against limits of 170 and 215 µV; the diagram's pin is the rail. The
+either PDK when the pin was an m2 stub over the gate strap, and couldn't run one
+wire across the inputs' stubs, 0.14 µm tall, on SKY130, and in a follower
+couldn't join `inn` to `out` on either, as their pins don't overlap in height
+(Python's `Layout.connect`, until stick_hierarchy.md's step 9 deleted it).
+`vdd`'s pin, the strap on M3's side as the picture exported it, also moved the
+load's drops apart, 24.1 and 30.9 µV on GF180MCU and SKY130 rather than 0.06 and
+1.55 µV, against limits of 170 and 215 µV; the diagram's pin is the rail. The
 low-offset OTA's diagram exports its pins so too (`inp`'s and `inn`'s on their
 outer columns beside the pair), which keeps the bias's and the supplies' columns
 off its quads, so that both are kept clear, but for the supplies', which are its
@@ -3433,32 +3434,31 @@ cut where it lands, 1.70 (proposals/done/electromigration.md, steps 7 and 8); a
 picture's `width` sizes wires from `m2` up, and a via that lands on a terminal
 is one cut. So each head is left by two landings, one each side of its label, a
 cut of `via1` each, and the chain runs on `m2`, in the pictures and in the
-authored construction alike, whose `m2` is `wire_width` wide too. The
-construction's ground's pin is the last head's landings' `m2`, and an `m1` wire
-at the least width joins the head to the tap's rail, carrying the tap's current
-alone, as a wire wider than the rail's 0.38 µm can't land on it; its `vin` stays
-the first unit's `m1` head, on which a parent's `connect` would land one cut,
-the case of 1.70 above: no block places either variant that chooses it, and one
-that did would need to land two. It orders a head's two landings on `via1`, as
-an order on `m1` doesn't prove their cuts apart (framework_feedback.md, "An
-order's layers can't name a cut layer"). In the pictures, the label stands
-between them, so an overlay joins them over it on `m2` (`HEADS2_*_GF180MCUD`);
-`vin`'s and `vss`'s heads' landings rise to the straps' `m3`, and a second
-overlay joins them on `m3` too (`ENDS2_*_GF180MCUD`): joined on one layer only,
-the lowering keeps the stacks' pads apart, and a head's 0.81 µm of `m1` doesn't
-hold them. Every wire and cut is then within its limit, the landings' cuts at
-0.72. sky130A keeps its `m1` pictures: its heads, 0.35 µm wide, hold one
-landing, and its current is within SKY130's limits, 0.12 of them at worst with
-its 19 µm units (0.42 with 5 µm units). *Rejected:* longer units with one
-landing on each head (one `via1` at its limit takes 9 µm units, about 69 µm² at
-2 + 1, over the 67 µm² that the requirements allow); a width per net and column,
-so that the strap's `via2` is a 2 × 2 array and one overlay does (0.8 µm straps,
-by their widths about 67.3 µm² at 2 + 2); `m3` loops in the picture below to
-join an end head's landings (the lowering keeps a loop's legs a space from the
-other landing, which the head doesn't hold); one overlay, with `m3` feeds from
-the end heads to tees on the straps (68.6 µm² at 2 + 2); listing the shortfalls
-as gaps in Ledare (decision 17 of proposals/done/electromigration.md: the block
-can state each fix).
+authored construction alike, whose `m2` is `wire_width` wide too. In the
+construction, now the procedural layout, an `m1` wire at the least width joins
+the last head to the tap's rail, carrying the tap's current alone, as a wire
+wider than the rail's 0.38 µm can't land on it, and the first unit's free head,
+`vin`'s, is left by two landings too, the vias up to its pins' `m3` on the end
+heads' bridges ("The divider's pins are m3, at the cell's edges, ..."). It
+orders a head's two landings on `via1`, as an order on `m1` doesn't prove their
+cuts apart (framework_feedback.md, "An order's layers can't name a cut layer").
+In the pictures, the label stands between them, so an overlay joins them over it
+on `m2` (`HEADS2_*_GF180MCUD`); `vin`'s and `vss`'s heads' landings rise to the
+straps' `m3`, and a second overlay joins them on `m3` too (`ENDS2_*_GF180MCUD`):
+joined on one layer only, the lowering keeps the stacks' pads apart, and a
+head's 0.81 µm of `m1` doesn't hold them. Every wire and cut is then within its
+limit, the landings' cuts at 0.72. sky130A keeps its `m1` pictures: its heads,
+0.35 µm wide, hold one landing, and its current is within SKY130's limits, 0.12
+of them at worst with its 19 µm units (0.42 with 5 µm units). *Rejected:* longer
+units with one landing on each head (one `via1` at its limit takes 9 µm units,
+about 69 µm² at 2 + 1, over the 67 µm² that the requirements allow); a width per
+net and column, so that the strap's `via2` is a 2 × 2 array and one overlay does
+(0.8 µm straps, by their widths about 67.3 µm² at 2 + 2); `m3` loops in the
+picture below to join an end head's landings (the lowering keeps a loop's legs a
+space from the other landing, which the head doesn't hold); one overlay, with
+`m3` feeds from the end heads to tees on the straps (68.6 µm² at 2 + 2); listing
+the shortfalls as gaps in Ledare (decision 17 of
+proposals/done/electromigration.md: the block can state each fix).
 
 **The divider's units are 6 µm on GF180MCU, for its heads' contacts.** A head
 holds one row of contacts across its strip, so a wider strip draws as much more

@@ -63,8 +63,7 @@ sweep points below do.
 `outa` and `outb` export their `m4` crossing tracks, across the middle of the
 cell; `ibias`, `vss`, `outc` and `outd` export lengths of their `m3` columns,
 right of the array. A parent joins them on those layers and within those
-windows, using authored routing for the `m4` outputs: `Layout.connect` currently
-accepts child pins below `m4` only.
+windows.
 
 The nominal layout now separates the output crossing from the bias feeds on
 `m4`, as [the block README](../README.md#the-shield) describes, and is drawn

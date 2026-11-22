@@ -511,8 +511,10 @@ class CellRowsTest(unittest.TestCase):
             layout.finish()
 
     def test_an_instance_is_placed_once(self) -> None:
-        # Given with what drew them, as a parent in Python is, the cells are
-        # found both ways: by `instance` and by a row of cells.
+        # Given with what drew them, as a test's fixture is, the cells are
+        # found both ways: by `ChildCells.cell`, which a fixture places by
+        # `Cell.place`, and by a row of cells, which refuses an instance
+        # placed before it.
         pdk = pdk_lib.load("sky130A")
         children = ChildCells(
             ChildCell(
@@ -524,17 +526,15 @@ class CellRowsTest(unittest.TestCase):
             for w in (1, 2)
         )
         layout = Layout(chain(units.um(2), pdk), pdk, children)
-        layout.instance("X1")
+        layout.cell.place(
+            "X1", layout.children.cell("X1", layout.schematic.instance("X1"), pdk)
+        )
         with self.assertRaisesRegex(
             LayoutError,
             r"cell_rows_test\.py:\d+: instances\('X1 X2', name='stages'\): X1 is "
             "placed more than once",
         ):
             layout.place_rows(native.instances("X1 X2", name="stages"))
-        layout = _layout(pdk)
-        layout.place_rows(native.instances("X1 X2", name="stages"))
-        with self.assertRaisesRegex(LayoutError, "X2 is placed more than once"):
-            layout.instance("X2")
 
     def test_a_cell_not_given_is_refused_after_the_rows_source(self) -> None:
         """Where no cells of an instance's module are given, or two
