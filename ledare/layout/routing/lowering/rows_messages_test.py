@@ -171,12 +171,20 @@ class RowsMessagesTest(unittest.TestCase):
     def test_a_written_row_of_cells_comes_back_to_its_bytes(self) -> None:
         # A row of cells written by hand (testdata/cells.txtpb): its
         # cells' pins as contacts, a rail lying across and one upright
-        # after a quarter turn, which the contact says (`upright`), and
-        # its cells' shapes on an open layer, objects of one layer with
-        # spaces of their own.
+        # after a quarter turn, which the contact says (`upright`), its
+        # cells' shapes on an open layer, objects of one layer with spaces
+        # of their own, and its bound's cells' boxes (`Object.cells`).
         written = text_format.Parse(CELLS.read_text(), placed_pb2.Rows())
         back = message_of(rows_of_message(written))
         self.assertEqual(back, written)
+        layers = ("m1", "m2", "via1")
+        self.assertEqual(
+            rows_of_message(written).objects["row.cells"].cells,
+            (
+                ("X1", Rect(-5000, 0, -1000, 4000), layers),
+                ("X2", Rect(1000, 0, 5000, 4000), layers),
+            ),
+        )
         self.assertEqual(
             [(c.name, c.upright) for c in rows_of_message(written).rows[0].contacts],
             [

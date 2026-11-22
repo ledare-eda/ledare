@@ -1,0 +1,24 @@
+"""
+    XK, which leaves m3 open, beside XV, which fills it, in one row of cells: a column of bias on
+    m3, within the row's ends, joined to XK's pin by a track on m4 over the row, and run down to the
+    bottom edge, where its wire pulls it over XK. The row's bound stands for m3, as XV fills it, but
+    XK's fill reaches no m3, so the lowering lets the column stand over XK.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(mixed),
+                c := column("bias", to = "bottom"),
+                right_end(mixed),
+            ],
+            rows = [
+                mixed := cells(
+                    "XK XV",
+                    above = [t := track(wire("bias", contacts(mixed, "bias"), c, layer = "m4"))],
+                ),
+            ],
+        ),
+    ],
+)

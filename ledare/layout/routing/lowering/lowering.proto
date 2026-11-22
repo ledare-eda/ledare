@@ -964,6 +964,10 @@ message Unseparated {
     BOTTOM_PLATE = 3;
     SPACING = 4;
     ARRAY = 5;
+    // A row of cells' reserved metal: the first stands over a cell of the
+    // row that the second, its bound, names, on a layer that the bound
+    // stands for, off the row's pins, its gap 0.
+    RESERVED = 6;
   }
 
   string first = 1;
@@ -976,6 +980,9 @@ message Unseparated {
   int64 gap = 8;
   string statement = 9;
   bool one_net = 10;
+  // Of RESERVED, the instance of the row of cells whose cell the first
+  // stands over, "" of every other.
+  string cell = 11;
 }
 
 // Two shapes that the proof lacks apart (results.py's `Lack`), and whether

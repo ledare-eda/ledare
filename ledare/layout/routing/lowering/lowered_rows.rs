@@ -30,7 +30,8 @@ pub enum Role {
 /// its rectangle, the layers that it stands for (every layer where none,
 /// but none at all where `no_layers`: a row of cells' bound where every
 /// cell leaves every layer open, from which an order keeps nothing), its
-/// spaces by layer, and of a native row's its row, role and net.
+/// spaces by layer, of a native row's its row, role and net, and of a row
+/// of cells' bound the seam's spaces between layers and its cells' boxes.
 #[derive(Clone, Debug)]
 pub struct Object {
     pub rect: Rect,
@@ -44,6 +45,21 @@ pub struct Object {
     /// cells draw and a layer of the routing, `(layer, other, nm)`, where
     /// more than the rules' (placed.proto's `Object.crosses`).
     pub crosses: Vec<(String, String, i64)>,
+    /// Of a row of cells' bound, its cells, left to right, over each of
+    /// which the lowering holds the routing's metal off the layers that the
+    /// cell doesn't leave open, where the PDK fills them, but on the row's
+    /// pins (placed.proto's `Object.cells`, `proofs::reserved`).
+    pub cells: Vec<RowCell>,
+}
+
+/// A cell of a row of cells as its bound gives it (`RowCell`): its
+/// instance, its box where the rows place it, and the layers that it
+/// doesn't leave open, none where it leaves every one open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowCell {
+    pub instance: String,
+    pub rect: Rect,
+    pub layers: Vec<String>,
 }
 
 impl Object {
@@ -58,6 +74,7 @@ impl Object {
             net: String::new(),
             no_layers: false,
             crosses: Vec::new(),
+            cells: Vec::new(),
         }
     }
 }

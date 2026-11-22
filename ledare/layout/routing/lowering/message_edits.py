@@ -1124,6 +1124,11 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "no spaces of its own",
         ),
         (
+            "an empty cell",
+            lambda m: m.objects[0].cells.add(),
+            "objects[0].cells[0].rect: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
             "unknown source",
             lambda m: setattr(m.shapes[0], "source", 99),
             "shapes[0].source: unknown value 99",
@@ -2189,9 +2194,9 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
         (
             lambda m: (
                 m.unproven.CopyFrom(unproven),
-                setattr(m.unproven.unseparated, "by", 6),
+                setattr(m.unproven.unseparated, "by", 7),
             ),
-            "failure.unproven.unseparated.by: unknown value 6",
+            "failure.unproven.unseparated.by: unknown value 7",
         ),
         *_work_limit_refused(),
         (

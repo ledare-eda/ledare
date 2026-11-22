@@ -346,8 +346,11 @@ layers that the block leaves open.** The PDK's own generator fills each block's
 cell; its extraction reads the fill as floating metal, and every check and
 post-layout spec includes it. Marks over the box keep a parent's fill and a
 chip's off it. A parent's shape over a block on a layer that the block fills
-fails `finish`, which names both.
-[Details](decisions/layout_library.md#composition).
+fails `finish`, which names both; the lowering holds the routing that it draws
+off a row of cells' cells so, where their fill may reach, but on their pins, and
+refuses what it can't keep off.
+[Details](decisions/layout_library.md#composition);
+[the lowering's](decisions/routing.md#the-lowering).
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Stick diagrams, texts of a block's rows and routing, a

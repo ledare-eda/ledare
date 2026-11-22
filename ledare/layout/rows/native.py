@@ -727,6 +727,13 @@ class NativeRows:
     object_crosses: Mapping[str, tuple[tuple[str, str, int], ...]] = MappingProxyType(
         {}
     )
+    # A row of cells' bound's cells, left to right, each (instance, box,
+    # the layers that it doesn't leave open), over which the lowering holds
+    # the routing's metal off those layers where the PDK fills them, but on
+    # the row's pins; none of a subcell (placed.proto's `Object.cells`).
+    object_cells: Mapping[str, tuple[tuple[str, Rect, tuple[str, ...]], ...]] = (
+        MappingProxyType({})
+    )
 
     @property
     def matched(self) -> frozenset[str]:
@@ -1164,6 +1171,15 @@ def _view(
                 o.name: tuple((c.layer, c.other, c.nm) for c in o.crosses)
                 for o in objects
                 if o.crosses
+            }
+        ),
+        object_cells=MappingProxyType(
+            {
+                o.name: tuple(
+                    (c.instance, _rect(c.rect), tuple(c.layers)) for c in o.cells
+                )
+                for o in objects
+                if o.cells
             }
         ),
     )

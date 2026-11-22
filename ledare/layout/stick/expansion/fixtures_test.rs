@@ -1,5 +1,6 @@
 //! Expands each of Ledare's expansion fixtures (fixtures/*.stk) in its
-//! variant on gf180mcuD, on its rows as the rows' crate places step 1's
+//! variant on gf180mcuD, or on the PDK that `--pdk-name` names, whose
+//! descriptor `--pdk` gives, on its rows as the rows' crate places step 1's
 //! declarations of it, and compares what comes of it with
 //! fixtures_golden.txt: the graph, its pins' native areas and its accesses'
 //! envelopes written out, and each name's provenance; or the diagnostics,
@@ -32,6 +33,7 @@ use stick_frontend::{
 };
 
 const PARAMETERS: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
+/// The PDK of the fixtures' variants where `--pdk-name` names none.
 const PDK: &str = "gf180mcuD";
 
 /// The file that an rlocation path names in the runfiles.
@@ -41,12 +43,14 @@ fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
 }
 
-/// What the fixture's block is, its child's cell, and the PDK's rules.
+/// What the fixture's block is, its child's cell, the PDK's rules and its
+/// name.
 struct Block {
     facts: Facts,
     circuit: Package,
     cells: Library,
     pdk: PdkDescriptor,
+    pdk_name: String,
 }
 
 /// What expanding `text` in `parameters` gives, as the golden file holds
@@ -65,7 +69,7 @@ fn outcome(
             .collect()
     };
     let resolved = read(text, schema).and_then(|document| {
-        let pdk = Pdk::new(PDK);
+        let pdk = Pdk::new(&block.pdk_name);
         let evaluated = evaluate(&document, parameters, pdk.clone())?;
         let switches = switches(&document, parameters, pdk);
         resolve(&document, &switches, &evaluated, &block.facts)
@@ -137,18 +141,24 @@ fn main() -> ExitCode {
     let pdk_pool =
         Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).expect("a descriptor set"));
     let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).expect("the PDK's layers");
+    let pdk_name = flags
+        .get("--pdk-name")
+        .cloned()
+        .unwrap_or_else(|| PDK.to_string());
     let block = Block {
         facts: Facts::decode(&bytes("--circuit"), &bytes("--images"), layers)
             .expect("the fixtures' block"),
         circuit: Package::decode_from_slice(&bytes("--circuit")).expect("the fixtures' circuit"),
         cells: Library::decode_from_slice(&bytes("--cells")).expect("the child's cell"),
         pdk: PdkDescriptor::decode_from_slice(&bytes("--pdk")).expect("the PDK's descriptor"),
+        pdk_name: pdk_name.clone(),
     };
     let schema =
-        Schema::new(&pool, PARAMETERS, &[Pdk::new(PDK)]).expect("the fixtures' parameters");
+        Schema::new(&pool, PARAMETERS, &[Pdk::new(&pdk_name)]).expect("the fixtures' parameters");
     fixtures.sort();
-    let mut actual = String::from(
-        "# What each fixture of fixtures/ expands to on gf180mcuD, as fixtures_test writes it.\n",
+    let mut actual = format!(
+        "# What each fixture of fixtures/ that it names expands to on {pdk_name}, as \
+         fixtures_test writes it.\n",
     );
     for (fixture, parameters) in &fixtures {
         let name = Path::new(fixture)

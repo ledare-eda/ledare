@@ -234,6 +234,25 @@ descriptor_set(
     ]
 ]
 
+# The child's cells as drawn on sky130A, the same shapes, the library's PDK
+# sky130A, for the fixtures that expand on sky130A too
+# (`fixtures_sky130A_test`), as the lowered test draws the same cells on
+# either PDK.
+genrule(
+    name = "fixture_library_sky130A",
+    testonly = True,
+    srcs = [
+        "fixtures/library.txtpb",
+        ":fixture_block_descriptors",
+    ],
+    outs = ["fixtures/library_sky130A.binpb"],
+    cmd = "sed 's/^pdk: \"gf180mcuD\"$$/pdk: \"sky130A\"/' $(execpath fixtures/library.txtpb) | " +
+          "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :fixture_block_descriptors) " +
+          "--encode=ledare.Library ledare/layout/cell.proto > $@",
+    tools = ["@protobuf//:protoc"],
+    visibility = ["//visibility:private"],
+)
+
 # What the tests read: the fixtures' block and its child's cell, which its
 # rows of cells place, gf180mcuD's descriptor, whose rules the rows are
 # placed by, and pdk.proto's descriptors, which read its layers.
@@ -345,6 +364,66 @@ rust_test(
         "fixtures_golden.txt",
         ":expansion_test_descriptors",
     ] + _BLOCK + glob(["fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _FIXTURES],
+    use_libtest_harness = False,
+    deps = [
+        ":expanded_text",
+        ":stick_expansion",
+        ":testing",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The fixtures of a column unordered against a row of cells that fills its
+# layer, which the lowering keeps off the cells on either PDK, and of one
+# whose cells fill the column's layer in one cell alone, each expanded on
+# sky130A too, on its rows as placed there, as fixtures_sky130A_golden.txt
+# holds them; updated as fixtures_test is,
+# `bazel run //ledare/layout/stick/expansion:fixtures_sky130A_test -- --update`.
+_SKY130A_FIXTURES = [
+    "cells_mixed_layers",
+    "cells_unordered_across",
+    "cells_unordered_beside",
+    "cells_unordered_filled",
+    "cells_unordered_over",
+]
+
+rust_test(
+    name = "fixtures_sky130A_test",
+    size = "small",
+    srcs = ["fixtures_test.rs"],
+    args = [
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--golden=$(rlocationpath fixtures_sky130A_golden.txt)",
+        "--pdk-name=sky130A",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--circuit=$(rlocationpath fixtures/circuit.binpb)",
+        "--cells=$(rlocationpath fixtures/library_sky130A.binpb)",
+        "--images=$(rlocationpath fixtures/net_images.binpb)",
+    ] + [
+        "$(rlocationpath fixtures/%s.stk):$(rlocationpath %s.binpb)" % (
+            fixture,
+            "fixtures/" + fixture,
+        )
+        for fixture in _SKY130A_FIXTURES
+    ],
+    data = [
+        "fixtures/circuit.binpb",
+        "fixtures/library_sky130A.binpb",
+        "fixtures/net_images.binpb",
+        "fixtures_sky130A_golden.txt",
+        ":expansion_test_descriptors",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ] + ["fixtures/%s.stk" % fixture for fixture in _SKY130A_FIXTURES] + [
+        "fixtures/%s.binpb" % fixture
+        for fixture in _SKY130A_FIXTURES
+    ],
     use_libtest_harness = False,
     deps = [
         ":expanded_text",
@@ -500,12 +579,17 @@ rust_test(
 # ends and columns standing on a cell's pin on their own metal; and a
 # column unordered against a row, on a gate via less than half its width
 # outside the row's end, and one unordered against rows of cells, over
-# them on a layer that their cells leave open. Medium: in runs of
+# them on a layer that their cells leave open, and on one that a cell fills
+# beside the row, and refused across the cell where `over` holds it there.
+# Medium: in runs of
 # //ledare/... and //framework_tests/... on 32 cores (2026-11-21), it took 27.5
 # s with 7e5a's cases, at a 1-minute load of 34, 13.3 s with 7e5b's, at a load
 # near 26, and 22.8 s with its review's, at a load near 34; four times the
 # longest, 110 s, is past small's 60 s. Each load was above the decision's 12,
 # which slows a test, so the figure is conservative. Before 7e4's cases, 14.4 s in such a run.
+# With stick_column_places.md step 7's cases, 46.8 s in a run of 202 tests of
+# the lowering, the rows, the expansion and the layouts of rows of cells, at a
+# 1-minute load near 30 (2026-11-22), under medium's 75 s.
 _LOWERED = [
     "above",
     "abut",
@@ -531,11 +615,14 @@ _LOWERED = [
     "cells_pin_wide_gap",
     "cells_layers",
     "cells_lowered",
+    "cells_mixed_layers",
     "cells_outside_ends",
     "cells_rail_pin_columns",
     "cells_over_terminal",
     "cells_reserved",
     "cells_through",
+    "cells_unordered_across",
+    "cells_unordered_beside",
     "cells_unordered_open",
     "centroids_off_middle",
     "centroids_unlike",

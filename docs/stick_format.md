@@ -1069,18 +1069,18 @@ pad there, and refuses a column wider than the pin, naming the pin's window and
 both widths; and the column leaves the row only where the pin reaches the row's
 edge, toward each side where it goes on from the pin, which the expansion
 checks, refusing the column otherwise. The row's edge is its bound's, the box of
-its cells, as the rows place no cell's own box: a pin that reaches a shorter
-cell's edge in a row of taller cells is refused too. A pin short of the edge is
-landed on from a layer that the cells leave open, by a via up from it. On a
-layer that every cell leaves open, the column passes over the row as anything
-does there. With two pins or more in its brackets and no part to choose one, it
-is refused, as no metal of the run's joins it between two. Two columns may stand
-on one pin on its layer, each on the pin's metal, which joins them, and so need
-no order between them where they meet there, one going up and the other down;
-over a pin below their layer, a via at the pin rises to one column alone, and a
-second is refused. A piece of a column between two of its stations on one pin,
-as where two tracks over the row take the pin, stands on the pin, both its ends
-held within it, and needs no edge.
+its cells, not the pin's own cell's: a pin that reaches a shorter cell's edge in
+a row of taller cells is refused too. A pin short of the edge is landed on from
+a layer that the cells leave open, by a via up from it. On a layer that every
+cell leaves open, the column passes over the row as anything does there. With
+two pins or more in its brackets and no part to choose one, it is refused, as no
+metal of the run's joins it between two. Two columns may stand on one pin on its
+layer, each on the pin's metal, which joins them, and so need no order between
+them where they meet there, one going up and the other down; over a pin below
+their layer, a via at the pin rises to one column alone, and a second is
+refused. A piece of a column between two of its stations on one pin, as where
+two tracks over the row take the pin, stands on the pin, both its ends held
+within it, and needs no edge.
 
 A via's pad on the pin's layer stands within the pin, across it and along it
 both: a pin narrower or shorter than the pad can't take the via. The front end
@@ -1145,10 +1145,30 @@ own metal, and on one that a cell fills it stands over the row only where it
 lands on one of the row's pins of that layer, on the pin itself or by a via at
 it, as a rail continued on its own metal does. That exemption is of a whole
 straight run: a run that lands on a pin at a cell's edge, on a layer that the
-cell fills, and goes on over the cell's inside isn't kept off it, as the order
-against the whole row can't spare the pin's part of the row alone, and `finish`
-refuses it; land on such a pin from a layer that the cell leaves open instead,
-by a via up from it.
+cell fills, and goes on over the cell's inside isn't kept off it by the order,
+as the order against the whole row can't spare the pin's part of the row alone,
+and the lowering refuses it; land on such a pin from a layer that the cell
+leaves open instead, by a via up from it.
+
+Whatever the text orders, the lowering keeps every wire off each cell of a row
+of cells on each layer that that cell fills, where its fill may reach, the
+cell's box within the ring that the PDK's fill keeps clear at its edge (5 nm on
+sky130A, 6 um on gf180mcuD, where a cell under 12 um across has no fill on a
+metal): there, a parent's metal stands within one of the row's pins on that
+layer, as a column on a pin, a via's pad at a pin and a continued rail do, or
+not at all. A cell that leaves the layer open reserves nothing there, though its
+neighbour fills it, and a subcell's box reserves nothing of its own: the blocks
+inside it are what fill. Between two cells of the row, beside their boxes, a
+wire may stand only where what else the diagram states already holds it there,
+as a continued rail's piece between two rail pins, or a column whose joins stand
+it in the seam: the lowering offers a wire's side against the whole row alone,
+left of it, right of it, above or below. A wire that nothing in the text keeps
+off the cells, and that the lowering can stand beside the row, it does, on a
+side that its solve chooses; one that its joins hold over a cell, as a column
+that `over` stands on a contact above the row and runs across a cell, it
+refuses, naming the wire, the row and the cell; and a via that rises from a pin
+through a layer that the cell fills stands its pad over the cell, which it
+refuses too.
 
 A column written outside a row of cells' ends is ordered against its bound, as
 against a row of transistors' (see [Row ends](#row-ends)). One that is unordered
@@ -1158,11 +1178,12 @@ layers that a cell of the row doesn't leave open:
 - **On a layer that every cell leaves open,** the bound is no obstacle: the
   column may stand over the cells, as a track does there, kept its space from
   the cells' own shapes on that layer.
-- **On a layer that a cell fills,** its metal must stay off the row's bound, as
-  a track's does, beside the cells and never over them. Nothing in the lowering
-  holds that yet but a written order, so the expansion refuses such a column at
-  its place, whether it could stand beside the cells or its joins fix it over
-  them: write its side of the row.
+- **On a layer that a cell fills,** its metal stays off the cells that fill it,
+  beside the row on a side that the lowering's solve chooses, as the lowering
+  keeps every wire off them there (above). One whose joins fix it over such a
+  cell, as an `over` that stands it on a contact above the row, the lowering
+  refuses, naming the column, the row and the cell: write its side of the row,
+  or stand it where it can pass.
 - **On a pin of the row, on the pin's own layer,** the pin holds the column, as
   above, whatever is unordered, and the expansion refuses it where the pin
   doesn't reach the row's edge and the column goes on from it, as it refuses an
@@ -2759,30 +2780,28 @@ schematic; a row of cells that calls a subcell places no instance, and its
   beyond one of its ends, as only there is a piece of its metal between them.
   What needs the placed rows is the expansion's to refuse: a column written
   between two bands' ends that the rows place the other way, of the bands that
-  it isn't unordered against, a column unordered against a row of cells on its
-  own layer where a cell of the row fills it, but where it stands on one of the
-  row's pins there (see [Rows of cells](#rows-of-cells)), contacts between two
-  columns that the rows place against the written order, a contact of a strap
-  between rows that faces none or two, a landing among terminals on a run's own
-  metal, a wire's pin that is no piece of its run, a row of cells' pins of a
-  join's net that the rows place none of, a pin above its route's layer, which a
-  via up from it can't reach, a wire that takes a cell's rail pin alone on its
-  own layer, which continues it nowhere, a column in brackets with sets whose
-  first and last contacts a continued rail pin stands between, and a column on
-  its run's own layer with two pins or more in its brackets and no part of its
-  `over` to choose one, a column that stands on a pin of its own layer, which a
-  cell of the row fills, that doesn't reach the row's edge where the column goes
-  on from it, a second column over a contact below their layer, as a via at the
-  contact rises to one alone, and a column `over` a transistor's contacts that a
-  strap takes where they are odd in number as placed, as it would rise from a
-  via on the middle one, which its window can't hold; over an even number, it
-  rises from a via of the strap between the middle two. And of the parts of
-  sets, a part that takes more contacts than its set has as placed, or with `n`
-  negative as many, and two columns that a `half_turn` with `about` pairs, one
-  of them over a part, whose `over`s don't name contacts at each other's mirror
-  places; a part's join that takes more contacts or gate straps than its set has
-  as placed, or with `n` negative as many; and an `over` of a part that names
-  contacts that the joins in the column's brackets don't take as placed.
+  it isn't unordered against, contacts between two columns that the rows place
+  against the written order, a contact of a strap between rows that faces none
+  or two, a landing among terminals on a run's own metal, a wire's pin that is
+  no piece of its run, a row of cells' pins of a join's net that the rows place
+  none of, a pin above its route's layer, which a via up from it can't reach, a
+  wire that takes a cell's rail pin alone on its own layer, which continues it
+  nowhere, a column in brackets with sets whose first and last contacts a
+  continued rail pin stands between, and a column on its run's own layer with
+  two pins or more in its brackets and no part of its `over` to choose one, a
+  column that stands on a pin of its own layer, which a cell of the row fills,
+  that doesn't reach the row's edge where the column goes on from it, a second
+  column over a contact below their layer, as a via at the contact rises to one
+  alone, and a column `over` a transistor's contacts that a strap takes where
+  they are odd in number as placed, as it would rise from a via on the middle
+  one, which its window can't hold; over an even number, it rises from a via of
+  the strap between the middle two. And of the parts of sets, a part that takes
+  more contacts than its set has as placed, or with `n` negative as many, and
+  two columns that a `half_turn` with `about` pairs, one of them over a part,
+  whose `over`s don't name contacts at each other's mirror places; a part's join
+  that takes more contacts or gate straps than its set has as placed, or with
+  `n` negative as many; and an `over` of a part that names contacts that the
+  joins in the column's brackets don't take as placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

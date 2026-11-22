@@ -163,6 +163,17 @@ drawing step lowers it.
   m3, which its cell leaves open and draws nothing on, which its wire to
   the cell's pin stands over the cell's edge, as no order keeps it beside
   the cell;
+- cells_unordered_beside.stk: a column on m3, ordered left of XK's row
+  and unordered against X5's, which fills m3, joined to XK's pin by a
+  track over it, which the lowering keeps off X5 by an order against its
+  row's bound that its completion takes, so that it stands beside X5;
+- cells_unordered_across.stk: the same column on XK's pin, which its
+  `over` holds over X5's middle, run down across X5, where no shape of
+  X5's contests it, which the lowering refuses, naming the column, the row
+  and X5;
+- cells_mixed_layers.stk: XK, which leaves m3 open, beside XV, which fills
+  it, a column on m3 joined to XK's pin by a track, which the lowering lets
+  stand over XK, as each cell reserves the layers that it fills alone;
 - cells_half_turn_unordered.stk: two columns on m4, which the strips
   leave open, on XV's and the turned XW's pins of mid, which a `half_turn`
   pairs, each unordered against its own row and held within the other, the
@@ -447,6 +458,9 @@ _CELLS = (
     "cells_over_terminal",
     "cells_outside_ends",
     "cells_unordered_open",
+    "cells_unordered_beside",
+    "cells_unordered_across",
+    "cells_mixed_layers",
     "cells_order_pin",
     "cells_most_gap_pin",
     "cells_most_gap_pin_tight",
@@ -2494,6 +2508,125 @@ class LoweredTest(unittest.TestCase):
         bound = self.rows.objects["row.plugs"]
         self.assertTrue(any(bound.x0 < r.x1 and r.x0 < bound.x1 for r in run), run)
 
+    def test_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands_beside(
+        self,
+    ) -> None:
+        # c, the column of bias on m3, written left of XK's row and
+        # unordered against X5's, which fills m3, and run down to the
+        # cell's bottom edge, joined to XK's pin by a track on m4 over XK:
+        # its wire pulls it toward the pin, over X5's middle, where `finish`
+        # refuses it, but the lowering keeps it off what of X5's box its
+        # fill may reach, 30 um square within a ring of 5 nm on sky130A and
+        # 6 um on gf180mcuD, by an order against X5's row's bound on m3 that
+        # its completion takes, so that it stands left of X5.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, layout, _ = self.lowered("cells_unordered_beside", pdk)
+                self.assertTrue(
+                    [
+                        o
+                        for o in self.drawn.orders
+                        if "row.wide" in o.items
+                        and any(i.startswith("c/") for i in o.items)
+                        and o.layers == ("m3",)
+                    ],
+                    self.drawn.orders,
+                )
+                bound = self.rows.objects["row.wide"]
+                run = [
+                    s.rect
+                    for o, s in self.drawn.shapes
+                    if o.startswith("c/") and s.layer == "m3"
+                ]
+                self.assertTrue(run, "c draws nothing on m3")
+                for r in run:
+                    self.assertLessEqual(r.x1, bound.x0, (r, bound))
+                rings = {
+                    f.layer: f.edge_nm
+                    for f in layout.pdk.descriptor.verification.fill.layers
+                }
+                self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+
+    def test_a_column_that_over_fixes_across_a_cells_reserved_metal_is_refused(
+        self,
+    ) -> None:
+        # c, the column of bias on m3, standing on XK's pin, which XK leaves
+        # open, unordered against X5's row below it, and run down across X5,
+        # which fills m3, to the cell's bottom edge: its `over` holds it over
+        # X5's middle, where no shape of X5's contests it, so every relation
+        # of its run and X5's row's bound contradicts XK's pin's window, the
+        # completion leaves the pair unordered, and the lowering refuses it,
+        # naming the column's run, the row and X5, the cell that it stands
+        # over, where it returned the column across X5 before and `finish`
+        # refused the drawn cell.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with (
+                self.subTest(pdk=pdk),
+                self.assertRaisesRegex(
+                    Exception,
+                    r"c/\S+ \(m3, bias\) and row\.wide \(m3, \) lack a proven "
+                    r"separation, as the first stands over X5, a cell of row\.wide "
+                    r"that fills m3, .*no order can keep them apart",
+                ),
+            ):
+                self.lowered("cells_unordered_across", pdk)
+
+    def test_a_column_over_a_cell_that_leaves_its_layer_open_lowers_in_a_mixed_row(
+        self,
+    ) -> None:
+        # XK, which leaves m3 open, beside XV, which fills it, in one row:
+        # the column of bias on m3, joined to XK's pin by a track on m4, runs
+        # down over XK, which reserves no m3, though the row's bound stands
+        # for m3 as XV fills it. On sky130A, whose fill keeps 5 nm from a
+        # cell's edge, where gf180mcuD's 6 um would leave both cells no fill.
+        _, layout, _ = self.lowered("cells_mixed_layers", "sky130A")
+        self.assertIn("m3", self.rows.object_layers["row.mixed"])
+        boxes = {i: r for i, r, _ in self.rows.object_cells["row.mixed"]}
+        run = [
+            s.rect
+            for o, s in self.drawn.shapes
+            if o.startswith("c/") and s.layer == "m3"
+        ]
+        self.assertTrue(run, "c draws nothing on m3")
+        xk = boxes["XK"]
+        self.assertTrue(
+            any(xk.x0 < r.x1 and r.x0 < xk.x1 and r.y0 < xk.y1 for r in run),
+            (run, xk),
+        )
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+
+    def test_rails_continued_across_the_seam_between_two_cells_lower_on_sky130A(
+        self,
+    ) -> None:
+        # cells_lowered's stages, X1 and X2, which fill m1, their vss and vdd
+        # rails continued on m1 from one cell's to the other's, across the
+        # seam between them, which is in the row's bound but no cell's, and
+        # out to the cell's edges. On sky130A, whose fill keeps 5 nm from a
+        # cell's edge, each stage reserves m1 within its box, which the
+        # rails' continuations stand on or beside alone.
+        _, layout, _ = self.lowered("cells_lowered", "sky130A")
+        (x1, _, _), (x2, _, _) = self.rows.object_cells["row.stages"]
+        boxes = {i: r for i, r, _ in self.rows.object_cells["row.stages"]}
+        self.assertEqual((x1, x2), ("X1", "X2"))
+        seam = (boxes["X1"].x1, boxes["X2"].x0)
+        self.assertLess(seam[0], seam[1])
+        crossing = [
+            s.rect
+            for o, s in self.drawn.shapes
+            if s.layer == "m1"
+            and "X1.vss.right_end" in o
+            and s.rect.x0 < seam[0]
+            and seam[1] < s.rect.x1
+        ]
+        self.assertTrue(crossing, "no continuation of X1's vss rail crosses the seam")
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        self.assertEqual(fill_exclusion.over_reserved(layout.cell, rings), [])
+
     def test_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end(
         self,
     ) -> None:
@@ -2875,6 +3008,9 @@ def main() -> None:
         "--cells_over_terminal",
         "--cells_outside_ends",
         "--cells_unordered_open",
+        "--cells_unordered_beside",
+        "--cells_unordered_across",
+        "--cells_mixed_layers",
         "--cells_flush_unordered",
         "--most_gap_conflict",
         "--most_gap_free",

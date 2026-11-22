@@ -1250,6 +1250,7 @@ fn lacked_text(found: &[Lacked]) -> Vec<String> {
                         By::BottomPlate => "bottom_plate",
                         By::Spacing => "spacing",
                         By::Array => "array",
+                        By::Reserved => "reserved",
                     },
                     u.gap,
                     u.statement,
@@ -1558,6 +1559,7 @@ impl Physical {
             &[],
             &self.objects,
             &Ordered::new(),
+            &[],
             &self.places,
             &Asked::default(),
             &self.clustered,
@@ -3301,4 +3303,102 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
     for name in ["far", "beyond"] {
         assert!(joints(name).is_empty(), "{name}: {:?}", joints(name));
     }
+}
+
+/// A row of cells' bound, `row.r`, of cells 20 and 9 um wide, 4 um tall,
+/// 1 um apart, X1 filling m2 and m3 and X2 m2 alone, leaving m3 open, with
+/// a pin on m2 at `pin`.
+fn reserving(pin: Rect) -> Reserving {
+    let cell = |instance: &str, rect: Rect, layers: &[&str]| RowCell {
+        instance: instance.into(),
+        rect,
+        layers: layers.iter().map(|l| l.to_string()).collect(),
+    };
+    Reserving {
+        bound: "row.r".into(),
+        rect: Rect::new(0, 0, 30000, 4000),
+        cells: vec![
+            cell("X1", Rect::new(0, 0, 20000, 4000), &["m2", "m3"]),
+            cell("X2", Rect::new(21000, 0, 30000, 4000), &["m2"]),
+        ],
+        pins: vec![Shape::new("m2", pin, "p")],
+    }
+}
+
+#[test]
+fn a_cells_region_is_its_box_within_its_fill_ring_and_none_of_a_narrow_cell() {
+    // sky130A's ring, 5 nm, leaves each cell its box less 5 nm at each
+    // edge; gf180mcuD's metals', 6 um, leaves neither anything, as each is
+    // 4 um tall, under twice the ring: no fill of the layer stands in it,
+    // and nothing is held off it; a ring of 1.5 um leaves each 1 um up. On
+    // m3, which X2 leaves open, X1 alone reserves anything, and on m4,
+    // which both leave open, neither does.
+    let row = reserving(Rect::new(400, 0, 600, 300));
+    assert_eq!(
+        row.regions("m2", 5),
+        vec![
+            ("X1", Rect::new(5, 5, 19995, 3995)),
+            ("X2", Rect::new(21005, 5, 29995, 3995))
+        ]
+    );
+    assert_eq!(row.regions("m2", 6000), Vec::<(&str, Rect)>::new());
+    assert_eq!(
+        row.regions("m2", 1500),
+        vec![
+            ("X1", Rect::new(1500, 1500, 18500, 2500)),
+            ("X2", Rect::new(22500, 1500, 28500, 2500))
+        ]
+    );
+    assert_eq!(
+        row.regions("m3", 5),
+        vec![("X1", Rect::new(5, 5, 19995, 3995))]
+    );
+    assert!(row.regions("m4", 5).is_empty());
+    assert_eq!(row.pins_on("m2").len(), 1);
+    assert!(row.pins_on("m1").is_empty());
+    let tech = tech("sky130A");
+    assert_eq!(fill_ring(&tech, "m2"), Some(5));
+    assert_eq!(fill_ring(&tech, "via2"), None);
+}
+
+#[test]
+fn a_shape_over_a_cell_stands_on_a_pin_where_the_pin_holds_what_of_it_is_over_the_cell() {
+    // A cell's region, 0 to 1000 square, and a pin, 400 to 600 across and
+    // from the region's bottom edge to 300 up: a column from below the
+    // region up to 200, within the pin across, stands on the pin, whatever
+    // it reaches below the region, where the pin reaches its edge; one up
+    // to 400, past the pin's top, doesn't, nor one past its left edge. A
+    // shape touching the region's right edge is clear of it, one 100 nm
+    // within isn't. The proof here is by the shapes where they stand, as
+    // the drawing's check proves.
+    let (c, p) = (Rect::new(0, 0, 1000, 1000), Rect::new(400, 0, 600, 300));
+    let (cell, pin) = (
+        placing::fixed("row.r", &Shape::new("", c, "")),
+        placing::fixed("row.r", &Shape::new("m2", p, "p")),
+    );
+    let mut holds = |far: &Expr, near: &Expr, gap: i128, _: bool| -> Result<bool, Failed> {
+        Ok(far.offset - near.offset >= gap)
+    };
+    let on = |r: Rect, holds: &mut Holds<'_>| {
+        let a = placing::fixed("c", &Shape::new("m2", r, "n"));
+        (
+            on_pin(holds, &a, &pin, Some(&r), &p, &c).unwrap(),
+            on_pin(holds, &a, &pin, None, &p, &c).unwrap(),
+        )
+    };
+    assert_eq!(on(Rect::new(450, -500, 550, 200), &mut holds), (true, true));
+    assert_eq!(
+        on(Rect::new(450, -500, 550, 400), &mut holds),
+        (false, false)
+    );
+    assert_eq!(
+        on(Rect::new(350, -500, 450, 200), &mut holds),
+        (false, false)
+    );
+    let clear = |r: Rect, holds: &mut Holds<'_>| {
+        let a = placing::fixed("c", &Shape::new("m2", r, "n"));
+        clear_of(holds, &a, &cell, Some(&r), &c).unwrap()
+    };
+    assert!(clear(Rect::new(1000, 0, 1200, 500), &mut holds));
+    assert!(!clear(Rect::new(900, 0, 1200, 500), &mut holds));
 }

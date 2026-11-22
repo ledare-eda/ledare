@@ -219,6 +219,23 @@ message Object {
   // measures the routing's shapes against the cells' shapes inside the
   // bound, as drawn.
   repeated Cross crosses = 9;
+  // Of a row of cells' bound, and of no other object: its cells, left to
+  // right, over each of which the lowering holds no metal of the routing's
+  // on a layer that the PDK fills and the cell doesn't leave open, but where
+  // it stands on a pin of the row's, as `finish` refuses a parent's metal
+  // over a cell's box on a layer that the cell fills, and the gap between
+  // two cells is no cell's. A subcell's cell gives none: its box is no
+  // block's, and the blocks inside it are what fill.
+  repeated RowCell cells = 10;
+}
+
+// A cell of a row of cells as its bound gives it (`Object.cells`): its
+// instance, its box where the rows place it, and the layers that it doesn't
+// leave open, each conductor and cut, none where it leaves every one open.
+message RowCell {
+  string instance = 1;
+  ledare.Rect rect = 2;
+  repeated string layers = 3;
 }
 
 // A space between two layers (`Object.crosses`): `nm` between a shape on
