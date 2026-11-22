@@ -789,6 +789,9 @@ strap_pins_refused.stk:15:63: `body` is a rail, and this position takes a Column
                 strap("vss", body, a, layer = "m2", pin = [a, body]),
                                                               ^^^^
 
+== strap_width.stk
+reads, and prints back to itself
+
 == string_escapes.stk
 string_escapes.stk:6:31: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
                 vss := column("\udfff"),

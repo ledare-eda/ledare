@@ -631,6 +631,8 @@ pub struct Strap {
     pub layer: Option<Formula<Option<types::Layer>>>,
     /// The room for cuts at its joins with columns.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
+    /// Its pieces' width in nm; its net's on its layer without one.
+    pub width: Option<Formula<Option<types::Int>>>,
     /// The piece of it that is a pin: `True`, all of it, or `[a, b]`, its
     /// piece between two columns that it joins.
     pub pin: Option<Pin<types::Bool, kinds::Column>>,

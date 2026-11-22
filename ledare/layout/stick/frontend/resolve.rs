@@ -2159,10 +2159,12 @@ impl<'a> Builder<'a> {
         if pin.is_some() {
             self.strap_pins.insert(net.clone());
         }
+        let width = self.keyword(&strap.width);
         Some(Strap {
             net,
             joins: items,
             layer,
+            width,
             layer_written,
             pin,
             range: strap.range,

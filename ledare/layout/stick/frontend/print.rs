@@ -715,6 +715,7 @@ fn strap(strap: &Strap) -> P {
         Keywords::new()
             .formula("layer", &strap.layer)
             .formula("cuts", &strap.cuts)
+            .formula("width", &strap.width)
             .p("pin", pin(&strap.pin))
             .entry(&strap.entry),
     )

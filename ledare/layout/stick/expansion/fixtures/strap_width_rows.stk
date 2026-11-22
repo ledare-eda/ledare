@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc, chain, body),
+                right_end(cc, chain, body),
+            ],
+            rows = [
+                cc := capacitors("C1", contacts = "left"),
+                chain := resistors("R1", body := rail("vss")),
+            ],
+            straps = [
+                strap(
+                    "outp",
+                    contacts(cc, "outp"),
+                    contacts(chain, "outp"),
+                    layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
+                    width = 1000,
+                ),
+            ],
+        ),
+    ],
+)

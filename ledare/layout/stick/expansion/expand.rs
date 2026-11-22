@@ -976,6 +976,14 @@ impl<'a> Expander<'a> {
         self.segments.push(origin(name, range, what));
     }
 
+    /// Sizes the segment made last at `width` nm, its own width
+    /// (`Segment.width`), as a strap's `width` sizes its pieces.
+    pub(super) fn size_last(&mut self, width: i64) {
+        if let Some(segment) = self.graph.segments.last_mut() {
+            segment.width = width;
+        }
+    }
+
     /// The pin of `contact`, once in the graph, with the native area of a
     /// transistor's contact, `auto`, as a bundle's, or else `off`.
     fn contact_pin(&mut self, contact: &Contact, transistor: bool, range: Span, set: &str) {

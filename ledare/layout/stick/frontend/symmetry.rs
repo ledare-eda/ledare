@@ -86,6 +86,9 @@ struct Points<'a> {
     released: BTreeMap<Span, BTreeSet<String>>,
     /// The PDK's metals, a `no_end_pads`' layers where it writes none.
     metals: BTreeSet<String>,
+    /// Each strap's points, in the order of `all_straps`, by which two
+    /// straps that are each other's images are found.
+    straps: Vec<BTreeSet<Key>>,
 }
 
 impl<'a> Points<'a> {
@@ -284,6 +287,7 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
         points: BTreeMap::new(),
         released,
         metals,
+        straps: Vec::new(),
     };
     // Every row's contacts and gate straps, by net and half: a row of
     // cells' contacts its instances' pins, of every port, or its subcell's
@@ -386,6 +390,8 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
     }
     for strap in all_straps(v) {
         strap_points(&mut p, strap);
+        let keys = strap_keys(&p, strap);
+        p.straps.push(keys);
     }
     for (&id, &(f, _)) in &ix.column {
         column_pin_ends(&mut p, id, f);
@@ -827,6 +833,103 @@ fn set_key(of: Of, net: &str, gate: bool) -> Key {
 /// A part's words and counts, innermost first; none for a whole set.
 fn words(parts: &[Part]) -> Words {
     parts.iter().map(|part| (part.end, part.n)).collect()
+}
+
+/// The points of `strap`: its sets', in each half of a row with halves, its
+/// columns' on its line, and its landings' at its rails' ends.
+fn strap_keys(p: &Points, strap: &Strap) -> BTreeSet<Key> {
+    let v = p.ix.variant;
+    let line = p.ix.strap_line(strap);
+    let mut keys = BTreeSet::new();
+    for (k, join) in strap.joins.iter().flat_map(Item::joins).enumerate() {
+        match join {
+            StrapJoin::Contacts(c) => {
+                keys.extend(
+                    p.row_sets(c.of)
+                        .into_iter()
+                        .map(|of| set_key(of, &c.net, false)),
+                );
+            }
+            StrapJoin::Gate(g) => {
+                keys.extend(
+                    p.row_sets(g.of)
+                        .into_iter()
+                        .map(|of| set_key(of, &g.net, true)),
+                );
+            }
+            StrapJoin::Via(via) => {
+                if let Some(line) = line {
+                    keys.insert((Line::Line(line), Place::Column(v.via(*via).column)));
+                }
+            }
+            StrapJoin::Rail(Landing { rail, .. }) => {
+                if let Some(side) = strap.landing_end(k) {
+                    keys.insert((Line::Line(*rail), Place::RailEnd(*rail, side)));
+                }
+            }
+        }
+    }
+    keys
+}
+
+/// A strap and its image under `s` are as wide as each other, each as
+/// drawn, as a column and its image are (`widths_alike`): its own `width`,
+/// else that of a `width` statement that sizes its net on the layer of its
+/// pieces, else that layer's least. Two straps of which neither states a
+/// `width`, on one layer, are left to the checks of `width`.
+fn strap_widths_alike(
+    v: &Variant,
+    facts: &Facts,
+    s: &Symmetry,
+    a: &Strap,
+    b: &Strap,
+) -> Option<Diagnostic> {
+    if a.width.is_none() && b.width.is_none() && a.pieces_layer() == b.pieces_layer() {
+        return None;
+    }
+    let width = |strap: &Strap| {
+        let layer = strap.pieces_layer();
+        // A `width` statement sizes the metals from m2 up.
+        let routed = facts.pdk.metals.iter().skip(1).any(|m| m == layer);
+        let stated = v
+            .statements
+            .iter()
+            .find_map(|statement| match &statement.kind {
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } if routed
+                    && nets.contains(&strap.net)
+                    && layers.as_ref().is_none_or(|l| l.iter().any(|x| x == layer)) =>
+                {
+                    Some(*value)
+                }
+                _ => None,
+            });
+        strap
+            .width
+            .or(stated)
+            .or_else(|| facts.pdk.min_widths.get(layer).copied())
+    };
+    let say = |strap: &Strap| match width(strap) {
+        Some(nm) => format!("{nm} nm wide"),
+        None => "of its layer's least width".to_string(),
+    };
+    (width(a) != width(b)).then(|| {
+        Diagnostic::new(
+            a.range,
+            format!(
+                "this strap on {:?} is {}, where its image under {}, the strap on {:?}, is {}: a \
+                 strap and its image are as wide as each other",
+                a.net,
+                say(a),
+                s.kind.word(),
+                b.net,
+                say(b)
+            ),
+        )
+    })
 }
 
 fn strap_points(p: &mut Points, strap: &Strap) {
@@ -1405,6 +1508,9 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     // The pairs of columns whose widths have been compared, the lesser
     // first, so that each is reported once.
     let mut widths_compared: BTreeSet<(Id, Id)> = BTreeSet::new();
+    // The pairs of straps, by their places in `all_straps`, whose widths
+    // have been compared, the lesser first.
+    let mut straps_compared: BTreeSet<(usize, usize)> = BTreeSet::new();
     for (f, &frame) in v.frames.iter().enumerate() {
         let mut frame_judged = Vec::new();
         for s in &v.frame(frame).symmetry {
@@ -1486,6 +1592,32 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     statements: vec![s.range],
                     kind: Listed::PairsNone(compares),
                 });
+            }
+            // Each strap whose every point has an image, and the strap
+            // whose points those images are, its image: as wide as it.
+            let mut image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
+            for (a, b) in &pairs {
+                image_of.insert(a, b);
+                image_of.insert(b, a);
+            }
+            let straps: Vec<&Strap> = all_straps(v).collect();
+            for (i, keys) in p.straps.iter().enumerate() {
+                if keys.is_empty() {
+                    continue;
+                }
+                let Some(imaged) = keys
+                    .iter()
+                    .map(|k| image_of.get(k).map(|&k| k.clone()))
+                    .collect::<Option<BTreeSet<Key>>>()
+                else {
+                    continue;
+                };
+                let Some(j) = p.straps.iter().position(|other| *other == imaged) else {
+                    continue;
+                };
+                if i <= j && straps_compared.insert((i, j)) {
+                    diagnostics.extend(strap_widths_alike(v, facts, s, straps[i], straps[j]));
+                }
             }
             frame_judged.push(judge(ix, &p, f, s, &images, &pairs));
         }

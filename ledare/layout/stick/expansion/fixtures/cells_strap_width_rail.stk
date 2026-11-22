@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells("X1 X3"),
+            ],
+            straps = [
+                strap("vss", contacts(stages, "vss"), layer = "m1", width = 600),
+            ],
+        ),
+    ],
+)

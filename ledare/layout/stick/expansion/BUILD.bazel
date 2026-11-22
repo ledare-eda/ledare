@@ -283,13 +283,16 @@ rust_test(
 # (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
 # beside it.
 # The fixtures that fixtures_test expands on gf180mcuD, each with its
-# parameters; strap_pins_drawn.stk, a diagram of both PDKs that its own test
-# draws on each, isn't one.
+# parameters; strap_pins_drawn.stk and strap_width_rows.stk, diagrams of both
+# PDKs that the lowered and drawing tests take on each, aren't.
 _FIXTURES = [
     fixture.removesuffix(".stk")
     for fixture in glob(
         ["fixtures/*.stk"],
-        exclude = ["fixtures/strap_pins_drawn.stk"],
+        exclude = [
+            "fixtures/strap_pins_drawn.stk",
+            "fixtures/strap_width_rows.stk",
+        ],
     )
 ]
 
@@ -589,6 +592,8 @@ _LOWERED = [
     "shield",
     "single_cuts",
     "spacing",
+    "strap_width",
+    "strap_width_rows",
     "strap_pin_mim",
     "strap_pins",
     "straps",

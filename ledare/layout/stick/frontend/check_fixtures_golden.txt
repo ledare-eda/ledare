@@ -1497,6 +1497,36 @@ listed: strap_pins_unpaired.stk:16:33: "vss" at `b` on `ground` has no image und
                 strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
                                 ^
 
+== strap_width.stk
+passes on: gf180mcuD, sky130A
+
+== strap_width_images.stk
+passes on: 
+strap_width_images.stk:18:17: this strap on "vss" is 1000 nm wide, where its image under mirror_x, the strap on "vss", is 800 nm wide: a strap and its image are as wide as each other (in gf180mcuD, sky130A)
+                strap("vss", a, b, ground, layer = "m2", width = 1000),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_width_refused.stk
+passes on: 
+strap_width_refused.stk:23:17: this strap is 0 nm wide: a strap's width is more than 0 nm (in gf180mcuD, sky130A)
+                strap("bias", brail, e, layer = "m2", width = 0),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:24:17: this strap is 100 nm wide, under m2's least width, 200 nm, on which its pieces stand (in gf180mcuD, sky130A)
+                strap("bias", f, brail, layer = "m2", width = 100),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:25:17: this strap is 1001 nm wide, where a `width` statement sizes "tail"'s every wire on m2 500 nm wide: a net's wires on a layer that a `width` sizes are one width, so leave the strap's width out, or the net's on m2 (in gf180mcuD, sky130A)
+                strap("tail", trail, g, layer = "m2", width = 1001),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:25:17: this strap is 1001 nm wide: a strap's width is a multiple of 10 nm, twice the PDK's 5 nm grid, as a wire centred on its points is drawn (in gf180mcuD, sky130A)
+                strap("tail", trail, g, layer = "m2", width = 1001),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:26:17: this strap is 600 nm wide, where a `width` statement sizes "tail"'s every wire on m2 500 nm wide: a net's wires on a layer that a `width` sizes are one width, so leave the strap's width out, or the net's on m2 (in gf180mcuD, sky130A)
+                strap("tail", h, trail, layer = "m2", width = 600),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:27:17: this strap is a diode, 400 nm wide: its pieces are m1 on its row's contacts and gate straps, which hold no metal wider than their windows, so a diode takes no width (in gf180mcuD, sky130A)
+                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), width = 400),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells.stk
 passes on: gf180mcuD, sky130A
 

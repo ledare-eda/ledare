@@ -7,8 +7,9 @@ layout(
                 left_end(top, pair, bottom, when = gf180),
                 a := column("outn"),
                 left_end(top, pair, bottom, why = "the column's other side", when = not gf180),
-                right_end(top, pair, bottom),
+                right_end(top, pair, bottom, when = gf180),
                 c := column("outn", to = "top", pin = "top"),
+                right_end(top, pair, bottom, why = "beyond the pin column", when = not gf180),
             ],
             rows = [
                 top := rail("vss"),

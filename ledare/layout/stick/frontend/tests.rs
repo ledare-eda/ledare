@@ -988,6 +988,7 @@ fn strap_of(joins: Vec<variant::Item<variant::StrapJoin>>) -> variant::Strap {
         net: "vss".to_string(),
         joins,
         layer: "m2".to_string(),
+        width: None,
         layer_written: true,
         pin: None,
         range: Span::default(),

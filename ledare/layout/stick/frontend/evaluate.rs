@@ -407,6 +407,7 @@ impl Walker<'_, '_> {
         }
         self.optional(&strap.layer);
         self.optional(&strap.cuts);
+        self.optional(&strap.width);
         self.pin(&strap.pin);
     }
 

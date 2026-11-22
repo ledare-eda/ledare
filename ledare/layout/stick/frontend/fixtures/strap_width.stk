@@ -1,0 +1,21 @@
+wide = p().count * 500
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top),
+                right_end(top),
+                a := column("vss"),
+                b := column("vss"),
+            ],
+            rows = [
+                top := rail("vss"),
+            ],
+            straps = [
+                strap("vss", top, a, layer = "m2", width = 1000),
+                strap("vss", [a, b], layer = "m2", width = wide, pin = True),
+            ],
+        ),
+    ],
+)
