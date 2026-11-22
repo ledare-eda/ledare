@@ -128,23 +128,18 @@ py_test(
     ],
 )
 
-# The gaps between a layout's rows as a lowering placed them, and the
-# layout drawn again with them pinned, and with what its lowerings reported
-# of their choices pinned (routing/pins.py): for the tests that derived
-# gaps draw the cells that they draw stated, this package's of the frames
-# fixtures and framework_tests's of the blocks' layouts.
+# routing/derived_gaps.py for this package's tests, its recordings of the
+# lowerings a picture's draw makes too (derived_gaps.py), which 7h deletes
+# with the pictures.
 py_library(
     name = "derived_gaps",
     testonly = True,
     srcs = ["derived_gaps.py"],
+    visibility = ["//visibility:private"],
     deps = [
         ":pictures",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
         "//ledare/layout/routing",
-        "//ledare/layout/routing:pins",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/rows:placement",
+        "//ledare/layout/routing:derived_gaps",
     ],
 )
 

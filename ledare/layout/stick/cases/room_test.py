@@ -37,14 +37,13 @@ from ledare.layout.layout import (
     no_end_pads,
     single_cuts,
 )
+from ledare.layout.routing import derived_gaps, lowered
 from ledare.layout.routing import graph as core
-from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import apply_lowering, lower, objects_of
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.lowering.metric import ConstraintError, RowGap
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import derived_gaps
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRow
 from ledare.layout.statements_messages import message_of

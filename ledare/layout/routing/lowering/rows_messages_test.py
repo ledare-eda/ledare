@@ -1,7 +1,8 @@
 """Tests that the lowering's rows (`rows.Rows`) come back from their message
-(rows/placed.proto) as they were, every field and every mapping's order:
-on the rows that every picture fixture places, on both PDKs, and on rows
-made by hand that hold what no fixture does (`rows_messages`); that a
+(rows/placed.proto) as they were, every field and every mapping's order,
+on rows made by hand that hold what no case does (`rows_messages`; the rows
+that every case on Stick places are the cases' messages_test's,
+ledare/layout/stick/cases); that a
 message written by hand (testdata/rows.txtpb) comes back to its bytes, and
 that its edits that no rows give are refused (message_edits.py); and that
 the rows that the placement's result gives the lowering are those that the
@@ -16,10 +17,11 @@ from types import MappingProxyType
 
 from google.protobuf import text_format
 
+from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.layout import Layout, NativeRows, row, tap
 from ledare.layout.routing.lowered import rows_of
 from ledare.layout.routing.lowering import message_edits
 from ledare.layout.routing.lowering.rows import (
@@ -33,7 +35,6 @@ from ledare.layout.routing.lowering.rows_messages import (
     message_of,
     rows_of_message,
 )
-from ledare.layout.routing.pictures import fixture_goldens, ring_cases
 from ledare.layout.rows import placed_pb2
 from ledare.layout.rows.placed import (
     Apart,
@@ -43,12 +44,24 @@ from ledare.layout.rows.placed import (
     StepReach,
     auto,
 )
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
+from ledare.schematic.schematic import Netlist, ground, inout
 
 WRITTEN = Path(__file__).parent / "testdata" / "rows.txtpb"
 CELLS = Path(__file__).parent / "testdata" / "cells.txtpb"
 MIM_CELLS = Path(__file__).parent / "testdata" / "mim_cells.txtpb"
+
+
+def _placed() -> NativeRows:
+    """A diode of two fingers above vss's tap, on sky130A: rows whose
+    contacts a test edits."""
+    pdk = pdks.load("sky130A")
+    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
+    block = netlist.build("rows", [inout("x"), ground("vss")])
+    layout = Layout(block, pdk)
+    return layout.place_rows(row("M1", name="pair", sd="down"), tap("vss", name="vss"))
 
 
 class RowsMessagesTest(unittest.TestCase):
@@ -81,30 +94,6 @@ class RowsMessagesTest(unittest.TestCase):
         self.assertEqual(
             message_of(back).SerializeToString(), message.SerializeToString()
         )
-
-    def test_every_fixtures_rows(self) -> None:
-        count = 0
-        for pdk_name in fixture_goldens.PDKS:
-            pdk = pdks.load(pdk_name)
-            for family in fixture_goldens.FAMILIES:
-                for fixture in fixture_goldens.fixtures(family):
-                    drawn = (
-                        fixture_pdk(pdk_name)
-                        if fixture.at_fixture_tap_distance
-                        else pdk
-                    )
-                    with self.subTest(pdk=pdk_name, fixture=fixture.name):
-                        layout = Layout(fixture.block(drawn), drawn)
-                        self.assert_placed(fixture.place(layout))
-                        count += 1
-            for name, case in ring_cases.CASES.items():
-                if case.pdks and pdk_name not in case.pdks:
-                    continue
-                with self.subTest(pdk=pdk_name, fixture=f"rings {name}"):
-                    layout = Layout(case.block(pdk), pdk)
-                    self.assert_placed(case.place(layout))
-                    count += 1
-        self.assertGreater(count, 60)
 
     def test_what_no_fixture_holds(self) -> None:
         def shape(y: int, source: int = cell_pb2.Shape.UNKNOWN) -> Shape:
@@ -214,10 +203,7 @@ class RowsMessagesTest(unittest.TestCase):
             [("caps.X1.t", ["via4"]), ("caps.X1.b", ["via3"])],
         )
         # The lowering's caller copies them from the placement's contacts.
-        pdk = pdks.load("sky130A")
-        fixture = next(fixture_goldens.fixtures(fixture_goldens.FAMILIES[0]))
-        drawn = fixture_pdk("sky130A") if fixture.at_fixture_tap_distance else pdk
-        native = fixture.place(Layout(fixture.block(drawn), drawn))
+        native = _placed()
         row = native.rows[0]
         refusing = dataclasses.replace(row.contacts[0], no_cuts=(("via2", "why"),))
         edited = dataclasses.replace(
@@ -237,10 +223,7 @@ class RowsMessagesTest(unittest.TestCase):
         # into its own (`lowered.rows_of`): a row's contact made a cell's
         # rail pin standing upright keeps `upright` through the copy and
         # through its message, which no fixture's rows hold.
-        pdk = pdks.load("sky130A")
-        fixture = next(fixture_goldens.fixtures(fixture_goldens.FAMILIES[0]))
-        drawn = fixture_pdk("sky130A") if fixture.at_fixture_tap_distance else pdk
-        native = fixture.place(Layout(fixture.block(drawn), drawn))
+        native = _placed()
         row = native.rows[0]
         rail = dataclasses.replace(row.contacts[0], kind="rail", up=None, upright=True)
         edited = dataclasses.replace(

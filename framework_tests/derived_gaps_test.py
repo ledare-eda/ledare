@@ -17,7 +17,7 @@ procedural layout from the host's outputs at the parameters, on rows that
 the test places by `place_rows` as the drawing step does (`_Script`),
 then again with the gaps
 that the first draw derived pinned in its `place_rows` or `place_frames`
-(derived_gaps.py in ledare/layout/routing/pictures), where its
+(ledare/layout/routing/derived_gaps.py), where its
 lowerings reported that they stood the rows, and again with the rooms of
 its vias' cuts and its open orders stated too as its lowerings reported
 them pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
@@ -59,7 +59,7 @@ from python.runfiles import runfiles
 
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
-from ledare.layout.routing.pictures.derived_gaps import (
+from ledare.layout.routing.derived_gaps import (
     chosen,
     compared,
     levels_unlike,

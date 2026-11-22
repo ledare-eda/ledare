@@ -1,8 +1,8 @@
 """That the lowering at a tool's limits (//ledare/layout/routing:
 tool_limits, and its source, tool_limits.py, which another library could
 otherwise take in its own `srcs`) is beyond the reach of a build: of the
-targets that a block's library, the pictures' and the layout's are, Bazel's
-visibility lets none depend on either, so that the build refuses such a
+targets that a block's library and the layout's are, Bazel's visibility
+lets none depend on either, so that the build refuses such a
 dependency when it is analysed; and the stick harness may see both, so that
 the query can tell (the BUILD file's `tool_limits_visible`,
 `tool_limits_visible_to_the_harness`). The arguments are the two queries'
@@ -30,7 +30,7 @@ def _labels(rlocation: str) -> list[str]:
 
 class ToolLimitsVisibilityTest(unittest.TestCase):
     def test_no_block_may_depend_on_the_tool_limits(self) -> None:
-        # visible(a block's library, the pictures', the layout's) of the
+        # visible(a block's library, the layout's) of the
         # target and of its source: none sees either, where //ledare:users,
         # the target's default, would let each see it, and a source file used
         # in a package's sources is visible everywhere by default.

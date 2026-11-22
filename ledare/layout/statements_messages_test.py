@@ -3,8 +3,9 @@ statements_messages.py) both ways: a statement of every kind, each field set
 and left at its default, goes to its message and back to an equal statement
 and back to the same message; so does each relaxation of some nets on some
 layers, its message holding them; so does a hand-written textproto of every
-kind; so do the statements of every picture fixture on both PDKs, as their
-lowering's request holds them; and the way back refuses an unset kind, an
+kind (the statements of every case on Stick, as their lowering's request
+holds them, are the cases' messages_test's, ledare/layout/stick/cases);
+and the way back refuses an unset kind, an
 enum UNSPECIFIED or unknown, naming the field, and a statement that
 `Layout.state` refuses, in its words. The blocks' statements were
 framework_tests/statements_messages_test.py's while layouts of Python's
@@ -26,8 +27,6 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ledare.layout import statements_messages, statements_pb2
-from ledare.layout.routing import lowered
-from ledare.layout.routing.pictures import fixture_goldens
 from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
@@ -158,28 +157,6 @@ def _answer(check: Callable[[Stated], str], statement: Stated) -> tuple[str, ...
 
 
 _ADDRESS = re.compile(r" at 0x[0-9a-f]+")
-
-
-class _Stop(Exception):
-    """Stops a drawing where it would lower (`_stated`)."""
-
-
-def _stated(drawn: Callable[[], object]) -> tuple[Stated, ...]:
-    """The statements of the first lowering that ``drawn`` asks, as its
-    request holds them, stopped there, before any solve."""
-    found: list[tuple[Stated, ...]] = []
-
-    def first(request: Any, run: Any = None) -> Any:
-        found.append(request.stated)
-        raise _Stop
-
-    with mock.patch.object(lowered, "first", first):
-        try:
-            drawn()
-        except _Stop:
-            pass
-    (stated,) = found
-    return stated
 
 
 class StatementsMessagesTest(unittest.TestCase):
@@ -384,20 +361,6 @@ class StatementsMessagesTest(unittest.TestCase):
         # The values give each kind statements that pass: the loop tests
         # something.
         self.assertGreater(passed, 1000)
-
-    def test_every_picture_fixtures_statements_go_both_ways(self) -> None:
-        # Each fixture's statements as its lowering's request holds them, on
-        # both PDKs, expanded and stopped where it would lower.
-        kinds: set[type] = set()
-        for family in fixture_goldens.FAMILIES:
-            for fixture in fixture_goldens.fixtures(family):
-                for pdk in fixture_goldens.PDKS:
-                    stated = _stated(lambda f=fixture, p=pdk: f.drawn(p))
-                    for statement in stated:
-                        with self.subTest(fixture=fixture.name, pdk=pdk):
-                            self.assert_both_ways(statement)
-                        kinds.add(type(statement))
-        self.assertTrue(kinds)
 
 
 if __name__ == "__main__":

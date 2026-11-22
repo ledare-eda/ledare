@@ -330,7 +330,7 @@ py_test(
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
-        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/layout/routing:derived_gaps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -358,7 +358,7 @@ py_test(
     deps = [
         ":fixture_goldens",
         "//ledare/layout/routing",
-        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/layout/routing:derived_gaps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -578,8 +578,8 @@ py_library(
         ":fixture_goldens",
         "//ledare/layout",
         "//ledare/layout:techniques",
+        "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing:pins",
-        "//ledare/layout/routing/pictures:derived_gaps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -611,8 +611,8 @@ py_library(
             ":fixture_goldens",
             "//ledare/layout",
             "//ledare/layout:techniques",
+            "//ledare/layout/routing:derived_gaps",
             "//ledare/layout/routing:pins",
-            "//ledare/layout/routing/pictures:derived_gaps",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
             "//tools/python:sharded_unittest",
@@ -805,7 +805,7 @@ py_test(
         ":fixture_goldens",
         "//ledare/layout",
         "//ledare/layout/routing",
-        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/layout/routing:derived_gaps",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
@@ -989,7 +989,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:statements",
         "//ledare/layout/routing",
-        "//ledare/layout/routing/pictures:derived_gaps",
+        "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/layout/taps",
@@ -1027,5 +1027,134 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
+    ],
+)
+
+# What every case hands the lowering, to its message and back
+# (messages_test.py): its graph, its rows, its first request and its
+# statements, stopped where it would solve, a family a class; and what a few
+# cases' requests drew, as the five tests' leg "on every fixture" held the
+# pictures'. Medium, in 11 shards: its longest shard, the drawings', took
+# 12.6 s alone at a 1-minute load near 16 on 32 cores (2026-11-22); by the
+# decision's rule for a run alone, up to 25 s in a run of many, four times
+# which, 101 s, is past small's 60 s.
+py_test(
+    name = "messages_test",
+    size = "medium",
+    srcs = ["messages_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    shard_count = 11,
+    deps = [
+        ":case_drawing",
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# The lowering's requests on the cases (requests_test.py), as requests_test
+# held the pictures' named fixtures, beside the invariants: a decision built
+# again, its fields, selection and discovery, a report stated back, the
+# program's paths and the rows of the cases' placements. Medium, in four
+# shards: its longest took 28.4 s in a run of //ledare/... and
+# //framework_tests/... that started at a 1-minute load near 30 on 32 cores
+# (2026-11-22); four times that, 114 s, is past small's 60 s.
+py_test(
+    name = "requests_test",
+    size = "medium",
+    srcs = ["requests_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA + ["//ledare/layout/routing/lowering:lower"],
+    shard_count = 4,
+    deps = [
+        ":case_drawing",
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/layout:statements",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:pins",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:request_checks",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# The cases' tests as a library, which the corpus's recorder
+# (//framework_tests:lowering_requests_record) runs in its process to record
+# their requests, given the diagrams and Stick's programs as its arguments;
+# nothing else depends on it.
+py_library(
+    name = "tests",
+    testonly = True,
+    srcs = glob(["*_test.py"]),
+    data = _STICK_DATA + glob(["*_golden.txtpb"]) + [
+        "//ledare/layout/routing/lowering:lower",
+        "//tools/magic",
+        "//tools/netgen",
+    ],
+    visibility = ["//framework_tests:__pkg__"],
+    deps = [
+        ":capacitors",
+        ":case_drawing",
+        ":cases_py_pb2",
+        ":choices_alone_cases",
+        ":fixture_goldens",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:dummies",
+        "//ledare/layout:extracted_marks",
+        "//ledare/layout:extraction",
+        "//ledare/layout:gds",
+        "//ledare/layout:golden",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout:techniques",
+        "//ledare/layout/devices",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:derived_gaps",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing:pins",
+        "//ledare/layout/routing:renaming",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:request_checks",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/rows:testing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/layout/taps",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:gf180mcuD_verification",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:sky130A_verification",
+        "//ledare/schematic",
+        "//ledare/signoff/drc:drc_check",
+        "//ledare/signoff/lvs:lvs_check",
+        "//ledare/signoff/symmetry:check",
+        "//ledare/signoff/tap_distance",
+        "//tools/python:sharded_unittest",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
     ],
 )

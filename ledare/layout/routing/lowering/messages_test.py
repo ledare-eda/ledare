@@ -2,9 +2,8 @@
 (lowering.proto, messages.py) both ways: the hand-written drawing request of
 testdata/drawing.txtpb, its first request and its decision with every field
 of each message set, goes to its drawing and back to the same message and
-bytes; every picture fixture's first request on both PDKs, as its lowering
-asks it, goes to its message and back to an equal request, and back to the
-same message, each shape's source with it; None and empty are told apart;
+bytes (every case's first request on Stick, as its lowering asks it, is
+the cases' messages_test's, ledare/layout/stick/cases); None and empty are told apart;
 the way back refuses, naming the field, a message left unset that a record
 requires, an enum UNSPECIFIED or unknown, a key or a member that comes
 twice, a rectangle unset or empty and a shape's source unknown, and after
@@ -33,15 +32,12 @@ import re
 import subprocess
 import sys
 import unittest
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
-from unittest import mock
 
 from google.protobuf import text_format
 
 from ledare.layout import cell_pb2
-from ledare.layout.routing import lowered
 from ledare.layout.routing.lowering import (
     lowering_pb2,
     message_edits,
@@ -58,31 +54,8 @@ from ledare.layout.routing.lowering.results import (
     Work,
 )
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import fixture_goldens
 
 TEXTPROTO = Path(__file__).parent / "testdata" / "drawing.txtpb"
-
-
-class _Stop(Exception):
-    """Stops a drawing where it would lower (`_first`)."""
-
-
-def _first(drawn: Callable[[], object]) -> Request:
-    """The first request of the lowering that ``drawn`` asks, stopped
-    there, before any solve."""
-    found: list[Request] = []
-
-    def first(request: Request, run: Any = None) -> Any:
-        found.append(request)
-        raise _Stop
-
-    with mock.patch.object(lowered, "first", first):
-        try:
-            drawn()
-        except _Stop:
-            pass
-    (request,) = found
-    return request
 
 
 # The written drawing request with its pair of the arrays' rule twice,
@@ -189,24 +162,6 @@ class MessagesTest(unittest.TestCase):
             [("$top", 2600), ("u.x", -150), ("u.y", 1800)],
         )
         self.assertNotEqual(decision, dataclasses.replace(decision, point={}))
-
-    def test_every_picture_fixtures_first_request_goes_both_ways(self) -> None:
-        # Each fixture's first request as its lowering asks it, on both
-        # PDKs, expanded and stopped where it would lower.
-        requests = 0
-        rows = objects = False
-        for family in fixture_goldens.FAMILIES:
-            for fixture in fixture_goldens.fixtures(family):
-                for pdk in fixture_goldens.PDKS:
-                    request = _first(lambda f=fixture, p=pdk: f.drawn(p))
-                    with self.subTest(fixture=fixture.name, pdk=pdk):
-                        self.assert_request_both_ways(request)
-                    rows |= request.placed.native_rows is not None
-                    objects |= bool(request.objects)
-                    requests += 1
-        self.assertGreater(requests, 0)
-        self.assertTrue(rows)
-        self.assertTrue(objects)
 
     def test_none_and_empty_are_told_apart(self) -> None:
         drawing = messages.drawing_of_message(_written())
