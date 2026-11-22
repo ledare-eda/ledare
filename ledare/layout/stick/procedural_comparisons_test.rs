@@ -45,7 +45,9 @@ fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
 }
 
-/// `declarations`' bytes with no row's source.
+/// `declarations`' bytes with no row's source, nor a gap's
+/// (`StatedGap.source`), which a diagram's front end writes of its gap
+/// statements' lines and the host doesn't.
 fn without_sources(mut declarations: Declarations) -> Vec<u8> {
     for frame in &mut declarations.frames {
         for row in &mut frame.rows {
@@ -57,6 +59,12 @@ fn without_sources(mut declarations: Declarations) -> Vec<u8> {
                 _ => {}
             }
         }
+        for gap in &mut frame.gaps {
+            gap.source.clear();
+        }
+    }
+    for gap in &mut declarations.gaps {
+        gap.source.clear();
     }
     declarations.encode_to_vec()
 }

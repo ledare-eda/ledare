@@ -9,7 +9,8 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 def ringed():
     """
         M1, of two fingers, in a guard ring of s, whose lower side is its tap rail: d, g and s cross
-        the cut.
+        the cut. Its ring's top rail stands at least 0 nm above its row, a gap stated that the rows
+        place as they would unstated, so that its declarations hold a gap's statement and its place.
     """
     return layout(
         frames = [
@@ -45,6 +46,7 @@ def ringed():
             ),
         ],
         statements = [
+            least_gap(ring_top, m, 0),
             single_cuts(["d", "g", "s"]),
             leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
         ],

@@ -71,11 +71,13 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import re
 import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -104,13 +106,14 @@ from ledare.layout.routing.lowering.metric import (
     ROW,
     BoxDependent,
     ConstraintError,
+    Room,
     Unanchored,
     WorkLimit,
     point_of,
 )
 from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows import placement_pb2
-from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick.expansion import expansion_pb2
@@ -575,6 +578,7 @@ def draw(
     native: NativeRows,
     expanded: expansion_pb2.Expanded,
     diagram: Diagram,
+    declared: Declarations | None = None,
 ) -> DrawnGraph:
     """Step 4: `expanded`'s graph lowered once on `layout`, whose rows
     `native` it was expanded on, and the layout finished: the cell's
@@ -600,7 +604,9 @@ def draw(
     (`Layout.leave_open`) and the pins passed through. A failure of the
     lowering's whose records name the graph's things (`LOCATED`) is raised
     with each thing of the diagram's in it named by its place, and each
-    place's line shown after it (`located`). Gives what
+    place's line shown after it, and the room that a conflict needs said
+    by the diagram's gap statements, which `declared`, the rows'
+    declarations, place (`located`). Gives what
     the lowering drew, with the rows that it drew on, which a tool that
     inspects the routes reads (ledare/layout/routing/inspection.py). A
     subcell's own drawing (`Layout.part`) reads none of the block's pins'
@@ -627,7 +633,7 @@ def draw(
             layout, graph, native.pins, objects_of(native), statements=statements
         )
     except LOCATED as error:
-        raise located(error, diagram, expanded) from None
+        raise located(error, diagram, expanded, declared) from None
     mark(layout, expanded)
     cells(layout, expanded, diagram)
     layout.finish()
@@ -1119,7 +1125,10 @@ def _lacks(error: Unproven, locate: Callable[[str], str]) -> list[str]:
 
 
 def located(
-    error: ValueError, diagram: Diagram, expanded: expansion_pb2.Expanded
+    error: ValueError,
+    diagram: Diagram,
+    expanded: expansion_pb2.Expanded,
+    declared: Declarations | None = None,
 ) -> ValueError:
     """`error`, a failure of the lowering's on the graph of `expanded`, with
     each name of the diagram's in its records named by its place,
@@ -1141,7 +1150,10 @@ def located(
     (`places`), the lowering's own variables by what the expansion records
     of them (`variables`). A name in a statement that a reason quotes keeps
     its words, as does a name that nothing places, as of another failure,
-    and a failure that names nothing placed is given as it is.
+    and a failure that names nothing placed is given as it is. The room
+    that a conflict needs is said by the diagram's gap statements that
+    `declared`, the rows' declarations, place, where given
+    (`_room_words`).
 
     A subcell's own drawing names its derived source (`Diagram.name`), as
     its steps' errors do, and a script's places show their callers."""
@@ -1165,8 +1177,14 @@ def located(
     )
     where = f"Where the {diagram.writer} writes them:\n{written.rstrip()}"
     if isinstance(error, ConstraintError):
-        # Located, its notes, which `located` drops, kept before the places.
-        said = error.located(locate)
+        # Located, its notes, which `located` drops, kept before the places,
+        # and its room said by the diagram's gap statements.
+        said = error.located(
+            locate,
+            None
+            if declared is None
+            else partial(_room_words, declared=declared, diagram=diagram, text=text),
+        )
         for note in error.notes:
             said = said.noted(note)
         return said.noted(where)
@@ -1191,6 +1209,219 @@ def located(
     for note in (*_left_open(error.open_, expanded, locate), where):
         said = said.noted(note)
     return said
+
+
+def _row_name(row: DeclaredRow) -> str:
+    """The name of the declared row `row`, "" for an item that is no row
+    or names none."""
+    kind = row.WhichOneof("row")
+    if kind == "transistors":
+        return row.transistors.name
+    if kind == "taps":
+        return row.taps.name
+    value = {
+        "resistors": row.resistors.name,
+        "capacitors": row.capacitors.name,
+        "instances": row.instances.name,
+    }.get(kind or "")
+    return value.str if value is not None and value.WhichOneof("value") == "str" else ""
+
+
+def _stated_gaps(
+    declared: Declarations,
+) -> tuple[dict[tuple[str, str, str], StatedGap], dict[tuple[str, str], StatedGap]]:
+    """The gaps of `declared` that a statement states (`StatedGap.source`):
+    each frame's between its rows, by the frame's name and the names of the
+    rows above and below it, as the room names them (`RowGap.frame`,
+    `upper`, `lower`); and those between the frames, by the names of the
+    frames left and right of it (`FrameGap.left`, `right`)."""
+    rows: dict[tuple[str, str, str], StatedGap] = {}
+    for frame in declared.frames:
+        names = [_row_name(r) for r in frame.rows]
+        for k, gap in enumerate(frame.gaps):
+            if gap.source and k + 1 < len(names):
+                rows[(frame.name, names[k], names[k + 1])] = gap
+    frames = [f.name for f in declared.frames]
+    between: dict[tuple[str, str], StatedGap] = {}
+    for k, gap in enumerate(declared.gaps):
+        if gap.source and k + 1 < len(frames):
+            between[(frames[k], frames[k + 1])] = gap
+    return rows, between
+
+
+def _statement(source: str, diagram: Diagram, text: bytes) -> Place | None:
+    """The place of the statement that starts on the line that `source`
+    names, `file:line`, of `diagram`'s text `text`: from its first character
+    to the parenthesis that closes its call, over as many lines as the
+    formatter wraps it on, strings and their brackets skipped; to its line's
+    end, a separating comma left out, where no call closes; None where
+    `source` names another file or no line of it."""
+    name, _, number = source.rpartition(":")
+    if name != diagram.name or not number.isdigit():
+        return None
+    lines = text.split(b"\n")
+    line = int(number)
+    if not 1 <= line <= len(lines):
+        return None
+    start = sum(len(t) + 1 for t in lines[: line - 1])
+    body = lines[line - 1].rstrip()
+    first = start + len(body) - len(body.lstrip())
+    closed = _call_end(text, first)
+    if closed is not None:
+        return Place(first, closed, "")
+    end = len(body) - 1 if body.endswith(b",") else len(body)
+    return Place(first, start + end, "")
+
+
+def _call_end(text: bytes, start: int) -> int | None:
+    """The offset just past the parenthesis that closes the call that
+    starts at `start` in `text`, its first `(` and every bracket after it
+    counted, strings skipped, a triple-quoted one whole; None where it
+    opens none, or no bracket closes it."""
+    opened = text.find(b"(", start)
+    if opened < 0 or b"\n" in text[start:opened]:
+        return None
+    depth = 0
+    at = opened
+    while at < len(text):
+        if text.startswith((b'"""', b"'''"), at):
+            ends = _string_end(text, at + 3, text[at : at + 3])
+            if ends is None:
+                return None
+            at = ends
+            continue
+        char = text[at : at + 1]
+        if char in (b'"', b"'"):
+            ends = _string_end(text, at + 1, char)
+            if ends is None:
+                return None
+            at = ends
+            continue
+        if char in b"([{":
+            depth += 1
+        elif char in b")]}":
+            depth -= 1
+            if depth == 0:
+                return at + 1
+        at += 1
+    return None
+
+
+def _string_end(text: bytes, at: int, quote: bytes) -> int | None:
+    """The offset just past the `quote` that closes the string whose text
+    starts at `at` in `text`, each character after a backslash skipped, so
+    that an escaped quote doesn't close it; None where nothing closes it."""
+    while at < len(text):
+        if text[at : at + 1] == b"\\":
+            at += 2
+            continue
+        if text.startswith(quote, at):
+            return at + len(quote)
+        at += 1
+    return None
+
+
+def _call_words(text: str) -> str:
+    """A call's text, `text`, on one line, as a message quotes it: each run
+    of whitespace one space, none after an opening bracket or before a
+    closing one, and a trailing comma before it dropped, as the formatter
+    adds one where it wraps the call."""
+    one = re.sub(r"\s+", " ", text)
+    one = re.sub(r"([(\[{]) ", r"\1", one)
+    return re.sub(r",? ([)\]}])", r"\1", one)
+
+
+def _room_words(
+    room: Room, *, declared: Declarations, diagram: Diagram, text: bytes
+) -> str | None:
+    """The room between the rows or the frames that a conflict needs
+    (`Room`) said by the diagram's gap statements, in place of
+    `Layout.place_rows`' and `place_frames`' gaps: each gap that must widen
+    that a statement pins, an `exact_gap`, at that statement's place, which
+    the rows' declarations hold (`StatedGap.source`), quoted whole, with the
+    least at which the conflict's rows hold and where it stands placed, to
+    raise it or remove it, as only those keep the lowering from widening
+    them; then, by their rows' or frames' names, those that the lowering
+    widens itself, a `least_gap`'s at least, which binds nothing that the
+    room asks, with its statement's place, and those that no statement
+    states. None where the room gives no gaps, where it widens none, and
+    where no statement pins one that it widens, which the room's own words
+    say (`Room.describe`)."""
+    if room.undetermined is not None or room.gaps is None:
+        return None
+    rows, between = _stated_gaps(declared)
+    pinned: list[tuple[StatedGap, int, int]] = []
+    others: list[str] = []
+
+    def other(
+        named: str, least: int, placed_at: int, free: bool, gap: StatedGap | None
+    ) -> str:
+        said = f"{named} {least} nm (placed {placed_at}{'' if free else ', pinned'})"
+        return said if gap is None else f"{said}, stated at least at {gap.source}"
+
+    wider_rows = [g for g in room.gaps if g.least > g.placed]
+    wider_frames = [g for g in room.frames if g.least > g.placed]
+    for row_gap in wider_rows:
+        gap = rows.get((row_gap.frame, row_gap.upper, row_gap.lower))
+        if gap is not None and not row_gap.free:
+            pinned.append((gap, row_gap.least, row_gap.placed))
+        else:
+            others.append(
+                other(
+                    f"{row_gap.upper} to {row_gap.lower}",
+                    row_gap.least,
+                    row_gap.placed,
+                    row_gap.free,
+                    gap,
+                )
+            )
+    for frame_gap in wider_frames:
+        gap = between.get((frame_gap.left, frame_gap.right))
+        if gap is not None and not frame_gap.free:
+            pinned.append((gap, frame_gap.least, frame_gap.placed))
+        else:
+            others.append(
+                other(
+                    f"frames {frame_gap.left} to {frame_gap.right}",
+                    frame_gap.least,
+                    frame_gap.placed,
+                    frame_gap.free,
+                    gap,
+                )
+            )
+    if not pinned:
+        return None
+    if room.framed:
+        where = (
+            "the rows and the frames"
+            if wider_rows and wider_frames
+            else ("the frames" if wider_frames else "the rows")
+        )
+    else:
+        where = "the rows"
+    head = room.of or f"More room between {where}"
+    lines = [
+        f"{head} would let them all hold, at the least these, which the "
+        f"{diagram.writer} pins nearer: raise each, or remove it to let the "
+        "lowering derive the gap:"
+    ]
+    for gap, least, placed_at in pinned:
+        words = f"{least} nm at the least (placed {placed_at})"
+        place = _statement(gap.source, diagram, text)
+        if place is None:
+            lines.append(f"{gap.source}: {words}")
+            continue
+        statement = _call_words(text[place.start : place.end].decode())
+        lines.append(
+            render(diagram.name, text, place, f"{statement}: {words}").rstrip("\n")
+        )
+    if others:
+        listed = ", ".join(others[:-1]) + (" and " if len(others) > 1 else "")
+        lines.append(
+            "The lowering widens the others itself, at the least: "
+            f"{listed}{others[-1]}."
+        )
+    return "\n".join(lines)
 
 
 def placed(
@@ -1278,10 +1509,11 @@ def drawn(
     places them through the same Rust."""
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     declarations(programs, diagram, variant, declared, statements)
+    rows_declared = Declarations.FromString(declared.read_bytes())
     native = place(
         layout,
         parameters,
-        Declarations.FromString(declared.read_bytes()),
+        rows_declared,
         Statements.FromString(statements.read_bytes()),
         diagram.block,
     )
@@ -1290,7 +1522,8 @@ def drawn(
     output = work / "expanded.binpb"
     expand(programs, diagram, variant, rows, output)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    return Drawn(layout, draw(layout, parameters, native, expanded, diagram))
+    lowered = draw(layout, parameters, native, expanded, diagram, rows_declared)
+    return Drawn(layout, lowered)
 
 
 def drawn_with_subcells(
@@ -1365,10 +1598,11 @@ def drawn_with_subcells(
     own = Diagram(
         derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
     )
+    rows_declared = Declarations.FromString(declared.read_bytes())
     native = place(
         layout,
         parameters,
-        Declarations.FromString(declared.read_bytes()),
+        rows_declared,
         Statements.FromString(statements.read_bytes()),
         diagram.block,
     )
@@ -1377,7 +1611,7 @@ def drawn_with_subcells(
     output = work / "expanded.binpb"
     expand(programs, own, variant, rows, output, subcells=given.parts)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    return Drawn(layout, draw(layout, parameters, native, expanded, own))
+    return Drawn(layout, draw(layout, parameters, native, expanded, own, rows_declared))
 
 
 def _callees_of(at: Path) -> list[str]:
@@ -1451,10 +1685,11 @@ def _subcell_drawn(
         diagram.block,
         subcell=part.name,
     )
+    rows_declared = Declarations.FromString((at / "declarations.binpb").read_bytes())
     native = place(
         layout,
         parameters,
-        Declarations.FromString((at / "declarations.binpb").read_bytes()),
+        rows_declared,
         Statements.FromString((at / "rows_statements.binpb").read_bytes()),
         diagram.block,
         part.name,
@@ -1464,7 +1699,7 @@ def _subcell_drawn(
     output = work / f"{part.name}_expanded.binpb"
     expand(programs, own, variant, rows, output, part=at / "part.binpb", callees=parts)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    draw(layout, parameters, native, expanded, own)
+    draw(layout, parameters, native, expanded, own, rows_declared)
     return layout.cell.library(pdk.name)
 
 

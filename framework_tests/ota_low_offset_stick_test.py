@@ -55,6 +55,7 @@ from blocks.ota.ota_pb2 import OtaParameters
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
@@ -127,9 +128,10 @@ def _drawing(pdk: str) -> tuple[Layout, expansion_pb2.Expanded]:
         native: NativeRows,
         expanded: expansion_pb2.Expanded,
         source: diagram.Diagram,
+        declared: Declarations | None = None,
     ) -> DrawnGraph:
         expansions.append(expanded)
-        return draw(layout, parameters, native, expanded, source)
+        return draw(layout, parameters, native, expanded, source, declared)
 
     with mock.patch.object(diagram, "draw", kept):
         layout = _layout().draw(params(pdk), pdks.load(pdk))

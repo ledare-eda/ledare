@@ -461,7 +461,7 @@ def draw(
             tuple(diagram.pdks.split(",")),
             diagram.block,
         )
-        said = diagram_lib.located(error, drawn_from, expanded)
+        said = diagram_lib.located(error, drawn_from, expanded, declarations)
         outcome.places = diagram_lib.placed(error, drawn_from, expanded)
         return outcome.failed("lowering", _text(said), error)
     finally:

@@ -213,7 +213,19 @@ Where the diagram writes them:
 conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
                 t_d := track(wire("d", contacts(m1, "d"), d_col)),
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+More room between the rows would let them all hold, at the least these, which the diagram pins nearer: raise each, or remove it to let the lowering derive the gap:
+conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least (placed 160)
+        exact_gap(ground, m1, 0),
+        ^^^^^^^^^^^^^^^^^^^^^^^^
 ```
+
+The room that it needs is said by the diagram's `exact_gap` statements that pin
+a gap that must widen, each at its line, the call quoted whole where it is
+wrapped, and after them, by their rows' names, the gaps that the lowering widens
+itself: a `least_gap`'s, at its statement's place, which binds nothing that the
+room asks, and those that no statement states. A gap statement that the rows'
+placement refuses, as one below 0, is refused at its line.
 
 A work limit, or the budget, met in a pass's solve keeps its words, which count
 what the pass left open, and lists after them each pair whose order it left open

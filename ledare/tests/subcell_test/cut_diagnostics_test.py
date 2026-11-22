@@ -16,11 +16,12 @@ writing the derived source under its name and `stick_expand` naming it by
 its file; cut.stk with the tracks over a subcell in reverse, which its
 drawing step's lowering refuses, its rows placed by `place_rows`; and
 cut.stk with a subcell's rail pinned onto its row, which the subcell's own
-drawing's lowering refuses, and with a gap below 0 stated there, which its
-rows' placement refuses, each through its chain's steps as the build's level
-runs them and through a tool's drawing in its process, naming the subcell's
-derived source. And what those places stand on: cut.stk with a line added to its note, whose subcells' files and
-expansions, each place among them, are the build's, byte for byte.
+drawing's lowering refuses, and with a gap below 0 stated there, pinned or
+at the least, which its rows refuse, each through its chain's steps as the
+build's level runs them and through a tool's drawing in its process, naming
+the subcell's derived source. And what those places stand on: cut.stk with a
+line added to its note, whose subcells' files and expansions, each place
+among them, are the build's, byte for byte.
 
     cut_diagnostics_test --diagram=<rlocation> ... --stick <rlocation>...
 """
@@ -43,6 +44,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram, stick_layout
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -333,8 +335,10 @@ class DiagnosticsTest(unittest.TestCase):
         a line of its derived source, `ringed`, which it quotes, never of
         cut.stk, the row's metal and the ring's rail, which only the
         lowering's order completion names, among them at their bands'
-        definitions; and saying that it is the subcell that fails. The tool's
-        drawing in its process (`drawn_with_subcells`) says the same."""
+        definitions; with the room that it needs said by the def's statement
+        that pins the gap, at its line; and saying that it is the subcell
+        that fails. The tool's drawing in its process (`drawn_with_subcells`)
+        says the same."""
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             edited = _ringed_with(work, "exact_gap(ring_top, m, 0)")
@@ -359,6 +363,9 @@ class DiagnosticsTest(unittest.TestCase):
                     at = _at(source, band)
                     self.assertIn(f"{name} ({at})", said)
                     self.assertIn(f"{at}: {name}: ", said)
+                statement = "exact_gap(ring_top, m, 0)"
+                self.assertIn(f"\n{_at(source, statement)}: {statement}: ", said)
+                self.assertNotIn("Layout.place_rows", said)
             # Each place's line is the derived source's, which it quotes.
             lines = source.read_text().splitlines()
             cited = re.findall(r"^ringed:(\d+):\d+: .*\n(.*)$", message, re.MULTILINE)
@@ -370,17 +377,47 @@ class DiagnosticsTest(unittest.TestCase):
         """`ringed`'s rail stated a gap of -1 nm above its row, which the
         rows' placement refuses: its rows' step, as the build's level runs
         it, names the subcell by its def and the gap at the line of the
-        subcell's derived source that declares the row above it, never
+        subcell's derived source that states it (`StatedGap.source`), never
         cut.stk, whose path the step is given; and the tool's drawing in its
-        process (`drawn_with_subcells`) alike."""
+        process (`drawn_with_subcells`) alike. Of cut's `ringed` at level 1,
+        and of cut_nested's, at level 2, as each level's chain places its
+        subcells' rows alike."""
+        for level in (1, 2):
+            with self.subTest(level=level):
+                self._refused_at_its_statement(
+                    level,
+                    "exact_gap(ring_top, m, -1)",
+                    "place_rows gaps must be nonnegative integer nanometres",
+                )
+
+    def test_a_gap_at_least_below_0_of_a_subcell_names_its_statement(self) -> None:
+        """`ringed`'s rail stated a gap at least -1 nm above its row, which
+        the rows refuse as they decode it, before they place (`AtLeast`):
+        named alike at its statement's line, by the rows' step, which the
+        rows' crate decodes (rows/messages.rs, `gaps_declared`), and by the
+        tool's drawing in its process, which Python's placement decodes
+        first (rows/from_message.py, `_gap`). At levels 1 and 2."""
+        for level in (1, 2):
+            with self.subTest(level=level):
+                self._refused_at_its_statement(
+                    level,
+                    "least_gap(ring_top, m, -1)",
+                    "at_least(-1): a gap is nonnegative integer nanometres",
+                )
+
+    def _refused_at_its_statement(self, level: int, statement: str, words: str) -> None:
+        """`ringed` at `level` with `statement`, a gap that the rows refuse
+        with `words`: refused by its chain's rows step and by its drawing in
+        the test's process alike, at the statement's line of the subcell's
+        derived source."""
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            edited = _ringed_with(work, "exact_gap(ring_top, m, -1)")
-            failed, message = _subcell_chain(work, edited)
+            edited = _ringed_with(work, statement, nested=level == 2)
+            failed, message = _subcell_chain(work, edited, level)
             self.assertEqual(failed, "rows")
-            source = work / "subcells" / "level_1" / "ringed" / "source.stk"
-            line = _at(source, "ring_top := rail(").rsplit(":", 1)[0]
-            gap = f"{line}: place_rows gaps must be nonnegative integer nanometres"
+            source = work / "subcells" / f"level_{level}" / "ringed" / "source.stk"
+            line = _at(source, statement).rsplit(":", 1)[0]
+            gap = f"{line}: {words}"
             self.assertIn(
                 "can't be drawn from its stick diagram's subcell ringed (step rows)",
                 message,
@@ -390,9 +427,10 @@ class DiagnosticsTest(unittest.TestCase):
                 message,
             )
             self.assertIn(gap, message)
-            self.assertIn("is -1", message)
+            self.assertIn("-1", message)
             self.assertNotIn("cut.stk", message)
-            in_process = _in_process(work, edited)
+            self.assertNotIn("cut_nested.stk", message)
+            in_process = _in_process(work, edited, level)
             assert isinstance(in_process, diagram.DiagramError), in_process
             self.assertEqual(
                 (in_process.stage, in_process.subcell), ("placement", "ringed")
@@ -403,18 +441,32 @@ class DiagnosticsTest(unittest.TestCase):
             )
             self.assertIn(gap, str(in_process))
             self.assertNotIn("cut.stk", str(in_process))
+            self.assertNotIn("cut_nested.stk", str(in_process))
 
 
-def _ringed_with(work: Path, statement: str) -> Path:
-    """cut.stk with `statement` among `ringed`'s statements, saved in
-    `work`."""
+# The gap that cut's `ringed` states, which the cases write over.
+_GAP = "least_gap(ring_top, m, 0)"
+
+
+def _ringed_with(work: Path, statement: str, nested: bool = False) -> Path:
+    """cut.stk with `statement` in place of `ringed`'s gap's, `_GAP`, saved
+    in `work`; or, `nested`, cut_nested.stk with it among the statements of
+    its `ringed`, a subcell of level 2, which states no gap."""
+    if nested:
+        text = _located(ARGUMENTS.nested).read_text()
+        statements = (
+            '            single_cuts(["d", "g", "s"]),\n            leave_open('
+        )
+        assert text.count(statements) == 1
+        edited = work / "cut_nested.stk"
+        edited.write_text(
+            text.replace(statements, f"            {statement},\n" + statements)
+        )
+        return edited
     text = _located(ARGUMENTS.diagram).read_text()
-    statements = '            single_cuts(["d", "g", "s"]),\n            leave_open('
-    assert text.count(statements) == 1
+    assert text.count(_GAP) == 1
     edited = work / "cut.stk"
-    edited.write_text(
-        text.replace(statements, f"            {statement},\n" + statements)
-    )
+    edited.write_text(text.replace(_GAP, statement))
     return edited
 
 
@@ -428,12 +480,14 @@ def _at(source: Path, start: str) -> str:
     raise AssertionError(f"{source} has no line that starts with {start}")
 
 
-def _subcell_chain(work: Path, edited: Path) -> tuple[str, str]:
+def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
     """`edited`, cut.stk changed, through the front end and `ringed`'s
     chain's steps, as the build's level runs them: its rows placed of its
     part by `place_rows`, its derived source expanded and drawn by
-    stick_layout's steps. Of the first step that fails, its name, "rows",
-    "expand" or "draw", and what it printed; ("", "") where none does."""
+    stick_layout's steps; of `ringed` at `level`, 2 of cut_nested.stk, at
+    the depth that it needs. Of the first step that fails, its name,
+    "rows", "expand" or "draw", and what it printed; ("", "") where none
+    does."""
     subcells = work / "subcells"
     code = stick_layout.main(
         [
@@ -442,14 +496,14 @@ def _subcell_chain(work: Path, edited: Path) -> tuple[str, str]:
             f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
             f"--output={work / 'declarations.binpb'}",
             f"--statements={work / 'statements.binpb'}",
-            "--subcell-depth=1",
+            f"--subcell-depth={level}",
             f"--subcells={subcells}",
             f"--parts={work / 'parts'}",
             f"--source={work / 'source'}",
         ]
     )
     assert code == 0
-    ringed = subcells / "level_1" / "ringed"
+    ringed = subcells / f"level_{level}" / "ringed"
     source, part = ringed / "source.stk", ringed / "part.binpb"
     rows = work / "rows.binpb"
     placed = subprocess.run(
@@ -530,12 +584,13 @@ def _child_cells(block: Block) -> ChildCells:
     )
 
 
-def _in_process(work: Path, edited: Path) -> BaseException | None:
+def _in_process(work: Path, edited: Path, depth: int = 1) -> BaseException | None:
     """What `edited`, cut.stk changed, raises drawn in the test's process
     as a tool draws it (`diagram.drawn_with_subcells`), each subcell level
     by level, then the block, of the variant's built files, its child X1's
     cells those that its own layout action drew, as the build's drawing of
-    `held` holds them (`_child_cells`); None where it draws."""
+    `held` holds them (`_child_cells`), at the subcells' `depth`; None where
+    it draws."""
     text = _located(ARGUMENTS.parameters_text).read_text()
     message = diagram.message_of(text, ARGUMENTS.parameters_text)
     descriptors = _located(ARGUMENTS.descriptors)
@@ -574,6 +629,7 @@ def _in_process(work: Path, edited: Path) -> BaseException | None:
                 descriptors, message, variant.parameters.read_bytes()
             ),
             process,
+            depth,
         )
     except ValueError as error:
         return error
@@ -585,7 +641,9 @@ class IsolationTest(unittest.TestCase):
         """cut.stk with a line added to its note, above its defs, which moves
         every line of `ringed` and `held` in the file: the front end writes
         each def's derived source, declarations, statements and part as the
-        build wrote them, and each def's expansion on the rows that the
+        build wrote them, `ringed`'s gap's statement's place among its
+        declarations (`StatedGap.source`), at its derived source's line, and
+        each def's expansion on the rows that the
         build placed of them is the build's, byte for byte, its provenance,
         every rows' object's among it, and its index's frames, their
         declared names and their definitions' ranges, among it, as a def's
@@ -636,6 +694,21 @@ class IsolationTest(unittest.TestCase):
                             (built / name / file).read_bytes(),
                             file,
                         )
+                    declared = Declarations.FromString(
+                        (ours / "declarations.binpb").read_bytes()
+                    )
+                    if name == "ringed":
+                        # The gap below the ring's top rail, `_GAP`, at its
+                        # statement's line; the one below M1's row, which no
+                        # statement states, at none.
+                        at = _at(ours / "source.stk", _GAP).rsplit(":", 1)[0]
+                        (frame,) = declared.frames
+                        top, below = frame.gaps
+                        self.assertEqual(
+                            (top.WhichOneof("gap"), top.at_least, top.source),
+                            ("at_least", 0, at),
+                        )
+                        self.assertEqual(below.source, "")
                     output = work / f"{name}_expanded.binpb"
                     code = stick_layout.main(
                         [
@@ -705,6 +778,7 @@ def _main() -> None:
         "--stick-declarations",
         "--stick-expand",
         "--place-rows",
+        "--nested",
     ):
         parser.add_argument(flag, required=True)
     # What cut's `name_gf180mcuD_stick` holds, its steps' outputs.

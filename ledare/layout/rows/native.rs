@@ -165,7 +165,7 @@ impl StatedGap {
 
     /// Whether a frame's rows refuse it, as native.py's `isinstance(gap,
     /// int)`, no bool, refused it: no gap, or a pinned one below 0.
-    fn wrong(&self) -> bool {
+    pub(crate) fn wrong(&self) -> bool {
         match self.gap() {
             Some(Gap::Pinned(nm)) => nm < 0,
             Some(Gap::AtLeast(_)) => false,
@@ -2034,6 +2034,30 @@ fn owned<T>(found: Placing<T>) -> Placing<T> {
     })
 }
 
+/// What the placement says of a frame's `k`th gap, `gap`, below `rows[k]`,
+/// which it refuses (`StatedGap::wrong`), `what` naming the frame's call:
+/// `place_rows`, or `frame 'core'`.
+pub(crate) fn wrong_gap(what: &str, rows: &[Native], k: usize, gap: &StatedGap) -> String {
+    format!(
+        "{what} gaps must be nonnegative integer nanometres, or at_least them (auto, \
+         at_least(n)): the gap below {} is {}",
+        rows[k].code(),
+        gap.repr()
+    )
+}
+
+/// What the placement says of the gap `gap` between the frames named
+/// `left` and `right`, which it refuses (`StatedGap::wrong`).
+pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> String {
+    format!(
+        "place_frames: the gap between frames {} and {} is {}; a gap between frames is a \
+         nonnegative whole number of nm, pinned, or at least one (auto, at_least(n))",
+        repr(left),
+        repr(right),
+        gap.repr()
+    )
+}
+
 /// Validate and place one frame's rows (native.py's `_place`), with the
 /// meets between its rows of cells.
 #[allow(clippy::too_many_arguments)]
@@ -2141,13 +2165,10 @@ fn place_frame(
     if let Some(k) = gaps.iter().position(StatedGap::wrong) {
         // At the source of the row above the first wrong gap, where the
         // diagram declares it, its derived source's line, as a row's own
-        // refusal stands: the declarations hold no place of a gap's own.
-        let words = format!(
-            "{what} gaps must be nonnegative integer nanometres, or at_least them (auto, \
-             at_least(n)): the gap below {} is {}",
-            rows[k].code(),
-            gaps[k].repr()
-        );
+        // refusal stands, where the gap has no place of its own: a stated
+        // gap's statement is refused at its own place before the rows are
+        // placed (messages.rs, `declared`).
+        let words = wrong_gap(what, rows, k, &gaps[k]);
         return refused(located(&rows[k].source().map(str::to_string), &words));
     }
     let taps: BTreeSet<String> = cells
@@ -3316,14 +3337,7 @@ fn frames_placed(
     }
     for (pair, gap) in names.windows(2).zip(&stated) {
         if gap.wrong() {
-            return refused(format!(
-                "place_frames: the gap between frames {} and {} is {}; a gap between frames \
-                 is a nonnegative whole number of nm, pinned, or at least one (auto, \
-                 at_least(n))",
-                repr(pair[0]),
-                repr(pair[1]),
-                gap.repr()
-            ));
+            return refused(wrong_frame_gap(pair[0], pair[1], gap));
         }
     }
     let named = named_rows(&frames, align)?;

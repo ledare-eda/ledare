@@ -421,6 +421,22 @@ class SubcellsRowsTest(unittest.TestCase):
             far = instances["first"].transform
         self.assertEqual((far.x, far.y), (near.x, near.y + 1000))
         self.assertEqual(instances["X2"].transform.y, 0)
+        # Each request placing the rows again carries the gap's statement's
+        # place, as the first, `place_rows`', does (`StatedGap.source`), so
+        # that the placement refuses a stated gap at its statement there too.
+        stated = [
+            g.source
+            for g in placement_pb2.PlaceRequest.FromString(self.request)
+            .declarations.frames[0]
+            .gaps
+        ]
+        self.assertTrue(stated[0], stated)
+        self.assertEqual(len(recorder.requests), 2)
+        for request in recorder.requests:
+            placed_again = placement_pb2.PlaceRequest.FromString(request)
+            self.assertEqual(
+                [g.source for g in placed_again.declarations.frames[0].gaps], stated
+            )
         for request in recorder.requests:
             self.assertEqual(
                 [

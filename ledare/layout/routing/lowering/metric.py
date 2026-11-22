@@ -473,7 +473,10 @@ class ConstraintError(LayoutError):
     default or whatever the gaps), its routing objects named by ``locate``,
     a client's (``located``); or, with no conflict, its ``kind`` and the
     constraint's ``reason`` (`failures.HELD`); then a client's ``notes``
-    (``noted``), and its room, or why it couldn't be found.
+    (``noted``), and its room, or why it couldn't be found: in a client's
+    words where it gives them (``room_words``, which gives None for a room
+    that it doesn't say), as a stick diagram says the room by its gap
+    statements, else as the room describes itself (`Room.describe`).
 
     A failed request's result is raised again as one, with plain values
     (`messages.error_of_message`): its conflict, and what the room's request
@@ -500,6 +503,7 @@ class ConstraintError(LayoutError):
         lead: Lead = "conflict",
         locate: Callable[[str], str] | None = None,
         notes: tuple[str, ...] = (),
+        room_words: Callable[[Room], str | None] | None = None,
     ) -> None:
         if kind is None and conflict is not None:
             unwritable = conflict.unwritable()
@@ -512,6 +516,8 @@ class ConstraintError(LayoutError):
         self.notes = notes
         # What names the routing objects in the conflict and its room's.
         self._locate = locate
+        # What says the room in a client's words, where it does.
+        self._room_words = room_words
         super().__init__(self._message())
         self._room = room
         # Why the room couldn't be found, where finding it failed.
@@ -543,7 +549,12 @@ class ConstraintError(LayoutError):
         it with, as a request's result holds it (messages.py): no room,
         found or to be found, and nothing that names its routing objects,
         which its caller adds."""
-        return self._room is None and self._unfound is None and self._locate is None
+        return (
+            self._room is None
+            and self._unfound is None
+            and self._locate is None
+            and self._room_words is None
+        )
 
     @property
     def room(self) -> Room | None:
@@ -576,9 +587,10 @@ class ConstraintError(LayoutError):
         lead: Lead | None = None,
         locate: Callable[[str], str] | None = None,
         notes: tuple[str, ...] | None = None,
+        room_words: Callable[[Room], str | None] | None = None,
     ) -> ConstraintError:
         """This error, its conflict and room, found or not, with ``lead``,
-        ``locate`` and ``notes`` where given."""
+        ``locate``, ``notes`` and ``room_words`` where given."""
         copy = ConstraintError(
             self.kind,
             self.conflict,
@@ -587,6 +599,7 @@ class ConstraintError(LayoutError):
             lead=self.lead if lead is None else lead,
             locate=self._locate if locate is None else locate,
             notes=self.notes if notes is None else notes,
+            room_words=self._room_words if room_words is None else room_words,
         )
         copy._unfound = self._unfound
         return self._carried(copy)
@@ -609,7 +622,10 @@ class ConstraintError(LayoutError):
             )
         if room is None:
             return message
-        return f"{message}\n{room.describe(self._locate)}"
+        said = self._room_words(room) if self._room_words is not None else None
+        if said is None:
+            said = room.describe(self._locate)
+        return f"{message}\n{said}"
 
     def whatever_the_gaps(self) -> ConstraintError:
         """This error, or, where its room says that no gaps between the rows
@@ -638,13 +654,18 @@ class ConstraintError(LayoutError):
     ) -> ConstraintError:
         return cls(None, conflict, room)
 
-    def located(self, locate: Callable[[str], str]) -> ConstraintError:
+    def located(
+        self,
+        locate: Callable[[str], str],
+        room_words: Callable[[Room], str | None] | None = None,
+    ) -> ConstraintError:
         """The same error, with its conflict's routing objects named by
         ``locate``, as a picture locates its elements, after its own lead,
-        its notes gone."""
+        its notes gone; and its room said by ``room_words`` where given,
+        where they say it."""
         if self.conflict is None:
             return self
-        return self._copy(locate=locate, notes=())
+        return self._copy(locate=locate, notes=(), room_words=room_words)
 
 
 class UnspecifiedGeometry(LayoutError):

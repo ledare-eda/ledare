@@ -8,8 +8,10 @@ frame's rows kept clear and checked on their own; the frames abutting
 their neighbours; the room of two gaps of one frame held equal, and held
 equal only within a frame; named rows held as the bottom rows are; pinned
 gaps between frames held, off the grid too; the frames placed again with a
-gap between each two; and the error naming only the pinned gaps that need
-room.
+gap between each two; the error naming only the pinned gaps that need
+room; and the room said by the diagram's statement that pins a gap too
+narrow, at its line, and a gap below 0 between frames refused at its
+statement (stick_blocks.md, 6d).
 
 Usage: frames_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
     --stick-declarations=<rlocation> --stick-expand=<rlocation>
@@ -20,9 +22,11 @@ from __future__ import annotations
 
 import re
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import NativeRows, alike, clear
@@ -34,7 +38,14 @@ from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import message_of
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.cases.case_drawing import Drawing, Placing, drawn, prepared
+from ledare.layout.stick.cases.case_drawing import (
+    Drawing,
+    Placing,
+    drawn,
+    prepared,
+    variant,
+)
+from ledare.layout.stick.diagram import DiagramError
 from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
 
@@ -556,6 +567,74 @@ class FreeGapsTest(unittest.TestCase):
         )
         self.assertNotRegex(
             message, r"frames first to second \d+ nm \(placed \d+, pinned\)"
+        )
+
+
+class GapStatementsTest(unittest.TestCase):
+    def test_a_pinned_gap_too_narrow_is_said_by_its_statement(self) -> None:
+        # TOP with its gaps pinned at 2000 and 1000 nm, as lowering.md's
+        # example of frames pins them, on sky130A, where the rules stand the
+        # second at 1375 nm, too narrow for out's column beside the
+        # capacitor's plate (on gf180mcuD they stand it at 1630 nm, which
+        # holds it): the error says the room by the diagram's statement that
+        # pins it, at its line, with the least that the room finds and where
+        # it stands placed, in place of Layout.place_frames' gaps, and the
+        # rows' gaps that the lowering widens itself, which no statement
+        # states, after it.
+        text = fixture_goldens.diagram_text("frames_top.stk")
+        statement = "exact_gap(second, compensation, 2500, when = pinned)"
+        self.assertEqual(text.count(statement), 1)
+        narrowed = statement.replace("2500", "1000")
+        with tempfile.TemporaryDirectory() as directory:
+            name = fixture_goldens.written(
+                "frames_top_narrow.stk",
+                text.replace(statement, narrowed),
+                Path(directory),
+            )
+            fixture = variant("frames", "top gaps=2000_2500", name)
+            with self.assertRaises(ConstraintError) as raised:
+                drawn("frames", "top gaps=2000_2500", "sky130A", fixture=fixture)
+        found = raised.exception.room
+        assert found is not None and found.gaps is not None
+        (gap,) = [g for g in found.frames if g.least > g.placed]
+        self.assertEqual(
+            (gap.left, gap.right, gap.free), ("second", "compensation", False)
+        )
+        line = text[: text.index(statement)].count("\n") + 1
+        said = str(raised.exception)
+        self.assertIn(
+            f"frames_top_narrow.stk:{line}:9: {narrowed}: {gap.least} nm at the least "
+            f"(placed {gap.placed})\n        {narrowed},\n",
+            said,
+        )
+        self.assertIn("The lowering widens the others itself, at the least: ", said)
+        self.assertNotIn("Layout.place_frames", said)
+
+    def test_a_gap_between_frames_below_0_is_refused_at_its_statement(self) -> None:
+        # TOP with the gap between its first two frames pinned at -1 nm,
+        # which the rows' crate refuses as it reads the request, before it
+        # places a frame (rows/messages.rs, `declared`): at the statement's
+        # line, in place_frames' words, as the drawing step's placement
+        # names it.
+        text = fixture_goldens.diagram_text("frames_top.stk")
+        statement = "exact_gap(first, second, 2000, when = pinned)"
+        self.assertEqual(text.count(statement), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            name = fixture_goldens.written(
+                "frames_top_negative.stk",
+                text.replace(statement, statement.replace("2000", "-1")),
+                Path(directory),
+            )
+            fixture = variant("frames", "top gaps=2000_2500", name)
+            with self.assertRaises(DiagramError) as raised:
+                drawn("frames", "top gaps=2000_2500", "gf180mcuD", fixture=fixture)
+        self.assertEqual(raised.exception.stage, "placement")
+        line = text[: text.index(statement)].count("\n") + 1
+        self.assertIn(
+            f"frames_top_negative.stk:{line}: place_frames: the gap between frames "
+            "'first' and 'second' is -1; a gap between frames is a nonnegative "
+            "whole number of nm",
+            str(raised.exception),
         )
 
 

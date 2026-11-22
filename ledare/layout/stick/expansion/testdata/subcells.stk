@@ -1,6 +1,7 @@
 """
     The rows' fixture's top with X1 drawn apart, as a subcell, whose pins pass X1's through; mid,
-    which X2 joins outside it, crosses its cut.
+    which X2 joins outside it, crosses its cut. Its gap between the two rows is stated, at least 0,
+    as the rows place it unstated, so that its requests carry the statement's place.
 """
 
 
@@ -36,5 +37,8 @@ layout(
                 rest := cells("X2 X3 X4"),
             ],
         ),
+    ],
+    statements = [
+        least_gap(f, rest, 0),
     ],
 )

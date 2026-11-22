@@ -174,14 +174,14 @@ impl Expansion<'_> {
             declared.frames.push(message::DeclaredFrame {
                 name,
                 rows: rows.rows.iter().map(row_message).collect(),
-                gaps: gaps.iter().map(gap_message).collect(),
+                gaps: gaps.iter().map(stated_gap).collect(),
                 ..Default::default()
             });
         }
         declared.meets = self.meets();
         declared.fill_groups = self.fill_groups();
         if several {
-            declared.gaps = between.iter().map(gap_message).collect();
+            declared.gaps = between.iter().map(stated_gap).collect();
             declared.align = MessageField::some(value_message(&self.align(&frames)));
         }
         declared
@@ -513,10 +513,10 @@ impl Expansion<'_> {
 
     /// Each frame's gaps between its rows, and the gaps between the
     /// frames, as the gap statements state them.
-    fn gaps(&mut self, frames: &[Rows]) -> (Vec<Vec<StatedGap>>, Vec<StatedGap>) {
+    fn gaps(&mut self, frames: &[Rows]) -> (Vec<Vec<Gapped>>, Vec<Gapped>) {
         let variant = self.variant;
-        let mut own: Vec<Vec<StatedGap>> = vec![Vec::new(); frames.len()];
-        let mut between: Vec<StatedGap> = Vec::new();
+        let mut own: Vec<Vec<Gapped>> = vec![Vec::new(); frames.len()];
+        let mut between: Vec<Gapped> = Vec::new();
         // The gaps stated: a frame's, or None for those between the frames,
         // and the gap's index.
         let mut stated: BTreeSet<(Option<usize>, usize)> = BTreeSet::new();
@@ -556,7 +556,7 @@ impl Expansion<'_> {
                 }
             };
             if gaps.is_empty() {
-                *gaps = vec![StatedGap::AtLeast(0); count - 1];
+                *gaps = vec![(StatedGap::AtLeast(0), String::new()); count - 1];
             }
             if !stated.insert((of, at)) {
                 self.fail(
@@ -568,7 +568,7 @@ impl Expansion<'_> {
                     ),
                 );
             }
-            gaps[at] = gap;
+            gaps[at] = (gap, self.line(statement.range));
         }
         (own, between)
     }
@@ -669,6 +669,19 @@ fn band_of(variant: &Variant, frames: &[Rows], id: Id) -> Id {
         .copied()
         .find(|&band| matches!(&variant.thing(band).def, Def::Resistors(row) if row.body == id))
         .unwrap_or(id)
+}
+
+/// A gap as the declarations state it, with where it is stated: the file
+/// and the line of its statement, as a row's source names where it is
+/// declared, "" for a gap that no statement states (`StatedGap.source`).
+type Gapped = (StatedGap, String);
+
+/// `gapped` as its message, with its statement's place.
+fn stated_gap((gap, source): &Gapped) -> message::StatedGap {
+    message::StatedGap {
+        source: source.clone(),
+        ..gap_message(gap)
+    }
 }
 
 #[cfg(test)]

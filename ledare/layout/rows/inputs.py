@@ -49,6 +49,13 @@ from ledare.layout.tech import Tech
 _PAIRS = _placement.Pairs(RowsError, symmetry.SymmetryError)
 
 
+# Where a layout's statements state its rows' gaps (`StatedGap.source`):
+# each frame's, top to bottom, in its declarations' order, then those
+# between the frames, left to right, "" for a gap that no statement
+# states, as only a stick diagram's declarations hold them.
+GapSources = tuple[tuple[tuple[str, ...], ...], tuple[str, ...]]
+
+
 def _statements(statements: Sequence[Stated]) -> bytes:
     """``statements`` as a `Statements` message's bytes."""
     return statements_pb2.Statements(
@@ -116,6 +123,7 @@ def place(
     meets: Sequence[declarations_pb2.Meet] = (),
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
     subcells: Sequence[placement_pb2.Subcell] = (),
+    gap_sources: GapSources = ((), ()),
 ) -> NativeRows:
     """The rows that `place_rows` places, ``rows`` with ``gaps`` between
     them, or else ``frames`` side by side as `place_frames` places them,
@@ -133,7 +141,11 @@ def place(
     (`Declarations.fill_groups`); and the subcells of the layout's stick
     diagram that its rows of cells place, ``subcells``, each its part and
     the cells that its own drawing drew, sorted by name
-    (`PlaceRequest.subcells`), as `place_rows` carries them."""
+    (`PlaceRequest.subcells`), as `place_rows` carries them; and where its
+    statements state its gaps, ``gap_sources``, which only a stick
+    diagram's declarations state, each in the request's declarations
+    (`StatedGap.source`), as `place_rows` is given them, so that the
+    placement refuses a stated gap at its statement."""
     declared = native.declared(
         rows=rows,
         frames=frames,
@@ -155,6 +167,12 @@ def place(
     found.modules.extend(children)
     found.declarations.meets.extend(meets)
     found.declarations.fill_groups.extend(fill_groups)
+    own, between = gap_sources
+    for frame, sources in zip(found.declarations.frames, own, strict=False):
+        for gap, source in zip(frame.gaps, sources, strict=False):
+            gap.source = source
+    for gap, source in zip(found.declarations.gaps, between, strict=False):
+        gap.source = source
     found.subcells.extend(subcells)
     return native.placed(
         found,
