@@ -963,12 +963,12 @@ retain the separate Monte Carlo and gradient tests. An application budget still
 needs an ADC allocation and the preamplifier's gain at high common mode.
 
 On sky130A, the picture's layout as the lowering's one solve draws it (step 3 of
-proposals/lowering.md) has every condition's bracket nearer zero than before:
-its centres are −84 to −28 µV at a common mode of 0.5 and −72 to +203 µV at 0.8,
-its worst end 206 µV, where they were −172 to −72 and −566 to −384 µV, the worst
-end 594 µV. At tt, 27 °C and 0.8, a diagnostic circuit that equalizes the
-outputs' couplings attributes it. The crossing's tracks stand 0.28 µm from the
-`vdd` `m2` tracks on both sides, where one stood 0.48 µm off, which left the
+proposals/done/lowering.md) has every condition's bracket nearer zero than
+before: its centres are −84 to −28 µV at a common mode of 0.5 and −72 to +203 µV
+at 0.8, its worst end 206 µV, where they were −172 to −72 and −566 to −384 µV,
+the worst end 594 µV. At tt, 27 °C and 0.8, a diagnostic circuit that equalizes
+the outputs' couplings attributes it. The crossing's tracks stand 0.28 µm from
+the `vdd` `m2` tracks on both sides, where one stood 0.48 µm off, which left the
 outputs' couplings to `vdd` 29.4 aF apart and moved the threshold about −500 µV.
 The 7.5 aF that remain, of the `m1` rail, which the outputs don't meet alike,
 move it about +220 µV. And −216 µV remains with every coupling equal, in both

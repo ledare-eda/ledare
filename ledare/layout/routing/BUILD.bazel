@@ -30,7 +30,7 @@ py_library(
 )
 
 # The routing IR as data (graph.py's records), which graph_messages.py
-# converts both ways: the lowering's request's graph (proposals/lowering.md,
+# converts both ways: the lowering's request's graph (proposals/done/lowering.md,
 # "The messages and the program").
 proto_library(
     name = "graph_proto",

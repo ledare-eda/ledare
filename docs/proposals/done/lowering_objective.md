@@ -28,9 +28,9 @@ c5894ed1b and from measurements on the 45 block layouts that lower, which
 [the appendix](#appendix-the-measurements) gives with their commands, and
 revised after !914's review: the decide pass's one complete solve in place of a
 settled second stage, the guard rings investigated, and the probes published. It
-follows [lowering.md](../lowering.md), whose steps made the lowering one pure
-solve with open choices, and it answers what that proposal left: the solve is
-run in stages whose models differ, and its objective was never examined.
+follows [lowering.md](lowering.md), whose steps made the lowering one pure solve
+with open choices, and it answers what that proposal left: the solve is run in
+stages whose models differ, and its objective was never examined.
 
 ## The premises
 

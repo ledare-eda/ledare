@@ -2,7 +2,7 @@
 //! (graph.proto's `SpatialOrder`) between what the expansion made and the
 //! rows' objects (stick_format.md, "What the order binds"; proposals/
 //! stick_blocks.md, 2d). The lowering completes every other order by the
-//! IR's rule (proposals/lowering.md, "The orders' completion"), so the graph
+//! IR's rule (proposals/done/lowering.md, "The orders' completion"), so the graph
 //! states only these, each bound pair whole:
 //!
 //! - **Two columns** whose metal overlaps in height on a layer, which the

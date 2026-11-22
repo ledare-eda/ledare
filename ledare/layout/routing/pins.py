@@ -1,7 +1,7 @@
 """The statements that pin a lowering's open choices at the values that it
 reports (`pinning`), by docs/lowering.md's table, "The lowering's
 choices and their statements": what a client states to keep what a lowering
-took, a block's author or a tool that writes them (proposals/lowering.md,
+took, a block's author or a tool that writes them (proposals/done/lowering.md,
 step 6), the lowering reporting each value (`Choices`) and stating none.
 Stated back so, a lowering draws the same shapes (the lowering's
 requests_test, `StatedBackTest`; the derived-gaps tests of the pictures and

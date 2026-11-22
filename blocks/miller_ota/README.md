@@ -1921,29 +1921,29 @@ unchecked.
 
 ### Single cuts
 
-Since step 3 of [proposals/lowering.md](../../docs/proposals/lowering.md) the
-lowering makes room for a second cut at every via, deciding the gaps between
-rows in the solve that chooses the vias' cuts, and since its step 5 the gaps of
-frames side by side and of their rows in that solve too. Before step 5 it placed
-a frame's rows outside the solve, and so widened them for no second cut: on
-sky130A, at the gaps that the routing needed, 1760 nm from the input pair down
-to the well tap and 1135 nm from the load up to the substrate tap, two of x's
-collectors kept one cut, the one under the pair (`input.x.sd.collect.spine` and
-its mirror images) and the one over the load (`load.x.sd.collect.spine`), and
-the core stated the least gaps at which both took two, found by trial: the pair
-at least 2160 nm above the well tap and the load at least 1535 nm below the
-substrate tap. Since step 5 the solve derives those gaps for the second cuts,
-and the cell is the same without the statements, which the core no longer makes.
-The cell is 42.26 × 32.49 µm, 1.94 µm less tall than before step 3, as the
-lowering derives the other gaps nearer. On gf180mcuD, where no via keeps one
-cut, the frames' rows stand 1.56 µm taller since step 5, for the line ends,
-which the objective takes before the rows' span: 2443 rather than 2334 µm², its
-39 line ends none and its route end pads left 26 rather than 67, every
-expectation met; the input pair's sources stand 5.2 rather than 4.4 µm from
-their taps, a guideline that the block accepts as its sign-off says, as the
-lowering widens the gap below the pair for its tracks. *Rejected:* stating the
-two collectors' single cuts (`single_cuts`), which the sign-off's redundant cuts
-would report.
+Since step 3 of
+[proposals/done/lowering.md](../../docs/proposals/done/lowering.md) the lowering
+makes room for a second cut at every via, deciding the gaps between rows in the
+solve that chooses the vias' cuts, and since its step 5 the gaps of frames side
+by side and of their rows in that solve too. Before step 5 it placed a frame's
+rows outside the solve, and so widened them for no second cut: on sky130A, at
+the gaps that the routing needed, 1760 nm from the input pair down to the well
+tap and 1135 nm from the load up to the substrate tap, two of x's collectors
+kept one cut, the one under the pair (`input.x.sd.collect.spine` and its mirror
+images) and the one over the load (`load.x.sd.collect.spine`), and the core
+stated the least gaps at which both took two, found by trial: the pair at least
+2160 nm above the well tap and the load at least 1535 nm below the substrate
+tap. Since step 5 the solve derives those gaps for the second cuts, and the cell
+is the same without the statements, which the core no longer makes. The cell is
+42.26 × 32.49 µm, 1.94 µm less tall than before step 3, as the lowering derives
+the other gaps nearer. On gf180mcuD, where no via keeps one cut, the frames'
+rows stand 1.56 µm taller since step 5, for the line ends, which the objective
+takes before the rows' span: 2443 rather than 2334 µm², its 39 line ends none
+and its route end pads left 26 rather than 67, every expectation met; the input
+pair's sources stand 5.2 rather than 4.4 µm from their taps, a guideline that
+the block accepts as its sign-off says, as the lowering widens the gap below the
+pair for its tracks. *Rejected:* stating the two collectors' single cuts
+(`single_cuts`), which the sign-off's redundant cuts would report.
 
 ## Matching
 

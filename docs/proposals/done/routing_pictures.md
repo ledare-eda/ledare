@@ -1414,9 +1414,9 @@ proposal is built.
   one net that touch or overlap as one conductor, or the lowering fills between
   them as it fills that notch; or an access's escape and its notch take the
   access's extent, so that `draw` orders them as drawn. Since step 10's first MR
-  of proposals/lowering.md, the completion offers every relation that keeps two
-  objects apart and reads no extent (decisions/routing.md, "A picture's layout
-  completes its orders in the lowering's solve, ..."), so such a pair is
+  of proposals/done/lowering.md, the completion offers every relation that keeps
+  two objects apart and reads no extent (decisions/routing.md, "A picture's
+  layout completes its orders in the lowering's solve, ..."), so such a pair is
   completed where any relation fits; the blocks keep the workarounds above,
   which nothing has tried without.
 

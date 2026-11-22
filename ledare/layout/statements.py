@@ -36,7 +36,7 @@ comparing their values as Python does. The dataclasses, their text and the
 constructors that a block's arguments go through stay here, the text and
 `LeastSpaces.covers` with their Rust copies, which mirrored_test holds to
 them. The routing lowering reads them here, apart from layout.py,
-techniques.py and the rows' placement (proposals/lowering.md, step 9). techniques.py,
+techniques.py and the rows' placement (proposals/done/lowering.md, step 9). techniques.py,
 whose checks of the drawn cell compare it with them, re-exports those that
 its callers import from it, and layout.py's `Layout` and `Snapshot` call
 the checks.
@@ -244,7 +244,7 @@ class TwoCuts:
     along `along`, "x" or "y", at each of their cuts that a connection
     would have alone, as a block states it with `two_cuts(at=...,
     along=...)`: the exact value of the cuts' open choice, which the
-    lowering's solve would otherwise choose (proposals/lowering.md, "Open
+    lowering's solve would otherwise choose (proposals/done/lowering.md, "Open
     choices"); `single_cuts` states the other value, one cut, with the
     reason that the check accepts it for. Mirror images, and a crossing's
     coupled vias, are named together. `two_cut_vias` writes the vias

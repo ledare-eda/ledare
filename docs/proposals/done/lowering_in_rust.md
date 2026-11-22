@@ -4,8 +4,8 @@ Status: done. The layouts' and every other caller's lowerings run the Rust
 program, the Python lowering is deleted (10c), and the decisions and the guides
 say so (step 11). The two changes that it deferred until after the swap
 ("Deferred until after the swap", below) are no step of it; they are step 12 of
-[lowering.md](../lowering.md). It started once step 11 of
-[lowering.md](../lowering.md) and [rows_in_rust.md](rows_in_rust.md) were done;
+[lowering.md](lowering.md). It started once step 11 of
+[lowering.md](lowering.md) and [rows_in_rust.md](rows_in_rust.md) were done;
 steps 2 and 3 below, and some leaf algorithms of steps 5 to 8, started before
 ([Starting early](#starting-early)). The MRs of lowering.md's step 11 are named
 here as its plan numbers them: 11.1 the completion's rule a field of the
@@ -314,7 +314,7 @@ behaviour waited for the swap, so that each would be written once.
 
 **Deferred until after the swap,** each to be written once, in Rust: a stated
 order that the decide pass's differences rule out, and a decision's offsets by
-row and by frame. They are step 12 of [lowering.md](../lowering.md).
+row and by frame. They are step 12 of [lowering.md](lowering.md).
 
 ## Comparing
 

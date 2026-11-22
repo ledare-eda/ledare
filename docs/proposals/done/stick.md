@@ -86,8 +86,8 @@ scale, in the **layout view** ([routing_view.md](../routing_view.md)).
 - **A stored form that tools read and write.** A viewer, and later an editor,
   need a document that they can read and write without parsing a drawing. A
   stick diagram is one, and it lowers to the general IR that the lowering takes
-  from each of its clients ([lowering.md](../lowering.md), "A program on a
-  general IR").
+  from each of its clients ([lowering.md](lowering.md), "A program on a general
+  IR").
 - **Every row, rail, track and column has a name** that an edit elsewhere
   doesn't move, so a statement or a report names what it means. A picture has no
   room to name them all.

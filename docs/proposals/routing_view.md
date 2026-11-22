@@ -1,10 +1,11 @@
 # Proposal: the routing view
 
 Status: proposed; nothing is built. Its layout view needs the lowering's
-messages ([lowering.md](lowering.md), step 11), its stick view Stick's front
-end, which is built ([done/stick.md](done/stick.md)), and the toggle between
-them a stick diagram's lowering ([stick_blocks.md](done/stick_blocks.md)). It
-views; it doesn't edit. An editor will be a proposal of its own.
+messages ([lowering.md](done/lowering.md), step 11), its stick view Stick's
+front end, which is built ([done/stick.md](done/stick.md)), and the toggle
+between them a stick diagram's lowering
+([stick_blocks.md](done/stick_blocks.md)). It views; it doesn't edit. An editor
+will be a proposal of its own.
 
 ## Why
 

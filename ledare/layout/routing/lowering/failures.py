@@ -1,5 +1,5 @@
 """The texts of the lowering's failures, rendered here alone from what each
-failure holds, so that no pass composes one (proposals/lowering.md, step
+failure holds, so that no pass composes one (proposals/done/lowering.md, step
 11): a constraint that can't hold without a conflict (`HELD`), a conflict's
 lead (`LEADS`), what a proof lacks between two shapes (`Lacking`), and of
 its first pair, where its objects are a pair whose every relation the

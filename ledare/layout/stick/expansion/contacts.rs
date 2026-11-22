@@ -6,7 +6,7 @@
 //! its rail, and each contact's support, which orders name.
 //!
 //! It selects by row, kind, net and order, and never takes a name apart, as
-//! the lowering takes none apart (proposals/lowering.md, "Names are the
+//! the lowering takes none apart (proposals/done/lowering.md, "Names are the
 //! clients' keys"): the rows' crate names a contact
 //! `{row}.{net}.{gate|sd}.{i}`, a passive device's terminal
 //! `{row}.{device}.{a|b}` and a cell's pin `{row}.{instance}.{port}[.{k}]`

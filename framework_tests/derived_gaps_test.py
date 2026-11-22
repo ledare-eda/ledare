@@ -372,7 +372,7 @@ class DerivedGapsTest(unittest.TestCase):
         # too, each group's whole, and the open orders and sides that it
         # took, as reported (`chosen`): every open choice of the lowering's
         # as full auto chose it, which draws the same cell
-        # (proposals/lowering.md, "The lockfile", the invariant), the sides
+        # (proposals/done/lowering.md, "The lockfile", the invariant), the sides
         # among them, which the decide pass decides once
         # (docs/proposals/done/lowering_objective.md, step 3).
         with stated(derived_gaps, pins.statements) as changed:
