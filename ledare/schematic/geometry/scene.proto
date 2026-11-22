@@ -1,0 +1,171 @@
+// A resolved schematic scene, ready for SVG rendering or interactive tools
+// (proposals/schematic_geometry.md, "The scene").
+//
+// Holds no tracks and no raw SVG text: every wire is resolved to its bend
+// points, every symbol's shapes are parsed primitives, and every part and net
+// carries the circuit's own names. No map fields are used so binary encoding
+// is deterministic.
+
+syntax = "proto3";
+
+package ledare.schematic;
+
+import "ledare/schematic/geometry/symbol.proto";
+
+// A 1-based line and column range in the source file. Kept local so
+// scene.proto does not depend on declarations.proto.
+message SourceSpan {
+  uint32 line = 1;
+  uint32 column = 2;
+  uint32 end_line = 3;
+  uint32 end_column = 4;
+}
+
+// Signal direction of a port, which chooses its flag symbol.
+enum PortDirection {
+  PORT_DIRECTION_UNSPECIFIED = 0;
+  INPUT = 1;
+  OUTPUT = 2;
+  INOUT = 3;
+}
+
+// How a net label is drawn.
+enum LabelKind {
+  LABEL_KIND_UNSPECIFIED = 0;
+  NET = 1;
+  SUPPLY = 2;
+  GROUND = 3;
+}
+
+// Category of a non-fatal style note reported alongside a Scene.
+enum StyleNoteKind {
+  STYLE_NOTE_KIND_UNSPECIFIED = 0;
+  CURRENT_FLOW = 1;
+  PAIR_ALIGNMENT = 2;
+  SIGNAL_LABEL = 3;
+  REDUNDANT_TRACK = 4;
+  FOUR_WAY_JUNCTION = 5;
+  TEXT_OVER_WIRE = 6;
+  TEXT_OVERFLOW = 7;
+}
+
+// Reference to a specific pin on a named part.
+message PinRef {
+  string part = 1;
+  string pin = 2;
+}
+
+// A symbol stored once in Scene.symbols, keyed by its unique id.
+message NamedSymbol {
+  string id = 1;
+  Symbol symbol = 2;
+}
+
+// A resolved schematic picture for one variant of a module or bench fixture.
+message Scene {
+  string module = 1;
+  string source_path = 2;
+  string doc = 3;
+  // Each symbol used by any part or flag, stored once, sorted by id.
+  repeated NamedSymbol symbols = 4;
+  repeated ScenePart parts = 5;
+  repeated SceneWire wires = 6;
+  repeated SceneJunction junctions = 7;
+  repeated SceneLabel labels = 8;
+  repeated SceneFlag flags = 9;
+  repeated StyleNote notes = 10;
+}
+
+// A placed part (device or child instance) in the scene.
+message ScenePart {
+  string name = 1;
+  // Device kind (`nmos`, `pmos`, `resistor`, `capacitor`, `diode`) or
+  // `instance`.
+  string kind = 2;
+  string symbol_id = 3;
+  GridPoint at = 4;
+  bool flip = 5;
+  // Counterclockwise rotation in degrees: 0, 90, 180 or 270.
+  int32 turn = 6;
+  // Transformed world bounding box.
+  GridBox box = 7;
+  // Transformed world room reserved for name/size/operating-point text.
+  GridBox text_room = 8;
+  repeated ResolvedPin pins = 9;
+  string device_class = 10;
+  string size_text = 11;
+  string size_formula = 12;
+  string child_module = 13;
+  string doc = 14;
+  SourceSpan source = 15;
+}
+
+// One pin of a placed part, in world coordinates, with its net.
+message ResolvedPin {
+  string name = 1;
+  GridPoint at = 2;
+  Direction direction = 3;
+  string net = 4;
+}
+
+// One unbranched wire run, resolved to its start, every bend and its end.
+message SceneWire {
+  string net = 1;
+  repeated GridPoint points = 2;
+  SourceSpan source = 3;
+}
+
+// A junction dot where three or more wire segments of one net meet.
+message SceneJunction {
+  string net = 1;
+  GridPoint at = 2;
+  uint32 degree = 3;
+}
+
+// A net, supply or ground label in the scene.
+message SceneLabel {
+  string net = 1;
+  // Where the label is drawn (at the box edge when attached to an interior
+  // pin).
+  GridPoint at = 2;
+  LabelKind kind = 3;
+  // Outward / text direction; always UP for SUPPLY and DOWN for GROUND.
+  Direction side = 4;
+  // Set when attached to a part's pin.
+  PinRef pin = 5;
+  // Pin coordinate when the pin stands inside its symbol's box; a stub runs
+  // from stub_from to at.
+  GridPoint stub_from = 6;
+  bool has_stub = 7;
+  // True when a SUPPLY or GROUND label is attached to a sideways-pointing pin
+  // and needs a short elbow to stand upright.
+  bool elbow = 8;
+  SourceSpan source = 9;
+}
+
+// A port flag placed at a point or pin.
+message SceneFlag {
+  string port = 1;
+  PortDirection direction = 2;
+  string symbol_id = 3;
+  // Attachment point (at the box edge when attached to an interior pin).
+  GridPoint at = 4;
+  // Direction the flag body extends away from its wire or pin.
+  Direction facing = 5;
+  // Transformed world bounding box of the flag symbol.
+  GridBox box = 6;
+  // Set when attached to a part's pin.
+  PinRef pin = 7;
+  // Pin coordinate when attached to an interior pin; a stub runs from
+  // stub_from to at.
+  GridPoint stub_from = 8;
+  bool has_stub = 9;
+  SourceSpan source = 10;
+}
+
+// A non-fatal style note reported by the geometry checks.
+message StyleNote {
+  StyleNoteKind kind = 1;
+  string message = 2;
+  SourceSpan source = 3;
+}

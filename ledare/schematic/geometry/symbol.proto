@@ -1,0 +1,186 @@
+// A resolved schematic symbol: its bounding box, reserved text room, pin table,
+// vector shapes (from outlines or checked SVG artwork), and upright text
+// annotations (proposals/schematic_geometry.md, "Symbols").
+//
+// All coordinates are relative to the symbol's origin (0, 0), with x running
+// right and y running down. No map fields are used so binary encoding is
+// deterministic.
+
+syntax = "proto3";
+
+package ledare.schematic;
+
+// An integer point on the schematic grid, with x right and y down.
+message GridPoint {
+  int32 x = 1;
+  int32 y = 2;
+}
+
+// An axis-aligned box on the schematic grid, from (min_x, min_y) to
+// (max_x, max_y).
+message GridBox {
+  int32 min_x = 1;
+  int32 min_y = 2;
+  int32 max_x = 3;
+  int32 max_y = 4;
+}
+
+// A floating-point point in grid units, used for artwork shapes and text
+// anchors.
+message Point {
+  double x = 1;
+  double y = 2;
+}
+
+// A cardinal direction on the schematic grid.
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;
+  LEFT = 1;
+  RIGHT = 2;
+  UP = 3;
+  DOWN = 4;
+}
+
+// Horizontal alignment of text relative to its anchor coordinate.
+enum TextAnchor {
+  TEXT_ANCHOR_UNSPECIFIED = 0;
+  START = 1;
+  MIDDLE = 2;
+  END = 3;
+}
+
+// A resolved symbol ready to be written beside a block's circuit or embedded
+// in a Scene.
+message Symbol {
+  // The symbol's box in integer grid steps, relative to origin (0, 0).
+  GridBox box = 1;
+  // Fixed room reserved for part text (name, size, operating point), relative
+  // to origin (0, 0), identical on every PDK.
+  GridBox text_room = 2;
+  // The symbol's pins in deterministic order (device pin order or port order).
+  repeated SymbolPin pins = 3;
+  // Artwork and outline primitives in draw order.
+  repeated Shape shapes = 4;
+  // Upright text elements from symbol artwork, kept separate from shapes.
+  repeated SymbolText texts = 5;
+}
+
+// One pin of a symbol.
+message SymbolPin {
+  string name = 1;
+  GridPoint at = 2;
+  Direction direction = 3;
+  // Display text shown at this pin (for outlines); empty when suppressed or
+  // absent.
+  string label = 4;
+  bool has_label = 5;
+  Point label_at = 6;
+  TextAnchor label_anchor = 7;
+}
+
+// One vector primitive in symbol artwork or an outline.
+message Shape {
+  // Semantic class from the artwork allowlist (`outline`, `fill`, `thin`,
+  // `pin`, `mark`, `label`).
+  string css_class = 1;
+  oneof kind {
+    Path path = 2;
+    Line line = 3;
+    Polyline polyline = 4;
+    Polygon polygon = 5;
+    Rect rect = 6;
+    Circle circle = 7;
+    Ellipse ellipse = 8;
+  }
+}
+
+// An SVG path resolved to absolute segments.
+message Path {
+  repeated PathSegment segments = 1;
+}
+
+// One absolute segment of a Path.
+message PathSegment {
+  oneof kind {
+    MoveTo move_to = 1;
+    LineTo line_to = 2;
+    CubicTo cubic_to = 3;
+    QuadTo quad_to = 4;
+    ArcTo arc_to = 5;
+    Close close = 6;
+  }
+}
+
+message MoveTo {
+  Point to = 1;
+}
+
+message LineTo {
+  Point to = 1;
+}
+
+message CubicTo {
+  Point c1 = 1;
+  Point c2 = 2;
+  Point to = 3;
+}
+
+message QuadTo {
+  Point c = 1;
+  Point to = 2;
+}
+
+message ArcTo {
+  double rx = 1;
+  double ry = 2;
+  double x_rotation = 3;
+  bool large_arc = 4;
+  bool sweep = 5;
+  Point to = 6;
+}
+
+message Close {}
+
+message Line {
+  Point from = 1;
+  Point to = 2;
+}
+
+message Polyline {
+  repeated Point points = 1;
+}
+
+message Polygon {
+  repeated Point points = 1;
+}
+
+message Rect {
+  double x = 1;
+  double y = 2;
+  double width = 3;
+  double height = 4;
+  double rx = 5;
+  double ry = 6;
+}
+
+message Circle {
+  double cx = 1;
+  double cy = 2;
+  double r = 3;
+}
+
+message Ellipse {
+  double cx = 1;
+  double cy = 2;
+  double rx = 3;
+  double ry = 4;
+}
+
+// A text element in symbol artwork, drawn upright regardless of flip or turn.
+message SymbolText {
+  double x = 1;
+  double y = 2;
+  TextAnchor anchor = 3;
+  string text = 4;
+  string css_class = 5;
+}

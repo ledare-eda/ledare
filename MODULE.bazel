@@ -296,6 +296,14 @@ crate.spec(
     package = "num-traits",
     version = "0.2.19",
 )
+
+# XML reader for the SVG subset of schematic symbols' artwork
+# (proposals/schematic_geometry.md, "Symbols"). Pure Rust; depends only on
+# memchr, which @crates already pins.
+crate.spec(
+    package = "roxmltree",
+    version = "0.21.2",
+)
 crate.from_specs(
     name = "crates",
     cargo_lockfile = "//third_party/rust:Cargo.lock",

@@ -1,5 +1,5 @@
 {
-  "checksum": "d23c19bf856ebeb3fa146dd27098c13ef5a6d651aad7c28b776a9912184bc860",
+  "checksum": "719c9efa53ca158b11fa4dd80953a8eacc248834c04a3b71c56bac6644f55a27",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",
@@ -1246,6 +1246,10 @@
             {
               "id": "num-traits 0.2.19",
               "target": "num_traits"
+            },
+            {
+              "id": "roxmltree 0.21.2",
+              "target": "roxmltree"
             },
             {
               "id": "ruff_python_ast 0.0.22",
@@ -3389,6 +3393,62 @@
       ],
       "license_file": "LICENSE-APACHE"
     },
+    "roxmltree 0.21.2": {
+      "name": "roxmltree",
+      "version": "0.21.2",
+      "package_url": "https://github.com/RazrFalcon/roxmltree",
+      "repository": {
+        "Http": {
+          "url": "https://static.crates.io/crates/roxmltree/0.21.2/download",
+          "sha256": "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "roxmltree",
+            "crate_root": "src/lib.rs",
+            "srcs": {
+              "allow_empty": true,
+              "include": [
+                "**/*.rs"
+              ]
+            }
+          }
+        }
+      ],
+      "library_target_name": "roxmltree",
+      "common_attrs": {
+        "compile_data_glob": [
+          "**"
+        ],
+        "crate_features": {
+          "common": [
+            "default",
+            "positions",
+            "std"
+          ],
+          "selects": {}
+        },
+        "deps": {
+          "common": [
+            {
+              "id": "memchr 2.8.3",
+              "target": "memchr"
+            }
+          ],
+          "selects": {}
+        },
+        "edition": "2021",
+        "version": "0.21.2"
+      },
+      "license": "MIT OR Apache-2.0",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "license_file": "LICENSE-APACHE"
+    },
     "ruff_python_ast 0.0.22": {
       "name": "ruff_python_ast",
       "version": "0.0.22",
@@ -5281,6 +5341,7 @@
     "num-integer 0.1.47",
     "num-rational 0.4.2",
     "num-traits 0.2.19",
+    "roxmltree 0.21.2",
     "ruff_python_ast 0.0.22",
     "ruff_python_parser 0.0.22",
     "ruff_text_size 0.0.22",

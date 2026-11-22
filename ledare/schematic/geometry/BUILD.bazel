@@ -1,0 +1,70 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "symbol_proto",
+    srcs = ["symbol.proto"],
+)
+
+buffa_rust_library(
+    name = "symbol_rust_proto",
+    proto = ":symbol_proto",
+)
+
+proto_library(
+    name = "scene_proto",
+    srcs = ["scene.proto"],
+    deps = [":symbol_proto"],
+)
+
+buffa_rust_library(
+    name = "scene_rust_proto",
+    proto = ":scene_proto",
+    deps = [":symbol_rust_proto"],
+)
+
+# The crate `schematic_geometry`: symbols (Ledare's built-in device and port
+# flag symbols, box/triangle/trapezoid outlines, and checked SVG artwork),
+# coordinate transforms, wire track resolution, connectivity and picture checks,
+# style notes, and Scene construction (proposals/schematic_geometry.md, step 1).
+# Depends on neither schematic file format nor Starlark.
+rust_library(
+    name = "geometry",
+    srcs = [
+        "check.rs",
+        "check_tests.rs",
+        "circuits_tests.rs",
+        "coords.rs",
+        "coords_tests.rs",
+        "input.rs",
+        "lib.rs",
+        "notes.rs",
+        "outline.rs",
+        "scene.rs",
+        "svg.rs",
+        "svg_tests.rs",
+        "symbols.rs",
+        "symbols_tests.rs",
+        "wire.rs",
+    ],
+    crate_name = "schematic_geometry",
+    deps = [
+        ":scene_rust_proto",
+        ":symbol_rust_proto",
+        "//ledare/schematic/words:schematic_words",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+    ],
+)
+
+rust_test(
+    name = "geometry_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":geometry",
+)

@@ -1,0 +1,883 @@
+use std::collections::BTreeMap;
+
+use buffa::Message;
+use symbol_rust_proto::ledare::schematic::{self as proto, shape};
+
+use crate::coords::{Direction, GridBox, GridPoint};
+use crate::input::{DeviceKind, PortDirection, PortRole};
+use crate::outline::{OutlineKind, OutlineSpec, PortSpec, build_outline, default_box};
+use crate::symbols::{
+    SymbolPinSpec, device_symbol, drawn, flag_symbol, nmos_symbol, pmos_symbol, resistor_symbol,
+    validate_symbol,
+};
+
+#[test]
+fn builtin_device_and_flag_symbols_are_valid_and_roundtrip_proto() {
+    let devices = [
+        (
+            DeviceKind::Nmos,
+            GridBox::new(-2, -2, 1, 2),
+            &["d", "g", "s", "b"][..],
+        ),
+        (
+            DeviceKind::Pmos,
+            GridBox::new(-2, -2, 1, 2),
+            &["s", "g", "d", "b"][..],
+        ),
+        (
+            DeviceKind::Resistor,
+            GridBox::new(-1, -2, 1, 2),
+            &["a", "b", "body"][..],
+        ),
+        (
+            DeviceKind::Capacitor,
+            GridBox::new(-1, -2, 1, 2),
+            &["a", "b"][..],
+        ),
+        (
+            DeviceKind::Diode,
+            GridBox::new(-1, -2, 1, 2),
+            &["a", "c"][..],
+        ),
+    ];
+
+    for (kind, expected_box, expected_pins) in devices {
+        let sym = device_symbol(kind);
+        validate_symbol(&sym, Some(expected_pins)).expect("built-in device symbol valid");
+        assert_eq!(
+            GridBox::from_proto(sym.r#box.as_option().unwrap()),
+            expected_box
+        );
+        assert_eq!(
+            GridBox::from_proto(sym.text_room.as_option().unwrap()),
+            GridBox::new(1, -2, 5, 2)
+        );
+        assert!(!sym.shapes.is_empty());
+
+        let bytes = sym.encode_to_vec();
+        let decoded = proto::Symbol::decode_from_slice(&bytes).expect("symbol decodes");
+        assert_eq!(decoded, sym);
+    }
+
+    // Spot-check exact pin places of nmos, pmos, resistor.
+    let nmos = nmos_symbol();
+    assert_eq!(
+        GridPoint::from_proto(nmos.pins[0].at.as_option().unwrap()),
+        GridPoint::new(0, -2)
+    );
+    assert_eq!(
+        GridPoint::from_proto(nmos.pins[1].at.as_option().unwrap()),
+        GridPoint::new(-2, 0)
+    );
+    assert_eq!(
+        GridPoint::from_proto(nmos.pins[2].at.as_option().unwrap()),
+        GridPoint::new(0, 2)
+    );
+    assert_eq!(
+        GridPoint::from_proto(nmos.pins[3].at.as_option().unwrap()),
+        GridPoint::new(1, 0)
+    );
+    let pmos = pmos_symbol();
+    assert_eq!(pmos.pins[0].name, "s");
+    assert_eq!(
+        GridPoint::from_proto(pmos.pins[0].at.as_option().unwrap()),
+        GridPoint::new(0, -2)
+    );
+    let res = resistor_symbol();
+    assert_eq!(res.pins[2].name, "body");
+    assert_eq!(
+        GridPoint::from_proto(res.pins[2].at.as_option().unwrap()),
+        GridPoint::new(1, 0)
+    );
+
+    for dir in [
+        PortDirection::Input,
+        PortDirection::Output,
+        PortDirection::Inout,
+    ] {
+        let flag = flag_symbol(dir);
+        validate_symbol(&flag, Some(&["p"])).expect("flag symbol valid");
+        assert_eq!(
+            GridBox::from_proto(flag.r#box.as_option().unwrap()),
+            GridBox::new(0, -1, 2, 1)
+        );
+        assert_eq!(
+            Direction::from_proto(flag.pins[0].direction.as_known().unwrap()),
+            Some(Direction::Left)
+        );
+    }
+}
+
+#[test]
+fn outline_triangle_matches_proposal_ota_example() {
+    let ports = vec![
+        PortSpec::new("inp", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("inn", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("out", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("ibias", PortDirection::Input, PortRole::Bias),
+        PortSpec::new("vdd", PortDirection::Inout, PortRole::Supply),
+        PortSpec::new("vss", PortDirection::Inout, PortRole::Ground),
+    ];
+    let spec = OutlineSpec {
+        kind: OutlineKind::Triangle,
+        left: vec![Some("inp".into()), Some("inn".into())],
+        right: vec![Some("out".into())],
+        top: vec![Some("vdd".into())],
+        bottom: vec![Some("ibias".into()), Some("vss".into())],
+        size: None,
+        names: BTreeMap::from([
+            ("inp".into(), "+".into()),
+            ("inn".into(), "-".into()),
+            ("out".into(), String::new()),
+        ]),
+        art: None,
+    };
+
+    let sym = build_outline(&spec, &ports).expect("OTA triangle outline is valid");
+    assert_eq!(
+        GridBox::from_proto(sym.r#box.as_option().unwrap()),
+        GridBox::new(-3, -3, 3, 3)
+    );
+    assert_eq!(
+        GridBox::from_proto(sym.text_room.as_option().unwrap()),
+        GridBox::new(-3, -5, 3, -3)
+    );
+
+    let pin_map: BTreeMap<&str, &proto::SymbolPin> =
+        sym.pins.iter().map(|p| (p.name.as_str(), p)).collect();
+    assert_eq!(
+        GridPoint::from_proto(pin_map["inp"].at.as_option().unwrap()),
+        GridPoint::new(-3, -1)
+    );
+    assert_eq!(pin_map["inp"].label, "+");
+    assert!(pin_map["inp"].has_label);
+    assert_eq!(
+        GridPoint::from_proto(pin_map["inn"].at.as_option().unwrap()),
+        GridPoint::new(-3, 1)
+    );
+    assert_eq!(pin_map["inn"].label, "-");
+    assert_eq!(
+        GridPoint::from_proto(pin_map["out"].at.as_option().unwrap()),
+        GridPoint::new(3, 0)
+    );
+    assert!(!pin_map["out"].has_label);
+    assert_eq!(pin_map["out"].label, "");
+    assert_eq!(
+        GridPoint::from_proto(pin_map["vdd"].at.as_option().unwrap()),
+        GridPoint::new(0, -3)
+    );
+    assert_eq!(
+        GridPoint::from_proto(pin_map["ibias"].at.as_option().unwrap()),
+        GridPoint::new(-1, 3)
+    );
+    assert_eq!(
+        GridPoint::from_proto(pin_map["vss"].at.as_option().unwrap()),
+        GridPoint::new(1, 3)
+    );
+
+    // 1 triangle polygon + 6 stubs (one per pin).
+    assert_eq!(sym.shapes.len(), 7);
+    assert!(matches!(sym.shapes[0].kind, Some(shape::Kind::Polygon(_))));
+}
+
+#[test]
+fn outline_box_with_none_slot_custom_size_and_art_overlay() {
+    let ports = vec![
+        PortSpec::new("a", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("b", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("y", PortDirection::Output, PortRole::Signal),
+    ];
+    let spec = OutlineSpec {
+        kind: OutlineKind::Box,
+        left: vec![Some("a".into()), None, Some("b".into())],
+        right: vec![Some("y".into())],
+        top: vec![],
+        bottom: vec![],
+        size: Some((8, 10)),
+        names: BTreeMap::new(),
+        art: Some(r#"<circle cx="0" cy="0" r="0.5" class="mark"/><text x="0" y="0" text-anchor="middle">BUF</text>"#.into()),
+    };
+    let sym = build_outline(&spec, &ports).expect("box outline valid");
+    assert_eq!(
+        GridBox::from_proto(sym.r#box.as_option().unwrap()),
+        GridBox::new(-4, -5, 4, 5)
+    );
+    // Left has 3 slots -> offsets -2, 0 (None), +2.
+    assert_eq!(
+        GridPoint::from_proto(sym.pins[0].at.as_option().unwrap()),
+        GridPoint::new(-4, -2)
+    );
+    assert_eq!(
+        GridPoint::from_proto(sym.pins[1].at.as_option().unwrap()),
+        GridPoint::new(-4, 2)
+    );
+    assert_eq!(sym.shapes.len(), 2); // rect + overlay circle
+    assert_eq!(sym.texts.len(), 1);
+    assert_eq!(sym.texts[0].text, "BUF");
+}
+
+#[test]
+fn outline_trapezoid_and_default_box() {
+    let ports = vec![
+        PortSpec::new("d0", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("d1", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("clk", PortDirection::Input, PortRole::Clock),
+        PortSpec::new("ibias", PortDirection::Input, PortRole::Bias),
+        PortSpec::new("y", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("io", PortDirection::Inout, PortRole::Signal),
+        PortSpec::new("vdd", PortDirection::Inout, PortRole::Supply),
+        PortSpec::new("vss", PortDirection::Inout, PortRole::Ground),
+    ];
+
+    let def = default_box(&ports).expect("default box valid");
+    // Left gets d0, d1, clk, ibias (4 -> h = 10); right gets y, io; top gets vdd; bottom gets vss (w = 4).
+    assert_eq!(
+        GridBox::from_proto(def.r#box.as_option().unwrap()),
+        GridBox::new(-2, -5, 2, 5)
+    );
+    let def_pins: BTreeMap<&str, (GridPoint, Direction)> = def
+        .pins
+        .iter()
+        .map(|p| {
+            (
+                p.name.as_str(),
+                (
+                    GridPoint::from_proto(p.at.as_option().unwrap()),
+                    Direction::from_proto(p.direction.as_known().unwrap()).unwrap(),
+                ),
+            )
+        })
+        .collect();
+    assert_eq!(def_pins["d0"].1, Direction::Left);
+    assert_eq!(def_pins["clk"].1, Direction::Left);
+    assert_eq!(def_pins["ibias"].1, Direction::Left);
+    assert_eq!(def_pins["y"].1, Direction::Right);
+    assert_eq!(def_pins["io"].1, Direction::Right);
+    assert_eq!(def_pins["vdd"].1, Direction::Up);
+    assert_eq!(def_pins["vss"].1, Direction::Down);
+
+    // Trapezoid with 2 left, 1 right, 1 top, 1 bottom.
+    let mux_ports = vec![
+        PortSpec::new("d0", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("d1", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("sel", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("y", PortDirection::Output, PortRole::Signal),
+    ];
+    let trap = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Trapezoid,
+            left: vec![Some("d0".into()), Some("d1".into())],
+            right: vec![Some("y".into())],
+            top: vec![],
+            bottom: vec![Some("sel".into())],
+            size: None,
+            names: BTreeMap::new(),
+            art: None,
+        },
+        &mux_ports,
+    )
+    .expect("trapezoid valid");
+    assert_eq!(
+        GridBox::from_proto(trap.r#box.as_option().unwrap()),
+        GridBox::new(-2, -3, 2, 3)
+    );
+    // 1 trapezoid polygon + 4 stubs
+    assert_eq!(trap.shapes.len(), 5);
+}
+
+#[test]
+fn refuses_every_symbol_violation() {
+    let ports = vec![
+        PortSpec::new("a", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("y", PortDirection::Output, PortRole::Signal),
+    ];
+
+    // 1. Missing port (drawn & outline)
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[SymbolPinSpec::new("a", GridPoint::new(-2, 0), "left")],
+        "",
+        Some(&["a", "y"]),
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("missing port `y`")));
+
+    let err = build_outline(
+        &OutlineSpec {
+            left: vec![Some("a".into())],
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("missing port `y`")));
+
+    // 2. Duplicate port (drawn & outline)
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(-2, -1), "left"),
+            SymbolPinSpec::new("a", GridPoint::new(-2, 1), "left"),
+            SymbolPinSpec::new("y", GridPoint::new(2, 0), "right"),
+        ],
+        "",
+        Some(&["a", "y"]),
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("more than once")));
+
+    let err = build_outline(
+        &OutlineSpec {
+            left: vec![Some("a".into()), Some("a".into())],
+            right: vec![Some("y".into())],
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("more than once")));
+
+    // 3. Unknown port in pins and in outline `names`
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("y", GridPoint::new(2, 0), "right"),
+            SymbolPinSpec::new("z", GridPoint::new(0, -2), "up"),
+        ],
+        "",
+        Some(&["a", "y"]),
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("not a port")));
+
+    let err = build_outline(
+        &OutlineSpec {
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            names: BTreeMap::from([("ghost".into(), "G".into())]),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("`ghost`")));
+
+    // 4. Pin outside box
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[SymbolPinSpec::new("a", GridPoint::new(-3, 0), "left")],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        err.iter()
+            .any(|e| e.message.contains("outside the symbol box"))
+    );
+
+    // 5. Duplicate pin coordinates
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("b", GridPoint::new(-2, 0), "left"),
+        ],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("both at (-2, 0)")));
+
+    // 6. Pin standing in another pin's outward ray to box edge
+    let err = drawn(
+        GridPoint::new(-3, -2),
+        GridPoint::new(3, 2),
+        &[
+            SymbolPinSpec::new("inner", GridPoint::new(0, 0), "up"),
+            SymbolPinSpec::new("blocker", GridPoint::new(0, -2), "up"),
+        ],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("way out of the box")));
+
+    // Also interior pin blocked by another interior pin along ray
+    let err = drawn(
+        GridPoint::new(-3, -3),
+        GridPoint::new(3, 3),
+        &[
+            SymbolPinSpec::new("inner", GridPoint::new(0, 1), "up"),
+            SymbolPinSpec::new("mid", GridPoint::new(0, -1), "left"),
+        ],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("way out of the box")));
+
+    // 7. Pin on box edge not pointing out of box
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[SymbolPinSpec::new("a", GridPoint::new(-2, 0), "up")],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        err.iter()
+            .any(|e| e.message.contains("does not point out of the box"))
+    );
+
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[SymbolPinSpec::new("a", GridPoint::new(-2, 0), "right")],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        err.iter()
+            .any(|e| e.message.contains("does not point out of the box"))
+    );
+
+    // 8. Invalid pin direction
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[SymbolPinSpec::new("a", GridPoint::new(-2, 0), "northeast")],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("invalid direction")));
+
+    // 9. Drawn box not min < max, and leaving origin outside
+    let err = drawn(GridPoint::new(2, -2), GridPoint::new(-2, 2), &[], "", None).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|e| e.message.contains("strictly above and to the left"))
+    );
+
+    let err = drawn(GridPoint::new(1, 1), GridPoint::new(4, 4), &[], "", None).unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("origin (0, 0)")));
+
+    // 10. Outline size odd or too small
+    let err = build_outline(
+        &OutlineSpec {
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            size: Some((5, 4)),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("even")));
+
+    let err = build_outline(
+        &OutlineSpec {
+            left: vec![Some("a".into()), Some("y".into())],
+            size: Some((4, 4)), // needs height 6
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(
+        err.iter()
+            .any(|e| e.message.contains("smaller than the minimum"))
+    );
+
+    // 11. Artwork outside subset (drawn & outline)
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[],
+        r#"<rect x="-1" y="-1" width="2" height="2" fill="red"/>"#,
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("`fill`")));
+
+    let err = build_outline(
+        &OutlineSpec {
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            art: Some(r#"<script/>"#.into()),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("<script>")));
+
+    // 12. Invalid pin identifier (`bad.name`)
+    let err = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 2),
+        &[SymbolPinSpec::new(
+            "bad.name",
+            GridPoint::new(-2, 0),
+            "left",
+        )],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("bad.name")));
+
+    // 13. Box min_y = i32::MIN overflow in `drawn` text_room placement
+    let err = drawn(
+        GridPoint::new(-2, i32::MIN),
+        GridPoint::new(2, 2),
+        &[],
+        "",
+        None,
+    )
+    .unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("overflow")));
+}
+
+#[test]
+fn differential_triangle_keeps_box_footprint_and_non_crossing_stubs() {
+    let ports = vec![
+        PortSpec::new("inp", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("inn", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("outp", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("outn", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("vdd", PortDirection::Inout, PortRole::Supply),
+        PortSpec::new("clk", PortDirection::Input, PortRole::Clock),
+        PortSpec::new("ibias", PortDirection::Input, PortRole::Bias),
+        PortSpec::new("vss", PortDirection::Inout, PortRole::Ground),
+    ];
+    let spec = OutlineSpec {
+        kind: OutlineKind::Triangle,
+        left: vec![Some("inp".into()), Some("inn".into())],
+        right: vec![Some("outp".into()), Some("outn".into())],
+        top: vec![Some("vdd".into()), Some("clk".into())],
+        bottom: vec![Some("ibias".into()), Some("vss".into())],
+        size: None,
+        names: BTreeMap::new(),
+        art: None,
+    };
+
+    let sym = build_outline(&spec, &ports).expect("differential triangle builds cleanly");
+    let b = GridBox::from_proto(sym.r#box.as_option().unwrap());
+    // Must preserve the exact 6x6 box and pin locations of a box or trapezoid
+    // with the same side lists so switching outline kind moves no parent wire.
+    assert_eq!(b, GridBox::new(-3, -3, 3, 3));
+    let mut box_spec = spec.clone();
+    box_spec.kind = OutlineKind::Box;
+    let box_sym = build_outline(&box_spec, &ports).expect("box outline builds");
+    assert_eq!(
+        sym.r#box, box_sym.r#box,
+        "triangle and box must share identical box"
+    );
+    let tri_pin_coords: Vec<(&str, GridPoint)> = sym
+        .pins
+        .iter()
+        .map(|p| {
+            (
+                p.name.as_str(),
+                GridPoint::from_proto(p.at.as_option().unwrap()),
+            )
+        })
+        .collect();
+    let box_pin_coords: Vec<(&str, GridPoint)> = box_sym
+        .pins
+        .iter()
+        .map(|p| {
+            (
+                p.name.as_str(),
+                GridPoint::from_proto(p.at.as_option().unwrap()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tri_pin_coords, box_pin_coords,
+        "triangle and box must share identical pin locations"
+    );
+
+    // Extract every segment of every pin stub (both straight `Line` and bent
+    // `Polyline`) and verify zero crossings or touches between distinct stubs!
+    let mut stub_segments = Vec::new();
+    for (idx, s) in sym.shapes.iter().enumerate() {
+        if s.css_class != "pin" {
+            continue;
+        }
+        match &s.kind {
+            Some(shape::Kind::Line(line)) => {
+                let p1 = line.from.as_option().unwrap();
+                let p2 = line.to.as_option().unwrap();
+                stub_segments.push((idx, (p1.x, p1.y), (p2.x, p2.y)));
+            }
+            Some(shape::Kind::Polyline(poly)) => {
+                for w in poly.points.windows(2) {
+                    stub_segments.push((idx, (w[0].x, w[0].y), (w[1].x, w[1].y)));
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(stub_segments.len() >= 10);
+    for &(id_a, a1, a2) in &stub_segments {
+        for &(id_b, b1, b2) in &stub_segments {
+            if id_a >= id_b {
+                continue;
+            }
+            // Orthogonal segment intersection / touch test.
+            let ax0 = a1.0.min(a2.0);
+            let ax1 = a1.0.max(a2.0);
+            let ay0 = a1.1.min(a2.1);
+            let ay1 = a1.1.max(a2.1);
+            let bx0 = b1.0.min(b2.0);
+            let bx1 = b1.0.max(b2.0);
+            let by0 = b1.1.min(b2.1);
+            let by1 = b1.1.max(b2.1);
+            let touches =
+                ax0 <= bx1 + 1e-9 && bx0 <= ax1 + 1e-9 && ay0 <= by1 + 1e-9 && by0 <= ay1 + 1e-9;
+            assert!(
+                !touches,
+                "stub {id_a} ({a1:?}->{a2:?}) crosses or touches stub {id_b} ({b1:?}->{b2:?})"
+            );
+        }
+    }
+
+    // Also verify a 6x10 triangle with 4 right pins and 2 top + 2 bottom pins
+    // that mixes straight inner right stubs (`(3,-1)->(1.2,-1)`) and bent outer
+    // right stubs (`(3,-3)->(1.1,-3)->...`): box stays 6x10 and zero stubs
+    // cross or touch!
+    let tall_ports = vec![
+        PortSpec::new("inp", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("inn", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("o1", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("o2", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("o3", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("o4", PortDirection::Output, PortRole::Signal),
+        PortSpec::new("vdd", PortDirection::Inout, PortRole::Supply),
+        PortSpec::new("clk", PortDirection::Input, PortRole::Clock),
+        PortSpec::new("ibias", PortDirection::Input, PortRole::Bias),
+        PortSpec::new("vss", PortDirection::Inout, PortRole::Ground),
+    ];
+    let tall_spec = OutlineSpec {
+        kind: OutlineKind::Triangle,
+        left: vec![Some("inp".into()), Some("inn".into())],
+        right: vec![
+            Some("o1".into()),
+            Some("o2".into()),
+            Some("o3".into()),
+            Some("o4".into()),
+        ],
+        top: vec![Some("vdd".into()), Some("clk".into())],
+        bottom: vec![Some("ibias".into()), Some("vss".into())],
+        size: None,
+        names: BTreeMap::new(),
+        art: None,
+    };
+    let tall_sym = build_outline(&tall_spec, &tall_ports).expect("6x10 mixed-stub triangle builds");
+    assert_eq!(
+        GridBox::from_proto(tall_sym.r#box.as_option().unwrap()),
+        GridBox::new(-3, -5, 3, 5)
+    );
+    let mut tall_segs = Vec::new();
+    let mut has_straight_right = false;
+    let mut has_bent_right = false;
+    for (idx, s) in tall_sym.shapes.iter().enumerate() {
+        if s.css_class != "pin" {
+            continue;
+        }
+        match &s.kind {
+            Some(shape::Kind::Line(line)) => {
+                let p1 = line.from.as_option().unwrap();
+                let p2 = line.to.as_option().unwrap();
+                if (p1.y - p2.y).abs() < 1e-9 && p1.x.max(p2.x) > 2.5 {
+                    has_straight_right = true;
+                }
+                tall_segs.push((idx, (p1.x, p1.y), (p2.x, p2.y)));
+            }
+            Some(shape::Kind::Polyline(poly)) => {
+                has_bent_right = true;
+                for w in poly.points.windows(2) {
+                    tall_segs.push((idx, (w[0].x, w[0].y), (w[1].x, w[1].y)));
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        has_straight_right && has_bent_right,
+        "6x10 triangle must mix straight inner and bent outer right stubs"
+    );
+    for &(id_a, a1, a2) in &tall_segs {
+        for &(id_b, b1, b2) in &tall_segs {
+            if id_a >= id_b {
+                continue;
+            }
+            let touches = a1.0.min(a2.0) <= b1.0.max(b2.0) + 1e-9
+                && b1.0.min(b2.0) <= a1.0.max(a2.0) + 1e-9
+                && a1.1.min(a2.1) <= b1.1.max(b2.1) + 1e-9
+                && b1.1.min(b2.1) <= a1.1.max(a2.1) + 1e-9;
+            assert!(
+                !touches,
+                "tall triangle stub {id_a} ({a1:?}->{a2:?}) crosses/touches stub {id_b} ({b1:?}->{b2:?})"
+            );
+        }
+    }
+}
+
+#[test]
+fn validate_symbol_refuses_corrupt_proto_payloads() {
+    use buffa::{EnumValue, MessageField};
+
+    let valid = nmos_symbol();
+
+    // Missing text_room
+    let mut s = valid.clone();
+    s.text_room = MessageField::none();
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("text_room"))
+    );
+
+    // Invalid (degenerate) text_room
+    let mut s = valid.clone();
+    s.text_room = MessageField::some(GridBox::new(5, 2, 1, 2).to_proto());
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("text_room"))
+    );
+
+    // Missing pin.at
+    let mut s = valid.clone();
+    s.pins[0].at = MessageField::none();
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("missing its `at`"))
+    );
+
+    // Invalid shape css_class
+    let mut s = valid.clone();
+    s.shapes[0].css_class = "neon".to_string();
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("css_class"))
+    );
+
+    // Empty path shape
+    let mut s = valid.clone();
+    s.shapes.push(proto::Shape {
+        css_class: "outline".to_string(),
+        kind: Some(shape::Kind::Path(Box::new(proto::Path {
+            segments: vec![],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("must not be empty"))
+    );
+
+    // Empty polyline (< 2 points) & polygon (< 3 points)
+    let mut s = valid.clone();
+    s.shapes.push(proto::Shape {
+        css_class: "outline".to_string(),
+        kind: Some(shape::Kind::Polyline(Box::new(proto::Polyline {
+            points: vec![],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert!(validate_symbol(&s, None).is_err());
+
+    let mut s = valid.clone();
+    s.shapes.push(proto::Shape {
+        css_class: "outline".to_string(),
+        kind: Some(shape::Kind::Polygon(Box::new(proto::Polygon {
+            points: vec![],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert!(validate_symbol(&s, None).is_err());
+
+    // Non-positive circle radius & non-finite rect far corner
+    let mut s = valid.clone();
+    s.shapes.push(proto::Shape {
+        css_class: "mark".to_string(),
+        kind: Some(shape::Kind::Circle(Box::new(proto::Circle {
+            cx: 0.0,
+            cy: 0.0,
+            r: 0.0,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert!(validate_symbol(&s, None).is_err());
+
+    let mut s = valid.clone();
+    s.shapes.push(proto::Shape {
+        css_class: "outline".to_string(),
+        kind: Some(shape::Kind::Rect(Box::new(proto::Rect {
+            x: 1e308,
+            y: 0.0,
+            width: 1e308,
+            height: 1.0,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert!(validate_symbol(&s, None).is_err());
+
+    // Unspecified TextAnchor on SymbolText & non-finite text coord
+    let mut s = valid.clone();
+    s.texts.push(proto::SymbolText {
+        x: 0.0,
+        y: 0.0,
+        anchor: EnumValue::from(proto::TextAnchor::TEXT_ANCHOR_UNSPECIFIED),
+        text: "+".to_string(),
+        css_class: "label".to_string(),
+        ..Default::default()
+    });
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("text anchor"))
+    );
+
+    let mut s = valid;
+    s.texts.push(proto::SymbolText {
+        x: f64::NAN,
+        y: 0.0,
+        anchor: EnumValue::from(proto::TextAnchor::MIDDLE),
+        text: "+".to_string(),
+        css_class: "label".to_string(),
+        ..Default::default()
+    });
+    assert!(
+        validate_symbol(&s, None)
+            .unwrap_err()
+            .iter()
+            .any(|e| e.message.contains("non-finite"))
+    );
+}
