@@ -211,7 +211,7 @@ pub fn checked(
     let (boundaries, reaching) = ends_checked(&graph)?;
     withins_checked(&graph, &nodes, objects)?;
     distances_checked(&graph, &nodes)?;
-    let nets = nets(&nodes, &links, &terminals)?;
+    let nets = nets(&graph, &nodes, &links, &terminals)?;
     Ok(Checked {
         graph,
         names,
@@ -930,13 +930,41 @@ fn repr_list<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
 }
 
 /// Each node's net, the one of the terminals that its component of the
-/// graph's links reaches, each component's nodes sorted; refused for a
-/// component with none, or more than one, or one of no name.
+/// graph's links reaches, or, where it reaches none, the one of the
+/// exports on it, as a column that a cell passes through from edge to
+/// edge, its pin, which nothing joins, each component's nodes sorted; refused
+/// for a component with neither, or more than one net, or one of no name.
+/// An export is on the nodes of its segments, and on a pin that it names;
+/// a component with terminals takes their net, which the exports' check
+/// then holds each export on it to (`realization::check_exports`).
 fn nets(
+    graph: &Graph,
     nodes: &Ordered<String, Node>,
     links: &HashMap<String, BTreeSet<String>>,
     terminals: &Ordered<String, Shape>,
 ) -> Result<Ordered<String, String>, Error> {
+    // The nets of the exports on each node.
+    let segments: HashMap<&str, &Segment> = graph
+        .segments
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect();
+    let mut exported: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    for export in &graph.exports {
+        for item in std::iter::once(&export.segment).chain(&export.parts) {
+            let on: Vec<&str> = match segments.get(item.as_str()) {
+                Some(s) => vec![s.start.as_str(), s.end.as_str()],
+                None if nodes.contains_key(item.as_str()) => vec![item.as_str()],
+                None => vec![],
+            };
+            for node in on {
+                exported
+                    .entry(node)
+                    .or_default()
+                    .insert(export.net.as_str());
+            }
+        }
+    }
     let mut nets: Ordered<String, String> = Ordered::new();
     let sorted: BTreeSet<&str> = nodes.iter().map(|(n, _)| n.as_str()).collect();
     for name in sorted {
@@ -955,15 +983,24 @@ fn nets(
                 );
             }
         }
-        let found: BTreeSet<&str> = component
+        let mut found: BTreeSet<&str> = component
             .iter()
             .filter_map(|n| terminals.get(*n).map(|t| t.net.as_str()))
             .collect();
+        if found.is_empty() {
+            found = component
+                .iter()
+                .filter_map(|n| exported.get(n))
+                .flatten()
+                .copied()
+                .collect();
+        }
         let net = match found.iter().next() {
             Some(net) if found.len() == 1 && !net.is_empty() => net.to_string(),
             _ => {
                 return Err(Error::Layout(format!(
-                    "{}: graph component needs terminals on exactly one named net, got {}",
+                    "{}: graph component needs terminals on exactly one named net, or none \
+                     and exports on one, got {}",
                     repr_list(component.iter().copied()),
                     repr_list(found.iter().copied())
                 )));

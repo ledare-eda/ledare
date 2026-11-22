@@ -196,6 +196,27 @@ fn rail_at(m: &mut lowering::Request, y0: i64, y1: i64) {
     (r.y0, r.y1) = (y0, y1);
 }
 
+/// An export of `net` on `segment`, its whole run.
+fn export(net: &str, segment: &str) -> request_testing::graph::Export {
+    request_testing::graph::Export {
+        net: net.into(),
+        segment: segment.into(),
+        run: true,
+        ..Default::default()
+    }
+}
+
+/// A column on m2 from the cell's bottom edge, e2, to its top, e1, `t`,
+/// which reaches no terminal, and an export of `t` on each of `nets`.
+fn exported(m: &mut lowering::Request, nets: &[&str]) {
+    let g = graph(m);
+    g.nodes.push(boundary("e1", "m2", Side::TOP));
+    g.nodes.push(boundary("e2", "m2", Side::BOTTOM));
+    g.segments
+        .push(segment("t", "m2", "e2", "e1", UP, 0, false));
+    g.exports.extend(nets.iter().map(|net| export(net, "t")));
+}
+
 fn cases() -> Vec<(&'static str, Edit)> {
     vec![
         ("base", |_| {}),
@@ -337,6 +358,11 @@ fn cases() -> Vec<(&'static str, Edit)> {
         }),
         ("no net", |m| {
             graph(m).nodes.push(junction("j", "m2", false))
+        }),
+        ("an export's net", |m| exported(m, &["z"])),
+        ("exports of two nets", |m| exported(m, &["z", "y"])),
+        ("an export of another net on terminals", |m| {
+            graph(m).exports.push(export("z", "w"))
         }),
         ("a net of no name", |m| {
             m.pins[0].shape.get_or_insert_default().net = String::new();
@@ -676,18 +702,36 @@ const EXPECTED: &[(&str, &str)] = &[
     // {x,y}, not a singleton.
     (
         "two nets",
-        "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, got ['x', 'y']",
+        "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, or none and exports on one, got ['x', 'y']",
     ),
     // Isolated j has no terminal, hence the empty net set, and is refused.
     (
         "no net",
-        "refused: ['j']: graph component needs terminals on exactly one named net, got []",
+        "refused: ['j']: graph component needs terminals on exactly one named net, or none and exports on one, got []",
+    ),
+    // e1 and e2 reach no terminal; t's export names their net, z, as a
+    // column's that a cell passes through from edge to edge, its pin. The
+    // component sorts first.
+    (
+        "an export's net",
+        "nodes pa pb v u e1 e2\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e1=m2; e2=m2; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e1=e1 e2=e2\nlandings \ncontinued \nboundaries e1 e2\nreaching \nnets e1=z e2=z pa=x pb=x u=x v=x\nwidths w=0 t=0\nnames pa pb v u e1 e2 w t row.upper R1.a",
+    ),
+    // Two exports of t on z and y: no one net.
+    (
+        "exports of two nets",
+        "refused: ['e1', 'e2']: graph component needs terminals on exactly one named net, or none and exports on one, got ['y', 'z']",
+    ),
+    // The terminals' net, x, is the component's; the export's z is the
+    // exports' check's to refuse (`realization::check_exports`).
+    (
+        "an export of another net on terminals",
+        "nodes pa pb v u\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb\nlandings \ncontinued \nboundaries \nreaching \nnets pa=x pb=x u=x v=x\nwidths w=0\nnames pa pb v u w row.upper R1.a",
     ),
     // Both terminals now have empty names: singleton {empty string} is still no
     // named net.
     (
         "a net of no name",
-        "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, got ['']",
+        "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, or none and exports on one, got ['']",
     ),
     // r copies tap.rail [-1000,1000] x [-170,170], net vss. c continues that rail
     // to e; width=170-(-170)=340. New component e,r sorts before pa,pb,u,v.
@@ -2839,7 +2883,7 @@ fn a_within_holds_a_via_or_a_segment_of_the_graph_within_an_object_of_the_placem
     };
     let nets = with(vec![], two_nets);
     assert!(
-        nets.ends_with("graph component needs terminals on exactly one named net, got ['x', 'y']"),
+        nets.ends_with("graph component needs terminals on exactly one named net, or none and exports on one, got ['x', 'y']"),
         "{nets}"
     );
     assert_eq!(
