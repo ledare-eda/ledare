@@ -295,6 +295,8 @@ _FIXTURES = [
             "fixtures/strap_pins_drawn.stk",
             "fixtures/strap_span_drawn.stk",
             "fixtures/strap_span_parent.stk",
+            "fixtures/strap_wide_2990.stk",
+            "fixtures/strap_wide_3000.stk",
             "fixtures/strap_width_rows.stk",
             "fixtures/wire_pin_drawn.stk",
             "fixtures/wire_pin_parent.stk",
@@ -852,6 +854,43 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A ground strap on m2 at sky130A's wide metal's width, 3000 nm, and one
+# just under it, 2990 nm, each under another net's wire that the solve pulls
+# down to it, drawn to `Layout.finish` in the test's process
+# (strap_wide_drawn_test.py): the wide space, 280 nm, and m2's least, 140 nm.
+# Small: two drawings of two transistors.
+py_test(
+    name = "strap_wide_drawn_test",
+    size = "small",
+    srcs = ["strap_wide_drawn_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--stick_expand=$(rlocationpath :stick_expand)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--wide=$(rlocationpath fixtures/strap_wide_3000.stk)",
+        "--narrower=$(rlocationpath fixtures/strap_wide_2990.stk)",
+    ],
+    data = [
+        "fixtures/strap_wide_2990.stk",
+        "fixtures/strap_wide_3000.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "@rules_python//python/runfiles",
