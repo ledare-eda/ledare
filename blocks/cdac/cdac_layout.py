@@ -31,7 +31,7 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     """The units of the common-centroid grid, row 0 at the bottom, with a
     channel of tracks below each row; the top plate's column left of the
     array, and the bottom plates' and the substrate's right of it, each a
-    pin over the cell's height."""
+    pin over the cell's height, on m3, but the substrate's on m2."""
     tech = layout.tech
     grid = common_centroid(p.bits)
     units = {
@@ -148,11 +148,11 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     shields.append(len(grid) * dy + space + half)
     for y in shields:
         layout.wire("vss", above, (0, y), (columns["vss"], y), width=track)
-        via(columns["vss"], y, "vss", "m3")
+        via(columns["vss"], y, "vss", "m2")
     # The substrate's tap, in the corner below the bottom shield.
     x = columns["vss"]
     tap = layout.substrate_tap("vss", x - column_pitch, x + column_pitch // 2, 0)
-    via(x, tech.snap_down(tap.rect.cy), "vss", "m1", "m3", along="y")
+    via(x, tech.snap_down(tap.rect.cy), "vss", "m1", "m2", along="y")
 
     # The top plates' wires, a row each, to the top plate's column.
     x_top = -tech.snap_up(space + max(wire, column_pitch) // 2)
@@ -166,8 +166,12 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
         via(x_top, y, "top", "m3", along="y")
 
     layout.column("top", x_top)
+    # The substrate's column on m2, where a parent's ground column stands
+    # on it and joins its ground rail on m1 by a via1 alone, beside the
+    # array's other columns at their least pitch, as the DAC comparator's
+    # does just above the array (blocks/dac_comparator, README.md).
     for net, x in columns.items():
-        layout.column(net, x)
+        layout.column(net, x, "m2" if net == "vss" else "m3")
     # The array has no diffusion across gaps of 20 um and more, which
     # GF180MCU's DCF.1a asks dummy COMP in unless they are excluded; the
     # pinned deck, which checks the cell's extent less a 10 um border, finds

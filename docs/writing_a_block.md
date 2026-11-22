@@ -959,11 +959,11 @@ layout instead, `<block>.stk.star`, a Starlark script that builds the same IR by
 a program (`layout = "<block>.stk.star"`), which the same actions draw, as
 `double_tail_procedural`'s is ([procedural_layouts.md](procedural_layouts.md)).
 A block that places other blocks draws from a stick diagram too, which places
-them in a row of cells, as the buffer does (see
-[Blocks of blocks](#blocks-of-blocks)), or, where no diagram does yet, as the
-DAC comparator's, from a layout generator in Python, a function from its
-parameters to its layout drawn with `ledare.layout.layout`, as does a block that
-draws passives or shapes directly. A block's layout is one of these kinds
+them in rows of cells, as the buffer and the DAC comparator do (see
+[Blocks of blocks](#blocks-of-blocks)). A block that draws passives or shapes
+directly draws from a layout generator in Python, a function from its parameters
+to its layout drawn with `ledare.layout.layout`, as the capacitor array does. A
+block's layout is one of these kinds
 ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
 stick diagram, its procedural layout or Python, one of them: ..."). The
 inverter's diagram:
@@ -1182,16 +1182,16 @@ for the inverter.
 ([procedural_layouts.md](procedural_layouts.md#the-file-and-its-build)), and the
 block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
-A block whose layout is Python's names it with `layout_py` instead, as the DAC
-comparator does (`layout_py = "dac_comparator_layout:dac_comparator_layout"`),
-and its code apart from the rest: `layout_py_srcs` are its files, the layout
-generator's module and any that only it imports, and `layout_deps` what only
-they import, as the routing pictures. The programs of the block's checks that
-draw nothing, as the spec checks' planners, depend on the rest alone
-(`:<block>_schematic`), so that an edit of the layout's code reruns none of
-them; a generator, bench or spec that imports the layout's code, or a library of
-`layout_deps`, fails its type check ([decisions/blocks.md](decisions/blocks.md),
-"A block's layout code is apart from its other code, ...").
+A block whose layout is Python's names it with `layout_py` instead, as the
+capacitor array does (`layout_py = "cdac_layout:cdac_layout"`), and its code
+apart from the rest: `layout_py_srcs` are its files, the layout generator's
+module and any that only it imports, and `layout_deps` what only they import, as
+the routing pictures. The programs of the block's checks that draw nothing, as
+the spec checks' planners, depend on the rest alone (`:<block>_schematic`), so
+that an edit of the layout's code reruns none of them; a generator, bench or
+spec that imports the layout's code, or a library of `layout_deps`, fails its
+type check ([decisions/blocks.md](decisions/blocks.md), "A block's layout code
+is apart from its other code, ...").
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
@@ -2119,17 +2119,18 @@ layout(
   the first's widths, found, and `buffer_layout_test` checks at the switch and
   within each side ([decisions/blocks.md](decisions/blocks.md), "The buffer's
   layout is its stick diagram, ..."). A layout in Python that places a child's
-  cell places it with `Cell.place` and joins it with wires of its own; the DAC
-  comparator's layout places its children with `layout.instance` until its port,
-  and joins them by abutment and by metal and vias of its own (see
+  cell places it with `Cell.place` and joins it with wires of its own (see
   [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
 - Blocks can also meet edge to edge, their pins joined by abutment: a block
-  whose layout states where it abuts its neighbours (`layout.abut(side, ...)`)
-  keeps its shapes from its edges but for its pins and rails there, and states
-  where its pins stand (`layout.pins_at`); the parent moves and mirrors the
-  blocks so that the pins meet (see "Cells that abut their neighbours" in
-  [layout.md](layout.md#cells-that-abut-their-neighbours) and
-  `blocks/dac_comparator`).
+  whose layout states where it abuts its neighbours (`abut(edge, ...)`) keeps
+  its shapes from its edges but for its pins and rails there, and states where
+  its pins stand (`pins_at`); the parent's diagram stands two rows of cells edge
+  to edge (`exact_gap(upper, lower, 0)`) and moves the lower so that the pins
+  meet (`meet`), mirroring a half of a row where its schematic pairs the cells,
+  as `blocks/dac_comparator` stands the capacitor arrays under the comparator,
+  their top plates' pins under its inputs (see "Cells that abut their
+  neighbours" in [layout.md](layout.md#cells-that-abut-their-neighbours), and
+  [stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 - The GDS has a cell per module: the buffer's, with references to the inverters'
   cells (one cell, if both are the same size). LVS compares each cell with its
   subcircuit, so an error is reported in the block where it is. DRC checks the

@@ -1,16 +1,19 @@
 # Proposal: hierarchy in Stick
 
-Status: Phase 1 is mostly built, Phase 2 is planned, and Phase 3 isn't started.
-Of Phase 1, steps 1 to 5 and 7 are merged, with step 6's half turns and part of
-step 9; step 6's quarter turns (!945), two follow-ups of the rows' placement
-(!947, !948) and more of step 9 (!950) are open; step 8, the DAC comparator, is
-still Python. Written on 2026-11-20 from a design discussion with the user,
-whose decisions are in [The user's decisions](#the-users-decisions), and from a
-read of the code that [What the code does today](#what-the-code-does-today)
-records. The words that it introduces are provisional until step 1 settles them
-with the thread that owns Stick. Phase 2 was revised on 2026-11-21 by the user's
-later decisions: a subcell is a `def` of the block's own diagram, with no target
-and no schematic of its own.
+Status: Phase 1 is mostly built, Phase 2 is under way, and Phase 3 isn't
+started. Of Phase 1, steps 1 to 7 are merged, with the rows' placement's
+follow-ups and most of step 9; step 8, the DAC comparator drawn from its
+diagram, is in review, and step 9's last part, which deletes `instance`,
+`side_by_side` and `connect`, follows it. Of Phase 2, step 10, Stick's reading
+of `def` (S0), is merged, and of step 11 a subcell's part, a cut of its block's
+circuit (S1), and the rows' placement of a subcell (R). Written on 2026-11-20
+from a design discussion with the user, whose decisions are in
+[The user's decisions](#the-users-decisions), and from a read of the code that
+[What the code does today](#what-the-code-does-today) records. The words that it
+introduces are provisional until step 1 settles them with the thread that owns
+Stick. Phase 2 was revised on 2026-11-21 by the user's later decisions: a
+subcell is a `def` of the block's own diagram, with no target and no schematic
+of its own.
 
 ## Why
 
@@ -219,7 +222,8 @@ wherever they fit, so the loop goes.
 ### The DAC comparator
 
 It replaces `dac_comparator_layout.py`, 142 lines, and what its test checks of
-the placement.
+the placement. As drawn (blocks/dac_comparator/dac_comparator.stk, its note left
+out):
 
 ```python
 layout(
@@ -227,10 +231,10 @@ layout(
         frame(
             columns = [
                 left_end(arrays),
-                vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m5"),
+                vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2"),
                 left_end(comparator),
                 right_end(comparator),
-                vss_right := column("vss", over = contact_set(right(arrays), "vss"), layer = "m5"),
+                vss_right := column("vss", over = contact_set(right(arrays), "vss"), layer = "m2"),
                 right_end(arrays),
             ],
             rows = [
@@ -264,8 +268,8 @@ layout(
                 arrays := cells("XP | XN", mirrored = ["XP"]),
             ],
             straps = [
-                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m4"),
-                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m4"),
+                strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m2"),
+                strap("vss", [contacts(right(arrays), "vss"), vss_right], layer = "m2"),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
@@ -288,7 +292,7 @@ layout(
 )
 ```
 
-Writing it out settled four things:
+Writing it out, and then drawing it, settled these:
 
 - **A join by touching is written.** The arrays' top plates join the
   comparator's inputs with no wire. Stick joins two things only where a join is
@@ -301,16 +305,49 @@ Writing it out settled four things:
   the schematic's pairs give (`symmetric("XP", "XN")`). It is written, and no
   default: a net not written stays its own partner, as today, and the mirror
   bank's `mirror_y()`, in a block that declares a pair, keeps its meaning.
-- **A child's rail goes on at its own width.** The comparator's rail pin is the
-  whole rail, and the wire that takes it to this cell's edges must be as wide.
-  The IR's segment that continues a tap row's rail (`Segment.continues`) is to
-  continue a cell's rail pin too. The lowering does already, at the pin's own
-  width, along it, upright after a quarter turn (met at R4:
-  decisions/routing.md, "A wire that continues a rail continues a tap row's rail
-  or a row of cells' rail pin, ..."); the expansion is to write the segment.
+- **A child's rail goes on at its own width.** The comparator's supplies are tap
+  rails exported to both its edges, each one pin from edge to edge, a rail pin
+  to its parent's rows (decisions/routing.md, "A tap rail's `pin = True` with
+  both edges in its `to` is one pin from the ..."), and the wire on the rail's
+  own layer continues it from its ends at its width (`Segment.continues`, which
+  the expansion writes and the lowering continues: "A wire that continues a rail
+  continues a tap row's rail or a row of cells' rail pin, ..."). Each run of the
+  wire beside the comparator is a pin of this cell, so each supply has two, one
+  each side, where the Python drew one from edge to edge over the comparator's
+  rail.
+- **The ground columns stand on the arrays' pins on the pins' own layer.** The
+  arrays' `vss` pins run from each array's bottom edge to its top, and a column
+  of the same layer stands on one, its station the pin itself, and goes on up
+  from where the pin reaches the row's edge (decisions/routing.md, "A column on
+  its run's own layer stands on a row of cells' pin, ..."). Sketched first as m5
+  columns over m4 straps, then as m3 columns on the array's m3 pins, neither
+  draws on sky130A: m4 is the array's own channel metal, m5 is 1.6 um wide, and
+  the column's join with the continued rail, a via at the rail's middle, 0.40 um
+  above the arrays where the meet pins them, would put an m3 pad within the
+  arrays' bound's space and beside the array's next column. So the array draws
+  its `vss` column on m2 (blocks/cdac), the parent's ground column on m2 stands
+  on it, and a via1 alone joins it to the m1 rail; and a row of cells' bound
+  keeps a wide metal's space from wide metal alone, as an abutting cell's margin
+  does (two cells apart across a seam still keep the seam's table's), where it
+  had kept m1's and m2's 0.28 um, and m3's 0.4, of every metal of the layer at
+  its edge ("An order keeps a shape's wide-metal space from what it faces on its
+  layer, ...").
 - **`pass_through` says the rest:** `clk`, both pins of `clkb`, `outp`, `outn`,
-  the top plates at the bottom edge and every bottom plate, whatever their
-  number.
+  every bottom plate, whatever their number, and `topp` and `topn` at the
+  arrays' top plates' columns, which reach the bottom edge, where the schematic
+  places them. Of a port at an edge, the statement passes its cells' pins that
+  reach that edge: passing the comparator's inputs too, which the plates meet
+  inside the cell, gave each a second pin, to which the matching check measured
+  the arrays' wiring unlike their own cell's (decisions/routing.md, "A row of
+  cells has three statements of its own: ...").
+- **What the Python's test checked is the diagram's:** the meets place the
+  arrays' top plates under the comparator's inputs and the drawing step checks
+  that they touch; the mirrored row places the arrays as mirror images about the
+  comparator's axis. The Python's guard on a parameter, which refused a
+  comparator without its `pins`, is replaced by a check of the geometry: a
+  comparator whose inputs stand too near the axis for the arrays is a meet that
+  the rows' placement refuses, whatever its parameters, and one without `pins`
+  whose default inputs stand where the arrays' top plates can meet them draws.
 
 ### What the placement does
 

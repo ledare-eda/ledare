@@ -19,7 +19,8 @@ area, as `Layout.exclude_fill` keeps it, and refused where it states none.
 And two rows of the child, the lower mirrored, in a copy of the parent's
 circuit that places it twice, which the lowering places again further
 apart: the pins that `pass_through` passes, of both rows, are the cells'
-where their instances stand at last.
+where their instances stand at last, and of a port that the schematic places
+at an edge, those that reach it alone.
 
 Its arguments name the files, by their rlocations, and Stick's and the
 rows' programs."""
@@ -501,6 +502,50 @@ _TWO_ROWS = """layout(
 """
 
 
+def _two_rows(
+    work: Path,
+    edge: circuit_pb2.Port.Edge | None = None,
+    *,
+    apart: tuple[str, ...] = (),
+) -> Library:
+    """The cells that `_TWO_ROWS` draws by every step, in `work`, in a copy
+    of the parent's circuit that places X2 too, its port s at `edge` where
+    given, and where `apart` names the rows, a `pass_through` for each, in
+    that order, in place of the one for both; with the rows that
+    `place_rows` placed beside them, `rows.binpb`."""
+    package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
+    (module,) = [m for m in package.modules if m.name == package.top]
+    for port in ("d", "g"):
+        (written,) = [p for p in module.ports if p.name == port]
+        added = module.ports.add()
+        added.CopyFrom(written)
+        added.name = f"{port}2"
+        module.netlist.nets.append(f"{port}2")
+    if edge is not None:
+        (s,) = [p for p in module.ports if p.name == "s"]
+        s.edge = edge
+    (x1,) = module.netlist.instances
+    x2 = module.netlist.instances.add()
+    x2.CopyFrom(x1)
+    x2.name = "X2"
+    for connection in x2.connections:
+        if connection.net in ("d", "g"):
+            connection.net += "2"
+    circuit = work / "circuit.binpb"
+    circuit.write_bytes(package.SerializeToString())
+    diagram = _TWO_ROWS
+    if apart:
+        both = "        pass_through(x1, x2),\n"
+        assert diagram.count(both) == 1
+        diagram = diagram.replace(
+            both, "".join(f"        pass_through({row}),\n" for row in apart)
+        )
+    step, code, said = _built(diagram, work, circuit=circuit)
+    if (step, code) != ("draw", 0):
+        raise AssertionError(said)
+    return Library.FromString((work / "cells.binpb").read_bytes())
+
+
 class TwoRowsTest(unittest.TestCase):
     def test_passed_pins_are_the_cells_where_they_stand_at_last(self) -> None:
         """s's pins of both rows, the mirrored row's too, passed through:
@@ -508,27 +553,8 @@ class TwoRowsTest(unittest.TestCase):
         stand once the lowering placed the rows again, each with the
         parent's metal of s under it, on m3, which the child fills, where
         only the child's own pins let a parent's metal stand."""
-        package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
-        (module,) = [m for m in package.modules if m.name == package.top]
-        for port in ("d", "g"):
-            (written,) = [p for p in module.ports if p.name == port]
-            added = module.ports.add()
-            added.CopyFrom(written)
-            added.name = f"{port}2"
-            module.netlist.nets.append(f"{port}2")
-        (x1,) = module.netlist.instances
-        x2 = module.netlist.instances.add()
-        x2.CopyFrom(x1)
-        x2.name = "X2"
-        for connection in x2.connections:
-            if connection.net in ("d", "g"):
-                connection.net += "2"
         with tempfile.TemporaryDirectory() as work:
-            circuit = Path(work) / "circuit.binpb"
-            circuit.write_bytes(package.SerializeToString())
-            step, code, said = _built(_TWO_ROWS, Path(work), circuit=circuit)
-            self.assertEqual((step, code), ("draw", 0), said)
-            cells = Library.FromString((Path(work) / "cells.binpb").read_bytes())
+            cells = _two_rows(Path(work))
             rows = Rows.FromString((Path(work) / "rows.binpb").read_bytes())
         top = from_library(cells)
         self.assertTrue(
@@ -556,6 +582,28 @@ class TwoRowsTest(unittest.TestCase):
         own = {(shape.layer, shape.rect) for shape in top.shapes if shape.net == "s"}
         for pin in expected:
             self.assertIn(pin, own)
+
+    def test_a_port_at_an_edge_passes_its_pins_at_that_edge(self) -> None:
+        """With s placed at the bottom edge, where a parent joins it: of the
+        cells' pins of s, which span each child from its bottom edge to its
+        top, `pass_through` passes the lower row's alone, which reaches the
+        parent's bottom edge, and not the upper row's, which stands inside
+        the cell, as the DAC comparator passes its arrays' top plates' pins
+        and not the comparator's inputs that they meet: whether one
+        statement passes both rows or one statement each, in either order,
+        as the port's pins are taken together."""
+        for apart in ((), ("x1", "x2"), ("x2", "x1")):
+            with self.subTest(apart=apart), tempfile.TemporaryDirectory() as work:
+                cells = _two_rows(Path(work), circuit_pb2.Port.BOTTOM, apart=apart)
+                top = from_library(cells)
+                placed = {i.name: i for i in top.instances}
+                lower = sorted((p.layer, p.rect) for p in placed["X2"].pins("s"))
+                upper = sorted((p.layer, p.rect) for p in placed["X1"].pins("s"))
+                self.assertTrue(lower and upper)
+                self.assertEqual(min(r.y0 for _, r in lower), top.bbox.y0)
+                self.assertGreater(min(r.y0 for _, r in upper), top.bbox.y0)
+                pins = sorted((p.layer, p.rect) for p in top.pins if p.net == "s")
+                self.assertEqual(pins, lower)
 
 
 def _main() -> None:

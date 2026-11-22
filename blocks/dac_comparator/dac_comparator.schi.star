@@ -11,7 +11,8 @@ schematic declares the arrays a symmetric pair, and the comparator maps its
 own inputs and outputs by its own symmetry. The arrays' bottom plates are
 the array's ports, so its ports follow from them.
 
-The layout, which composes the blocks, is dac_comparator_layout.py."""
+The layout, which composes the blocks, is dac_comparator.stk, its stick
+diagram."""
 
 array = child("dac")
 

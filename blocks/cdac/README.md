@@ -116,10 +116,18 @@ the same metal, that runs left to the top plate's column, so the two never
 cross. Tracks on `vss` at the edges of every channel shield the bottom plates'
 tracks from the top plates' wires; without them the post-layout DNL was 0.06 LSB
 on sky130A. A tap in the corner ties the substrate to `vss`: without it, the
-substrate is a node of its own in the extracted netlist. Every port's pin is an
-`m3` column over the cell's height.
+substrate is a node of its own in the extracted netlist. Every port's pin is a
+column over the cell's height, on `m3`, but the substrate's, `vss`, on `m2`: a
+parent's ground column stands on it on `m2` and joins the parent's ground rail
+on `m1` by a via1 alone, as the [DAC comparator](../dac_comparator)'s does 0.40
+µm above the array on sky130A, at the rail's middle, where a via2's `m3` pad,
+from a column on `m3`, would stand nearer the array's other columns, at their
+least pitch, than the rows' placement holds a parent's metal from them. The
+shields and the tap join it by vias from `m2`, the shields' stacks with an `m3`
+pad at its least area between, which reaches 0.185 µm past the top shield on
+sky130A: the cell is 0.14 µm taller there than with its `vss` column on `m3`.
 
-The layout is 37.6 × 47.6 µm on sky130A and 57.6 × 69.4 µm on gf180mcuD, mostly
+The layout is 37.6 × 47.9 µm on sky130A and 57.8 × 70.7 µm on gf180mcuD, mostly
 channels: a row of units is 3.3 µm high on sky130A, its channel 5.9 µm. On
 gf180mcuD, NDMY covers the array: DCF.1a asks for dummy COMP in every gap of 20
 µm or more between COMP unless an exclusion covers it, and the pinned deck,
@@ -131,31 +139,37 @@ the units' bounding box, which the array's own fill keeps out of: on gf180mcuD
 it has none, on sky130A it stands around the array. There are no dummy units
 around the array: a top plate over a bottom plate is a capacitor to LVS (and on
 gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would need too.
-The cell, 1790 µm² on sky130A and 3995 µm² on gf180mcuD, may grow by a quarter,
-the spec's limit. Its width, 37.575 µm and 57.58 µm, is the column of the
-comparator and the preamplifier, which stand on its top edge
-(`requirements/sar_adc.bzl`): the spec holds the cell to at least that width, so
-a change that makes the array narrower fails it until the column, and with it
-their limits, changes too.
+The cell, 1801 µm² on sky130A and 4089 µm² on gf180mcuD, may grow by a quarter,
+the spec's limit. Its width, 37.575 µm on sky130A and 57.805 µm on gf180mcuD, is
+at least the column of the comparator and the preamplifier, which stand on its
+top edge, 37.575 µm and 57.58 µm (`requirements/sar_adc.bzl`'s `column_width`,
+the cell's width when it was set): the spec holds the cell to at least the
+column's width, so a change that makes the array narrower than that fails it
+until the column, and with it their limits, changes too.
 
-Before and after layout:
+Its figures today are its qualification table's, which
+`bazel run //blocks/cdac:cdac_qualification_table` renders at any commit
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
+Before and after layout, as that table gave them when the DAC comparator was
+drawn from its stick diagram (2026-11-21), with the capacitances split by the
+gain (array = gain × both):
 
 |  | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 | -- | -- | -- | -- | -- | -- |
-| DNL without mismatch | 0.000 LSB | 0.005 LSB | 0.000 LSB | 0.005 LSB | 0.05 LSB |
-| INL without mismatch | 0.000 LSB | 0.003 LSB | 0.000 LSB | 0.003 LSB | 0.05 LSB |
-| Gain | 1.000 | 0.981 | 1.000 | 0.985 | 0.97 |
-| 3-sigma DNL (50 samples; its 95 % bound) | 0.177 LSB (0.212) | 0.169 LSB (0.203) | 0.155 LSB (0.186) | 0.154 LSB (0.185) | 0.25 LSB |
+| DNL without mismatch | 0.000 LSB | 0.010 LSB | 0.000 LSB | 0.006 LSB | 0.05 LSB |
+| INL without mismatch | 0.000 LSB | 0.007 LSB | 0.000 LSB | 0.003 LSB | 0.05 LSB |
+| Gain | 1.000 | 0.974 | 1.000 | 0.982 | 0.97 |
+| 3-sigma DNL (50 samples; its 95 % bound) | 0.177 LSB (0.212) | 0.168 LSB (0.202) | 0.155 LSB (0.186) | 0.154 LSB (0.185) | 0.25 LSB |
 | 3-sigma INL (50 samples; its 95 % bound) | 0.088 LSB (0.106) | 0.084 LSB (0.101) | 0.092 LSB (0.110) | 0.091 LSB (0.110) | 0.25 LSB |
-| Array capacitance | 639 fF | 669 fF | 1745 fF | 1756 fF |  |
-| Top plate to `vss` | 0 | 12.9 fF | 0 | 25.9 fF |  |
-| Both, against the stage's load | 639 fF | 682 fF | 1745 fF | 1782 fF | 0.9 pF, 1.9 pF |
-| Width | 37.575 µm |  | 57.58 µm |  | at least 37.575 µm, 57.58 µm |
-| Area | 1790 µm² |  | 3995 µm² |  | 2238 µm², 4994 µm² |
+| Array capacitance | 639 fF | 671 fF | 1745 fF | 1756 fF |  |
+| Top plate to `vss` | 0 | 18.1 fF | 0 | 32.6 fF |  |
+| Both, against the stage's load | 639 fF | 689 fF | 1745 fF | 1789 fF | 0.9 pF, 1.9 pF |
+| Width | 37.575 µm |  | 57.805 µm |  | at least 37.575 µm, 57.58 µm (the column's) |
+| Area | 1801 µm² |  | 4089 µm² |  | 2238 µm², 4994 µm² |
 
 The worst DNL is where the MSB switches. Post-layout, a unit's share of the
 array differs from bit to bit by at most 0.3 %. The array is 5 % larger on
-sky130A after layout (0.6 % on gf180mcuD), from what Magic extracts between the
+sky130A after layout (0.7 % on gf180mcuD), from what Magic extracts between the
 top plate's metal and the bottom plate besides the MIM device (about 1 fF a
 unit), in proportion to the units, so the weights don't change. The top plate's
 parasitic capacitance is to `vss`: the substrate, the shields and the tap.

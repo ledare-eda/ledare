@@ -1215,9 +1215,8 @@ x1.move(0, 2000)
 
 - `instance(name)` places schematic instance `name` as `Cell.place` does the
   cell above, checking that each instance is placed once and that its block was
-  made by a schematic generator. The DAC comparator's Python layout places its
-  three children so until its port, and joins them by abutment and by metal and
-  vias of its own.
+  made by a schematic generator. No block's layout calls it since the DAC
+  comparator's was drawn from its stick diagram, the last block that did.
 - `side_by_side(*instances)` places them left to right, bottoms level, as close
   as the rules between their shapes allow (e.g. their wells' space), as some of
   Ledare's tests place their fixtures' blocks.
@@ -1303,13 +1302,17 @@ lets a parent's horizontal `m4` grid land anywhere along it. A stick diagram
 draws both, a rail's `to` and `pin` and a column's `pin = True`
 ([stick_format.md](stick_format.md#edges-and-pins)).
 
-`blocks/dac_comparator` composes a SAR ADC's DAC and its comparator so: the
-comparator, which abuts its neighbours and states where its inputs stand, on the
-two capacitor arrays, the left one mirrored and each moved so that its top
-plate's column, which its own layout places, stands under an input; the pins
-meet at the seam with no wire between them, and the comparator's rails go on
-across the arrays' tops to the cell's edges, where the arrays' ground columns
-rise to meet the ground rail.
+`blocks/dac_comparator` composes a SAR ADC's DAC and its comparator so, from its
+stick diagram: the comparator, which abuts its neighbours and states where its
+inputs stand, in a row of cells on the two capacitor arrays, a mirrored row of
+cells, whose rows abut (`exact_gap(comparator, arrays, 0)`), each array moved so
+that its top plate's column, which its own layout places, stands under an input
+(`meet`); the pins meet at the seam with no wire between them, the comparator's
+rails go on across the arrays' tops to the cell's edges, at their own width, and
+each array's ground column, on m2, goes on up from the array's top edge to the
+ground rail, which a via1 joins
+([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "The DAC
+comparator").
 
 ## Resistors and capacitors
 
