@@ -189,6 +189,8 @@ drawing step lowers it.
   m3 strap lands on by a via: the strap's stops take no order;
 - cells_twin_columns.stk: X7's facing m3 pins `l` and `r`, each with a column
   on it alone, written as the cell places them, which take no order;
+- cells_twin_mixed.stk: columns on X7's `p` on m2 and `q` on m3, one landing
+  by a via and one on its pin alone, which take an order on m3;
 - cells_twin_columns_turned.stk: the same with X7 turned by 270 degrees, the
   pins one above the other sharing an interval across x, no order either;
 - cells_pin_terminal.stk: a column on XK's pin alone, 1200 nm across, and a
@@ -444,6 +446,7 @@ _CELLS = (
     "cells_order_pin_via",
     "cells_twin_columns",
     "cells_twin_columns_turned",
+    "cells_twin_mixed",
     "cells_pin_terminal",
     "cells_pin_wide",
     "cells_pin_wide_gap",
@@ -2159,6 +2162,29 @@ class LoweredTest(unittest.TestCase):
                         labels,
                     )
 
+    def test_a_via_on_one_pin_and_a_pin_alone_take_an_order(self) -> None:
+        # X7's `p` on m2 and `q` on m3: `col_p`, on m3, lands on its pin by a
+        # via, which stands for it at the row, and `col_q` stands on its pin
+        # alone, whose terminal stands for it. The pair takes the joins'
+        # case, and its order on m3, the via left of the terminal.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_twin_mixed", pdk)
+                [order] = [
+                    o for o in graph.orders if o.label == "left_of(col_p, col_q)"
+                ]
+                self.assertEqual(order.items[1], "native.strips.X7.q")
+                self.assertEqual(order.layers, ("m3",))
+                # Its first item, `col_p`'s via from the m2 pin to m3, there.
+                [via] = [
+                    n
+                    for n in graph.nodes
+                    if isinstance(n, Via) and n.name == order.items[0]
+                ]
+                self.assertEqual(
+                    (via.bottom, via.top, via.at), ("m2", "m3", "strips.X7.p")
+                )
+
     def test_a_straps_stops_take_no_order_of_their_own(self) -> None:
         # `b_left` on m4 and the strap on m3, which lands on it by a via:
         # the strap's pieces order the via and `up`'s pin, its stops, so the
@@ -2778,6 +2804,7 @@ def main() -> None:
         "--cells_order_pin_via",
         "--cells_twin_columns",
         "--cells_twin_columns_turned",
+        "--cells_twin_mixed",
         "--cells_pin_terminal",
         "--cells_pin_wide",
         "--cells_pin_wide_gap",

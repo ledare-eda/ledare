@@ -1,0 +1,27 @@
+"""
+    X7's pin `p` on m2 and `q` on m3, of inp and inn, each with an m3 column on it: `col_p` lands on
+    its pin by a via, which stands for it at the row, and `col_q` on its pin alone, whose terminal
+    stands for it: the two take an order on m3, the via left of the terminal.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("inp", to = "top"),
+                left_end(strips),
+                col_p := column("inp", over = contact_set(strips, "inp")),
+                col_q := column("inn", over = contact_set(strips, "inn")),
+                right_end(strips),
+                b_right := column("inn", to = "top"),
+            ],
+            rows = [
+                strips := cells("X7"),
+            ],
+            straps = [
+                strap("inp", b_left, [contacts(strips, "inp"), col_p], layer = "m3"),
+                strap("inn", [contacts(strips, "inn"), col_q], b_right, layer = "m3"),
+            ],
+        ),
+    ],
+)

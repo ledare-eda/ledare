@@ -264,6 +264,45 @@ clear_free_end_plain_across.stk:14:41: this wire on "bias" runs across `pair`'s 
                     below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
+== clear_free_end_plain_mirror_y.stk
+passes on: gf180mcuD, sky130A
+listed: clear_free_end_plain_mirror_y.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                a := column("bias", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:5:17: `a`'s end at the top edge has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                a := column("bias", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:6:17: `c`'s end at the bottom edge has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                c := column("tail", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:6:17: `c`'s end at the top edge has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                c := column("tail", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:11:17: `wide`'s contacts of "outn" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:11:17: `wide`'s contacts of "outp" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:11:17: `wide`'s contacts of "tail" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:11:17: `wide`'s gate straps of "inn" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:11:17: `wide`'s gate straps of "inp" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:12:17: `narrow`'s contacts of "tail" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                narrow := row("M0", above = [t2 := track(wire("tail", end(), c))], sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:12:17: `narrow`'s contacts of "vss" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                narrow := row("M0", above = [t2 := track(wire("tail", end(), c))], sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_mirror_y.stk:12:17: `narrow`'s gate straps of "bias" has no image under the symmetry statement at line 15 that compares it (in gf180mcuD, sky130A)
+                narrow := row("M0", above = [t2 := track(wire("tail", end(), c))], sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == clear_free_end_plain_outside.stk
 passes on: gf180mcuD, sky130A
 listed: clear_free_end_plain_outside.stk:5:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
@@ -308,6 +347,9 @@ passes on:
 clear_free_end_plain_shared_ends.stk:14:29: this wire on "inp" has its free end proven left of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its joins, the gate straps of `gates`, which the bound relations don't stand left of them with it; the free end stands where its image puts it: under `mirror_x(nets = {"inp": "inn"})` it stands at the mirror place of `b`, which the bound relations stand right of `pair`'s ends, so that the free end stands left of them. Bound the joins on that side: a column written before the row's left end and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
                             wire("inp", end(), gate(left(gates), "inp")),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clear_free_end_plain_shared_ends.stk:15:29: this wire on "inn" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold: the written order relates its joins to the rows' ends only through what `columns` binds. Bound its joins on one side of each row: a column written outside its ends and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                            wire("inn", gate(right(gates), "inn"), b),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_plain_to_free_end.stk
 passes on: 
@@ -448,7 +490,10 @@ clear_partial_unordered.stk:15:41: this wire on "bias" isn't proven clear of the
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_shared_ends.stk
-passes on: gf180mcuD, sky130A
+passes on: 
+clear_shared_ends.stk:11:41: this wire on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold: the written order relates its joins to the rows' ends only through what `columns` binds. Bound its joins on one side of each row: a column written outside its ends and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                    below = [t := track(wire("bias", gate(tail, "bias")))],
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_shared_unordered.stk
 passes on: 
@@ -456,12 +501,72 @@ clear_shared_unordered.stk:14:41: this wire on "bias" isn't proven clear of the 
                     below = [t := track(wire("bias", gate(tail, "bias")))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== clear_strap_frames.stk
+passes on: 
+clear_strap_frames.stk:36:9: this strap on "vdd" runs side by side from frame to frame past the frame of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, at the height of its lines in the other frames, which nothing relates to that frame's lines, and the bound relations don't stand it wholly beside them: join it to a line of that frame outside the cleared rows, whose height it then takes, or bound its joins on one side of the rows (in gf180mcuD, sky130A)
+        strap("vdd", left_top, right_top, layer = "m5"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_strap_frames_beside.stk
+passes on: gf180mcuD, sky130A
+
+== clear_strap_frames_two_rows.stk
+passes on: 
+clear_strap_frames_two_rows.stk:7:17: `v` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
+                v := column("bias", layer = "m3", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clear_strap_frames_two_rows.stk:27:9: this strap on "bias" runs side by side from frame to frame past the frame of `load` and `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, at the height of its lines in the other frames, which nothing relates to that frame's lines, and the bound relations don't stand it wholly beside them: join it to a line of that frame outside the cleared rows, whose height it then takes, or bound its joins on one side of the rows (in gf180mcuD, sky130A)
+        strap("bias", v, gate(tail, "bias"), layer = "m1"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_strap_frames_unbound.stk
+passes on: 
+clear_strap_frames_unbound.stk:27:9: this strap on "vdd" runs side by side from frame to frame past the frame of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, at the height of its lines in the other frames, which nothing relates to that frame's lines, and the bound relations don't stand it wholly beside them: join it to a line of that frame outside the cleared rows, whose height it then takes, or bound its joins on one side of the rows (in gf180mcuD, sky130A)
+        strap("vdd", v, right_top, layer = "m5"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_strap_vertical.stk
+passes on: 
+clear_strap_vertical.stk:14:17: this strap on "mid" joins its contacts one above the other across the lines of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, and the bound relations don't prove it clear of their ends: stand its contacts' rows wholly beside the cleared rows, by a column that `columns` binds between them, or route it beside them (in gf180mcuD, sky130A)
+                strap("mid", contacts(upper, "mid"), contacts(lower, "mid"), layer = "m5"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== clear_wire_inside_listed.stk
+passes on: 
+clear_wire_inside_listed.stk:6:17: `a` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
+                a := column("bias", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clear_wire_inside_listed.stk:7:17: `b` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
+                b := column("bias", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clear_wire_inside_listed.stk:11:60: this wire on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold: the written order relates its joins to the rows' ends only through what `columns` binds. Bound its joins on one side of each row: a column written outside its ends and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", below = [t := track(wire("bias", a, b))], sd = "up"),
+                                                           ^^^^^^^^^^^^^^^^^^
+
+== clear_wire_unbound.stk
+passes on: 
+clear_wire_unbound.stk:5:17: `a` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
+                a := column("bias", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clear_wire_unbound.stk:6:17: `b` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
+                b := column("bias", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clear_wire_unbound.stk:11:60: this wire on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold: the written order relates its joins to the rows' ends only through what `columns` binds. Bound its joins on one side of each row: a column written outside its ends and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                pair := row("M1 | M2", below = [t := track(wire("bias", a, b))], sd = "up"),
+                                                           ^^^^^^^^^^^^^^^^^^
+
 == clears.stk
 passes on: 
+clears.stk:6:17: `beside` on "bias" isn't proven outside the ends of `load` and `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
+                beside := column("bias"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+clears.stk:6:17: `beside` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
+                beside := column("bias"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^
 clears.stk:8:17: `bias_col` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
                 bias_col := column("bias"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
-clears.stk:9:17: `bias_link` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
+clears.stk:9:17: `bias_link` on "bias" isn't proven outside the ends of `load` and `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `columns` binds a column against a row only where it reaches the row's height, so its place in the list proves nothing of where it stands; run the column across the row, so that `columns` orders it against the row's ends (in gf180mcuD, sky130A)
                 bias_link := column("bias"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 clears.stk:11:17: `spare` joins nothing: no wire, rail or strap lists it, and it runs from one edge to the other only with both in `to`, so nothing of it is drawn (in gf180mcuD, sky130A)
@@ -473,6 +578,12 @@ clears.stk:17:33: this wire on "bias" runs within the rows' ends over the bands 
 clears.stk:21:41: this wire on "bias" runs within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
                         t_edge := track(wire("bias", gate(tail, "bias"), to = ["left", "right"])),
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clears.stk:22:43: this wire on "bias" isn't proven outside the ends of `load`, which a `clear` keeps clear of other nets and the lowering doesn't hold: the written order relates its joins to the rows' ends only through what `columns` binds. Bound its joins on one side of each row: a column written outside its ends and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                        t_beside := track(wire("bias", gate(tail, "bias"), beside)),
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clears.stk:22:43: this wire on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold: the written order relates its joins to the rows' ends only through what `columns` binds. Bound its joins on one side of each row: a column written outside its ends and run across it, or a set of a row whose ends `columns` writes there (in gf180mcuD, sky130A)
+                        t_beside := track(wire("bias", gate(tail, "bias"), beside)),
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 clears.stk:44:9: a `clear` keeps a row of transistors clear, and names none (in gf180mcuD, sky130A)
         clear(top),
         ^^^^^^^^^^

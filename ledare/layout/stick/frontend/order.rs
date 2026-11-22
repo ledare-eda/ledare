@@ -81,12 +81,15 @@ pub(crate) struct Place {
 }
 
 /// The order of a variant's places.
+#[derive(Clone)]
 pub(crate) struct Order {
     /// Each place's successors under the bound relations, within its frame.
     next: BTreeMap<Kind, Vec<Kind>>,
     /// The involved places: each column that is unordered against a band,
     /// and both ends of each band that a column is unordered against.
     involved: BTreeSet<Kind>,
+    /// Whether every place counts as involved ([`Order::bound_only`]).
+    every: bool,
 }
 
 impl Order {
@@ -126,13 +129,28 @@ impl Order {
         for &(column, band) in &released {
             involved.extend([Kind::Column(column), Kind::Left(band), Kind::Right(band)]);
         }
-        Order { next, involved }
+        Order {
+            next,
+            involved,
+            every: false,
+        }
+    }
+
+    /// The same order with every place involved, so that every check reads
+    /// the bound relations alone ([`Order::forced`]), never the list: what a
+    /// check says stands somewhere for certain, where the list alone would
+    /// say it of a place that `columns` binds to nothing.
+    pub(crate) fn bound_only(&self) -> Order {
+        Order {
+            every: true,
+            ..self.clone()
+        }
     }
 
     /// Whether `a` or `b` is involved: a column that is unordered against a
     /// band, or an end of a band that a column is unordered against.
     pub(crate) fn involved(&self, a: Place, b: Place) -> bool {
-        self.involved.contains(&a.kind) || self.involved.contains(&b.kind)
+        self.every || self.involved.contains(&a.kind) || self.involved.contains(&b.kind)
     }
 
     /// Whether the bound relations put `a` strictly left of `b`: the cell's
@@ -652,6 +670,22 @@ mod tests {
         // Where c1 is bound left of band 20, it is.
         let bound = f.order_with(&[], &[(1, 20, Against::Left)], &[]);
         assert!(proven_disjoint(&bound, &c1, f.left(20), f.right(20)));
+    }
+
+    #[test]
+    fn disjointness_holds_every_join_on_one_side() {
+        // c1, l10, r10, c2: c1 proven left of band 10 and c2 proven right of
+        // it, each by a bound relation. A strap whose two joins are c1 and
+        // c2, one above the other, spans band 10 across x, so each join's
+        // side proven alone doesn't clear it; c1 or c2 alone is.
+        let f = frame(&["c1", "l10", "r10", "c2"]);
+        let o = f.order_with(&[], &[(1, 10, Against::Left), (2, 10, Against::Right)], &[]);
+        let c1 = Extent::of(&[vec![Spot::At(f.column(1))]]);
+        let c2 = Extent::of(&[vec![Spot::At(f.column(2))]]);
+        assert!(proven_disjoint(&o, &c1, f.left(10), f.right(10)));
+        assert!(proven_disjoint(&o, &c2, f.left(10), f.right(10)));
+        let both = Extent::of(&[vec![Spot::At(f.column(1))], vec![Spot::At(f.column(2))]]);
+        assert!(!proven_disjoint(&o, &both, f.left(10), f.right(10)));
     }
 
     #[test]

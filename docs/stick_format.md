@@ -1686,13 +1686,12 @@ these judgements, which are of two kinds:
   lowering holds every statement's images at once; where none does, it is
   refused. To prove it, write the column's side of the row, run it across the
   row so that `columns` orders it there, or don't free the column that leaves
-  the order unknown. Where nothing that it compares is involved, it reads the
-  list as in a diagram without `unordered`, and refuses only what stands within
-  a row for certain, of a wire with no free end. A wire with a free end takes
-  the bound order's proof there too, its joins and its free ends on one side of
-  the row together, as the list's place of an image column proves nothing of
-  where it stands unless `columns` binds it against the row: run the image
-  column across the row, and the columns that the wire joins.
+  the order unknown. Where nothing that it compares is involved, a column or a
+  wire takes the same proof, as its place in the list proves nothing of where it
+  stands unless `columns` binds it against the row: run the column across the
+  row, and the columns that the wire joins. A wire with a free end has its joins
+  and its free ends proven on one side of the row together, the free end where
+  its images put it: run its image column across the row too.
 
 Where the design needs one of the orders that nothing here binds, a statement
 holds it: `left_of(a, b)` or `above(a, b)` (see
@@ -2780,10 +2779,20 @@ schematic; a row of cells that calls a subcell places no instance, and its
   place against the rows' ends unknown, a column, wire or strap that what the
   order binds doesn't prove disjoint from each cleared row is refused, saying
   what leaves it unknown (see [What the order binds](#what-the-order-binds)). So
-  is a wire with a free end, with `unordered` or without: its free end stands
-  where its images put it, and what the order binds proves the wire's joins and
-  its free ends on one side of each cleared row together, or the wire is
-  refused, saying which of them it doesn't place.
+  is any such column or wire, with `unordered` or without, as its place in the
+  list proves nothing of where it stands unless `columns` binds it against the
+  row; a wire with a free end has its joins and its free ends, standing where
+  its images put them, proven on one side of each cleared row together, or it is
+  refused, saying which of them it doesn't place. A strap of such a net that
+  joins contacts or gate straps one above the other, across a cleared row's
+  lines, has its contacts proven clear of the row's ends so too, all on one side
+  of the row: one proven left of it and one proven right span it across x. A
+  strap of such a net that runs side by side from frame to frame past the
+  cleared rows' frame, joining no line of it, is refused, as nothing relates its
+  height to that frame's lines, unless what the order binds proves the whole
+  strap, every one of its joins, on one side of each cleared row, as a column
+  bound beside the rows and a rail of the next frame do. Only what the bound
+  relations put within a row is refused as standing within it.
 - **Spacings:** a `spacing`'s two lists each name a net at least, and share no
   net; `times` is at least 2; each list has metal from m2 up in the diagram, and
   the two on one such layer; it doesn't keep a net from the net that shields it.

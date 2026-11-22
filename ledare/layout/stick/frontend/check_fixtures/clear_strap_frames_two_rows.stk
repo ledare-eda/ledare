@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(load, pair),
+                right_end(pair),
+                v := column("bias", layer = "m3", to = ["top", "bottom"]),
+                right_end(load),
+            ],
+            rows = [
+                load := row("M3 | M4", sd = "down"),
+                pair := row("M1 | M2", sd = "up"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(tail),
+                right_end(tail),
+            ],
+            rows = [
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    align = "top",
+    straps = [
+        strap("bias", v, gate(tail, "bias"), layer = "m1"),
+    ],
+    statements = [
+        clear(load, pair),
+    ],
+)

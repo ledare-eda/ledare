@@ -1664,6 +1664,11 @@ provenance:
   native.strips.X7.r: cells_twin_columns.stk:13:17: the terminal of the pin that `b_left` or `col_r` stands on, as the rows place it
   row.strips: cells_twin_columns.stk:18:17: the bound of `strips`, as the rows place it
 
+== cells_twin_columns_mirrored.stk
+refused: cells_twin_columns_mirrored.stk:13:17: `col_l` is written left of `col_r` in `columns`, but each stands on a pin of a cell alone, whose terminals the cell places the other way: `col_l`'s right of `col_r`'s, across x; write the two in the order that the cell places them
+                col_r := column("outn", over = contact_set(strips, "outn")),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_twin_columns_reversed.stk
 refused: cells_twin_columns_reversed.stk:13:17: `col_r` is written left of `col_l` in `columns`, but each stands on a pin of a cell alone, whose terminals the cell places the other way: `col_r`'s right of `col_l`'s, across x; write the two in the order that the cell places them
                 col_l := column("outp", over = contact_set(strips, "outp")),
@@ -1712,6 +1717,56 @@ provenance:
   native.strips.X7.l: cells_twin_columns_turned.stk:12:17: the terminal of the pin that `b_left` or `col_l` stands on, as the rows place it
   native.strips.X7.r: cells_twin_columns_turned.stk:13:17: the terminal of the pin that `b_left` or `col_r` stands on, as the rows place it
   row.strips: cells_twin_columns_turned.stk:18:17: the bound of `strips`, as the rows place it
+
+== cells_twin_mixed.stk
+nodes:
+  boundary b_left.top on m3 side TOP
+  boundary b_right.top on m3 side TOP
+  pin strips.X7.p source strips.X7.p native_area off
+  via col_p@strap.inp.b_left-col_p m2 to m3 at strips.X7.p
+  junction b_left@strap.inp.b_left-col_p on m3
+  pin col_q@strap.inn.strips-b_right source strips.X7.q native_area off
+  junction b_right@strap.inn.strips-b_right on m3
+segments:
+  b_left/strips-top on m3: b_left@strap.inp.b_left-col_p up to b_left.top
+  b_right/strips-top on m3: b_right@strap.inn.strips-b_right up to b_right.top
+  strap.inp.b_left-col_p/b_left-strips.X7.p on m3: b_left@strap.inp.b_left-col_p right to col_p@strap.inp.b_left-col_p
+  strap.inn.strips-b_right/strips.X7.q-b_right on m3: col_q@strap.inn.strips-b_right right to b_right@strap.inn.strips-b_right
+accesses:
+orders:
+  left_of(b_left, col_p)/b_left/strips-top/col_p@strap.inp.b_left-col_p: b_left/strips-top left of col_p@strap.inp.b_left-col_p on m3, own, labelled left_of(b_left, col_p)
+  left_of(b_left, col_q)/b_left/strips-top/native.strips.X7.q: b_left/strips-top left of native.strips.X7.q on m3, own, labelled left_of(b_left, col_q)
+  left_of(b_left, b_right)/b_left/strips-top/b_right/strips-top: b_left/strips-top left of b_right/strips-top on m3, own, labelled left_of(b_left, b_right)
+  left_of(col_p, col_q)/col_p@strap.inp.b_left-col_p/native.strips.X7.q: col_p@strap.inp.b_left-col_p left of native.strips.X7.q on m3, own, labelled left_of(col_p, col_q)
+  left_of(col_p, b_right)/col_p@strap.inp.b_left-col_p/b_right/strips-top: col_p@strap.inp.b_left-col_p left of b_right/strips-top on m3, own, labelled left_of(col_p, b_right)
+  left_of(col_q, b_right)/native.strips.X7.q/b_right/strips-top: native.strips.X7.q left of b_right/strips-top on m3, own, labelled left_of(col_q, b_right)
+  left_of(b_left, strips)/b_left/strips-top/row.strips: b_left/strips-top left of row.strips, own, labelled left_of(b_left, strips)
+  left_of(strips, b_right)/row.strips/b_right/strips-top: row.strips left of b_right/strips-top, own, labelled left_of(strips, b_right)
+withins:
+  left_end(strips), col_p, right_end(strips)/col_p@strap.inp.b_left-col_p: col_p@strap.inp.b_left-col_p within row.strips, by its points, labelled left_end(strips), col_p, right_end(strips)
+provenance:
+  b_left.top: cells_twin_mixed.stk:11:17: the end of `b_left` at the cell's top edge
+  b_right.top: cells_twin_mixed.stk:16:17: the end of `b_right` at the cell's top edge
+  strips.X7.p: cells_twin_mixed.stk:22:39: one of `strips`'s pins of "inp"
+  col_p@strap.inp.b_left-col_p: cells_twin_mixed.stk:22:39: the via of the strap strap.inp.b_left-col_p on the middle one of `strips`'s pins of "inp", which `col_p` rises from
+  b_left@strap.inp.b_left-col_p: cells_twin_mixed.stk:22:30: the junction where `b_left` joins the strap strap.inp.b_left-col_p
+  col_q@strap.inn.strips-b_right: cells_twin_mixed.stk:23:31: the pin of `col_q` on one of `strips`'s pins of "inn", which it stands on on its own metal, m3
+  b_right@strap.inn.strips-b_right: cells_twin_mixed.stk:23:64: the junction where `b_right` joins the strap strap.inn.strips-b_right
+  b_left/strips-top: cells_twin_mixed.stk:11:17: a piece of `b_left`
+  b_right/strips-top: cells_twin_mixed.stk:16:17: a piece of `b_right`
+  strap.inp.b_left-col_p/b_left-strips.X7.p: cells_twin_mixed.stk:22:17: a piece of the strap strap.inp.b_left-col_p
+  strap.inn.strips-b_right/strips.X7.q-b_right: cells_twin_mixed.stk:23:17: a piece of the strap strap.inn.strips-b_right
+  left_of(b_left, col_p)/b_left/strips-top/col_p@strap.inp.b_left-col_p: cells_twin_mixed.stk:13:17: the order of `b_left` left of `col_p`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b_left, col_q)/b_left/strips-top/native.strips.X7.q: cells_twin_mixed.stk:14:17: the order of `b_left` left of `col_q`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b_left, b_right)/b_left/strips-top/b_right/strips-top: cells_twin_mixed.stk:16:17: the order of `b_left` left of `b_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(col_p, col_q)/col_p@strap.inp.b_left-col_p/native.strips.X7.q: cells_twin_mixed.stk:14:17: the order of `col_p` left of `col_q`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(col_p, b_right)/col_p@strap.inp.b_left-col_p/b_right/strips-top: cells_twin_mixed.stk:16:17: the order of `col_p` left of `b_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(col_q, b_right)/native.strips.X7.q/b_right/strips-top: cells_twin_mixed.stk:16:17: the order of `col_q` left of `b_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b_left, strips)/b_left/strips-top/row.strips: cells_twin_mixed.stk:11:17: the order of `b_left` left of the left end of `strips`, as `columns` writes them
+  left_of(strips, b_right)/row.strips/b_right/strips-top: cells_twin_mixed.stk:16:17: the order of `b_right` right of the right end of `strips`, as `columns` writes them
+  left_end(strips), col_p, right_end(strips)/col_p@strap.inp.b_left-col_p: cells_twin_mixed.stk:13:17: the hold of `col_p` within the width of `strips`, as `columns` writes it between the band's ends
+  native.strips.X7.q: cells_twin_mixed.stk:14:17: the terminal of the pin that `b_left` or `col_q` stands on, as the rows place it
+  row.strips: cells_twin_mixed.stk:19:17: the bound of `strips`, as the rows place it
 
 == cells_unordered_filled.stk
 refused: cells_unordered_filled.stk:5:17: `c` is unordered against `wide`, a row of cells, on m3, which a cell of the row fills: nothing keeps a column off a child's reserved metal but its written side of the row, so write it, before the row's `left_end` or after its `right_end`, or stand the column on one of the row's pins on its own metal

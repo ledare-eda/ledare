@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, body1, pair, lower, body2),
+                right_end(upper, body1, pair, lower, body2),
+            ],
+            rows = [
+                upper := resistors("R1", body1 := rail("vss")),
+                pair := row("M1 | M2", sd = "up"),
+                lower := resistors("R2", body2 := rail("vss")),
+            ],
+            straps = [
+                strap("mid", contacts(upper, "mid"), contacts(lower, "mid"), layer = "m5"),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)
