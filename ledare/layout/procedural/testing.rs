@@ -68,18 +68,13 @@ pub(crate) fn inputs(text: &str) -> Inputs {
 /// What `text` gives with the fixtures' inputs: its outputs as `describe`
 /// writes them, or each error rendered at its place.
 pub(crate) fn outcome(text: &str) -> String {
-    match run(&inputs(text)) {
-        Ok(outputs) => describe(&outputs, NAME, text),
-        Err(diagnostics) => diagnostics
-            .iter()
-            .map(|diagnostic| diagnostic.render(NAME, text))
-            .collect(),
-    }
+    rendered(text, &inputs(text))
 }
 
-/// The inputs of `text` with the fixtures of rows of cells' parameters, the
-/// DAC's circuit, sky130A's descriptor and the DAC's children's cells.
-pub(crate) fn dac_inputs(text: &str) -> Inputs {
+/// The inputs of `text` with the fixtures of rows of cells' parameters,
+/// `package`, the DAC's circuit or one made from it, sky130A's descriptor
+/// and the DAC's children's cells.
+fn dac_inputs_of(text: &str, package: Package) -> Inputs {
     let cells = ["LATCH", "HALF"]
         .iter()
         .map(|variable| Library::decode_from_slice(&runfile(variable)).expect("a child's cells"))
@@ -88,17 +83,91 @@ pub(crate) fn dac_inputs(text: &str) -> Inputs {
         NAME,
         text.to_string(),
         parameters_of("CELLS_PARAMETERS"),
-        Package::decode_from_slice(&runfile("DAC")).expect("a package"),
+        package,
         Pdk::decode_from_slice(&runfile("SKY130A")).expect("a descriptor"),
     )
     .expect("the inputs")
     .with_cells(cells)
 }
 
+/// The DAC's circuit.
+fn dac() -> Package {
+    Package::decode_from_slice(&runfile("DAC")).expect("a package")
+}
+
+/// The inputs of `text` with the fixtures of rows of cells' parameters, the
+/// DAC's circuit, sky130A's descriptor and the DAC's children's cells.
+pub(crate) fn dac_inputs(text: &str) -> Inputs {
+    dac_inputs_of(text, dac())
+}
+
 /// What `text` gives with the DAC's inputs (`dac_inputs`), as `outcome`
 /// gives it.
 pub(crate) fn dac_outcome(text: &str) -> String {
-    match run(&dac_inputs(text)) {
+    rendered(text, &dac_inputs(text))
+}
+
+/// The DAC's inputs (`dac_inputs`) of `text`, its comparator's latch, XC,
+/// given two matched groups that a statement names by their members' paths,
+/// "XC/M1": M1, M2 and a resistor R1, which asks for no unrelated
+/// conductors and for the same metal, and two MOSFETs M4 and M5, which asks
+/// for the same metal. The latch's cell
+/// draws no channel, so no rows of cells may place XC, whose records would
+/// find none; a statement's check against the schematic's groups needs no
+/// rows.
+pub(crate) fn matched_dac_inputs(text: &str) -> Inputs {
+    use buffa::EnumValue;
+    use circuit_rust_proto::ledare::{
+        Device, Intent, MatchGroup, device, intent, match_group, module,
+    };
+    let mut package = dac();
+    let latch = (package.modules.iter_mut())
+        .find(|m| m.name == "latch")
+        .expect("the DAC's latch");
+    let Some(module::Body::Netlist(netlist)) = &mut latch.body else {
+        panic!("the latch's netlist");
+    };
+    netlist.devices.push(Device {
+        name: "R1".into(),
+        kind: Some(device::Kind::PdkResistor(Box::default())),
+        ..Default::default()
+    });
+    for name in ["M4", "M5"] {
+        let mut mosfet = netlist.devices[0].clone();
+        mosfet.name = name.into();
+        netlist.devices.push(mosfet);
+    }
+    let group = |members: &[&str], geometry: &[match_group::Geometry]| Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: members.iter().map(|m| m.to_string()).collect(),
+            geometry: geometry.iter().map(|g| EnumValue::from(*g)).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    netlist.intents.push(group(
+        &["M1", "M2", "R1"],
+        &[
+            match_group::Geometry::NO_UNRELATED_CONDUCTORS,
+            match_group::Geometry::EQUAL_METAL_COVERAGE,
+        ],
+    ));
+    netlist.intents.push(group(
+        &["M4", "M5"],
+        &[match_group::Geometry::EQUAL_METAL_COVERAGE],
+    ));
+    dac_inputs_of(text, package)
+}
+
+/// What `text` gives with the DAC's inputs, its latch's group among them
+/// (`matched_dac_inputs`), as `outcome` gives it.
+pub(crate) fn matched_dac_outcome(text: &str) -> String {
+    rendered(text, &matched_dac_inputs(text))
+}
+
+/// What `text` gives with `inputs`, as `outcome` gives it.
+fn rendered(text: &str, inputs: &Inputs) -> String {
+    match run(inputs) {
         Ok(outputs) => describe(&outputs, NAME, text),
         Err(diagnostics) => diagnostics
             .iter()

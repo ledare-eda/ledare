@@ -1,0 +1,20 @@
+// The parameters of the block that places the script's block over a precise
+// pair, `over_precise_script`, and states its placed block's group two
+// levels down by its members' paths: its child's, which the build fills in
+// from its target (`children` in BUILD.bazel), and which statement it
+// makes.
+
+edition = "2023";
+
+package ledare.tests.stick_block_test;
+
+import "ledare/tests/stick_block_test/over_precise.proto";
+
+message OverPreciseOuterParameters {
+  // The block over a precise pair, placed as X3.
+  OverPreciseParameters over_precise = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Which statement the layout makes of X3's X1's group by its members'
+  // paths: "waived", `allow_unrelated_conductors`; "equal", `same_metal`
+  // at equal coverage.
+  string statement = 2;
+}
