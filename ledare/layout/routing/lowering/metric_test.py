@@ -53,8 +53,7 @@ class CarriedTest(unittest.TestCase):
 
     def test_an_error_made_in_a_failures_place_names_its_limits(self) -> None:
         """An error that a caller raises in place of a failure of the
-        lowering's, as a picture's draw raises one of its own for an
-        unanchored point (`named_like`), names the failure's limits; one
+        lowering's (`named_like`), names the failure's limits; one
         made of an error that names none names none."""
         failure = LayoutError("the lowering's")
         limits = Limits(20.0, 200_000, 220.0)

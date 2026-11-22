@@ -3,8 +3,8 @@
 lowered"), on blocks of the test's own, which copy no block, with the
 fixtures' devices and nets: each fixture's rows placed by `Layout`, as
 the diagram declares them, the graph that `stick_expand` writes on them
-converted by graph_messages.py and lowered by routing/lowered.py, as
-`draw` lowers a picture's.
+converted by graph_messages.py and lowered by routing/lowered.py, as the
+drawing step lowers it.
 
 - contacts.stk: two rows whose contacts face each other on one track,
   sharing their vias, and a wire that takes one contact;
@@ -212,8 +212,8 @@ between the middle two runs over the contact of another net between them,
 as any two of a net's contacts in the test's rows have one between them.
 
 And 2e's symmetry statements, each lowered with its correspondence and
-the gaps that it holds equal stated on the layout, as `draw` states a
-picture's:
+the gaps that it holds equal stated on the layout, as the drawing step
+states them:
 
 - mirror_x.stk: a mirrored row's contacts and its columns paired across
   its axis, and a set that is its own image, its middle contact paired
@@ -246,8 +246,8 @@ picture's:
   lowering refuses; image_gaps_apart.stk, both at least a width, the
   narrower placed as wide as the wider.
 
-And 2f's statements, each stated on the layout as `draw` states a
-picture's, those that the rows draw by before the rows are placed, as
+And 2f's statements, each stated on the layout as the drawing step states
+them, those that the rows draw by before the rows are placed, as
 `stick_declarations` writes them beside the declarations, and the others
 with the abutting edges before the graph is lowered:
 
@@ -686,7 +686,7 @@ class LoweredTest(unittest.TestCase):
         self.statements = [statement_of_message(m) for m in expanded.statements]
         graph = graph_of_message(expanded.graph)
         # The statements, the gaps that the symmetry statements hold equal
-        # among them, stated as `draw` states a picture's, and the abutting
+        # among them, stated as the drawing step states them, and the abutting
         # edges.
         if expanded.abut:
             layout.abut(*_edges(expanded.abut))

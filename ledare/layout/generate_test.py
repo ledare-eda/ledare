@@ -20,7 +20,6 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
-from unittest import mock
 
 from google.protobuf.message import Message
 
@@ -188,9 +187,7 @@ class GenerateTest(unittest.TestCase):
         drawing = golden_pb2.Drawing.FromString(written.drawing.read_bytes())
         self.assertEqual(
             drawing,
-            golden.cell_drawing(
-                drawn.cell, drawn.drawn, drawn.describe(), drawn.completed
-            ),
+            golden.cell_drawing(drawn.cell, drawn.drawn, drawn.describe()),
         )
         self.assertEqual(_library(written.cells), drawn.cell.library(pdk.name))
         self.assertEqual(
@@ -234,20 +231,6 @@ class GenerateTest(unittest.TestCase):
                 # layout being drawn knows, of the stages it places.
                 self.assertTrue(drawing.cells)
                 self.assertTrue(built.gds.stat().st_size)
-
-    def test_the_drawing_has_the_orders_that_draw_completed(self) -> None:
-        """The layout's (Layout.completed), which the inverter's own
-        layout, drawing no picture, has none of: as if it had."""
-        completed = mock.patch.object(
-            Layout,
-            "completed",
-            new_callable=mock.PropertyMock,
-            return_value=("b below a", "a left of b"),
-        )
-        with tempfile.TemporaryDirectory() as d, completed:
-            files = _generate(Path(d), "sky130A", "inverter_layout")
-            drawing = golden_pb2.Drawing.FromString(files["drawing"].read_bytes())
-        self.assertEqual(list(drawing.completed), ["a left of b", "b below a"])
 
     def test_the_golden_entry_read_is_the_one_drawn(self) -> None:
         """A block's golden test reads its entries from its layout actions'

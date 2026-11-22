@@ -240,8 +240,8 @@ and second drains and its fifth and sixth. The bias diode's drains collect on a
 track below the tail's, which rises to `ibias`'s pin; the picture didn't strap
 them to their gate as its diode connection would read (`ibias.sd+g`), as it
 couldn't draw them beside the access to that gate (gap 18 of
-[the proposal](../../docs/proposals/routing_pictures.md)), and the diagram keeps
-its track.
+[the proposal](../../docs/proposals/done/routing_pictures.md)), and the diagram
+keeps its track.
 
 The crossings are the only shapes that aren't mirror images: the middle two of
 each pair's tracks, and the steps between them. Each crossing is its own image

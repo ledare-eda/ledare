@@ -162,10 +162,8 @@ fn pin_words(contact: &str, net: &str) -> String {
 /// whole, which its fill is then too, across the cell's middle row
 /// (expansion.proto's `Expanded.top_to_bottom`): a layout of one frame,
 /// one of whose symmetry statements is a `mirror_y` without `within`. A
-/// picture's `draw` sets the cell so for a `mirror_y` without `within` or
-/// `frame`, and a picture of frames side by side names a frame in every
-/// declaration, so a layout of several frames is never so, as no
-/// statement speaks of all of them.
+/// layout of several frames is never so, as no statement speaks of all of
+/// them.
 pub(super) fn top_to_bottom(variant: &Variant) -> bool {
     match variant.frames.as_slice() {
         [frame] => variant
@@ -833,8 +831,7 @@ impl Expander<'_> {
 
     /// Refuses each set of gaps that the statements keep each other's images
     /// that holds a pinned one, where the rows place its pinned gaps at
-    /// different widths, or another wider than the pinned, as `draw` refuses
-    /// a picture's (`_held_images`): the rows place a pinned gap at the
+    /// different widths, or another wider than the pinned: the rows place a pinned gap at the
     /// greater of its length and what the rules ask, so two pinned images of
     /// different lengths may stand alike, and the widths as placed are what
     /// is compared. The lowering holds the others, held equal (`Alike`), as
@@ -930,8 +927,7 @@ impl Expander<'_> {
 
     /// Refuses each matched group that asks for a common centroid or equal
     /// second moments whose centroids the gaps that the lowering derives on
-    /// `rows` could move apart, as `draw` refuses a picture's
-    /// (`_check_mirrored_rows`): a gap that widens moves the rows on one
+    /// `rows` could move apart: a gap that widens moves the rows on one
     /// side of it against the others, and the members' centroids by each
     /// one's share of its places there, apart where the shares differ. Gaps
     /// that the statements keep each other's images ([`gaps::together`])

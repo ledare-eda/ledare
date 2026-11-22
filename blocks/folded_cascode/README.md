@@ -595,10 +595,10 @@ strap of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
   collector takes a row's whole bundle, so each of those drains is labelled in
   its row's band and reaches its via on a stub, and runs join each place's to
   its side's column; the mirror's drains are accessed one by one alike (gap 20
-  of [the proposal](../../docs/proposals/routing_pictures.md)). So the picture
-  is drawn for the parameter file's finger counts of the input pair, the sinks,
-  the mirror and the bias devices, which the layout checked before it placed the
-  rows (`drawable`), and the diagram is too (its `require`s).
+  of [the proposal](../../docs/proposals/done/routing_pictures.md)). So the
+  picture is drawn for the parameter file's finger counts of the input pair, the
+  sinks, the mirror and the bias devices, which the layout checked before it
+  placed the rows (`drawable`), and the diagram is too (its `require`s).
 - **Widths.** `vdd`'s and `vss`'s wires from `m2` up, their straps and the two
   tracks that collect sources, are 0.90 µm wide (`supply_width`, `width(...)` in
   the picture, `width` in the diagram), for the current that one strap and its

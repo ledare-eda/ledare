@@ -713,7 +713,7 @@ def necks(rects: Sequence[Rect], seam: int, width: int) -> list[tuple[int, int]]
 def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:
     """What `expanded` says of the drawn cell beside its graph, its
     statements, its edges and its pins, set on `layout` once its graph is
-    lowered, as a picture's `draw` sets it after its lowering: a drawing
+    lowered: a drawing
     that is its own image top to bottom as a whole
     (`Expanded.top_to_bottom`, a `mirror_y` of the layout's one frame
     without `within`) marks the cell so (`Cell.top_to_bottom`), so that its

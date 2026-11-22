@@ -383,9 +383,9 @@ def clear(*rows: str) -> Cleared:
 def alike(*gaps: tuple[str, str], why: str) -> Alike:
     """A statement for `Layout.state`: the gaps between native rows
     `gaps` held equal, each named by the row above it and the row below
-    it, two adjacent rows of one frame, for `why`, as a routing picture's
-    `draw` states it of the gaps that its declarations keep each other's
-    images. A LayoutError if it names fewer than two gaps, or one twice, or
+    it, two adjacent rows of one frame, for `why`, as the drawing step
+    states it of the gaps that a stick diagram's symmetry statements keep
+    each other's images. A LayoutError if it names fewer than two gaps, or one twice, or
     gives no reason."""
     return _written(Alike(tuple(gaps), why))
 
@@ -442,8 +442,8 @@ def single_cuts(
     answer (decisions/verification.md, "The redundant cuts hold every
     connection to two cuts ..."). With `at` (a via, or vias), only the
     routing's vias that it names keep one cut, by the names of the routing
-    objects, a picture's as docs/pictures.md, "How elements are
-    named", gives them: the lowering makes room for a second cut at every
+    objects, a diagram's as docs/stick_format.md, "Names", gives them: the
+    lowering makes room for a second cut at every
     other via of the nets, the rows' heads on them hold two, and the check
     accepts the single cuts of the named vias alone. A LayoutError if it
     names no net, gives no reason, or names a via twice."""
@@ -496,11 +496,11 @@ def order(
     first: str, second: str, relation: str, *, layers: str | Sequence[str] = ()
 ) -> Ordered:
     """A statement for `Layout.state`, before the routing is lowered: two
-    objects of the routing, by name (a picture's as docs/pictures.md,
-    "How elements are named", gives them, or a native row's object), `first`
+    objects of the routing, by name (a diagram's as docs/stick_format.md,
+    "Names", gives them, or a native row's object), `first`
     "left of", "right of", "below" or "above" `second`, on `layers` (a layer,
     or layers; every layer by default): the exact value of an order that a
-    picture leaves open between them, which the lowering's solve otherwise
+    layout leaves open between them, which the lowering's solve otherwise
     takes, and reports as it took it, open or not and stated or not
     (`Layout.lowered_choices`, `OrderTaken`), so that a layout can pin what
     it took (routing/pins.py's `pinning`); a lowering of a graph that has
@@ -1245,9 +1245,6 @@ class Layout:
         # Fingers drawn of each device; 1 for a drawn passive device.
         self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
-        # The orders that the pictures' draw completed, as explain prints an
-        # order (completed).
-        self._completed: list[str] = []
         self._native_rows: NativeRows | None = None
         # Where place_rows drew the native rows among the cell's shapes, and
         # their description among the descriptions, for placing them again
@@ -1983,8 +1980,8 @@ class Layout:
         after it, before anything else is drawn, which places the rows
         again where they stood with such heads (`_replaced`). A layout
         generator states the parameters' own first
-        (`parameters_single_cuts`). A routing picture's `draw` states its
-        own so (see docs/pictures.md, "Techniques").
+        (`parameters_single_cuts`), and the drawing step a diagram's or a
+        script's (docs/stick_format.md, "Other statements").
         Raises a LayoutError, and states none of them, if one can't hold
         here: but single cuts, before `place_rows`; after `finish`; rows
         that aren't placed; a shield that isn't a supply or ground port, or
@@ -2125,14 +2122,6 @@ class Layout:
         """What has been drawn, for people: the native rows, from the top
         down, with their gaps."""
         return "\n\n".join(self._descriptions)
-
-    @property
-    def completed(self) -> tuple[str, ...]:
-        """The orders that each routing picture's ``draw`` completed from
-        the lowering's proof (``Drawn.completed``), as explain prints an
-        order, in the order that it added them; the golden tests pin them
-        (``Drawing.completed`` in golden.proto)."""
-        return tuple(self._completed)
 
     @property
     def lowered_choices(self) -> tuple[Choices, ...]:

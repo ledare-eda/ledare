@@ -4099,7 +4099,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
             ),
         )
         self.assertIn("between the rows' envelopes in the cell", line.by)
-        self.assertIn("a routing picture's draw states", line.by)
+        self.assertIn("as the drawing step states", line.by)
         apart = signoff.stated_gaps_alike.add(path="X1", why="images")
         apart.gaps.add(upper="a", lower="b", width=600)
         apart.gaps.add(upper="c", lower="d", width=700)

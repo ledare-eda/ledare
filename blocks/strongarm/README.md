@@ -1414,8 +1414,8 @@ picture's orders separate their items only on the layers where they face; with
 orders on every layer, as at first, its cell was 17.55 and 15.915 µm tall (236.2
 and 157.4 µm²) and decided in 664 and 379 ps. Since two vias that one column
 joins have no order, and rows stand for their own layers
-(proposals/routing_pictures.md, gaps 4 and 5), its cell is 17.05 and 14.865 µm
-tall (229.5 and 147.0 µm²), and it decides in 665 and 374 ps with 1.46 pJ and
+(proposals/done/routing_pictures.md, gaps 4 and 5), its cell is 17.05 and 14.865
+µm tall (229.5 and 147.0 µm²), and it decides in 665 and 374 ps with 1.46 pJ and
 399 fJ, its threshold without mismatch 25 to 225 µV and -50 to 275 µV; the
 table's other figures are from before.
 
@@ -1554,24 +1554,24 @@ The picture's limits, which the rows-engine layout didn't have:
   (`M1.d.sd: 2 contacts, 1 labels`); collecting them might draw it. The reset
   switches with more fingers or a multiplier on gf180mcuD, and the tail with
   twice its fingers or a multiplier on sky130A, draw since rows stand for their
-  own layers (proposals/routing_pictures.md, gap 5): a column beside a row kept
-  `m3`'s spacing from its diffusion, so the internal node's column A couldn't
-  stand outside the wider PMOS row while over the pair's outermost drain, nor
-  the inputs' columns beyond the tail row's ends reach the pair's outermost
-  gates. The reset switches with more fingers or a multiplier on sky130A, which
-  failed as contradictory, were the solver's false infeasibility, and draw since
-  the metric solve confirms an infeasible verdict without presolve (!120). Since
-  the dummy switches and gf180mcuD's two-finger reset switches (see Dummy
-  switches), gf180mcuD's PMOS row draws neither the PMOS latch with more fingers
-  nor any PMOS with twice its length (the latch's, the reset switches' and the
-  internal reset switches'): the row then reaches past the pair's outermost
-  drains so far that the internal node's column A, which steps in to land on the
-  row's internal-node track, can't stand a spacing left of where it lands. Its
-  reset switches with one more finger are too narrow for their contacts, and
-  with twice the fingers stand two in each place, whose ends are on one net,
-  which the row refuses; the internal reset switches with more fingers, on
-  either PDK, can't stand between their dummies on the internal node and M7 on
-  `vdd` either. No layout of the StrongARM draws the others now.
+  own layers (proposals/done/routing_pictures.md, gap 5): a column beside a row
+  kept `m3`'s spacing from its diffusion, so the internal node's column A
+  couldn't stand outside the wider PMOS row while over the pair's outermost
+  drain, nor the inputs' columns beyond the tail row's ends reach the pair's
+  outermost gates. The reset switches with more fingers or a multiplier on
+  sky130A, which failed as contradictory, were the solver's false infeasibility,
+  and draw since the metric solve confirms an infeasible verdict without
+  presolve (!120). Since the dummy switches and gf180mcuD's two-finger reset
+  switches (see Dummy switches), gf180mcuD's PMOS row draws neither the PMOS
+  latch with more fingers nor any PMOS with twice its length (the latch's, the
+  reset switches' and the internal reset switches'): the row then reaches past
+  the pair's outermost drains so far that the internal node's column A, which
+  steps in to land on the row's internal-node track, can't stand a spacing left
+  of where it lands. Its reset switches with one more finger are too narrow for
+  their contacts, and with twice the fingers stand two in each place, whose ends
+  are on one net, which the row refuses; the internal reset switches with more
+  fingers, on either PDK, can't stand between their dummies on the internal node
+  and M7 on `vdd` either. No layout of the StrongARM draws the others now.
 
 The four-track variants above approximated the rows engine's crossing, whose
 stubs end at nothing. A picture now draws its own: `FOUR_TRACKS` (in
@@ -1631,10 +1631,10 @@ aF (5.1 %) on sky130A, against the 8.7 aF (1.6 %) and 39.3 aF (5.9 %) that the
 three levels kept within the block's: a change that adds 5 aF of the clock to
 either output on gf180mcuD fails them, and on sky130A they keep 5.7 aF within
 the block's own 670 aF. Since two vias that one column joins have no order, and
-rows stand for their own layers (proposals/routing_pictures.md, gaps 4 and 5),
-the four tracks are each a pitch of `m2` apart, the middle two too. The cells
-are now 14.86 × 19.34 and 11.16 × 14.895 µm (287.4 and 166.2 µm², the bounds in
-the variant's golden); the table's figures are from before.
+rows stand for their own layers (proposals/done/routing_pictures.md, gaps 4 and
+5), the four tracks are each a pitch of `m2` apart, the middle two too. The
+cells are now 14.86 × 19.34 and 11.16 × 14.895 µm (287.4 and 166.2 µm², the
+bounds in the variant's golden); the table's figures are from before.
 
 ### Standing on the DAC
 
@@ -1845,8 +1845,8 @@ gf180mcuD's cell 301.4 rather than 295.7 µm². What follows is how they came to
 be `auto`, and the stated gap.
 
 Both pictures place the rows with their gaps `auto` (`place_strongarm`;
-proposals/routing_pictures.md, gap 19): the lowering widens each to the room
-that the routing needs, where they were stated before, found by trial. They
+proposals/done/routing_pictures.md, gap 19): the lowering widens each to the
+room that the routing needs, where they were stated before, found by trial. They
 could be `auto` once Ledare held a picture's point that is its own image on its
 axis (decisions/routing.md, "A point that is its own image is held on the
 axis"): until then the clock's column on the axis stood where the solve's
@@ -2224,15 +2224,16 @@ was 15.0 and 9.7 mV, its mean 0.14 and 0.27 mV, each from 30 Monte Carlo samples
 of its own extraction, which deal the samples' random numbers to other devices
 once the geometry changes (see Standing on the DAC); its thresholds without
 mismatch were the same. Since a run meets its minimum area with the pads at its
-ends (proposals/routing_pictures.md, gap 9), the outputs' columns stand nearer
-the contacts that they land on on sky130A, in the same cell, which decided in
-375 ps before, its threshold without mismatch -75 to 200 µV; without the clock
-kept from the outputs, the cell decided in 666 and 373 ps (see The clock and the
-outputs). Before it stood on the DAC, the picture decided in 665 and 374 ps, in
-229.5 and 147 µm² (see Standing on the DAC). The rows-engine layout, at the same
-parameters, decided in 653 and 386 ps after layout, in 241 and 155 µm² (see The
-picture's layout); with every pin over the cell's height, as the critique and
-the findings below measure it, it took 715 and 398 ps (see "Pins").
+ends (proposals/done/routing_pictures.md, gap 9), the outputs' columns stand
+nearer the contacts that they land on on sky130A, in the same cell, which
+decided in 375 ps before, its threshold without mismatch -75 to 200 µV; without
+the clock kept from the outputs, the cell decided in 666 and 373 ps (see The
+clock and the outputs). Before it stood on the DAC, the picture decided in 665
+and 374 ps, in 229.5 and 147 µm² (see Standing on the DAC). The rows-engine
+layout, at the same parameters, decided in 653 and 386 ps after layout, in 241
+and 155 µm² (see The picture's layout); with every pin over the cell's height,
+as the critique and the findings below measure it, it took 715 and 398 ps (see
+"Pins").
 
 ## Electromigration
 

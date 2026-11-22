@@ -288,10 +288,9 @@ def lower(
     coordinates, the first request's (`first`),
     under the objective of decisions/routing.md ("The lowering's
     objective is lexicographic: ..."), each set of gaps that the layout's
-    statements hold equal (`Alike`) held so, as ``draw`` states
-    those that a picture's declarations keep each other's images. Where the
-    solve puts
-    the rows elsewhere than they stand, the first request returns its
+    statements hold equal (`Alike`) held so, as the drawing step states
+    those that a diagram's symmetry statements keep each other's images.
+    Where the solve puts the rows elsewhere than they stand, the first request returns its
     decision, and ``lower``, the caller's side, places the rows again where
     the solve put them, on its snapshot, not in the layout
     (``Snapshot.widened``), and asks the drawing request (`drawing`)

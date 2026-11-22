@@ -517,7 +517,7 @@ py_test(
     ]
 ]
 
-# The capacitors' cases on each PDK that their pictures' draw on: DRC and
+# The capacitors' cases on each PDK that they draw on (`pdks`): DRC and
 # LVS, every symmetry point with its image, `over` and `among` lowered again
 # under reversed names; on gf180mcuD, `finish` refusing the guarded case's
 # unguarded rows as DRC finds them, and agreeing with DRC on each of four
@@ -690,10 +690,10 @@ py_test(
     ]
 ]
 
-# The rings' cases on each PDK that their pictures' draw on: finish holding
+# The rings' cases on each PDK that they draw on (`pdks`): finish holding
 # each ring closed, the rings around what they ring, the outermost at the
 # cell's left edge, the marks, the side's feed across the ring's column, DRC
-# and LVS, as the pictures' rings_check_test holds the pictures, and besides
+# and LVS, and besides
 # their symmetry statements' points each with its image and their names
 # reversed, a test a case and a check. Medium, in ten shards: the longest,
 # gf180mcuD's, took 8.2 s beside the other shards at a 1-minute load of 44 on
@@ -1005,8 +1005,7 @@ py_test(
 )
 
 # The orders that the drawing step lowers with, states and reports, on the
-# crossings' latch (orders_test.py), as the pictures' expansion_test and
-# contacts_test hold theirs. Small, in four shards: in the run above, its
+# crossings' latch (orders_test.py). Small, in four shards: in the run above, its
 # longest shard took 10.2 s; four times that, 41 s, is within small's 60 s.
 py_test(
     name = "orders_test",

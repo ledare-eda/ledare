@@ -292,9 +292,7 @@ class DrawTest(unittest.TestCase):
         lowering, staged on the snapshot that it lowers on, and the
         lowering's failure leaves the layout's statements as they were
         given, and its rows, shapes, pins, description, least rows, fill's
-        mark and lowerings, as a picture's `draw` leaves them
-        (routing/pictures/room_test.py's
-        `test_a_failed_draw_leaves_the_layout_as_given`). The cell's records
+        mark and lowerings. The cell's records
         aren't compared: `finish` writes them, and the conflict stops the
         drawing before it."""
         pdk = _gf180()
@@ -461,7 +459,7 @@ class DrawTest(unittest.TestCase):
     def test_a_whole_frames_mirror_y_marks_the_cell_top_to_bottom(self) -> None:
         """A diagram whose one frame is its own image top to bottom as a
         whole, by a `mirror_y` without `within` (fixtures/mirrored.stk),
-        marks its cell so, for its fill, as a picture's `draw` marks it;
+        marks its cell so, for its fill;
         the same diagram whose `mirror_y` is within its rows alone
         (fixtures/mirrored_within.stk), and one without a `mirror_y`, don't.
         The mark is in the `Library` that the layout action writes, as the

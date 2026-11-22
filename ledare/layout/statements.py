@@ -87,8 +87,8 @@ class Cleared:
 @dataclass(frozen=True)
 class Alike:
     """Gaps between native rows held equal: each gap named by the row above
-    it and the row below it, two adjacent rows of one frame, as a routing
-    picture's `draw` states it of the gaps that the picture's declarations
+    it and the row below it, two adjacent rows of one frame, as the drawing
+    step states it of the gaps that a stick diagram's symmetry statements
     keep each other's images, for `why`: the lowering holds them equal in
     its solve and in its errors' rooms, a gap that the layout pins holding
     the others as wide (decisions/routing.md, "A gap between
@@ -428,9 +428,8 @@ RELATIONS = ("left of", "right of", "below", "above")
 
 @dataclass(frozen=True)
 class Ordered:
-    """Two objects of the routing, by name (a picture's as
-    docs/pictures.md, "How elements are named", gives them, or a
-    native row's object), and the relation between them, `first` "left of",
+    """Two objects of the routing, by name (a diagram's as
+    docs/stick_format.md, "Names", gives them, or a native row's object), and the relation between them, `first` "left of",
     "right of", "below" or "above" `second`, on `layers` (every layer where
     empty), as a block states it with `order(first, second, relation)`: the
     exact value of an order that a layout leaves open between them, which

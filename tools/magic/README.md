@@ -207,10 +207,9 @@ terminals on different nodes are unchanged. See "A transistor with its source
 and drain on one net has each side's diffusion" in
 [decisions/verification.md](../../docs/decisions/verification.md).
 
-`//ledare/layout/routing/pictures:dummy_switches_check_test_*` checks both on
-the dummy switch cases, as drawn, mirrored, turned and both, and on a U of
-diffusion and a bent gate. Upstream Magic 8.3.703 has the old code in both
-places.
+`//ledare/layout/stick/cases:dummy_switches_check_test_*` checks both on the
+dummy switch cases, as drawn, mirrored, turned and both, and on a U of diffusion
+and a bent gate. Upstream Magic 8.3.703 has the old code in both places.
 
 [`ext2spice_diode_perimeter.patch`](ext2spice_diode_perimeter.patch) makes
 `ext2spice`'s flat writer, with `ext2spice scale off`, write a device's

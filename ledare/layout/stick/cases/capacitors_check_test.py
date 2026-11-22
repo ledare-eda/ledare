@@ -1,6 +1,6 @@
 """The capacitors' cases on Stick (fixture_goldens.py, capacitors.py),
-capacitor rows among native rows, on a PDK: each that its picture's draws
-on read and drawn from its diagram, passing DRC and LVS, every symmetry
+capacitor rows among native rows, on a PDK: each that draws on it
+(`Fixture.pdks`) read and drawn from its diagram, passing DRC and LVS, every symmetry
 statement's point with its image, and `over` and `among` drawn the same
 with every name's order reversed (ledare/layout/routing/renaming.py); and,
 on a PDK that asks for a substrate tie between a large fill exclusion and
@@ -74,7 +74,7 @@ UNGUARDED_ROWS = (
 
 def cases() -> list[fixture_goldens.Fixture]:
     """The family's cases that draw on the test's PDK, and `guarded` where
-    it does, as the pictures' test draws their GUARDED beside their CASES."""
+    it does."""
     found = [*fixture_goldens.fixtures("capacitors"), fixture_goldens.GUARDED]
     return [f for f in found if PDK in f.pdks]
 
@@ -82,7 +82,7 @@ def cases() -> list[fixture_goldens.Fixture]:
 class CapacitorsCheckTest(unittest.TestCase):
     def check_drawn(self, name: str) -> None:
         """The case `name` drawn on the test's PDK passes DRC and LVS, or,
-        where its picture's draws on no such PDK, is skipped."""
+        where it draws on no such PDK, is skipped."""
         found = {f.name: f for f in cases()}
         if name not in found:
             self.skipTest(f"{name} draws on gf180mcuD alone")

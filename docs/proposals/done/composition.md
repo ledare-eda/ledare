@@ -4,8 +4,8 @@ Status: agreed and built: steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5
 (!217), 6 (!220), 7 (!229), 8 (!206) and 9 (!230). The user agreed to this
 design and to the decisions in section 6 (!197). Each MR that builds a step
 records its decisions in decisions/ then, and edits this text where it departs
-from it. This is gap 15 of [routing_pictures.md](../routing_pictures.md)
-("Blocks beside blocks"), and replaces that proposal's "Composition (paper)".
+from it. This is gap 15 of [routing_pictures.md](routing_pictures.md) ("Blocks
+beside blocks"), and replaces that proposal's "Composition (paper)".
 
 When this was agreed, three blocks were still laid out by the rows engine
 (`Layout.rows`): `miller_ota`, `current_dac` and `resistor_preamp`. All three

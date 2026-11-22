@@ -7,7 +7,7 @@ the dummies that the case states, and nothing routed, which leaves each
 transistor's terminals apart, so that it can't match its schematic: it is
 checked with the PDK's DRC decks alone, against every rule but the least
 area of "m1", which a contact's "m1" has only once routing lands on it.
-The routing pictures' check tests (routing/pictures) and the blocks' own
+The cases' check tests (ledare/layout/stick/cases) and the blocks' own
 check routed rows with LVS. Wires between blocks and via stacks up to
 m5 are Ledare's shared chain fixture's (ledare/tests/chain_fixture), its
 `chain` and its `vias`, which their own DRC and LVS check. The cases run

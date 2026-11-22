@@ -130,8 +130,8 @@ message Geometry {
   repeated AllowUnrelatedConductors allow_unrelated_conductors = 19;
   // Each statement that gaps between the native rows are held equal, with
   // each gap as the rows finally stand and the reason (`Layout.state` of
-  // `alike(...)`, which a routing picture's draw states of the gaps that
-  // the picture's declarations keep each other's images), which the
+  // `alike(...)`, which the drawing step states of the gaps that a stick
+  // diagram's symmetry statements keep each other's images), which the
   // sign-off table names.
   repeated GapsAlike gaps_alike = 20;
   // The edges at which the block states that the cell abuts its

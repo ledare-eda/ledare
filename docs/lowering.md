@@ -39,10 +39,9 @@ drawn = lower(layout.snapshot(), graph, native.pins, objects_of(native))
 layout.apply(drawn.routed)
 ```
 
-Block code doesn't call it: it imports the pictures' package and no other
-routing package (decisions/routing.md, "Block code imports the pictures package,
-and no other routing package."), and a diagram or a script is drawn by the
-framework's build actions.
+Block code doesn't call it: it imports no routing package (decisions/routing.md,
+"Block code imports no routing package."), and a diagram or a script is drawn by
+the framework's build actions.
 
 `lower` is a pure function: it reads a snapshot of the layout
 (`layout.snapshot()`) and draws nothing into it, returning what it drew, which

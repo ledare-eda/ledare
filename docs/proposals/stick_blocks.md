@@ -1,20 +1,20 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b and 8 are built. Step 5 is done:
-every block draws from its stick diagram, the resistor preamp the last. Step 6's
-reports in the diagram's names and step 7 remain. Of step 7 the first piece is
-built, the comparisons of the diagrams with the pictures, which went with the
-last picture; the rest is detailed below into eight kinds of MR, 7a to 7h
-([Step 7 in detail](#step-7-in-detail)), revised after !932's review: 7a to 7c
-are built, and 7d, Ledare's cases on Stick, every family of the pictures'
-fixtures in `ledare/layout/stick/cases/` with the invariants' tests on them, its
-replay's acceptance amended after !977's review (two of its three faults
-retired, [The replay of 7d's faults](#the-replay-of-7ds-faults)); 7e to 7h
-remain. Step 2 is done, the harness's list empty since a frame's tracks keep
-their written order strictly (2f, below), step 3 built the framework's build
-actions that draw a leaf block from its diagram, and step 4 ported the first
-block, the mirror bank, which draws from its own. Step 2 is detailed below into
-six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)), and step 3 in one
+Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b, 7 and 8 are built. Step 5 is
+done: every block draws from its stick diagram, the resistor preamp the last.
+Step 6's reports in the diagram's names remain. Step 7 is done: the comparisons
+of the diagrams with the pictures went with the last picture, and the rest, 7a
+to 7h ([Step 7 in detail](#step-7-in-detail)), revised after !932's review,
+moved Ledare's cases to Stick (`ledare/layout/stick/cases/`, its replay's
+acceptance amended after !977's review,
+[The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test of the
+pictures its counterpart, moved the decisions that outlive them, and deleted the
+pictures' package, its tools and its guide. Step 2 is done, the harness's list
+empty since a frame's tracks keep their written order strictly (2f, below), step
+3 built the framework's build actions that draw a leaf block from its diagram,
+and step 4 ported the first block, the mirror bank, which draws from its own.
+Step 2 is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)), and step 3 in one
 ([Step 3 in detail](#step-3-in-detail)); step 6 is to be detailed as it comes.
 What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
@@ -2330,9 +2330,9 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   `git grep` finds no old title, and no `pictures.md` outside the package,
   AGENTS.md's row, routing_pictures.md and `proposals/done/`.
 
-- **7h. The package deleted.** `ledare/layout/routing/pictures/` whole, its
-  tests, cases and goldens; `runs.py`, `_core.straight_runs` and the three cases
-  of `segments_test`; `supplies_test.proto`'s entry in `_PROTO_MODULES`;
+- **7h. The package deleted.** Built. `ledare/layout/routing/pictures/` whole,
+  its tests, cases and goldens; `runs.py`, `_core.straight_runs` and the three
+  cases of `segments_test`; `supplies_test.proto`'s entry in `_PROTO_MODULES`;
   pictures.md; what is left of "Routing pictures"; AGENTS.md's row; concepts.md,
   decisions.md and decisions/routing.md's opening; routing_pictures.md to
   `done/` with its final status, and the links to it; framework_tests'

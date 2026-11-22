@@ -38,7 +38,7 @@ message Expanded {
   // vias' cuts that its joins state, a statement of single cuts for each net
   // and of two cuts for each axis, in the order of their first joins; then each set of
   // gaps between rows that its symmetry statements keep each other's
-  // images, held equal (`Alike`), as `draw` states a picture's.
+  // images, held equal (`Alike`).
   repeated ledare.Statement statements = 3;
   // The edges on which the cell abuts its neighbours (`abut`), which the
   // caller states as `Layout.abut`: "top", "bottom", "left" or "right".
@@ -60,8 +60,7 @@ message Expanded {
   // the caller sets on the drawn cell (`Cell.top_to_bottom`) once the graph
   // is lowered, so that the block's fill is mirrored across its middle row
   // too (ledare/layout/fill/fill.py): where the layout is one frame, one of
-  // whose symmetry statements is a `mirror_y` without `within`, as a
-  // picture's `draw` sets it for a `mirror_y` without `within` or `frame`
+  // whose symmetry statements is a `mirror_y` without `within`
   // (decisions/layout_library.md, "A block carries its own fill, ...").
   bool top_to_bottom = 8;
   // The layers that the cell leaves open for what places it, each with its

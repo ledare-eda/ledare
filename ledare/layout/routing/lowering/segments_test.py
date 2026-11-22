@@ -39,7 +39,6 @@ from ledare.layout.routing.lowering.metric import (
     UnspecifiedGeometry,
 )
 from ledare.layout.routing.orders import SpatialOrder, bottom_to_top, left_to_right
-from ledare.layout.routing.runs import straight_runs
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 
@@ -471,13 +470,6 @@ class SegmentsTest(unittest.TestCase):
             self.assertEqual(
                 Counter(prepared.layout.finish().pins), Counter(original.cell.pins)
             )
-        # Two arms authored outward from a common contact form one straight run.
-        arms = (
-            Segment("down", "m1", "contact", "low", "down"),
-            Segment("up", "m1", "contact", "high", "up"),
-        )
-        runs = straight_runs(arms, {n: n for n in ("contact", "low", "high")})
-        self.assertEqual([[s.name for s in r] for r in runs], [["down", "up"]])
 
     def test_run_area_still_rejects_a_too_short_split_wire(self) -> None:
         for pdk_name in ("sky130A", "gf180mcuD"):
@@ -502,25 +494,6 @@ class SegmentsTest(unittest.TestCase):
             with self.assertRaisesRegex(ConstraintError, "minimum area"):
                 apply_lowering(layout, graph, pins)
             self.assertEqual(len(layout.cell.shapes), 0)
-
-    def test_normalization_preserves_intermediate_branch_and_via_identity(self) -> None:
-        segments = (
-            Segment("one", "m2", "a", "joint", "right"),
-            Segment("two", "m2", "via", "b", "right"),
-            Segment("branch", "m2", "joint", "c", "up"),
-            Segment("lift", "m3", "via", "d", "up"),
-        )
-        aliases = {n: n for n in ("a", "b", "c", "d", "joint", "via")}
-        aliases["via"] = "joint"
-        runs = straight_runs(segments, aliases)
-        self.assertIn((segments[0], segments[1]), runs)
-        self.assertIn((segments[2],), runs)
-        self.assertIn((segments[3],), runs)
-        # A same-direction fork is not a selected straight continuation.
-        fork = Segment("fork", "m2", "joint", "c", "right")
-        self.assertTrue(
-            all(len(run) == 1 for run in straight_runs((*segments, fork), aliases))
-        )
 
     def test_interior_joint_keeps_branch_via_order_and_export(self) -> None:
         for pdk_name in ("sky130A", "gf180mcuD"):

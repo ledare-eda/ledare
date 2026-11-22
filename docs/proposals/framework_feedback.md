@@ -54,10 +54,10 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   statement blamed "the body's landing" for the cell's 93.27 µm²; named, that
   landing (`chain.landing`) leaves the cell at 93.27 µm², and only
   `via.S.chain+4`, where the rail's `m2` feed meets `vss`'s strap, keeps it at
-  92.68 µm². *Proposal:* a binary beside `picture_explain` that draws a block's
-  layout with a statement removed and lists each via of its nets that keeps one
-  cut, by the name that `at` takes, with its cuts' layers, its mirror images and
-  the lowering's reason.
+  92.68 µm². *Proposal:* a binary that draws a block's layout with a statement
+  removed and lists each via of its nets that keeps one cut, by the name that
+  `at` takes, with its cuts' layers, its mirror images and the lowering's
+  reason.
 
 - **The symmetry test doesn't compare mirror images' junctions** (!386). It
   compares the wiring's capacitances and resistances through the mirror map, not
@@ -188,10 +188,10 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   area exempted on the contacts, and the checks of `finish` that an open cell
   can pass, but no LVS, so an extraction of devices at those sizes is checked
   only where a block draws them; dummies tied where they are keep LVS on rows of
-  their own (`routing/pictures/dummy_cases.py`), and a dummy whose gate is
-  routed only in the resistor-load preamplifier, on sky130A; and
-  `fingers_test`'s 400 random pictures per PDK, which the engine drew whole, are
-  placed only. *Proposal:* the quick automatic default that decisions.md's
+  their own (the dummies' cases, `ledare/layout/stick/cases/dummies.py`), and a
+  dummy whose gate is routed only in the resistor-load preamplifier, on sky130A;
+  and `fingers_test`'s 400 random pictures per PDK, which the engine drew whole,
+  are placed only. *Proposal:* the quick automatic default that decisions.md's
   "Routing is authored on placed terminals, ..." leaves to be built, first for a
   row of transistors and its taps, a column per net, which the matrix needs.
 
@@ -224,7 +224,7 @@ any decision in [decisions/](../decisions); git keeps this list's history.
   half turn balances, so the picture kept them apart by order instead, an
   input's column between their columns and the tail's track between their
   tracks, for 1.65 fF (!210; gap 12 in
-  [routing_pictures.md](routing_pictures.md)). On sky130A the Miller OTA's
+  [routing_pictures.md](done/routing_pictures.md)). On sky130A the Miller OTA's
   compensation, beside the core at the 1.87 µm that the routing needs, coupled
   CC's bottom plate, `out`, to the inputs' wiring unequally (0.3495 fF `inn`,
   0.3655 `inp`, 1.17 of the symmetry test's tolerance); the lever was a least

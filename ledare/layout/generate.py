@@ -155,9 +155,7 @@ def write_cells(layout: Layout, cells: str, drawing: str) -> cell_pb2.Library:
     Library."""
     library = layout.cell.library(layout.pdk.name)
     Path(cells).write_bytes(library.SerializeToString(deterministic=True))
-    drawn = golden.cell_drawing(
-        layout.cell, layout.drawn, layout.describe(), layout.completed
-    )
+    drawn = golden.cell_drawing(layout.cell, layout.drawn, layout.describe())
     Path(drawing).write_bytes(drawn.SerializeToString(deterministic=True))
     return library
 

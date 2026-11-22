@@ -1678,8 +1678,8 @@ mod _core {
     // `Layout` and the pictures (proposals/done/lowering_in_rust.md,
     // "Helpers outside the package"): the crates `cut_connections`, which
     // cut_connections.py calls, `margins`, which abutment.py calls,
-    // `cornered`, which connectivity.py calls, `fingers`, which fingers.py
-    // calls, and `straight_runs`, which routing/runs.py calls.
+    // `cornered`, which connectivity.py calls, and `fingers`, which
+    // fingers.py calls.
 
     /// Which piece of `rects` each is in, by its first's index, of `nets`,
     /// "" joining none (`cut_connections::pieces`).
@@ -2086,77 +2086,6 @@ mod _core {
             ::fingers::Side::Bottom => "bottom",
             ::fingers::Side::Top => "top",
         }
-    }
-
-    /// A graph.py `Segment`, by the fields that its runs read.
-    fn segment_of(
-        segment: &Bound<'_, PyAny>,
-    ) -> PyResult<graph_rust_proto::ledare::routing::Segment> {
-        use graph_rust_proto::ledare::routing::segment::Direction;
-        let py = segment.py();
-        let text = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<String> {
-            segment.getattr(name)?.extract()
-        };
-        let direction = match text(intern!(py, "direction"))?.as_str() {
-            "right" => Direction::RIGHT,
-            "left" => Direction::LEFT,
-            "up" => Direction::UP,
-            "down" => Direction::DOWN,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "no direction {other:?} of a segment"
-                )));
-            }
-        };
-        Ok(graph_rust_proto::ledare::routing::Segment {
-            name: text(intern!(py, "name"))?,
-            layer: text(intern!(py, "layer"))?,
-            start: text(intern!(py, "start"))?,
-            end: text(intern!(py, "end"))?,
-            direction: buffa::EnumValue::from(direction),
-            width: segment.getattr(intern!(py, "width"))?.extract()?,
-            ..Default::default()
-        })
-    }
-
-    /// The straight runs of `segments`, graph.py's, with `alias`, a mapping
-    /// of each point to the node that it is (`straight_runs::runs`): each
-    /// run its segments by index, each with the direction that it runs
-    /// once turned, "right" or "up", where it runs left or down, else None.
-    /// None where some segments chain only in a cycle; a KeyError of the
-    /// first end that `alias` doesn't name.
-    #[pyfunction]
-    #[allow(clippy::type_complexity)]
-    fn straight_runs(
-        segments: &Bound<'_, PyAny>,
-        alias: &Bound<'_, PyAny>,
-    ) -> PyResult<Option<Vec<Vec<(usize, Option<&'static str>)>>>> {
-        use graph_rust_proto::ledare::routing::segment::Direction;
-        let segments = segments
-            .try_iter()?
-            .map(|s| segment_of(&s?))
-            .collect::<PyResult<Vec<_>>>()?;
-        let alias: std::collections::HashMap<String, String> = items(Some(alias))?
-            .into_iter()
-            .map(|(name, at)| Ok((name, at.extract()?)))
-            .collect::<PyResult<_>>()?;
-        let found = ::straight_runs::runs(&segments, |name| alias.get(name).map(String::as_str));
-        let runs = match found {
-            Ok(runs) => runs,
-            Err(::straight_runs::Error::Cycle) => return Ok(None),
-            Err(::straight_runs::Error::Unaliased(name)) => return Err(PyKeyError::new_err(name)),
-        };
-        let turned = |i: usize| {
-            ::straight_runs::turned(&segments[i]).map(|d| match d {
-                Direction::UP => "up",
-                _ => "right",
-            })
-        };
-        Ok(Some(
-            runs.into_iter()
-                .map(|run| run.into_iter().map(|i| (i, turned(i))).collect())
-                .collect(),
-        ))
     }
 
     // The statements' checks, of the crate `statements`, which

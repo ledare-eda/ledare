@@ -417,7 +417,7 @@ implemented.
 
 [abutment]: layout.md#cells-that-abut-their-neighbours
 [authoring]: procedural_layouts.md
-[capacitor-tests]: ../ledare/layout/routing/pictures/capacitor_terminals_test.py
+[capacitor-tests]: ../ledare/layout/stick/cases/passives_test.py
 [cdac-geom]: ../blocks/cdac/cdac_placement_test.py
 [cdac-layout]: ../blocks/cdac/cdac_layout.py
 [cdac-placement]: ../blocks/cdac/cdac_placement.py
@@ -425,7 +425,7 @@ implemented.
 [circuit-format]: ../ledare/circuit/circuit.proto
 [composition-contract]: decisions/layout_library.md#composition
 [composition-proposal]: proposals/done/composition.md
-[crossing-cases]: ../ledare/layout/routing/pictures/crossing_cases.py
+[crossing-cases]: ../ledare/layout/stick/cases/crossings.py
 [current-dac]: ../blocks/current_dac/current_dac.stk
 [current-mirror]: ../blocks/current_mirror/current_mirror.stk
 [current-mirror-readme]: ../blocks/current_mirror/README.md
@@ -441,17 +441,17 @@ implemented.
 [dummy-switches]: intents.md#dummy-switches
 [em]: proposals/done/electromigration.md
 [ends]: stick_format.md#free-ends
-[ends-tests]: ../ledare/layout/routing/pictures/ends_test.py
+[ends-tests]: ../ledare/layout/stick/expansion/fixtures/ends.stk
 [estimates]: proposals/done/estimates.md#the-inventory
 [estimates-decisions]: decisions/pdks_and_tools.md#estimates
 [feedback]: proposals/framework_feedback.md
 [fingers]: ../ledare/layout/fingers.py
 [folded-cascode]: ../blocks/folded_cascode/folded_cascode.stk
 [four-tracks]: ../blocks/strongarm/strongarm.stk
-[frame-cases]: ../ledare/layout/routing/pictures/frame_cases.py
-[frame-symmetry-tests]: ../ledare/layout/routing/pictures/frame_symmetry_test.py
-[frames-checks]: ../ledare/layout/routing/pictures/frames_check_test.py
-[frames-tests]: ../ledare/layout/routing/pictures/frames_test.py
+[frame-cases]: ../ledare/layout/stick/cases/frames.py
+[frame-symmetry-tests]: ../ledare/layout/stick/cases/frames_mirrored.stk
+[frames-checks]: ../ledare/layout/stick/cases/frames_check_test.py
+[frames-tests]: ../ledare/layout/stick/cases/frames_test.py
 [gradients]: decisions/specs.md#gradients
 [guard-rings]: layout.md#guard-rings
 [hierarchy]: layout.md#blocks-of-blocks
@@ -472,8 +472,8 @@ implemented.
 [passives]: ../ledare/layout/devices/passives.py
 [pdk-format]: ../ledare/pdk/pdk.proto
 [pdk-rules]: proposals/done/pdk_rules.md#the-inventory
-[picture-gaps]: proposals/routing_pictures.md#what-the-rows-engine-draws-that-a-picture-cant
-[picture-next]: proposals/routing_pictures.md#next
+[picture-gaps]: proposals/done/routing_pictures.md#what-the-rows-engine-draws-that-a-picture-cant
+[picture-next]: proposals/done/routing_pictures.md#next
 [picture-passives]: stick_format.md#passive-rows
 [picture-pins]: stick_format.md#edges-and-pins
 [picture-symmetry]: stick_format.md#symmetry
@@ -486,12 +486,12 @@ implemented.
 [preamp]: ../blocks/preamp/preamp.stk
 [primitives]: ../ledare/layout/devices/primitives.py
 [rail-landings]: stick_format.md#rails
-[resistor-cases]: ../ledare/layout/routing/pictures/resistor_cases.py
+[resistor-cases]: ../ledare/layout/stick/cases/resistors.py
 [resistor-preamp]: ../blocks/resistor_preamp/resistor_preamp.stk
 [resistor-preamp-readme]: ../blocks/resistor_preamp/README.md
-[ring-tests]: ../ledare/layout/routing/pictures/rings_check_test.py
+[ring-tests]: ../ledare/layout/stick/cases/rings_check_test.py
 [room-decision]: decisions/routing.md#the-lowering
-[room-tests]: ../ledare/layout/routing/pictures/room_test.py
+[room-tests]: ../ledare/layout/stick/cases/room_test.py
 [routes]: lowering.md
 [sensitive]: intents.md#sensitive-nets-and-aggressors
 [spec-code]: bench_format.md#a-spec
@@ -501,5 +501,5 @@ implemented.
 [technique-tests]: ../ledare/layout/techniques_test.py
 [verification-deferred]: decisions/verification.md#deferred
 [whole-columns]: stick_format.md#edges-and-pins
-[width-tests]: ../ledare/layout/routing/pictures/widths_test.py
+[width-tests]: ../ledare/layout/stick/cases/widths_test.py
 [widths]: lowering.md#wire-widths

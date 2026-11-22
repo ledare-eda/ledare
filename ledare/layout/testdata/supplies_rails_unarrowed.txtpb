@@ -5,10 +5,12 @@
 # on to the edges, with no declaration of its symmetry: a cell that abuts no
 # neighbour. The picture's expansion, on every PDK.
 #
-# Written by `bazel run //ledare/layout/routing/pictures:kept_graphs`
-# (kept_graphs.py) and formatted by `bazel run //:format -- <this file>`;
-# don't edit it by hand. 7h deletes that program with the pictures, after
-# which this file is an author's graph.
+# A manually maintained IR fixture: the program that wrote it from the
+# routing picture below went with the pictures
+# (docs/proposals/done/routing_pictures.md), and the picture stays as a sketch
+# of the graph. To change it, edit the graph by hand, format it with
+# `bazel run //:format -- <this file>`, and run the tests that lower it, which
+# `git grep -l <this file's name> -- ledare framework_tests` lists.
 #
 #                      A               B
 #   top                ↑               ↑

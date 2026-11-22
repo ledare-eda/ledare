@@ -3,11 +3,10 @@
 // that draws something else shows which layouts changed.
 //
 // A test draws its entries (a block's layout on each PDK, with variants of
-// its sizes; or pictures of rows), puts each in its canonical form, a
-// Drawing, and compares the SHA-256 of what the Drawing draws, and those
-// of its rows' description and of the orders that its pictures' draw
-// completed, with the golden file's, a textproto GoldenFile beside the
-// test. See "Changing what layout code draws" in
+// its sizes; or the stick cases' layouts), puts each in its canonical
+// form, a Drawing, and compares the SHA-256 of what the Drawing draws, and
+// that of its rows' description, with the golden file's, a textproto
+// GoldenFile beside the test. See "Changing what layout code draws" in
 // docs/layout.md, and ledare/layout/golden.py.
 
 syntax = "proto3";
@@ -47,8 +46,8 @@ message Golden {
 // but an entry that Layout.finish fails pins its error, which ends with the
 // description (none of the pinned errors is one yet).
 message Drawn {
-  // The SHA-256 of the entry's Drawing without its description and its
-  // completed orders, in lowercase hex: what was drawn. It is of the bytes
+  // The SHA-256 of the entry's Drawing without its description, in
+  // lowercase hex: what was drawn. It is of the bytes
   // that Python's protobuf writes with `deterministic=True`, which a port
   // has to write too, whatever its protobuf library does, as protobuf
   // doesn't promise them across languages: the binary encoding with each
@@ -67,15 +66,11 @@ message Drawn {
   // The SHA-256 of the Drawing's description, in UTF-8, in lowercase hex;
   // empty if it has none.
   string description_sha256 = 6;
-  // How many orders the layout's own routing pictures' draw completed,
-  // not those of the blocks it places, which their own entries count, and
-  // the SHA-256 of them (Drawing.completed), a line each, in UTF-8, in
-  // lowercase hex: so that a changed entry says whether those orders
-  // changed, where a change of the rows' gaps or of what is beside a
-  // column moves what no constraint fixes. Unset and empty where draw
-  // completed none, as for a layout without pictures of its own.
-  optional int32 completed = 7;
-  string completed_sha256 = 8;
+  // 7 and 8 were the count and the SHA-256 of the orders that a layout's
+  // routing pictures' draw completed, which went with the pictures: the
+  // geometry, which sha256 pins, holds what the orders produce.
+  reserved 7, 8;
+  reserved "completed", "completed_sha256";
   // Component hashes of the same canonical Drawing, for diagnosing a
   // change; sha256 above remains the complete drawing hash. Each component
   // keeps cell names and body kinds. Pins keeps pins and placements;
@@ -85,7 +80,7 @@ message Drawn {
   // other fields, such as top_to_bottom and tap_rows). Placements are
   // in both pins and shapes, including translation, rotation and mirror,
   // so moving a child cannot look like unchanged geometry or pins.
-  // Description and completed orders remain separate from all of these.
+  // The description remains separate from all of these.
   // Empty only in old golden files, which must be updated.
   string pins_sha256 = 9;
   string shapes_sha256 = 10;
@@ -131,11 +126,10 @@ message Drawing {
   // It is hashed apart from the rest (Drawn.description_sha256). It prints
   // columns' positions in um with Python's "%g".
   string description = 4;
-  // The orders that the layout's own routing pictures' draw completed
-  // from the lowering's proof (Layout.completed), each as explain prints an
-  // order, sorted; hashed apart from the rest (Drawn.completed_sha256),
-  // so that the drawing's hash says whether what was drawn changed.
-  repeated string completed = 5;
+  // 5 was the orders that a layout's routing pictures' draw completed,
+  // which went with the pictures (Drawn's 7 and 8).
+  reserved 5;
+  reserved "completed";
 }
 
 message DeviceDrawn {
