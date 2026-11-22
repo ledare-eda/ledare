@@ -40,7 +40,7 @@ use crate::handles::thing_of;
 use crate::host::{Layout, stating};
 use crate::recorder::{Goes, Stating};
 use crate::things::{Axis, Kind, Thing, origin};
-use crate::words::int_of;
+use crate::words::{int_of, layout_call};
 
 /// `items` as a statement holds them, a tuple of strs.
 fn tuple(items: &[String]) -> Written {
@@ -217,7 +217,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "spacing")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "spacing", &keywords, &["times"])?;
         let a = names(&call, "a", a, "a list of nets, each a str")?;
@@ -258,7 +258,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "width")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "width", &keywords, &["layers"])?;
         let nets = names(&call, "nets", nets, "a list of nets, each a str")?;
@@ -313,7 +313,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "same_metal")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "same_metal", &keywords, &["coverage"])?;
         let devices = names(&call, "devices", devices, "a list of devices, each a str")?;
@@ -352,7 +352,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "least_spaces")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "least_spaces", &keywords, &["nets", "layers", "why"])?;
         let nets = match keywords.given("nets") {
@@ -401,7 +401,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "clear")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "clear", &keywords, &["last"])?;
         let first = str_of(&call, "first", first, "a row's name, a str")?.to_string();
@@ -448,7 +448,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "shield")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "shield", &keywords, &["by"])?;
         let net = str_of(&call, "net", net, "a net's name, a str")?;
@@ -469,7 +469,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "allow_unrelated_conductors")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "allow_unrelated_conductors", &keywords, &["why"])?;
         let devices = names(&call, "devices", devices, "a list of devices, each a str")?;
@@ -489,7 +489,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "abut")?;
         no_keywords(&call, "abut", kwargs)?;
         if args.items.is_empty() {
             return Err(call
@@ -525,7 +525,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "pins_at")?;
         no_keywords(&call, "pins_at", kwargs)?;
         let wanted = "a list of the parameters' pins, as `p()` reads a repeated `ledare.EdgePin` \
                       field";
@@ -592,7 +592,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "leave_open")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "leave_open", &keywords, &["why"])?;
         if args.items.is_empty() {
@@ -651,7 +651,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "cut_choices")?;
         no_keywords(&call, "cut_choices", kwargs)?;
         let wanted = "\"heuristic\", the smaller solve, as a stick diagram states it";
         let mode = str_of(&call, "mode", mode, wanted)?;
@@ -679,7 +679,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "order")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "order", &keywords, &["layers"])?;
         let first = item_of(&call, "first", first)?;
@@ -710,7 +710,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "side")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "side", &keywords, &["layer", "shape"])?;
         let via = match thing_of(via) {

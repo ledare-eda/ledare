@@ -3,21 +3,26 @@
 //! record into, which the evaluator's `extra` holds with the host's own
 //! (proposals/done/procedural_schematics.md, "The interpreter", "The bounds").
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use buffa_descriptor::reflect::DynamicMessage;
 use starlark::ErrorKind;
 use starlark::any::{AnyLifetime, ProvidesStaticType};
+use starlark::codemap::Span;
 use starlark::environment::{Globals, GlobalsBuilder, Module};
 use starlark::eval::Evaluator;
+use starlark::syntax::ast::{AstStmt, Stmt};
 use starlark::syntax::{AstModule, Dialect, DialectTypes};
 
 use crate::diagnostic::Diagnostic;
 use crate::place::Place;
+use crate::program::ProgramWord;
 use crate::reading::{MessageReading, read_parameters};
-use crate::words;
+use crate::words::{self, described};
 
 /// The depth of a script's calls: the evaluator's stack holds the module's
 /// frame and a frame for each call that hasn't returned, so a script's calls
@@ -77,15 +82,16 @@ impl fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 /// The run's state, which the evaluator's `extra` holds: the script, the
-/// parameters as `p()` read them, the failure of a word's call, and the
-/// host's own state, which its words read and record into
-/// ([`Host::state`]).
+/// parameters as `p()` read them, the failure of a word's call, whether the
+/// script's top level runs, and the host's own state, which its words read
+/// and record into ([`Host::state`]).
 #[derive(ProvidesStaticType)]
 pub struct Host<'a> {
     script: &'a Script,
     state: &'a dyn AnyLifetime<'a>,
     parameters: RefCell<Option<Arc<MessageReading>>>,
     failure: RefCell<Option<Diagnostic>>,
+    top_level: Cell<bool>,
 }
 
 impl<'a> Host<'a> {
@@ -95,6 +101,7 @@ impl<'a> Host<'a> {
             state,
             parameters: RefCell::new(None),
             failure: RefCell::new(None),
+            top_level: Cell::new(true),
         }
     }
 
@@ -117,10 +124,23 @@ impl<'a> Host<'a> {
             .expect("the run holds the host's state")
     }
 
+    /// Whether the script's top level runs, rather than the function that
+    /// the host calls once it has run ([`evaluate_calling`]): always, for a
+    /// script that the host calls no function of ([`evaluate`]). A host
+    /// refuses at the top level the words that only its program may call.
+    pub fn at_top_level(&self) -> bool {
+        self.top_level.get()
+    }
+
     /// Fails the call at `place` with `message`: records it as the run's
     /// failure, and gives the error that stops the run.
     pub fn fail(&self, place: &Place, message: impl Into<String>) -> starlark::Error {
-        let diagnostic = Diagnostic::at(place, message);
+        self.refuse(Diagnostic::at(place, message))
+    }
+
+    /// Stops the run with `diagnostic`: records it as the run's failure,
+    /// and gives the error that stops the run.
+    fn refuse(&self, diagnostic: Diagnostic) -> starlark::Error {
         let error = starlark::Error::new_native(Refused(diagnostic.message.clone()));
         self.failure.borrow_mut().get_or_insert(diagnostic);
         error
@@ -196,20 +216,244 @@ pub fn evaluate<'a>(
     state: &'a dyn AnyLifetime<'a>,
     max_steps: u64,
 ) -> (Result<(), Diagnostic>, u64) {
+    run(script, host_words, state, None, max_steps)
+}
+
+/// Evaluates `script` as [`evaluate`] does, then calls its function
+/// `entry`, the script's program, the module's own `def entry():` at its top
+/// level, of no parameters, which returns None, within the same bound of
+/// steps: its top level defines its functions and values, and its program
+/// runs the words ([`Host::at_top_level`], [`program_words`]). `entry` may be
+/// a private name, `_cut`, found whatever its visibility. Refuses, before the
+/// top level runs, a script that defines no `entry`, one that binds it
+/// otherwise than by that `def`, as a lambda or a function made by another,
+/// and a `def` of parameters; and, once it has run, one that returns a value;
+/// each saying what to write.
+///
+/// [`program_words`]: crate::program_words
+pub fn evaluate_calling<'a>(
+    script: &'a Script,
+    host_words: fn(&mut GlobalsBuilder),
+    state: &'a dyn AnyLifetime<'a>,
+    entry: &str,
+    max_steps: u64,
+) -> (Result<(), Diagnostic>, u64) {
+    run(script, host_words, state, Some(entry), max_steps)
+}
+
+/// The bytes of the script that `span` covers.
+fn bytes(span: Span) -> Range<usize> {
+    span.begin().get() as usize..span.end().get() as usize
+}
+
+/// A binding of a name by the module's top level: a `def` of the top level
+/// itself, its name's bytes and its parameters', None where it has none; or
+/// any other, an assignment, a loop's variable or a `def` within an `if` or
+/// a `for`, at its bytes.
+enum Binding {
+    Def {
+        name: Range<usize>,
+        parameters: Option<Range<usize>>,
+    },
+    Other(Range<usize>),
+}
+
+/// The bindings of names that `statement` makes in the module's scope, each
+/// with its name, in the order of the text, `direct` where it is a
+/// statement of the top level itself, not within an `if` or a `for` there;
+/// a function's body binds names of its own.
+fn bindings(statement: &AstStmt, direct: bool, found: &mut Vec<(String, Binding)>) {
+    let other = |name: &str, span: Span, found: &mut Vec<(String, Binding)>| {
+        found.push((name.to_string(), Binding::Other(bytes(span))));
+    };
+    match &statement.node {
+        Stmt::Statements(statements) => {
+            for statement in statements {
+                bindings(statement, direct, found);
+            }
+        }
+        Stmt::Def(def) => {
+            let name = bytes(def.name.span);
+            let binding = if direct {
+                Binding::Def {
+                    name,
+                    parameters: match (def.params.first(), def.params.last()) {
+                        (Some(first), Some(last)) => {
+                            Some(bytes(first.span).start..bytes(last.span).end)
+                        }
+                        _ => None,
+                    },
+                }
+            } else {
+                Binding::Other(name)
+            };
+            found.push((def.name.node.ident.clone(), binding));
+        }
+        Stmt::Assign(assign) => assign
+            .lhs
+            .node
+            .visit_lvalue(|ident| other(&ident.node.ident, ident.span, found)),
+        Stmt::AssignModify(lhs, _, _) => lhs
+            .node
+            .visit_lvalue(|ident| other(&ident.node.ident, ident.span, found)),
+        Stmt::For(each) => {
+            each.var
+                .node
+                .visit_lvalue(|ident| other(&ident.node.ident, ident.span, found));
+            bindings(&each.body, false, found);
+        }
+        Stmt::If(_, body) => bindings(body, false, found),
+        Stmt::IfElse(_, bodies) => {
+            bindings(&bodies.0, false, found);
+            bindings(&bodies.1, false, found);
+        }
+        _ => {}
+    }
+}
+
+/// `script`'s program `entry` as its text states it, before it runs, of
+/// `found`, the bindings of its module's scope (`bindings`): refused where
+/// the module binds no `entry`, binds it otherwise than by one `def` of its
+/// top level, at the first such binding, or where that `def` takes
+/// parameters, at its signature.
+fn program_form(text: &str, found: &[(String, Binding)], entry: &str) -> Result<(), Diagnostic> {
+    let form = format!("`def {entry}():`, a function of no parameters, which the host calls");
+    let at = |call: Range<usize>, message: String| {
+        Diagnostic::at(
+            &Place {
+                call,
+                callers: Vec::new(),
+            },
+            message,
+        )
+    };
+    let found: Vec<&Binding> = (found.iter())
+        .filter(|(name, _)| name == entry)
+        .map(|(_, binding)| binding)
+        .collect();
+    let program = found.iter().position(|b| matches!(b, Binding::Def { .. }));
+    let elsewhere = found.iter().enumerate().find(|(i, _)| Some(*i) != program);
+    match (program.map(|i| found[i]), elsewhere) {
+        (None, None) => Err(Diagnostic::nowhere(format!(
+            "the script defines no `{entry}`: its program is {form} once the top level, which \
+             defines its functions and values, has run"
+        ))),
+        (_, Some((_, Binding::Other(span) | Binding::Def { name: span, .. }))) => Err(at(
+            span.clone(),
+            format!(
+                "`{entry}` is bound here otherwise than by the module's own `def {entry}():` at \
+                 its top level, as a lambda, a function that another makes or a second binding: \
+                 the script's program is {form}"
+            ),
+        )),
+        (
+            Some(Binding::Def {
+                name,
+                parameters: Some(parameters),
+            }),
+            None,
+        ) => Err(at(
+            name.start..parameters.end,
+            format!(
+                "`{entry}` takes parameters, `{entry}({})`: the host calls the script's program \
+                 with none, as `def {entry}():`, and the script reads the variant's parameters \
+                 by `p()`",
+                &text[parameters.clone()]
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Calls `entry`, the script's program, of the module that `eval`
+/// evaluates, whose top level has run and whose form `program_form` has
+/// checked, with no arguments, its top level done: found by its name
+/// whatever its visibility, as the module's top level reads it, and
+/// refused, at no place of the script's, where it returns a value.
+fn call_entry<'v>(
+    eval: &mut Evaluator<'v, '_, '_>,
+    globals: &Globals,
+    host: &Host,
+    entry: &str,
+) -> starlark::Result<()> {
+    // `Module::get` sees the module's exported names alone, so the name is
+    // read as the module's own code reads it.
+    let name = AstModule::parse("<program>", entry.to_string(), &dialect())?;
+    let function = eval.eval_module(name, globals)?;
+    host.top_level.set(false);
+    let returned = eval.eval_function(function, &[], &[])?;
+    if !returned.is_none() {
+        return Err(host.refuse(Diagnostic::nowhere(format!(
+            "`{entry}()` returns {}: the script's program returns None, as the host reads what \
+             its words recorded, not what it returns",
+            described(returned)
+        ))));
+    }
+    Ok(())
+}
+
+/// Evaluates `script` as [`evaluate`] does, then calls its global `entry`,
+/// where one is given, as [`evaluate_calling`] does.
+fn run<'a>(
+    script: &'a Script,
+    host_words: fn(&mut GlobalsBuilder),
+    state: &'a dyn AnyLifetime<'a>,
+    entry: Option<&str>,
+    max_steps: u64,
+) -> (Result<(), Diagnostic>, u64) {
     let ast = match AstModule::parse(&script.path, script.text.clone(), &dialect()) {
         Ok(ast) => ast,
         Err(error) => return (Err(crate_error(&error)), 0),
     };
+    let mut found = Vec::new();
+    bindings(ast.statement(), true, &mut found);
+    if let Some(entry) = entry
+        && let Err(refused) = program_form(&script.text, &found, entry)
+    {
+        return (Err(refused), 0);
+    }
+    let bound: HashSet<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
     let globals = globals(host_words);
+    // The words that the program alone may call, which the script doesn't
+    // bind itself, where it has a program.
+    let program_words: Vec<(&str, ProgramWord)> = match entry {
+        None => Vec::new(),
+        Some(_) => (globals.iter())
+            .filter(|(name, _)| !bound.contains(name))
+            .filter_map(|(name, value)| Some((name, ProgramWord::of(value)?)))
+            .collect(),
+    };
     let host = Host::new(script, state);
     let (outcome, steps) = Module::with_temp_heap(|module| {
+        // Each of them the module's own name while the top level runs,
+        // which refuses its call there; the word itself once it has, so
+        // that the program calls the word that it names in its call's own
+        // frame, as any word, the bound on its calls' depth as the guide
+        // says. Each is a value of the module's heap, not a frozen one,
+        // which the compiler would take as the name's constant. A value
+        // that the top level took of the name (`r = row`, a default
+        // argument, a comprehension there) keeps the guard, which forwards
+        // in the program, two frames deeper, so a chain of calls meets the
+        // bound two calls sooner, and which isn't equal to the word. The
+        // names stay the module's, among `Module::names`: a lookup of the
+        // script's own functions tells them from these by the binding's
+        // source or the callable's kind, not by the name alone.
+        for (name, word) in &program_words {
+            module.set(name, module.heap().alloc(word.clone()));
+        }
         let mut eval = Evaluator::new(&module);
         eval.extra = Some(&host);
         eval.set_max_callstack_size(STACK_SIZE)
             .expect("a new evaluator's stack size is unset");
         eval.set_max_tick_count(max_steps)
             .expect("a new evaluator's tick count is unset");
-        let outcome = eval.eval_module(ast, &globals).map(|_| ());
+        let mut outcome = eval.eval_module(ast, &globals).map(|_| ());
+        if let (Ok(()), Some(entry)) = (&outcome, entry) {
+            for (name, word) in &program_words {
+                module.set(name, word.word());
+            }
+            outcome = call_entry(&mut eval, &globals, &host, entry);
+        }
         (outcome, eval.get_total_tick_count())
     });
     let outcome = match outcome {

@@ -1,21 +1,22 @@
 """A segment that continues a rail's continuation on another layer."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-rail_end = terminal("rail_end", source = "top.rail")
-lead = junction("lead", layer = "m1")
-segment("on", rail_end, lead, layer = "m1", direction = "right", continues = True)
-segment(
-    "further",
-    lead,
-    junction("far", layer = "m2"),
-    layer = "m2",
-    direction = "right",
-    continues = True,
-)
+    rail_end = terminal("rail_end", source = "top.rail")
+    lead = junction("lead", layer = "m1")
+    segment("on", rail_end, lead, layer = "m1", direction = "right", continues = True)
+    segment(
+        "further",
+        lead,
+        junction("far", layer = "m2"),
+        layer = "m2",
+        direction = "right",
+        continues = True,
+    )

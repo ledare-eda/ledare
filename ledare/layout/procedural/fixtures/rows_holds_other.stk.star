@@ -1,3 +1,4 @@
 """A list of rows that holds a row's name."""
 
-place_rows(["pair"])
+def layout():
+    place_rows(["pair"])

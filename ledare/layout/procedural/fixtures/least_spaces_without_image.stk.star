@@ -1,13 +1,14 @@
 """A relaxation of a net without its image's, which a script may state
 after it, failing after the run at its word."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-least_spaces(nets = ["outp"], layers = ["m2"], why = "outp's track is dense")
-least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")
+    least_spaces(nets = ["outp"], layers = ["m2"], why = "outp's track is dense")
+    least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")

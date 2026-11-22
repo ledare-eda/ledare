@@ -5,44 +5,45 @@ from it; their images outp's and inn's, each copy named after the image
 and in the order in which the things hold their parts, the landing's and
 the access's cuts its image's too."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[left] = contacts("pair", "outn")
-[right] = contacts("pair", "outp")
-[inp] = gate("pair", "inp")
-[inn] = gate("pair", "inn")
-track = collect("outn_track", [left], layer = "m2", side = "up")
-column = land("outn_column", track, top = "m3", cuts = "two_x")
-bend = junction("outn_bend", layer = "m3")
-rise = segment("outn_rise", column, bend, layer = "m3", direction = "up")
-out = segment(
-    "outn_out",
-    bend,
-    boundary("outn_edge", layer = "m3", side = "left"),
-    layer = "m3",
-    direction = "left",
-)
-lift = access("inp_lift", inp, layer = "m2", side = "down", cuts = "two_y")
-feed = segment(
-    "inp_feed",
-    lift.landing,
-    junction("inp_end", layer = "m2"),
-    layer = "m2",
-    direction = "left",
-)
-outp = image(
-    "outp_side",
-    [track, column, rise, out, lift, feed],
-    kind = "mirror_x",
-    attach = {left: right, inp: inn},
-    about = (inp, inn),
-)
-export("outn", out)
-export("outp", outp.counterpart(out))
-left_of(column, outp.counterpart(column))
+    [left] = contacts("pair", "outn")
+    [right] = contacts("pair", "outp")
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    track = collect("outn_track", [left], layer = "m2", side = "up")
+    column = land("outn_column", track, top = "m3", cuts = "two_x")
+    bend = junction("outn_bend", layer = "m3")
+    rise = segment("outn_rise", column, bend, layer = "m3", direction = "up")
+    out = segment(
+        "outn_out",
+        bend,
+        boundary("outn_edge", layer = "m3", side = "left"),
+        layer = "m3",
+        direction = "left",
+    )
+    lift = access("inp_lift", inp, layer = "m2", side = "down", cuts = "two_y")
+    feed = segment(
+        "inp_feed",
+        lift.landing,
+        junction("inp_end", layer = "m2"),
+        layer = "m2",
+        direction = "left",
+    )
+    outp = image(
+        "outp_side",
+        [track, column, rise, out, lift, feed],
+        kind = "mirror_x",
+        attach = {left: right, inp: inn},
+        about = (inp, inn),
+    )
+    export("outn", out)
+    export("outp", outp.counterpart(out))
+    left_of(column, outp.counterpart(column))

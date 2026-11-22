@@ -2,19 +2,20 @@
 m2, a column up from the collector's spine and the tail's gate's access,
 the ground's strap to its rail, each exported or ordered."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-track = collect("vss_track", contacts("tail", "vss"), layer = "m2", side = "down")
-top = via("vss_top", bottom = "m2", top = "m3")
-column = segment("vss_column", track.spine, top, layer = "m2", direction = "right")
-[bias] = gate("tail", "bias")
-reach = access("bias_reach", bias, layer = "m2", side = "down")
-rail_pin = terminal("ground_pin", source = "ground.rail")
-export("vss", rail_pin)
-left_of(reach.landing, top)
+    track = collect("vss_track", contacts("tail", "vss"), layer = "m2", side = "down")
+    top = via("vss_top", bottom = "m2", top = "m3")
+    column = segment("vss_column", track.spine, top, layer = "m2", direction = "right")
+    [bias] = gate("tail", "bias")
+    reach = access("bias_reach", bias, layer = "m2", side = "down")
+    rail_pin = terminal("ground_pin", source = "ground.rail")
+    export("vss", rail_pin)
+    left_of(reach.landing, top)

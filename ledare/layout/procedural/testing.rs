@@ -68,6 +68,25 @@ pub(crate) fn outcome(text: &str) -> String {
     }
 }
 
+/// The script whose program, `layout()`, is `body`, its lines indented
+/// under the function's: its words run there, as none but the reading
+/// words run at the top level.
+pub(crate) fn program(body: &str) -> String {
+    let mut text = String::from("def layout():\n");
+    for line in body.lines() {
+        text.push_str("    ");
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
+/// The script whose top level is `body`, its program, `layout()`, doing
+/// nothing: what the reading words read there.
+pub(crate) fn top_level(body: &str) -> String {
+    format!("{body}\ndef layout():\n    pass\n")
+}
+
 /// The first line of what `text` gives: an error's place and message.
 pub(crate) fn error(text: &str) -> String {
     outcome(text).lines().next().unwrap_or_default().to_string()

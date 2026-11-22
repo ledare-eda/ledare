@@ -3,36 +3,37 @@ an m2 segment down to a junction and one up to the cell's top edge; their
 images the pair's outn drain's, the segments' directions and the
 boundary's edge turned."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[upper] = contacts("loads", "outn")
-[lower] = contacts("pair", "outn")
-reach = access("upper_reach", upper, layer = "m2", side = "down")
-down = segment(
-    "upper_down",
-    reach.landing,
-    junction("meet", layer = "m2"),
-    layer = "m2",
-    direction = "down",
-)
-up = segment(
-    "upper_up",
-    reach.landing,
-    boundary("upper_edge", layer = "m2", side = "top"),
-    layer = "m2",
-    direction = "up",
-)
-low = image(
-    "lower_side",
-    [reach, down, up],
-    kind = "mirror_y",
-    attach = {upper: lower},
-    about = (upper, lower),
-)
-export("outn", low.counterpart(up))
+    [upper] = contacts("loads", "outn")
+    [lower] = contacts("pair", "outn")
+    reach = access("upper_reach", upper, layer = "m2", side = "down")
+    down = segment(
+        "upper_down",
+        reach.landing,
+        junction("meet", layer = "m2"),
+        layer = "m2",
+        direction = "down",
+    )
+    up = segment(
+        "upper_up",
+        reach.landing,
+        boundary("upper_edge", layer = "m2", side = "top"),
+        layer = "m2",
+        direction = "up",
+    )
+    low = image(
+        "lower_side",
+        [reach, down, up],
+        kind = "mirror_y",
+        attach = {upper: lower},
+        about = (upper, lower),
+    )
+    export("outn", low.counterpart(up))

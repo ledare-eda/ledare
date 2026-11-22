@@ -1,3 +1,4 @@
 """A length that is no int."""
 
-rules().snap_down(7.5)
+def layout():
+    rules().snap_down(7.5)

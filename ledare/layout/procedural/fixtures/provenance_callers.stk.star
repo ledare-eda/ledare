@@ -2,14 +2,6 @@
 provenance holds the call of its word and, the innermost first, the calls
 of the functions that made it."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
-
 def _lift(name, terminal):
     """An access of `terminal` up to m2, named `name`."""
     return access(name, terminal, layer = "m2", side = "down")
@@ -18,4 +10,13 @@ def _lifts(terminals):
     """The accesses of `terminals`, each named by its index."""
     return [_lift("lift%d" % i, t) for i, t in enumerate(terminals)]
 
-_lifts(contacts("tail", "vss"))
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+
+    _lifts(contacts("tail", "vss"))

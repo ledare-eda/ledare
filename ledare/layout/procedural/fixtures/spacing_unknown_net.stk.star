@@ -1,12 +1,13 @@
 """A statement that passes alone and fails against the circuit: a spacing
 of a net that the circuit lacks."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-spacing(["typo"], ["vss"], times = 2)
+    spacing(["typo"], ["vss"], times = 2)

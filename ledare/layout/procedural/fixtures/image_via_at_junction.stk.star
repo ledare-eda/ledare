@@ -4,33 +4,34 @@ the via to a tip; the via's copy at the junction's copy, the stem's copy
 turned left and ending there, the branch's copy starting at the via's copy
 and still up."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[inp] = gate("pair", "inp")
-[inn] = gate("pair", "inn")
-reach = access("reach", inp, layer = "m2", side = "down")
-joint = junction("joint", layer = "m2")
-stem = segment("stem", reach.landing, joint, layer = "m2", direction = "right")
-lift = via("lift", bottom = "m2", top = "m3", at = joint)
-branch = segment(
-    "branch",
-    lift,
-    junction("tip", layer = "m3"),
-    layer = "m3",
-    direction = "up",
-)
-other = image(
-    "other",
-    [reach, stem, lift, branch],
-    kind = "mirror_x",
-    attach = {inp: inn},
-    about = (inp, inn),
-)
-export("inp", stem)
-export("inn", other.counterpart(stem))
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    reach = access("reach", inp, layer = "m2", side = "down")
+    joint = junction("joint", layer = "m2")
+    stem = segment("stem", reach.landing, joint, layer = "m2", direction = "right")
+    lift = via("lift", bottom = "m2", top = "m3", at = joint)
+    branch = segment(
+        "branch",
+        lift,
+        junction("tip", layer = "m3"),
+        layer = "m3",
+        direction = "up",
+    )
+    other = image(
+        "other",
+        [reach, stem, lift, branch],
+        kind = "mirror_x",
+        attach = {inp: inn},
+        about = (inp, inn),
+    )
+    export("inp", stem)
+    export("inn", other.counterpart(stem))

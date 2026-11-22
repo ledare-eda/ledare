@@ -11,6 +11,9 @@
 //!   and record into the host's own state through the run's [`Host`], the
 //!   evaluator's `extra`. It gives the error that stopped the run, as a
 //!   [`Diagnostic`], which [`Diagnostic::render`] shows at its place.
+//!   [`evaluate_calling`] runs it, then calls the function of the script's
+//!   that is its program, as the layout's host calls `layout()`; the words
+//!   that [`program_words`] gives are refused at the script's top level.
 //! - [`Place`] is where a word's call stands, with the calls of the
 //!   script's own functions that made it.
 //! - [`read_parameters`] reads the parameters as `p()` gives them, as
@@ -29,6 +32,7 @@
 
 mod diagnostic;
 mod place;
+mod program;
 mod reading;
 mod run;
 #[cfg(test)]
@@ -38,8 +42,9 @@ mod words;
 
 pub use diagnostic::Diagnostic;
 pub use place::{Place, line_and_column};
+pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
-pub use run::{Host, MAX_STEPS, Script, evaluate, globals, steps_error};
+pub use run::{Host, MAX_STEPS, Script, evaluate, evaluate_calling, globals, steps_error};
 pub use values::{MessageValue, QuantityValue};
 pub use words::{
     Call, Keywords, bool_of, described, known_keywords, listed, nearest, no_keywords, str_of, strs,

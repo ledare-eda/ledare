@@ -25,6 +25,7 @@ use crate::stating::state_cuts;
 use crate::things::{
     Access, Axis, Collector, Image, Kind, Segment, Thing, Transform, Via, contents,
 };
+use crate::words::layout_call;
 
 /// A copy of `thing` under the image `name` by `kind`, of `copies`, the
 /// copies of its parts, as `Design.transform` copies it: named after the
@@ -130,7 +131,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "image")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(
             &call,

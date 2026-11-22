@@ -5,4 +5,5 @@ def _chain(k):
         return 0
     return _chain(k - 1) + 1
 
-_chain(100)
+def layout():
+    _chain(100)

@@ -1,7 +1,8 @@
 """A ring whose top rail stands below its bottom rail."""
 
-place_rows([
-    rail("ring_bottom", "vss", ring = "ring_top"),
-    row("tail", "M0", sd = "up"),
-    rail("ring_top", "vss"),
-])
+def layout():
+    place_rows([
+        rail("ring_bottom", "vss", ring = "ring_top"),
+        row("tail", "M0", sd = "up"),
+        rail("ring_top", "vss"),
+    ])

@@ -1,9 +1,9 @@
-use crate::testing::{ROWS, error, outcome};
+use crate::testing::{ROWS, error, outcome, program};
 
 /// The error of `routing`, on the rows that every test places, without its
 /// place.
 fn refusal(routing: &str) -> String {
-    let shown = error(&format!("rows = place_rows({ROWS})\n{routing}\n"));
+    let shown = error(&program(&format!("rows = place_rows({ROWS})\n{routing}\n")));
     shown
         .split_once(": ")
         .map_or(shown.clone(), |(_, message)| message.to_string())
@@ -12,7 +12,7 @@ fn refusal(routing: &str) -> String {
 /// What `routing` gives on the rows that every test places: its outputs'
 /// lines from the graph's nodes on.
 fn graph(routing: &str) -> String {
-    let shown = outcome(&format!("rows = place_rows({ROWS})\n{routing}\n"));
+    let shown = outcome(&program(&format!("rows = place_rows({ROWS})\n{routing}\n")));
     match shown.find("nodes:\n") {
         Some(at) => shown[at..].to_string(),
         None => shown,
@@ -96,7 +96,7 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "j = junction(\"j\", layer = \"m1\")\njunction(\"j\", layer = \"m2\")",
-            "the name `j` is given twice, first at line 2",
+            "the name `j` is given twice, first at line 3",
         ),
         (
             "[t] = contacts(\"tail\", \"tail\")\naccess(\"a\", t, layer = \"m1\", side = \"up\")",
@@ -128,7 +128,7 @@ fn a_word_that_reads_the_placed_rows_is_refused_before_them() {
         "gate(\"pair\", \"inp\")",
         "bound(\"pair\")",
     ] {
-        let shown = error(&format!("{word}\n"));
+        let shown = error(&program(word));
         assert!(
             shown.ends_with("reads the placed rows: call `place_rows` first"),
             "{shown}"
@@ -139,11 +139,11 @@ fn a_word_that_reads_the_placed_rows_is_refused_before_them() {
 #[test]
 fn a_contact_is_one_terminal_however_many_calls_name_it() {
     // Equal handles, which key a dict as one.
-    let shown = error(&format!(
+    let shown = error(&program(&format!(
         "place_rows({ROWS})\na = contacts(\"pair\", \"tail\")\n\
          b = contacts(\"pair\", \"tail\")\n\
          fail(str(a == b and len({{t: 1 for t in a + b}}) == len(a)))\n"
-    ));
+    )));
     assert!(shown.ends_with(": True"), "{shown}");
 }
 

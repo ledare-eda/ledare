@@ -16,7 +16,6 @@ units = ["R%d" % k for k in range(p().top_units + p().bottom_units)]
 # Every other unit turned over, the last upright, its ground end at the
 # bottom above the tap's rail: an even chain turns the first.
 turned = units[len(units) % 2::2]
-place_rows([resistors("chain", " ".join(units), turned = turned)])
 
 # The joint between the legs is at the last top unit's b end: at the row's
 # top where that unit is turned over, else at its bottom.
@@ -211,7 +210,9 @@ def _chain_on_m2():
     vss = _strap("vss", rise, "right", width)
     _beside(vin, out, vss)
 
-if pdk() == "gf180mcuD":
-    _chain_on_m2()
-else:
-    _chain_on_m1()
+def layout():
+    place_rows([resistors("chain", " ".join(units), turned = turned)])
+    if pdk() == "gf180mcuD":
+        _chain_on_m2()
+    else:
+        _chain_on_m1()

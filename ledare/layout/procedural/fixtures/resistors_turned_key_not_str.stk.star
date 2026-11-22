@@ -1,3 +1,4 @@
 """A row of resistors whose dict has a key that is no unit's name."""
 
-resistors("divider", "R0 R1", turned = {"R0": 180, 1: 180})
+def layout():
+    resistors("divider", "R0 R1", turned = {"R0": 180, 1: 180})

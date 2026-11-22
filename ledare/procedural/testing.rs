@@ -1,6 +1,7 @@
 //! What the crate's tests share: the parameters of fixtures/*.txtpb, and a
 //! run of a script with a word of the tests' own, `note`, which records the
-//! repr of each value that it is given in the host's state.
+//! repr of each value that it is given in the host's state, and with one
+//! that the script's program alone may call, `mark`.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -17,7 +18,8 @@ use starlark::values::list::ListRef;
 use starlark::values::none::NoneType;
 
 use crate::{
-    Call, Host, Keywords, MAX_STEPS, Script, bool_of, evaluate, known_keywords, str_of, strs,
+    Call, Diagnostic, Host, Keywords, MAX_STEPS, Script, bool_of, evaluate, evaluate_calling,
+    known_keywords, program_words, str_of, strs,
 };
 
 /// The name that the tests' scripts are given.
@@ -63,7 +65,8 @@ pub(crate) struct Notes(pub RefCell<Vec<String>>);
 /// `takes(known, **kwargs)`, which refuses each keyword but those of the
 /// list of strs `known`, as a word of a host's refuses them; and
 /// `truth(value)` and `names(value)`, which record a bool and a list of
-/// strs as `bool_of` and `strs` read them.
+/// strs as `bool_of` and `strs` read them; and `top_level()`, whether the
+/// script's top level runs ([`Host::at_top_level`]).
 #[starlark_module]
 pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
     fn takes<'v>(
@@ -118,6 +121,50 @@ pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
             .push(names.join(" "));
         Ok(NoneType)
     }
+
+    fn top_level(eval: &mut Evaluator<'_, '_, '_>) -> starlark::Result<bool> {
+        Ok(Host::of(eval).at_top_level())
+    }
+}
+
+/// The tests' word that the script's program alone may call: `mark(value)`,
+/// which records "mark" and `value`'s repr.
+#[starlark_module]
+fn marking_words(builder: &mut GlobalsBuilder) {
+    fn mark<'v>(
+        #[starlark(require = pos)] value: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let notes = Host::of(eval).state::<Notes>();
+        notes
+            .0
+            .borrow_mut()
+            .push(format!("mark {}", value.to_repr()));
+        Ok(NoneType)
+    }
+}
+
+/// The tests' words of a script whose program the host calls: `test_words`,
+/// and `mark`, which the program alone may call ([`program_words`]).
+fn program_test_words(builder: &mut GlobalsBuilder) {
+    test_words(builder);
+    program_words(builder, marking_words, |word| {
+        format!("`{word}` is called at the top level")
+    });
+}
+
+/// What `notes` noted, a line each, or else `outcome`'s error rendered at
+/// its place in `text`.
+fn shown(text: &str, notes: Notes, outcome: Result<(), Diagnostic>) -> String {
+    match outcome {
+        Ok(()) => notes
+            .0
+            .into_inner()
+            .iter()
+            .map(|note| format!("{note}\n"))
+            .collect(),
+        Err(diagnostic) => diagnostic.render(NAME, text),
+    }
 }
 
 /// What `text` gives with `parameters` and at most `max_steps` steps: what
@@ -127,16 +174,24 @@ pub(crate) fn run(text: &str, parameters: DynamicMessage, max_steps: u64) -> (St
     let script = Script::new(NAME, text.to_string(), parameters);
     let notes = Notes::default();
     let (outcome, steps) = evaluate(&script, test_words, &notes, max_steps);
-    let shown = match outcome {
-        Ok(()) => notes
-            .0
-            .into_inner()
-            .iter()
-            .map(|note| format!("{note}\n"))
-            .collect(),
-        Err(diagnostic) => diagnostic.render(NAME, text),
-    };
-    (shown, steps)
+    (shown(text, notes, outcome), steps)
+}
+
+/// What `text` gives with the tests' parameters and at most `max_steps`
+/// steps once its top level has run and its function `entry` has been
+/// called ([`evaluate_calling`]), `mark` its program's alone; and the steps
+/// that it took.
+pub(crate) fn call(text: &str, entry: &str, max_steps: u64) -> (String, u64) {
+    let script = Script::new(NAME, text.to_string(), parameters());
+    let notes = Notes::default();
+    let (outcome, steps) = evaluate_calling(&script, program_test_words, &notes, entry, max_steps);
+    (shown(text, notes, outcome), steps)
+}
+
+/// What `text` gives with the tests' parameters once its top level has
+/// run and its function `entry` has been called.
+pub(crate) fn called(text: &str, entry: &str) -> String {
+    call(text, entry, MAX_STEPS).0
 }
 
 /// What `text` gives with the tests' parameters.

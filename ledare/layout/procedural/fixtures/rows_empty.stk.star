@@ -1,3 +1,4 @@
 """A list of no rows."""
 
-place_rows([])
+def layout():
+    place_rows([])

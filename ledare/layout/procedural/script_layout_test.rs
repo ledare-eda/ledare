@@ -112,9 +112,9 @@ fn main() {
     );
     let text = String::from_utf8(read(&directory, "expanded.txt")).expect("UTF-8");
     assert!(text.starts_with("declarations:\n  frame \"\"\n"), "{text}");
-    assert!(text.contains(" at fixture.stk.star:9\n"), "{text}");
+    assert!(text.contains(" at fixture.stk.star:10\n"), "{text}");
     assert!(
-        text.contains("  ground_pin: fixture.stk.star:16:12: the terminal `ground_pin`"),
+        text.contains("  ground_pin: fixture.stk.star:17:16: the terminal `ground_pin`"),
         "{text}"
     );
     for (_, name) in OUTPUTS {
@@ -129,10 +129,10 @@ fn main() {
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
     assert!(
-        out.starts_with("blocks/fixture/fixture.stk.star:4:1: "),
+        out.starts_with("blocks/fixture/fixture.stk.star:5:5: "),
         "{out}"
     );
-    assert!(out.contains("fixture.stk.star:5: "), "{out}");
+    assert!(out.contains("fixture.stk.star:6: "), "{out}");
     for (_, name) in OUTPUTS {
         assert!(
             !directory.join(name).exists(),
@@ -150,7 +150,7 @@ fn main() {
     let out = String::from_utf8_lossy(&overflows.stdout);
     assert_eq!(overflows.status.code(), Some(1), "{out}{overflows:?}");
     assert!(
-        out.starts_with("blocks/fixture/fixture.stk.star:4:1: a row would stand "),
+        out.starts_with("blocks/fixture/fixture.stk.star:5:5: a row would stand "),
         "{out}"
     );
     for (_, name) in OUTPUTS {

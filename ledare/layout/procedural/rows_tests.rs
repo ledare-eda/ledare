@@ -1,11 +1,15 @@
-use crate::testing::{ROWS, error, outcome};
+use crate::testing::{ROWS, error, outcome, program};
 
 #[test]
 fn a_rows_name_is_a_stick_diagrams_label() {
     // A name as Python reads one, Unicode's included, as a label of a
     // diagram's; neither a text of no name nor one that Python reads as
     // another, nor a keyword.
-    let declared = |name: &str| error(&format!("row(\"{name}\", \"M1 M2\", sd = \"up\")\n"));
+    let declared = |name: &str| {
+        error(&program(&format!(
+            "row(\"{name}\", \"M1 M2\", sd = \"up\")"
+        )))
+    };
     for name in ["pair", "_spare", "rés", "Ω1"] {
         assert!(declared(name).contains("is in no `place_rows"), "{name}");
     }
@@ -17,22 +21,22 @@ fn a_rows_name_is_a_stick_diagrams_label() {
 #[test]
 fn a_rect_reads_its_centre_rounded_down() {
     // Starlark's `//` rounds down, as Python's does.
-    let text = format!(
+    let text = program(&format!(
         "rows = place_rows({ROWS})\n\
          fail(str(all([p.rect.cx == (p.rect.x0 + p.rect.x1) // 2 and \
          p.rect.cy == (p.rect.y0 + p.rect.y1) // 2 for p in rows.pins.values()])))\n"
-    );
+    ));
     assert!(error(&text).ends_with(": True"), "{}", error(&text));
 }
 
 #[test]
 fn each_rows_source_is_the_scripts_file_and_its_words_line() {
-    let shown = outcome(&format!("\n\nplace_rows({ROWS})\n"));
+    let shown = outcome(&program(&format!("\n\nplace_rows({ROWS})")));
     let pair = shown
         .lines()
         .find(|line| line.contains("M1 M2"))
         .unwrap_or_default();
-    assert!(pair.ends_with(" at test.stk.star:3"), "{shown}");
+    assert!(pair.ends_with(" at test.stk.star:4"), "{shown}");
 }
 
 #[test]
@@ -137,7 +141,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`gaps` is an int: a list of gaps, each of `least_gap(...)` or `exact_gap(...)`",
         ),
     ] {
-        let shown = error(&format!("{script}\n"));
+        let shown = error(&program(script));
         let message_of = shown
             .split_once(": ")
             .map_or(shown.as_str(), |(_, message)| message);

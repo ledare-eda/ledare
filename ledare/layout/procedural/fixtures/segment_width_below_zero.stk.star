@@ -1,12 +1,13 @@
 """A segment's width below 0."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-a = junction("a", layer = "m2")
-segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", width = -10)
+    a = junction("a", layer = "m2")
+    segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", width = -10)

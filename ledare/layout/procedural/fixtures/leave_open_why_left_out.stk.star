@@ -1,3 +1,4 @@
 """A `leave_open` without its reason."""
 
-leave_open("m3")
+def layout():
+    leave_open("m3")

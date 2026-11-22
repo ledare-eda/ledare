@@ -1,3 +1,4 @@
 """A method that takes no keyword."""
 
-rules().width("m1", other = "m2")
+def layout():
+    rules().width("m1", other = "m2")

@@ -1,20 +1,21 @@
 """A spine's gap between two contacts that aren't neighbours in the list's
 order."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-tails = contacts("pair", "tail")
-collect(
-    "track",
-    tails,
-    layer = "m2",
-    side = "up",
-    spine = (tails[0], tails[2]),
-    spine_layer = "m3",
-)
+    tails = contacts("pair", "tail")
+    collect(
+        "track",
+        tails,
+        layer = "m2",
+        side = "up",
+        spine = (tails[0], tails[2]),
+        spine_layer = "m3",
+    )

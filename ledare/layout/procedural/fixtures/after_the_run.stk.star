@@ -2,13 +2,14 @@
 order of the text: a row that no `place_rows` took, a terminal that
 nothing meets, and a relaxation of a net without its image's."""
 
-spare = row("spare", "M0", sd = "up")
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
-terminal("unmet", source = "ground.rail")
-least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")
+def layout():
+    spare = row("spare", "M0", sd = "up")
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+    terminal("unmet", source = "ground.rail")
+    least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")

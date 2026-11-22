@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::{self, error, outcome, run};
+use crate::testing::{self, called, error, outcome, run};
 
 #[test]
 fn the_hosts_words_record_into_its_state() {
@@ -115,5 +115,131 @@ fn parameters_that_dont_read_fail_ps_call() {
     assert_eq!(
         shown.lines().next(),
         Some("test.star:2:1: `p().width` is 0.0005 µm, which is no whole number of nm")
+    );
+}
+
+#[test]
+fn a_called_function_runs_once_the_top_level_has_off_it() {
+    let script = "note(top_level())\ndef main():\n    note(top_level())\nnote(1)\n";
+    assert_eq!(called(script, "main"), "True\n1\nFalse\n");
+    // Without an entry, every word runs at the top level.
+    assert_eq!(outcome("def f():\n    note(top_level())\nf()\n"), "True\n");
+}
+
+#[test]
+fn a_called_functions_error_stands_at_its_place() {
+    assert_eq!(
+        called("def main():\n    fail(\"x\")\n", "main")
+            .lines()
+            .next(),
+        Some("test.star:2:5: fail: x")
+    );
+}
+
+#[test]
+fn the_called_function_is_one_of_no_parameters_that_returns_none() {
+    for (script, message) in [
+        (
+            "x = 1\n",
+            "test.star: the script defines no `main`: its program is `def main():`, a function \
+             of no parameters, which the host calls once the top level, which defines its \
+             functions and values, has run",
+        ),
+        (
+            "def main(a, b = 1):\n    pass\n",
+            "test.star:1:5: `main` takes parameters, `main(a, b = 1)`: the host calls the \
+             script's program with none, as `def main():`, and the script reads the variant's \
+             parameters by `p()`",
+        ),
+        (
+            "def main():\n    return [1]\n",
+            "test.star: `main()` returns a list: the script's program returns None, as the host \
+             reads what its words recorded, not what it returns",
+        ),
+    ] {
+        let shown = called(script, "main");
+        assert_eq!(shown.lines().next(), Some(message), "{script}");
+    }
+}
+
+#[test]
+fn the_called_function_is_the_modules_own_def_at_its_top_level() {
+    // A value, a lambda, a function that another makes, a `def` within an
+    // `if`, and a second binding of the name: each refused at the binding,
+    // before the top level runs (nothing is noted).
+    let refusal = "`main` is bound here otherwise than by the module's own `def main():` at its \
+                   top level, as a lambda, a function that another makes or a second binding: \
+                   the script's program is `def main():`, a function of no parameters, which \
+                   the host calls";
+    for (script, place) in [
+        ("note(1)\nmain = 1\n", "2:1"),
+        (
+            "note(1)\ndef draw():\n    pass\nmain = lambda: draw()\n",
+            "4:1",
+        ),
+        (
+            "note(1)\ndef _make():\n    def main():\n        pass\n    return main\nmain = _make()\n",
+            "6:1",
+        ),
+        ("if True:\n    def main():\n        pass\n", "2:9"),
+        ("def main():\n    pass\nmain = None\n", "3:1"),
+        ("def main():\n    pass\nfor main in []:\n    pass\n", "3:5"),
+    ] {
+        let shown = called(script, "main");
+        assert_eq!(
+            shown.lines().next(),
+            Some(format!("test.star:{place}: {refusal}").as_str()),
+            "{script}"
+        );
+    }
+}
+
+#[test]
+fn the_called_function_may_be_read_as_a_value() {
+    // A name that reads the program, at the top level and in a function,
+    // binds nothing.
+    assert_eq!(
+        called(
+            "def main():\n    note(1)\nSAME = main\ndef _f():\n    return main\nnote(SAME == _f())\n",
+            "main"
+        ),
+        "True\n1\n"
+    );
+}
+
+#[test]
+fn the_called_function_may_be_private() {
+    // As a subcell's function, `_cut`, which `Module::get` doesn't see.
+    assert_eq!(
+        called("def _cut():\n    note(top_level())\n", "_cut"),
+        "False\n"
+    );
+}
+
+#[test]
+fn the_top_level_and_the_called_function_share_one_bound_of_steps() {
+    let looping = "for k in range(40):\n    pass\n";
+    let top = format!("{looping}def main():\n    pass\n");
+    let program = format!(
+        "def main():\n{}",
+        looping
+            .lines()
+            .map(|l| format!("    {l}\n"))
+            .collect::<String>()
+    );
+    let both = format!("{looping}{program}");
+    let alone = |text: &str| testing::call(text, "main", MAX_STEPS).1;
+    let (top_steps, program_steps) = (alone(&top), alone(&program));
+    let bound = top_steps.max(program_steps) + 1;
+    assert!(
+        bound < top_steps + program_steps,
+        "{top_steps} {program_steps}"
+    );
+    for text in [&top, &program] {
+        assert_eq!(testing::call(text, "main", bound).0, "", "{text}");
+    }
+    assert_eq!(
+        testing::call(&both, "main", bound).0,
+        steps_error().render(testing::NAME, &both)
     );
 }

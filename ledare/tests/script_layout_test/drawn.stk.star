@@ -16,16 +16,6 @@ is reached on m3 by an access."""
 # fits exactly.
 PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
 
-place_rows([
-    row("pair", "M1 | M2", sd = "down"),
-    rail("ground", "vss"),
-])
-
-[inp] = gate("pair", "inp")
-[inn] = gate("pair", "inn")
-outn = contacts("pair", "outn")
-outp = contacts("pair", "outp")
-
 def _gate(net, terminal):
     """The gate `terminal` of `net`, reached on m3 above the row.
 
@@ -70,73 +60,85 @@ def _drain(net, drains):
     )
     return made + [column], foot, column
 
-gate_reach, gate_column = _gate("inp", inp)
-drain_made, foot, drain_column = _drain("outn", outn)
+def layout():
+    """The pair's rows and routes, M2's the image of M1's, and the cell's pins."""
+    place_rows([
+        row("pair", "M1 | M2", sd = "down"),
+        rail("ground", "vss"),
+    ])
 
-# M2's gate and drain, the images of M1's about the axis between the gates:
-# each contact of outn with outp's at its mirror place, the outermost with
-# the outermost.
-side = image(
-    "outp_side",
-    [gate_reach, gate_column] + drain_made,
-    kind = "mirror_x",
-    attach = dict([(inp, inn)] + list(zip(outn, reversed(outp)))),
-    about = (inp, inn),
-)
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    outn = contacts("pair", "outn")
+    outp = contacts("pair", "outp")
 
-# Each source contact strapped down to a pin of its own on the tap's rail.
-for i, contact in enumerate(contacts("pair", "vss")):
-    pin = terminal("vss_rail%d" % i, source = "ground.rail")
-    segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    gate_reach, gate_column = _gate("inp", inp)
+    drain_made, foot, drain_column = _drain("outn", outn)
 
-# The ground's column, beyond the row's right end, from a via on an m1
-# extension that continues the tap's rail up to the cell's top edge, its
-# whole run the ground's pin, at which a parent's wire joins it at any
-# height.
-landing = via("vss_landing", bottom = "m1", top = "m3")
-segment(
-    "vss_rail_on",
-    terminal("vss_rail_end", source = "ground.rail"),
-    landing,
-    layer = "m1",
-    direction = "right",
-    continues = True,
-)
-ground = segment(
-    "vss_column",
-    landing,
-    boundary("vss_top", layer = "m3", side = "top"),
-    layer = "m3",
-    direction = "up",
-    width = PIN_WIDTH,
-)
+    # M2's gate and drain, the images of M1's about the axis between the gates:
+    # each contact of outn with outp's at its mirror place, the outermost with
+    # the outermost.
+    side = image(
+        "outp_side",
+        [gate_reach, gate_column] + drain_made,
+        kind = "mirror_x",
+        attach = dict([(inp, inn)] + list(zip(outn, reversed(outp)))),
+        about = (inp, inn),
+    )
 
-export("inp", gate_column)
-export("inn", side.counterpart(gate_column))
-export("outn", drain_column)
-export("outp", side.counterpart(drain_column))
-export("vss", ground)
+    # Each source contact strapped down to a pin of its own on the tap's rail.
+    for i, contact in enumerate(contacts("pair", "vss")):
+        pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
 
-# The drains' feet between the row and its tap, and on m3 M2's columns and
-# foot left of the ground's column.
-above(bound("pair"), foot, bound("ground"), name = "outn_lane")
-above(bound("pair"), side.counterpart(foot), bound("ground"), name = "outp_lane")
-left_of(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
-left_of(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
-left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
+    # The ground's column, beyond the row's right end, from a via on an m1
+    # extension that continues the tap's rail up to the cell's top edge, its
+    # whole run the ground's pin, at which a parent's wire joins it at any
+    # height.
+    landing = via("vss_landing", bottom = "m1", top = "m3")
+    segment(
+        "vss_rail_on",
+        terminal("vss_rail_end", source = "ground.rail"),
+        landing,
+        layer = "m1",
+        direction = "right",
+        continues = True,
+    )
+    ground = segment(
+        "vss_column",
+        landing,
+        boundary("vss_top", layer = "m3", side = "top"),
+        layer = "m3",
+        direction = "up",
+        width = PIN_WIDTH,
+    )
 
-# The drains' tracks keep the PDK's least space on m3, a relaxation of each
-# drain stated by a call of its own, its image's after it, which the host
-# checks after the run and the drawing states with the others in one call.
-least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    export("inp", gate_column)
+    export("inn", side.counterpart(gate_column))
+    export("outn", drain_column)
+    export("outp", side.counterpart(drain_column))
+    export("vss", ground)
 
-# It leaves m3 and m4 open, where its parent, `placing`, joins its pins:
-# its diagram's tracks on m4 over the cell, landed on the pins by vias,
-# which a parent's diagram keeps off a cell's layers that it doesn't leave
-# open. On sky130A the cell would carry its own fill there. On gf180mcuD the
-# fill keeps a ring 6 um wide inside a block's box clear on every metal,
-# which leaves a cell this small no dummy squares, but marks its box closed
-# on a layer with the layer's blockage, Metal3_BLK and Metal4_BLK, which
-# leaving them open takes off, so that a parent's fill reaches over it.
-leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
+    # The drains' feet between the row and its tap, and on m3 M2's columns and
+    # foot left of the ground's column.
+    above(bound("pair"), foot, bound("ground"), name = "outn_lane")
+    above(bound("pair"), side.counterpart(foot), bound("ground"), name = "outp_lane")
+    left_of(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
+    left_of(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
+    left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
+
+    # The drains' tracks keep the PDK's least space on m3, a relaxation of each
+    # drain stated by a call of its own, its image's after it, which the host
+    # checks after the run and the drawing states with the others in one call.
+    least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+
+    # It leaves m3 and m4 open, where its parent, `placing`, joins its pins:
+    # its diagram's tracks on m4 over the cell, landed on the pins by vias,
+    # which a parent's diagram keeps off a cell's layers that it doesn't leave
+    # open. On sky130A the cell would carry its own fill there. On gf180mcuD the
+    # fill keeps a ring 6 um wide inside a block's box clear on every metal,
+    # which leaves a cell this small no dummy squares, but marks its box closed
+    # on a layer with the layer's blockage, Metal3_BLK and Metal4_BLK, which
+    # leaving them open takes off, so that a parent's fill reaches over it.
+    leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")

@@ -49,7 +49,7 @@ use statements::RowKind;
 use crate::host::Layout;
 use crate::recorder::{Declared, GapStated, Placed};
 use crate::values::{GapValue, RowValue};
-use crate::words::int_of;
+use crate::words::{int_of, layout_call};
 
 /// A row's `turned`, `value`, as Stick's: a dict of each name, a str, and
 /// its counterclockwise turn, an int, or a list of names, each turned 180,
@@ -177,7 +177,7 @@ fn gap_word<'v>(
     kwargs: DictRef<'v>,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
-    let call = Call::new(eval);
+    let call = layout_call(eval, word)?;
     before_placement(&call, word, "states a gap between rows", "state")?;
     no_keywords(&call, word, kwargs)?;
     let a = str_of(&call, "a", a, "a row's name, a str")?.to_string();
@@ -304,7 +304,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "row")?;
         row_before_placement(&call, "row")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "row", &keywords, &["sd", "dummies", "butted"])?;
@@ -367,7 +367,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "rail")?;
         row_before_placement(&call, "rail")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "rail", &keywords, &["contact_rows", "width", "ring"])?;
@@ -432,7 +432,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "resistors")?;
         row_before_placement(&call, "resistors")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "resistors", &keywords, &["turned"])?;
@@ -491,7 +491,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "capacitors")?;
         row_before_placement(&call, "capacitors")?;
         let keywords = Keywords::new(kwargs);
         if let Some(unknown) = keywords.unknown(&["contacts", "turned"]) {
@@ -579,7 +579,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "place_rows")?;
         let layout = Layout::of(call.host);
         let first = layout
             .recorder

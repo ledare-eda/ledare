@@ -7,8 +7,8 @@ declarations and the routing IR out, with no Python of the block's. The script
 declares its rows, places them once, reads the placed rows and the PDK's rules,
 and states its routing on them; the framework's drawing step lowers it, as it
 lowers a stick diagram's ([lowering.md](lowering.md) says what the lowering does
-with the IR). This guide says how to write one. Why scripts are as they are is
-in
+with the IR). Its program is a function, `def layout():`, which the host calls.
+This guide says how to write one. Why scripts are as they are is in
 [decisions/routing.md, Procedural layouts](decisions/routing.md#procedural-layouts).
 
 ## When a layout is a script
@@ -71,7 +71,49 @@ diagram is, a block's layout being one kind
 ([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
 double tail's procedural layout is a block of its own, ...").
 
+## Its program
+
+**A script's program is `def layout():`,** a function of no parameters that
+returns nothing, which the host calls once the script's top level has run. The
+top level holds the script's functions and plain values: its docstring first,
+then values that the reading words give (below) and its helpers, each of which
+`layout()` calls or reads, as `turned_rc_script.stk.star`'s, abridged:
+
+```python
+"""What it draws."""
+
+top = "m5" if pdk() == "gf180mcuD" else "m4"
+
+def _strap(net, layer, stops):
+    """`net`'s pin, a strap on `layer` from the cell's bottom edge to its top."""
+    ...
+
+def layout():
+    """The rows, and each pin's strap."""
+    place_rows([...])
+    ...
+    _strap("vss", top, [vss_rise, vss_joint])
+```
+
+Every word that declares, states or routes, `place_rows` and the rows' words
+among them, runs in `layout()` or in a function that it calls: one that the top
+level calls, through a helper too, is refused at its call, naming `layout()`,
+before its arguments are read. The reading words, `p()`, `value_in`, `pdk()`,
+`rules()` and `matched_nets`, work at the top level and in functions alike. The
+program is the module's own `def layout():`, a statement of the top level: a
+script that defines no `layout`, one that binds the name otherwise (a value, a
+lambda, a function that another makes, a `def` within an `if`, or a second
+binding), and a `layout` that takes parameters (the script reads the variant's
+by `p()`) are refused before the top level runs, at the binding; one that
+returns a value (the host reads what the words recorded) once it has run; each
+saying what to write. A value that a helper reads is the top level's or the
+helper's argument: a name that `layout()` assigns is its own, which no other
+function sees, so the double tail's `_supply` takes the placed rows from
+`layout()`, and reads `r`, the top level's `rules()`.
+
 ## What it reads
+
+A script reads these at its top level and in its functions alike:
 
 - **`p()`** and **`value_in`**, the block's parameters, read as a schematic
   script reads them
@@ -88,8 +130,10 @@ double tail's procedural layout is a block of its own, ...").
 - **`matched_nets(net)`**, the schematic's pair of `net` and its image, of `a`,
   `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
   finds and checks it.
-- **The placed rows**, the value that `place_rows` gives, and the attributes of
-  the handles that the routing's words give (below).
+
+Within `layout()` alone, as the words that give them run there, it reads the
+placed rows, the value that `place_rows` gives, and the attributes of the
+handles that the routing's words give (below).
 
 Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
 and no result of the lowering, which runs after the script, in the drawing's
@@ -177,16 +221,6 @@ its ties by:
 The fixture's script, its pair's routing one side and its image:
 
 ```python
-place_rows([
-    row("pair", "M1 | M2", sd = "down"),
-    rail("ground", "vss"),
-])
-
-[inp] = gate("pair", "inp")
-[inn] = gate("pair", "inn")
-outn = contacts("pair", "outn")
-outp = contacts("pair", "outp")
-
 def _drain(net, drains):
     """The drain's contacts `drains`, of `net`, left below the row.
 
@@ -205,16 +239,27 @@ def _drain(net, drains):
     column = segment(net + "_column", foot, bottom, layer = "m3", direction = "down")
     return made + [column], foot, column
 
-drain_made, foot, drain_column = _drain("outn", outn)
-side = image(
-    "outp_side",
-    drain_made,
-    kind = "mirror_x",
-    attach = dict(zip(outn, reversed(outp))),
-    about = (inp, inn),
-)
-export("outn", drain_column)
-export("outp", side.counterpart(drain_column))
+def layout():
+    """The pair's rows and routes, M2's the image of M1's, and the cell's pins."""
+    place_rows([
+        row("pair", "M1 | M2", sd = "down"),
+        rail("ground", "vss"),
+    ])
+
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    outn = contacts("pair", "outn")
+    outp = contacts("pair", "outp")
+    drain_made, foot, drain_column = _drain("outn", outn)
+    side = image(
+        "outp_side",
+        drain_made,
+        kind = "mirror_x",
+        attach = dict(zip(outn, reversed(outp))),
+        about = (inp, inn),
+    )
+    export("outn", drain_column)
+    export("outp", side.counterpart(drain_column))
 ```
 
 ## Statements
@@ -274,20 +319,20 @@ things with its place, and shows each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:
-  order there: d_column (conflict.stk.star:14:12) left of g_column (conflict.stk.star:14:12) on m3, ...
+  order there: d_column (conflict.stk.star:10:12) left of g_column (conflict.stk.star:10:12) on m3, ...
 Where the script writes them:
-conflict.stk.star:14:12: d_column: the segment `d_column` on m3, from `d_reach.via` up to `d_column_edge`
+conflict.stk.star:10:12: d_column: the segment `d_column` on m3, from `d_reach.via` up to `d_column_edge`
     return segment(name, start, edge, layer = "m3", direction = direction)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-conflict.stk.star:20:12: called here
-d_column = _column("d_column", drain.landing, "top", "up")
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+conflict.stk.star:28:16: called here
+    d_column = _column("d_column", drain.landing, "top", "up")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 A script's orders carry no label, so a conflict names one `order <name>`, and
 shows its place and callers after the others. The host bounds a script's work as
-a schematic script's: its calls nest 49 deep and it takes 1,000,000 steps at
-most.
+a schematic script's: its calls nest 49 deep, `layout()` among them, and it
+takes 1,000,000 steps at most, its top level's and its program's together.
 
 ## What the build does with it
 
@@ -328,11 +373,18 @@ block's.
 Buildifier's lint at every warning, as a schematic script
 ([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks a
 public function's docstring for `Args:` and `Returns:`, so a script's functions
-are private, `_drain`, each docstring opening with a summary line.
+are private, `_drain`, each docstring opening with a summary line. `layout`,
+public by the host's name, takes and returns nothing, and its docstring, which
+the lint asks of it where it holds more than a few statements, is a summary
+line.
 
 ## Starlark is not Python
 
 Python fails to parse in a script where it uses what Starlark lacks: `**`, `*`
 in a list or a tuple, a generator expression, an f-string, `while`, a class,
 `import` and `raise` (`fail(...)`). An integer division that rounds up is
-`-(-a // b)`.
+`-(-a // b)`. A name that a function assigns is the function's own throughout
+it, as Starlark has no `global`: `layout()` reads a top-level value that it
+doesn't assign, but a running sum that it adds to starts in `layout()`,
+`total = 0`, as `total += k` of a top-level `total` fails, read before its
+assignment.

@@ -49,7 +49,7 @@ use crate::stating::state_cuts;
 use crate::things::{
     Access, Area, Axis, Collector, Edge, Kind, Routing, Segment, Terminal, Thing, Via, Way, origin,
 };
-use crate::words::int_of;
+use crate::words::{int_of, layout_call};
 
 /// The placed rows, `placed`, which `word` reads; refused before
 /// `place_rows`.
@@ -438,7 +438,7 @@ fn order<'v>(
     kwargs: DictRef<'v>,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
-    let call = Call::new(eval);
+    let call = layout_call(eval, word)?;
     let keywords = Keywords::new(kwargs);
     known_keywords(&call, word, &keywords, &["layers", "name"])?;
     if args.items.len() < 2 {
@@ -561,7 +561,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "terminal")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "terminal", &keywords, &["source", "native_area"])?;
         let layout = Layout::of(call.host);
@@ -613,7 +613,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "contacts")?;
         contact_terminals(call, "contacts", row, net, kwargs, false, eval)
     }
 
@@ -625,7 +625,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "gate")?;
         contact_terminals(call, "gate", row, net, kwargs, true, eval)
     }
 
@@ -636,7 +636,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "bound")?;
         no_keywords(&call, "bound", kwargs)?;
         let layout = Layout::of(call.host);
         let thing = {
@@ -681,7 +681,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "junction")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "junction", &keywords, &["layer", "reaching"])?;
         let layout = Layout::of(call.host);
@@ -713,7 +713,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "boundary")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "boundary", &keywords, &["layer", "side"])?;
         let layout = Layout::of(call.host);
@@ -750,7 +750,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "via")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "via", &keywords, &["bottom", "top", "at", "cuts"])?;
         let layout = Layout::of(call.host);
@@ -804,7 +804,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "land")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "land", &keywords, &["top", "cuts"])?;
         let layout = Layout::of(call.host);
@@ -866,7 +866,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "segment")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(
             &call,
@@ -950,7 +950,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "access")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "access", &keywords, &["layer", "side", "cuts"])?;
         let layout = Layout::of(call.host);
@@ -1053,7 +1053,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "collect")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(
             &call,
@@ -1354,7 +1354,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
+        let call = layout_call(eval, "export")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "export", &keywords, &["run"])?;
         let net = str_of(&call, "net", net, "a port's net, a str")?;

@@ -1,19 +1,20 @@
 """A spine's contact that the list doesn't hold."""
 
-place_rows([
-    rail("top", "vdd"),
-    row("loads", "M3 M4", sd = "down"),
-    row("pair", "M1 M2", sd = "up"),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss"),
-])
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
 
-[bias] = gate("tail", "bias")
-collect(
-    "track",
-    contacts("tail", "vss"),
-    layer = "m2",
-    side = "down",
-    spine = bias,
-    spine_layer = "m3",
-)
+    [bias] = gate("tail", "bias")
+    collect(
+        "track",
+        contacts("tail", "vss"),
+        layer = "m2",
+        side = "down",
+        spine = bias,
+        spine_layer = "m3",
+    )

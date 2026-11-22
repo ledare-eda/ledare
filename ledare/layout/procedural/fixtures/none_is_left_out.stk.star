@@ -5,12 +5,13 @@ capacitor's rows with every keyword left out."""
 
 nothing = None if p().units > 0 else 1
 
-place_rows([
-    rail("top", "vdd", width = p().wire_width, ring = None),
-    row("loads", "M3 M4", sd = "down", dummies = None, butted = nothing),
-    row("pair", "M1 M2", sd = "up", dummies = nothing),
-    row("tail", "M0", sd = "up"),
-    rail("ground", "vss", contact_rows = None),
-    resistors("divider", "R0 R1", turned = None),
-    capacitors("cap", "C0", contacts = "left"),
-], gaps = None)
+def layout():
+    place_rows([
+        rail("top", "vdd", width = p().wire_width, ring = None),
+        row("loads", "M3 M4", sd = "down", dummies = None, butted = nothing),
+        row("pair", "M1 M2", sd = "up", dummies = nothing),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss", contact_rows = None),
+        resistors("divider", "R0 R1", turned = None),
+        capacitors("cap", "C0", contacts = "left"),
+    ], gaps = None)

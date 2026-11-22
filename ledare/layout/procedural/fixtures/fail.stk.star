@@ -1,3 +1,4 @@
 """The script's own `fail`."""
 
-fail("the fixture fails")
+def layout():
+    fail("the fixture fails")

@@ -1,10 +1,12 @@
 use super::*;
-use crate::testing::{ROWS, error, outcome};
+use crate::testing::{ROWS, error, outcome, program};
 
 /// The error of `statements`, after the rows that every test places,
 /// without its place.
 fn refusal(statements: &str) -> String {
-    let shown = error(&format!("rows = place_rows({ROWS})\n{statements}\n"));
+    let shown = error(&program(&format!(
+        "rows = place_rows({ROWS})\n{statements}\n"
+    )));
     shown
         .split_once(": ")
         .map_or(shown.clone(), |(_, message)| message.to_string())
@@ -117,7 +119,9 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
 
 #[test]
 fn width_of_no_value_states_nothing() {
-    let shown = outcome(&format!("place_rows({ROWS})\nwidth([\"outp\"], None)\n"));
+    let shown = outcome(&program(&format!(
+        "place_rows({ROWS})\nwidth([\"outp\"], None)\n"
+    )));
     assert!(!shown.contains("widened"), "{shown}");
     assert!(!shown.contains("widths:"), "{shown}");
 }

@@ -1,3 +1,4 @@
 """A gap below 0 nm."""
 
-least_gap("pair", "tail", -5)
+def layout():
+    least_gap("pair", "tail", -5)
