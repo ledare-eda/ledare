@@ -6,7 +6,7 @@ use crate::testing::{error, top_level};
 /// The words of a host's own, beside every host's (`p`, `value_in`) and
 /// Starlark's: these, the rows' (rows.rs), the routing's (routing.rs) and
 /// the statements' (stating.rs), every one that a script is given.
-const WORDS: [&str; 38] = [
+const WORDS: [&str; 40] = [
     "pdk",
     "rules",
     "matched_nets",
@@ -32,10 +32,12 @@ const WORDS: [&str; 38] = [
     "export",
     "left_of",
     "above",
+    "most_gap",
     "spacing",
     "width",
     "same_metal",
     "least_spaces",
+    "no_end_pads",
     "clear",
     "shield",
     "allow_unrelated_conductors",

@@ -27,16 +27,75 @@ use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use circuit_rust_proto::ledare::Package;
-use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width};
+use graph_rust_proto::ledare::routing::{Distance, Graph, SameMetal, Spacing, Width};
 use net_images_rust_proto::ledare::NetImages;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::Declarations;
 use placement_rust_proto::ledare::rows::declared_row::Row;
 use placement_rust_proto::ledare::rows::place_result;
 use procedural_layout::{Inputs, run};
+use statements_rust_proto::ledare::{Statement, statement};
 use stick_frontend::{Facts, PdkLayers, Schema};
 
 const PARAMETERS: &str = "ledare.procedural_layout_test.LayoutTestParameters";
+
+/// Of each case that names things of the graph, each of the script's names
+/// and the diagram's name of the same thing.
+const SAME: &[(&str, &[(&str, &str)])] = &[(
+    "gaps_and_pads.stk.star",
+    &[
+        ("outn_column", "outn_col/t_out-top"),
+        ("outp_column", "outp_col/t_out-top"),
+        ("bend", "bend@t_out"),
+        ("outn_end", "outn_end"),
+        ("outp_end", "outp_end"),
+    ],
+)];
+
+/// `name`, of the script of the case `case`, as the diagram names it.
+fn same(case: &str, name: &str) -> String {
+    SAME.iter()
+        .find(|(c, _)| *c == case)
+        .and_then(|(_, names)| names.iter().find(|(own, _)| *own == name))
+        .map_or(name, |(_, theirs)| theirs)
+        .to_string()
+}
+
+/// `statements`, each `no_end_pads`' `at` named as `rename` names its vias
+/// and sorted by those names, after checking that it was sorted by its
+/// own, as each format writes it.
+fn renamed(label: &str, statements: &[Statement], rename: impl Fn(&str) -> String) -> Vec<Vec<u8>> {
+    statements
+        .iter()
+        .map(|s| {
+            let mut s = s.clone();
+            if let Some(statement::Kind::NoEndPads(r)) = &mut s.kind {
+                assert!(r.at.is_sorted(), "{label}: `at` unsorted: {:?}", r.at);
+                let mut at: Vec<String> = r.at.iter().map(|v| rename(v)).collect();
+                at.sort();
+                r.at = at;
+            }
+            s.encode_to_vec()
+        })
+        .collect()
+}
+
+/// `graph`'s distances without their names and labels, each item named as
+/// `rename` names it.
+fn distances(graph: Option<&Graph>, rename: impl Fn(&str) -> String) -> Vec<Distance> {
+    let graph = graph.cloned().unwrap_or_default();
+    graph
+        .distances
+        .into_iter()
+        .map(|d| Distance {
+            name: String::new(),
+            label: String::new(),
+            first: rename(&d.first),
+            second: rename(&d.second),
+            ..d
+        })
+        .collect()
+}
 
 /// The file that an rlocation path names in the runfiles.
 fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
@@ -240,10 +299,17 @@ fn main() {
             // and labels, each format's text of its statement.
             let expanded = stick_expansion::expand(&variant, &outputs.rows, &facts)
                 .unwrap_or_else(|e| panic!("{diagram_name} on {name}: {e:?}"));
+            let theirs = |name: &str| name.to_string();
+            let ours = |name: &str| same(&script_name, name);
             assert_eq!(
-                messages_of(&outputs.expanded.statements),
-                messages_of(&expanded.statements),
+                renamed(&label, &outputs.expanded.statements, ours),
+                renamed(&label, &expanded.statements, theirs),
                 "{label}: the layout's statements differ from the diagram's"
+            );
+            assert_eq!(
+                distances(outputs.expanded.graph.as_option(), ours),
+                distances(expanded.graph.as_option(), theirs),
+                "{label}: the graph's distances differ from the diagram's"
             );
             assert_eq!(
                 messages_of(&outputs.expanded.open_layers),

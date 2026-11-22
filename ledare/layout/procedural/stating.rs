@@ -2,9 +2,9 @@
 //! (proposals/done/procedural_layouts.md, "Statements"): Stick's words, which
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
-//! it, `spacing`, `width`, `same_metal`, `least_spaces`, `clear`, `shield`,
-//! `allow_unrelated_conductors`, `abut`, `pins_at`, `leave_open` and
-//! `cut_choices`; and
+//! it, `spacing`, `width`, `same_metal`, `least_spaces`, `no_end_pads`,
+//! `clear`, `shield`, `allow_unrelated_conductors`, `abut`, `pins_at`,
+//! `leave_open` and `cut_choices`; and
 //! Python's statements of a choice that the graph leaves open, `order` and
 //! `side`. A via's room for two cuts, `cuts`, is stated where a routing
 //! word makes the via ([`state_cuts`]).
@@ -18,13 +18,17 @@
 //! cuts and relaxations, which the host makes after the run, as a script
 //! may state a net's image after it ([`crate::checks`]).
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
 use buffa::MessageField;
 use cell_rust_proto::ledare::OpenLayers;
-use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
+
+use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::EdgePin;
 use procedural_host::{
-    Call, Keywords, MessageValue, Reading, described, known_keywords, nearest, no_keywords, str_of,
-    strs,
+    Call, Diagnostic, Keywords, MessageValue, Place, Reading, described, known_keywords, listed,
+    nearest, no_keywords, str_of, strs,
 };
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -37,9 +41,9 @@ use statements::{Coverage, Relaxed, Stated, Value as Written, Written as Stateme
 use units_rust_proto::ledare::{Length, length};
 
 use crate::handles::thing_of;
-use crate::host::{Layout, stating};
-use crate::recorder::{Goes, Stating};
-use crate::things::{Axis, Kind, Thing, origin};
+use crate::host::{Inputs, Layout, stating};
+use crate::recorder::{AtVias, Goes, Recorder, Stating};
+use crate::things::{Axis, Kind, Routing, Thing, origin};
 use crate::words::{int_of, layout_call};
 
 /// `items` as a statement holds them, a tuple of strs.
@@ -200,6 +204,405 @@ fn item_of(call: &Call, argument: &str, value: Value) -> starlark::Result<String
         ))),
         None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
     }
+}
+
+/// What `no_end_pads`' `at` holds, as a refusal says it.
+const AT: &str = "a list of vias, whose end pads it releases";
+
+/// The names of the vias of `no_end_pads`' `at`, `value`, a list of one via
+/// or more, sorted, each once, as Stick's expansion writes the vias of the
+/// joins that its `at` names (expansion/written.rs, `no_end_pads_at`). A
+/// via is named by its handle, a `via` or a `land`, an access's `landing`
+/// or a collector's `taps` and `spine`: what the statement names is the
+/// graph's via, which the handle is, where Stick's `at` names a join,
+/// whose vias only its expansion knows. An empty list is refused, as it
+/// would release nothing, where leaving `at` out releases every via.
+fn vias_at(call: &Call, value: Value) -> starlark::Result<Vec<String>> {
+    let Some(list) = ListRef::from_value(value) else {
+        return Err(call.fail(format!("`at` is {}: {AT}", described(value))));
+    };
+    if list.content().is_empty() {
+        return Err(call.fail(
+            "`at` names no via, which releases nothing: name the vias whose end pads it \
+             releases, or leave `at` out for every via",
+        ));
+    }
+    let mut vias = Vec::new();
+    for item in list.content() {
+        match thing_of(*item) {
+            Some(thing) if thing.word() == "via" => vias.push(thing.name.clone()),
+            Some(thing) => {
+                return Err(call.fail(format!(
+                    "`at` holds the {} `{}`: {AT}",
+                    thing.word(),
+                    thing.name
+                )));
+            }
+            None => return Err(call.fail(format!("`at` holds {}: {AT}", described(*item)))),
+        }
+    }
+    vias.sort();
+    vias.dedup();
+    Ok(vias)
+}
+
+/// The statement of no end pads of `nets` on `layers` at the vias `at`,
+/// for `why`.
+fn at_statement(nets: &[String], layers: &[String], why: &str, at: &[String]) -> Statement {
+    Statement::Relaxation {
+        kind: Relaxed::NoEndPads,
+        nets: tuple(nets),
+        layers: tuple(layers),
+        why: text(why),
+        at: tuple(at),
+    }
+}
+
+/// Each via of `routing`'s graph, by name, with the nets of the terminals
+/// that it is joined to: through segments, a via's node, an access's
+/// terminal, landing and escape, and a collector's contacts and members,
+/// with a landing on the collector's track.
+fn via_nets(routing: &Routing) -> BTreeMap<String, BTreeSet<String>> {
+    let things = &routing.things;
+    let mut parent: Vec<usize> = (0..things.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut join = |a: usize, b: usize| {
+        let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+        parent[ra.max(rb)] = ra.min(rb);
+    };
+    for thing in things.iter().filter(|t| routing.holds(t)) {
+        let joined: Vec<&Arc<Thing>> = match &thing.kind {
+            Kind::Segment(s) => vec![&s.start, &s.end],
+            Kind::Via(v) => v.at.iter().chain(&v.on).collect(),
+            Kind::Access(a) => vec![&a.terminal, &a.landing, &a.escape],
+            Kind::Collector(c) => c.contacts.iter().chain(&c.members).collect(),
+            _ => Vec::new(),
+        };
+        for other in joined {
+            join(thing.index, other.index);
+        }
+    }
+    let mut nets: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+    for thing in things {
+        if let Kind::Terminal(t) = &thing.kind {
+            let r = root(&mut parent, thing.index);
+            nets.entry(r).or_default().insert(t.net.clone());
+        }
+    }
+    things
+        .iter()
+        .filter(|t| matches!(t.kind, Kind::Via(_)))
+        .map(|t| {
+            let r = root(&mut parent, t.index);
+            (t.name.clone(), nets.get(&r).cloned().unwrap_or_default())
+        })
+        .collect()
+}
+
+/// Each via of `vias`, with its group's name (via_choices.rs,
+/// `mirror_groups`, the lowering's): the vias that a correspondence of
+/// `graph` pairs, through others too, a pair of two vias each, a group
+/// named by its least via.
+fn mirror_groups(graph: &Graph, vias: &BTreeSet<String>) -> BTreeMap<String, String> {
+    let mut group: BTreeMap<String, String> = vias.iter().map(|v| (v.clone(), v.clone())).collect();
+    loop {
+        let mut changed = false;
+        for pair in graph.correspondences.iter().flat_map(|c| &c.pairs) {
+            let (Some(a), Some(b)) = (group.get(&pair.first), group.get(&pair.second)) else {
+                continue;
+            };
+            if a != b {
+                let low = a.min(b).clone();
+                let high = a.max(b).clone();
+                for g in group.values_mut() {
+                    if *g == high {
+                        *g = low.clone();
+                    }
+                }
+                changed = true;
+            }
+        }
+        if !changed {
+            return group;
+        }
+    }
+}
+
+/// The metals on which `statements`' `no_end_pads` release the end pads of
+/// the via `via`, of net `net`, from `bottom` to `top` among `metals`, the
+/// PDK's: each metal of its stack that one of them covers, by its nets,
+/// its layers and its vias, those without `at` too (via_choices.rs,
+/// `released_metals`).
+fn released(
+    statements: &[Stated],
+    metals: &[String],
+    (via, net, bottom, top): (&str, &str, &str, &str),
+) -> Vec<String> {
+    let at = |m: &str| metals.iter().position(|x| x == m);
+    let (Some(low), Some(high)) = (at(bottom), at(top)) else {
+        return Vec::new();
+    };
+    metals[low.min(high)..=low.max(high)]
+        .iter()
+        .filter(|metal| {
+            statements.iter().any(|s| match s {
+                Stated::Relaxation(r) => {
+                    r.kind == Relaxed::NoEndPads
+                        && (r.nets.is_empty() || r.nets.iter().any(|n| n == net))
+                        && (r.layers.is_empty() || r.layers.contains(metal))
+                        && (r.at.is_empty() || r.at.iter().any(|v| v == via))
+                }
+                _ => false,
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// The nets of `vias`, each the one net that it is joined to by
+/// `nets_of`, sorted, each once; or why one has none, or two.
+fn nets_at(
+    nets_of: &BTreeMap<String, BTreeSet<String>>,
+    vias: &[String],
+) -> Result<Vec<String>, String> {
+    let mut nets: BTreeSet<String> = BTreeSet::new();
+    for via in vias {
+        let found = nets_of.get(via).cloned().unwrap_or_default();
+        let mut each = found.iter();
+        match (each.next(), each.next()) {
+            (Some(net), None) => {
+                nets.insert(net.clone());
+            }
+            (None, _) => {
+                return Err(format!(
+                    "the via `{via}` is joined to no terminal of the rows, so it has no net \
+                     whose end pads the statement could release"
+                ));
+            }
+            (Some(_), Some(_)) => {
+                return Err(format!(
+                    "the via `{via}` is joined to the nets {}, which short",
+                    listed(&found.iter().map(String::as_str).collect::<Vec<_>>())
+                ));
+            }
+        }
+    }
+    Ok(nets.into_iter().collect())
+}
+
+/// States each `no_end_pads` whose `at` lists vias (`Recorder::at_vias`),
+/// once the script has run, of the nets that its vias are joined to,
+/// sorted, each once, as Stick's front end names the nets of its joins.
+/// The statements from the first of them on are checked again in the order
+/// of their calls, each as `Layout.state` checks it against those before
+/// it, so that a statement is refused where a diagram's would be, the
+/// later of two that cover one line. Refused at its call: a via that is
+/// joined to no terminal, or to two nets; a statement that the layout's
+/// check refuses; and, as the lowering would refuse them only after its
+/// solve (via_choices.rs, `end_pad_vias`), as G13 pads mirror images
+/// alike or not at all, a via that an `at` lists whose image, by the
+/// graph's correspondences of vias, none lists, and a group of images
+/// whose end pads the statements release on unalike metals.
+pub(crate) fn state_at_vias(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnostic> {
+    let mut failures = Vec::new();
+    let pending = std::mem::take(&mut recorder.at_vias);
+    if pending.is_empty() {
+        return failures;
+    }
+    let nets_of = via_nets(&recorder.routing);
+    let rows = recorder.placed.as_ref().map(|p| p.checked.clone());
+    // Each of them, with its record, where its nets and its own check hold.
+    let mut deferred: Vec<(usize, Stated, Stating)> = Vec::new();
+    for at in &pending {
+        let record = nets_at(&nets_of, &at.vias).and_then(|nets| {
+            statements::typed(&at_statement(&nets, &at.layers, &at.why, &at.vias))
+        });
+        match record {
+            Ok(record) => deferred.push((
+                at.position,
+                record,
+                Stating {
+                    place: Some(at.place.clone()),
+                    field: None,
+                    goes: Goes::Layout,
+                },
+            )),
+            Err(words) => failures.push(Diagnostic::at(&at.place, words)),
+        }
+    }
+    // Every statement in the order of the calls, those before the first
+    // of them as they were stated, the rest checked again.
+    let first = deferred
+        .iter()
+        .map(|(k, _, _)| *k)
+        .min()
+        .unwrap_or(recorder.statements.len());
+    let stated = std::mem::take(&mut recorder.statements);
+    let origins = std::mem::take(&mut recorder.origins);
+    let mut deferred = deferred.into_iter().peekable();
+    let mut order: Vec<(Stated, Stating)> = Vec::new();
+    for (k, item) in stated.into_iter().zip(origins).enumerate() {
+        while let Some((_, record, stating)) = deferred.next_if(|(p, _, _)| *p == k) {
+            order.push((record, stating));
+        }
+        order.push(item);
+    }
+    order.extend(deferred.map(|(_, record, stating)| (record, stating)));
+    for (k, (record, stating)) in order.into_iter().enumerate() {
+        if k < first {
+            recorder.statements.push(record);
+            recorder.origins.push(stating);
+            continue;
+        }
+        let before = recorder.statements.clone();
+        let count = before.len();
+        match stating_check(inputs, rows.as_deref(), before, record) {
+            Err(words) => failures.push(match &stating.place {
+                Some(place) => Diagnostic::at(place, words),
+                None => Diagnostic::nowhere(words),
+            }),
+            Ok(mut all) if all.len() > count => {
+                recorder
+                    .statements
+                    .push(all.pop().expect("the statement stated"));
+                recorder.origins.push(stating);
+            }
+            Ok(_) => {}
+        }
+    }
+    failures.extend(images_released(inputs, recorder, &nets_of));
+    failures
+}
+
+/// `stating` of `record` after `before`, but the images' check, which the
+/// checks after the run make.
+fn stating_check(
+    inputs: &Inputs,
+    rows: Option<&[statements::Row]>,
+    before: Vec<Stated>,
+    record: Stated,
+) -> Result<Vec<Stated>, String> {
+    stating(inputs, rows, before, vec![record], false)
+}
+
+/// The refusals of the mirror groups of the vias that `recorder`'s
+/// statements of no end pads list (`state_at_vias`): a listed via whose
+/// group's other vias none lists, at the first statement that lists it;
+/// and a group whose vias the statements release on unalike metals, at
+/// the first statement that lists one of them.
+fn images_released(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    nets_of: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<Diagnostic> {
+    let mut failures = Vec::new();
+    let mut listed_by: BTreeMap<String, Place> = BTreeMap::new();
+    for (statement, stating) in recorder.statements.iter().zip(&recorder.origins) {
+        if let (Stated::Relaxation(r), Some(place)) = (statement, &stating.place)
+            && r.kind == Relaxed::NoEndPads
+        {
+            for via in &r.at {
+                listed_by
+                    .entry(via.clone())
+                    .or_insert_with(|| place.clone());
+            }
+        }
+    }
+    if listed_by.is_empty() {
+        return failures;
+    }
+    let vias: BTreeMap<String, (String, String)> = recorder
+        .routing
+        .things
+        .iter()
+        .filter(|t| recorder.routing.holds(t))
+        .filter_map(|t| match &t.kind {
+            Kind::Via(v) => Some((t.name.clone(), (v.bottom.clone(), v.top.clone()))),
+            _ => None,
+        })
+        .collect();
+    let groups = mirror_groups(&recorder.routing.graph, &vias.keys().cloned().collect());
+    let members = |group: &str| -> Vec<&String> {
+        groups
+            .iter()
+            .filter(|(_, g)| *g == group)
+            .map(|(v, _)| v)
+            .collect()
+    };
+    for (via, place) in &listed_by {
+        let Some(group) = groups.get(via) else {
+            continue;
+        };
+        let missing: Vec<&str> = members(group)
+            .into_iter()
+            .filter(|w| !listed_by.contains_key(*w))
+            .map(String::as_str)
+            .collect();
+        if !missing.is_empty() {
+            failures.push(Diagnostic::at(
+                place,
+                format!(
+                    "`at` lists `{via}` but no `no_end_pads` lists its image {}: list it too, \
+                     as G13 pads mirror images alike or not at all",
+                    listed(&missing)
+                ),
+            ));
+        }
+    }
+    if !failures.is_empty() {
+        return failures;
+    }
+    let metals = &inputs.tech().pdk().layout.metals;
+    let mut checked: BTreeSet<&String> = BTreeSet::new();
+    for (via, place) in &listed_by {
+        let Some(group) = groups.get(via) else {
+            continue;
+        };
+        if !checked.insert(group) {
+            continue;
+        }
+        let each: Vec<(&String, Vec<String>)> = members(group)
+            .into_iter()
+            .map(|member| {
+                let net = nets_of
+                    .get(member)
+                    .and_then(|n| n.iter().next())
+                    .map_or("", String::as_str);
+                let (bottom, top) = &vias[member];
+                let item = (member.as_str(), net, bottom.as_str(), top.as_str());
+                (member, released(&recorder.statements, metals, item))
+            })
+            .collect();
+        if each.iter().all(|(_, r)| *r == each[0].1) {
+            continue;
+        }
+        let said: Vec<String> = each
+            .iter()
+            .map(|(member, r)| {
+                if r.is_empty() {
+                    format!("`{member}` on none")
+                } else {
+                    format!("`{member}` on {}", r.join(" and "))
+                }
+            })
+            .collect();
+        failures.push(Diagnostic::at(
+            place,
+            format!(
+                "the statements of no end pads release the end pads of mirror images \
+                 unalike, {}: release them on the same metals, as G13 pads mirror images \
+                 alike or not at all",
+                said.join(", ")
+            ),
+        ));
+    }
+    failures
 }
 
 /// The relation of an order, or of a pad's side, as Python's statements
@@ -390,6 +793,73 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             at: tuple(&[]),
         };
         state(&call, &statement, None)?;
+        Ok(Value::new_none())
+    }
+
+    /// The routing's vias of the nets `nets` keep no end pads on the metals
+    /// `layers`, for `why`: every net, or every metal, where either is
+    /// left out. With `at`, a list of vias, in place of `nets`, only those
+    /// vias' pads, on their nets, which the host finds once the script has
+    /// run ([`state_at_vias`]), as Stick's front end takes the nets of the
+    /// joins that its `at` names.
+    fn no_end_pads<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "no_end_pads")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "no_end_pads",
+            &keywords,
+            &["nets", "layers", "at", "why"],
+        )?;
+        let nets = match keywords.given("nets") {
+            None => Vec::new(),
+            Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
+        };
+        let layers = match keywords.given("layers") {
+            None => Vec::new(),
+            Some(value) => names(&call, "layers", value, "a list of metals, each a str")?,
+        };
+        // An `at` given None is refused, not taken as left out, which
+        // would release every via.
+        let at = match keywords.get("at") {
+            None => None,
+            Some(value) => Some(vias_at(&call, value)?),
+        };
+        if at.is_some() && keywords.get("nets").is_some() {
+            return Err(call.fail(
+                "`no_end_pads` takes `nets` or `at`, not both: the vias that `at` lists are \
+                 of their own nets, which the statement names",
+            ));
+        }
+        let why = why(&call, "no_end_pads", &keywords)?;
+        let Some(at) = at else {
+            let statement = Statement::Relaxation {
+                kind: Relaxed::NoEndPads,
+                nets: tuple(&nets),
+                layers: tuple(&layers),
+                why: text(why),
+                at: tuple(&[]),
+            };
+            state(&call, &statement, None)?;
+            return Ok(Value::new_none());
+        };
+        // Its own check now, with no nets yet; the layout's once the vias'
+        // nets are known.
+        let statement = at_statement(&[], &layers, why, &at);
+        statements::typed(&statement).map_err(|words| call.fail(words))?;
+        let layout = Layout::of(call.host);
+        let mut recorder = layout.recorder.borrow_mut();
+        let position = recorder.statements.len();
+        recorder.at_vias.push(AtVias {
+            vias: at,
+            layers,
+            why: why.to_string(),
+            place: call.place.clone(),
+            position,
+        });
         Ok(Value::new_none())
     }
 

@@ -1,0 +1,52 @@
+"""`most_gap` and `no_end_pads` with `at`, as a diagram states them: two
+columns, a junction and a column, and the vias where the columns join their
+wires, listed out of order. The comparison holds the distances and the
+statement to the diagram's, each name of the script's taken as the
+diagram's name of the same thing."""
+
+def _output(net, bend = None):
+    """`net`'s contact on the pair, its wire on m2 and its column.
+
+    The wire reaches its column through `bend`, a junction, where it is
+    given, and the column goes up to the top.
+
+    Args:
+      net: the output's net.
+      bend: the junction's name, or None.
+
+    Returns:
+      The junction, or None, the via where the column joins the wire, and
+      the column.
+    """
+    [contact] = contacts("pair", net)
+    reach = access(net + "_reach", contact, layer = "m2", side = "up")
+    joint = via(net + "_end", bottom = "m2", top = "m3")
+    turn = None
+    start = reach.landing
+    if bend:
+        turn = junction(bend, layer = "m2")
+        segment(net + "_in", start, turn, layer = "m2", direction = "right")
+        start = turn
+    segment(net + "_wire", start, joint, layer = "m2", direction = "right")
+    top = boundary(net + "_top", layer = "m3", side = "top")
+    column = segment(net + "_column", joint, top, layer = "m3", direction = "up")
+    return turn, joint, column
+
+def layout():
+    """The rows, the outputs' wires and columns, and the statements."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+    _, outn_end, outn_column = _output("outn")
+    bend, outp_end, outp_column = _output("outp", bend = "bend")
+    most_gap(outn_column, outp_column, 2400)
+    most_gap(bend, outp_column, 1200)
+    no_end_pads(
+        layers = ["m2"],
+        at = [outp_end, outn_end],
+        why = "the outputs' wires end at their columns",
+    )

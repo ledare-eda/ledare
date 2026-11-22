@@ -1,0 +1,28 @@
+"""A `no_end_pads` of a via, then one of its net on the same metal, which
+covers the via's lines too: the later is refused, as a diagram's is."""
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    tails = contacts("pair", "tail")
+    reach = access("tail_reach", tails[0], layer = "m2", side = "down")
+    image(
+        "tail_side",
+        [reach],
+        kind = "mirror_x",
+        attach = {tails[0]: tails[2]},
+        about = (inp, inn),
+    )
+    middle = access("tail_middle", tails[1], layer = "m2", side = "down")
+    export("inp", inp)
+    export("inn", inn)
+    no_end_pads(at = [middle.landing], layers = ["m2"], why = "the tail's middle is dense")
+    no_end_pads(nets = ["tail"], layers = ["m2"], why = "the tail's track is dense")

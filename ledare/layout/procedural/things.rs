@@ -466,6 +466,7 @@ pub(crate) struct Routing {
     pub spacings: Vec<Origin>,
     pub widths: Vec<Origin>,
     pub same_metals: Vec<Origin>,
+    pub distances: Vec<Origin>,
     /// The rows' objects that the orders name, in the order first named.
     pub objects: Vec<Origin>,
     objects_named: BTreeSet<String>,
@@ -682,8 +683,9 @@ impl Routing {
     }
 
     /// The provenance of every name of the graph, in the graph's order:
-    /// nodes, segments, accesses, orders, correspondences, spacings, widths
-    /// and same metals, then the rows' objects that the orders name.
+    /// nodes, segments, accesses, orders, correspondences, spacings, widths,
+    /// same metals and distances, then the rows' objects that the orders
+    /// name.
     pub fn provenance(&self) -> Vec<Origin> {
         [
             &self.nodes,
@@ -694,6 +696,7 @@ impl Routing {
             &self.spacings,
             &self.widths,
             &self.same_metals,
+            &self.distances,
             &self.objects,
         ]
         .into_iter()

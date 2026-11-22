@@ -1369,6 +1369,7 @@ pub fn to_message(statement: &Stated) -> messages::Statement {
                 nets: r.nets.clone(),
                 layers: r.layers.clone(),
                 why: r.why.clone(),
+                at: r.at.clone(),
                 ..Default::default()
             });
             match r.kind {
