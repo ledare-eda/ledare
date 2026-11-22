@@ -125,10 +125,9 @@ below the load's gates, which an m1 stub joins to it: the diode. The pair's
 sources and the tail's drains, `tail`, meet on an m3 column on the axis, and the
 inputs leave their gates on m2 stubs with free ends. Each port's pin is where
 the diagram exports it: `out`'s on its column between the load and the pair, the
-inputs' on their stubs, `ibias`'s on an m2 stub over the bias row's gate strap,
-on the axis, beside the diode's m1 strap, and the supplies' on their rails. No
-pin spans the cell: no block places the OTA yet, and a parent that joins a port
-elsewhere needs the diagram to export it there.
+inputs' on their stubs, `ibias`'s on the diode's m1 strap, and the supplies' on
+their rails. No pin spans the cell: no block places the OTA yet, and a parent
+that joins a port elsewhere needs the diagram to export it there.
 
 Its frame's `mirror_x`, which pairs `x` with `out` and `inp` with `inn`, `x`'s
 column with `out`'s and the tail's column with itself, leaves only the diode,
@@ -169,11 +168,13 @@ can't stand on both.
 three differences pinned, each what a diagram can't say or what the picture
 stated that the diagram leaves to the lowering:
 
-- `ibias`'s pin: the picture exported the diode's m1 strap, which a diagram's
-  strap can't (a strap takes no `pin`, and a wire on m1 takes no gate strap);
-  the diagram exports an m2 stub over the bias row's gate strap, its ends free,
-  on the axis as the picture's pin was. Its via takes the gate head two cuts,
-  which makes the cell on gf180mcuD 225 nm taller than without the stub.
+- `ibias`'s pin: the picture exported the diode's m1 strap. At the port a
+  diagram's strap took no `pin`, so the diagram exported an m2 stub over the
+  bias row's gate strap, its ends free, on the axis, whose via took the gate
+  head two cuts and made the cell on gf180mcuD 225 nm taller. Since a strap
+  takes a pin (!971), the diode's strap of two joins, `contacts` and `gate`, is
+  the pin, `pin = True`, as the picture's was: the stub is gone, the cell on
+  gf180mcuD 225 nm lower, 353.3 µm² from 360.4, and the others the same size.
 - The supplies' pins: the picture exported the first of the load's and the bias
   row's straps to the rails, which a rail's `contacts` can't; the diagram's pins
   are the rails' metal. With `vdd`'s pin the whole rail, M3's and M4's wiring on

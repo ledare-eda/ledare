@@ -57,28 +57,13 @@ layout(
                 ),
                 bias := row(
                     "M5 M6 | M6 M5",
-                    above = [
-                        t_ibias := track(
-                            wire(
-                                "ibias",
-                                end(),
-                                gate(bias, "ibias"),
-                                end(),
-                                pin = True,
-                                why = """
-                                    ibias's pin, on the axis over the diode's gate strap: a strap
-                                    takes no pin
-                                """,
-                            ),
-                        ),
-                    ],
                     below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), tail]))],
                     sd = "down",
                 ),
                 vss := rail("vss", contacts(bias, "vss"), pin = True),
             ],
             straps = [
-                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias"), pin = True),
             ],
             symmetry = [
                 mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}),
