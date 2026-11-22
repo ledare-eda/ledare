@@ -412,10 +412,23 @@ script's block states them in its parameters' one top-level repeated
 `ledare.SingleCuts` field, with their reasons, as a Python layout's do, and its
 BUILD lists them in `guideline_declines`' `redundant_cuts`; the host states
 them, and the matched devices' least enclosures (`ledare.NoMatchedEnclosures`),
-before the script runs. A statement's `why` is a Starlark string, taken as
-written: where a diagram's `"""` block is prose, whose lines its front end
-joins, a script's triple-quoted string keeps its newlines and indent, so a long
-reason is written as strings joined by `+`.
+before the script runs. **`same_metal` and `allow_unrelated_conductors` name a
+matched group** as a diagram's do
+([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
+the layout's own devices by their names, or a group of a block that its rows of
+cells place by its members' paths, its instances' names from the script's own
+cell joined by `/` and ending in the device (`"X1/M1"`, `"X1/X3/M1"` inside a
+block that X1 places), which the host writes unchanged, as Stick's expansion
+writes a diagram's. Each names one group whole, of the layout's own devices or
+of one placed block, never both, and a same metal names MOSFETs alone, as the
+check that `Layout.state` and the lowering make refuses at the call. A path
+names a block that a row of cells that `place_rows` takes places: the call is
+refused where the rows are placed, and a waiver stated before them, which a
+statement of the same metal, a technique stated after the rows, can't be, is
+refused at its call once the script has run. A statement's `why` is a Starlark
+string, taken as written: where a diagram's `"""` block is prose, whose lines
+its front end joins, a script's triple-quoted string keeps its newlines and
+indent, so a long reason is written as strings joined by `+`.
 
 **A parent routes over a block only on the layers that the block leaves open,**
 as a block carries its own fill on every layer that its PDK fills, m3 and m4

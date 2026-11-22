@@ -136,6 +136,21 @@ pub(crate) struct AtVias {
     pub position: usize,
 }
 
+/// A statement of the same metal or a waiver of a matched group's keep-off
+/// that names a placed block's group by its members' paths, stated before
+/// `place_rows`, whose blocks the host holds to those that the rows of
+/// cells place once the script has run (`stating::unplaced`).
+#[derive(Clone, Debug)]
+pub(crate) struct PathsStated {
+    /// Its word, `same_metal` or `allow_unrelated_conductors`.
+    pub word: &'static str,
+    /// The blocks whose group it names, each by its instance in the
+    /// layout's own cell, sorted, each once.
+    pub blocks: Vec<String>,
+    /// The call of its word.
+    pub place: Place,
+}
+
 /// What the script's calls stated, in their order.
 #[derive(Debug)]
 pub(crate) struct Recorder {
@@ -162,6 +177,8 @@ pub(crate) struct Recorder {
     pub open_layers: Vec<(OpenLayers, Place)>,
     /// The `no_end_pads` calls whose `at` lists vias, in their order.
     pub at_vias: Vec<AtVias>,
+    /// The statements by paths stated before `place_rows`, in their order.
+    pub paths: Vec<PathsStated>,
     /// The meets between rows of cells, in the order of their calls.
     pub meets: Vec<MeetStated>,
     /// The rows of cells whose fill exclusions merge, in the order of their
@@ -208,6 +225,7 @@ impl Recorder {
             pins_at: Vec::new(),
             open_layers: Vec::new(),
             at_vias: Vec::new(),
+            paths: Vec::new(),
             meets: Vec::new(),
             fills: Vec::new(),
             passed: Vec::new(),

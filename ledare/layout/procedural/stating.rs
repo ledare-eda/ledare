@@ -16,7 +16,10 @@
 //! the statements before it and no lowering (`statements::stating`), but
 //! for the checks against all of them, of the images of a net's single
 //! cuts and relaxations, which the host makes after the run, as a script
-//! may state a net's image after it ([`crate::checks`]).
+//! may state a net's image after it ([`crate::checks`]). A same metal or a
+//! waiver that names a placed block's group by its members' paths names a
+//! block that the rows of cells place, as Stick's front end holds a
+//! diagram's ([`placed_paths`]), checked once the rows are placed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -42,7 +45,7 @@ use units_rust_proto::ledare::{Length, length};
 
 use crate::handles::thing_of;
 use crate::host::{Inputs, Layout, stating};
-use crate::recorder::{AtVias, Goes, Recorder, Stating};
+use crate::recorder::{AtVias, Goes, PathsStated, Recorder, Stating};
 use crate::things::{Axis, Kind, Routing, Thing, origin};
 use crate::words::{int_of, layout_call};
 
@@ -131,6 +134,79 @@ pub(crate) fn state_cuts(call: &Call, vias: &[std::sync::Arc<Thing>]) -> starlar
             }),
         )?;
     }
+    Ok(())
+}
+
+/// The blocks whose matched group `devices` name by their members' paths
+/// ("XC/M1", "X1/X3/M1", `statements::by_path`), each by its instance in
+/// the layout's own cell, the path's first, sorted, each once, as Stick's
+/// front end reads them (parts.rs, `unplaced_paths`).
+fn path_blocks(devices: &[String]) -> Vec<String> {
+    let blocks: BTreeSet<&str> = devices
+        .iter()
+        .filter(|d| statements::by_path(d))
+        .filter_map(|d| d.split_once('/').map(|(block, _)| block))
+        .collect();
+    blocks.into_iter().map(String::from).collect()
+}
+
+/// The instances that the rows of cells of `recorder` place: those of each
+/// row of cells that `place_rows` took.
+fn placed_instances(recorder: &Recorder) -> BTreeSet<String> {
+    recorder
+        .rows
+        .iter()
+        .filter(|row| row.taken)
+        .filter_map(|row| match &row.row {
+            rows::native::Native::Instances(cells) => Some(cells.names()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// Why `word`'s statement, which names a group of each of `blocks` by its
+/// members' paths, can't be stated of the layout whose rows, placed, are
+/// `recorder`'s: a block that its rows of cells don't place, as Stick's
+/// front end refuses a diagram's (parts.rs, `unplaced_paths`). A statement
+/// covers its own drawing, so it names a group of a block that its drawing
+/// places, as one that named another's would hold a group that its routing
+/// may never reach. None if it can be stated.
+pub(crate) fn unplaced(word: &str, blocks: &[String], recorder: &Recorder) -> Option<String> {
+    let placed = placed_instances(recorder);
+    blocks.iter().find(|b| !placed.contains(*b)).map(|block| {
+        format!(
+            "`{word}` names a group of {block:?}, which the script's rows of cells don't place: \
+             a statement covers its own drawing, and names a group of a block that its rows of \
+             cells place"
+        )
+    })
+}
+
+/// Holds the blocks whose group `devices`, of a call of `word`, name by
+/// their members' paths to those that the script's rows of cells place
+/// ([`unplaced`]): refused at the call where `place_rows` has placed the
+/// rows; else recorded with the call's place, which the checks after the
+/// run refuse it at ([`crate::checks`]), as the rows' instances are known
+/// only once `place_rows` takes them.
+fn placed_paths(call: &Call, word: &'static str, devices: &[String]) -> starlark::Result<()> {
+    let blocks = path_blocks(devices);
+    if blocks.is_empty() {
+        return Ok(());
+    }
+    let layout = Layout::of(call.host);
+    let mut recorder = layout.recorder.borrow_mut();
+    if recorder.placed.is_some() {
+        return match unplaced(word, &blocks, &recorder) {
+            Some(words) => Err(call.fail(words)),
+            None => Ok(()),
+        };
+    }
+    recorder.paths.push(PathsStated {
+        word,
+        blocks,
+        place: call.place.clone(),
+    });
     Ok(())
 }
 
@@ -710,7 +786,9 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
 
     /// The same metal over the gates of the matched devices `devices`, no
     /// metal over them (`coverage = "none"`) or the same share of each one's
-    /// gates under each metal (`"equal"`).
+    /// gates under each metal (`"equal"`): the layout's own devices by
+    /// their names, or a placed block's group by its members' paths,
+    /// "XC/M1", of a block that the rows of cells place ([`placed_paths`]).
     fn same_metal<'v>(
         #[starlark(require = pos)] devices: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -727,6 +805,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             coverage: text(coverage),
         };
         let record = state(&call, &statement, None)?;
+        placed_paths(&call, "same_metal", &devices)?;
         let Stated::SameMetal(stated) = &record else {
             return Err(call.fail("a same metal's record is of another kind, a fault of Ledare's"));
         };
@@ -933,7 +1012,10 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     }
 
     /// The lowering doesn't keep other nets' routing off the gates of the
-    /// matched group `devices`, all its members, for `why`.
+    /// matched group `devices`, all its members, for `why`: the layout's
+    /// own devices by their names, or a placed block's group by its
+    /// members' paths, "XC/M1", of a block that the rows of cells place
+    /// ([`placed_paths`]).
     fn allow_unrelated_conductors<'v>(
         #[starlark(require = pos)] devices: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -949,6 +1031,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             why: text(why),
         };
         state(&call, &statement, None)?;
+        placed_paths(&call, "allow_unrelated_conductors", &devices)?;
         Ok(Value::new_none())
     }
 

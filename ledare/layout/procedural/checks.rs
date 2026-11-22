@@ -4,10 +4,12 @@
 //! that a word gave taken by `place_rows`; every terminal met by something
 //! of the graph, a segment's end, an access, a via that stands at it or an
 //! export, as the lowering refuses one that nothing meets, but at no place
-//! of the script's; and the statements' checks against all of them, of the
-//! images of a net's single cuts and relaxations under the schematic's
-//! symmetry, which a script may state after the net. Each failure is
-//! reported at the place of what fails, in the order of the text.
+//! of the script's; the blocks whose groups the statements stated before
+//! the rows name by their members' paths, placed by the rows of cells; and
+//! the statements' checks against all of them, of the images of a net's
+//! single cuts and relaxations under the schematic's symmetry, which a
+//! script may state after the net. Each failure is reported at the place of
+//! what fails, in the order of the text.
 
 use std::collections::BTreeSet;
 
@@ -16,6 +18,7 @@ use procedural_host::{Diagnostic, Place};
 
 use crate::host::{Inputs, images_problem};
 use crate::recorder::Recorder;
+use crate::stating::unplaced;
 use crate::things::Kind;
 
 /// Every failure of the checks after a run of the script of `inputs` that
@@ -52,6 +55,15 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
                 gap.a, gap.b
             ),
         );
+    }
+    // Each statement by paths stated before the rows were placed, of blocks
+    // that the rows of cells place, once `place_rows` has placed them.
+    if recorder.placed.is_some() {
+        for stated in &recorder.paths {
+            if let Some(words) = unplaced(stated.word, &stated.blocks, recorder) {
+                fail(&stated.place, words);
+            }
+        }
     }
     // Every terminal of the graph met by something of it.
     let graph = &recorder.routing.graph;

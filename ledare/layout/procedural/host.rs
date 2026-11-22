@@ -293,6 +293,16 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
         .map_err(|error| vec![error])?;
     let mut failures = crate::stating::state_at_vias(inputs, &mut recorder);
     failures.extend(checks::check(inputs, &recorder));
+    // The two checks' failures together in the order of the text, by their
+    // starts, then their ends, as Stick's front end orders its diagnostics,
+    // each check's own order kept among those at one place, those at no
+    // place last.
+    failures.sort_by_key(|failure| {
+        failure
+            .range
+            .as_ref()
+            .map_or((true, 0, 0), |range| (false, range.start, range.end))
+    });
     if !failures.is_empty() {
         return Err(failures);
     }

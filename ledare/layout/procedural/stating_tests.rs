@@ -125,3 +125,123 @@ fn width_of_no_value_states_nothing() {
     assert!(!shown.contains("widened"), "{shown}");
     assert!(!shown.contains("widths:"), "{shown}");
 }
+
+/// The DAC's arrays, XP and XN, placed as a mirrored row of cells: not XC,
+/// whose latch's group a statement names by its members' paths.
+const ARRAYS: &str = "place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])])";
+
+/// XC's whole group by its members' paths, as a statement names it.
+const XC_GROUP: &str = "[\"XC/M1\", \"XC/M2\", \"XC/R1\"]";
+
+/// What `body`, the program of a script on the DAC whose latch has a
+/// matched group (`testing::matched_dac_inputs`), gives.
+fn on_matched_dac(body: &str) -> String {
+    crate::testing::matched_dac_outcome(&program(body))
+}
+
+#[test]
+fn a_statement_names_a_placed_blocks_group_by_its_members_paths_by_the_shared_check() {
+    // Each refused at its call, in the words of the check that `Layout.state`
+    // and the lowering make (`statements::matched_statement_problem`), which
+    // reads the schematic's groups, before the check that the rows of cells
+    // place its block.
+    for (statement, message) in [
+        (
+            "same_metal([\"M1\", \"XC/M1\"], coverage = \"none\")".to_string(),
+            "names M1 by their names and XC/M1 by their paths, where a matched group is one \
+             block's, the layout's own devices by their names or one placed block's by their \
+             paths",
+        ),
+        (
+            "same_metal([\"XC/M1\", \"XC/M2\"], coverage = \"equal\")".to_string(),
+            "XC/M1 and XC/M2 aren't a matched group of a block that the rows of cells place, \
+             whose intent it serves (those that ask for the same metal: XC:M1/M2/R1, \
+             XC:M4/M5)",
+        ),
+        (
+            format!("same_metal({XC_GROUP}, coverage = \"none\")"),
+            "XC/R1 is not a MOSFET of a block that the rows of cells place",
+        ),
+        (
+            "allow_unrelated_conductors([\"XC/M1\", \"XC/M2\"], why = \"w\")".to_string(),
+            "its devices aren't all the members of one matched group of a block that the rows \
+             of cells place that asks for no unrelated conductors (those that do: XC:M1/M2/R1)",
+        ),
+    ] {
+        let shown = on_matched_dac(&format!("{ARRAYS}\n{statement}\n"));
+        let first = shown.lines().next().unwrap_or_default();
+        assert!(
+            first.starts_with("test.stk.star:3:5: ") && first.ends_with(message),
+            "{statement}:\n{shown}"
+        );
+    }
+}
+
+#[test]
+fn a_statement_by_paths_names_a_group_of_a_block_that_the_rows_of_cells_place() {
+    let unplaced = "names a group of \"XC\", which the script's rows of cells don't place: a \
+                    statement covers its own drawing, and names a group of a block that its rows \
+                    of cells place";
+    // After the rows, refused at its call.
+    let after = on_matched_dac(&format!(
+        "{ARRAYS}\nallow_unrelated_conductors({XC_GROUP}, why = \"w\")\n"
+    ));
+    assert!(
+        after.starts_with(&format!(
+            "test.stk.star:3:5: `allow_unrelated_conductors` {unplaced}\n"
+        )),
+        "{after}"
+    );
+    // Before them, refused at its call once the script has run, as the rows'
+    // instances are known only once `place_rows` takes them.
+    let before = on_matched_dac(&format!(
+        "allow_unrelated_conductors({XC_GROUP}, why = \"w\")\n{ARRAYS}\n"
+    ));
+    assert!(
+        before.starts_with(&format!(
+            "test.stk.star:2:5: `allow_unrelated_conductors` {unplaced}\n"
+        )),
+        "{before}"
+    );
+    // A same metal, stated after the rows as a technique is, at its call.
+    let same = on_matched_dac(&format!(
+        "{ARRAYS}\nsame_metal([\"XC/M4\", \"XC/M5\"], coverage = \"equal\")\n"
+    ));
+    assert!(
+        same.starts_with(&format!("test.stk.star:3:5: `same_metal` {unplaced}\n")),
+        "{same}"
+    );
+    // A statement of the block's own devices, by their names, names no
+    // placed block; one by paths names the block of each path's first
+    // instance, at any depth.
+    assert_eq!(
+        path_blocks(&["M1".into(), "M2".into()]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        path_blocks(&["XC/X3/M1".into(), "XC/X3/M2".into(), "XB/M1".into()]),
+        ["XB", "XC"]
+    );
+}
+
+#[test]
+fn the_checks_after_the_run_give_their_failures_in_the_order_of_the_text() {
+    // A waiver on line 2 that names a block that the rows don't place, and
+    // a `no_end_pads` on line 5 whose via is joined to no terminal: each
+    // refused once the script has run, by two checks, in the text's order.
+    let shown = on_matched_dac(&format!(
+        "allow_unrelated_conductors({XC_GROUP}, why = \"w\")\n{ARRAYS}\n\
+         alone = via(\"alone\", bottom = \"m1\", top = \"m2\")\n\
+         no_end_pads(at = [alone], why = \"the via stands alone\")\n"
+    ));
+    let places: Vec<&str> = shown
+        .lines()
+        .filter(|line| line.starts_with("test.stk.star:"))
+        .map(|line| line.split(": ").next().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        places,
+        ["test.stk.star:2:5", "test.stk.star:5:5"],
+        "{shown}"
+    );
+}

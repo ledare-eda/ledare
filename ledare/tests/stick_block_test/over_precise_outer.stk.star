@@ -1,0 +1,19 @@
+"""The procedural layout of a block that places the block over a precise pair as X3.
+
+X3, `over_precise_script`, in a row of cells, every pin of its passed
+through as the block's. The script states the precise pair's group, X3's
+X1's, by its members' paths two levels down as its parameters say.
+"""
+
+def layout():
+    """X3's row of cells, its pins and the statement."""
+    place_rows([cells("xo", "X3")])
+    for net in ["d1", "d2", "g", "s", "a", "n"]:
+        for pin in contacts("xo", net):
+            export(net, pin)
+
+    members = ["X3/X1/M1", "X3/X1/M2"]
+    if p().statement == "waived":
+        allow_unrelated_conductors(members, why = "a fixture of a waiver two levels down")
+    elif p().statement == "equal":
+        same_metal(members, coverage = "equal")

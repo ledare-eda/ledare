@@ -1983,6 +1983,249 @@ ledare_block(
     deps = [":over_precise_py_pb2"],
 )
 
+# The block drawn from its procedural layout, over_precise.stk.star, in
+# place of its stick diagram: X1 in a row of cells, its pins passed through,
+# and a and n crossing it on m4 from the cell's bottom edge to its top, as
+# over_precise.stk draws them, but a held at the cell's left edge by a stub
+# to it, where the diagram holds each column within X1's width, a hold that
+# no word of a script's states. Its variants state X1's group by its members' paths as
+# the diagram's do, with the script's words (docs/procedural_layouts.md,
+# "Statements"), each held as the diagram's variant is; and
+# over_precise_script_test.py holds the statements that the host writes to
+# those that Stick's expansion writes of the diagram, byte for byte.
+ledare_block(
+    name = "over_precise_script",
+    srcs = [
+        "over_precise.py",
+    ],
+    children = {"precise": ":precise"},
+    generator = "over_precise:over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    layout = "over_precise.stk.star",
+    # None of its own: its children's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "over_precise.bench",
+        descriptors = ":over_precise_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "over_precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":over_precise_py_pb2"],
+)
+
+# The script's block waiving X1's group's keep-off by its members' paths,
+# as `over_precise_waived` does, with the diagram's reason. What its group
+# falls short of differs from the diagram's twin's on sky130A, where the
+# script's columns stand otherwise: there a stands over M1's gate and n over
+# M2's; on gf180mcuD n over M1's alone, as in the diagram's.
+ledare_variant(
+    name = "over_precise_script_waived",
+    block = ":over_precise_script",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    known_violations = {
+        pdk: {"matching": {
+            "X1:M1/M2: no unrelated conductors": {
+                "why": "a fixture of a parent's waiver by path: %s" % crossing,
+            },
+            "X1:M1/M2: same metal": {
+                "why": "%s, and the block states no same metal" % unequal,
+            },
+        }}
+        for pdk, crossing, unequal in (
+            (
+                "gf180mcuD",
+                "its column of n crosses M1's gate",
+                "n's column crosses M1's gate alone",
+            ),
+            (
+                "sky130A",
+                "its column of a crosses M1's gate and its column of n M2's",
+                "a's and n's columns cross M1's and M2's gates by unequal shares",
+            ),
+        )
+    },
+    parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# The script's block stating the same metal over X1's gates by its members'
+# paths, none of any drawing's metal over them, over `precise_kept`, as
+# `over_precise_none` does.
+ledare_block(
+    name = "over_precise_script_none",
+    srcs = [
+        "over_precise.py",
+    ],
+    children = {"precise": ":precise_kept"},
+    generator = "over_precise:over_precise",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    layout = "over_precise.stk.star",
+    parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "over_precise.bench",
+        descriptors = ":over_precise_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "over_precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":over_precise_py_pb2"],
+)
+
+# The script's block stating the same metal over X1's gates by its members'
+# paths at equal coverage, its wide column of g crossing the pair, as
+# `over_precise_equal` does.
+ledare_variant(
+    name = "over_precise_script_equal",
+    block = ":over_precise_script",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# The script's block crossing the pair with its column of g as
+# `over_precise_script_equal` does, but stating nothing, as
+# `over_precise_unequal` does: the control of the same metal at equal
+# coverage, without which g's column stands over M2's gate alone.
+ledare_variant(
+    name = "over_precise_script_unequal",
+    block = ":over_precise_script",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    known_violations = {
+        pdk: {"matching": {"X1:M1/M2: same metal": {
+            "why": "a fixture of what the same metal by equal coverage holds: g's column crosses one member's gate alone",
+        }}}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+proto_library(
+    name = "over_precise_outer_proto",
+    srcs = ["over_precise_outer.proto"],
+    deps = [":over_precise_proto"],
+)
+
+py_proto_library(
+    name = "over_precise_outer_py_pb2",
+    deps = [":over_precise_outer_proto"],
+)
+
+# The descriptors of over_precise_outer's messages and the condition's,
+# which its spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "over_precise_outer_descriptors",
+    deps = [
+        ":over_precise_outer_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# A block drawn from its procedural layout, over_precise_outer.stk.star, that
+# places `over_precise_script` as X3 and waives the precise pair's group two
+# levels down by its members' paths, "X3/X1/M1": a path at any depth through
+# the blocks that the script places. On gf180mcuD the block's own G13
+# widening strip on its passed-through pin of n, X3's, stands over the edge
+# of M1's gate, 5.36 % of it, which its waiver permits and the lowering
+# otherwise keeps off, as `over_precise_outer_equal` holds; the matching test
+# measures it against the 1 % limit, as the strip and the waiver are both
+# the block's own drawing's.
+ledare_block(
+    name = "over_precise_outer",
+    srcs = [
+        "over_precise_outer.py",
+    ],
+    children = {"over_precise": ":over_precise_script"},
+    generator = "over_precise_outer:over_precise_outer",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    known_violations = {"gf180mcuD": {"matching": {
+        "X3/X1:M1/M2: no unrelated conductors": {
+            "why": "a fixture of a waiver two levels down: the block's G13 widening strip on its passed-through pin of n, which its waiver permits, stands over the edge of M1's gate, past the 1 % limit",
+        },
+        "X3/X1:M1/M2: same metal": {
+            "why": "the block's G13 widening strip on its passed-through pin of n, which its waiver permits, stands over the edge of M1's gate alone, past the 1 % limit, and the block states no same metal",
+        },
+    }}},
+    layout = "over_precise_outer.stk.star",
+    parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "over_precise.bench",
+        descriptors = ":over_precise_outer_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "over_precise.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":over_precise_outer_py_pb2"],
+)
+
+# The block stating the same metal over the pair two levels down at equal
+# coverage, "X3/X1/M1".
+ledare_variant(
+    name = "over_precise_outer_equal",
+    block = ":over_precise_outer",
+    guideline_declines = _OVER_PRECISE_DECLINES,
+    parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
+    unchecked = _UNCHECKED,
+)
+
+# Each variant of the script's block, with the diagram's block or variant
+# that states the same of X1's group.
+_OVER_PRECISE_TWINS = {
+    "over_precise_script": "over_precise",
+    "over_precise_script_equal": "over_precise_equal",
+    "over_precise_script_none": "over_precise_none",
+    "over_precise_script_unequal": "over_precise_unequal",
+    "over_precise_script_waived": "over_precise_waived",
+}
+
+# The statements that the script's block states of X1's group by its
+# members' paths, the same as those that its diagram's twin states, in each
+# variant on both PDKs (over_precise_script_test.py): the host writes what
+# Stick's expansion writes, message for message. Each reads its layout's
+# `Expanded`, of the target that gives what the host wrote
+# (`<name>_<pdk>_layout_script`) and of the one that gives what Stick's steps
+# wrote (`<name>_<pdk>_stick`).
+py_test(
+    name = "over_precise_script_test",
+    size = "small",
+    srcs = ["over_precise_script_test.py"],
+    args = [
+        "|".join([
+            pdk,
+            script,
+            "_main/ledare/tests/stick_block_test/%s_%s_layout_script_expanded.binpb" % (script, pdk),
+            "_main/ledare/tests/stick_block_test/%s_%s_stick_expanded.binpb" % (diagram, pdk),
+        ])
+        for script, diagram in _OVER_PRECISE_TWINS.items()
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        target
+        for script, diagram in _OVER_PRECISE_TWINS.items()
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            ":%s_%s_layout_script" % (script, pdk),
+            ":%s_%s_stick" % (diagram, pdk),
+        )
+    ],
+    deps = [
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A parent's waiver of a placed block's group by its members' paths, the
 # block's own and its subcell's, on `over_precise_waived`'s and
 # `over_precise_def`'s cells and matching reports as their actions wrote
