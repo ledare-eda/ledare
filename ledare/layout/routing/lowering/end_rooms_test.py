@@ -108,6 +108,100 @@ def branched(pdk_name: str, wall: int | None = None) -> tuple[Tech, lowered.Draw
     return layout.tech, drawn
 
 
+def stacked(pdk_name: str, *stated: Stated) -> lowered.DrawnGraph:
+    """An m1 pin of link at `_BRANCHED_Y`, 1.0 um wide and 1.4 um tall,
+    with an m1-m2 via at it, vl, and an m2-m3 via, vu, landing on the
+    track of vl alone, so at its point, as a stick diagram's column lands
+    on the track of one gate's access: vl's cuts' line is the pin's longer
+    side, along y, and vu's its track, along x, which the line ends' level
+    keeps each along (decisions/routing.md, "The lowering's objective is
+    lexicographic: ..."); with `stated`, what the lowering drew."""
+    pdk = pdks.load(pdk_name)
+    fixture = segment_cases.prepare(pdk, "bend")
+    layout = Layout(fixture.block, pdk)
+    if stated:
+        layout.state(*stated)
+    pins = {"p": Shape("m1", Rect.centered(0, _BRANCHED_Y, 1000, 1400), "link")}
+    layout.add("m1", pins["p"].rect, "link")
+    graph = Graph(
+        (
+            Pin("p", "p"),
+            Via("vl", "m1", "m2", at="p"),
+            Via("vu", "m2", "m3", on=("vl", "vl")),
+        ),
+        (),
+    )
+    return lowered.apply_lowering(layout, graph, pins)
+
+
+def chained(pdk_name: str, *stated: Stated) -> lowered.DrawnGraph:
+    """`stacked`'s pin with three vias in a chain of landings, each on the
+    track of the one below alone: v1, m1-m2, at the pin, v2, m2-m3, on v1's
+    track, and v3, m3-m4, on v2's, so that all three stand at the pin; with
+    `stated`, what the lowering drew."""
+    pdk = pdks.load(pdk_name)
+    fixture = segment_cases.prepare(pdk, "bend")
+    layout = Layout(fixture.block, pdk)
+    if stated:
+        layout.state(*stated)
+    pins = {"p": Shape("m1", Rect.centered(0, _BRANCHED_Y, 1000, 1400), "link")}
+    layout.add("m1", pins["p"].rect, "link")
+    graph = Graph(
+        (
+            Pin("p", "p"),
+            Via("v1", "m1", "m2", at="p"),
+            Via("v2", "m2", "m3", on=("v1", "v1")),
+            Via("v3", "m3", "m4", on=("v2", "v2")),
+        ),
+        (),
+    )
+    return lowered.apply_lowering(layout, graph, pins)
+
+
+def collected(pdk_name: str, *stated: Stated) -> lowered.DrawnGraph:
+    """Two m1 pins of link 3.4 um apart at `_BRANCHED_Y`, each with an
+    m1-m2 via, a and b, joined by an m2 run, a track of two vias, an m2-m3
+    via, vl, landing on it between them, which stands wherever the solve
+    sets it, and an m3-m4 via, vu, landing on vl's track alone, so at vl's
+    point; with `stated`, what the lowering drew."""
+    pdk = pdks.load(pdk_name)
+    fixture = segment_cases.prepare(pdk, "bend")
+    layout = Layout(fixture.block, pdk)
+    if stated:
+        layout.state(*stated)
+    y = _BRANCHED_Y
+    pins = {
+        "p": Shape("m1", Rect.centered(0, y, 380, 380), "link"),
+        "q": Shape("m1", Rect.centered(3400, y, 380, 380), "link"),
+    }
+    for shape in pins.values():
+        layout.add(shape.layer, shape.rect, shape.net)
+    graph = Graph(
+        (
+            Pin("p", "p"),
+            Pin("q", "q"),
+            Via("a", "m1", "m2", at="p"),
+            Via("b", "m1", "m2", at="q"),
+            Via("vl", "m2", "m3", on=("a", "b")),
+            Via("vu", "m3", "m4", on=("vl", "vl")),
+        ),
+        (Segment("link.run", "m2", "a", "b", "right"),),
+    )
+    return lowered.apply_lowering(layout, graph, pins)
+
+
+def cut_way(drawn: lowered.DrawnGraph, via: str) -> str:
+    """The way that `via`'s cuts stand in what `drawn` drew: "x" for a row
+    of cuts, "y" for a column, "one" for a single cut."""
+    rects = [s.rect for o, s in drawn.shapes if o == via and s.layer.startswith("via")]
+    if len(rects) == 1:
+        return "one"
+    if len({(r.y0, r.y1) for r in rects}) == 1:
+        return "x"
+    assert len({(r.x0, r.x1) for r in rects}) == 1, rects
+    return "y"
+
+
 def apart(a: Rect, b: Rect) -> int:
     """How far apart two rectangles stand, along x or y, as the proof
     keeps them: the larger of their gaps."""
@@ -349,6 +443,119 @@ class EndRoomsTest(unittest.TestCase):
         self.assertEqual(box.x1, reach)
         pads = [s.rect for o, s in drawn.shapes if o == "v2" and s.layer == "m3"]
         self.assertGreater(box.x1, max(p.x1 for p in pads))
+
+
+class CrossedStacksTest(unittest.TestCase):
+    """A via's room of its end pads holds the via stacked on it to its
+    own axis (`stacked`), released by `no_end_pads`
+    (docs/proposals/lowering_objective.md, step 8)."""
+
+    def test_the_room_keeps_a_stack_from_crossing(self) -> None:
+        # Released, as the lowering drew every stack before the room held
+        # it, vl's two cuts stand along y and vu's along x: their m2 pads
+        # cross, and G13 can pad the ends of neither line. Kept, they stand
+        # along one axis, with no connection more by one cut.
+        released = stacked(
+            "gf180mcuD", no_end_pads("link", layers="m2", at="vl", why="the cross")
+        )
+        self.assertEqual((cut_way(released, "vl"), cut_way(released, "vu")), ("y", "x"))
+        kept = stacked("gf180mcuD")
+        self.assertIn(
+            (cut_way(kept, "vl"), cut_way(kept, "vu")), {("x", "x"), ("y", "y")}
+        )
+        self.assertEqual(
+            kept.objective.connections_by_one_cut,
+            released.objective.connections_by_one_cut,
+        )
+
+    def test_no_end_pads_releases_it_at_every_via_that_keeps_a_room(self) -> None:
+        # vu, a landing, keeps no room on its track's metal, so a statement
+        # of vu's alone leaves vl's room holding the stack; one of the net
+        # on m2 releases it, as one of vl's does.
+        at_vu = stacked(
+            "gf180mcuD", no_end_pads("link", layers="m2", at="vu", why="the landing")
+        )
+        self.assertEqual(cut_way(at_vu, "vl"), cut_way(at_vu, "vu"))
+        whole = stacked("gf180mcuD", no_end_pads("link", layers="m2", why="the net"))
+        self.assertEqual((cut_way(whole, "vl"), cut_way(whole, "vu")), ("y", "x"))
+        # On m3 the rooms stay, and the stack with them.
+        m3 = stacked("gf180mcuD", no_end_pads("link", layers="m3", why="its m3"))
+        self.assertEqual(cut_way(m3, "vl"), cut_way(m3, "vu"))
+
+    def test_a_cross_that_statements_give_names_the_release(self) -> None:
+        crossed = (two_cuts("vl", along="y"), two_cuts("vu", along="x"))
+        with self.assertRaisesRegex(
+            ValueError,
+            r"vl and vu, stacked at one point, take their cuts along one axis on m2, "
+            r".*which no_end_pads\('link', layers='m2', at='vl', why=\.\.\.\) would "
+            r"release",
+        ):
+            stacked("gf180mcuD", *crossed)
+        released = stacked(
+            "gf180mcuD",
+            *crossed,
+            no_end_pads("link", layers="m2", at="vl", why="the cross"),
+        )
+        self.assertEqual((cut_way(released, "vl"), cut_way(released, "vu")), ("y", "x"))
+
+    def test_sky130A_keeps_no_room_and_draws_the_stack_as_before(self) -> None:
+        kept = stacked("sky130A")
+        released = stacked("sky130A", _RELEASED)
+        self.assertEqual(kept.end_rooms, ())
+        self.assertEqual(kept.points, released.points)
+        self.assertEqual(kept.shapes, released.shapes)
+
+    def test_a_chain_of_landings_stands_at_its_first_vias_point(self) -> None:
+        # v3 lands on v2's track, which lands on v1's: v2 and v3 stand at
+        # the pin, as v1 does, and v2 keeps its room on m3, so the solve
+        # crosses them no more than v1 and v2, and statements that cross
+        # them on m3 are refused until v2's room there is released.
+        kept = chained("gf180mcuD")
+        for lower, upper in (("v1", "v2"), ("v2", "v3")):
+            ways = {cut_way(kept, lower), cut_way(kept, upper)}
+            self.assertNotEqual(ways, {"x", "y"}, (lower, upper))
+        crossed = (
+            two_cuts("v1", along="y"),
+            two_cuts("v2", along="y"),
+            two_cuts("v3", along="x"),
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            r"v2 and v3, stacked at one point, take their cuts along one axis on m3, "
+            r".*which no_end_pads\('link', layers='m3', at='v2', why=\.\.\.\) would "
+            r"release",
+        ):
+            chained("gf180mcuD", *crossed)
+        released = chained(
+            "gf180mcuD",
+            *crossed,
+            no_end_pads("link", layers="m3", at="v2", why="the cross"),
+        )
+        self.assertEqual(
+            [cut_way(released, v) for v in ("v1", "v2", "v3")], ["y", "y", "x"]
+        )
+
+    def test_a_stack_on_a_landing_between_contacts_is_held(self) -> None:
+        # vl lands on a track of two vias, wherever between them the solve
+        # stands it, and vu on vl's track alone: vu stands at vl's point,
+        # which is vl's own, and vl keeps its room on m3, so the two are
+        # held as a stack at one point is.
+        kept = collected("gf180mcuD")
+        self.assertNotEqual({cut_way(kept, "vl"), cut_way(kept, "vu")}, {"x", "y"})
+        crossed = (two_cuts("vl", along="y"), two_cuts("vu", along="x"))
+        with self.assertRaisesRegex(
+            ValueError,
+            r"vl and vu, stacked at one point, take their cuts along one axis on m3, "
+            r".*which no_end_pads\('link', layers='m3', at='vl', why=\.\.\.\) would "
+            r"release",
+        ):
+            collected("gf180mcuD", *crossed)
+        released = collected(
+            "gf180mcuD",
+            *crossed,
+            no_end_pads("link", layers="m3", at="vl", why="the cross"),
+        )
+        self.assertEqual((cut_way(released, "vl"), cut_way(released, "vu")), ("y", "x"))
 
 
 class BoxWithoutBoundaryTest(unittest.TestCase):

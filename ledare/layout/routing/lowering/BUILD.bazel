@@ -845,9 +845,12 @@ rust_library(
 # overlapping ones, the refusals' words, bounds, and negative coordinates.
 rust_test(
     name = "cut_room_rust_test",
-    # Small: 20 s at a load of 57 on 32 cores, most of it the mirror test's
-    # 21,003 cases with their two mirror images each.
-    size = "small",
+    # Medium: 18.2 s in the review of !1026's run of 146 tests, and 30.4 s
+    # in a run of 1,155 at a load of 34 to 40 on 32 cores (2026-11-22),
+    # over small's 15 s by the rule of the longest time in a run of many
+    # tests (CLAUDE.md); most of it the mirror test's 21,003 cases with
+    # their two mirror images each.
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
@@ -1794,7 +1797,11 @@ rust_test(
 
 native_test(
     name = "least_gaps_rust_test",
-    size = "small",
+    # Medium: 39.3 s in the review of !1026's run of 146 tests, and 37.4 s
+    # in a run of 1,155 at a load of 34 to 40 on 32 cores (2026-11-22),
+    # over small's 15 s by the rule of the longest time in a run of many
+    # tests (CLAUDE.md).
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],

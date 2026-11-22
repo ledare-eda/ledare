@@ -1427,13 +1427,31 @@ pub fn order_differences(
 /// relaxed space's words name `least_spaces` (`spacings::DRAWN`).
 pub fn end_room_words(reason: &str, room: &Footprint) -> String {
     format!(
-        "{reason}, keeping the room of {}'s end pad on {}, which no_end_pads({}, layers={}, \
-         at={}, why=...) would release",
+        "{reason}, keeping the room of {}'s end pad on {}, which {} would release",
         room.owner,
         room.layer,
-        python_format::repr(&room.net),
-        python_format::repr(&room.layer),
-        python_format::repr(&room.owner)
+        releasing(&room.net, &room.layer, &[&room.owner])
+    )
+}
+
+/// The statement that releases the rooms of the end pads of `vias`, of
+/// net `net`, on `layer` (`releasing`), as Python writes it: `at` a name,
+/// or a tuple of several.
+pub fn releasing(net: &str, layer: &str, vias: &[&str]) -> String {
+    let at = match vias {
+        [via] => python_format::repr(via),
+        _ => format!(
+            "({})",
+            vias.iter()
+                .map(|v| python_format::repr(v))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    format!(
+        "no_end_pads({}, layers={}, at={at}, why=...)",
+        python_format::repr(net),
+        python_format::repr(layer)
     )
 }
 

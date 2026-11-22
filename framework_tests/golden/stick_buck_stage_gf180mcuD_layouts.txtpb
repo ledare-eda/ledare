@@ -15,14 +15,14 @@
 entries {
   name: "buck_stage gf180mcuD"
   drawn {
-    sha256: "2a8179acb3c5a3ebe7c8eaf97b716f03901ec09cd466fee1fd2caee8b325fa95"
-    shapes: 11554
+    sha256: "c1841fa5217336e11a27701c7596b32791d38f64c021ad888b6a9e09610fdc3f"
+    shapes: 11534
     pins: 5
     cells: 1
-    bbox { x0: -40.08 y0: -0.16 x1: 40.08 y1: 59.315 }
-    description_sha256: "734545ef3a6fa1fa165e32455d44a97aa698f5460334668b4f87b58920c3dbcf"
-    pins_sha256: "3f2a9077bfb09d35e64fb0668a7f08489fc63fa1da67423f1eef23e1eb5c2ccd"
-    shapes_sha256: "2fbc80790d73b271ae6d5d58caf820030651a443235b01ff890fa3bd1de985a9"
-    other_sha256: "5350cffe6f3d881892793fd9afb95db600d210b6237b8876b378aa5b90c1fbf4"
+    bbox { x0: -40.08 y0: -0.16 x1: 40.08 y1: 57.83 }
+    description_sha256: "aeaf573820b8e8073ca57f36e3989daf98fde6a6280a2bef1f0890030ad19f9b"
+    pins_sha256: "54ad457e4bc65a94a2bd72b0ff58aeae05ed5a25caff3a03311ee3ea729fa098"
+    shapes_sha256: "b2c2ae221bd59e105bf4511bc0ae6554c715a131ae19a37fb36f63729e4f0b66"
+    other_sha256: "642d06683cdbad0d621b5d06cb42be949cabd90e42abfbae52071ddebd2c0c96"
   }
 }

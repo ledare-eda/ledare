@@ -1080,26 +1080,21 @@ fn via_placed<S: Solver + Clone>(
     Ok(())
 }
 
-/// The wires that leave via `n`, by each metal of its stack on which G13
-/// may draw an end pad at its cuts, bottom up, as the IR states them before
-/// the solve (`leaving`; decisions/routing.md, "The lowering keeps
-/// the room of the end pad ..."): a metal above the PDK's first, which a
-/// cut of the via's stack names for the end-pad guideline
+/// The metals of via `n`'s stack on which it keeps the room of its end
+/// pads, bottom up (`room_metals`; decisions/routing.md, "The lowering
+/// keeps the room of the end pad ..."): a metal above the PDK's first,
+/// which a cut of the via's stack names for the end-pad guideline
 /// (`Tech::end_pad_reach`) and the block's `no_end_pads` statements leave
-/// (`Read::releases_end_pads`), each with the wires that meet the via's
-/// point there, none where none do, as the via's pads may be a line of
-/// their own. None of the track that the via lands on, nor of the metal of
-/// the pin or the rail that it stands at, where the line goes on as native
-/// metal.
-fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<Leaving>>, Error> {
+/// (`Read::releases_end_pads`); none of the track that the via lands on,
+/// nor the metal of the pin or the rail that it stands at, where the line
+/// goes on as native metal.
+fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
     let tech = read.tech;
-    let mut found: Ordered<String, Vec<Leaving>> = Ordered::new();
     let Some(first) = tech.pdk().layout.metals.first() else {
-        return Ok(found);
+        return Ok(Vec::new());
     };
     let cuts = &tech.pdk().layout.cuts;
     let net = of(&read.nets, &n.name);
-    let point = of(&read.alias, &n.name);
     let at_layer = n.at.as_deref().and_then(|at| {
         read.terminals
             .get(at)
@@ -1120,13 +1115,27 @@ fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<
             layers.push(layer.clone());
         }
     }
-    for layer in layers {
-        if read.releases_end_pads(&n.name, net, &layer)
-            || (n.on.as_option().is_some() && layer == n.bottom)
-            || at_layer.as_ref() == Some(&layer)
-        {
-            continue;
-        }
+    Ok(layers
+        .into_iter()
+        .filter(|layer| {
+            !(read.releases_end_pads(&n.name, net, layer)
+                || (n.on.as_option().is_some() && *layer == n.bottom)
+                || at_layer.as_ref() == Some(layer))
+        })
+        .collect())
+}
+
+/// The wires that leave via `n`, by each metal of its stack on which it
+/// keeps the room of its end pads (`room_metals`), bottom up, as the IR
+/// states them before the solve (`leaving`; decisions/routing.md, "The
+/// lowering keeps the room of the end pad ..."), each with the wires that
+/// meet the via's point there, none where none do, as the via's pads may
+/// be a line of their own.
+fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<Leaving>>, Error> {
+    let tech = read.tech;
+    let mut found: Ordered<String, Vec<Leaving>> = Ordered::new();
+    let point = of(&read.alias, &n.name);
+    for layer in room_metals(read, n)? {
         let least = tech.width(&layer)?;
         let mut wires = Vec::new();
         for s in read.incident.get(point.as_str()).into_iter().flatten() {
@@ -1474,6 +1483,128 @@ fn rooms_stand(pad_sets: &mut Pads, n: &Via) {
 /// solve chooses has its pads for each of the kind's ways.
 fn of_way(ways: &Ordered<Way, Vec<Shape>>, way: Way) -> &Vec<Shape> {
     ways.get(&way).expect("a way's pads")
+}
+
+/// The point at which via `n` stands, as the IR states it, for the vias
+/// stacked on it (`stack_point`): its own, or its pin's or junction's
+/// (`Read.alias`); of a landing on a track of one via (`Track.run` None),
+/// that via's point, so that a chain of such landings, each on the one
+/// below, stands at the point of the first via that is none; and of a
+/// landing on a track of several vias, which stands wherever between its
+/// ends the solve sets it, its own, which the landings on it stand at. A
+/// chain that comes back to a via stands at that via, as nothing below it
+/// is its point.
+fn stack_point<'a>(read: &'a Read, n: &'a Via) -> &'a str {
+    let mut at = n.name.as_str();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    while seen.insert(at) {
+        let Some(track) = read.tracks.get(at) else {
+            return of(&read.alias, at);
+        };
+        if track.run.is_some() {
+            return at;
+        }
+        at = &track.ends.0;
+    }
+    at
+}
+
+/// The crossed stacks that the rooms of the vias' end pads hold
+/// (`crossed_stacks`; decisions/routing.md, "The lowering keeps the room
+/// of the end pad ..."): of two vias of one net that the IR stands at one
+/// point (`stack_point`), a chain of landings each on the one below at its
+/// first via's, the one's top the other's bottom, a metal on
+/// which either keeps its room (`room_metals`), each a choice of its own
+/// at its cut next to the metal, each pick of the lower's two cuts along
+/// one axis and the upper's along the other barred: their pads would cross
+/// on the metal, where G13 can pad the ends of neither line, as a same-net
+/// corner neck or the same room that two pads want. A choice of one option
+/// is barred so too, as a pick of the other's options, and two that the
+/// statements give crossed are refused (`via_rows::joint_rows`), each
+/// barred pick naming the statement that would release the rooms, every
+/// via's that keeps one there. Two vias of one choice take their cuts
+/// alike, and no cross; nor does a via whose cut next to the metal the
+/// solve doesn't choose, whose one cut's pad is no line.
+fn crossed_stacks(
+    read: &Read,
+    pad_sets: &Pads,
+    vias: &[Via],
+    option_rows: &mut OptionRows,
+) -> Result<(), Error> {
+    let tech = read.tech;
+    let cuts = &tech.pdk().layout.cuts;
+    for lower in vias {
+        let point = stack_point(read, lower);
+        let Some((low_choice, low_cuts)) = pad_sets.chosen_of.get(lower.name.as_str()) else {
+            continue;
+        };
+        let metal = &lower.top;
+        let net = of(&read.nets, &lower.name);
+        // A via's stack has a cut: the reading refuses a via whose layers
+        // aren't ordered.
+        let below = &cuts[*tech
+            .stack(&lower.bottom, &lower.top)?
+            .last()
+            .expect("a cut")]
+        .name;
+        if !low_cuts.contains(below) {
+            continue;
+        }
+        for upper in vias {
+            if upper.bottom != *metal
+                || of(&read.nets, &upper.name) != net
+                || stack_point(read, upper) != point
+            {
+                continue;
+            }
+            let Some((up_choice, up_cuts)) = pad_sets.chosen_of.get(upper.name.as_str()) else {
+                continue;
+            };
+            let above = &cuts[*tech
+                .stack(&upper.bottom, &upper.top)?
+                .first()
+                .expect("a cut")]
+            .name;
+            if up_choice.name == low_choice.name || !up_cuts.contains(above) {
+                continue;
+            }
+            let mut keeping: Vec<&str> = Vec::new();
+            for v in [lower, upper] {
+                if room_metals(read, v)?.contains(metal) {
+                    keeping.push(&v.name);
+                }
+            }
+            if keeping.is_empty() {
+                continue;
+            }
+            let why = format!(
+                "{} and {}, stacked at one point, take their cuts along one axis on {metal}, as \
+                 two along x and two along y would cross there, where G13 pads the ends of \
+                 neither line, keeping the rooms of their end pads, which {} would release",
+                lower.name,
+                upper.name,
+                graph_rows::releasing(net, metal, &keeping)
+            );
+            let at = |option: &[(String, Way)], cut: &str| -> Way {
+                option
+                    .iter()
+                    .find(|(c, _)| c == cut)
+                    .map_or_else(|| way(option), |(_, w)| *w)
+            };
+            for (kl, low) in low_choice.options.iter().enumerate() {
+                for (ku, up) in up_choice.options.iter().enumerate() {
+                    let ways = (at(low, below), at(up, above));
+                    if matches!(ways, (Way::X, Way::Y) | (Way::Y, Way::X)) {
+                        option_rows.drop(
+                            &vec![(low_choice.name.clone(), kl), (up_choice.name.clone(), ku)],
+                            &why,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Why each point at the end of a wire of a stated width is as wide as it
@@ -3022,6 +3153,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
             &mut option_rows,
         )?;
     }
+    crossed_stacks(read, &pad_sets, &vias, &mut option_rows)?;
     ends_widened(read);
     segment_footprints(read, &mut pad_sets, &mut constraints, &mut footprints)?;
     let (mut footprints, local_segments) = run_footprints(
