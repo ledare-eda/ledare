@@ -4,7 +4,7 @@ layout(
             columns = [
                 a := column("vdd", to = ["top", "bottom"]),
                 left_end(upper, lower),
-                l := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                l := column("vss", unordered = [upper], to = ["top", "bottom"], pin = True),
                 t_col := column("tail", to = ["top", "bottom"]),
                 right_end(upper, lower),
             ],

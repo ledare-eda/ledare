@@ -5,7 +5,7 @@ layout(
         frame(
             columns = [
                 a := column("vss", to = ["top", "bottom"], pin = True),
-                b := column("vss", to = ["top", "bottom"]),
+                b := column("vss", to = ["top", "bottom"], pin = True),
             ],
             rows = [
             ],

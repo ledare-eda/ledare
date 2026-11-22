@@ -3,8 +3,8 @@ layout(
         frame(
             columns = [
                 left_end(pair, tail),
-                left_col := column("vss", unordered = [tail], to = ["top", "bottom"]),
-                right_col := column("vss", to = ["top", "bottom"]),
+                left_col := column("vss", unordered = [tail], to = ["top", "bottom"], pin = True),
+                right_col := column("vss", to = ["top", "bottom"], pin = True),
                 right_end(pair, tail),
             ],
             rows = [
@@ -18,8 +18,8 @@ layout(
         frame(
             columns = [
                 left_end(upper, bottom),
-                a := column("vss", unordered = [upper], to = ["top", "bottom"]),
-                b := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                a := column("vss", unordered = [upper], to = ["top", "bottom"], pin = True),
+                b := column("vss", unordered = [upper], to = ["top", "bottom"], pin = True),
                 right_end(upper, bottom),
             ],
             rows = [

@@ -392,7 +392,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
                 d := column(\"y\"),
                 right_end(top, bottom),
                 e := column(\"z\"),
-                f := column(\"z\", to = [\"top\", \"bottom\"]),
+                f := column(\"z\", to = [\"top\", \"bottom\"], pin = True),
             ],
             rows = [
                 top := rail(\"vss\"),
@@ -494,8 +494,8 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         frame(
             columns = [
                 left_end(top, mid, bottom),
-                a := column(\"x\", unordered = [mid], to = [\"top\", \"bottom\"]),
-                b := column(\"y\", to = [\"top\", \"bottom\"]),
+                a := column(\"x\", unordered = [mid], to = [\"top\", \"bottom\"], pin = True),
+                b := column(\"y\", to = [\"top\", \"bottom\"], pin = True),
                 right_end(top, mid, bottom),
             ],
             rows = [
@@ -2746,16 +2746,16 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     let mut facts = pair_facts();
     facts.pairs = vec![("M1".into(), "M2".into())];
     let low = "                    low := rail(\"vss\", pin = True),\n";
-    // `whole` draws metal of tail, its column from edge to edge, which
-    // `half` doesn't pin: refused in `half`, naming the metal of `whole`'s
-    // that crosses its cut.
+    // `whole` draws metal of tail, its column from edge to edge, its pin
+    // as nothing else joins it, which `half` doesn't pin: refused in
+    // `half`, naming the metal of `whole`'s that crosses its cut.
     let unpinned = resolved_with(
         &nested("", low, 1, "")
             .replace("left_end(halves)", "left_end(halves, low)")
             .replace("right_end(halves)", "right_end(halves, low)")
             .replace(
                 "column(\"tail\")",
-                "column(\"tail\", to = [\"top\", \"bottom\"])",
+                "column(\"tail\", to = [\"top\", \"bottom\"], pin = True)",
             ),
         &facts,
     )

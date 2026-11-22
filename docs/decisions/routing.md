@@ -6761,7 +6761,19 @@ marks the drawing its own image top to bottom for the fill: in a layout of one
 frame alone, as no statement speaks of several frames as a whole (one in a frame
 among several, or one with `within` beside one that marks the fill, marks
 nothing itself, and is refused). A statement that compares no point, as a
-variant's `when` may leave it, is accepted. *Rejected:* a mirrored half
+variant's `when` may leave it, is accepted. So, alike, a column that does
+nothing: one that no wire, rail or strap lists (`over` only places a column, and
+a pin of a row of cells joins one through the wire or strap that lists it) is
+drawn only from edge to edge, and only with a `pin`, as a net that the cell
+passes through, whose net its export names ("The lowering takes the net of a
+graph's component from its terminals, or, where it has none, from its exports");
+without one it is floating metal, and the front end refuses it at its place, in
+each variant where it holds, naming what would join it, a pin where its net is a
+port of the cell (a subcell's pin of a net that crosses no cut is refused), or
+dropping it. *Rejected:* leaving that column to the lowering, which refused it
+only by its graph's points, without the text's place (its "exactly one named
+net"), after the expansion; making it a pin by default (a column that the author
+forgot to list would become a pin that no parent asked for); a mirrored half
 generated from the other by a statement, which saves lines but not reading
 (above), and makes a diagram no easier to write than tools that edit it whole;
 listing a statement that pairs none rather than refusing it (it was listed only

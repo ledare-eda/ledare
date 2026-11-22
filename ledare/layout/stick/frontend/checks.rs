@@ -809,8 +809,10 @@ impl<'a> Checker<'a> {
 
     /// Checks what Stick's expansion can't draw, which the text alone shows
     /// (stick_format.md, "Each variant checks", "Drawing"): a strap of
-    /// columns alone; a column that nothing joins, or whose `pin = True` has
-    /// no piece; a column in brackets with sets that something else joins
+    /// columns alone; a column that nothing joins, unless it runs from edge
+    /// to edge as its net's pin, as a net that the cell passes through (one
+    /// without `pin` is floating metal, which no terminal or export puts on
+    /// its net), or whose `pin = True` has no piece; a column in brackets with sets that something else joins
     /// at that height, or that isn't above its run's layer, but on it where
     /// the sets are a row of cells' pins alone, which it stands on; an `over` that
     /// no run places, or a whole set's whose run joins some of its parts
@@ -1136,17 +1138,46 @@ impl<'a> Checker<'a> {
             }
             match &thing.def {
                 Def::Column(column) => {
-                    if !listed.contains(&id) && column.to.len() < 2 {
+                    // Both edges, as `to` may name one twice.
+                    let edge_to_edge =
+                        column.to.contains(&Edge::Top) && column.to.contains(&Edge::Bottom);
+                    let unlisted = !listed.contains(&id);
+                    if unlisted && !edge_to_edge {
                         self.fail(
                             thing.range,
                             format!(
-                                "{} joins nothing: no wire, rail or strap lists it, and it runs \
-                                 from one edge to the other only with both in `to`, so nothing \
-                                 of it is drawn",
+                                "{} joins nothing: no wire, rail or strap lists it, and such a \
+                                 column is drawn only from one edge to the other, with both in \
+                                 `to`, as its net's pin, so nothing of it is drawn",
                                 self.name(id)
                             ),
                         );
-                        continue;
+                    }
+                    // From edge to edge, with nothing that lists it, it
+                    // reaches no terminal, and only a pin names its net. A
+                    // pin is the fix only of a port of this scope's: of the
+                    // block, or of a subcell a net that crosses its cut
+                    // (`Facts::of_part`), as parts.rs refuses any other.
+                    // Either refusal leaves the `over` check to run, as an
+                    // `over` that a `when` left unplaced is a fault of its own.
+                    else if unlisted && column.pin.is_none() {
+                        let pin = if self.facts.ports.contains_key(&column.net) {
+                            "make it its net's pin, as a cell passes a net through (`pin = True`), \
+                             "
+                        } else {
+                            ""
+                        };
+                        self.fail(
+                            thing.range,
+                            format!(
+                                "{} joins nothing: no wire, rail or strap lists it, and it has \
+                                 no pin, so it is floating metal that no terminal or export puts \
+                                 on its net: list it in a wire, rail or strap of {:?} that joins \
+                                 it, {pin}or drop it",
+                                self.name(id),
+                                column.net
+                            ),
+                        );
                     }
                     if let Some(over) = &column.over
                         && !placed.contains(&id)
@@ -1165,7 +1196,13 @@ impl<'a> Checker<'a> {
                         .filter(|(c, _)| *c == id)
                         .map(|&(_, l)| l)
                         .collect();
-                    if column.pin == Some(Pin::Whole) && lines.len() + column.to.len() < 2 {
+                    let edges = column.to.iter().collect::<BTreeSet<_>>().len();
+                    // A column that joins nothing and runs to one edge alone is
+                    // refused above, its pin with it.
+                    if column.pin == Some(Pin::Whole)
+                        && lines.len() + edges < 2
+                        && !(unlisted && !edge_to_edge)
+                    {
                         self.fail(
                             thing.range,
                             format!(

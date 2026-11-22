@@ -2358,6 +2358,8 @@ nodes:
 segments:
   c/bottom-top on m3: c.bottom up to c.top
 accesses:
+exports:
+  vss at c/bottom-top, its whole straight run
 provenance:
   c.top: cells_unordered_filled.stk:5:17: the end of `c` at the cell's top edge
   c.bottom: cells_unordered_filled.stk:5:17: the end of `c` at the cell's bottom edge
@@ -4396,8 +4398,8 @@ provenance:
 
 == ends_reversed.stk
 refused: ends_reversed.stk:6:17: `c` is written after `tail`'s left end and before `pair`'s left end, but the rows place `tail`'s left end at or right of `pair`'s left end, as their widths order them, so that no place lies between them
-                c := column("vss", to = ["top", "bottom"]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                c := column("vss", to = ["top", "bottom"], pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ends_reversed_unordered.stk
 nodes:
@@ -4406,6 +4408,8 @@ nodes:
 segments:
   c/bottom-top on m3: c.bottom up to c.top
 accesses:
+exports:
+  vss at c/bottom-top, its whole straight run
 withins:
   left_end(tail), c, right_end(tail)/c/bottom-top: c/bottom-top within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
   left_end(ground), c, right_end(ground)/c/bottom-top: c/bottom-top within row.ground, by its points, labelled left_end(ground), c, right_end(ground)

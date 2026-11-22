@@ -9,8 +9,9 @@ component from its terminals, or, where it has none, from its exports").
 `finish` holds every net to one piece and each pin on its net's metal, so the
 pass-through draws as the block's pin from edge to edge.
 
-The same column with no pin (fixtures/pass_through_unpinned.stk) names no net
-for its metal, which the lowering refuses.
+The same column with no pin (fixtures/pass_through_unpinned.stk) is floating
+metal, which names no net, and the front end refuses it at its place
+(decisions/routing.md, "Everything in a stick diagram is written out").
 
 Usage: pass_through_drawn_test.py --stick_declarations=<rlocation>
     --stick_expand=<rlocation> --descriptors=<rlocation>
@@ -109,9 +110,8 @@ class PassThroughDrawnTest(unittest.TestCase):
                 self.subTest(pdk=name),
                 self.assertRaisesRegex(
                     LayoutError,
-                    r"\['thru\.bottom', 'thru\.top'\]: graph component "
-                    r"needs terminals on exactly one named net, or none and "
-                    r"exports on one, got \[\]",
+                    r"`thru` joins nothing: no wire, rail or strap lists it, "
+                    r"and it has no pin, so it is floating metal",
                 ),
             ):
                 drawn("--unpinned", name)

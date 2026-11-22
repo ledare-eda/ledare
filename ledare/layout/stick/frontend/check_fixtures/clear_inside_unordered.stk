@@ -3,10 +3,10 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                l := column("vss", unordered = [tail], to = ["top", "bottom"]),
+                l := column("vss", unordered = [tail], to = ["top", "bottom"], pin = True),
                 left_end(tail),
                 right_end(tail),
-                r := column("vss", to = ["top", "bottom"]),
+                r := column("vss", to = ["top", "bottom"], pin = True),
                 right_end(pair),
             ],
             rows = [

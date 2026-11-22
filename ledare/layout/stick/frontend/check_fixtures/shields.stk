@@ -13,7 +13,7 @@ layout(
                 tail_col := column("tail"),
                 sr3 := column("vss"),
                 sl4 := column("vss"),
-                over4 := column("bias", layer = "m4", to = ["top", "bottom"]),
+                over4 := column("bias", layer = "m4", to = ["top", "bottom"], pin = True),
                 inn_col := column("inn"),
                 sr4 := column("vss"),
                 inp_col := column("inp", layer = "m2"),

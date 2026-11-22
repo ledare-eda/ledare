@@ -37,7 +37,7 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower),
-                m := column("vdd", unordered = [upper], to = ["top", "bottom"]),
+                m := column("vdd", unordered = [upper], to = ["top", "bottom"], pin = True),
                 right_end(upper, lower),
             ],
             rows = [

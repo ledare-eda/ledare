@@ -3,7 +3,7 @@ layout(
         frame(
             columns = [
                 left_end(tail, ground),
-                c := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                c := column("vss", unordered = [pair], to = ["top", "bottom"], pin = True),
                 left_end(pair),
                 right_end(pair, tail, ground),
             ],

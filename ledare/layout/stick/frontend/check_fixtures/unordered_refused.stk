@@ -7,7 +7,7 @@ layout(
                 landed := column("vss", unordered = [top], to = "bottom"),
                 right_end(top, pair, tail),
                 strapped := column("vss", unordered = [top], to = "bottom"),
-                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"]),
+                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 top := rail("vss", landed),

@@ -84,6 +84,8 @@ nodes:
 segments:
   c/bottom-top on m3: c.bottom up to c.top
 accesses:
+exports:
+  vss at c/bottom-top, its whole straight run
 provenance:
   c.top: cells_unordered_filled.stk:5:17: the end of `c` at the cell's top edge
   c.bottom: cells_unordered_filled.stk:5:17: the end of `c` at the cell's bottom edge

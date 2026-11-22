@@ -1576,6 +1576,17 @@ rails and straps of its net, of any frame, and the layout's straps. A column
 that only wires of one track join has no height: it is the via between their
 layers where a run changes layer.
 
+A column that nothing lists is drawn only from one edge to the other, both in
+`to`, and only as its net's pin: a net that the cell passes through, which a
+parent joins at its edges. `pin = True` is the usual spelling; `pin = "top"` or
+`pin = "bottom"` makes the same one piece the pin. Its metal reaches no
+terminal, and the pin is what puts it on its net, so its net is a port of the
+cell: of the block, or of a subcell a net that crosses its cut. Without a pin it
+would be floating metal, and the front end refuses it at its place: list it in a
+wire, rail or strap that joins it, make it the pin where its net is a port, or
+drop it. `over` doesn't join a column, as it only places it, and an `over` that
+a `when` leaves unplaced is refused beside it.
+
 A column passes over every wire and rail between its top and its bottom that
 does not join it. Where such a wire or rail is on the column's own net, the
 front end lists the place and does not refuse it. Passing one's own net without
@@ -2845,46 +2856,48 @@ schematic; a row of cells that calls a subcell places no instance, and its
   all of the column's. Other pairs are the lowering's to judge.
 - **Drawing:** what the expansion can't draw, which the text alone shows: a
   strap of columns alone, which stands at no height; a column that nothing joins
-  and that doesn't run from one edge to the other; a column whose `pin = True`
-  has no height, as it joins one line and runs to no edge; a column in brackets
-  with contacts or gate straps that something else joins at that height, or that
-  isn't above its run's layer, as it lands on the run by a via up from it, but
-  on it where its sets are a row of cells' pins alone, as it stands on one; an
-  `over` that no wire or strap places, by listing the column in brackets with
-  the contacts that it names, or that names a whole set that the run joins some
-  parts of outside those brackets; a column on m1 that lands on a rail within
-  its ends; a diode on another layer than m1; a strap on another layer than m1
-  over a transistor's contacts or gate straps, on which no via stands; a strap
-  on m1 that lands on a rail; a strap that lists a rail between other joins, or
-  alone, so that no end of the rail stands on the one side where its other joins
-  do; a second strap that lands on one end of one rail, whose via would stand
-  where the first's does; a pin between a thing and itself; and a rail's pin
-  between two columns that it doesn't list itself, or that don't both stand
-  beyond one of its ends, as only there is a piece of its metal between them.
-  What needs the placed rows is the expansion's to refuse: a column written
-  between two bands' ends that the rows place the other way, of the bands that
-  it isn't unordered against, contacts between two columns that the rows place
-  against the written order, a contact of a strap between rows that faces none
-  or two, a landing among terminals on a run's own metal, a wire's pin that is
-  no piece of its run, a row of cells' pins of a join's net that the rows place
-  none of, a pin above its route's layer, which a via up from it can't reach, a
-  wire that takes a cell's rail pin alone on its own layer, which continues it
-  nowhere, a column in brackets with sets whose first and last contacts a
-  continued rail pin stands between, and a column on its run's own layer with
-  two pins or more in its brackets and no part of its `over` to choose one, a
-  column that stands on a pin of its own layer, which a cell of the row fills,
-  that doesn't reach the row's edge where the column goes on from it, a second
-  column over a contact below their layer, as a via at the contact rises to one
-  alone, and a column `over` a transistor's contacts that a strap takes where
-  they are odd in number as placed, as it would rise from a via on the middle
-  one, which its window can't hold; over an even number, it rises from a via of
-  the strap between the middle two. And of the parts of sets, a part that takes
-  more contacts than its set has as placed, or with `n` negative as many, and
-  two columns that a `half_turn` with `about` pairs, one of them over a part,
-  whose `over`s don't name contacts at each other's mirror places; a part's join
-  that takes more contacts or gate straps than its set has as placed, or with
-  `n` negative as many; and an `over` of a part that names contacts that the
-  joins in the column's brackets don't take as placed.
+  and that doesn't run from one edge to the other; a column from edge to edge
+  that nothing joins and that has no `pin`, floating metal, which no terminal
+  and no export puts on its net; a column whose `pin = True` has no height, as
+  it joins one line and runs to no edge; a column in brackets with contacts or
+  gate straps that something else joins at that height, or that isn't above its
+  run's layer, as it lands on the run by a via up from it, but on it where its
+  sets are a row of cells' pins alone, as it stands on one; an `over` that no
+  wire or strap places, by listing the column in brackets with the contacts that
+  it names, or that names a whole set that the run joins some parts of outside
+  those brackets; a column on m1 that lands on a rail within its ends; a diode
+  on another layer than m1; a strap on another layer than m1 over a transistor's
+  contacts or gate straps, on which no via stands; a strap on m1 that lands on a
+  rail; a strap that lists a rail between other joins, or alone, so that no end
+  of the rail stands on the one side where its other joins do; a second strap
+  that lands on one end of one rail, whose via would stand where the first's
+  does; a pin between a thing and itself; and a rail's pin between two columns
+  that it doesn't list itself, or that don't both stand beyond one of its ends,
+  as only there is a piece of its metal between them. What needs the placed rows
+  is the expansion's to refuse: a column written between two bands' ends that
+  the rows place the other way, of the bands that it isn't unordered against,
+  contacts between two columns that the rows place against the written order, a
+  contact of a strap between rows that faces none or two, a landing among
+  terminals on a run's own metal, a wire's pin that is no piece of its run, a
+  row of cells' pins of a join's net that the rows place none of, a pin above
+  its route's layer, which a via up from it can't reach, a wire that takes a
+  cell's rail pin alone on its own layer, which continues it nowhere, a column
+  in brackets with sets whose first and last contacts a continued rail pin
+  stands between, and a column on its run's own layer with two pins or more in
+  its brackets and no part of its `over` to choose one, a column that stands on
+  a pin of its own layer, which a cell of the row fills, that doesn't reach the
+  row's edge where the column goes on from it, a second column over a contact
+  below their layer, as a via at the contact rises to one alone, and a column
+  `over` a transistor's contacts that a strap takes where they are odd in number
+  as placed, as it would rise from a via on the middle one, which its window
+  can't hold; over an even number, it rises from a via of the strap between the
+  middle two. And of the parts of sets, a part that takes more contacts than its
+  set has as placed, or with `n` negative as many, and two columns that a
+  `half_turn` with `about` pairs, one of them over a part, whose `over`s don't
+  name contacts at each other's mirror places; a part's join that takes more
+  contacts or gate straps than its set has as placed, or with `n` negative as
+  many; and an `over` of a part that names contacts that the joins in the
+  column's brackets don't take as placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).
