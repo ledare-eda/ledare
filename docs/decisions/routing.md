@@ -9365,12 +9365,13 @@ the build's template refuses it; for a script, `ScriptLayout`
 (ledare/layout/procedural/script_layout.py), which writes them alike and runs
 the two steps, the host as a process ("A block's procedural layout is drawn by
 two build actions, ..."). A child that is a diagram or a script is drawn so too
-(`--child-layout`), and a diagram that places blocks is given their cells, drawn
-first so (`child_cells.drawn`), which its `Layout` takes and its rows of cells
-find by their modules, as the build's draw step is given those that its
-children's layout actions drew (`--child-cells`), so that the two draw one cell;
-`DiagramLayout` refuses a parent without them, naming `children`, on every call,
-its cache keyed by them too. A declared child that no instance is drawn from,
+(`--child-layout`), and a diagram or a script that places blocks is given their
+cells, drawn first so (`child_cells.drawn`), which its `Layout` takes and its
+rows of cells find by their modules, as the build's draw step is given those
+that its children's layout actions drew (`--child-cells`), so that the two draw
+one cell, and a script's host is given them too (`--cells`); `DiagramLayout` and
+`ScriptLayout` refuse a parent without them, naming `children`, on every call,
+their caches keyed by them too. A declared child that no instance is drawn from,
 but whose generator made a placed block, is drawn at its field's parameters and
 given by its module, as the build gives every declared child's cells, so that a
 row of cells refuses a module's two different cells in a tool's process as the
@@ -9835,15 +9836,15 @@ step draws after the lowering, a field of `Expanded` (rows.md, "Taps are rows.
 ## Procedural layouts
 
 A procedural layout, `<block>.stk.star`, is a Starlark script that declares a
-leaf block's rows with Stick's words, places them once, reads the placed rows
-and the PDK's rules, and states its routing as the IR, which a Rust host, the
-crate `procedural_layout` and its program `script_layout`
-(`ledare/layout/procedural/`), evaluates in each variant of the block, and the
-same drawing step as a stick diagram's lowers. A leaf block's BUILD names it as
-its layout (`layout = "<block>.stk.star"`; blocks.md, "A block's layout is its
-stick diagram, its procedural layout or Python, one of them: ..."). Its guide is
-[procedural_layouts.md](../procedural_layouts.md), and how it was built and what
-remains is
+block's rows with Stick's words, its rows of cells, which place its children,
+among them, places them once, reads the placed rows and the PDK's rules, and
+states its routing as the IR, which a Rust host, the crate `procedural_layout`
+and its program `script_layout` (`ledare/layout/procedural/`), evaluates in each
+variant of the block, and the same drawing step as a stick diagram's lowers. A
+block's BUILD names it as its layout (`layout = "<block>.stk.star"`; blocks.md,
+"A block's layout is its stick diagram, its procedural layout or Python, one of
+them: ..."). Its guide is [procedural_layouts.md](../procedural_layouts.md), and
+how it was built and what remains is
 [proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md).
 A change to the format, its host or the actions that draw a script reads this
 section. Its last entries are how a block adopts a construction on placed
@@ -9856,11 +9857,12 @@ data out, writing the rows' declarations and Stick's `Expanded` for the drawing
 step to lower; the script never lowers or reads a lowered result.** A stick
 diagram states a block's rows, its children's rows of cells among them, and
 routing as data, and a procedural layout builds the same IR by a program, as
-routes that the sizes choose between. What neither states is drawn by Python's
-direct drawing on `Layout` (`layout_py`): children placed by `Cell.place`, as
-the cells that their own layouts drew, and joined by the parent's own wires and
-vias, where no diagram places them as a row of cells (as Ledare's fixture
-`placing` places its script child), and passives drawn by `Layout.resistors` and
+routes that the sizes choose between, its children's rows of cells among them
+too (proposals/stick_hierarchy.md, Phase 3: the escape hatch has a diagram's
+reach). What neither states is drawn by Python's direct drawing on `Layout`
+(`layout_py`): children placed by `Cell.place`, as the cells that their own
+layouts drew, and joined by the parent's own wires and vias, where no row of
+cells places them, and passives drawn by `Layout.resistors` and
 `Layout.capacitor`; no Starlark dialect is planned for it
 (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A diagram
 leaves a layer open by `leave_open`, as Python does, and a script by the same
@@ -9947,24 +9949,45 @@ lost).
 
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,
-`segment` and `terminal` for `Design`'s `wire` and `pin`.** The rows' words,
-`row`, `rail`, `resistors`, `capacitors`, `least_gap` and `exact_gap`, the
-statements' words and the orders, `left_of` and `above`, are Stick's, a row's
-name first, as Starlark can't see the name of the variable that holds a value;
-each row's declaration is made and checked by the rows' crate's own parsers and
-checks, as Stick's expansion makes a diagram's
+`segment` and `terminal` for `Design`'s `wire` and `pin`, and `export` of a
+cell's pin for `pass_through`.** The rows' words, `row`, `rail`, `resistors`,
+`capacitors`, `cells`, `least_gap` and `exact_gap`, the rows of cells'
+statements, `meet` of two `contact_set`s, of a row or of its half, `left(row)`
+or `right(row)`, and `exclude_fill`, the statements' words and the orders,
+`left_of` and `above`, are Stick's, a row's name first, as Starlark can't see
+the name of the variable that holds a value; each row's declaration, a row of
+cells' `Instances` and a meet's `Meet` among them, is made and checked by the
+rows' crate's own parsers and checks, as Stick's expansion makes a diagram's
 (`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
-declarations, statements and open layers). The routing's words make the IR's
-things one a call: Stick's `wire` is a track's run with its joins and its `pin`
-a pin of a net, which a shared vocabulary can't let mean otherwise, so a
-script's straight segment is `segment` and its node at a placed source
-`terminal` (the user's decision 15); `image` makes one side from the other,
-writing the `Correspondence` and the copies, where a diagram writes both sides
-and states which are images. *Rejected:* Stick's tracks and joins in a script (a
-block that wants them writes a diagram, and the expansion compiles them);
-`Design`'s `pin` and `wire`; an order word of its own,
+declarations, statements and open layers, and of rows of cells to the same pins
+passed through, meets, fill's exclusions and graph). A cell's pin is a terminal,
+of `terminal(..., source = "<row>.<instance>.<port>")` or `contacts(row, net)`,
+which `land` lands on by a via up from its metal, as a diagram's join does, and
+the other routing words take as any terminal; the lowering holds a via's pad and
+a wire's end within it, as for a diagram. `export` of one passes it through as
+the block's pin of its net's port, writing the `Expanded`'s `passed` as
+`pass_through` does, its exports of one port one entry, and a cell's rail pin is
+continued by `segment(..., continues = True)` on its own layer, one way from
+each point, each end of it a terminal of its own, as each end of a diagram's
+rail is a node of its own, the host refusing a second continuation from one
+point at its call, as the lowering would refuse it; each piece is a pin of its
+own, as a diagram's wire pins each, the rail being its child's metal, which no
+pin of the block's covers, and `export`'s `parts`, the graph's `Export.parts`,
+make one pin of a tap row's rail and its pieces alone: a script exports each pin
+that it means, where a diagram's `pass_through` passes every port that its rows'
+cells join and nothing pins, which a script's `contacts` and a loop say. The
+routing's words make the IR's things one a call: Stick's `wire` is a track's run
+with its joins and its `pin` a pin of a net, which a shared vocabulary can't let
+mean otherwise, so a script's straight segment is `segment` and its node at a
+placed source `terminal` (the user's decision 15); `image` makes one side from
+the other, writing the `Correspondence` and the copies, where a diagram writes
+both sides and states which are images. *Rejected:* Stick's tracks and joins in
+a script (a block that wants them writes a diagram, and the expansion compiles
+them); `Design`'s `pin` and `wire`; an order word of its own,
 `order(name, direction, items)` (`above` of the items reversed says `Design`'s
-"bottom_to_top").
+"bottom_to_top"); `pass_through` in a script (a statement of the ports that the
+diagram leaves unpinned, which a script's exports state one by one; the user let
+it go, proposals/stick_hierarchy.md, Phase 3).
 
 **A thing of a script's is a handle, its name a string given first; a record is
 a dict; and the graph's order is the order of the calls.** A word gives a handle
@@ -9978,11 +10001,18 @@ composite names its parts after its own (`<collector>.via<i>`,
 written, but a collector's contacts follow from the sizes. The solve breaks its
 ties in the graph's order ("The metric solve breaks its ties in the graph's
 order"), so each thing is written at its call, a composite's parts as `Design`
-made them and an image's copies in the order of its things' contents.
-*Rejected:* things by their names, as a schematic's nets (a misspelt name would
-be a second thing until the lowering refused it unmet); `struct`, or a record
-word of the host's (a second way to group values, which the schematic's dialect
-has not, where a dict does it).
+made them and an image's copies in the order of its things' contents; but a
+terminal at a cell's pin with the first thing written that meets it, a via at
+it, a segment that ends at it, an image about it, as Stick's expansion writes a
+cell's pin at the join that takes it, so that one that `export` alone names,
+passing it through, is no node of the graph, which the lowering would refuse
+unmet. The checks after the run refuse one that neither meets nor passes
+through. *Rejected:* things by their names, as a schematic's nets (a misspelt
+name would be a second thing until the lowering refused it unmet); `struct`, or
+a record word of the host's (a second way to group values, which the schematic's
+dialect has not, where a dict does it); a cell's pin written at its word's call,
+as another terminal (one that `export` passes through would be a node that
+nothing meets, which the lowering refuses).
 
 **A script places its rows once, by the rows' crate, on the request that
 `rows_inputs` derives, and each statement is checked at its call by
@@ -9990,7 +10020,17 @@ has not, where a dict does it).
 checks, which run after the script, all at the script's places.** One
 implementation of each (proposals/done/lowering_in_rust.md, Decided, 3), so that
 the drawing step, which places the rows again and states the same statements,
-refuses nothing that the host passed. The parameters' statements, their single
+refuses nothing that the host passed. The request carries the children's cells
+and the modules that the circuit's instances name, as Stick's rows step's does
+(rows/place_rows.rs), and the meets and the fill's groups that `meet` and
+`exclude_fill` stated before `place_rows`, which takes them all, as they place
+the rows: a meet's rows next to each other in its list, `a`'s above, their gap
+pinned at 0 by an `exact_gap` that it takes, refused at the meet as a gap is at
+its word; an instance in two rows of cells, an instance that the schematic
+lacks, a half of a row without an axis and a set of no pin of its net at their
+calls, as Stick's front end refuses them at a diagram's places. The placement
+writes each cell's pins among the rows' pins, `<row>.<instance>.<port>`, which
+`place_rows`' value gives the script. The parameters' statements, their single
 cuts and matched devices' least enclosures, found by their types, are stated
 first, a call for each field, so that a refusal names its field; the images'
 checks wait for the run's end, as a script may state a net's image after the
@@ -9998,7 +10038,10 @@ net. *Rejected:* the host's own derivation of the request, beside Python's (two
 to keep alike); a statement checked alone at its call, the layout's refusals
 left to the drawing (an unknown net would fail at no place of the script's); the
 rows placed where a word first reads them (the call is where the placement's
-errors stand and what a reader looks for).
+errors stand and what a reader looks for); a meet or an `exclude_fill` as a
+value that `place_rows` takes, as a gap is (each is a statement of Stick's,
+which a script states by its call, as it states `least_spaces` of the rows'
+figures before them).
 
 **A script's block states its single cuts in its parameters, with their reasons,
 which the host states as a layout generator states a Python layout's; two cuts'
@@ -10059,14 +10102,21 @@ reruns on every edit of the script and places the rows again in milliseconds;
 the drawing reads the script too, to place a conflict at its lines, so it reruns
 on every edit as a diagram's does, and an edit that draws the same cells reruns
 nothing after it. Neither reads the nets' images or pdk.proto's descriptors,
-which only Stick's front end reads. *Rejected:* a rows step of its own, as a
-diagram's (the host places in milliseconds; Stick's rows step is apart as a
-diagram's declarations are a program of their own); a drawing step of the
-script's own (the drawing is the framework's Python, `Layout`, the lowering's
-caller and the finish, one for a diagram and a script); the `Expanded`'s
-statements stated one by one, as the script's calls state them (a net's
-relaxation stated before its image's would fail alone, where the host, which
-checks images after the run, passed both).
+which only Stick's front end reads. A parent's two are given its children's
+cells, each child's Library as its own layout action drew it, the host's a
+`--cells` each, as Stick's rows step, and the drawing's a `--child-cells` each,
+as a diagram's drawing, which places them in a `Layout` of the circuit's blocks
+(`Block.of_package`) and draws what the `Expanded` says of rows of cells, the
+pins passed through, the meets' check and the fill's exclusions (diagram.py,
+`cells`), as for a diagram: the host writes what Stick's chain writes, so no
+step after it is the script's own (proposals/stick_hierarchy.md, Phase 3).
+*Rejected:* a rows step of its own, as a diagram's (the host places in
+milliseconds; Stick's rows step is apart as a diagram's declarations are a
+program of their own); a drawing step of the script's own (the drawing is the
+framework's Python, `Layout`, the lowering's caller and the finish, one for a
+diagram and a script); the `Expanded`'s statements stated one by one, as the
+script's calls state them (a net's relaxation stated before its image's would
+fail alone, where the host, which checks images after the run, passed both).
 
 **Adopt routing on placed terminals one complete block at a time.** The
 interleaved current mirror owns its native-row/M1/M2 construction and uses it by

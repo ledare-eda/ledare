@@ -1,14 +1,17 @@
 //! A script's outputs as text, a line each, which the fixtures' golden
 //! file holds (proposals/done/procedural_layouts.md, "The crate and its
 //! program"): each row's declaration as the code that makes it, with its
-//! source, and the frame's gaps; each statement that the rows draw by; each
+//! source, the frame's gaps, the meets between rows of cells and the
+//! groups of their instances whose fill exclusions merge; each statement
+//! that the rows draw by; each
 //! placed row and each of the rows' pins; and the `Expanded`, as its text's
 //! writer writes it (`expanded_text`), with each name's place.
 
 use std::fmt::Write;
 
-use placement_rust_proto::ledare::rows::StatedGap;
+use placement_rust_proto::ledare::rows::pin_set::Half;
 use placement_rust_proto::ledare::rows::stated_gap::Gap;
+use placement_rust_proto::ledare::rows::{PinSet, StatedGap};
 use rows::messages::{native_of, value_of};
 
 use crate::host::Outputs;
@@ -22,6 +25,18 @@ fn gap_text(gap: &StatedGap) -> String {
         Some(Gap::Other(value)) => value_of(Some(value)).repr(),
         None => "unset".to_string(),
     }
+}
+
+/// A meet's set of pins, as a script writes it:
+/// `contact_set(left("arrays"), "topp")`.
+fn pins_text(pins: Option<&PinSet>) -> String {
+    let pins = pins.cloned().unwrap_or_default();
+    let row = match pins.half.as_known() {
+        Some(Half::LEFT) => format!("left({:?})", pins.row),
+        Some(Half::RIGHT) => format!("right({:?})", pins.row),
+        _ => format!("{:?}", pins.row),
+    };
+    format!("contact_set({row}, {:?})", pins.net)
 }
 
 /// An `x0 y0 x1 y1` of a rectangle, in nm.
@@ -48,6 +63,18 @@ pub fn describe(outputs: &Outputs, file: &str, text: &str) -> String {
             let gaps: Vec<String> = frame.gaps.iter().map(gap_text).collect();
             let _ = writeln!(out, "    gaps {}", gaps.join(", "));
         }
+    }
+    for meet in &outputs.declarations.meets {
+        let _ = writeln!(
+            out,
+            "  meet {} above {} at {}",
+            pins_text(meet.a.as_option()),
+            pins_text(meet.b.as_option()),
+            meet.source.as_deref().unwrap_or("nowhere")
+        );
+    }
+    for group in &outputs.declarations.fill_groups {
+        let _ = writeln!(out, "  fill group {}", group.instances.join(", "));
     }
     out.push_str("rows' statements:\n");
     for statement in &outputs.statements.statements {

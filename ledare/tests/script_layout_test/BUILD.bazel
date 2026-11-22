@@ -131,6 +131,22 @@ ledare_variant(
     unchecked = _UNCHECKED,
 )
 
+# A declared variant of the block that abuts its neighbours at its top and
+# bottom edges (`abut`), keeping its other shapes their margins from them,
+# but for its pins there: the child of `stacked`, which stands two of it edge
+# to edge, their pins meeting. Its script is the block's, which states
+# `abut` where the parameters ask it.
+ledare_variant(
+    name = "drawn_abutting",
+    block = ":drawn",
+    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    parameters = {
+        pdk: {"abut": True}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    unchecked = _UNCHECKED,
+)
+
 # What the block's and its variant's `name` return of the script: its file,
 # which a variant takes from its block, and no layout generator.
 [
@@ -235,10 +251,9 @@ layout_action_test(
     ],
 )
 
-# A block whose layout is both a script and Python, one whose layout is
-# both a script and a diagram, and a script's block that places children,
-# which fail to build, saying why and what to do: their `name`s alone,
-# made by the rule that a block's is.
+# A block whose layout is both a script and Python, and one whose layout is
+# both a script and a diagram, which fail to build, saying why and what to
+# do: their `name`s alone, made by the rule that a block's is.
 rules_for_tests.block(
     name = "both",
     block = "//ledare/tests/script_layout_test:both",
@@ -284,22 +299,231 @@ fails_to_build_test(
     target_under_test = ":script_and_diagram",
 )
 
-rules_for_tests.block(
-    name = "parent_drawn",
-    block = "//ledare/tests/script_layout_test:parent_drawn",
-    children = {"drawn": ":drawn"},
-    diagram_descriptors = ":drawn_parameters_descriptors",
-    layout_script = "drawn.stk.star",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    processes = ["gf180mcuD"],
-    tags = ["manual"],
-    deps = [":drawn_code"],
+proto_library(
+    name = "paired_proto",
+    srcs = ["paired.proto"],
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
-fails_to_build_test(
-    name = "parent_drawn_test",
-    message = "//ledare/tests/script_layout_test:parent_drawn: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"drawn.stk.star\"`, which draws a leaf block alone: draw it from a stick diagram, whose row of cells (`cells(...)`) places its children, or in Python with `layout_py` and `layout_py_srcs`, placing each child's cell with `Cell.place`",
-    target_under_test = ":parent_drawn",
+py_proto_library(
+    name = "paired_py_pb2",
+    deps = [":paired_proto"],
+)
+
+# Why the parent's vias keep one cut where they land on the child's pins,
+# which its parameters state (`single_cuts`), as a script's block states its
+# single cuts; and so its listing of them: a via3 at each of the children's
+# pins of `in` and `out`, four each, and of the ground, one each.
+_PAIRED_CUTS = "a via lands on each of the children's pin columns, a via's pad wide"
+
+# A block drawn from its procedural layout, paired.stk.star, that places the
+# block drawn from its script twice, as a mirrored row of cells, X1
+# mirrored: a script parent of a script child, whose layout actions are
+# given the cells that the child's own actions drew, as data
+# (ledare/layout/child_cells.py). On both PDKs, each net's pins landed on m4
+# over the cells, which leave m3 and m4 open, X2's routes the image of
+# X1's, and the ground's pins passed through as the block's.
+ledare_block(
+    name = "paired",
+    srcs = [
+        "paired.py",
+    ],
+    children = {"drawn": ":drawn"},
+    generator = "paired:paired",
+    guideline_declines = {
+        pdk: {"redundant_cuts": {
+            "%s: via3" % net: {
+                "at_most": 2 if net == "vss" else 4,
+                "why": _PAIRED_CUTS,
+            }
+            for net in ("in", "out", "vss")
+        }}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    layout = "paired.stk.star",
+    parameters = {
+        pdk: {"single_cuts": [{
+            "nets": [
+                "in",
+                "out",
+                "vss",
+            ],
+            "why": _PAIRED_CUTS,
+        }]}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    spec = spec_of_data(
+        bench = "paired.bench",
+        descriptors = ":paired_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "paired.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":paired_py_pb2"],
+)
+
+# The parent's actions: the host's and the drawing, each given the cells
+# that the child's own actions drew, the host's a `--cells` each and the
+# drawing's a `--child-cells` each, as a diagram's rows' step and drawing
+# are given them.
+layout_action_test(
+    name = "paired_script_action_test",
+    arguments = ["--name=ledare/tests/script_layout_test/paired.stk.star"],
+    block = "//ledare/tests/script_layout_test:paired",
+    environment = {},
+    executable = "ledare/layout/procedural/script_layout",
+    files = ["--cells=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
+    inputs = {
+        "--circuit": "ledare/tests/script_layout_test/paired_gf180mcuD_schematic_circuit.binpb",
+        "--descriptors": "ledare/tests/script_layout_test/paired_parameters_descriptors.binpb",
+        "--parameters": "ledare/tests/script_layout_test/paired_gf180mcuD_parameters.binpb",
+        "--parameters-text": "ledare/tests/script_layout_test/paired_gf180mcuD_parameters.txtpb",
+        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
+        "--script": "ledare/tests/script_layout_test/paired.stk.star",
+    },
+    mnemonic = "LedareScriptLayout",
+    outputs = {
+        "--declarations": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_declarations.binpb",
+        "--expanded": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_expanded.binpb",
+        "--rows": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_rows.binpb",
+        "--rows-statements": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_rows_statements.binpb",
+        "--text": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_outputs.txt",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":paired_gf180mcuD_layout",
+)
+
+layout_action_test(
+    name = "paired_layout_action_test",
+    absent = [
+        "--diagram",
+        "--images",
+        "--pdk-descriptors",
+    ],
+    arguments = [
+        "draw",
+        "--block=//ledare/tests/script_layout_test:paired",
+        "--pdk=gf180mcuD",
+        "--pdks=gf180mcuD,sky130A",
+    ],
+    block = "//ledare/tests/script_layout_test:paired",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ledare/layout/stick/stick_layout",
+    files = ["--child-cells=//ledare/tests/script_layout_test:drawn|ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
+    gds = "ledare/tests/script_layout_test/paired_gf180mcuD.gds",
+    inputs = {
+        "--circuit-in": "ledare/tests/script_layout_test/paired_gf180mcuD_schematic_circuit.binpb",
+        "--declarations": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_declarations.binpb",
+        "--expanded": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_expanded.binpb",
+        "--rows": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_rows.binpb",
+        "--script": "ledare/tests/script_layout_test/paired.stk.star",
+        "--statements": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_rows_statements.binpb",
+    },
+    mnemonic = "LedareLayout",
+    outputs = {
+        "--cells": "ledare/tests/script_layout_test/paired_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/script_layout_test/paired_gf180mcuD_circuit.binpb",
+        "--drawing": "ledare/tests/script_layout_test/paired_gf180mcuD_drawing.binpb",
+        "--gds": "ledare/tests/script_layout_test/paired_gf180mcuD_drawn.gds",
+        "--spice": "ledare/tests/script_layout_test/paired_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":paired_gf180mcuD_layout",
+    unread = [
+        "ledare/tests/script_layout_test/paired_gf180mcuD_net_images.binpb",
+        "ledare/layout/stick/frontend/pdk_descriptors.binpb",
+    ],
+)
+
+# A golden test of the parent drawn in the test's process, as a sweep draws
+# it: the child drawn first, from its script, by the framework's steps run
+# in the process (`--child-layout`, ledare/layout/references.py), and its
+# cells given to the parent's script, its host's run and its drawing
+# (`ScriptLayout`). Its entries are the parent's own golden's, as its
+# layout actions drew it.
+layout_golden_test(
+    name = "paired_drawn_golden",
+    block = ":paired",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+proto_library(
+    name = "stacked_proto",
+    srcs = ["stacked.proto"],
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+py_proto_library(
+    name = "stacked_py_pb2",
+    deps = [":stacked_proto"],
+)
+
+# Why the parent's vias keep one cut where they leave the child's pins: the
+# child's pin columns on gf180mcuD are m3's least width, a via3's pad, which
+# a collector's escape and an access's take as their lane; a via3 at each of
+# the four pins of `q` that the routes take.
+_STACKED_CUTS = "the child's pin columns are m3's least width, a via's pad, which its escapes take"
+
+# A block drawn from its procedural layout, stacked.stk.star, that places the
+# block drawn from its script twice, one above the other, in two rows of
+# cells that abut and meet: X1, flipped top to bottom, touches X2 with its
+# pins of `g1`, `g2` and `vss`, each over X2's. Its routes take the cells'
+# pins of `q` by `collect` and `access`, whose escapes on a pin's own metal
+# need the pin a lane wide, as the child draws its pins on gf180mcuD alone,
+# so it is drawn on gf180mcuD; and the schematic places `q` at the top edge,
+# so of its four pins passed through, the drawing pins X1's alone, which
+# reach it.
+ledare_block(
+    name = "stacked",
+    srcs = [
+        "stacked.py",
+    ],
+    children = {"drawn": ":drawn_abutting"},
+    generator = "stacked:stacked",
+    guideline_declines = {
+        "gf180mcuD": {"redundant_cuts": {
+            "q: via3": {
+                "at_most": 4,
+                "why": _STACKED_CUTS,
+            },
+        }},
+    },
+    layout = "stacked.stk.star",
+    parameters = {
+        "gf180mcuD": {"single_cuts": [{
+            "nets": ["q"],
+            "why": _STACKED_CUTS,
+        }]},
+    },
+    spec = spec_of_data(
+        bench = "stacked.bench",
+        descriptors = ":stacked_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.StackedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "stacked.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":stacked_py_pb2"],
+)
+
+# The parent drawn in the test's process, as a sweep draws it, the child
+# drawn first, from its script: its entries are its own golden's.
+layout_golden_test(
+    name = "stacked_drawn_golden",
+    block = ":stacked",
+    processes = ["gf180mcuD"],
 )
 
 proto_library(
@@ -455,6 +679,28 @@ descriptor_set(
     name = "drawn_descriptors",
     deps = [
         ":drawn_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of paired's messages and the condition's, which its spec
+# of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "paired_descriptors",
+    deps = [
+        ":paired_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The descriptors of stacked's messages and the condition's, which its spec
+# of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "stacked_descriptors",
+    deps = [
+        ":stacked_proto",
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
     ],

@@ -4,9 +4,10 @@ use super::*;
 use crate::testing::{error, top_level};
 
 /// The words of a host's own, beside every host's (`p`, `value_in`) and
-/// Starlark's: these, the rows' (rows.rs), the routing's (routing.rs) and
-/// the statements' (stating.rs), every one that a script is given.
-const WORDS: [&str; 40] = [
+/// Starlark's: these, the rows' (rows.rs), the rows of cells' (cells.rs),
+/// the routing's (routing.rs) and the statements' (stating.rs), every one
+/// that a script is given.
+const WORDS: [&str; 46] = [
     "pdk",
     "rules",
     "matched_nets",
@@ -17,6 +18,12 @@ const WORDS: [&str; 40] = [
     "least_gap",
     "exact_gap",
     "place_rows",
+    "cells",
+    "left",
+    "right",
+    "contact_set",
+    "meet",
+    "exclude_fill",
     "terminal",
     "contacts",
     "gate",

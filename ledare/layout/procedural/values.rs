@@ -1,6 +1,7 @@
 //! The values that the layout's host gives a script, of its own types
 //! beside the parameters' that every host gives (`procedural_host`): a
-//! row's and a gap's, which `place_rows` takes, and the PDK's rules, whose
+//! row's and a gap's, which `place_rows` takes; a half of a row of cells
+//! and a set of its pins, which `meet` takes; and the PDK's rules, whose
 //! methods are `rules.rs`' (proposals/done/procedural_layouts.md, "The
 //! interpreter"). Each holds Rust data, which a word reads back by
 //! downcasting the value that it is given, and lives on the module's heap.
@@ -10,6 +11,7 @@
 use std::fmt;
 
 use allocative::Allocative;
+use rows::declarations::Half;
 use starlark::starlark_simple_value;
 use starlark::values::starlark_value;
 use starlark::values::{NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue};
@@ -62,6 +64,73 @@ impl fmt::Display for GapValue {
 
 #[starlark_value(type = "gap")]
 impl<'v> StarlarkValue<'v> for GapValue {}
+
+/// A half of a mirrored row, as `left(row)` and `right(row)` give it, which
+/// `contact_set` takes in place of a whole row (Stick's halves).
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct HalfValue {
+    /// The row's name, as given.
+    pub row: String,
+    /// `Left` or `Right`.
+    pub half: Half,
+}
+
+starlark_simple_value!(HalfValue);
+
+impl fmt::Display for HalfValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", half_text(&self.row, self.half))
+    }
+}
+
+#[starlark_value(type = "half")]
+impl<'v> StarlarkValue<'v> for HalfValue {}
+
+/// The pins of a row of cells, or of a half of a mirrored one, on one of
+/// the layout's nets, as `contact_set(row, net)` gives them, which `meet`
+/// takes (declarations.proto's `PinSet`).
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PinSetValue {
+    /// The row's name.
+    pub row: String,
+    pub half: Half,
+    pub net: String,
+}
+
+starlark_simple_value!(PinSetValue);
+
+impl PinSetValue {
+    /// The set as a script writes it, `contact_set(left("arrays"), "topp")`,
+    /// which a meet's name and refusals say.
+    pub fn text(&self) -> String {
+        format!(
+            "contact_set({}, {:?})",
+            half_text(&self.row, self.half),
+            self.net
+        )
+    }
+}
+
+impl fmt::Display for PinSetValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text())
+    }
+}
+
+#[starlark_value(type = "contact_set")]
+impl<'v> StarlarkValue<'v> for PinSetValue {}
+
+/// `row`, or its `half`, as a script writes it: `"arrays"`,
+/// `left("arrays")`.
+pub(crate) fn half_text(row: &str, half: Half) -> String {
+    match half {
+        Half::Whole => format!("{row:?}"),
+        Half::Left => format!("left({row:?})"),
+        Half::Right => format!("right({row:?})"),
+    }
+}
 
 /// The PDK's rules, as `rules()` gives them: `grid`, the grid in nm, and
 /// the methods of the rows' Rust `tech::Tech` (rules.rs).

@@ -75,7 +75,9 @@ that reads the layout can then be built.
 `draw` with `--script=<the script>` in place of `--diagram=` draws a
 procedural layout, from what its host wrote, by its script mode
 (ledare/layout/procedural/script_layout.py, `drawn_from`), needing
-neither `--pdk-descriptors` nor `--images`.
+neither `--pdk-descriptors` nor `--images`; a parent's given each child's
+cells, a `--child-cells` each, as a diagram's is, which the host is given
+too (`--cells`).
 """
 
 from __future__ import annotations
@@ -274,16 +276,13 @@ def _placed(
 
 
 def _script(args: argparse.Namespace) -> None:
-    """`draw` of a procedural layout's script, from what its host wrote."""
+    """`draw` of a procedural layout's script, from what its host wrote,
+    given its children's cells (`--child-cells`), which its rows of cells
+    place, as a diagram's `draw` is."""
     if args.step != "draw":
         raise SystemExit(
             f"stick_layout {args.step}: a procedural layout's host writes what "
             "this step writes of a diagram: give --diagram"
-        )
-    if args.child_cells:
-        raise SystemExit(
-            "stick_layout draw: a procedural layout draws a leaf block, which "
-            "places no child's cells: give no --child-cells with --script"
         )
     if args.choices is not None:
         raise SystemExit(
@@ -319,6 +318,7 @@ def _script(args: argparse.Namespace) -> None:
         script_layout.Outputs(
             Path(declared), Path(statements), Path(rows), Path(expanded)
         ),
+        children_of(args.child_cells),
     )
     generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
 

@@ -1,0 +1,26 @@
+"""The comparator's ground rail, a cell's rail pin, continued on m1 to both edges, each piece a pin of its own."""
+
+def layout():
+    """The comparator, and its ground rail continued and pinned."""
+    place_rows([cells("comparator", "XC")])
+    # Each end of the rail a node of its own, from which a continuation starts.
+    left_end = terminal("vss_left_end", source = "comparator.XC.vss")
+    right_end = terminal("vss_right_end", source = "comparator.XC.vss")
+    left = segment(
+        "vss_left",
+        left_end,
+        boundary("vss_left_edge", layer = "m1", side = "left"),
+        layer = "m1",
+        direction = "left",
+        continues = True,
+    )
+    right = segment(
+        "vss_right",
+        right_end,
+        boundary("vss_right_edge", layer = "m1", side = "right"),
+        layer = "m1",
+        direction = "right",
+        continues = True,
+    )
+    export("vss", left)
+    export("vss", right)

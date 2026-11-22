@@ -63,6 +63,260 @@ capacitors_two.stk.star:4:5: capacitors('C0 C1', name='cap', contacts='left'): i
     capacitors("cap", "C0 C1", contacts = "left")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_contact_set_no_halves.stk.star on sky130A
+cells_contact_set_no_halves.stk.star:7:5: `comparator` has no halves, as its pattern "XC" has no `|`
+    contact_set(left("comparator"), "topp")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_contact_set_no_pin.stk.star on sky130A
+cells_contact_set_no_pin.stk.star:7:5: the right half of `arrays` has no pin of "topp": none of its instances joins it
+    contact_set(right("arrays"), "topp")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_contact_set_not_cells.stk.star on sky130A
+cells_contact_set_not_cells.stk.star:6:5: `ground` is a row of taps and no row of cells: a set of pins is the pins of a row of cells' cells
+    contact_set("ground", "vss")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_dac.stk.star on sky130A
+declarations:
+  frame ""
+    instances('XC', name='comparator') at cells_dac.stk.star:15
+    instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_dac.stk.star:16
+    gaps 0
+  meet contact_set("comparator", "topp") above contact_set(left("arrays"), "topp") at cells_dac.stk.star:17
+  meet contact_set("comparator", "topn") above contact_set(right("arrays"), "topn") at cells_dac.stk.star:18
+  fill group XP, XN
+rows' statements:
+rows:
+  row "comparator" offset 1200 envelope -1500 1200 2000 3200
+  row "arrays" offset 0 envelope -1800 0 1800 1200
+pins:
+  comparator.XC.vss vss on m1 at -1500 1200 2000 1500
+  comparator.XC.vdd vdd on m1 at -1500 2900 2000 3200
+  comparator.XC.inp topp on m3 at -700 1200 -400 1600
+  comparator.XC.inn topn on m3 at 400 1200 700 1600
+  arrays.XP.vss vss on m1 at -1800 0 -200 300
+  arrays.XP.top topp on m3 at -700 800 -400 1200
+  arrays.XN.vss vss on m1 at 200 0 1800 300
+  arrays.XN.top topn on m3 at 400 800 700 1200
+nodes:
+  via vss_rise m1 to m2 at arrays.XP.vss
+  pin arrays.XP.vss source arrays.XP.vss native_area off
+  boundary vss_bottom on m2 side BOTTOM
+  pin arrays.XN.vss source arrays.XN.vss native_area off
+  via vss_side.vss_rise m1 to m2 at arrays.XN.vss
+  boundary vss_side.vss_bottom on m2 side BOTTOM
+segments:
+  vss_fall on m2: vss_rise down to vss_bottom
+  vss_side.vss_fall on m2: vss_side.vss_rise down to vss_side.vss_bottom
+accesses:
+exports:
+  vss at vss_fall
+  vss at vss_side.vss_fall
+correspondences:
+  vss_side: mirror_x about arrays.XP.vss, arrays.XN.vss
+    vss_rise ~ vss_side.vss_rise
+    arrays.XP.vss ~ arrays.XN.vss
+    vss_bottom ~ vss_side.vss_bottom
+passes through:
+  vdd: comparator.XC.vdd
+  topp: arrays.XP.top
+meets:
+  meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp")): comparator.XC.inp with arrays.XP.top, of "topp", at cells_dac.stk.star:17:5
+  meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_dac.stk.star:18:5
+excluded from the fill:
+  XP, XN: the arrays' areas, merged over the gap between them
+provenance:
+  vss_rise: cells_dac.stk.star:28:12: the via `vss_rise`, m1 to m2, landing on the cell's pin `arrays.XP.vss`
+  arrays.XP.vss: cells_dac.stk.star:27:24: one of the pins of `arrays` on "vss"
+  vss_bottom: cells_dac.stk.star:32:9: the boundary `vss_bottom` on m2, at the cell's bottom edge
+  arrays.XN.vss: cells_dac.stk.star:27:24: one of the pins of `arrays` on "vss"
+  vss_side.vss_rise: cells_dac.stk.star:36:12: the image of the via `vss_rise` under the image `vss_side`
+  vss_side.vss_bottom: cells_dac.stk.star:36:12: the image of the boundary `vss_bottom` under the image `vss_side`
+  vss_fall: cells_dac.stk.star:29:12: the segment `vss_fall` on m2, from `vss_rise` down to `vss_bottom`
+  vss_side.vss_fall: cells_dac.stk.star:36:12: the image of the segment `vss_fall` under the image `vss_side`
+  vss_side: cells_dac.stk.star:36:12: the image `vss_side`, mirror_x of 2 things
+
+== cells_exclude_fill_blank.stk.star on sky130A
+cells_exclude_fill_blank.stk.star:7:5: a blank `why`: say why the rows' cells keep the fill out, which the sign-off table names
+    exclude_fill("arrays", why = " ")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_exclude_fill_twice.stk.star on sky130A
+cells_exclude_fill_twice.stk.star:8:5: `arrays` is excluded from the fill twice, first at line 7: name each row of cells once, in one `exclude_fill`
+    exclude_fill("comparator", "arrays", why = "again")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_exclude_fill_why.stk.star on sky130A
+cells_exclude_fill_why.stk.star:7:5: `exclude_fill` takes `why = `, which is left out
+    exclude_fill("arrays")
+    ^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_export_net.stk.star on sky130A
+cells_export_net.stk.star:11:5: `thing` is the cell's pin `comparator.XC.vdd`, on "vdd", and `net` is "vss": a cell's pin passed through is a pin of its own net's port
+    export("vss", vdd)
+    ^^^^^^^^^^^^^^^^^^
+
+== cells_export_parts_cell_pin.stk.star on sky130A
+cells_export_parts_cell_pin.stk.star:15:5: `parts` names `vss_right_end`, at the cell's pin `comparator.XC.vss`, which is its child's metal, which no pin of the block's covers: export each piece that continues a cell's rail as a pin of its own, `export(net, piece)`
+    export("vss", right, parts = [end])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_export_parts_terminal.stk.star on sky130A
+cells_export_parts_terminal.stk.star:7:5: `parts` makes one pin with a segment, and `vss_rail` is a terminal
+    export("vss", rail, parts = [rail])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_export_twice.stk.star on sky130A
+cells_export_twice.stk.star:12:5: `export` passes the cell's pin `comparator.XC.vdd` twice, first at line 11
+    export("vdd", terminal("vdd_again", source = "comparator.XC.vdd"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_gate.stk.star on sky130A
+cells_gate.stk.star:10:5: `comparator` is a row of cells, which has no gates: its cells' pins are its contacts, `contacts(row, net)`
+    gate("comparator", "vdd")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_instance_twice.stk.star on sky130A
+cells_instance_twice.stk.star:6:5: `XP` stands in the row of cells `comparator` of line 5: a row of cells places each instance, and an instance stands in one row
+    cells("arrays", "XP | XN", mirrored = ["XP"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_land_below.stk.star on sky130A
+cells_land_below.stk.star:11:5: a landing rises from the cell's pin `comparator.XC.vdd`, on m1, to a metal above it, not m1: a route never lands on a pin above its layer
+    land("vdd_rise", vdd, top = "m1")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_after.stk.star on sky130A
+cells_meet_after.stk.star:8:5: `meet` states how two rows of cells stand, which the rows are placed by, but the rows were placed at line 7: state it before `place_rows`
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_gap.stk.star on sky130A
+cells_meet_gap.stk.star:7:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_gap_wide.stk.star on sky130A
+cells_meet_gap_wide.stk.star:7:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_nets.stk.star on sky130A
+cells_meet_nets.stk.star:7:5: this `meet` joins pins of "topp" to pins of "vss": two sets that touch are of one net
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "vss"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_order.stk.star on sky130A
+cells_meet_order.stk.star:7:5: `arrays` stands below `comparator` in `place_rows`' list: `meet`'s `a` is the row above, so give `comparator`'s set first
+    meet(contact_set(left("arrays"), "topp"), contact_set("comparator", "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_twice.stk.star on sky130A
+cells_meet_twice.stk.star:8:5: contact_set("comparator", "topp") meets others already, at line 7: a set meets one other
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_unplaced.stk.star on sky130A
+cells_meet_unplaced.stk.star:7:5: `meet` names `arrays`, which is no row of `place_rows`' list
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_meet_whole_axis.stk.star on sky130A
+cells_meet_whole_axis.stk.star:7:5: `meet`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left("arrays")` or `right("arrays")`
+    meet(contact_set("comparator", "topp"), contact_set("arrays", "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_not_an_instance.stk.star on sky130A
+cells_not_an_instance.stk.star:5:5: `XQ` is no instance of dac, the schematic's module, which a row of cells places: the nearest is `XC`
+    cells("comparator", "XQ")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_rail_continued.stk.star on sky130A
+declarations:
+  frame ""
+    instances('XC', name='comparator') at cells_rail_continued.stk.star:5
+rows' statements:
+rows:
+  row "comparator" offset 0 envelope -1500 0 2000 2000
+pins:
+  comparator.XC.vss vss on m1 at -1500 0 2000 300
+  comparator.XC.vdd vdd on m1 at -1500 1700 2000 2000
+  comparator.XC.inp topp on m3 at -700 0 -400 400
+  comparator.XC.inn topn on m3 at 400 0 700 400
+nodes:
+  boundary vss_left_edge on m1 side LEFT
+  pin vss_left_end source comparator.XC.vss native_area off
+  boundary vss_right_edge on m1 side RIGHT
+  pin vss_right_end source comparator.XC.vss native_area off
+segments:
+  vss_left on m1: vss_left_end left to vss_left_edge, continues
+  vss_right on m1: vss_right_end right to vss_right_edge, continues
+accesses:
+exports:
+  vss at vss_left
+  vss at vss_right
+provenance:
+  vss_left_edge: cells_rail_continued.stk.star:12:9: the boundary `vss_left_edge` on m1, at the cell's left edge
+  vss_left_end: cells_rail_continued.stk.star:7:16: the terminal `vss_left_end`, at the rows' pin `comparator.XC.vss`
+  vss_right_edge: cells_rail_continued.stk.star:20:9: the boundary `vss_right_edge` on m1, at the cell's right edge
+  vss_right_end: cells_rail_continued.stk.star:8:17: the terminal `vss_right_end`, at the rows' pin `comparator.XC.vss`
+  vss_left: cells_rail_continued.stk.star:9:12: the segment `vss_left` on m1, from `vss_left_end` left to `vss_left_edge`
+  vss_right: cells_rail_continued.stk.star:17:13: the segment `vss_right` on m1, from `vss_right_end` right to `vss_right_edge`
+
+== cells_rail_one_point.stk.star on sky130A
+cells_rail_one_point.stk.star:15:5: the terminal `vss_rail` starts `vss_left` already, of line 7, which continues the rail: a rail is continued one way from each point: give each end of the rail a terminal of its own, `terminal("<name>", source = "comparator.XC.vss")`, and start each continuation at one
+    segment(
+    ^^^^^^^^
+
+== cells_rail_other_layer.stk.star on sky130A
+cells_rail_other_layer.stk.star:7:5: `continues` continues on m2 the cell's rail pin `comparator.XC.vss`, on m1: a rail is continued on its own layer
+    segment(
+    ^^^^^^^^
+
+== cells_rail_upright.stk.star on sky130A
+declarations:
+  frame ""
+    instances('XC', name='comparator', turned={'XC': 90}) at cells_rail_upright.stk.star:5
+rows' statements:
+rows:
+  row "comparator" offset 0 envelope -1000 0 1000 3500
+pins:
+  comparator.XC.vss vss on m1 at 700 0 1000 3500
+  comparator.XC.vdd vdd on m1 at -1000 0 -700 3500
+  comparator.XC.inp topp on m3 at 600 800 1000 1100
+  comparator.XC.inn topn on m3 at 600 1900 1000 2200
+nodes:
+  boundary vss_top on m1 side TOP
+  pin vss_up_end source comparator.XC.vss native_area off
+  boundary vss_bottom on m1 side BOTTOM
+  pin vss_down_end source comparator.XC.vss native_area off
+segments:
+  vss_up on m1: vss_up_end up to vss_top, continues
+  vss_down on m1: vss_down_end down to vss_bottom, continues
+accesses:
+exports:
+  vss at vss_up
+  vss at vss_down
+provenance:
+  vss_top: cells_rail_upright.stk.star:12:9: the boundary `vss_top` on m1, at the cell's top edge
+  vss_up_end: cells_rail_upright.stk.star:7:14: the terminal `vss_up_end`, at the rows' pin `comparator.XC.vss`
+  vss_bottom: cells_rail_upright.stk.star:20:9: the boundary `vss_bottom` on m1, at the cell's bottom edge
+  vss_down_end: cells_rail_upright.stk.star:8:16: the terminal `vss_down_end`, at the rows' pin `comparator.XC.vss`
+  vss_up: cells_rail_upright.stk.star:9:10: the segment `vss_up` on m1, from `vss_up_end` up to `vss_top`
+  vss_down: cells_rail_upright.stk.star:17:12: the segment `vss_down` on m1, from `vss_down_end` down to `vss_bottom`
+
+== cells_turned_twice.stk.star on sky130A
+cells_turned_twice.stk.star:5:5: instances('XC', name='comparator', turned={'XC': 90, 'XP': 180}): turns XP, which it doesn't name
+    cells("comparator", "XC", turned = {"XC": 90, "XP": 180})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_unmet.stk.star on sky130A
+cells_unmet.stk.star:10:5: the terminal `vdd_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+    terminal("vdd_pin", source = "comparator.XC.vdd")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == clear_cant_hold.stk.star
 clear_cant_hold.stk.star:12:5: fixture: clear("ground"): its rows hold no transistors, whose diffusion it keeps clear
     clear("ground")
@@ -2918,12 +3172,12 @@ row_pattern_refused.stk.star:5:5: row("M1 | M2 M0", sd="up"): it names 1 device 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_empty.stk.star
-rows_empty.stk.star:4:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`, one or more
+rows_empty.stk.star:4:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)` or `cells(...)`, one or more
     place_rows([])
     ^^^^^^^^^^^^^^
 
 == rows_holds_other.stk.star
-rows_holds_other.stk.star:4:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`
+rows_holds_other.stk.star:4:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)` or `cells(...)`
     place_rows(["pair"])
     ^^^^^^^^^^^^^^^^^^^^
 
@@ -2933,7 +3187,7 @@ rows_holds_twice.stk.star:5:5: `rows` holds the row `pair` twice
     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_not_a_list.stk.star
-rows_not_a_list.stk.star:4:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`
+rows_not_a_list.stk.star:4:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)` or `cells(...)`
     place_rows(row("pair", "M1 M2", sd = "up"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3014,7 +3268,7 @@ sd_not_a_str.stk.star:4:5: `sd` is an int: "up" or "down", where the row's sourc
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == segment_continues_from_other.stk.star
-segment_continues_from_other.stk.star:14:5: `continues` continues a tap row's rail: the segment starts at a terminal of a rail's pin, or at the end of a segment that continues one, which the terminal `tail.bias.gate.0` isn't
+segment_continues_from_other.stk.star:14:5: `continues` continues a tap row's rail or a cell's rail pin: the segment starts at a terminal of a rail's pin, or at the end of a segment that continues one, which the terminal `tail.bias.gate.0` isn't
     segment(
     ^^^^^^^^
 

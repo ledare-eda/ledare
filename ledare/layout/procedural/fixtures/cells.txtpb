@@ -1,0 +1,6 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The parameters that the fixtures of rows of cells, `cells_*.stk.star`,
+# read, on the rows' fixtures' DAC, which holds no device of its own: none
+# set, as none of the fixtures' single cuts, matched pair and pins is the
+# DAC's.

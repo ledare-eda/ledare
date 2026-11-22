@@ -235,7 +235,9 @@ py_test(
 # procedural_comparisons/, `<case>.stk.star` and `<case>.stk`, on the procedural
 # layouts host's fixtures' circuit and parameters on each PDK, their
 # declarations byte for byte but for the rows' sources, their rows placed,
-# and the statements that both state. Here, as this package may see Stick's
+# and the statements that both state; and each of rows of cells, `cells_*`,
+# on the rows' fixtures' DAC and its children's cells on sky130A, their
+# `Expanded`s' pins passed through, meets, fill's exclusions and graph too. Here, as this package may see Stick's
 # expansion and the host's may not (decisions/routing.md, "Stick's
 # expansion depends on its front end, never the reverse, ...").
 _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_comparisons/*.stk.star"])]
@@ -251,10 +253,23 @@ rust_test(
         "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb):$(rlocationpath //ledare/layout/procedural:circuits/%s.binpb)" % (pdk, pdk, pdk)
         for pdk in PDKS
     ] + [
+        # The cases of rows of cells, `cells_*`, on the rows' fixtures' DAC,
+        # its children's cells and the host's parameters of its fixtures of
+        # rows of cells, on sky130A.
+        "--cells=cells_:sky130A:$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb):" +
+        "$(rlocationpath //ledare/layout/procedural:circuits/dac.binpb):" +
+        "$(rlocationpath //ledare/layout/procedural:circuits/latch.binpb)," +
+        "$(rlocationpath //ledare/layout/procedural:circuits/half.binpb):" +
+        "$(rlocationpath //ledare/layout/procedural:fixtures/cells.binpb)",
+    ] + [
         "$(rlocationpath %s.stk.star):$(rlocationpath %s.stk)" % (case, case)
         for case in _COMPARISONS
     ],
     data = [
+        "//ledare/layout/procedural:circuits/dac.binpb",
+        "//ledare/layout/procedural:circuits/half.binpb",
+        "//ledare/layout/procedural:circuits/latch.binpb",
+        "//ledare/layout/procedural:fixtures/cells.binpb",
         "//ledare/layout/procedural:fixtures/parameters.binpb",
         "//ledare/layout/procedural:procedural_layout_test_descriptors",
     ] + [
@@ -268,6 +283,7 @@ rust_test(
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/procedural:procedural_layout",
@@ -275,6 +291,7 @@ rust_test(
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/layout/stick/expansion:stick_expansion",
         "//ledare/layout/stick/frontend:stick_frontend",
         "//ledare/pdk:pdk_rust_proto",

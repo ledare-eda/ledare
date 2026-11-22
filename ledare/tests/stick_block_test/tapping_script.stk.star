@@ -1,0 +1,59 @@
+"""The procedural layout of a block that places the block drawn from its diagram twice, continuing its tap rails.
+
+Two of the child side by side, each with its tap rail of s exported to both
+of its edges, a rail pin. Each end of each rail is a terminal of its own, a
+continuation starting at each: on m1, at the rails' width, from X1's left
+end to the cell's left edge, from X1's right end to X2's left end, and from
+X2's right end to the cell's right edge. Each outer piece is a pin of s of
+its own, as a diagram's wire pins each piece that continues a cell's rail,
+the rail being its child's metal, which no pin of the block's covers. The
+children's pins of d and of g land on m4 and join there, each net's pin.
+"""
+
+def _ends(pin):
+    """The two ends of the rail pin `pin`, each a terminal of its own."""
+    return (
+        terminal(pin + ".left", source = pin),
+        terminal(pin + ".right", source = pin),
+    )
+
+def _joined(net):
+    """The children's pins of `net`, landed on m4 and joined left to right.
+
+    Gives the first piece of the join, the net's pin.
+    """
+    lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(contacts("stages", net))]
+    pieces = [
+        segment("%s_link%d" % (net, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
+        for i in range(len(lands) - 1)
+    ]
+    return pieces[0]
+
+def layout():
+    """The row of cells, its rails continued and pinned, and its ports' joins."""
+    place_rows([cells("stages", "X1 X2")])
+
+    x1_left, x1_right = _ends("stages.X1.s")
+    x2_left, x2_right = _ends("stages.X2.s")
+    outer_left = segment(
+        "s_left",
+        x1_left,
+        boundary("s_left_edge", layer = "m1", side = "left"),
+        layer = "m1",
+        direction = "left",
+        continues = True,
+    )
+    segment("s_between", x1_right, x2_left, layer = "m1", direction = "right", continues = True)
+    outer_right = segment(
+        "s_right",
+        x2_right,
+        boundary("s_right_edge", layer = "m1", side = "right"),
+        layer = "m1",
+        direction = "right",
+        continues = True,
+    )
+    export("s", outer_left)
+    export("s", outer_right)
+
+    export("d", _joined("d"))
+    export("g", _joined("g"))

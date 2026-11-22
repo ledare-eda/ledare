@@ -327,7 +327,10 @@ py_library(
 )
 
 # The rows of cells' fixtures, which Stick's test of a diagram's meets
-# places too (//ledare/layout/stick/expansion:meets_test).
+# places too (//ledare/layout/stick/expansion:meets_test), and the
+# procedural layouts host's fixtures of rows of cells, with the test that
+# holds the host's rows of cells to a diagram's
+# (//ledare/layout/procedural, //ledare/layout/stick:procedural_comparisons_test).
 exports_files(
     [
         "testdata/cells.txtpb",
@@ -335,7 +338,11 @@ exports_files(
         "testdata/half.txtpb",
         "testdata/latch.txtpb",
     ],
-    visibility = ["//ledare/layout/stick/expansion:__pkg__"],
+    visibility = [
+        "//ledare/layout/procedural:__pkg__",
+        "//ledare/layout/stick:__pkg__",
+        "//ledare/layout/stick/expansion:__pkg__",
+    ],
 )
 
 # Rows of cells in native placement: what the declaration refuses and its

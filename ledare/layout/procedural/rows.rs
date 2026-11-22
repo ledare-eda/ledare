@@ -3,7 +3,9 @@
 //! Stick's words for a row, `row`, `rail`, `resistors` and `capacitors`,
 //! each named first, and its gap statements, `least_gap` and `exact_gap`,
 //! each giving a value that states nothing until `place_rows` takes it; and
-//! `place_rows`, once, which places the rows and gives them.
+//! `place_rows`, once, which places the rows and gives them. A row of cells
+//! and the statements of rows of cells, `meet` and `exclude_fill`, are
+//! cells.rs'.
 //!
 //! Each row's declaration is made by the rows' crate's own parsers and
 //! checked by its own checks (rows/declarations.rs), as Stick's expansion
@@ -12,9 +14,10 @@
 //! and what the crate refuses of it stands at its word, after the code of
 //! the call that it stands for, as a diagram's does. What needs the rows
 //! as a list, a ring, which a bottom rail's `ring` names by its top rail,
-//! and the gaps between neighbours, stands at the word that states it,
-//! found at `place_rows`; what the placement refuses of the rows, the rows'
-//! problems, each after its row's source, and the pairs' check against the
+//! the gaps between neighbours, a meet's rows and an `exclude_fill`'s,
+//! stands at the word that states it, found at `place_rows`; what the
+//! placement refuses of the rows, the rows' problems, each after its row's
+//! source, a meet's after its own, and the pairs' check against the
 //! schematic's, at `place_rows`.
 //!
 //! A keyword given None, written or computed, is as if left out, its
@@ -25,16 +28,18 @@
 
 use std::collections::BTreeMap;
 
-use placed_rust_proto::ledare::rows::Rows;
+use expansion_rust_proto::ledare::stick::Meeting;
+use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+use placed_rust_proto::ledare::rows::{Contact, Rows};
 use placement_rust_proto::ledare::rows::failure::Kind as FailureKind;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
 use procedural_host::{
     Call, Keywords, Place, bool_of, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{
-    self as declared, Capacitors, CellRow, Item, Resistors, Taps, Transistors,
+    self as declared, Capacitors, CellRow, Half, Item, Meet, Pins, Resistors, Taps, Transistors,
 };
-use rows::messages::{gap_message, row_message};
+use rows::messages::{gap_message, meet_message, row_message};
 use rows::native::{Native, StatedGap};
 use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
@@ -55,7 +60,7 @@ use crate::words::{int_of, layout_call};
 /// its counterclockwise turn, an int, or a list of names, each turned 180,
 /// in the order given. A key that is no str, or a turn that is no int, is
 /// refused by name; a name given twice, by the rows' crate.
-fn turns(call: &Call, value: Value) -> starlark::Result<Vec<(String, i64)>> {
+pub(crate) fn turns(call: &Call, value: Value) -> starlark::Result<Vec<(String, i64)>> {
     let Some(dict) = DictRef::from_value(value) else {
         let wanted = "a list of the units turned a half, each a str, or a dict of each unit, a \
                       str, to its counterclockwise turn, 90, 180 or 270";
@@ -81,7 +86,12 @@ fn turns(call: &Call, value: Value) -> starlark::Result<Vec<(String, i64)>> {
 /// Refuses a call of `word`, which `does` something that the rows draw by,
 /// after `place_rows`: "`row` declares a row, but the rows were placed at
 /// line 11: declare it before `place_rows`".
-fn before_placement(call: &Call, word: &str, does: &str, verb: &str) -> starlark::Result<()> {
+pub(crate) fn before_placement(
+    call: &Call,
+    word: &str,
+    does: &str,
+    verb: &str,
+) -> starlark::Result<()> {
     let recorder = Layout::of(call.host).recorder.borrow();
     match &recorder.placed {
         None => Ok(()),
@@ -93,7 +103,7 @@ fn before_placement(call: &Call, word: &str, does: &str, verb: &str) -> starlark
 }
 
 /// Refuses a row's word after `place_rows`.
-fn row_before_placement(call: &Call, word: &str) -> starlark::Result<()> {
+pub(crate) fn row_before_placement(call: &Call, word: &str) -> starlark::Result<()> {
     before_placement(call, word, "declares a row", "declare")
 }
 
@@ -101,7 +111,7 @@ fn row_before_placement(call: &Call, word: &str) -> starlark::Result<()> {
 /// stick diagram's label is (`file_format::is_name`), so that the rows'
 /// names of its pins, `<row>.<...>`, read back, unless a row of that name
 /// is declared already.
-fn new_row_name(call: &Call, value: Value) -> starlark::Result<String> {
+pub(crate) fn new_row_name(call: &Call, value: Value) -> starlark::Result<String> {
     let name = str_of(call, "name", value, "a row's name, a str")?;
     if !file_format::is_name(name) {
         return Err(call.fail(format!(
@@ -125,7 +135,7 @@ fn new_row_name(call: &Call, value: Value) -> starlark::Result<String> {
 
 /// Where the call stands as a row's source: the script's file and the line
 /// of the call, `x.stk.star:12`.
-fn source(call: &Call) -> String {
+pub(crate) fn source(call: &Call) -> String {
     format!(
         "{}:{}",
         Layout::of(call.host).inputs.file(),
@@ -136,14 +146,14 @@ fn source(call: &Call) -> String {
 /// The call's failure of what the rows' crate refuses of a declaration,
 /// after the code of the call that it stands for, as Stick's expansion
 /// words it.
-fn refused(call: &Call, code: &str, wrong: declared::Wrong) -> starlark::Error {
+pub(crate) fn refused(call: &Call, code: &str, wrong: declared::Wrong) -> starlark::Error {
     call.fail(format!("{code}: {wrong}"))
 }
 
 /// Records the row `row` that `word` declares, named `name`, of the guard
 /// ring whose top rail `ring` names where it is a ring's bottom rail, and
 /// gives its value.
-fn declare<'v>(
+pub(crate) fn declare<'v>(
     call: Call,
     word: &'static str,
     name: String,
@@ -285,8 +295,50 @@ fn rows_value<'v>(rows: &Rows, heap: Heap<'v>) -> Value<'v> {
 }
 
 /// What a list of rows holds, as `place_rows`' refusals say it.
-const ROWS: &str =
-    "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)` or `capacitors(...)`";
+const ROWS: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, \
+                    `capacitors(...)` or `cells(...)`";
+
+/// The names of the pins of `set` as `rows` place them, left to right: of
+/// its row's cells, or of its half's, those on its net, the cells'
+/// terminals and rails, as Stick's expansion selects a meet's
+/// (stick/expansion/contacts.rs, `select`). A half holds the pins whose
+/// window lies on its side of the axis, x = 0 of the layout's one frame,
+/// and both halves hold one whose window meets it.
+fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
+    let Some(row) = rows.rows.iter().find(|r| r.name == set.row) else {
+        return Vec::new();
+    };
+    let window = |c: &Contact| {
+        c.shape
+            .as_option()
+            .and_then(|s| s.rect.as_option())
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut found: Vec<&Contact> = row
+        .contacts
+        .iter()
+        .filter(|c| {
+            matches!(
+                c.kind.as_known(),
+                Some(ContactKind::TERMINAL | ContactKind::RAIL)
+            ) && c.shape.as_option().is_some_and(|s| s.net == set.net)
+        })
+        .filter(|c| {
+            let w = window(c);
+            match set.half {
+                Half::Whole => true,
+                Half::Left => w.x0 <= 0,
+                Half::Right => w.x1 >= 0,
+            }
+        })
+        .collect();
+    found.sort_by_key(|c| {
+        let w = window(c);
+        i128::from(w.x0) + i128::from(w.x1)
+    });
+    found.iter().map(|c| c.name.clone()).collect()
+}
 
 /// What a list of gaps holds.
 const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exact_gap(...)`";
@@ -572,8 +624,12 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     }
 
     /// Places `rows`, from the top down, with the gaps between neighbours
-    /// that `gaps` states, the others `auto`; called once. Gives the placed
-    /// rows: a struct of `pins`, every pin of the rows by its name.
+    /// that `gaps` states, the others `auto`, and the meets and the fill's
+    /// groups of rows of cells stated before it, its rows of cells as the
+    /// children's cells; called once. Gives the placed rows: a struct of
+    /// `pins`, every pin of the rows by its name, a cell's pin
+    /// `<row>.<instance>.<port>`, or `<row>.<instance>.<port>.<k>` of a
+    /// port of several.
     fn place_rows<'v>(
         #[starlark(require = pos)] rows: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -735,6 +791,80 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             }
             stated[upper] = value.clone();
         }
+        // The meets stated before it, each of two rows of its list, `a`'s
+        // right above `b`'s, their gap pinned at 0 by a gap that it takes,
+        // as Stick's front end holds a diagram's, each with its source, the
+        // script's file and the line of its call, which the placement's
+        // refusal of it stands after.
+        let inputs = layout.inputs;
+        let mut meets = Vec::new();
+        for meet in &recorder.meets {
+            let at = |name: &str| names.iter().position(|n| *n == name);
+            let (upper, lower) = match (at(&meet.a.row), at(&meet.b.row)) {
+                (Some(x), Some(y)) => (x, y),
+                (x, _) => {
+                    let missing = if x.is_none() {
+                        &meet.a.row
+                    } else {
+                        &meet.b.row
+                    };
+                    return Err(call.host.fail(
+                        &meet.place,
+                        format!("`meet` names `{missing}`, which is no row of `place_rows`' list"),
+                    ));
+                }
+            };
+            let (a, b) = (&meet.a.row, &meet.b.row);
+            if upper == lower + 1 {
+                return Err(call.host.fail(
+                    &meet.place,
+                    format!(
+                        "`{a}` stands below `{b}` in `place_rows`' list: `meet`'s `a` is the row \
+                         above, so give `{b}`'s set first"
+                    ),
+                ));
+            }
+            if lower != upper + 1 {
+                return Err(call.host.fail(
+                    &meet.place,
+                    format!(
+                        "`{a}` and `{b}` don't abut: `meet`'s rows are next to each other in \
+                         `place_rows`' list"
+                    ),
+                ));
+            }
+            if !matches!(stated.get(upper), Some(StatedGap::Nm(0))) {
+                return Err(call.host.fail(
+                    &meet.place,
+                    format!(
+                        "this `meet`'s rows, `{a}` and `{b}`, abut: state `exact_gap({a:?}, \
+                         {b:?}, 0)` in `place_rows`' `gaps`, as the rows' placement places a \
+                         meet only where that gap is pinned at 0"
+                    ),
+                ));
+            }
+            meets.push(meet_message(&Meet {
+                a: meet.a.clone(),
+                b: meet.b.clone(),
+                source: Some(format!("{}:{}", inputs.file(), call.line(&meet.place))),
+            }));
+        }
+        // The rows of cells whose fill exclusions merge, each of its list.
+        let mut fill_groups = Vec::new();
+        for fill in &recorder.fills {
+            if let Some(missing) = fill.rows.iter().find(|r| !names.contains(&r.as_str())) {
+                return Err(call.host.fail(
+                    &fill.place,
+                    format!(
+                        "`exclude_fill` names `{missing}`, which is no row of `place_rows`' list"
+                    ),
+                ));
+            }
+            fill_groups.push(message::FillGroup {
+                instances: fill.members.clone(),
+                ..Default::default()
+            });
+        }
         let declarations = Declarations {
             frames: vec![message::DeclaredFrame {
                 name: String::new(),
@@ -742,16 +872,24 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 gaps: stated.iter().map(gap_message).collect(),
                 ..Default::default()
             }],
+            meets,
+            fill_groups,
             ..Default::default()
         };
-        let inputs = layout.inputs;
-        let request = rows_inputs::request(
+        // With the children's cells and the modules that the circuit's
+        // instances name, which its rows of cells place, as Stick's rows
+        // step places a diagram's (place_rows.rs), none of either for a
+        // leaf.
+        let mut request = rows_inputs::request(
             inputs.tech().pdk(),
             &declarations,
             inputs.module(),
             recorder.stated(),
         );
+        request.cells = inputs.cells().to_vec();
+        request.modules = rows_inputs::modules(inputs.package(), inputs.module());
         let owned: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+        let stated_meets = recorder.meets.clone();
         drop(recorder);
         let found = match rows::messages::place(&request).result {
             Some(place_result::Result::Placed(found)) => found,
@@ -766,6 +904,34 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             return Err(call.fail(words));
         }
         let rows = found.rows.as_option().cloned().unwrap_or_default();
+        // Each meet's sets as placed, which the drawing checks on the drawn
+        // cell, as Stick's expansion writes a diagram's (`Expanded.meets`).
+        let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let mut meetings = Vec::new();
+        for meet in &stated_meets {
+            let (a, b) = (set_pins(&rows, &meet.a), set_pins(&rows, &meet.b));
+            for (set, pins) in [(&meet.a, &a), (&meet.b, &b)] {
+                if pins.is_empty() {
+                    return Err(call.host.fail(
+                        &meet.place,
+                        format!(
+                            "{} has no pins of {:?} as placed, which this `meet` joins",
+                            crate::values::half_text(&set.row, set.half),
+                            set.net
+                        ),
+                    ));
+                }
+            }
+            meetings.push(Meeting {
+                name: meet.text.clone(),
+                net: meet.a.net.clone(),
+                a,
+                b,
+                start: bound(meet.place.call.start),
+                end: bound(meet.place.call.end),
+                ..Default::default()
+            });
+        }
         let value = rows_value(&rows, eval.heap());
         let checked = owned
             .into_iter()
@@ -778,8 +944,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     Native::Resistors(_) => RowKind::Resistors,
                     Native::Capacitors(_) => RowKind::Capacitors,
                     // Of any other, a row of taps, as techniques.py's
-                    // `row_kind` reads it; no word declares one, nor a row
-                    // of cells, which a script doesn't place.
+                    // `row_kind` reads it: a row of cells among them, and
+                    // an item of no declaration, which no word declares.
                     Native::Cell(CellRow::Taps(_)) | Native::Instances(_) | Native::Other(_) => {
                         RowKind::Taps
                     }
@@ -792,6 +958,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             declarations,
             rows,
             checked,
+            meetings,
         });
         Ok(value)
     }
