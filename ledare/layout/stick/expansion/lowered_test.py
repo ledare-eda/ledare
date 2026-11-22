@@ -56,6 +56,10 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 - ends_when.stk: one diagram of both PDKs, a column within a row's ends on
   gf180mcuD and left of them on sky130A, by two `left_end` entries, each
   under its `when`, as the crossings' quad needs;
+- strap_width.stk: a ground strap 1 um wide on m2 beside a narrow wire of
+  its net on m2;
+- strap_width_rows.stk: a strap 1 um wide between a capacitor and a
+  resistor, one above the other;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
   a rail on m2 to columns beyond it;
 - strap_pin_mim.stk: a strap on a MIM capacitor's bottom terminal alone,
@@ -2381,6 +2385,55 @@ class LoweredTest(unittest.TestCase):
                     # left of `d`.
                     self.assertIn("left_of(pair, d)", orders)
 
+    def test_a_straps_own_width_sizes_its_pieces_beside_its_nets_narrow_wires(
+        self,
+    ) -> None:
+        # The ground strap's pieces on m2 are 1 um across, and its net's
+        # wire on m2 beside them its layer's least.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                graph, layout, _ = self.lowered("strap_width", name)
+                widths = {s.name: s.width for s in graph.segments}
+                strap = [n for n in widths if n.startswith("strap.vss.")]
+                self.assertTrue(strap, widths)
+                self.assertEqual({widths[n] for n in strap}, {1000})
+                self.assertEqual(widths["t.vss/va-vb"], 0)
+
+                def across(pieces: list[str]) -> set[int]:
+                    # The pieces' shapes on their layer, a straight run of
+                    # them drawn as one by its first piece.
+                    found = {
+                        min(s.rect.x1 - s.rect.x0, s.rect.y1 - s.rect.y0)
+                        for owner, s in self.drawn.shapes
+                        if owner in pieces and s.layer == "m2"
+                    }
+                    self.assertTrue(
+                        found, (pieces, sorted({o for o, _ in self.drawn.shapes}))
+                    )
+                    return found
+
+                least = layout.tech.width("m2")
+                self.assertEqual(across(strap), {1000})
+                self.assertEqual(across(["t.vss/va-vb"]), {least})
+
+    def test_a_straps_width_sizes_its_pieces_one_above_the_other(self) -> None:
+        # The strap between the capacitor and the resistor, one above the
+        # other, is 1 um wide, drawn so.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                graph, _, _ = self.lowered("strap_width_rows", name)
+                widths = {s.name: s.width for s in graph.segments}
+                vertical = [n for n in widths if n.startswith("strap.outp.")]
+                self.assertTrue(vertical, widths)
+                self.assertEqual({widths[n] for n in vertical}, {1000})
+                layer = {s.name: s.layer for s in graph.segments}[vertical[0]]
+                across = {
+                    min(s.rect.x1 - s.rect.x0, s.rect.y1 - s.rect.y0)
+                    for owner, s in self.drawn.shapes
+                    if owner in vertical and s.layer == layer
+                }
+                self.assertEqual(across, {1000})
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -2429,6 +2482,8 @@ def main() -> None:
         "--rail_gates",
         "--straps",
         "--ends_when",
+        "--strap_width",
+        "--strap_width_rows",
         "--strap_pins",
         "--strap_pin_mim",
         "--rail_landings",

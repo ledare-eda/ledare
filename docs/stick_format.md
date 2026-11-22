@@ -1706,6 +1706,7 @@ strap(
     *joins: Ref<Column | Rail> | Via | contacts(...) | gate(...) | [ ... ],
     layer: F<Layer>? = "m1",
     cuts: F<Cuts>? = None,
+    width: F<Int>? = None,          # None: its net's on its layer
     pin: F<Bool>? | [Ref<Column>, Ref<Column>] = None,
 ) -> Strap
 
@@ -1743,6 +1744,26 @@ with the strap's other joins on one side of it; one with joins on both sides, or
 with none, has no such end, and a strap is written for each side. One end of a
 rail takes one strap: a second would put its via where the first's stands, so
 the joins of both are listed in one strap.
+
+A strap's `width` sizes its pieces in nm, as a column's `width` sizes its
+segments, apart from its net's other wires on the layer: a supply strap wider
+than the net's tracks, which a `width` statement would widen too. Without it,
+the strap is its net's width on its layer, the layer's least where no `width`
+statement sizes the net there. The front end refuses one of 0 nm or less, one
+under the least width of the layer that its pieces stand on, one that isn't a
+multiple of twice the PDK's grid, as a column's, and one unlike a `width`
+statement that sizes its net on that layer, as the lowering holds a segment's
+own width to its net's. A strap's pieces all stand on its layer, so the width
+has one meaning; a diode's stand on m1 on its row's contacts and gate straps,
+whose windows hold no wider metal, and a diode takes no width. Two straps that a
+symmetry statement pairs, whose points are each other's images, are as wide as
+each other, each its `width`, else its net's on its layer, else the layer's
+least, as two paired columns are. A strap that is a pin is a pin as wide as its
+pieces; one on a terminal alone, whose pin is the terminal's own metal, draws no
+piece and takes no width. A piece that continues a cell's rail pin is as wide as
+the rail, and a width on a strap with one is refused. Where a piece stands on a
+terminal's own metal, the lowering holds it within the terminal's window, as any
+wire's.
 
 A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
 (see [Edges and pins](#edges-and-pins)): `pin = True` all of it, each straight

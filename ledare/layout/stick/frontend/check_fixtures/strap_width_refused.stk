@@ -1,0 +1,34 @@
+"""
+    Straps' widths refused: 0 nm, under m2's least, off twice the grid, unlike the `width` statement
+    that sizes its net on m2, and on a diode.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                f := column("bias"),
+                h := column("tail"),
+                left_end(brail, trail, pair),
+                right_end(brail, trail, pair),
+                e := column("bias"),
+                g := column("tail"),
+            ],
+            rows = [
+                brail := rail("bias"),
+                trail := rail("tail"),
+                pair := row("M3 | M4", sd = "down"),
+            ],
+            straps = [
+                strap("bias", brail, e, layer = "m2", width = 0),
+                strap("bias", f, brail, layer = "m2", width = 100),
+                strap("tail", trail, g, layer = "m2", width = 1001),
+                strap("tail", h, trail, layer = "m2", width = 600),
+                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), width = 400),
+            ],
+        ),
+    ],
+    statements = [
+        width(["tail"], 500, layers = ["m2"]),
+    ],
+)

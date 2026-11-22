@@ -104,6 +104,9 @@ pub(super) struct Run {
     pub range: Span,
     /// It, in the diagram's words.
     pub words: String,
+    /// A strap's own width, which each of its pieces takes as its
+    /// `Segment.width`; `None` for its net's on its layer, and for a wire.
+    pub width: Option<i64>,
 }
 
 /// A node on a run.
@@ -1191,6 +1194,20 @@ impl<'a> Expander<'a> {
                 run.range,
                 what,
             );
+            // A strap's own width sizes its piece, but one that continues
+            // a cell's rail pin, which is as wide as the rail is across.
+            if let Some(width) = run.width {
+                if continued {
+                    let message = format!(
+                        "{words} is {width} nm wide by its own width, but its piece {piece} \
+                         continues a cell's rail pin, which it takes on as wide as the rail is \
+                         across: leave the width out, or join the rail by a column"
+                    );
+                    self.fail(run.range, message);
+                } else {
+                    self.size_last(width);
+                }
+            }
             let across = match rightward.or(leftward) {
                 Some(r) if continued => stops[r].rail.map_or(0, |k| {
                     let w = window(taken[k].contact);
@@ -1201,8 +1218,11 @@ impl<'a> Expander<'a> {
             // The net's width overrides the rail's, as the lowering sizes
             // the segments by the width statements after the
             // continuations (`widths`), and refuses a continuation that it
-            // would size otherwise than its rail.
-            let across = stated.unwrap_or(across);
+            // would size otherwise than its rail; a strap's own width, with
+            // which the front end holds the net's to agree, sizes the rest.
+            let across = stated
+                .or(run.width.filter(|_| !continued))
+                .unwrap_or(across);
             sized.push(Segment {
                 name: piece.clone(),
                 layer: wire_layer.clone(),

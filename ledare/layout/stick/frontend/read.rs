@@ -2446,7 +2446,12 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(
             &["net"],
             Some("joins"),
-            &[("layer", false), ("cuts", false), ("pin", false)],
+            &[
+                ("layer", false),
+                ("cuts", false),
+                ("width", false),
+                ("pin", false),
+            ],
             true,
         );
         let (label, call, _) = self.definition(expr, &["strap"], "`straps`")?;
@@ -2461,6 +2466,7 @@ impl<'t> Reader<'t> {
         }
         let layer = self.optional(&args, "layer");
         let cuts = self.optional(&args, "cuts");
+        let width = self.optional(&args, "width");
         let pin = match args.keyword("pin") {
             Some(pin) => Some(self.pin(pin, "strap")?),
             None => None,
@@ -2471,6 +2477,7 @@ impl<'t> Reader<'t> {
             joins,
             layer,
             cuts,
+            width,
             pin,
             entry,
             range: args.range,

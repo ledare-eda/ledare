@@ -2317,7 +2317,88 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Checks a strap's `width`, as a column's is, on no diode, whose m1
+    /// stands on its contacts' and gate straps' windows: more than 0 nm, no less
+    /// than the least width of the layer that its pieces stand on, a
+    /// multiple of twice the PDK's grid, and the width of a `width`
+    /// statement that sizes its net on that layer where one does, as the
+    /// lowering holds a segment's own width to its net's (widths.rs).
+    fn strap_width(&mut self, strap: &Strap) {
+        let Some(width) = strap.width else { return };
+        if strap.is_diode() {
+            self.fail(
+                strap.range,
+                format!(
+                    "this strap is a diode, {width} nm wide: its pieces are m1 on its row's \
+                     contacts and gate straps, which hold no metal wider than their windows, so a \
+                     diode takes no width"
+                ),
+            );
+            return;
+        }
+        let layer = strap.pieces_layer().to_string();
+        let least = self.facts.pdk.min_widths.get(&layer).copied();
+        let grid = self.facts.pdk.grid;
+        let twice = 2 * i128::from(grid);
+        if width <= 0 {
+            self.fail(
+                strap.range,
+                format!("this strap is {width} nm wide: a strap's width is more than 0 nm"),
+            );
+            return;
+        }
+        if let Some(least) = least.filter(|&least| width < least) {
+            self.fail(
+                strap.range,
+                format!(
+                    "this strap is {width} nm wide, under {layer}'s least width, {least} nm, on \
+                     which its pieces stand"
+                ),
+            );
+        }
+        if grid > 0 && i128::from(width) % twice != 0 {
+            self.fail(
+                strap.range,
+                format!(
+                    "this strap is {width} nm wide: a strap's width is a multiple of {twice} nm, \
+                     twice the PDK's {grid} nm grid, as a wire centred on its points is drawn"
+                ),
+            );
+        }
+        // A `width` statement sizes the metals from m2 up.
+        let routed = self.facts.pdk.metals.iter().skip(1).any(|m| *m == layer);
+        let stated = self
+            .v
+            .statements
+            .iter()
+            .find_map(|statement| match &statement.kind {
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } if routed
+                    && nets.contains(&strap.net)
+                    && layers.as_ref().is_none_or(|l| l.contains(&layer)) =>
+                {
+                    Some(*value)
+                }
+                _ => None,
+            });
+        if let Some(stated) = stated.filter(|&stated| stated != width) {
+            self.fail(
+                strap.range,
+                format!(
+                    "this strap is {width} nm wide, where a `width` statement sizes {:?}'s every \
+                     wire on {layer} {stated} nm wide: a net's wires on a layer that a `width` \
+                     sizes are one width, so leave the strap's width out, or the net's on {layer}",
+                    strap.net
+                ),
+            );
+        }
+    }
+
     fn strap(&mut self, strap: &Strap) {
+        self.strap_width(strap);
         let what = "the strap's joins";
         // A pin between two columns is the strap's piece between two of
         // its own: a strap side by side that joins both.

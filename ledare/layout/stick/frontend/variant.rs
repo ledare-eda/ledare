@@ -623,6 +623,9 @@ pub struct Strap {
     pub joins: Vec<Item<StrapJoin>>,
     /// Its layer.
     pub layer: String,
+    /// Its pieces' width in nm, as graph.proto's `Segment.width` draws
+    /// them; its net's on its layer where `None`.
+    pub width: Option<i64>,
     /// Whether the text writes its layer, rather than taking m1 by default:
     /// a strap that is the pin of one terminal alone stands on the
     /// terminal's own metal, and a layer written otherwise is refused.
@@ -636,6 +639,30 @@ pub struct Strap {
 }
 
 impl Strap {
+    /// The layer that its pieces stand on: its own, but a diode's, a row's
+    /// contacts joined to its gate straps beside them, whose pieces stand
+    /// on m1, as the expansion draws a diode whatever the strap's layer.
+    pub fn pieces_layer(&self) -> &str {
+        if self.is_diode() { "m1" } else { &self.layer }
+    }
+
+    /// Whether it is a diode: one row's contacts joined to its gate straps
+    /// beside them, on m1.
+    pub fn is_diode(&self) -> bool {
+        let joins: Vec<&StrapJoin> = self.joins.iter().flat_map(Item::joins).collect();
+        let sets: Vec<(Id, bool)> = joins
+            .iter()
+            .filter_map(|j| match j {
+                StrapJoin::Contacts(c) => Some((c.of.band, false)),
+                StrapJoin::Gate(g) => Some((g.of.band, true)),
+                _ => None,
+            })
+            .collect();
+        sets.len() == joins.len()
+            && sets.iter().any(|&(_, gate)| gate)
+            && sets.iter().all(|&(band, _)| band == sets[0].0)
+    }
+
     /// The end of the rail that is the strap's join `k`, its joins counted
     /// one after another, brackets aside, so that an empty bracket counts
     /// none: where the strap lands on that rail (stick_format.md,

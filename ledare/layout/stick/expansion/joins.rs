@@ -109,6 +109,7 @@ impl<'a> Expander<'a> {
             to: wire.to.clone(),
             range,
             words: format!("the wire of {:?} on {}", wire.net, variant.name(wire.track)),
+            width: None,
         };
         let Some(made) = self.run(&run) else {
             return;
@@ -206,6 +207,10 @@ impl<'a> Expander<'a> {
                 self.variant.name(right)
             ),
         );
+        // A strap's own width sizes its pin's span as its pieces.
+        if let Some(width) = run.width {
+            self.size_last(width);
+        }
         Some(piece)
     }
 
@@ -558,14 +563,39 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// Expands `strap`.
+    /// Expands `strap`; a `width` on one that makes no segment, whose
+    /// joins its vias alone join, is refused, as it sizes nothing, but
+    /// where the strap is refused already, as where a via can't reach its
+    /// layer, which says why it makes none.
     pub(super) fn strap(&mut self, strap: &Strap) {
-        let name = self.strap_name(strap);
-        if !self.claim(&name, strap.range) {
+        let before = self.graph.segments.len();
+        let refused = self.diagnostics.len();
+        if self.strap_made(strap) {
             return;
         }
+        if let Some(width) = strap.width
+            && self.graph.segments.len() == before
+            && self.diagnostics.len() == refused
+        {
+            let message = format!(
+                "the strap {} is {width} nm wide, but makes no piece that its width sizes: its \
+                 joins meet at vias alone, so leave its width out",
+                self.strap_name(strap)
+            );
+            self.fail(strap.range, message);
+        }
+    }
+
+    /// Expands `strap`; whether it is judged whole already: a strap on one
+    /// terminal alone, its pin, which `lone_pin` judges, or one whose run
+    /// is refused.
+    fn strap_made(&mut self, strap: &Strap) -> bool {
+        let name = self.strap_name(strap);
+        if !self.claim(&name, strap.range) {
+            return true;
+        }
         if strap.pin.is_some() && self.lone_pin(strap) {
-            return;
+            return true;
         }
         let who = format!("the strap {name}");
         let pieces = match strap_kind(self.variant, strap) {
@@ -574,7 +604,7 @@ impl<'a> Expander<'a> {
             StrapKind::Beside(line) => {
                 let Some(line) = line else {
                     // Refused with the stations.
-                    return;
+                    return true;
                 };
                 // Each join's place among the strap's joins, one after
                 // another, which gives a rail's landing its end.
@@ -624,6 +654,7 @@ impl<'a> Expander<'a> {
                     to: Vec::new(),
                     range: strap.range,
                     words: format!("the strap {name}"),
+                    width: strap.width,
                 };
                 // The bands on whose lines it stands: each rail that it
                 // lands on, and each row whose terminals it takes.
@@ -644,8 +675,10 @@ impl<'a> Expander<'a> {
                         self.run_pin(strap.range, who, &strap.net, pin, &run, &made);
                     }
                     self.straps_made.push(StrapMade { name, bands, made });
+                    return false;
                 }
-                return;
+                // Refused, with its diagnostics, as it draws nothing.
+                return true;
             }
         };
         // A strap between things one above the other, or a diode: each of
@@ -665,6 +698,7 @@ impl<'a> Expander<'a> {
                 }
             }
         }
+        false
     }
 
     /// Where `strap`, a pin, takes one terminal alone, one contact or gate
@@ -720,6 +754,14 @@ impl<'a> Expander<'a> {
                 }
             }
         };
+        let refusal = refusal.or_else(|| {
+            strap.width.map(|width| {
+                format!(
+                    "its pin is the terminal's own metal, which it draws no piece of, so its \
+                     width, {width} nm, sizes nothing: leave it out"
+                )
+            })
+        });
         if let Some(why) = refusal {
             let name = self.strap_name(strap);
             self.fail(
@@ -912,6 +954,9 @@ impl<'a> Expander<'a> {
                         low.set, high.set
                     ),
                 );
+                if let Some(width) = strap.width {
+                    self.size_last(width);
+                }
                 made.push(piece);
             }
         }
@@ -997,6 +1042,9 @@ impl<'a> Expander<'a> {
                     t.set
                 ),
             );
+            if let Some(width) = strap.width {
+                self.size_last(width);
+            }
             made.push(piece);
         }
         points.sort();
@@ -1015,6 +1063,9 @@ impl<'a> Expander<'a> {
                 strap.range,
                 format!("a piece of the diode {name}'s bus"),
             );
+            if let Some(width) = strap.width {
+                self.size_last(width);
+            }
             made.push(piece);
         }
         made

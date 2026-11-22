@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, ground),
+                right_end(top, load, ground),
+                va := column("vss"),
+                vb := column("vss"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                load := row("M3 M4", sd = "down"),
+                t := track(wire("vss", va, vb, layer = "m2")),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", ground, va, vb, layer = "m2", width = 1000),
+            ],
+        ),
+    ],
+)

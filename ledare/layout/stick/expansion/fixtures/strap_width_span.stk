@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body),
+                a := column("mid", to = "bottom"),
+                b := column("mid", to = "bottom"),
+                right_end(chain, body),
+            ],
+            rows = [
+                chain := resistors("R1 R2", body := rail("vss"), turned = ["R2"]),
+            ],
+            straps = [
+                strap(
+                    "mid",
+                    [contacts(chain, "mid"), a, b],
+                    layer = "m2",
+                    width = 1000,
+                    pin = [a, b],
+                ),
+            ],
+        ),
+    ],
+)

@@ -4614,19 +4614,23 @@ other via (a contact's via is the next entry's). A net's images under the
 picture's declarations are stated as wide, and `finish` checks the drawn cell.
 How the lowering draws it is lowering.md's ("Wire widths"). With `layers=`, it
 sizes the nets' wires on those metals only ("A picture's width names the metals
-that it sizes, ...", below). *Rejected:* a width per layer, in `parse` or
-`draw`, which the audit proposed (gap 10: it widens every net's wires on the
-layer, costing every channel room and coupling for nets that carry nothing); a
-mark per run in the text (a cell has no room for a number, columns aren't to
-scale, and an image would need it twice); a multiple of the least width (`m3`'s
-least is twice `m2`'s on sky130A, and a current needs an absolute width); a
-width derived from a current and the PDK's electromigration limits (the lowering
-would choose a size that is the block's to state; the electromigration test
-holds the stated width to the limits instead, verification.md, "A layout's wires
-and cuts are held to the PDK's electromigration limits ..."); "at least" a width
-(the lowering would choose); arrays wherever a via's pads have room, without a
-stated width (every layout would change, and the routing wouldn't say it; a
-via's second cut, which the lowering makes room for, is the next entry's).
+that it sizes, ...", below). A segment's own width (`Segment.width`), a Stick
+column's or strap's, sizes that wire alone, so that one strap may be wider than
+its net's tracks; on a metal that a net's `width` sizes, the two agree, as the
+lowering refuses a segment whose own width differs (widths.rs). *Rejected:* a
+width per layer, in `parse` or `draw`, which the audit proposed (gap 10: it
+widens every net's wires on the layer, costing every channel room and coupling
+for nets that carry nothing); a mark per run in the text (a cell has no room for
+a number, columns aren't to scale, and an image would need it twice); a multiple
+of the least width (`m3`'s least is twice `m2`'s on sky130A, and a current needs
+an absolute width); a width derived from a current and the PDK's
+electromigration limits (the lowering would choose a size that is the block's to
+state; the electromigration test holds the stated width to the limits instead,
+verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."); "at least" a width (the lowering would choose);
+arrays wherever a via's pads have room, without a stated width (every layout
+would change, and the routing wouldn't say it; a via's second cut, which the
+lowering makes room for, is the next entry's).
 
 **The lowering makes room for a second cut at every via that would make a
 connection by one, but on the nets that the block states keep single cuts and at
@@ -7526,7 +7530,13 @@ gives the width to the column's segments as `Segment.width`. A net's `width`
 statement on the column's layer must agree with it: the lowering refuses a
 segment whose own width differs from its net's (widths.rs); the statement also
 lets the lowering stand vias in arrays, which the column's `width` doesn't
-change. Python's `Layout.column` draws its columns at the widest pad so
+change. A strap's `width` (`strap(..., width = ...)`) is the same choice for a
+strap's pieces, by the same checks on the layer that its pieces stand on, so
+that a supply strap is wider than its net's tracks without a `width` statement
+that would widen every wire of the net on that layer; paired straps, found by
+their points' images, are as wide as each other; a diode, whose m1 stands on its
+row's windows, takes none, nor does a strap on a terminal alone, which draws no
+piece. Python's `Layout.column` draws its columns at the widest pad so
 (`_column_width`), and native placement a row of resistors' terminals ("A row of
 resistors' terminals hold a via's pad either way"). A quarter turn lays a
 child's pin column across its layer's direction, and a pad on a layer runs as

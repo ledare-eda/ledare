@@ -1185,6 +1185,11 @@ provenance:
   row.stages: cells_statements.stk:9:17: the bound of `stages`, as the rows place it
   row.ground: cells_statements.stk:22:17: the bound of `ground`, as the rows place it
 
+== cells_strap_width_rail.stk
+refused: cells_strap_width_rail.stk:12:17: the strap strap.vss.stages is 600 nm wide by its own width, but its piece strap.vss.stages/stages.X1.vss.right_end-stages.X3.vss continues a cell's rail pin, which it takes on as wide as the rail is across: leave the width out, or join the rail by a column
+                strap("vss", contacts(stages, "vss"), layer = "m1", width = 600),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_through.stk
 nodes:
   pin stages.X3.vss source stages.X3.vss native_area off
@@ -9419,6 +9424,109 @@ provenance:
   native.top.rail: strap_pins.stk:12:17: the rail of `top`, as the rows place it
   row.ground: strap_pins.stk:16:17: the bound of `ground`, as the rows place it
   row.top: strap_pins.stk:12:17: the bound of `top`, as the rows place it
+
+== strap_width.stk
+nodes:
+  via va@t m2 to m3
+  via vb@t m2 to m3
+  pin strap.vss.ground-vb/ground.pin source ground.rail native_area off
+  via strap.vss.ground-vb/ground m1 to m2 at strap.vss.ground-vb/ground.pin
+  via va@strap.vss.ground-vb m2 to m3
+  via vb@strap.vss.ground-vb m2 to m3
+segments:
+  va/ground-t on m3: va@strap.vss.ground-vb up to va@t
+  vb/ground-t on m3: vb@strap.vss.ground-vb up to vb@t
+  t.vss/va-vb on m2: va@t right to vb@t
+  strap.vss.ground-vb/ground-va on m2: strap.vss.ground-vb/ground right to va@strap.vss.ground-vb, 1000 nm wide
+  strap.vss.ground-vb/va-vb on m2: va@strap.vss.ground-vb right to vb@strap.vss.ground-vb, 1000 nm wide
+accesses:
+orders:
+  left_of(va, vb)/va/ground-t/vb/ground-t: va/ground-t left of vb/ground-t on m3, own, labelled left_of(va, vb)
+  left_of(ground, va)/row.ground/va/ground-t: row.ground left of va/ground-t, own, labelled left_of(ground, va)
+  left_of(ground, vb)/row.ground/vb/ground-t: row.ground left of vb/ground-t, own, labelled left_of(ground, vb)
+  above(load, t)/row.load/t.vss/va-vb: row.load above t.vss/va-vb, own, labelled above(load, t)
+  above(t, ground)/t.vss/va-vb/strap.vss.ground-vb/ground-va: t.vss/va-vb above strap.vss.ground-vb/ground-va, own, labelled above(t, ground)
+  above(t, ground)/t.vss/va-vb/row.ground: t.vss/va-vb above row.ground, own, labelled above(t, ground)
+withins:
+  right_end(ground)/strap.vss.ground-vb/ground: strap.vss.ground-vb/ground within native.ground.rail, at its right end on m1, labelled right_end(ground)
+provenance:
+  va@t: strap_width.stk:13:40: the via where `va` joins the wire of "vss" on `t`
+  vb@t: strap_width.stk:13:44: the via where `vb` joins the wire of "vss" on `t`
+  strap.vss.ground-vb/ground.pin: strap_width.stk:17:17: the pin where the strap strap.vss.ground-vb lands on `ground`
+  strap.vss.ground-vb/ground: strap_width.stk:17:17: the via where the strap strap.vss.ground-vb lands on `ground`
+  va@strap.vss.ground-vb: strap_width.stk:17:38: the via where `va` joins the strap strap.vss.ground-vb
+  vb@strap.vss.ground-vb: strap_width.stk:17:42: the via where `vb` joins the strap strap.vss.ground-vb
+  va/ground-t: strap_width.stk:7:17: a piece of `va`
+  vb/ground-t: strap_width.stk:8:17: a piece of `vb`
+  t.vss/va-vb: strap_width.stk:13:28: a piece of the wire of "vss" on `t`
+  strap.vss.ground-vb/ground-va: strap_width.stk:17:17: a piece of the strap strap.vss.ground-vb
+  strap.vss.ground-vb/va-vb: strap_width.stk:17:17: a piece of the strap strap.vss.ground-vb
+  left_of(va, vb)/va/ground-t/vb/ground-t: strap_width.stk:8:17: the order of `va` left of `vb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground, va)/row.ground/va/ground-t: strap_width.stk:7:17: the order of `va` right of the right end of `ground`, as `columns` writes them
+  left_of(ground, vb)/row.ground/vb/ground-t: strap_width.stk:8:17: the order of `vb` right of the right end of `ground`, as `columns` writes them
+  above(load, t)/row.load/t.vss/va-vb: strap_width.stk:13:17: the order of `t` below `load`, the nearest band above it in `rows`
+  above(t, ground)/t.vss/va-vb/strap.vss.ground-vb/ground-va: strap_width.stk:13:17: the order of `t` above the strap strap.vss.ground-vb, which stands at the height of `ground`, the nearest band below it in `rows`
+  above(t, ground)/t.vss/va-vb/row.ground: strap_width.stk:13:17: the order of `t` above `ground`, the nearest band below it in `rows`
+  right_end(ground)/strap.vss.ground-vb/ground: strap_width.stk:17:17: the landing strap.vss.ground-vb/ground held at `ground`'s right end, as the rows place it
+  native.ground.rail: strap_width.stk:14:17: the rail of `ground`, as the rows place it
+  row.ground: strap_width.stk:14:17: the bound of `ground`, as the rows place it
+  row.load: strap_width.stk:12:17: the bound of `load`, as the rows place it
+
+== strap_width_lone.stk
+refused: strap_width_lone.stk:12:17: the strap strap.mid.chain takes one terminal alone as its pin, and its pin is the terminal's own metal, which it draws no piece of, so its width, 500 nm, sizes nothing: leave it out
+                strap("mid", contacts(chain, "mid"), width = 500, pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_width_span.stk
+nodes:
+  boundary a.bottom on m3 side BOTTOM
+  boundary b.bottom on m3 side BOTTOM
+  pin chain.R1.b source chain.R1.b native_area off
+  via strap.mid.chain-b/chain.R1.b.via m1 to m2 at chain.R1.b
+  pin chain.R2.a source chain.R2.a native_area off
+  via strap.mid.chain-b/chain.R2.a.via m1 to m2 at chain.R2.a
+  via a@strap.mid.chain-b m2 to m3 on strap.mid.chain-b/chain.R1.b.via strap.mid.chain-b/chain.R2.a.via
+  via b@strap.mid.chain-b m2 to m3 on strap.mid.chain-b/chain.R1.b.via strap.mid.chain-b/chain.R2.a.via
+segments:
+  a/bottom-chain on m3: a.bottom up to a@strap.mid.chain-b
+  b/bottom-chain on m3: b.bottom up to b@strap.mid.chain-b
+  strap.mid.chain-b/chain.R1.b-chain.R2.a on m2: strap.mid.chain-b/chain.R1.b.via right to strap.mid.chain-b/chain.R2.a.via, 1000 nm wide
+  strap.mid.chain-b/a-b on m2: a@strap.mid.chain-b right to b@strap.mid.chain-b, 1000 nm wide
+accesses:
+exports:
+  mid at strap.mid.chain-b/a-b
+orders:
+  left_of(a, b)/a/bottom-chain/b/bottom-chain: a/bottom-chain left of b/bottom-chain on m3, own, labelled left_of(a, b)
+withins:
+  left_end(chain), a, right_end(chain)/a/bottom-chain: a/bottom-chain within row.chain, by its points, labelled left_end(chain), a, right_end(chain)
+  left_end(chain), b, right_end(chain)/b/bottom-chain: b/bottom-chain within row.chain, by its points, labelled left_end(chain), b, right_end(chain)
+provenance:
+  a.bottom: strap_width_span.stk:6:17: the end of `a` at the cell's bottom edge
+  b.bottom: strap_width_span.stk:7:17: the end of `b` at the cell's bottom edge
+  chain.R1.b: strap_width_span.stk:16:22: one of `chain`'s terminals of "mid"
+  strap.mid.chain-b/chain.R1.b.via: strap_width_span.stk:16:22: the via of the strap strap.mid.chain-b on one of `chain`'s terminals of "mid"
+  chain.R2.a: strap_width_span.stk:16:22: one of `chain`'s terminals of "mid"
+  strap.mid.chain-b/chain.R2.a.via: strap_width_span.stk:16:22: the via of the strap strap.mid.chain-b on one of `chain`'s terminals of "mid"
+  a@strap.mid.chain-b: strap_width_span.stk:16:46: the landing of `a` on the strap strap.mid.chain-b among the sets in its brackets
+  b@strap.mid.chain-b: strap_width_span.stk:16:49: the landing of `b` on the strap strap.mid.chain-b among the sets in its brackets
+  a/bottom-chain: strap_width_span.stk:6:17: a piece of `a`
+  b/bottom-chain: strap_width_span.stk:7:17: a piece of `b`
+  strap.mid.chain-b/chain.R1.b-chain.R2.a: strap_width_span.stk:14:17: a piece of the strap strap.mid.chain-b
+  strap.mid.chain-b/a-b: strap_width_span.stk:14:17: the piece of the strap strap.mid.chain-b between `a` and `b`, its pin
+  left_of(a, b)/a/bottom-chain/b/bottom-chain: strap_width_span.stk:7:17: the order of `a` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
+  left_end(chain), a, right_end(chain)/a/bottom-chain: strap_width_span.stk:6:17: the hold of `a` within the width of `chain`, as `columns` writes it between the band's ends
+  left_end(chain), b, right_end(chain)/b/bottom-chain: strap_width_span.stk:7:17: the hold of `b` within the width of `chain`, as `columns` writes it between the band's ends
+  row.chain: strap_width_span.stk:11:17: the bound of `chain`, as the rows place it
+
+== strap_width_unreached.stk
+refused: strap_width_unreached.stk:15:21: `cc`'s terminals of "outp" are on m5, which a via up to the strap's layer, m2, can't reach
+                    contacts(cc, "outp"),
+                    ^^^^^^^^^^^^^^^^^^^^
+
+== strap_width_vias.stk
+refused: strap_width_vias.stk:13:17: the strap strap.mid.chain-mid_col is 1000 nm wide, but makes no piece that its width sizes: its joins meet at vias alone, so leave its width out
+                strap("mid", [contacts(chain, "mid"), mid_col], layer = "m2", width = 1000),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == straps.stk
 nodes:

@@ -1,0 +1,30 @@
+"""
+    A ground strap 1 um wide beside the narrow wires of its net on m2, and two mirrored straps of
+    equal widths.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss"),
+                b := column("vss"),
+                left_end(ground),
+                right_end(ground),
+                c := column("vss"),
+                d := column("vss"),
+            ],
+            rows = [
+                ground := rail("vss"),
+                t := track(wire("vss", b, c, layer = "m2")),
+            ],
+            straps = [
+                strap("vss", a, b, ground, layer = "m2", width = 1000),
+                strap("vss", ground, c, d, layer = "m2", width = 1000),
+            ],
+            symmetry = [
+                mirror_x(columns = {a: d, b: c}),
+            ],
+        ),
+    ],
+)
