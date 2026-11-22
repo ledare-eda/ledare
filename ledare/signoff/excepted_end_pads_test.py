@@ -134,7 +134,7 @@ def _perpendicular(
     cut = Shape("via1", Rect(100, 100, 360, 360), "n")
     sub = Cell("top/first")
     sub.add(cut.layer, cut.rect, cut.net)
-    sub.add("m1", Rect(0, 0, 460, 460), "n")
+    sub.add("m1", Rect(-1500, 90, 370, 370), "n")
     sub.no_end_pads = [RelaxationStatement(("n",), ("m1",), why)]
     if judged:
         sub.end_pad_outcomes = [EndPadOutcome(cut, "m1", False, "", why, along="x")]
@@ -215,6 +215,215 @@ class PerpendicularEndsTest(unittest.TestCase):
         found, marker = self._read(False, "", judged=False)
         self.assertEqual(guidelines.stated_pad_why(marker, found), "")
         self.assertEqual(guidelines.measured_pad_blocker(marker, found), "")
+
+
+def _marker(
+    output: str, r: Rect, source: int = cell_pb2.Shape.BLOCK
+) -> guidelines.Finding:
+    """A DMF.5 marker `output` in the cell `top` over `r`."""
+    violation = package_report_pb2.Violation()
+    violation.places.add(
+        cell="top",
+        bounds_nm=package_report_pb2.Rect(x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1),
+    )
+    return guidelines.Finding(output, (), violation, source)
+
+
+class WriterTest(unittest.TestCase):
+    """What `main.record_end_pads` writes of a cell's end pads, which the
+    DMF.5 reader reads."""
+
+    def setUp(self) -> None:
+        self.tech = Tech(pdk_lib.load(PDK))
+
+    def _found(self, top: Cell) -> report_pb2.SignoffReport:
+        found = report_pb2.SignoffReport(cell="top", pdk=PDK)
+        main.record_end_pads(found, self.tech, top)
+        return found
+
+    def test_stacked_cuts_are_each_stated(self) -> None:
+        # A via1 and a via2 at one box, both of n, whose statement of m2,
+        # a metal of each, excepts both: each is recorded.
+        top = Cell("top")
+        box = Rect(100, 100, 360, 360)
+        for layer in ("via1", "via2"):
+            top.add(layer, box, "n")
+        top.add("m2", Rect(-1500, 90, 370, 370), "n")
+        top.no_end_pads = [RelaxationStatement(("n",), ("m2",), "stacked")]
+        top.freeze()
+        self.assertEqual(
+            sorted(s.cut.layer for s in self._found(top).stated_no_end_pads),
+            ["via1", "via2"],
+        )
+
+    def test_a_stated_contacts_poly_end_is_read(self) -> None:
+        # A contact at the end of a narrow poly line, whose statement of
+        # poly excepts it: its poly end is recorded, the cell's, and the
+        # statement explains a DMF.5 marker of the contact on poly.
+        top = Cell("top")
+        cut = Rect(-110, -110, 110, 110)
+        top.add("contact", cut, "g")
+        top.add("poly", Rect(-1500, -150, 250, 150), "g")
+        top.no_end_pads = [RelaxationStatement(("g",), ("poly",), "gate head")]
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual(
+            [(x.metal, x.along, x.scope) for x in found.end_pad_landings],
+            [("poly", "x", "")],
+        )
+        self.assertEqual(
+            guidelines.stated_pad_why(_marker("DMF.5_Contact_Poly2", cut), found),
+            "gate head",
+        )
+
+    def test_a_cuts_two_ends_on_one_metal_are_each_their_own(self) -> None:
+        # Two ends of one cut on m1, along x and along y, which the cell's
+        # pass judged apart (`Layout._relax` records each one's direction):
+        # the one along x padded, the one along y without room. The marker
+        # is the blocker's; the padded end lends the other nothing.
+        cut = Shape("via1", Rect(100, 100, 360, 360), "n")
+        top = Cell("top")
+        top.add(cut.layer, cut.rect, cut.net)
+        top.add("m1", Rect(-1500, 90, 370, 370), "n")
+        top.add("m1", Rect(90, -1500, 370, 370), "n")
+        top.end_pad_outcomes = [
+            EndPadOutcome(cut, "m1", True, along="x"),
+            EndPadOutcome(cut, "m1", False, "no room", along="y"),
+        ]
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual(
+            sorted((o.along, o.drawn) for o in found.end_pads),
+            [("x", True), ("y", False)],
+        )
+        marker = _marker("DMF.5_Via1_Metal1", cut.rect, cell_pb2.Shape.GENERATED)
+        self.assertEqual(guidelines.measured_pad_blocker(marker, found), "no room")
+
+    def test_an_outcome_takes_the_direction_of_its_drawings_end(self) -> None:
+        # An outcome that its cell records with no direction, of a cell
+        # that judged one end of its cut on m1: it takes its end's, along x,
+        # which the cell's own line draws; at a block's cut whose end the
+        # block draws, an outcome of the cell's takes none, borrowing no
+        # end of another drawing's.
+        cut = Shape("via1", Rect(100, 100, 360, 360), "n")
+        top = Cell("top")
+        top.add(cut.layer, cut.rect, cut.net)
+        top.add("m1", Rect(-1500, 90, 370, 370), "n")
+        top.end_pad_outcomes = [EndPadOutcome(cut, "m1", False, "no room")]
+        top.freeze()
+        (outcome,) = self._found(top).end_pads
+        self.assertEqual((outcome.along, outcome.scope), ("x", ""))
+        block = Cell("block")
+        block.add(cut.layer, cut.rect, cut.net)
+        block.add("m1", Rect(-1500, 90, 370, 370), "n")
+        block.freeze()
+        parent = Cell("top")
+        parent.place("X1", block)
+        parent.end_pad_outcomes = [EndPadOutcome(cut, "m1", False, "no room")]
+        parent.freeze()
+        (outcome,) = self._found(parent).end_pads
+        self.assertEqual((outcome.along, outcome.scope), ("", ""))
+
+    def test_a_blocks_statement_explains_no_end_that_its_parent_draws(
+        self,
+    ) -> None:
+        # A placed block's via, its m1 landing a square about its cut, which
+        # its statement of m1 excepts; the parent's m1 runs into the cut,
+        # the only end there, which no statement of the parent's covers.
+        # Under the parent, the end is the parent's, and the block's
+        # statement doesn't explain a marker of it; under the block, alone,
+        # the cut has no end.
+        cut = Shape("via1", Rect(100, 100, 360, 360), "n")
+        block = Cell("block")
+        block.add(cut.layer, cut.rect, cut.net)
+        block.add("m1", Rect(70, 70, 390, 390), "n")
+        block.no_end_pads = [RelaxationStatement(("n",), ("m1",), "the block's")]
+        block.freeze()
+        top = Cell("top")
+        top.place("X1", block)
+        top.add("m1", Rect(-1500, 90, 370, 370), "n")
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual(
+            sorted((x.cell, x.along, x.scope) for x in found.end_pad_landings),
+            [("top", "x", "")],
+        )
+        self.assertEqual(
+            guidelines.stated_pad_why(_marker("DMF.5_Via1_Metal1", cut.rect), found),
+            "",
+        )
+
+
+class UnjudgedEndsTest(unittest.TestCase):
+    """The ends of a cut that the sign-off reads among the assembled metal
+    at every cut with an outcome, an end that no pass judged among them,
+    and an outcome of a block's end as its parent's pass records it."""
+
+    def setUp(self) -> None:
+        self.tech = Tech(pdk_lib.load(PDK))
+        self.cut = Shape("via1", Rect(100, 100, 360, 360), "n")
+
+    def _found(self, top: Cell) -> report_pb2.SignoffReport:
+        found = report_pb2.SignoffReport(cell="top", pdk=PDK)
+        main.record_end_pads(found, self.tech, top)
+        return found
+
+    def test_an_end_that_no_outcome_judged_needs_its_own_evidence(self) -> None:
+        # A block's generated via, its m1 line ending at it along x, which
+        # its pass left without a pad for want of room. The parent's m1
+        # joins the block's landing beside the cut, without meeting it, and
+        # makes an end along y that no pass judged. The block's blocker
+        # explains its own end alone: the marker stands unexplained.
+        block = Cell("block")
+        block.add(self.cut.layer, self.cut.rect, self.cut.net)
+        block.add("m1", Rect(-1500, 90, 370, 370), "n")
+        block.end_pad_outcomes = [EndPadOutcome(self.cut, "m1", False, "no room")]
+        block.freeze()
+        top = Cell("top")
+        top.place("X1", block)
+        top.add("m1", Rect(90, 370, 370, 2000), "n")
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual(
+            sorted(
+                (x.along, x.scope) for x in found.end_pad_landings if x.cell == "top"
+            ),
+            [("x", "X1"), ("y", "")],
+        )
+        marker = _marker("DMF.5_Via1_Metal1", self.cut.rect, cell_pb2.Shape.GENERATED)
+        self.assertEqual(guidelines.measured_pad_blocker(marker, found), "")
+        alone = Cell("top")
+        alone.place("X1", block)
+        alone.freeze()
+        self.assertEqual(
+            guidelines.measured_pad_blocker(marker, self._found(alone)), "no room"
+        )
+
+    def test_a_parents_blocker_explains_the_blocks_end_it_judged(self) -> None:
+        # The parent's own via on a block's m1 rail, at its end: the parent's
+        # pass measured a blocker for the rail's end, and records its
+        # direction, as the end is the block's (`Layout._relax`). The
+        # writer keeps it, the landing is the block's along x, and the
+        # reader takes the blocker for the marker.
+        block = Cell("block")
+        block.add("m1", Rect(-1500, 90, 370, 370), "n")
+        block.freeze()
+        top = Cell("top")
+        top.place("X1", block)
+        top.add(self.cut.layer, self.cut.rect, self.cut.net)
+        top.end_pad_outcomes = [
+            EndPadOutcome(self.cut, "m1", False, "metal spacing", along="x")
+        ]
+        top.freeze()
+        found = self._found(top)
+        self.assertEqual([(o.along, o.scope) for o in found.end_pads], [("x", "")])
+        self.assertEqual(
+            [(x.along, x.scope) for x in found.end_pad_landings], [("x", "X1")]
+        )
+        marker = _marker("DMF.5_Via1_Metal1", self.cut.rect, cell_pb2.Shape.GENERATED)
+        self.assertEqual(
+            guidelines.measured_pad_blocker(marker, found), "metal spacing"
+        )
 
 
 class QuarterTurnTest(unittest.TestCase):

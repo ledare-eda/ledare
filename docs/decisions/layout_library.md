@@ -1287,35 +1287,36 @@ as a cell of its own: the guard rings and the well bias its rings, named
 shapes, as the cell's from the cell's own, a finger's run of diffusion its own
 drawing's in its cell (`fingers`), and the taps of its scope, the nearest tap
 the whole cell's; the redundant cuts and the end pads each cut by its scope's
-statements and named cuts, the sign-off report giving each stated cut, each line
-that lands on it and each end's outcome its drawing and direction, so that a
-DMF.5 marker is explained only with evidence of each end at its cut, of its
-layer and metal, each by its own drawing's statement or its own reason; the
-stated tables its statements by its path, and a least-width line by the
-statements of each drawing that drew it, stated only where each states it, the
-report giving each drawing's unstated line too, so that a DFM.2 marker is waived
-only where each drawing whose line meets it states one there; and matching its
-allowance, reported with its path, as covering what it drew alone. The cell's
-lowering reads the cell's own statements alone, and keeps its routing off a
-subcell's matched gates whatever the subcell allows. A subcell turned 180 or
-mirrored that turns a device a quarter is refused until the record of the turn
-composes with the subcell's. What the subcells drew of each device is the cell's
-(`Layout.drawn`), which the golden tests hash with the cells. *Rejected:* the
-placement kept to the GDS writer (some fifteen readers of the cells, each silent
-where it missed one); the subcell inlined at `finish`'s start (an ownership
-filter in each check, G13 finishing the subcell's metal, cuts and gates again,
-and its records overwritten by the cell's); its statements merged into the
-cell's (each would cover the other's cuts on its nets, its allowance would be
-reported for the cell's routing, and a via's name would mean two vias);
-ownership inferred from geometry or names, a scope's box or a name made up for a
-cut (a parent's strap or tap within the box, a name spelled like a made-up one,
-or a line both drew, would take the other drawing's statement); its rows'
-records merged into the cell's (they would be drawn again in the wrong frame,
-and the source taps would find its fingers in the cell's rows); a cut that two
-drawings draw kept with both owners (one physical cut, which `_relax`'s records,
-the end pads' outcomes, the redundant cuts' count of a via's cuts and the DMF.5
-reader each key by where it stands: each would have to resolve two owners by
-geometry, and the two drawings' outcomes of one end could disagree).
+statements and named cuts, the sign-off report giving each stated cut, each end
+at it among the assembled metal and each end's outcome its drawing and
+direction, so that a DMF.5 marker is explained only with evidence of each end at
+its cut (verification.md, "G13's check reads the finished cell ..."); the stated
+tables its statements by its path, and a least-width line by the statements of
+each drawing that drew it, stated only where each states it, the report giving
+each drawing's unstated line too, a placed block's in its parent's frame as
+well, so that a DFM.2 marker is waived only where each drawing whose line meets
+it states one there; and matching its allowance, reported with its path, as
+covering what it drew alone. The cell's lowering reads the cell's own statements
+alone, and keeps its routing off a subcell's matched gates whatever the subcell
+allows. A subcell turned 180 or mirrored that turns a device a quarter is
+refused until the record of the turn composes with the subcell's. What the
+subcells drew of each device is the cell's (`Layout.drawn`), which the golden
+tests hash with the cells. *Rejected:* the placement kept to the GDS writer
+(some fifteen readers of the cells, each silent where it missed one); the
+subcell inlined at `finish`'s start (an ownership filter in each check, G13
+finishing the subcell's metal, cuts and gates again, and its records overwritten
+by the cell's); its statements merged into the cell's (each would cover the
+other's cuts on its nets, its allowance would be reported for the cell's
+routing, and a via's name would mean two vias); ownership inferred from geometry
+or names, a scope's box or a name made up for a cut (a parent's strap or tap
+within the box, a name spelled like a made-up one, or a line both drew, would
+take the other drawing's statement); its rows' records merged into the cell's
+(they would be drawn again in the wrong frame, and the source taps would find
+its fingers in the cell's rows); a cut that two drawings draw kept with both
+owners (one physical cut, which `_relax`'s records, the end pads' outcomes, the
+redundant cuts' count of a via's cuts and the DMF.5 reader each key by where it
+stands: each would have to resolve two owners by geometry, and the two drawings'
+outcomes of one end could disagree).
 
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not

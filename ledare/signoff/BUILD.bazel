@@ -552,6 +552,7 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
+        "//ledare/layout:relaxed_rules",
         "//ledare/layout/taps",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",

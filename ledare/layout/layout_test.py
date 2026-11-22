@@ -1174,6 +1174,37 @@ class ShapesTest(unittest.TestCase):
             self.assertLess(pads[layer].area, tech.area(layer), layer)
         self.assertGreater(pads["m2"].height, pads["m2"].width)
 
+    def test_g13_records_the_direction_of_each_of_two_ends(self) -> None:
+        """A generated via1 cut of p where two narrow m1 lines end, one
+        along x and one along y, with no landing of its own to pad them,
+        under an m2 line that leaves it up, and q's m1 crowding both pads
+        out: the pass judges two ends of one cut on m1, and each of its
+        outcomes says its line's direction, which a reader of the outcomes
+        tells them apart by (signoff/main.py), where a cell without
+        subcells records none for a cut's one end on a metal, as on m2."""
+        netlist = Netlist()
+        block = netlist.build(
+            "two_ends", [inout("p", no_connect=True), inout("q", no_connect=True)]
+        )
+        layout = Layout(block, self.pdk)
+        layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
+        layout.add("m1", Rect(-2000, -140, 140, 140), "p")
+        layout.add("m1", Rect(-140, -2000, 140, 140), "p")
+        layout.pin("p", "m1", Rect(-2000, -140, -1500, 140))
+        layout._add_generated("via1", Rect(-130, -130, 130, 130), "p")
+        layout.add("m2", Rect(-140, -140, 140, 2000), "p")
+        layout.add("m1", Rect(260, -2000, 540, 2000), "q")
+        layout.add("m1", Rect(-2000, 260, 540, 540), "q")
+        layout.pin("q", "m1", Rect(260, -2000, 540, -1500))
+        cell = layout.finish()
+        (cut,) = [s for s in cell.shapes if s.layer == "via1"]
+        ends = [o for o in cell.end_pad_outcomes if o.cut == cut]
+        self.assertEqual(
+            sorted((o.along, o.drawn) for o in ends if o.metal == "m1"),
+            [("x", False), ("y", False)],
+        )
+        self.assertEqual({o.along for o in ends if o.metal == "m2"}, {""})
+
     def test_g13_direct_via_end_pad_uses_existing_rail(self) -> None:
         for width, opted, pad_expected in (
             (500, False, True),
