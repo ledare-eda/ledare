@@ -1,0 +1,124 @@
+// What a lowering of a stick diagram chose, in the diagram's names
+// (proposals/stick_blocks.md, 6e): the lowering's open choices as it
+// reports them (lowering.proto's `Choices`), each record as it is, with the
+// place in the diagram of each name in it and, of a room and of a gap, the
+// diagram's statement that would state it (stick_format.md, "Stating a
+// choice"). Each drawing writes its own as text beside its cell
+// (ledare/layout/stick/diagram_choices.py), the block's own layout's
+// `name_<pdk>_choices.txtpb` and each subcell's in its level's directory,
+// which `name_<pdk>_choices` gathers; the draw report holds those of its
+// draw (`DrawReport.choices`). It writes nothing back: a designer who pins
+// a choice writes its statement, and an order or a side has none
+// (proposals/stick_blocks.md, "Decided", 9).
+syntax = "proto3";
+
+package ledare.stick;
+
+import "ledare/layout/routing/lowering/lowering.proto";
+
+message DiagramChoices {
+  // The subcell whose own lowering chose them, by its def's name; "" of
+  // the block's own layout, which a block with subcells lowers apart from
+  // each of them (stick_format.md, "Subcells").
+  string subcell = 1;
+  // The file that the places are in, as the drawing's diagnostics name
+  // it: the diagram's own name, where the drawing's derived source is the
+  // diagram itself, else `layout`, or a subcell's def's name, whose
+  // derived source's lines they are.
+  string source = 2;
+  repeated Room rooms = 3;
+  repeated Order orders = 4;
+  repeated Side sides = 5;
+  repeated Gap gaps = 6;
+  repeated FrameGap frame_gaps = 7;
+}
+
+// A name of a choice's at its place in the diagram, as the draw report
+// holds a failure's (`Outcome.places`).
+message Place {
+  // The name, as the lowering's record names it.
+  string name = 1;
+  // Where its place starts in `source`: its line and its column, each from
+  // 1, the column in characters; both 0 where the diagram places it
+  // nowhere, as "existing geometry", which no object holds.
+  uint32 line = 2;
+  uint32 column = 3;
+  // Its place's text range, in bytes of `source`.
+  uint32 start = 4;
+  uint32 end = 5;
+  // What it is, in the diagram's words.
+  string what = 6;
+}
+
+// A group of vias that choose their cuts' room together.
+message Room {
+  ledare.lowering.RoomTaken taken = 1;
+  // The room by its choice's name, which is its group's first via's: that
+  // via stands for the vias that choose with it (`vias`), at its join, as
+  // a work limit's record names a room by it alone (`OpenChoices.rooms`).
+  Place choice = 2;
+  // The `cuts` that states the room's way, written on each of its vias'
+  // joins: `cuts = "two_x"`, `cuts = "two_y"` or `cuts = "one"`, the
+  // layout's `two_cuts` along that axis or its `single_cuts` at those
+  // vias.
+  string cuts = 3;
+  // Each of its vias, in `taken.vias`' order.
+  repeated RoomJoin vias = 4;
+}
+
+// A via of a room at its join, with its `cuts`.
+message RoomJoin {
+  // The via, at the place of the join that makes it.
+  Place via = 1;
+  // The join with the room's `cuts` written on it, on one line, which
+  // stands in the join's place: a `contacts`, `gate` or `via` call with
+  // the keyword added, or a column's label in a wire's or a rail's list
+  // as `via(<label>, cuts = ...)`; "" where the join is no such text, or
+  // where it writes a `cuts` of its own already.
+  string join = 2;
+}
+
+// An order that the lowering took between two items.
+message Order {
+  ledare.lowering.OrderTaken taken = 1;
+  // Its two items, `taken.order`'s first and second, at their places.
+  Place first = 2;
+  Place second = 3;
+}
+
+// The side of an item's shapes that a via's pads stand on.
+message Side {
+  ledare.lowering.SideTaken taken = 1;
+  Place via = 2;
+  // The item at its place; "existing geometry", the shapes drawn before
+  // the routing that no object holds, placed nowhere.
+  Place other = 3;
+}
+
+// A gap between two neighbouring bands of a frame.
+message Gap {
+  ledare.lowering.GapTaken taken = 1;
+  // Its two rows, the upper and the lower, at their bands' definitions.
+  Place upper = 2;
+  Place lower = 3;
+  // The `exact_gap` of their bands' labels at its nm that pins it:
+  // `exact_gap(load, quad1, 1260)`; "" where a band has no label, as a
+  // statement can't name it.
+  string statement = 4;
+}
+
+// A gap between two neighbouring frames.
+message FrameGap {
+  ledare.lowering.FrameGapTaken taken = 1;
+  // Its two frames, the left and the right, at their definitions,
+  // `frame(...)`: a frame without a label by its name in the rows'
+  // declarations, its top labelled band's label, which names that band
+  // in a statement, not the frame.
+  Place left = 2;
+  Place right = 3;
+  // The `exact_gap` of the frames' labels at its nm that pins it:
+  // `exact_gap(first, second, 2000)`; of a frame without a label,
+  // `<label>` in its stead, for the designer to write once they label the
+  // frame at its place (`<label> := frame(...)`).
+  string statement = 4;
+}

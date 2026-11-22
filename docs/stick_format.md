@@ -2282,7 +2282,10 @@ The lowering chooses whatever the diagram leaves open: how much room for cuts a
 via has and which way they stand, an order that nothing binds, how far apart two
 bands are. Where the design needs another choice than the lowering's, the
 diagram states it. A choice about one thing is written on that thing. A choice
-between two things is a statement that names both.
+between two things is a statement that names both. What the lowering chose, each
+drawing reports at the diagram's places, with each room's `cuts` and each gap's
+`exact_gap` that would state it as chosen (`bazel build :<block>_<pdk>_choices`;
+[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
 
 | Written | Says |
 | -- | -- |

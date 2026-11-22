@@ -688,6 +688,7 @@ layout_action_test(
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ledare/tests/subcell_test/cut_gf180mcuD_cells.binpb",
+        "--choices": "ledare/tests/subcell_test/cut_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/subcell_test/cut_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/subcell_test/cut_gf180mcuD_drawing.binpb",
         "--gds": "ledare/tests/subcell_test/cut_gf180mcuD_drawn.gds",
@@ -696,10 +697,12 @@ layout_action_test(
     pdk = "gf180mcuD",
     target_under_test = ":cut_gf180mcuD_layout",
     # Nothing of a subcell's but its part and its cells, nor the diagram,
-    # whose derived source it reads: a change of a subcell's text or of its
-    # Drawing alone reruns no step of the block's.
+    # whose derived source it reads: a change of a subcell's text, of its
+    # Drawing or of what its lowering chose alone reruns no step of the
+    # block's.
     unread = [
         "ledare/tests/subcell_test/cut.stk",
+        "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_choices",
         "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_drawings",
         "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_work",
         "ledare/tests/subcell_test/cut_gf180mcuD_stick_subcells",
@@ -800,6 +803,48 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# What `cut` and `cut_nested` chose on gf180mcuD, in their diagrams' names,
+# as their builds write them (cut_choices_test.py; proposals/stick_blocks.md,
+# 6e): each def's, at levels 1 and 2, at its derived source's lines, and the
+# block's own, gathered by `name_gf180mcuD_choices`, and the same drawn in
+# the test's process level by level. Small: each draws its block once, its
+# child first.
+[
+    py_test(
+        name = "%s_choices_test" % block,
+        size = "small",
+        srcs = ["cut_choices_test.py"],
+        args = [
+            "--arguments=$(rlocationpath :%s_drawn_golden_arguments)" % block,
+            "--choices",
+            "$(rlocationpaths :%s_gf180mcuD_choices)" % block,
+            "--stick",
+            "$(rlocationpaths :%s_gf180mcuD_stick)" % block,
+        ],
+        data = [
+            ":%s_drawn_golden_arguments" % block,
+            ":%s_gf180mcuD_choices" % block,
+            ":%s_gf180mcuD_stick" % block,
+        ],
+        main = "cut_choices_test.py",
+        deps = [
+            ":%s" % block,
+            "//ledare:parameters",
+            "//ledare/layout",
+            "//ledare/layout:references",
+            "//ledare/layout/stick:choices_py_pb2",
+            "//ledare/layout/stick:choices_testing",
+            "//ledare/layout/stick:diagram",
+            "//ledare/layout/stick:diagram_choices",
+            "//ledare/pdk",
+            "//ledare/pdk:gf180mcuD_descriptor",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for block in ("cut", "cut_nested")
+]
 
 # Ledare's fixture of a subcell inside a subcell (stick_format.md,
 # "Subcells", "Its depth"): cut's circuit drawn from cut_nested.stk, whose

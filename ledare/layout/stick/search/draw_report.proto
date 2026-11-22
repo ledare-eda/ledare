@@ -20,6 +20,8 @@ syntax = "proto3";
 
 package ledare.stick.search;
 
+import "ledare/layout/stick/choices.proto";
+
 message DrawReport {
   // The block, its declared variant (the target's name) and the PDK.
   string block = 1;
@@ -49,6 +51,13 @@ message DrawReport {
   // any: a draw that stopped before the lowering, or that the harness's
   // deadline stopped.
   Limits limits = 11;
+  // What the lowering chose, in the diagram's names, where it drew: the
+  // block's own, as the build's drawing writes it
+  // (`name_<pdk>_choices.txtpb`), by the same function
+  // (ledare/layout/stick/diagram.py, `chosen`). One, as the report draws
+  // no subcell, whose diagram it refuses; a tool's process that draws
+  // subcells gives each one's before the block's (`Drawn.choices`).
+  repeated ledare.stick.DiagramChoices choices = 12;
 }
 
 // The lowering's limits (lowering.proto's `Limits`): the deterministic

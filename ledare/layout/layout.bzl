@@ -233,8 +233,9 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     the level's directories, a name of each def's and step's own: its rows
     placed, of its part (`place_rows --part`), in `work`; its expansion on
     them (`stick_layout expand --part`), in `work`; and its drawing
-    (`stick_layout draw --part`), its cells in `cells` and its Drawing in
-    `drawings`, which no placer reads. Its callees stand at the level
+    (`stick_layout draw --part`), its cells in `cells`, its Drawing in
+    `drawings` and what its lowering chose in `choices`, as text
+    (`--choices`), which no placer reads. Its callees stand at the level
     below, each named by an empty `call.<callee>`, as the template sees
     file names and not their contents: each is given to the steps that read
     it, a `--callee` each, its part (`level_<k+1>/<callee>/part.binpb`) to
@@ -248,7 +249,8 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
       template_ctx: The template's context.
       input_directories: The front end's directory, `subcells`, and, but at
         the deepest level, the level below's cells, `below`.
-      output_directories: The level's `work`, `cells` and `drawings`.
+      output_directories: The level's `work`, `cells`, `drawings` and
+        `choices`.
       tools: Stick's programs and the rows' step, by name.
       additional_inputs: The variant's files and the children's cells.
       additional_params: The level, `level`, and the arguments that every
@@ -315,10 +317,15 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
         )
         cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
         drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
+
+        # A directory of its own, which no step reads, as the block's
+        # drawing reads level 1's `cells`: so that what a subcell chose
+        # changes no input of the block's.
+        choices = template_ctx.declare_file(name + "/choices.txtpb", directory = output_directories["choices"])
         template_ctx.run(
             executable = program,
             inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees, transitive = [variant, children]),
-            outputs = [cells, drawing],
+            outputs = [cells, drawing, choices],
             arguments = ["draw"] + common + chain["children"] + [
                 "--declarations=" + declarations.path,
                 "--statements=" + statements.path,
@@ -326,6 +333,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
                 "--expanded=" + expanded.path,
                 "--cells=" + cells.path,
                 "--drawing=" + drawing.path,
+                "--choices=" + choices.path,
             ] + called,
             progress_message = "Drawing the subcell %s of %%{label} from its stick diagram" % name,
         )
@@ -370,10 +378,19 @@ def _stick_actions(ctx, info, pdk, drawn):
       pdk: The process.
       drawn: The File of the drawn GDS, which the fill action fills.
 
+    Each drawing writes what its lowering chose, in the diagram's names
+    (ledare/layout/stick/choices.proto): the block's own, of its own
+    lowering alone, `<name>_<pdk>_choices.txtpb`, and each subcell's into
+    its level's `choices` directory, `<def>/choices.txtpb`, a name of each
+    def's own, as an output that two actions declare crashes Bazel's
+    server; the layout's `choices` output group gathers them, which no
+    step reads.
+
     Returns:
-      The Files of what the steps before the drawing wrote, the subcells'
-      directories among them, which the layout's `stick` output group
-      gives.
+      A tuple: the Files of what the steps before the drawing wrote, the
+      subcells' directories among them, which the layout's `stick` output
+      group gives; and those of what the drawings chose, the block's file
+      and each level's directory, which its `choices` output group gives.
     """
     diagram = info.diagram
     prefix = ctx.label.name.removesuffix("_layout") + "_stick_"
@@ -382,6 +399,7 @@ def _stick_actions(ctx, info, pdk, drawn):
     rows = ctx.actions.declare_file(prefix + "rows.binpb")
     expanded = ctx.actions.declare_file(prefix + "expanded.binpb")
     text = ctx.actions.declare_file(prefix + "expanded.txt")
+    choices = ctx.actions.declare_file(ctx.label.name.removesuffix("_layout") + "_choices.txtpb")
 
     # The directory of the block's own layout's derived source, whose one
     # file's name its sources and diagnostics name: the diagram's where it
@@ -463,13 +481,14 @@ def _stick_actions(ctx, info, pdk, drawn):
             work = ctx.actions.declare_directory(prefix + "level_%d_work" % level),
             cells = ctx.actions.declare_directory(prefix + "level_%d_cells" % level),
             drawings = ctx.actions.declare_directory(prefix + "level_%d_drawings" % level),
+            choices = ctx.actions.declare_directory(prefix + "level_%d_choices" % level),
         )
         inputs = {"subcells": subcells}
         if levels:
             inputs["below"] = levels[0].cells
         ctx.actions.map_directory(
             input_directories = inputs,
-            output_directories = {"cells": made.cells, "drawings": made.drawings, "work": made.work},
+            output_directories = {"cells": made.cells, "choices": made.choices, "drawings": made.drawings, "work": made.work},
             tools = {"place_rows": place_rows, "stick_expand": expand, "stick_layout": program},
             additional_inputs = {"children": depset(cells), "variant": depset(variant)},
             additional_params = {
@@ -532,22 +551,24 @@ def _stick_actions(ctx, info, pdk, drawn):
             "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
+            "--choices=" + choices.path,
         ] + child_cells,
         # Every subcell's cells, so that every subcell's chain runs, as an
         # expanded action runs only where an output that is asked for needs
         # it.
         inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
+        outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices],
         # With the PATH that genrules have, as a Python layout's action.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its stick diagram",
     )
-    return [declarations, statements, source, subcells, parts, rows, expanded, text] + [
+    stick = [declarations, statements, source, subcells, parts, rows, expanded, text] + [
         directory
         for made in levels
         for directory in (made.work, made.cells, made.drawings)
     ]
+    return stick, [choices] + [made.choices for made in levels]
 
 def _script_actions(ctx, info, pdk, drawn):
     """The actions that draw a block's layout from its procedural layout.
@@ -654,7 +675,7 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
-    stick = _stick_actions(ctx, info, pdk, drawn) if info.diagram else []
+    stick, choices = _stick_actions(ctx, info, pdk, drawn) if info.diagram else ([], [])
     script = _script_actions(ctx, info, pdk, drawn) if info.layout_script else []
 
     # A parent's children, as the cells that their own layout actions drew,
@@ -669,7 +690,7 @@ def _block_layout_impl(ctx):
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
         DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
-        OutputGroupInfo(stick = depset(stick), layout_script = depset(script)),
+        OutputGroupInfo(choices = depset(choices), stick = depset(stick), layout_script = depset(script)),
         LedareLayoutInfo(
             block = info.block,
             cells = ctx.outputs.cells,

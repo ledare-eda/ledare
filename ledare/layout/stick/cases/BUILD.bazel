@@ -900,6 +900,7 @@ py_library(
         "//ledare/layout:statements",
         "//ledare/layout/routing",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
@@ -964,6 +965,34 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# What the cases' lowerings chose, in their diagrams' names, as the drawing
+# step writes them (diagram_choices_test.py; proposals/stick_blocks.md, 6e):
+# frames_top's gaps between its frames, and frames_level's, whose frames have
+# no labels, written back drawing the same cell, and the dummy switches' and
+# the widths' sides placed. In three shards, a test each: the longest, of
+# frames_top's two draws, took 9.6 s at 4 jobs (2026-11-22), which a loaded
+# run may take past small's 15 s, so medium.
+py_test(
+    name = "diagram_choices_test",
+    size = "medium",
+    srcs = ["diagram_choices_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    shard_count = 3,
+    deps = [
+        ":case_drawing",
+        ":fixture_goldens",
+        "//ledare/layout/routing:derived_gaps",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:choices_py_pb2",
+        "//ledare/layout/stick:choices_testing",
+        "//ledare/layout/stick:diagram_choices",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
@@ -1156,6 +1185,7 @@ py_library(
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick:choices_testing",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/layout/taps",

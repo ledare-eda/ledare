@@ -8805,7 +8805,9 @@ are diagram.py's functions:
    layers that the cell leaves open (`Expanded.open_layers`) as
    `Layout.leave_open`, finishes the layout, and writes what a Python layout's
    action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
-   the circuit and the drawn GDS, which the fill action fills.
+   the circuit and the drawn GDS, which the fill action fills; and what its
+   lowering chose, in the diagram's names, `name_<pdk>_choices.txtpb`, which no
+   step reads ("Each drawing of a diagram writes what its lowering chose, ...").
 
 **A diagram's subcells are drawn by chains of their own, one `map_directory`
 template per level of the block's `subcell_depth`, each subcell's steps on its
@@ -8831,7 +8833,9 @@ own files, the variant's, the children's cells and its callees' files: its
 drawing, a `Layout` of the block's whole circuit masked by its part
 (`Layout.part`), places its callees' cells and flattens them as the block
 flattens level 1's, and writes its cells and its Drawing alone
-(`generate.write_cells`), at `<def>/` of the level's `cells` and `drawings`. A
+(`generate.write_cells`), and what its lowering chose, at `<def>/` of the
+level's `cells`, `drawings` and `choices`, the last a directory of its own,
+which no step reads, so that what a subcell chose is no input of the block's. A
 subcell's callees stand at the level below, each named by its marker, as the
 template sees file names and not their contents: the template gives each step
 that reads one a `--callee` of it, its part to all three and its cells, the
@@ -9320,6 +9324,44 @@ out a pass that found nothing, the work none); a report's own failure kinds (two
 vocabularies for one outcome); a frame found by its label alone (a frame without
 one is declared by its top labelled band's, which names that band in a
 statement, not the frame).
+
+**Each drawing of a diagram writes what its lowering chose, in the diagram's
+names, beside its cell, and writes nothing back into the diagram: each of the
+lowering's records of its choices as it is, each name in it at its place, and,
+of a room and of a gap, the statement that would state it; a subcell's into its
+level's own directory, which no step reads.** (proposals/stick_blocks.md, 6e,
+and its "Decided", 9.) `diagram.chosen` gives it (`ledare.stick.DiagramChoices`,
+ledare/layout/stick/choices.proto): of the drawing's one lowering
+(`Layout.lowered_choices`), its rooms, orders, sides, gaps and frames' gaps,
+each the lowering's own record (lowering.proto's `RoomTaken`, ...), with its
+names placed by the expansion's provenance and index at the file that the
+drawing read, its derived source ("A step of a diagram's build names the
+diagram's file only at its own lines, ..."), a subcell's under its def's name. A
+room is named by its choice, its group's first via, which stands for the vias
+that choose with it, as a work limit's record names it, and gives each via at
+its join with the room's `cuts` written on it (`gate(m1, "g", cuts = "two_y")`,
+a column's label in a wire's list as `via(g_col, cuts = "two_x")`); a gap
+between bands gives the `exact_gap` of their labels at its nm, "" where a band
+has none; a gap between frames gives theirs, `<label>` in the stead of a frame's
+that has none, which is placed at its definition for the designer to label
+there; an order and a side give their items' places and no statement, as Stick
+states neither. The block's drawing writes its own, `name_<pdk>_choices.txtpb`,
+and each subcell's drawing its own in its level's template's `choices`
+directory, `<def>/choices.txtpb`, a name of each def's; `name_<pdk>_choices`
+gathers them. A tool's process gives the same of each drawing, level by level
+(`Drawn.choices`), and the draw report holds its draw's, by the same function
+(`DrawReport.choices`). *Rejected:* fields of the report's own for each value (a
+second vocabulary for what the lowering reports, which a test could compare only
+through a translation); the subcells' choices in their level's `cells` (the
+block's drawing reads that directory whole, so a record that changed where the
+cells didn't would rerun its solve), or beside their Drawings (the target would
+gather those too); writing the statements back into the diagram, or offering
+statements of orders and sides (the user's decision of 2026-11-22: a writer of
+pins, and Stick's statements of orders and sides, wait for a block that needs
+them); a frame's gap stated by its declared name, its top labelled band's label
+(a statement takes that label for the band, and `resolve` refuses it); a room
+stated by a statement of the layout's naming its vias (`two_cuts(at = ...)`,
+which a diagram doesn't write: its `cuts` is written on the join).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order
