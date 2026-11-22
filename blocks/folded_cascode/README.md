@@ -412,6 +412,25 @@ nearest point is 44 % of its tolerance, where the picture's was 61 %.
   the diagram holds the pads above `fc3`'s wires, by two orders,
   `above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image: 23.0
   % and 17.0 %, for 11 µm² more area.
+- **`fc0`'s wires above `tail1`'s vias.** The folding nodes' crossing stands
+  above `tail1`, whose wire lands on `tail`'s columns by via2s whose `m2` pads
+  rise past it. The frame keeps the tracks' wires in their written order, not
+  their joins' pads, so nothing stated holds those pads below `fc0`'s wires, the
+  order that Ledare's crossings cases state for their lowest tracks
+  (proposals/lowering_objective.md, step 7). The diagram states it,
+  `above(fc0, tail1_left, layers = ["m2"])` and its mirror image, as a guard:
+  the lowering already stands them so. The cell draws the same shapes, which its
+  layout golden holds, though 42 of its GDS file's 4,813 elements are written in
+  another order, through the owners of its vias' labels; its extracted circuit
+  is the same but for its first line, the source GDS's hash, and its symmetry
+  report and its figures are the same.
+- **The crossings' middle tracks' free ends, unplaced.** Each crossing's outer
+  tracks' ends are placed by those tracks' own `mirror_x`. The middle tracks'
+  can't be: on each the other net's wire runs across the axis from its column to
+  its step, so the same form would stand the end at that step's mirror place,
+  inside the other net's run, which the lowering refuses (0 ≥ 1.12 µm on the
+  inputs' crossing). They stay listed
+  (`framework_tests/stick/folded_cascode_unpaired.txt`).
 - **Its finger counts required.** Its `require`s refuse the finger counts that
   it isn't drawn for, as the picture's layout did (`drawable`): it accesses the
   quads' and the mirror's drains place by place and states its single cuts at

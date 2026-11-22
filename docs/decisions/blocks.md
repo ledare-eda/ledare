@@ -2763,23 +2763,29 @@ vias' pads to pass under them, its ends stepped out from under them, and the two
 came 107 % apart, as the pads faced `f2`'s crossing run; so the diagram holds
 the pads above `fc3`'s wires, by two orders
 (`above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image), 23.0
-%, for 11 µm² more area. The diagram states none of the 244 vias' two cuts that
-the picture's layout stated, as its solve had chosen them: without them no
-connection keeps a cut that it doesn't state, and electromigration's worst and
-the matching and symmetry tests' ratings are as they were (its README, "The
-stick diagram"). *Rejected:* a `mirror_x` over all four tracks of a crossing
-(not tried here: the Miller OTA's contradicted its geometry, as on the inner
-tracks a wire crosses the axis to a step that only the half turn pairs); the 244
-two cuts stated in the diagram, each at its join (a diagram can name every one:
-a contact or gate strap within a set by nested parts' `cuts`, a column's landing
-by `via(column, cuts = )`; but they pinned the picture's solve's choices, and
-without any of them nothing measured suffers); the asymmetry accepted as a known
-violation (the crossing is drawn to prevent it); one cut at the diode vias (the
-smallest cell, 3,807 µm², but two more single cuts for the redundant cuts'
-guideline to decline); two cuts along x there (3,846 µm², the accepted
-post-layout shortfalls slightly worse); waiting for the lowering to decide the
-sides once (step 3 of proposals/lowering_objective.md: its tie-breaking alone
-draws the same cell).
+%, for 11 µm² more area. It holds the folding nodes' crossing's lowest track
+above `tail1`'s vias' pads as a guard, `above(fc0, tail1_left, layers = ["m2"])`
+and its mirror image, the order that Ledare's crossings cases state, which the
+lowering keeps unstated today: the cell draws the same shapes and circuit with
+it, its GDS file but the order of 42 elements. The middle tracks' free ends stay
+unplaced, as their tracks' own `mirror_x` would stand each inside the other
+net's run across the axis, which the lowering refuses. The diagram states none
+of the 244 vias' two cuts that the picture's layout stated, as its solve had
+chosen them: without them no connection keeps a cut that it doesn't state, and
+electromigration's worst and the matching and symmetry tests' ratings are as
+they were (its README, "The stick diagram"). *Rejected:* a `mirror_x` over all
+four tracks of a crossing (not tried here: the Miller OTA's contradicted its
+geometry, as on the inner tracks a wire crosses the axis to a step that only the
+half turn pairs); the 244 two cuts stated in the diagram, each at its join (a
+diagram can name every one: a contact or gate strap within a set by nested
+parts' `cuts`, a column's landing by `via(column, cuts = )`; but they pinned the
+picture's solve's choices, and without any of them nothing measured suffers);
+the asymmetry accepted as a known violation (the crossing is drawn to prevent
+it); one cut at the diode vias (the smallest cell, 3,807 µm², but two more
+single cuts for the redundant cuts' guideline to decline); two cuts along x
+there (3,846 µm², the accepted post-layout shortfalls slightly worse); waiting
+for the lowering to decide the sides once (step 3 of
+proposals/lowering_objective.md: its tie-breaking alone draws the same cell).
 
 **The folded cascode's pairs cross the axis each in the channel of its
 contacts.** Each pair crosses on four `m2` tracks, as the rows engine's

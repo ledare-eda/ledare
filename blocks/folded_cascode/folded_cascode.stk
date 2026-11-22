@@ -216,7 +216,16 @@ layout(
                 t_f2_f1 := track(wire("f2", f2_left, f2_step), wire("f1", end(), f1_right)),
                 t_f2_f1_2 := track(wire("f2", f2_left, end()), wire("f1", f1_step, f1_right)),
                 fc0 := track(wire("f1", f1_left, f1_step), wire("f2", end(), f2_right)),
-                tail1 := track(wire("tail", [contacts(quad1, "tail"), tail_left, tail_right])),
+                tail1 := track(
+                    wire(
+                        "tail",
+                        [
+                            contacts(quad1, "tail"),
+                            tail1_left := via(tail_left),
+                            tail1_right := via(tail_right),
+                        ],
+                    ),
+                ),
                 t_f2_f1_quad1 := track(
                     wire("f2", f2_left, contacts(left(quad1), "f2")),
                     wire("f1", contacts(right(quad1), "f1"), f1_right),
@@ -334,6 +343,8 @@ layout(
     statements = [
         above(ibias_left_diode, fc3_f1, layers = ["m2"]),
         above(ibias_right_diode, fc3_f2, layers = ["m2"]),
+        above(fc0, tail1_left, layers = ["m2"]),
+        above(fc0, tail1_right, layers = ["m2"]),
         width(["vdd", "vss"], p().supply_width),
         single_cuts(["nb", "vss"]),
         same_metal(
