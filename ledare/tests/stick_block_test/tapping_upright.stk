@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r90),
+                s_col := column("s", layer = "m1", to = ["top", "bottom"], pin = True),
+                right_end(r90),
+            ],
+            rows = [
+                r90 := cells(
+                    "X1",
+                    turned = {"X1": 90},
+                    above = [
+                        t_1 := track(
+                            wire("d", contacts(r90, "d"), layer = "m4", to = ["left"], pin = True),
+                            wire("g", contacts(r90, "g"), layer = "m4", to = ["right"], pin = True),
+                        ),
+                    ],
+                ),
+            ],
+            straps = [
+                strap("s", [contacts(r90, "s"), s_col], layer = "m1"),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "g"]),
+    ],
+)

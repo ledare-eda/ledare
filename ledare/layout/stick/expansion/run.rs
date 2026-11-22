@@ -166,7 +166,7 @@ pub(super) struct Made {
 /// continuing it from two pins, and a continuation's end parts it too,
 /// where the run goes on at its own width past a pin that it doesn't
 /// continue, as the lowering sizes a continuation as wide as its rail.
-fn straight(sized: &[Segment]) -> Vec<Vec<usize>> {
+pub(super) fn straight(sized: &[Segment]) -> Vec<Vec<usize>> {
     let nodes: BTreeSet<String> = sized
         .iter()
         .flat_map(|s| [s.start.clone(), s.end.clone()])
@@ -206,12 +206,15 @@ impl Made {
 /// the pin's contact and window as placed, the pin's row and its set in the
 /// diagram's words.
 pub(super) struct Flush {
-    column: Id,
-    station: String,
-    contact: String,
-    window: Rect,
+    pub column: Id,
+    pub station: String,
+    pub contact: String,
+    pub window: Rect,
     row: Id,
-    set: String,
+    pub set: String,
+    /// Whether the pin is a cell's rail pin that stands upright, which the
+    /// column may continue ([`Expander::continue_upright`]).
+    pub upright: bool,
 }
 
 /// A column over a set of the run: its via, and its middle contact, or its
@@ -1098,24 +1101,7 @@ impl<'a> Expander<'a> {
         // the run's own width (`straight`), and every piece as wide as a
         // `width` statement of its net makes it on its layer, by the
         // lowering's own rule (`straight_runs::stated_width`).
-        let stated = self
-            .variant
-            .statements
-            .iter()
-            .find_map(|statement| match &statement.kind {
-                StatementKind::Width {
-                    nets,
-                    value,
-                    layers,
-                } if nets.contains(&run.net) => Some(Width {
-                    nets: nets.clone(),
-                    nm: *value,
-                    layers: layers.clone().unwrap_or_default(),
-                    ..Default::default()
-                }),
-                _ => None,
-            })
-            .and_then(|width| straight_runs::stated_width(&width, &wire_layer, self.metals));
+        let stated = self.stated_width(&run.net, &wire_layer);
         let mut sized: Vec<Segment> = Vec::new();
         for i in 0..stops.len().saturating_sub(1) {
             let (a, b) = (&stops[i], &stops[i + 1]);
@@ -1347,6 +1333,29 @@ impl<'a> Expander<'a> {
         })
     }
 
+    /// The width that a `width` statement of `net` gives its segments on
+    /// `layer`, by the lowering's own rule
+    /// (`straight_runs::stated_width`), or `None`.
+    pub(super) fn stated_width(&self, net: &str, layer: &str) -> Option<i64> {
+        self.variant
+            .statements
+            .iter()
+            .find_map(|statement| match &statement.kind {
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } if nets.iter().any(|n| n == net) => Some(Width {
+                    nets: nets.clone(),
+                    nm: *value,
+                    layers: layers.clone().unwrap_or_default(),
+                    ..Default::default()
+                }),
+                _ => None,
+            })
+            .and_then(|width| straight_runs::stated_width(&width, layer, self.metals))
+    }
+
     /// The points of the symmetry statements that `t`'s join is at: on a
     /// wire's `track`, its set's; on a strap's line, its row's own, each
     /// half's that holds its contact where it names a whole row with halves,
@@ -1449,6 +1458,7 @@ impl<'a> Expander<'a> {
             window: window(t.contact),
             row: self.lines.band(t.band),
             set: t.set.clone(),
+            upright: t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
         });
         true
     }

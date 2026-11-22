@@ -430,9 +430,8 @@ turned as a child is (the user's decisions 16 and 17).
 - **Nothing in the parent's wiring names a direction.** A pin is a window that a
   via lands in, however it lies. A rail pin that a quarter turn stands upright
   goes on at its own width along a column, as one that lies across does along a
-  track (deferred: no column takes a pin yet, so an upright rail pin is crossed
-  by a wire and continued by nothing, decisions/routing.md, "A wire or a strap
-  on a cell's rail pin's own layer continues the rail from its ends, ...").
+  track (decisions/routing.md, "A wire or a strap on a cell's rail pin's own
+  layer continues the rail from its ends, ...").
 - **A turned cell's axis is turned.** A lone cell's axis stands on its frame's
   where the cell is not turned, or turned a half. After a quarter turn the axis
   lies across: the cell stands by its box's middle, as any other, and a

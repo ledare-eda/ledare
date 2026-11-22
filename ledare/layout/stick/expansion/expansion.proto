@@ -220,7 +220,10 @@ message ColumnIndex {
   string net = 2;
   string layer = 3;
   // Its nodes, top to bottom, by their names, an edge's boundary among
-  // them: a straight run, so they stand at one place across.
+  // them: a straight run, so they stand at one place across, but where it
+  // continues a cell's rail pin that stands upright, which parts it into
+  // runs that each stand where their rail does, the pins at both of the
+  // rail's ends among them.
   repeated string nodes = 4;
 }
 

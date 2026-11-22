@@ -372,6 +372,111 @@ ledare_block(
     deps = [":cut_py_pb2"],
 )
 
+# cut_upright's single cuts, which its diagram and its subcell state of d
+# and g, by net and cut layer, on each PDK, its gate's contact first; and on
+# gf180mcuD M1's source at both ends of its row, which no tap butts.
+_UPRIGHT_SINGLE = "a fixture of a turned subcell's upright rail, which states its cuts of d and g single"
+
+_UPRIGHT_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: %s" % (net, layer): {
+            "at_most": 1,
+            "why": _UPRIGHT_SINGLE,
+        }
+        for net, layers in (
+            (
+                "d",
+                ("via1", "via2", "via3"),
+            ),
+            (
+                "g",
+                (contact, "via1", "via2", "via3"),
+            ),
+        )
+        for layer in layers
+    }} | extra
+    for pdk, contact, extra in (
+        (
+            "gf180mcuD",
+            "contact",
+            {"butted_taps": {"M1": {"why": "a fixture of a turned subcell's rail, whose subject isn't the butted taps"}}},
+        ),
+        ("sky130A", "mcon", {}),
+    )
+}
+
+# Ledare's fixture of a subcell's rail that a quarter turn stands upright
+# (stick_format.md, "Subcells"), drawn from cut_upright.stk: its one
+# subcell, `railed`, M1 below a tap rail of s exported to both of its
+# edges, one pin from edge to edge, alone in a row of cells of the block's
+# own layout, turned 90, so that its rail stands upright, which a column on
+# m1 that stands on it continues at its width from its top end to the
+# block's top edge and from its bottom end to its bottom edge, as
+# tapping_upright continues a turned child block's
+# (ledare/tests/stick_block_test). Its layout's checks, DRC and LVS among
+# them, and golden read it as any block's, and cut_upright_test.py the
+# width at which it continues the rail.
+ledare_block(
+    name = "cut_upright",
+    srcs = [
+        "cut_upright.py",
+    ],
+    generator = "cut_upright:cut_upright",
+    guideline_declines = _UPRIGHT_DECLINES,
+    layout = "cut_upright.stk",
+    # One finger, as wide as each of cut_turned's.
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 1120}},
+        "sky130A": {"w": {"nm": 840}},
+    },
+    spec = spec_of_data(
+        bench = "cut_upright.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_upright.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# `cut_upright` drawn in the test's process, as `cut` is, its subcell first
+# and then the block, which cut_upright_goldens_alike_test holds to its
+# build's drawing.
+layout_golden_test(
+    name = "cut_upright_drawn_golden",
+    block = ":cut_upright",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# `cut_upright`'s subcell's s pin, one rectangle from its turned cell's
+# bottom edge to its top, and the block's own m1 of s, which continues it,
+# as wide as the rail and on it, from its bottom edge to its top, on both
+# PDKs, as its layout action drew it (cut_upright_test.py). Small: it reads
+# two cells.
+py_test(
+    name = "cut_upright_test",
+    size = "small",
+    srcs = ["cut_upright_test.py"],
+    args = [
+        "%s|$(rlocationpath :cut_upright_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":cut_upright_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # `cut_turned` drawn in the test's process, as `cut` is, each subcell first
 # and then the block, which cut_turned_goldens_alike_test holds to its
 # build's drawing.
@@ -536,7 +641,7 @@ layout_golden_test(
             "@rules_python//python/runfiles",
         ],
     )
-    for block in ("cut", "cut_nested", "cut_paired", "cut_paired_nested")
+    for block in ("cut", "cut_nested", "cut_paired", "cut_paired_nested", "cut_upright")
 ]
 
 # The front end's action writes what each subcell's chain reads, the parts

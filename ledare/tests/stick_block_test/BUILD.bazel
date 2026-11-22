@@ -726,6 +726,79 @@ py_test(
     ],
 )
 
+# `tapping_upright`'s own single cuts, which its diagram states, its ports'
+# tracks landing on its child's pins by one cut each, and its child's, which
+# its cell states.
+_TAPPING_UPRIGHT_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: via3" % net: {
+            "at_most": 1,
+            "why": "its ports' tracks land on its child's pins by one cut each, as the fixture draws them",
+        }
+        for net in ("d", "g")
+    } | declines["redundant_cuts"]}
+    for pdk, declines in _GUIDELINE_DECLINES.items()
+}
+
+# A block drawn from its stick diagram that places `drawn_tapped` once,
+# turned a quarter, tapping_upright.stk: its tap rail, one pin from edge to
+# edge, stands upright after the turn, and a column on m1 that stands on it
+# continues it at its width, with no statement, from its top end to the
+# cell's top edge and from its bottom end to the bottom edge, as tapping's
+# wire continues the rails that lie across; its ports' m4 tracks land on
+# the child's other pins. Its layout's checks, DRC and LVS among them, and
+# golden read it as any block's, and tapping_upright_test.py the width at
+# which it continues the rail.
+ledare_block(
+    name = "tapping_upright",
+    srcs = [
+        "tapping_upright.py",
+    ],
+    children = {"drawn": ":drawn_tapped"},
+    generator = "tapping_upright:tapping_upright",
+    guideline_declines = _TAPPING_UPRIGHT_DECLINES,
+    layout = "tapping_upright.stk",
+    # None of its own: its child's are all its parameters.
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    spec = spec_of_data(
+        bench = "tapping_upright.bench",
+        descriptors = ":placing_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "tapping_upright.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":placing_py_pb2"],
+)
+
+# `tapping_upright`'s child's s pin, one rectangle from its turned cell's
+# bottom edge to its top, and its own m1 of s, which continues it, as wide
+# as the rail and on it, from its bottom edge to its top, on both PDKs, as
+# its layout action drew it (tapping_upright_test.py). Small: it reads two
+# cells.
+py_test(
+    name = "tapping_upright_test",
+    size = "small",
+    srcs = ["tapping_upright_test.py"],
+    args = [
+        "%s|$(rlocationpath :tapping_upright_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":tapping_upright_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A lowering that widens the gap between two rows of cells, on `placing`'s
 # rows as `place_rows` placed them and its cell as its layout action drew
 # it, on both PDKs (placing_widened_test.py): the gap wider, each cell
@@ -832,8 +905,8 @@ layout_golden_test(
 )
 
 # The diagram parents whose children are turned a quarter, `quartered`,
-# `turned_checks` and `capped`, drawn in the test's process as their builds
-# drew them.
+# `turned_checks`, `capped` and `tapping_upright`, drawn in the test's
+# process as their builds drew them.
 [
     layout_golden_test(
         name = name + "_drawn_golden",
@@ -846,6 +919,7 @@ layout_golden_test(
     for name in (
         "capped",
         "quartered",
+        "tapping_upright",
         "turned_checks",
     )
 ]
