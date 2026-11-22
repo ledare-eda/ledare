@@ -1,12 +1,13 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b, 7 and 8 are built. Step 5 is
-done: every block draws from its stick diagram, the resistor preamp the last.
-Step 6's reports in the diagram's names remain but for 6b's draw report, 6c's
-failures at the diagram's places and 6d's room in the diagram's statements: one
-MR, 6e ([Step 6 in detail](#step-6-in-detail)), the lowering's choices by the
-diagram's places. Step 7 is done: the comparisons of the diagrams with the
-pictures went with the last picture, and the rest, 7a to 7h
+Status: built; every step is built, 1 to 8, step 6 the last, with 6e
+([Step 6 in detail](#step-6-in-detail)). Step 5 is done: every block draws from
+its stick diagram, the resistor preamp the last. Step 6 is done: its reports in
+the diagram's names, 6b's draw report, 6c's failures at the diagram's places,
+6d's room in the diagram's statements and 6e's choices by the diagram's places,
+which each drawing writes beside its cell (`name_<pdk>_choices`) and the draw
+report holds. Step 7 is done: the comparisons of the diagrams with the pictures
+went with the last picture, and the rest, 7a to 7h
 ([Step 7 in detail](#step-7-in-detail)), revised after !932's review, moved
 Ledare's cases to Stick (`ledare/layout/stick/cases/`, its replay's acceptance
 amended after !977's review,
@@ -846,10 +847,10 @@ against their blocks.
    - Built: 6d ([Step 6 in detail](#step-6-in-detail)), the room that a conflict
      needs said by the diagram's gap statements at their places, which the rows'
      declarations carry (`StatedGap.source`).
-   - To build, one MR, done as its acceptance in
-     [Step 6 in detail](#step-6-in-detail) says: 6e, the lowering's choices by
-     the diagram's places, which each drawing, a def's among them, writes beside
-     its cell and the draw report holds.
+   - Built: 6e ([Step 6 in detail](#step-6-in-detail)), the lowering's choices
+     by the diagram's places, with the `cuts` and the `exact_gap` that state
+     each room and gap, which each drawing, a def's among them, writes beside
+     its cell (`name_<pdk>_choices`) and the draw report holds. Step 6 is done.
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
@@ -1943,9 +1944,9 @@ there, none of them kept: the preamplifier's diagram drawn by
 near, and at limits low enough to stop its decide pass. Revised the same day
 after !1022's review, the user's decision that step 6 reports and writes no pins
 ([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6 asks of
-its code. Step 6's remainder is three MRs, 6c to 6e, of which 6c and 6d are
-built. Each is a client of what the lowering reports (proposals/lowering.md,
-step 6) and changes no lowering.
+its code. Step 6's remainder was three MRs, 6c to 6e, all built. Each is a
+client of what the lowering reports (proposals/lowering.md, step 6) and changes
+no lowering.
 
 ### What a designer sees today
 
@@ -2303,8 +2304,11 @@ reads none of the defs' choices and its inputs stay as they are. A def's names
 are placed at its derived source's lines, under `layout` or the def's name, as
 its steps name them. In a tool's process, `DiagramLayout` draws level by level
 since Hierarchical Stick's Q5, so the choices that it gives, each def's and the
-block's, come through that path, and the draw report holds those that that path
-gives (`DrawReport.choices`). Done when:
+block's, come through that path (`Drawn.choices`). The draw report draws a leaf
+alone, as it refuses a diagram that calls subcells, so it holds its own draw's,
+which the harness's draw gives by the build's function (`DrawReport.choices`); a
+draw report of a block with subcells, each def's choices among it, is a
+follow-up. Done when:
 
 - Ledare's block drawn from a diagram (`//ledare/tests/stick_block_test:drawn`)
   builds its choices, every name in them placed; its rooms' `cuts` and its gaps'
@@ -2326,6 +2330,41 @@ gives (`DrawReport.choices`). Done when:
   and no output declared twice;
 - the voltage divider's draw report holds the choices that its build writes, in
   `stick_draw_report_voltage_divider_test`.
+
+**Built: 6e.** As specified, with these readings of it:
+
+- Each record is the lowering's own, as it is (`Room.taken`, ...;
+  lowering.proto's `RoomTaken`, ...), beside its places, so that "field for
+  field" compares the records themselves. A room gives its choice at its first
+  via's join, which stands for the group, its `cuts`, and each via at its join
+  with the `cuts` written on it, on one line, as the write-back writes it in the
+  join's place: `gate(m1, "g", cuts = "two_y")`, and a column's label in a
+  wire's list as `via(g_col, cuts = "two_x")`; "" where the join is none of
+  those, or writes a `cuts` of its own already. A gap's `exact_gap` is "" where
+  a band has no label, which the report tells by its definition, which starts
+  with the label. A band is placed at its definition, which every object of its
+  row is traced to (6c).
+- The files: the block's drawing writes `name_<pdk>_choices.txtpb`; each level's
+  template a directory of its own beside its `work`, `cells` and `drawings`,
+  `name_<pdk>_stick_level_<k>_choices`, each def's drawing writing
+  `<def>/choices.txtpb` there, as level 1's `cells` is the block's drawing's
+  input. `name_<pdk>_choices` is a filegroup of the layout's `choices` output
+  group, of the package's visibility rather than the layout's private one, as
+  framework_tests reads the voltage divider's. A drawing whose lowering leaves
+  nothing open writes its file empty: cut's `held`, and its own layout.
+- In a tool's process `drawn_with_subcells` gives each drawing's
+  (`Drawn.choices`): each subcell's, the deepest level first, each level's by
+  its defs' names, then the block's. The draw report draws no subcell, as it
+  refuses a diagram that calls one, so its `choices` holds its draw's own, which
+  the harness's draw gives by the build's function (`diagram.chosen`).
+- A procedural layout's drawing writes none: its places are its host's
+  provenance, with their callers, and `--choices` is refused with `--script`.
+- The tests: drawn_choices_test of the stick test block, on both PDKs; the
+  cases' diagram_choices_test, frames_top's `top gaps=auto` on gf180mcuD, its
+  two statements `when = pinned` and the formula that only they read replaced by
+  those given, and frames_level's labelled `f1` to `f3` at their definitions;
+  cut_choices_test and cut_nested_choices_test, levels 1 and 2, each against the
+  block drawn in the test's process; and the voltage divider's draw report.
 
 6c comes first; 6d and 6e build on its places and may go in either order.
 

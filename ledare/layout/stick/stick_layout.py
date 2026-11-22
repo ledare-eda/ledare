@@ -13,12 +13,12 @@ place_rows.rs), which runs no Python:
     stick_layout draw COMMON --declarations=... --statements=...
         --rows=<rows.binpb> --expanded=<expanded.binpb>
         --gds=<out.gds> --cells=<out.binpb> --drawing=<out.binpb>
-        --spice=<out.spice> --circuit=<out.binpb>
+        --spice=<out.spice> --circuit=<out.binpb> [--choices=<out.txtpb>]
         [--child-cells=<a child's target>|<its cells.binpb> ...]
         [--subcells=<directory> --subcell-cells=<directory>]
     stick_layout draw COMMON --declarations=... --statements=...
         --rows=<rows.binpb> --expanded=<expanded.binpb> --part=<part.binpb>
-        --cells=<out.binpb> --drawing=<out.binpb>
+        --cells=<out.binpb> --drawing=<out.binpb> [--choices=<out.txtpb>]
         [--child-cells=<a child's target>|<its cells.binpb> ...]
         [--callee=<part.binpb>|<cells.binpb> ...]
 
@@ -31,7 +31,10 @@ where COMMON is what every step reads of the diagram and the variant:
     --circuit-in=<the schematic's circuit> --images=<its nets' images>
     --pdk-descriptor=<the PDK's descriptor, binary>
 
-`draw` writes what a Python layout's action writes (generate.py, `write`).
+`draw` writes what a Python layout's action writes (generate.py, `write`),
+and, given `--choices`, what its lowering chose, in the diagram's names, as
+text (`diagram.chosen`; ledare/layout/stick/choices.proto), which the build
+gives every drawing of a diagram's, a subcell's among them.
 `place_rows` and `draw` place the rows alike, through the same Rust, and
 `draw` fails where they differ, as the expansion read the rows that
 `place_rows` wrote. A parent's `draw` is given each child's cells, a
@@ -55,9 +58,9 @@ itself, else `layout` (`diagram.declarations`). A subcell's `expand` and
 (`--part`), and each subcell that it calls, the level below its own, a
 `--callee` each, its part to `expand`, its part and the cells that its own
 drawing drew to `draw` (`diagram.callees`), which its rows of cells place
-as the block's place level 1's; its `draw` writes its cells and its
-Drawing alone, which no file of the block's holds until its placer
-flattens it. The block's own
+as the block's place level 1's; its `draw` writes its cells, its Drawing
+and its choices alone, which no file of the block's holds until its
+placer flattens it. The block's own
 `expand` is given the directory of its derived source as `--diagram` and
 the directory of those parts (`--subcells`), and its `draw` also the
 cells that the subcells' drawings drew (`--subcell-cells`,
@@ -94,7 +97,7 @@ from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
-from ledare.layout.stick import diagram
+from ledare.layout.stick import diagram, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk_pb2
@@ -138,6 +141,7 @@ def _parser() -> argparse.ArgumentParser:
         "--drawing",
         "--spice",
         "--circuit",
+        "--choices",
     ):
         parser.add_argument(flag)
     # A child's cells, "<target>|<path>", for each child of a parent: what
@@ -281,6 +285,11 @@ def _script(args: argparse.Namespace) -> None:
             "stick_layout draw: a procedural layout draws a leaf block, which "
             "places no child's cells: give no --child-cells with --script"
         )
+    if args.choices is not None:
+        raise SystemExit(
+            "stick_layout draw: the choices are a stick diagram's, in its "
+            "names: give no --choices with --script"
+        )
     declared, statements, rows, expanded, gds, cells, drawing, spice, circuit = (
         _required(
             args,
@@ -417,15 +426,17 @@ def run(args: argparse.Namespace) -> None:
         )
         layout, parameters, native = _placed(args, diagram_, variant, None)
         _same_rows(args, native, rows)
+        drawn_from = expansion_pb2.Expanded.FromString(Path(expanded).read_bytes())
         diagram.draw(
             layout,
             parameters,
             native,
-            expansion_pb2.Expanded.FromString(Path(expanded).read_bytes()),
+            drawn_from,
             diagram_,
             Declarations.FromString(Path(args.declarations).read_bytes()),
         )
         generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
+        _choices(args, layout, drawn_from, diagram_)
 
 
 def _same_rows(args: argparse.Namespace, native: NativeRows, rows: str) -> None:
@@ -450,7 +461,8 @@ def _subcell_drawn(
     cut of the block's whole circuit (`Layout.part`), placed, lowered and
     finished as the block's is, which writes its cells and its Drawing
     alone (`generate.write_cells`), as no GDS, netlist or circuit holds a
-    subcell until its placer flattens it."""
+    subcell until its placer flattens it, and its choices (`--choices`), at
+    its derived source's lines under its def's name."""
     rows, expanded, cells, drawing = _required(
         args, "rows", "expanded", "cells", "drawing"
     )
@@ -464,15 +476,31 @@ def _subcell_drawn(
         )
     layout, parameters, native = _placed(args, diagram_, variant, part)
     _same_rows(args, native, rows)
+    drawn_from = expansion_pb2.Expanded.FromString(Path(expanded).read_bytes())
     diagram.draw(
         layout,
         parameters,
         native,
-        expansion_pb2.Expanded.FromString(Path(expanded).read_bytes()),
+        drawn_from,
         diagram_,
         Declarations.FromString(Path(args.declarations).read_bytes()),
     )
     generate.write_cells(layout, cells, drawing)
+    _choices(args, layout, drawn_from, diagram_)
+
+
+def _choices(
+    args: argparse.Namespace,
+    layout: Layout,
+    expanded: expansion_pb2.Expanded,
+    diagram_: diagram.Diagram,
+) -> None:
+    """Writes what the drawing's lowering chose, in the diagram's names, as
+    text into `--choices`, where it is given (`diagram.chosen`)."""
+    if args.choices is not None:
+        Path(args.choices).write_text(
+            diagram_choices.text_of(diagram.chosen(layout, expanded, diagram_))
+        )
 
 
 def main(argv: Sequence[str]) -> int:

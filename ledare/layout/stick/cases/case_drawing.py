@@ -19,6 +19,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
 
@@ -32,14 +33,16 @@ Placing = Callable[[Declarations], None]
 class Drawing:
     """A case drawn: its layout, finished, the rows as the drawing step
     first placed them, before the lowering placed them again where it
-    widened a gap, the rows as they stand, the graph that it lowered, and
-    what the lowering drew."""
+    widened a gap, the rows as they stand, the graph that it lowered, what
+    the lowering drew, and what it chose, in the diagram's names, as the
+    drawing step writes them (`diagram.chosen`)."""
 
     layout: Layout
     first: NativeRows
     rows: NativeRows
     graph: Graph
     lowered: DrawnGraph
+    choices: DiagramChoices
 
     def points(self) -> dict[str, tuple[int, int]]:
         """Where the lowering put each of the graph's points, by name."""
@@ -125,9 +128,15 @@ def drawn(
     first = diagram.place(
         layout, parameters, declared, steps.statements, fixture.label(pdk)
     )
-    lowered = diagram.draw(
-        layout, parameters, first, expanded, fixture.stick(pdk), declared
-    )
+    stick = fixture.stick(pdk)
+    lowered = diagram.draw(layout, parameters, first, expanded, stick, declared)
     rows = layout.native_rows
     assert rows is not None
-    return Drawing(layout, first, rows, graph_of_message(expanded.graph), lowered)
+    return Drawing(
+        layout,
+        first,
+        rows,
+        graph_of_message(expanded.graph),
+        lowered,
+        diagram.chosen(layout, expanded, stick),
+    )

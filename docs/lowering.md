@@ -843,7 +843,10 @@ that axis, naming a group's vias together, mirror images and a crossing's
 coupled vias, along one axis, as `single_cuts` names them for one cut. The
 layout reports each room as the solve took it, its vias and its way
 (`Layout.lowered_choices`, "The lowering's choices and their statements"), which
-a block that pins its cuts states back (`routing.pins.pinning`).
+a block that pins its cuts states back (`routing.pins.pinning`); a stick
+diagram's drawing reports them in the diagram's names, with the `cuts` that
+states each room on its vias' joins (`name_<pdk>_choices`,
+[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
 `cut_choices("heuristic")` makes the solve smaller, each group choosing between
 one cut and two along one axis, by the heuristic's rule (decisions/routing.md,
 "The lowering's objective is lexicographic: ...", the line ends), which may keep

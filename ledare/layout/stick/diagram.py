@@ -71,7 +71,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib
-import re
 import subprocess
 import sys
 import tempfile
@@ -100,6 +99,7 @@ from ledare.layout.layout import (
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
+from ledare.layout.routing.lowering.messages import choices_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
     FRAME,
@@ -116,6 +116,7 @@ from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
+from ledare.layout.stick import choices_pb2, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk.pdk import Pdk
@@ -638,6 +639,34 @@ def draw(
     cells(layout, expanded, diagram)
     layout.finish()
     return lowered
+
+
+def chosen(
+    layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram
+) -> choices_pb2.DiagramChoices:
+    """What the lowering of `expanded` on `layout` chose, once `draw` has
+    drawn it from `diagram`, in the diagram's names
+    (`diagram_choices.reported`): each record of its choices
+    (`Layout.lowered_choices`, the last, as a diagram's drawing lowers
+    once) with its names at their places in the file that the drawing
+    read, its derived source, named as its diagnostics name it, a
+    subcell's by its def's name, and with the statements that would state
+    its rooms and its gaps (proposals/stick_blocks.md, 6e). The build's
+    drawing writes it beside the cell, a subcell's in its level's
+    directory (stick_layout.py, `--choices`)."""
+    if not layout.lowered_choices:
+        raise RuntimeError(
+            f"{diagram.block}: its {diagram.kind}, {diagram.name}, was drawn "
+            "with no lowering whose choices it reports, which `draw` lowers "
+            "once: a fault of Ledare's"
+        )
+    return diagram_choices.reported(
+        choices_message(layout.lowered_choices[-1]),
+        expanded,
+        diagram.name,
+        diagram.path.read_bytes(),
+        diagram.subcell,
+    )
 
 
 def cells(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> None:
@@ -1338,16 +1367,6 @@ def _string_end(text: bytes, at: int, quote: bytes) -> int | None:
     return None
 
 
-def _call_words(text: str) -> str:
-    """A call's text, `text`, on one line, as a message quotes it: each run
-    of whitespace one space, none after an opening bracket or before a
-    closing one, and a trailing comma before it dropped, as the formatter
-    adds one where it wraps the call."""
-    one = re.sub(r"\s+", " ", text)
-    one = re.sub(r"([(\[{]) ", r"\1", one)
-    return re.sub(r",? ([)\]}])", r"\1", one)
-
-
 def _room_words(
     room: Room, *, declared: Declarations, diagram: Diagram, text: bytes
 ) -> str | None:
@@ -1428,7 +1447,7 @@ def _room_words(
         if place is None:
             lines.append(f"{gap.source}: {words}")
             continue
-        statement = _call_words(text[place.start : place.end].decode())
+        statement = diagram_choices.one_line(text[place.start : place.end].decode())
         lines.append(
             render(diagram.name, text, place, f"{statement}: {words}").rstrip("\n")
         )
@@ -1505,10 +1524,15 @@ class Drawn:
     layout, finished, and what the lowering drew (`DrawnGraph`), each shape
     by its thing's name, with the rows that it drew on, which a tool that
     inspects the routes reads, as the double tail's inspection does, as a
-    procedural layout's `Drawn` gives them (script_layout.py)."""
+    procedural layout's `Drawn` gives them (script_layout.py); and what
+    each of its lowerings chose, in the diagram's names (`chosen`), as the
+    build's drawings write them: each subcell's, level by level from the
+    deepest, each level's by its defs' names, then the block's own, the
+    last."""
 
     layout: Layout
     lowered: DrawnGraph
+    choices: tuple[choices_pb2.DiagramChoices, ...] = ()
 
 
 def drawn(
@@ -1523,7 +1547,8 @@ def drawn(
     after another in `work`, as a tool draws at parameters that no target
     declares: the same steps as the build's actions, but the rows placed
     once, here, for the expansion and the lowering both, as `place_rows`
-    places them through the same Rust."""
+    places them through the same Rust; with what its lowering chose
+    (`chosen`)."""
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     declarations(programs, diagram, variant, declared, statements)
     rows_declared = Declarations.FromString(declared.read_bytes())
@@ -1540,7 +1565,7 @@ def drawn(
     expand(programs, diagram, variant, rows, output)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
     lowered = draw(layout, parameters, native, expanded, diagram, rows_declared)
-    return Drawn(layout, lowered)
+    return Drawn(layout, lowered, (chosen(layout, expanded, diagram),))
 
 
 def drawn_with_subcells(
@@ -1571,11 +1596,14 @@ def drawn_with_subcells(
     its expansion and its lowering both, as `drawn` does. A diagram without
     subcells draws as `drawn` draws it, its derived source being the diagram
     itself, byte for byte, where it has no note; the drawing is the same
-    either way."""
+    either way. What each lowering chose comes with the layout, each
+    subcell's as its level's template writes it and then the block's own
+    (`Drawn.choices`), for a tool's process that reads them."""
     given = Subcells(work / "subcells", work / "parts", work / "source")
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     declarations(programs, diagram, variant, declared, statements, subcell_depth, given)
     levels = _levels(given.directory, subcell_depth)
+    choices: list[choices_pb2.DiagramChoices] = []
     # Each level's subcells, the deepest first, as each template's actions
     # draw them, each given its callees' cells from the level below.
     for level in range(len(levels), 0, -1):
@@ -1597,7 +1625,7 @@ def drawn_with_subcells(
             ]
             drawn_cells = cells / at.name / "cells.binpb"
             drawn_cells.parent.mkdir(parents=True)
-            library = _subcell_drawn(
+            library, chose = _subcell_drawn(
                 programs,
                 diagram,
                 variant,
@@ -1611,6 +1639,7 @@ def drawn_with_subcells(
                 parts,
             )
             drawn_cells.write_bytes(library.SerializeToString(deterministic=True))
+            choices.append(chose)
     layout = Layout(block, pdk, children, subcells(given.parts, work / "level_1_cells"))
     own = Diagram(
         derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
@@ -1628,7 +1657,8 @@ def drawn_with_subcells(
     output = work / "expanded.binpb"
     expand(programs, own, variant, rows, output, subcells=given.parts)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    return Drawn(layout, draw(layout, parameters, native, expanded, own, rows_declared))
+    lowered = draw(layout, parameters, native, expanded, own, rows_declared)
+    return Drawn(layout, lowered, (*choices, chosen(layout, expanded, own)))
 
 
 def _callees_of(at: Path) -> list[str]:
@@ -1684,7 +1714,7 @@ def _subcell_drawn(
     work: Path,
     called: Sequence[placement_pb2.Subcell] = (),
     parts: Sequence[Path] = (),
-) -> cell_pb2.Library:
+) -> tuple[cell_pb2.Library, choices_pb2.DiagramChoices]:
     """The cells' Library of the subcell whose files the front end wrote in
     `at` (`level_<k>/<def>/`), drawn and finished as its chain's actions
     draw it: of the block's whole circuit, masked by its part, given the
@@ -1692,7 +1722,9 @@ def _subcell_drawn(
     of cells place and its finishing flattens, its rows placed of its
     declarations, its derived source expanded on them, given its callees'
     parts' files, `parts`, as the front end wrote them, and drawn, its
-    diagnostics naming the subcell."""
+    diagnostics naming the subcell; and what its lowering chose, at its
+    derived source's lines under its def's name (`chosen`), as its
+    drawing's action writes them."""
     part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
     layout = Layout(block, pdk, children, called, part=part)
     own = Diagram(
@@ -1717,7 +1749,7 @@ def _subcell_drawn(
     expand(programs, own, variant, rows, output, part=at / "part.binpb", callees=parts)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
     draw(layout, parameters, native, expanded, own, rows_declared)
-    return layout.cell.library(pdk.name)
+    return layout.cell.library(pdk.name), chosen(layout, expanded, own)
 
 
 def schematic_generator(reference: str) -> Generator[Any]:

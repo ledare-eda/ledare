@@ -65,6 +65,7 @@ from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
+from ledare.layout.stick import choices_pb2
 from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
@@ -241,7 +242,9 @@ class Outcome:
     the diagram's places, as the build's draw step locates it
     (`diagram.located`), with those places (`places`), and its `error` is
     the lowering's own, whose records its kind and its limit are read
-    from."""
+    from. A lowering that drew gives what it chose, in the diagram's
+    names, as the build's draw step writes them (`diagram.chosen`,
+    `choices`)."""
 
     variant: Variant
     stage: str | None = None
@@ -258,6 +261,8 @@ class Outcome:
     # Of a failed lowering whose records name the graph's things, each name
     # that its failure's text places, at its place (`diagram.placed`).
     places: tuple[diagram_lib.Placed, ...] = ()
+    # Of a lowering that drew, what it chose, in the diagram's names.
+    choices: choices_pb2.DiagramChoices | None = None
 
     @property
     def drawn(self) -> bool:
@@ -432,6 +437,14 @@ def draw(
     if not lower:
         return outcome
 
+    # The file that the steps after read, the diagram's derived source, as
+    # the build's draw step reads it, which places what the lowering names.
+    drawn_from = diagram_lib.Diagram(
+        Path(diagram.path),
+        Path(diagram.descriptors),
+        tuple(diagram.pdks.split(",")),
+        diagram.block,
+    )
     start = time.perf_counter()
     cpu = _cpu()
     try:
@@ -450,17 +463,12 @@ def draw(
                     layout, graph, native.pins, objects_of(native), limits=limits
                 )
             diagram_lib.mark(layout, expanded)
+        outcome.choices = diagram_lib.chosen(layout, expanded, drawn_from)
     except LoweringOverrun as error:
         return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time", error)
     except ValueError as error:
         # Located as the build's draw step locates it, so that what fails
         # says what the build says.
-        drawn_from = diagram_lib.Diagram(
-            Path(diagram.path),
-            Path(diagram.descriptors),
-            tuple(diagram.pdks.split(",")),
-            diagram.block,
-        )
         said = diagram_lib.located(error, drawn_from, expanded, declarations)
         outcome.places = diagram_lib.placed(error, drawn_from, expanded)
         return outcome.failed("lowering", _text(said), error)

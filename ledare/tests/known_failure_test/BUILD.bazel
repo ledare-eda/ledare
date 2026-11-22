@@ -682,6 +682,7 @@ layout_action_test(
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--choices": "ledare/tests/known_failure_test/mismatched_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/known_failure_test/mismatched_gf180mcuD_drawing.binpb",
         "--gds": "ledare/tests/known_failure_test/mismatched_gf180mcuD_drawn.gds",

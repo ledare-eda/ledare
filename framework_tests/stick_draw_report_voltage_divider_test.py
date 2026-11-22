@@ -2,7 +2,7 @@
 quickest variant to draw (stick_draw_report.py): of its checked-in diagram,
 run as the program, a report that every stage passes, DRC and LVS among
 them, with the cell's size, the lowering's objective's levels and its
-CP-SAT work, and its columns' places; of a copy outside the
+CP-SAT work, its columns' places, and the choices that its build writes; of a copy outside the
 source tree under another name, the same report but for the CPU times,
 which no decision reads; the limits that the lowering solved at, a build's,
 a tool's raised ones, and those below that it met, with its failure; at
@@ -33,6 +33,7 @@ from framework_tests import stick_draw_report as report
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.stick import diagram
+from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.search import draw_report_pb2 as pb
 from ledare.pdk import pdk as pdks
 
@@ -178,6 +179,15 @@ class VoltageDividerTest(unittest.TestCase):
         )
         xs = [c.x for c in frame.columns]
         self.assertEqual(xs, sorted(xs))
+        # What its lowering chose, in the diagram's names, as the build's
+        # drawing writes it beside the cell (`name_<pdk>_choices`), which the
+        # report's draw gives by the same function (`diagram.chosen`).
+        built = text_format.Parse(
+            Path(_located(ARGS.choices)).read_text(), DiagramChoices()
+        )
+        self.assertEqual(list(found.choices), [built])
+        self.assertEqual(built.source, "voltage_divider.stk")
+        self.assertTrue(built.rooms or built.orders or built.gaps, built)
 
     def test_a_copy_outside_the_tree_reports_alike_but_its_times(self) -> None:
         source = Path(_located(ARGS.diagram))
@@ -357,7 +367,14 @@ class VoltageDividerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for flag in ("--program", "--diagram", "--preamp", "--magic", "--netgen"):
+    for flag in (
+        "--program",
+        "--diagram",
+        "--choices",
+        "--preamp",
+        "--magic",
+        "--netgen",
+    ):
         parser.add_argument(flag, required=True)
     ARGS, rest = parser.parse_known_args()
     unittest.main(argv=[sys.argv[0], *rest])

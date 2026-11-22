@@ -2498,6 +2498,7 @@ py_library(
         "//ledare/layout/routing",
         "//ledare/layout/routing:tool_limits",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
@@ -3051,6 +3052,8 @@ py_test(
     args = [
         "--program=$(rlocationpath :stick_draw_report)",
         "--diagram=$(rlocationpath //blocks/voltage_divider:voltage_divider_diagram)",
+        # Among what the target gathers, which has no label of its own.
+        "--choices=_main/blocks/voltage_divider/voltage_divider_gf180mcuD_choices.txtpb",
         "--preamp=$(rlocationpath //blocks/preamp:preamp_diagram)",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
@@ -3059,12 +3062,14 @@ py_test(
         ":stick_draw_report",
         "//blocks/preamp:preamp_diagram",
         "//blocks/voltage_divider:voltage_divider_diagram",
+        "//blocks/voltage_divider:voltage_divider_gf180mcuD_choices",
         "//tools/magic",
         "//tools/netgen",
     ],
     deps = [
         ":stick_draw_report_library",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/search:draw_report_py_pb2",
         "//ledare/pdk",

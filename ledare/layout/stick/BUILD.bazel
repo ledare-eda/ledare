@@ -1,3 +1,5 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -5,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -17,6 +20,8 @@ py_library(
     name = "diagram",
     srcs = ["diagram.py"],
     deps = [
+        ":choices_py_pb2",
+        ":diagram_choices",
         "//ledare:parameters_py_pb2",
         "//ledare:schematic_circuit",
         "//ledare/layout",
@@ -33,6 +38,53 @@ py_library(
         "//ledare/pdk",
         "//ledare/schematic",
         "//tools/python:protobuf",
+    ],
+)
+
+# What a drawing's lowering chose, in the diagram's names (choices.proto),
+# which each drawing of a diagram writes beside its cell and the draw report
+# holds (proposals/stick_blocks.md, 6e).
+proto_library(
+    name = "choices_proto",
+    srcs = ["choices.proto"],
+    deps = ["//ledare/layout/routing/lowering:lowering_proto"],
+)
+
+py_proto_library(
+    name = "choices_py_pb2",
+    deps = [":choices_proto"],
+)
+
+# The search's crate reads the draw report, which holds them.
+buffa_rust_library(
+    name = "choices_rust_proto",
+    proto = ":choices_proto",
+    deps = ["//ledare/layout/routing/lowering:lowering_rust_proto"],
+)
+
+# The report of them, of the lowering's records and the expansion's places
+# (diagram_choices.py), which diagram.py's `chosen` gives.
+py_library(
+    name = "diagram_choices",
+    srcs = ["diagram_choices.py"],
+    deps = [
+        ":choices_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The choices' tests' checks of their places against the text alone
+# (choices_testing.py), which the cases', the stick test block's and the
+# subcells' tests share.
+py_library(
+    name = "choices_testing",
+    testonly = True,
+    srcs = ["choices_testing.py"],
+    deps = [
+        ":choices_py_pb2",
+        ":diagram_choices",
     ],
 )
 
@@ -62,6 +114,7 @@ py_library(
     srcs = ["stick_layout.py"],
     deps = [
         ":diagram",
+        ":diagram_choices",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",

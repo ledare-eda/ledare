@@ -181,6 +181,19 @@ standalone golden test or a parent's tool that draws the block at parameters
 that no target declares runs the same steps in its process, a parent given the
 cells of its children, which the tool draws first.
 
+**What the lowering chose** of what the diagram leaves open, each drawing writes
+beside its cell, in the diagram's names: `bazel build :<block>_<pdk>_choices`
+shows it, `<block>_<pdk>_choices.txtpb` (ledare/layout/stick/choices.proto).
+Each room of vias' cuts, order, side, gap between bands and gap between frames
+is the lowering's own record, with each name in it at its line and column, and
+each room and gap with what would state it as chosen (stick_format.md,
+[Stating a choice](stick_format.md#stating-a-choice)): the room's `cuts` on each
+of its vias' joins, written out (`gate(m1, "g", cuts = "two_y")`), and the gap's
+`exact_gap` (`exact_gap(ground, m1, 515)`), a frame without a label standing at
+its definition with `<label>` in its stead, to write once it is labelled there.
+Written back, they draw the same cell. Nothing writes them back but the
+designer, and an order or a side has no statement.
+
 **Single cuts** are stated in the diagram (`single_cuts([...])`, or
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
 block on a diagram: their reasons are its BUILD's `redundant_cuts` entries,
@@ -310,34 +323,36 @@ its level among them. `bazel build :<block>_<pdk>_stick` shows what each step
 wrote, a subcell's among it. A subcell's steps fail at its derived source's
 lines, naming the subcell, `ringed:12:9`, and the block's own steps at its own
 layout's derived source's, `layout:15:49`, the expansion and the drawing quoting
-the line. The block's steps name the file only where its derived source is the
-diagram itself, byte for byte, as a diagram without subcells or a note is in the
-formatter's canonical text, which `format.check` holds every `.stk` file to: its
-steps then name the file at its own lines, as before. Anywhere else, its
-layout's lines aren't the file's, in a diagram with subcells, whose defs stand
-above its layout, with a note, which the derived source leaves out, or in a text
-that the formatter would change, a leading blank line being enough, so no step
-names the file there (`cut_diagnostics_test`). Ledare's fixtures are
-`ledare/tests/subcell_test`'s `cut`, `cut_paired`, `cut_nested` and
-`cut_paired_nested`, drawn on both PDKs through DRC, LVS and sign-off. `cut` has
-two subcells: `ringed`, a transistor of two fingers in a guard ring whose lower
-side is its tap rail, and `held`, which places `drawn_opened` in a row of cells
-of its own and passes its pins through, each subcell leaving m4 open for the
-block's tracks that join its pins. Its `cut_paired` is a block with pairs and
-`parasitic_symmetry()` cut between its rows across its axis, as the double tail
-would be cut into an input stage and a latch: each subcell draws its pair about
-its own axis and stands on the block's, its pins at the cut images, and
-`cut_paired_test` holds that the flat cell's pins are the block's alone, that
-the symmetry test compares the block's wires between the subcells' pins, and
-that the block's one fill is mirrored about that axis. Its `cut_turned` turns
-two of its three subcells a quarter, `ringed` 90 and `first` 270, as a parent
-turns a child block, their pins lying across at their sides, where the block's
-tracks land on them, and `cut_turned_test` holds that the guard rings', the
-source taps' and the matching checks read each subcell where its placement puts
-it, its matched group, which stands in `first` and in the upright `second`,
-falling short of gate direction, as it should, and that a `mirror_x` within
-`first`'s band lists its turned pins without an image. Its
-`cut_turned_passives`, at `subcell_depth = 2`, turns passives with their
+the line. What each lowering chose is at those lines too, a subcell's in its
+level's directory of `:<block>_<pdk>_choices`,
+`<block>_<pdk>_stick_level_<k>_choices/<def>/choices.txtpb`. The block's steps
+name the file only where its derived source is the diagram itself, byte for
+byte, as a diagram without subcells or a note is in the formatter's canonical
+text, which `format.check` holds every `.stk` file to: its steps then name the
+file at its own lines, as before. Anywhere else, its layout's lines aren't the
+file's, in a diagram with subcells, whose defs stand above its layout, with a
+note, which the derived source leaves out, or in a text that the formatter would
+change, a leading blank line being enough, so no step names the file there
+(`cut_diagnostics_test`). Ledare's fixtures are `ledare/tests/subcell_test`'s
+`cut`, `cut_paired`, `cut_nested` and `cut_paired_nested`, drawn on both PDKs
+through DRC, LVS and sign-off. `cut` has two subcells: `ringed`, a transistor of
+two fingers in a guard ring whose lower side is its tap rail, and `held`, which
+places `drawn_opened` in a row of cells of its own and passes its pins through,
+each subcell leaving m4 open for the block's tracks that join its pins. Its
+`cut_paired` is a block with pairs and `parasitic_symmetry()` cut between its
+rows across its axis, as the double tail would be cut into an input stage and a
+latch: each subcell draws its pair about its own axis and stands on the block's,
+its pins at the cut images, and `cut_paired_test` holds that the flat cell's
+pins are the block's alone, that the symmetry test compares the block's wires
+between the subcells' pins, and that the block's one fill is mirrored about that
+axis. Its `cut_turned` turns two of its three subcells a quarter, `ringed` 90
+and `first` 270, as a parent turns a child block, their pins lying across at
+their sides, where the block's tracks land on them, and `cut_turned_test` holds
+that the guard rings', the source taps' and the matching checks read each
+subcell where its placement puts it, its matched group, which stands in `first`
+and in the upright `second`, falling short of gate direction, as it should, and
+that a `mirror_x` within `first`'s band lists its turned pins without an image.
+Its `cut_turned_passives`, at `subcell_depth = 2`, turns passives with their
 subcells: `upper`, turned 90, draws R1 and C1 upright, and `wrap`, turned 270,
 places `capped`, which turns C2 90, so that C1 stands turned 90 in the block and
 C2 upright; `cut_turned_passives_test` holds that the block's cell records C1

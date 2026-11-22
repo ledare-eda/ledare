@@ -14,6 +14,7 @@ package(default_visibility = ["//ledare:users"])
 proto_library(
     name = "draw_report_proto",
     srcs = ["draw_report.proto"],
+    deps = ["//ledare/layout/stick:choices_proto"],
 )
 
 py_proto_library(
@@ -24,6 +25,7 @@ py_proto_library(
 buffa_rust_library(
     name = "draw_report_rust_proto",
     proto = ":draw_report_proto",
+    deps = ["//ledare/layout/stick:choices_rust_proto"],
 )
 
 # The search's report (search_report.proto), which stick_search writes in

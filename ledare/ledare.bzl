@@ -2085,7 +2085,11 @@ def ledare_block(
       each PDK, what the actions that draw the layout from the diagram wrote
       before they drew it, the rows' declarations and the statements that
       they draw by, the rows placed and the expansion, as text too
-      (ledare/layout/stick/diagram.py); and `name_stick_edit`, a binary
+      (ledare/layout/stick/diagram.py); `name_<pdk>_choices`, for each PDK,
+      what each of its drawings' lowerings chose, the block's own and each
+      subcell's, in the diagram's names, as text, with the statements that
+      would state its rooms and its gaps (ledare/layout/stick/
+      choices.proto); and `name_stick_edit`, a binary
       that makes a track edit on the diagram in the source tree
       (stick_format.md, "Editing tracks"), checked against the block's own
       parameters on each of its PDKs: `bazel run :name_stick_edit --
@@ -3745,6 +3749,21 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         srcs = [layout],
         output_group = "stick",
         visibility = private,
+    )
+
+    # What each drawing of a block drawn from its stick diagram chose, in
+    # the diagram's names, as text (ledare/layout/stick/choices.proto): the
+    # block's own lowering's, `name_choices.txtpb`, and each subcell's, in
+    # its level's directory, `name_stick_level_<k>_choices/<def>/`, which
+    # its drawing writes beside its cell, adding no solve. None for any
+    # other layout. Of the package's own visibility, not the layout's
+    # private one, as a report of the drawing is no layout, which others
+    # use through name_<pdk>_gds alone: framework_tests' draw report is
+    # held to it.
+    native.filegroup(
+        name = name + "_choices",
+        srcs = [layout],
+        output_group = "choices",
     )
 
     # What the host's action of a block drawn from its procedural layout

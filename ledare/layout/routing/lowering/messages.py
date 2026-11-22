@@ -1074,11 +1074,13 @@ def _objective_of(message: lowering_pb2.Objective) -> Objective:
     )
 
 
-def _choices_message(choices: Choices) -> lowering_pb2.Choices:
+def choices_message(choices: Choices) -> lowering_pb2.Choices:
     """A drawing's choices' values as their message: each room's vias in
     its order, each via's cuts sorted, each order as `order` states it,
     each side's relation as an order's statement numbers it, and each gap's
-    statement as the rows' message holds one."""
+    statement as the rows' message holds one. A drawing's result holds it
+    (`Result.choices`), and a stick diagram's report of its choices each
+    record of it (ledare/layout/stick/diagram_choices.py)."""
     return lowering_pb2.Choices(
         rooms=[
             lowering_pb2.RoomTaken(
@@ -1807,7 +1809,7 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
         lowering_pb2.DrawnPoint(name=n, x=x, y=y) for n, x, y in drawn.decided_points
     )
     present(message.work, _work_message(drawn.work))
-    present(message.choices, _choices_message(drawn.choices))
+    present(message.choices, choices_message(drawn.choices))
     return message
 
 

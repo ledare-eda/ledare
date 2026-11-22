@@ -3,8 +3,9 @@ harness draws it (stick_layouts.py, `draw`), and writes its draw report
 (ledare/layout/stick/search/draw_report.proto): how far it drew and what failed, the cell's
 size, the lowering's objective's levels at what it drew, what its discovery
 opened and the CP-SAT work of its passes, as the lowering reports them
-(`DrawnGraph.objective`, ``work``), and where each track and column stands,
-in the diagram's names. The search for a better track order runs it on each
+(`DrawnGraph.objective`, ``work``), where each track and column stands,
+in the diagram's names, and what the lowering chose, as the build's
+drawing writes it (`name_<pdk>_choices.txtpb`, `DrawReport.choices`). The search for a better track order runs it on each
 candidate in each variant (proposals/stick_blocks.md, step 6b).
 
 The diagram is any file: an edited copy outside the source tree too. Its
@@ -351,7 +352,9 @@ def report(
     the tracks that `free` freed, `stick_expand`'s `--free`, the limits
     that the lowering solved at (`solved_at`), and where the lowering drew,
     its objective's levels and its passes' CP-SAT work, in all and of each
-    pass of its discovery (`objective`, `passes`)."""
+    pass of its discovery (`objective`, `passes`), and what it chose, in
+    the diagram's names, as the build's drawing writes them
+    (`Outcome.choices`)."""
     variant = outcome.variant
     found = pb.DrawReport(
         block=variant.block,
@@ -407,6 +410,8 @@ def report(
     if outcome.expanded is not None:
         points = {name: (x, y) for name, x, y in drawn.points}
         found.frames.extend(frames(outcome.expanded.frames, points))
+    if outcome.choices is not None:
+        found.choices.append(outcome.choices)
     return found
 
 
