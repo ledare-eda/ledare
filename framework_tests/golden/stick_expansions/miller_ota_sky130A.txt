@@ -2063,16 +2063,130 @@ provenance:
   left_end(top), vdd_right, right_end(top)/vdd_right/top-top: miller_ota.stk:160:17: the hold of `vdd_right` within the width of `top`, as `columns` writes it between the band's ends
   left_end(well_tail), vdd_right, right_end(well_tail)/vdd_right/top-top: miller_ota.stk:160:17: the hold of `vdd_right` within the width of `well_tail`, as `columns` writes it between the band's ends
   left_end(well), vdd_right, right_end(well)/vdd_right/top-top: miller_ota.stk:160:17: the hold of `vdd_right` within the width of `well`, as `columns` writes it between the band's ends
-  native.ground.rail: miller_ota.stk:237:17: the rail of `ground`, as the rows place it
-  native.rz.rail: miller_ota.stk:359:17: the rail of `rz`, as the rows place it
+  native.top.rail: miller_ota.stk:185:17: the rail of `top`, as the rows place it
   row.top: miller_ota.stk:185:17: the bound of `top`, as the rows place it
+  metal.top.vdd: miller_ota.stk:185:17: the metal on "vdd" of `top`, as the rows place it
+  native.source.ibias.gate.0: miller_ota.stk:193:17: the support of one of `source`'s gate straps of "ibias", as the rows place it
+  native.source.out.sd.1: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.2: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.3: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.4: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.5: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.6: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.7: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.8: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.out.sd.9: miller_ota.stk:193:17: the support of one of `source`'s contacts of "out", as the rows place it
+  native.source.vdd.sd.10: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.11: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.12: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.13: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.14: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.15: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.16: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.17: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.18: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
+  native.source.vdd.sd.19: miller_ota.stk:193:17: the support of one of `source`'s contacts of "vdd", as the rows place it
   row.source: miller_ota.stk:193:17: the bound of `source`, as the rows place it
+  metal.source.ibias: miller_ota.stk:193:17: the metal on "ibias" of `source`, as the rows place it
+  metal.source.out: miller_ota.stk:193:17: the metal on "out" of `source`, as the rows place it
+  metal.source.vdd: miller_ota.stk:193:17: the metal on "vdd" of `source`, as the rows place it
+  native.tail.ibias.gate.0: miller_ota.stk:197:17: the support of one of `tail`'s gate straps of "ibias", as the rows place it
+  native.tail.ibias.sd.1: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "ibias", as the rows place it
+  native.tail.tail.sd.2: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.3: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.4: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.5: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.6: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.7: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.vdd.sd.8: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.9: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.10: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.11: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.12: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.13: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.14: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.15: miller_ota.stk:197:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
   row.tail: miller_ota.stk:197:17: the bound of `tail`, as the rows place it
-  row.well_tail: miller_ota.stk:199:17: the bound of `well_tail`, as the rows place it
-  row.input: miller_ota.stk:212:17: the bound of `input`, as the rows place it
-  row.well: miller_ota.stk:218:17: the bound of `well`, as the rows place it
-  row.load: miller_ota.stk:230:17: the bound of `load`, as the rows place it
-  row.driver: miller_ota.stk:232:17: the bound of `driver`, as the rows place it
-  row.substrate: miller_ota.stk:221:17: the bound of `substrate`, as the rows place it
+  metal.tail.ibias: miller_ota.stk:197:17: the metal on "ibias" of `tail`, as the rows place it
+  metal.tail.tail: miller_ota.stk:197:17: the metal on "tail" of `tail`, as the rows place it
+  metal.tail.vdd: miller_ota.stk:197:17: the metal on "vdd" of `tail`, as the rows place it
   native.well_tail.rail: miller_ota.stk:199:17: the rail of `well_tail`, as the rows place it
+  row.well_tail: miller_ota.stk:199:17: the bound of `well_tail`, as the rows place it
+  metal.well_tail.vdd: miller_ota.stk:199:17: the metal on "vdd" of `well_tail`, as the rows place it
+  native.input.inn.gate.0: miller_ota.stk:212:17: the support of one of `input`'s gate straps of "inn", as the rows place it
+  native.input.inn.gate.1: miller_ota.stk:212:17: the support of one of `input`'s gate straps of "inn", as the rows place it
+  native.input.inp.gate.2: miller_ota.stk:212:17: the support of one of `input`'s gate straps of "inp", as the rows place it
+  native.input.inp.gate.3: miller_ota.stk:212:17: the support of one of `input`'s gate straps of "inp", as the rows place it
+  native.input.vdd.gate.4: miller_ota.stk:212:17: the support of one of `input`'s gate straps of "vdd", as the rows place it
+  native.input.vdd.gate.5: miller_ota.stk:212:17: the support of one of `input`'s gate straps of "vdd", as the rows place it
+  native.input.tail.sd.6: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.7: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.8: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.9: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.10: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.11: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.12: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.13: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.tail.sd.14: miller_ota.stk:212:17: the support of one of `input`'s contacts of "tail", as the rows place it
+  native.input.x.sd.15: miller_ota.stk:212:17: the support of one of `input`'s contacts of "x", as the rows place it
+  native.input.x.sd.16: miller_ota.stk:212:17: the support of one of `input`'s contacts of "x", as the rows place it
+  native.input.x.sd.17: miller_ota.stk:212:17: the support of one of `input`'s contacts of "x", as the rows place it
+  native.input.x.sd.18: miller_ota.stk:212:17: the support of one of `input`'s contacts of "x", as the rows place it
+  native.input.y.sd.19: miller_ota.stk:212:17: the support of one of `input`'s contacts of "y", as the rows place it
+  native.input.y.sd.20: miller_ota.stk:212:17: the support of one of `input`'s contacts of "y", as the rows place it
+  native.input.y.sd.21: miller_ota.stk:212:17: the support of one of `input`'s contacts of "y", as the rows place it
+  native.input.y.sd.22: miller_ota.stk:212:17: the support of one of `input`'s contacts of "y", as the rows place it
+  row.input: miller_ota.stk:212:17: the bound of `input`, as the rows place it
+  metal.input.inn: miller_ota.stk:212:17: the metal on "inn" of `input`, as the rows place it
+  metal.input.inp: miller_ota.stk:212:17: the metal on "inp" of `input`, as the rows place it
+  metal.input.tail: miller_ota.stk:212:17: the metal on "tail" of `input`, as the rows place it
+  metal.input.vdd: miller_ota.stk:212:17: the metal on "vdd" of `input`, as the rows place it
+  metal.input.x: miller_ota.stk:212:17: the metal on "x" of `input`, as the rows place it
+  metal.input.y: miller_ota.stk:212:17: the metal on "y" of `input`, as the rows place it
+  native.well.rail: miller_ota.stk:218:17: the rail of `well`, as the rows place it
+  row.well: miller_ota.stk:218:17: the bound of `well`, as the rows place it
+  metal.well.vdd: miller_ota.stk:218:17: the metal on "vdd" of `well`, as the rows place it
+  native.substrate.rail: miller_ota.stk:221:17: the rail of `substrate`, as the rows place it
+  row.substrate: miller_ota.stk:221:17: the bound of `substrate`, as the rows place it
+  metal.substrate.vss: miller_ota.stk:221:17: the metal on "vss" of `substrate`, as the rows place it
+  native.load.x.gate.0: miller_ota.stk:230:17: the support of one of `load`'s gate straps of "x", as the rows place it
+  native.load.vss.sd.1: miller_ota.stk:230:17: the support of one of `load`'s contacts of "vss", as the rows place it
+  native.load.vss.sd.2: miller_ota.stk:230:17: the support of one of `load`'s contacts of "vss", as the rows place it
+  native.load.vss.sd.3: miller_ota.stk:230:17: the support of one of `load`'s contacts of "vss", as the rows place it
+  native.load.vss.sd.4: miller_ota.stk:230:17: the support of one of `load`'s contacts of "vss", as the rows place it
+  native.load.vss.sd.5: miller_ota.stk:230:17: the support of one of `load`'s contacts of "vss", as the rows place it
+  native.load.x.sd.6: miller_ota.stk:230:17: the support of one of `load`'s contacts of "x", as the rows place it
+  native.load.x.sd.7: miller_ota.stk:230:17: the support of one of `load`'s contacts of "x", as the rows place it
+  native.load.y.sd.8: miller_ota.stk:230:17: the support of one of `load`'s contacts of "y", as the rows place it
+  native.load.y.sd.9: miller_ota.stk:230:17: the support of one of `load`'s contacts of "y", as the rows place it
+  row.load: miller_ota.stk:230:17: the bound of `load`, as the rows place it
+  metal.load.vss: miller_ota.stk:230:17: the metal on "vss" of `load`, as the rows place it
+  metal.load.x: miller_ota.stk:230:17: the metal on "x" of `load`, as the rows place it
+  metal.load.y: miller_ota.stk:230:17: the metal on "y" of `load`, as the rows place it
+  native.driver.y.gate.0: miller_ota.stk:232:17: the support of one of `driver`'s gate straps of "y", as the rows place it
+  native.driver.out.sd.1: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "out", as the rows place it
+  native.driver.out.sd.2: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "out", as the rows place it
+  native.driver.out.sd.3: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "out", as the rows place it
+  native.driver.out.sd.4: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "out", as the rows place it
+  native.driver.vss.sd.5: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "vss", as the rows place it
+  native.driver.vss.sd.6: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "vss", as the rows place it
+  native.driver.vss.sd.7: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "vss", as the rows place it
+  native.driver.vss.sd.8: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "vss", as the rows place it
+  native.driver.vss.sd.9: miller_ota.stk:232:17: the support of one of `driver`'s contacts of "vss", as the rows place it
+  row.driver: miller_ota.stk:232:17: the bound of `driver`, as the rows place it
+  metal.driver.out: miller_ota.stk:232:17: the metal on "out" of `driver`, as the rows place it
+  metal.driver.vss: miller_ota.stk:232:17: the metal on "vss" of `driver`, as the rows place it
+  metal.driver.y: miller_ota.stk:232:17: the metal on "y" of `driver`, as the rows place it
+  native.ground.rail: miller_ota.stk:237:17: the rail of `ground`, as the rows place it
   row.ground: miller_ota.stk:237:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: miller_ota.stk:237:17: the metal on "vss" of `ground`, as the rows place it
+  native.cc.CC.a: miller_ota.stk:358:17: the support of one of `cc`'s terminals of "n", as the rows place it
+  native.cc.CC.b: miller_ota.stk:358:17: the support of one of `cc`'s terminals of "out", as the rows place it
+  row.cc: miller_ota.stk:358:17: the bound of `cc`, as the rows place it
+  native.rz.RZ.b: miller_ota.stk:359:17: the support of one of `rz`'s terminals of "n", as the rows place it
+  native.rz.RZ.a: miller_ota.stk:359:17: the support of one of `rz`'s terminals of "y", as the rows place it
+  native.rz.rail: miller_ota.stk:359:17: the rail of `rz`, as the rows place it
+  row.rz: miller_ota.stk:359:17: the bound of `rz`, as the rows place it
+  metal.rz.n: miller_ota.stk:359:17: the metal on "n" of `rz`, as the rows place it
+  metal.rz.vss: miller_ota.stk:359:17: the metal on "vss" of `rz`, as the rows place it
+  metal.rz.y: miller_ota.stk:359:17: the metal on "y" of `rz`, as the rows place it

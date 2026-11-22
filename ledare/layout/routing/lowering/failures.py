@@ -20,8 +20,8 @@ it names for their types alone."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -266,10 +266,12 @@ _WORDS: Mapping[str, str] = {
 }
 
 
-def _relation(order: SpatialOrder) -> str:
+def _relation(order: SpatialOrder, locate: Callable[[str], str] | None = None) -> str:
     """``order`` as a relation of its items, each before the next, on its
-    layers where it names them: ``a below b on m1``."""
-    said = f" {_WORDS[order.direction]} ".join(order.items)
+    layers where it names them: ``a below b on m1``, each item named by
+    ``locate``, a client's, where given."""
+    items = order.items if locate is None else [locate(i) for i in order.items]
+    said = f" {_WORDS[order.direction]} ".join(items)
     return f"{said} on {', '.join(order.layers)}" if order.layers else said
 
 
@@ -286,7 +288,12 @@ def _settles(order: SpatialOrder, lacked: tuple[str, ...]) -> bool:
     return not order.layers
 
 
-def unproven(lacking: Lacking, others: int, ruled_out: RuledOut | None = None) -> str:
+def unproven(
+    lacking: Lacking,
+    others: int,
+    ruled_out: RuledOut | None = None,
+    locate: Callable[[str], str] | None = None,
+) -> str:
     """What an Unproven error says: what the proof lacks of its first pair,
     and how many more pairs lack one (``others``); and where the pair's
     objects are one whose every relation the differences ruled out
@@ -297,12 +304,20 @@ def unproven(lacking: Lacking, others: int, ruled_out: RuledOut | None = None) -
     of shapes on two layers, every layer (`_settles`). Where one names more,
     its rows rule out the relation on its layers together, and an order of
     the shapes' layer alone, which holds less, isn't ruled out, which the
-    text says to state."""
+    text says to state. Each name of the graph's in it, the pair's two
+    shapes' owners, each relation's items and its rows' routing objects, is
+    named by ``locate``, a client's, where given, as a conflict's are
+    (`metric.Conflict.describe`): the record keeps its names, and only its
+    words name them so."""
     more = (
         f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
         if others
         else ""
     )
+    if locate is not None:
+        lacking = replace(
+            lacking, first=locate(lacking.first), second=locate(lacking.second)
+        )
     if ruled_out is None:
         return f"{lacking}{more}"
     lacked = lacking.layers
@@ -324,7 +339,7 @@ def unproven(lacking: Lacking, others: int, ruled_out: RuledOut | None = None) -
         )
     lines = [f"{lacking.said}; {head}:"]
     for ruled in ruled_out.relations:
-        described = ruled.conflict.describe(lead=_relation(ruled.order))
+        described = ruled.conflict.describe(locate, _relation(ruled.order, locate))
         lines.extend(f"  {line}" for line in described.splitlines())
     lines.append(f"{after} No detour was chosen.{more}")
     return "\n".join(lines)

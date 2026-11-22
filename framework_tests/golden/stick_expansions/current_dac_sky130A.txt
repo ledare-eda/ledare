@@ -3412,25 +3412,163 @@ provenance:
   left_end(tapc), outn, right_end(tapc)/outn/t_outn_swc-top: current_dac.stk:18:17: the hold of `outn` within the width of `tapc`, as `columns` writes it between the band's ends
   left_end(tapb), outn, right_end(tapb)/outn/t_outn_swc-top: current_dac.stk:18:17: the hold of `outn` within the width of `tapb`, as `columns` writes it between the band's ends
   native.top.rail: current_dac.stk:27:17: the rail of `top`, as the rows place it
-  native.tapc.rail: current_dac.stk:34:17: the rail of `tapc`, as the rows place it
-  native.tapb.rail: current_dac.stk:41:17: the rail of `tapb`, as the rows place it
-  native.tap3.rail: current_dac.stk:50:17: the rail of `tap3`, as the rows place it
-  native.tap2.rail: current_dac.stk:76:17: the rail of `tap2`, as the rows place it
-  native.tap1.rail: current_dac.stk:101:17: the rail of `tap1`, as the rows place it
-  native.tap0.rail: current_dac.stk:127:17: the rail of `tap0`, as the rows place it
-  row.tapc: current_dac.stk:34:17: the bound of `tapc`, as the rows place it
-  row.swb: current_dac.stk:38:17: the bound of `swb`, as the rows place it
-  row.tapb: current_dac.stk:41:17: the bound of `tapb`, as the rows place it
-  row.swa: current_dac.stk:46:17: the bound of `swa`, as the rows place it
-  row.tap3: current_dac.stk:50:17: the bound of `tap3`, as the rows place it
-  row.r5: current_dac.stk:52:17: the bound of `r5`, as the rows place it
-  row.r4: current_dac.stk:65:17: the bound of `r4`, as the rows place it
-  row.tap2: current_dac.stk:76:17: the bound of `tap2`, as the rows place it
-  row.r3: current_dac.stk:78:17: the bound of `r3`, as the rows place it
-  row.r2: current_dac.stk:90:17: the bound of `r2`, as the rows place it
-  row.tap1: current_dac.stk:101:17: the bound of `tap1`, as the rows place it
-  row.r1: current_dac.stk:103:17: the bound of `r1`, as the rows place it
-  row.r0: current_dac.stk:115:17: the bound of `r0`, as the rows place it
-  row.tap0: current_dac.stk:127:17: the bound of `tap0`, as the rows place it
   row.top: current_dac.stk:27:17: the bound of `top`, as the rows place it
+  metal.top.vss: current_dac.stk:27:17: the metal on "vss" of `top`, as the rows place it
+  native.swc.c.gate.0: current_dac.stk:31:17: the support of one of `swc`'s gate straps of "c", as the rows place it
+  native.swc.c.gate.1: current_dac.stk:31:17: the support of one of `swc`'s gate straps of "c", as the rows place it
+  native.swc.cn.gate.2: current_dac.stk:31:17: the support of one of `swc`'s gate straps of "cn", as the rows place it
+  native.swc.outn.sd.3: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outn", as the rows place it
+  native.swc.outn.sd.4: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outn", as the rows place it
+  native.swc.outn.sd.5: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outn", as the rows place it
+  native.swc.outn.sd.6: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outn", as the rows place it
+  native.swc.outp.sd.7: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outp", as the rows place it
+  native.swc.outp.sd.8: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outp", as the rows place it
+  native.swc.outp.sd.9: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outp", as the rows place it
+  native.swc.outp.sd.10: current_dac.stk:31:17: the support of one of `swc`'s contacts of "outp", as the rows place it
+  native.swc.xc.sd.11: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.12: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.13: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.14: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.15: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.16: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.17: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.18: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
+  native.swc.xc.sd.19: current_dac.stk:31:17: the support of one of `swc`'s contacts of "xc", as the rows place it
   row.swc: current_dac.stk:31:17: the bound of `swc`, as the rows place it
+  metal.swc.c: current_dac.stk:31:17: the metal on "c" of `swc`, as the rows place it
+  metal.swc.cn: current_dac.stk:31:17: the metal on "cn" of `swc`, as the rows place it
+  metal.swc.outn: current_dac.stk:31:17: the metal on "outn" of `swc`, as the rows place it
+  metal.swc.outp: current_dac.stk:31:17: the metal on "outp" of `swc`, as the rows place it
+  metal.swc.xc: current_dac.stk:31:17: the metal on "xc" of `swc`, as the rows place it
+  native.tapc.rail: current_dac.stk:34:17: the rail of `tapc`, as the rows place it
+  row.tapc: current_dac.stk:34:17: the bound of `tapc`, as the rows place it
+  metal.tapc.vss: current_dac.stk:34:17: the metal on "vss" of `tapc`, as the rows place it
+  native.swb.b.gate.0: current_dac.stk:38:17: the support of one of `swb`'s gate straps of "b", as the rows place it
+  native.swb.b.gate.1: current_dac.stk:38:17: the support of one of `swb`'s gate straps of "b", as the rows place it
+  native.swb.bn.gate.2: current_dac.stk:38:17: the support of one of `swb`'s gate straps of "bn", as the rows place it
+  native.swb.outn.sd.3: current_dac.stk:38:17: the support of one of `swb`'s contacts of "outn", as the rows place it
+  native.swb.outn.sd.4: current_dac.stk:38:17: the support of one of `swb`'s contacts of "outn", as the rows place it
+  native.swb.outp.sd.5: current_dac.stk:38:17: the support of one of `swb`'s contacts of "outp", as the rows place it
+  native.swb.outp.sd.6: current_dac.stk:38:17: the support of one of `swb`'s contacts of "outp", as the rows place it
+  native.swb.xb.sd.7: current_dac.stk:38:17: the support of one of `swb`'s contacts of "xb", as the rows place it
+  native.swb.xb.sd.8: current_dac.stk:38:17: the support of one of `swb`'s contacts of "xb", as the rows place it
+  native.swb.xb.sd.9: current_dac.stk:38:17: the support of one of `swb`'s contacts of "xb", as the rows place it
+  native.swb.xb.sd.10: current_dac.stk:38:17: the support of one of `swb`'s contacts of "xb", as the rows place it
+  native.swb.xb.sd.11: current_dac.stk:38:17: the support of one of `swb`'s contacts of "xb", as the rows place it
+  row.swb: current_dac.stk:38:17: the bound of `swb`, as the rows place it
+  metal.swb.b: current_dac.stk:38:17: the metal on "b" of `swb`, as the rows place it
+  metal.swb.bn: current_dac.stk:38:17: the metal on "bn" of `swb`, as the rows place it
+  metal.swb.outn: current_dac.stk:38:17: the metal on "outn" of `swb`, as the rows place it
+  metal.swb.outp: current_dac.stk:38:17: the metal on "outp" of `swb`, as the rows place it
+  metal.swb.xb: current_dac.stk:38:17: the metal on "xb" of `swb`, as the rows place it
+  native.tapb.rail: current_dac.stk:41:17: the rail of `tapb`, as the rows place it
+  row.tapb: current_dac.stk:41:17: the bound of `tapb`, as the rows place it
+  metal.tapb.vss: current_dac.stk:41:17: the metal on "vss" of `tapb`, as the rows place it
+  native.swa.a.gate.0: current_dac.stk:46:17: the support of one of `swa`'s gate straps of "a", as the rows place it
+  native.swa.a.gate.1: current_dac.stk:46:17: the support of one of `swa`'s gate straps of "a", as the rows place it
+  native.swa.an.gate.2: current_dac.stk:46:17: the support of one of `swa`'s gate straps of "an", as the rows place it
+  native.swa.an.gate.3: current_dac.stk:46:17: the support of one of `swa`'s gate straps of "an", as the rows place it
+  native.swa.vdd.gate.4: current_dac.stk:46:17: the support of one of `swa`'s gate straps of "vdd", as the rows place it
+  native.swa.outn.sd.5: current_dac.stk:46:17: the support of one of `swa`'s contacts of "outn", as the rows place it
+  native.swa.outn.sd.6: current_dac.stk:46:17: the support of one of `swa`'s contacts of "outn", as the rows place it
+  native.swa.outp.sd.7: current_dac.stk:46:17: the support of one of `swa`'s contacts of "outp", as the rows place it
+  native.swa.outp.sd.8: current_dac.stk:46:17: the support of one of `swa`'s contacts of "outp", as the rows place it
+  native.swa.xa.sd.9: current_dac.stk:46:17: the support of one of `swa`'s contacts of "xa", as the rows place it
+  native.swa.xa.sd.10: current_dac.stk:46:17: the support of one of `swa`'s contacts of "xa", as the rows place it
+  native.swa.xd.sd.11: current_dac.stk:46:17: the support of one of `swa`'s contacts of "xd", as the rows place it
+  row.swa: current_dac.stk:46:17: the bound of `swa`, as the rows place it
+  metal.swa.a: current_dac.stk:46:17: the metal on "a" of `swa`, as the rows place it
+  metal.swa.an: current_dac.stk:46:17: the metal on "an" of `swa`, as the rows place it
+  metal.swa.outn: current_dac.stk:46:17: the metal on "outn" of `swa`, as the rows place it
+  metal.swa.outp: current_dac.stk:46:17: the metal on "outp" of `swa`, as the rows place it
+  metal.swa.vdd: current_dac.stk:46:17: the metal on "vdd" of `swa`, as the rows place it
+  metal.swa.xa: current_dac.stk:46:17: the metal on "xa" of `swa`, as the rows place it
+  metal.swa.xd: current_dac.stk:46:17: the metal on "xd" of `swa`, as the rows place it
+  native.tap3.rail: current_dac.stk:50:17: the rail of `tap3`, as the rows place it
+  row.tap3: current_dac.stk:50:17: the bound of `tap3`, as the rows place it
+  metal.tap3.vss: current_dac.stk:50:17: the metal on "vss" of `tap3`, as the rows place it
+  native.r5.ibias.gate.0: current_dac.stk:52:17: the support of one of `r5`'s gate straps of "ibias", as the rows place it
+  native.r5.ibias.sd.1: current_dac.stk:52:17: the support of one of `r5`'s contacts of "ibias", as the rows place it
+  native.r5.vss.sd.2: current_dac.stk:52:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.vss.sd.3: current_dac.stk:52:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.vss.sd.4: current_dac.stk:52:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.vss.sd.5: current_dac.stk:52:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.xc.sd.6: current_dac.stk:52:17: the support of one of `r5`'s contacts of "xc", as the rows place it
+  native.r5.xc.sd.7: current_dac.stk:52:17: the support of one of `r5`'s contacts of "xc", as the rows place it
+  row.r5: current_dac.stk:52:17: the bound of `r5`, as the rows place it
+  metal.r5.ibias: current_dac.stk:52:17: the metal on "ibias" of `r5`, as the rows place it
+  metal.r5.vss: current_dac.stk:52:17: the metal on "vss" of `r5`, as the rows place it
+  metal.r5.xc: current_dac.stk:52:17: the metal on "xc" of `r5`, as the rows place it
+  native.r4.ibias.gate.0: current_dac.stk:65:17: the support of one of `r4`'s gate straps of "ibias", as the rows place it
+  native.r4.vss.sd.1: current_dac.stk:65:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.vss.sd.2: current_dac.stk:65:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.vss.sd.3: current_dac.stk:65:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.vss.sd.4: current_dac.stk:65:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.xa.sd.5: current_dac.stk:65:17: the support of one of `r4`'s contacts of "xa", as the rows place it
+  native.r4.xc.sd.6: current_dac.stk:65:17: the support of one of `r4`'s contacts of "xc", as the rows place it
+  native.r4.xc.sd.7: current_dac.stk:65:17: the support of one of `r4`'s contacts of "xc", as the rows place it
+  row.r4: current_dac.stk:65:17: the bound of `r4`, as the rows place it
+  metal.r4.ibias: current_dac.stk:65:17: the metal on "ibias" of `r4`, as the rows place it
+  metal.r4.vss: current_dac.stk:65:17: the metal on "vss" of `r4`, as the rows place it
+  metal.r4.xa: current_dac.stk:65:17: the metal on "xa" of `r4`, as the rows place it
+  metal.r4.xc: current_dac.stk:65:17: the metal on "xc" of `r4`, as the rows place it
+  native.tap2.rail: current_dac.stk:76:17: the rail of `tap2`, as the rows place it
+  row.tap2: current_dac.stk:76:17: the bound of `tap2`, as the rows place it
+  metal.tap2.vss: current_dac.stk:76:17: the metal on "vss" of `tap2`, as the rows place it
+  native.r3.ibias.gate.0: current_dac.stk:78:17: the support of one of `r3`'s gate straps of "ibias", as the rows place it
+  native.r3.vss.sd.1: current_dac.stk:78:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.vss.sd.2: current_dac.stk:78:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.vss.sd.3: current_dac.stk:78:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.vss.sd.4: current_dac.stk:78:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.xb.sd.5: current_dac.stk:78:17: the support of one of `r3`'s contacts of "xb", as the rows place it
+  native.r3.xb.sd.6: current_dac.stk:78:17: the support of one of `r3`'s contacts of "xb", as the rows place it
+  native.r3.xd.sd.7: current_dac.stk:78:17: the support of one of `r3`'s contacts of "xd", as the rows place it
+  row.r3: current_dac.stk:78:17: the bound of `r3`, as the rows place it
+  metal.r3.ibias: current_dac.stk:78:17: the metal on "ibias" of `r3`, as the rows place it
+  metal.r3.vss: current_dac.stk:78:17: the metal on "vss" of `r3`, as the rows place it
+  metal.r3.xb: current_dac.stk:78:17: the metal on "xb" of `r3`, as the rows place it
+  metal.r3.xd: current_dac.stk:78:17: the metal on "xd" of `r3`, as the rows place it
+  native.r2.ibias.gate.0: current_dac.stk:90:17: the support of one of `r2`'s gate straps of "ibias", as the rows place it
+  native.r2.vss.sd.1: current_dac.stk:90:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.vss.sd.2: current_dac.stk:90:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.vss.sd.3: current_dac.stk:90:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.vss.sd.4: current_dac.stk:90:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.xb.sd.5: current_dac.stk:90:17: the support of one of `r2`'s contacts of "xb", as the rows place it
+  native.r2.xb.sd.6: current_dac.stk:90:17: the support of one of `r2`'s contacts of "xb", as the rows place it
+  native.r2.xd.sd.7: current_dac.stk:90:17: the support of one of `r2`'s contacts of "xd", as the rows place it
+  row.r2: current_dac.stk:90:17: the bound of `r2`, as the rows place it
+  metal.r2.ibias: current_dac.stk:90:17: the metal on "ibias" of `r2`, as the rows place it
+  metal.r2.vss: current_dac.stk:90:17: the metal on "vss" of `r2`, as the rows place it
+  metal.r2.xb: current_dac.stk:90:17: the metal on "xb" of `r2`, as the rows place it
+  metal.r2.xd: current_dac.stk:90:17: the metal on "xd" of `r2`, as the rows place it
+  native.tap1.rail: current_dac.stk:101:17: the rail of `tap1`, as the rows place it
+  row.tap1: current_dac.stk:101:17: the bound of `tap1`, as the rows place it
+  metal.tap1.vss: current_dac.stk:101:17: the metal on "vss" of `tap1`, as the rows place it
+  native.r1.ibias.gate.0: current_dac.stk:103:17: the support of one of `r1`'s gate straps of "ibias", as the rows place it
+  native.r1.vss.sd.1: current_dac.stk:103:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.vss.sd.2: current_dac.stk:103:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.vss.sd.3: current_dac.stk:103:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.vss.sd.4: current_dac.stk:103:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.xa.sd.5: current_dac.stk:103:17: the support of one of `r1`'s contacts of "xa", as the rows place it
+  native.r1.xc.sd.6: current_dac.stk:103:17: the support of one of `r1`'s contacts of "xc", as the rows place it
+  native.r1.xc.sd.7: current_dac.stk:103:17: the support of one of `r1`'s contacts of "xc", as the rows place it
+  row.r1: current_dac.stk:103:17: the bound of `r1`, as the rows place it
+  metal.r1.ibias: current_dac.stk:103:17: the metal on "ibias" of `r1`, as the rows place it
+  metal.r1.vss: current_dac.stk:103:17: the metal on "vss" of `r1`, as the rows place it
+  metal.r1.xa: current_dac.stk:103:17: the metal on "xa" of `r1`, as the rows place it
+  metal.r1.xc: current_dac.stk:103:17: the metal on "xc" of `r1`, as the rows place it
+  native.r0.ibias.gate.0: current_dac.stk:115:17: the support of one of `r0`'s gate straps of "ibias", as the rows place it
+  native.r0.ibias.sd.1: current_dac.stk:115:17: the support of one of `r0`'s contacts of "ibias", as the rows place it
+  native.r0.vss.sd.2: current_dac.stk:115:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.vss.sd.3: current_dac.stk:115:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.vss.sd.4: current_dac.stk:115:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.vss.sd.5: current_dac.stk:115:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.xc.sd.6: current_dac.stk:115:17: the support of one of `r0`'s contacts of "xc", as the rows place it
+  native.r0.xc.sd.7: current_dac.stk:115:17: the support of one of `r0`'s contacts of "xc", as the rows place it
+  row.r0: current_dac.stk:115:17: the bound of `r0`, as the rows place it
+  metal.r0.ibias: current_dac.stk:115:17: the metal on "ibias" of `r0`, as the rows place it
+  metal.r0.vss: current_dac.stk:115:17: the metal on "vss" of `r0`, as the rows place it
+  metal.r0.xc: current_dac.stk:115:17: the metal on "xc" of `r0`, as the rows place it
+  native.tap0.rail: current_dac.stk:127:17: the rail of `tap0`, as the rows place it
+  row.tap0: current_dac.stk:127:17: the bound of `tap0`, as the rows place it
+  metal.tap0.vss: current_dac.stk:127:17: the metal on "vss" of `tap0`, as the rows place it

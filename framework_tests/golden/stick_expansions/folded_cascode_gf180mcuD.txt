@@ -11760,18 +11760,303 @@ provenance:
   left_end(tail_tap), bnc_right, right_end(tail_tap)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `tail_tap`, as `columns` writes it between the band's ends
   left_end(vss_tail), bnc_right, right_end(vss_tail)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `vss_tail`, as `columns` writes it between the band's ends
   left_end(tail), bnc_right, right_end(tail)/bnc_right/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:58:17: the hold of `bnc_right` within the width of `tail`, as `columns` writes it between the band's ends
-  row.ncas: folded_cascode.stk:144:17: the bound of `ncas`, as the rows place it
-  row.sink1: folded_cascode.stk:173:17: the bound of `sink1`, as the rows place it
-  row.vss_sink: folded_cascode.stk:192:17: the bound of `vss_sink`, as the rows place it
-  row.sink2: folded_cascode.stk:194:17: the bound of `sink2`, as the rows place it
-  row.quad1: folded_cascode.stk:237:17: the bound of `quad1`, as the rows place it
-  row.quad2: folded_cascode.stk:267:17: the bound of `quad2`, as the rows place it
-  row.tail_tap: folded_cascode.stk:283:17: the bound of `tail_tap`, as the rows place it
-  row.vss_tail: folded_cascode.stk:284:17: the bound of `vss_tail`, as the rows place it
-  row.tail: folded_cascode.stk:286:17: the bound of `tail`, as the rows place it
-  row.pcas: folded_cascode.stk:121:17: the bound of `pcas`, as the rows place it
-  row.vdd_mid: folded_cascode.stk:123:17: the bound of `vdd_mid`, as the rows place it
-  row.vss_mid: folded_cascode.stk:124:17: the bound of `vss_mid`, as the rows place it
+  native.vdd_top.rail: folded_cascode.stk:75:17: the rail of `vdd_top`, as the rows place it
   row.vdd_top: folded_cascode.stk:75:17: the bound of `vdd_top`, as the rows place it
+  metal.vdd_top.vdd: folded_cascode.stk:75:17: the metal on "vdd" of `vdd_top`, as the rows place it
+  native.mirror.x.gate.0: folded_cascode.stk:77:17: the support of one of `mirror`'s gate straps of "x", as the rows place it
+  native.mirror.p1.sd.1: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p1", as the rows place it
+  native.mirror.p1.sd.2: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p1", as the rows place it
+  native.mirror.p1.sd.3: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p1", as the rows place it
+  native.mirror.p1.sd.4: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p1", as the rows place it
+  native.mirror.p2.sd.5: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p2", as the rows place it
+  native.mirror.p2.sd.6: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p2", as the rows place it
+  native.mirror.p2.sd.7: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p2", as the rows place it
+  native.mirror.p2.sd.8: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "p2", as the rows place it
+  native.mirror.vdd.sd.9: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.10: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.11: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.12: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.13: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.14: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.15: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.16: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
+  native.mirror.vdd.sd.17: folded_cascode.stk:77:17: the support of one of `mirror`'s contacts of "vdd", as the rows place it
   row.mirror: folded_cascode.stk:77:17: the bound of `mirror`, as the rows place it
+  metal.mirror.p1: folded_cascode.stk:77:17: the metal on "p1" of `mirror`, as the rows place it
+  metal.mirror.p2: folded_cascode.stk:77:17: the metal on "p2" of `mirror`, as the rows place it
+  metal.mirror.vdd: folded_cascode.stk:77:17: the metal on "vdd" of `mirror`, as the rows place it
+  metal.mirror.x: folded_cascode.stk:77:17: the metal on "x" of `mirror`, as the rows place it
+  native.pcas.bpc.gate.0: folded_cascode.stk:121:17: the support of one of `pcas`'s gate straps of "bpc", as the rows place it
+  native.pcas.bpc.gate.1: folded_cascode.stk:121:17: the support of one of `pcas`'s gate straps of "bpc", as the rows place it
+  native.pcas.bpc.gate.2: folded_cascode.stk:121:17: the support of one of `pcas`'s gate straps of "bpc", as the rows place it
+  native.pcas.bpc.gate.3: folded_cascode.stk:121:17: the support of one of `pcas`'s gate straps of "bpc", as the rows place it
+  native.pcas.bpc.gate.4: folded_cascode.stk:121:17: the support of one of `pcas`'s gate straps of "bpc", as the rows place it
+  native.pcas.bpc.gate.5: folded_cascode.stk:121:17: the support of one of `pcas`'s gate straps of "bpc", as the rows place it
+  native.pcas.bpc.sd.6: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "bpc", as the rows place it
+  native.pcas.bpc.sd.7: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "bpc", as the rows place it
+  native.pcas.out.sd.8: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "out", as the rows place it
+  native.pcas.out.sd.9: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "out", as the rows place it
+  native.pcas.out.sd.10: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "out", as the rows place it
+  native.pcas.out.sd.11: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "out", as the rows place it
+  native.pcas.p1.sd.12: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p1", as the rows place it
+  native.pcas.p1.sd.13: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p1", as the rows place it
+  native.pcas.p1.sd.14: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p1", as the rows place it
+  native.pcas.p1.sd.15: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p1", as the rows place it
+  native.pcas.p1.sd.16: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p1", as the rows place it
+  native.pcas.p2.sd.17: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p2", as the rows place it
+  native.pcas.p2.sd.18: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p2", as the rows place it
+  native.pcas.p2.sd.19: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p2", as the rows place it
+  native.pcas.p2.sd.20: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p2", as the rows place it
+  native.pcas.p2.sd.21: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "p2", as the rows place it
+  native.pcas.pb.sd.22: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "pb", as the rows place it
+  native.pcas.pb.sd.23: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "pb", as the rows place it
+  native.pcas.pb.sd.24: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "pb", as the rows place it
+  native.pcas.pb.sd.25: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "pb", as the rows place it
+  native.pcas.vdd.sd.26: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "vdd", as the rows place it
+  native.pcas.vdd.sd.27: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "vdd", as the rows place it
+  native.pcas.x.sd.28: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "x", as the rows place it
+  native.pcas.x.sd.29: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "x", as the rows place it
+  native.pcas.x.sd.30: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "x", as the rows place it
+  native.pcas.x.sd.31: folded_cascode.stk:121:17: the support of one of `pcas`'s contacts of "x", as the rows place it
+  row.pcas: folded_cascode.stk:121:17: the bound of `pcas`, as the rows place it
+  metal.pcas.bpc: folded_cascode.stk:121:17: the metal on "bpc" of `pcas`, as the rows place it
+  metal.pcas.out: folded_cascode.stk:121:17: the metal on "out" of `pcas`, as the rows place it
+  metal.pcas.p1: folded_cascode.stk:121:17: the metal on "p1" of `pcas`, as the rows place it
+  metal.pcas.p2: folded_cascode.stk:121:17: the metal on "p2" of `pcas`, as the rows place it
+  metal.pcas.pb: folded_cascode.stk:121:17: the metal on "pb" of `pcas`, as the rows place it
+  metal.pcas.vdd: folded_cascode.stk:121:17: the metal on "vdd" of `pcas`, as the rows place it
+  metal.pcas.x: folded_cascode.stk:121:17: the metal on "x" of `pcas`, as the rows place it
+  native.vdd_mid.rail: folded_cascode.stk:123:17: the rail of `vdd_mid`, as the rows place it
+  row.vdd_mid: folded_cascode.stk:123:17: the bound of `vdd_mid`, as the rows place it
+  metal.vdd_mid.vdd: folded_cascode.stk:123:17: the metal on "vdd" of `vdd_mid`, as the rows place it
+  native.vss_mid.rail: folded_cascode.stk:124:17: the rail of `vss_mid`, as the rows place it
+  row.vss_mid: folded_cascode.stk:124:17: the bound of `vss_mid`, as the rows place it
+  metal.vss_mid.vss: folded_cascode.stk:124:17: the metal on "vss" of `vss_mid`, as the rows place it
+  native.ncas.bnc.gate.0: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "bnc", as the rows place it
+  native.ncas.bnc.gate.1: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "bnc", as the rows place it
+  native.ncas.bnc.gate.2: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "bnc", as the rows place it
+  native.ncas.bnc.gate.3: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "bnc", as the rows place it
+  native.ncas.bnc.gate.4: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "bnc", as the rows place it
+  native.ncas.bnc.gate.5: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "bnc", as the rows place it
+  native.ncas.ibias.gate.6: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "ibias", as the rows place it
+  native.ncas.ibias.gate.7: folded_cascode.stk:144:17: the support of one of `ncas`'s gate straps of "ibias", as the rows place it
+  native.ncas.bnc.sd.8: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "bnc", as the rows place it
+  native.ncas.bnc.sd.9: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "bnc", as the rows place it
+  native.ncas.bp.sd.10: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "bp", as the rows place it
+  native.ncas.bp.sd.11: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "bp", as the rows place it
+  native.ncas.bpc.sd.12: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "bpc", as the rows place it
+  native.ncas.bpc.sd.13: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "bpc", as the rows place it
+  native.ncas.f1.sd.14: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "f1", as the rows place it
+  native.ncas.f1.sd.15: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "f1", as the rows place it
+  native.ncas.f1.sd.16: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "f1", as the rows place it
+  native.ncas.f2.sd.17: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "f2", as the rows place it
+  native.ncas.f2.sd.18: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "f2", as the rows place it
+  native.ncas.f2.sd.19: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "f2", as the rows place it
+  native.ncas.nb.sd.20: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "nb", as the rows place it
+  native.ncas.nb.sd.21: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "nb", as the rows place it
+  native.ncas.nb.sd.22: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "nb", as the rows place it
+  native.ncas.nb.sd.23: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "nb", as the rows place it
+  native.ncas.out.sd.24: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "out", as the rows place it
+  native.ncas.out.sd.25: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "out", as the rows place it
+  native.ncas.vss.sd.26: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "vss", as the rows place it
+  native.ncas.vss.sd.27: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "vss", as the rows place it
+  native.ncas.vss.sd.28: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "vss", as the rows place it
+  native.ncas.vss.sd.29: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "vss", as the rows place it
+  native.ncas.x.sd.30: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "x", as the rows place it
+  native.ncas.x.sd.31: folded_cascode.stk:144:17: the support of one of `ncas`'s contacts of "x", as the rows place it
+  row.ncas: folded_cascode.stk:144:17: the bound of `ncas`, as the rows place it
+  metal.ncas.bnc: folded_cascode.stk:144:17: the metal on "bnc" of `ncas`, as the rows place it
+  metal.ncas.bp: folded_cascode.stk:144:17: the metal on "bp" of `ncas`, as the rows place it
+  metal.ncas.bpc: folded_cascode.stk:144:17: the metal on "bpc" of `ncas`, as the rows place it
+  metal.ncas.f1: folded_cascode.stk:144:17: the metal on "f1" of `ncas`, as the rows place it
+  metal.ncas.f2: folded_cascode.stk:144:17: the metal on "f2" of `ncas`, as the rows place it
+  metal.ncas.ibias: folded_cascode.stk:144:17: the metal on "ibias" of `ncas`, as the rows place it
+  metal.ncas.nb: folded_cascode.stk:144:17: the metal on "nb" of `ncas`, as the rows place it
+  metal.ncas.out: folded_cascode.stk:144:17: the metal on "out" of `ncas`, as the rows place it
+  metal.ncas.vss: folded_cascode.stk:144:17: the metal on "vss" of `ncas`, as the rows place it
+  metal.ncas.x: folded_cascode.stk:144:17: the metal on "x" of `ncas`, as the rows place it
+  native.sink1.ibias.gate.0: folded_cascode.stk:173:17: the support of one of `sink1`'s gate straps of "ibias", as the rows place it
+  native.sink1.f1.sd.1: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f1", as the rows place it
+  native.sink1.f1.sd.2: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f1", as the rows place it
+  native.sink1.f1.sd.3: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f1", as the rows place it
+  native.sink1.f1.sd.4: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f1", as the rows place it
+  native.sink1.f1.sd.5: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f1", as the rows place it
+  native.sink1.f1.sd.6: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f1", as the rows place it
+  native.sink1.f2.sd.7: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f2", as the rows place it
+  native.sink1.f2.sd.8: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f2", as the rows place it
+  native.sink1.f2.sd.9: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f2", as the rows place it
+  native.sink1.f2.sd.10: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f2", as the rows place it
+  native.sink1.f2.sd.11: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f2", as the rows place it
+  native.sink1.f2.sd.12: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "f2", as the rows place it
+  native.sink1.vss.sd.13: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.14: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.15: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.16: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.17: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.18: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.19: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.20: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.21: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.22: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.23: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.24: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  native.sink1.vss.sd.25: folded_cascode.stk:173:17: the support of one of `sink1`'s contacts of "vss", as the rows place it
+  row.sink1: folded_cascode.stk:173:17: the bound of `sink1`, as the rows place it
+  metal.sink1.f1: folded_cascode.stk:173:17: the metal on "f1" of `sink1`, as the rows place it
+  metal.sink1.f2: folded_cascode.stk:173:17: the metal on "f2" of `sink1`, as the rows place it
+  metal.sink1.ibias: folded_cascode.stk:173:17: the metal on "ibias" of `sink1`, as the rows place it
+  metal.sink1.vss: folded_cascode.stk:173:17: the metal on "vss" of `sink1`, as the rows place it
+  native.vss_sink.rail: folded_cascode.stk:192:17: the rail of `vss_sink`, as the rows place it
+  row.vss_sink: folded_cascode.stk:192:17: the bound of `vss_sink`, as the rows place it
+  metal.vss_sink.vss: folded_cascode.stk:192:17: the metal on "vss" of `vss_sink`, as the rows place it
+  native.sink2.ibias.gate.0: folded_cascode.stk:194:17: the support of one of `sink2`'s gate straps of "ibias", as the rows place it
+  native.sink2.f1.sd.1: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f1", as the rows place it
+  native.sink2.f1.sd.2: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f1", as the rows place it
+  native.sink2.f1.sd.3: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f1", as the rows place it
+  native.sink2.f1.sd.4: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f1", as the rows place it
+  native.sink2.f1.sd.5: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f1", as the rows place it
+  native.sink2.f1.sd.6: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f1", as the rows place it
+  native.sink2.f2.sd.7: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f2", as the rows place it
+  native.sink2.f2.sd.8: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f2", as the rows place it
+  native.sink2.f2.sd.9: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f2", as the rows place it
+  native.sink2.f2.sd.10: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f2", as the rows place it
+  native.sink2.f2.sd.11: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f2", as the rows place it
+  native.sink2.f2.sd.12: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "f2", as the rows place it
+  native.sink2.ibias.sd.13: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "ibias", as the rows place it
+  native.sink2.ibias.sd.14: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "ibias", as the rows place it
+  native.sink2.vss.sd.15: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.16: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.17: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.18: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.19: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.20: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.21: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.22: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.23: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.24: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.25: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.26: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  native.sink2.vss.sd.27: folded_cascode.stk:194:17: the support of one of `sink2`'s contacts of "vss", as the rows place it
+  row.sink2: folded_cascode.stk:194:17: the bound of `sink2`, as the rows place it
+  metal.sink2.f1: folded_cascode.stk:194:17: the metal on "f1" of `sink2`, as the rows place it
+  metal.sink2.f2: folded_cascode.stk:194:17: the metal on "f2" of `sink2`, as the rows place it
+  metal.sink2.ibias: folded_cascode.stk:194:17: the metal on "ibias" of `sink2`, as the rows place it
+  metal.sink2.vss: folded_cascode.stk:194:17: the metal on "vss" of `sink2`, as the rows place it
+  native.quad1.inn.gate.0: folded_cascode.stk:237:17: the support of one of `quad1`'s gate straps of "inn", as the rows place it
+  native.quad1.inn.gate.1: folded_cascode.stk:237:17: the support of one of `quad1`'s gate straps of "inn", as the rows place it
+  native.quad1.inp.gate.2: folded_cascode.stk:237:17: the support of one of `quad1`'s gate straps of "inp", as the rows place it
+  native.quad1.inp.gate.3: folded_cascode.stk:237:17: the support of one of `quad1`'s gate straps of "inp", as the rows place it
+  native.quad1.f1.sd.4: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f1", as the rows place it
+  native.quad1.f1.sd.5: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f1", as the rows place it
+  native.quad1.f1.sd.6: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f1", as the rows place it
+  native.quad1.f1.sd.7: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f1", as the rows place it
+  native.quad1.f1.sd.8: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f1", as the rows place it
+  native.quad1.f1.sd.9: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f1", as the rows place it
+  native.quad1.f2.sd.10: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f2", as the rows place it
+  native.quad1.f2.sd.11: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f2", as the rows place it
+  native.quad1.f2.sd.12: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f2", as the rows place it
+  native.quad1.f2.sd.13: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f2", as the rows place it
+  native.quad1.f2.sd.14: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f2", as the rows place it
+  native.quad1.f2.sd.15: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "f2", as the rows place it
+  native.quad1.tail.sd.16: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.17: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.18: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.19: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.20: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.21: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.22: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.23: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.24: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.25: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.26: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.27: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.28: folded_cascode.stk:237:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  row.quad1: folded_cascode.stk:237:17: the bound of `quad1`, as the rows place it
+  metal.quad1.f1: folded_cascode.stk:237:17: the metal on "f1" of `quad1`, as the rows place it
+  metal.quad1.f2: folded_cascode.stk:237:17: the metal on "f2" of `quad1`, as the rows place it
+  metal.quad1.inn: folded_cascode.stk:237:17: the metal on "inn" of `quad1`, as the rows place it
+  metal.quad1.inp: folded_cascode.stk:237:17: the metal on "inp" of `quad1`, as the rows place it
+  metal.quad1.tail: folded_cascode.stk:237:17: the metal on "tail" of `quad1`, as the rows place it
+  native.quad2.inn.gate.0: folded_cascode.stk:267:17: the support of one of `quad2`'s gate straps of "inn", as the rows place it
+  native.quad2.inn.gate.1: folded_cascode.stk:267:17: the support of one of `quad2`'s gate straps of "inn", as the rows place it
+  native.quad2.inp.gate.2: folded_cascode.stk:267:17: the support of one of `quad2`'s gate straps of "inp", as the rows place it
+  native.quad2.inp.gate.3: folded_cascode.stk:267:17: the support of one of `quad2`'s gate straps of "inp", as the rows place it
+  native.quad2.f1.sd.4: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f1", as the rows place it
+  native.quad2.f1.sd.5: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f1", as the rows place it
+  native.quad2.f1.sd.6: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f1", as the rows place it
+  native.quad2.f1.sd.7: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f1", as the rows place it
+  native.quad2.f1.sd.8: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f1", as the rows place it
+  native.quad2.f1.sd.9: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f1", as the rows place it
+  native.quad2.f2.sd.10: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f2", as the rows place it
+  native.quad2.f2.sd.11: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f2", as the rows place it
+  native.quad2.f2.sd.12: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f2", as the rows place it
+  native.quad2.f2.sd.13: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f2", as the rows place it
+  native.quad2.f2.sd.14: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f2", as the rows place it
+  native.quad2.f2.sd.15: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "f2", as the rows place it
+  native.quad2.tail.sd.16: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.17: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.18: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.19: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.20: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.21: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.22: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.23: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.24: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.25: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.26: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.27: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.28: folded_cascode.stk:267:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  row.quad2: folded_cascode.stk:267:17: the bound of `quad2`, as the rows place it
+  metal.quad2.f1: folded_cascode.stk:267:17: the metal on "f1" of `quad2`, as the rows place it
+  metal.quad2.f2: folded_cascode.stk:267:17: the metal on "f2" of `quad2`, as the rows place it
+  metal.quad2.inn: folded_cascode.stk:267:17: the metal on "inn" of `quad2`, as the rows place it
+  metal.quad2.inp: folded_cascode.stk:267:17: the metal on "inp" of `quad2`, as the rows place it
+  metal.quad2.tail: folded_cascode.stk:267:17: the metal on "tail" of `quad2`, as the rows place it
+  native.tail_tap.rail: folded_cascode.stk:283:17: the rail of `tail_tap`, as the rows place it
+  row.tail_tap: folded_cascode.stk:283:17: the bound of `tail_tap`, as the rows place it
+  metal.tail_tap.tail: folded_cascode.stk:283:17: the metal on "tail" of `tail_tap`, as the rows place it
+  native.vss_tail.rail: folded_cascode.stk:284:17: the rail of `vss_tail`, as the rows place it
+  row.vss_tail: folded_cascode.stk:284:17: the bound of `vss_tail`, as the rows place it
+  metal.vss_tail.vss: folded_cascode.stk:284:17: the metal on "vss" of `vss_tail`, as the rows place it
+  native.tail.bp.gate.0: folded_cascode.stk:286:17: the support of one of `tail`'s gate straps of "bp", as the rows place it
+  native.tail.bp.gate.1: folded_cascode.stk:286:17: the support of one of `tail`'s gate straps of "bp", as the rows place it
+  native.tail.bp.gate.2: folded_cascode.stk:286:17: the support of one of `tail`'s gate straps of "bp", as the rows place it
+  native.tail.bnc.sd.3: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "bnc", as the rows place it
+  native.tail.bnc.sd.4: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "bnc", as the rows place it
+  native.tail.bp.sd.5: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "bp", as the rows place it
+  native.tail.bp.sd.6: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "bp", as the rows place it
+  native.tail.tail.sd.7: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.8: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.9: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.10: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.11: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.12: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.13: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.14: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.15: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.16: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.17: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.18: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.vdd.sd.19: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.20: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.21: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.22: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.23: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.24: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.25: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.26: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.27: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.28: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.29: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.30: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.31: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.32: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  native.tail.vdd.sd.33: folded_cascode.stk:286:17: the support of one of `tail`'s contacts of "vdd", as the rows place it
+  row.tail: folded_cascode.stk:286:17: the bound of `tail`, as the rows place it
+  metal.tail.bnc: folded_cascode.stk:286:17: the metal on "bnc" of `tail`, as the rows place it
+  metal.tail.bp: folded_cascode.stk:286:17: the metal on "bp" of `tail`, as the rows place it
+  metal.tail.tail: folded_cascode.stk:286:17: the metal on "tail" of `tail`, as the rows place it
+  metal.tail.vdd: folded_cascode.stk:286:17: the metal on "vdd" of `tail`, as the rows place it
+  native.vdd_bot.rail: folded_cascode.stk:294:17: the rail of `vdd_bot`, as the rows place it
   row.vdd_bot: folded_cascode.stk:294:17: the bound of `vdd_bot`, as the rows place it
+  metal.vdd_bot.vdd: folded_cascode.stk:294:17: the metal on "vdd" of `vdd_bot`, as the rows place it

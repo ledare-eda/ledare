@@ -3,7 +3,8 @@
 the lowering's own message gives it; the limits that the lowering solved
 at, which the report records, of what it drew and of its failure, and the
 limit that a failure met; where the tracks and columns of the expansion's
-index stand by the points that a lowering placed; the lowering's
+index stand by the points that a lowering placed; the places of a located
+failure's names as records; the lowering's
 objective's levels and its passes' work as the report holds them; the
 report's text, which reads back as itself, and its file, written through
 a new file and never through a link; `--limits`, read and handed to
@@ -47,6 +48,7 @@ from ledare.layout.routing.lowering.results import (
     PassWork,
     Work,
 )
+from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -270,6 +272,44 @@ def _outcome(
         outcome.failed(stage, "failed", error)
     outcome.lowered = lowered
     return outcome
+
+
+class PlacesTest(unittest.TestCase):
+    def test_a_located_failure_holds_its_places_as_records(self) -> None:
+        # Each name that a lowering's failure places, as the harness's draw
+        # locates it (`diagram.placed`), in its order: its name, its range,
+        # its line and column and what it is.
+        outcome = _outcome("lowering", WorkLimit("decide", "x", Limit("work", 1.0), ()))
+        outcome.places = (
+            diagram.Placed(
+                "v@t", diagram.Place(40, 47, "the via where `v` joins"), 3, 9
+            ),
+            diagram.Placed("row.m1", diagram.Place(12, 30, "the bound of `m1`"), 2, 5),
+        )
+        found = report.report(outcome, "text")
+        self.assertEqual(
+            list(found.outcome.places),
+            [
+                pb.Place(
+                    name="v@t",
+                    start=40,
+                    end=47,
+                    line=3,
+                    column=9,
+                    what="the via where `v` joins",
+                ),
+                pb.Place(
+                    name="row.m1",
+                    start=12,
+                    end=30,
+                    line=2,
+                    column=5,
+                    what="the bound of `m1`",
+                ),
+            ],
+        )
+        # A draw that passed holds none.
+        self.assertEqual(list(report.report(_outcome(None), "text").outcome.places), [])
 
 
 class SolvedAtTest(unittest.TestCase):

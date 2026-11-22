@@ -379,9 +379,12 @@ layout_action_test(
 # `layout`, which holds none of cut.stk's lines where they stand there, and
 # the expansion's refusal of a wire of its own layout names that and the
 # line, quoting it, never cut.stk at a line of a subcell's, through the
-# build's steps and through Stick's programs alone; and its drawing step's
-# lowering's conflict alike, its rows placed again. Small: its steps take a
-# few seconds.
+# build's steps and through Stick's programs alone; its drawing step's
+# lowering's conflict alike, its rows placed again; a subcell's own
+# lowering's conflict and its rows' refusal, through its chain's steps and in
+# a tool's process, at its derived source's lines; and a note's edit, which
+# leaves each subcell's files and expansion the build's, byte for byte.
+# Small: its steps take a few seconds.
 py_test(
     name = "cut_diagnostics_test",
     size = "small",
@@ -416,8 +419,15 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
     deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
         "@rules_python//python/runfiles",
     ],
 )

@@ -3983,19 +3983,142 @@ provenance:
   left_end(tails), vss_right, right_end(tails)/vss_right/body-top: resistor_preamp.stk:36:17: the hold of `vss_right` within the width of `tails`, as `columns` writes it between the band's ends
   left_end(tail2), vss_right, right_end(tail2)/vss_right/body-top: resistor_preamp.stk:36:17: the hold of `vss_right` within the width of `tail2`, as `columns` writes it between the band's ends
   left_end(base), vss_right, right_end(base)/vss_right/body-top: resistor_preamp.stk:36:17: the hold of `vss_right` within the width of `base`, as `columns` writes it between the band's ends
+  native.loads.R1.a: resistor_preamp.stk:45:17: the support of one of `loads`'s terminals of "vdd", as the rows place it
+  native.loads.R1.b: resistor_preamp.stk:45:17: the support of one of `loads`'s terminals of "outn", as the rows place it
+  native.loads.R2.a: resistor_preamp.stk:45:17: the support of one of `loads`'s terminals of "vdd", as the rows place it
+  native.loads.R2.b: resistor_preamp.stk:45:17: the support of one of `loads`'s terminals of "outp", as the rows place it
   native.loads.rail: resistor_preamp.stk:45:17: the rail of `loads`, as the rows place it
   row.loads: resistor_preamp.stk:45:17: the bound of `loads`, as the rows place it
+  metal.loads.outn: resistor_preamp.stk:45:17: the metal on "outn" of `loads`, as the rows place it
+  metal.loads.outp: resistor_preamp.stk:45:17: the metal on "outp" of `loads`, as the rows place it
+  metal.loads.vdd: resistor_preamp.stk:45:17: the metal on "vdd" of `loads`, as the rows place it
+  metal.loads.vss: resistor_preamp.stk:45:17: the metal on "vss" of `loads`, as the rows place it
+  native.upper.rail: resistor_preamp.stk:54:17: the rail of `upper`, as the rows place it
   row.upper: resistor_preamp.stk:54:17: the bound of `upper`, as the rows place it
+  metal.upper.vss: resistor_preamp.stk:54:17: the metal on "vss" of `upper`, as the rows place it
+  native.quad1.inn.gate.0: resistor_preamp.stk:66:17: the support of one of `quad1`'s gate straps of "inn", as the rows place it
+  native.quad1.inn.gate.1: resistor_preamp.stk:66:17: the support of one of `quad1`'s gate straps of "inn", as the rows place it
+  native.quad1.inp.gate.2: resistor_preamp.stk:66:17: the support of one of `quad1`'s gate straps of "inp", as the rows place it
+  native.quad1.inp.gate.3: resistor_preamp.stk:66:17: the support of one of `quad1`'s gate straps of "inp", as the rows place it
+  native.quad1.vss.gate.4: resistor_preamp.stk:66:17: the support of one of `quad1`'s gate straps of "vss", as the rows place it
+  native.quad1.vss.gate.5: resistor_preamp.stk:66:17: the support of one of `quad1`'s gate straps of "vss", as the rows place it
+  native.quad1.outn.sd.6: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outn", as the rows place it
+  native.quad1.outn.sd.7: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outn", as the rows place it
+  native.quad1.outn.sd.8: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outn", as the rows place it
+  native.quad1.outn.sd.9: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outn", as the rows place it
+  native.quad1.outp.sd.10: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outp", as the rows place it
+  native.quad1.outp.sd.11: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outp", as the rows place it
+  native.quad1.outp.sd.12: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outp", as the rows place it
+  native.quad1.outp.sd.13: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "outp", as the rows place it
+  native.quad1.tail.sd.14: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.15: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.16: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.17: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.18: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.19: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.20: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.21: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.22: resistor_preamp.stk:66:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
   row.quad1: resistor_preamp.stk:66:17: the bound of `quad1`, as the rows place it
+  metal.quad1.inn: resistor_preamp.stk:66:17: the metal on "inn" of `quad1`, as the rows place it
+  metal.quad1.inp: resistor_preamp.stk:66:17: the metal on "inp" of `quad1`, as the rows place it
+  metal.quad1.outn: resistor_preamp.stk:66:17: the metal on "outn" of `quad1`, as the rows place it
+  metal.quad1.outp: resistor_preamp.stk:66:17: the metal on "outp" of `quad1`, as the rows place it
+  metal.quad1.tail: resistor_preamp.stk:66:17: the metal on "tail" of `quad1`, as the rows place it
+  metal.quad1.vss: resistor_preamp.stk:66:17: the metal on "vss" of `quad1`, as the rows place it
+  native.mid.rail: resistor_preamp.stk:75:17: the rail of `mid`, as the rows place it
   row.mid: resistor_preamp.stk:75:17: the bound of `mid`, as the rows place it
+  metal.mid.vss: resistor_preamp.stk:75:17: the metal on "vss" of `mid`, as the rows place it
+  native.quad2.inn.gate.0: resistor_preamp.stk:87:17: the support of one of `quad2`'s gate straps of "inn", as the rows place it
+  native.quad2.inn.gate.1: resistor_preamp.stk:87:17: the support of one of `quad2`'s gate straps of "inn", as the rows place it
+  native.quad2.inp.gate.2: resistor_preamp.stk:87:17: the support of one of `quad2`'s gate straps of "inp", as the rows place it
+  native.quad2.inp.gate.3: resistor_preamp.stk:87:17: the support of one of `quad2`'s gate straps of "inp", as the rows place it
+  native.quad2.vss.gate.4: resistor_preamp.stk:87:17: the support of one of `quad2`'s gate straps of "vss", as the rows place it
+  native.quad2.vss.gate.5: resistor_preamp.stk:87:17: the support of one of `quad2`'s gate straps of "vss", as the rows place it
+  native.quad2.outn.sd.6: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outn", as the rows place it
+  native.quad2.outn.sd.7: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outn", as the rows place it
+  native.quad2.outn.sd.8: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outn", as the rows place it
+  native.quad2.outn.sd.9: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outn", as the rows place it
+  native.quad2.outp.sd.10: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outp", as the rows place it
+  native.quad2.outp.sd.11: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outp", as the rows place it
+  native.quad2.outp.sd.12: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outp", as the rows place it
+  native.quad2.outp.sd.13: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "outp", as the rows place it
+  native.quad2.tail.sd.14: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.15: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.16: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.17: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.18: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.19: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.20: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.21: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.22: resistor_preamp.stk:87:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
   row.quad2: resistor_preamp.stk:87:17: the bound of `quad2`, as the rows place it
+  metal.quad2.inn: resistor_preamp.stk:87:17: the metal on "inn" of `quad2`, as the rows place it
+  metal.quad2.inp: resistor_preamp.stk:87:17: the metal on "inp" of `quad2`, as the rows place it
+  metal.quad2.outn: resistor_preamp.stk:87:17: the metal on "outn" of `quad2`, as the rows place it
+  metal.quad2.outp: resistor_preamp.stk:87:17: the metal on "outp" of `quad2`, as the rows place it
+  metal.quad2.tail: resistor_preamp.stk:87:17: the metal on "tail" of `quad2`, as the rows place it
+  metal.quad2.vss: resistor_preamp.stk:87:17: the metal on "vss" of `quad2`, as the rows place it
+  native.lower.rail: resistor_preamp.stk:96:17: the rail of `lower`, as the rows place it
   row.lower: resistor_preamp.stk:96:17: the bound of `lower`, as the rows place it
+  metal.lower.vss: resistor_preamp.stk:96:17: the metal on "vss" of `lower`, as the rows place it
+  native.replica.inn.gate.0: resistor_preamp.stk:101:17: the support of one of `replica`'s gate straps of "inn", as the rows place it
+  native.replica.inp.gate.1: resistor_preamp.stk:101:17: the support of one of `replica`'s gate straps of "inp", as the rows place it
+  native.replica.vss.gate.2: resistor_preamp.stk:101:17: the support of one of `replica`'s gate straps of "vss", as the rows place it
+  native.replica.vss.gate.3: resistor_preamp.stk:101:17: the support of one of `replica`'s gate straps of "vss", as the rows place it
+  native.replica.ibias.sd.4: resistor_preamp.stk:101:17: the support of one of `replica`'s contacts of "ibias", as the rows place it
+  native.replica.ibias.sd.5: resistor_preamp.stk:101:17: the support of one of `replica`'s contacts of "ibias", as the rows place it
+  native.replica.ref.sd.6: resistor_preamp.stk:101:17: the support of one of `replica`'s contacts of "ref", as the rows place it
+  native.replica.ref.sd.7: resistor_preamp.stk:101:17: the support of one of `replica`'s contacts of "ref", as the rows place it
+  native.replica.ref.sd.8: resistor_preamp.stk:101:17: the support of one of `replica`'s contacts of "ref", as the rows place it
   row.replica: resistor_preamp.stk:101:17: the bound of `replica`, as the rows place it
+  metal.replica.ibias: resistor_preamp.stk:101:17: the metal on "ibias" of `replica`, as the rows place it
+  metal.replica.inn: resistor_preamp.stk:101:17: the metal on "inn" of `replica`, as the rows place it
+  metal.replica.inp: resistor_preamp.stk:101:17: the metal on "inp" of `replica`, as the rows place it
+  metal.replica.ref: resistor_preamp.stk:101:17: the metal on "ref" of `replica`, as the rows place it
+  metal.replica.vss: resistor_preamp.stk:101:17: the metal on "vss" of `replica`, as the rows place it
+  native.reference.ibias.gate.0: resistor_preamp.stk:105:17: the support of one of `reference`'s gate straps of "ibias", as the rows place it
+  native.reference.ref.sd.1: resistor_preamp.stk:105:17: the support of one of `reference`'s contacts of "ref", as the rows place it
+  native.reference.vss.sd.2: resistor_preamp.stk:105:17: the support of one of `reference`'s contacts of "vss", as the rows place it
+  native.reference.vss.sd.3: resistor_preamp.stk:105:17: the support of one of `reference`'s contacts of "vss", as the rows place it
   row.reference: resistor_preamp.stk:105:17: the bound of `reference`, as the rows place it
-  row.bias: resistor_preamp.stk:107:17: the bound of `bias`, as the rows place it
-  row.tail1: resistor_preamp.stk:115:17: the bound of `tail1`, as the rows place it
-  row.tails: resistor_preamp.stk:117:17: the bound of `tails`, as the rows place it
-  row.tail2: resistor_preamp.stk:119:17: the bound of `tail2`, as the rows place it
-  row.base: resistor_preamp.stk:121:17: the bound of `base`, as the rows place it
+  metal.reference.ibias: resistor_preamp.stk:105:17: the metal on "ibias" of `reference`, as the rows place it
+  metal.reference.ref: resistor_preamp.stk:105:17: the metal on "ref" of `reference`, as the rows place it
+  metal.reference.vss: resistor_preamp.stk:105:17: the metal on "vss" of `reference`, as the rows place it
   native.bias.rail: resistor_preamp.stk:107:17: the rail of `bias`, as the rows place it
+  row.bias: resistor_preamp.stk:107:17: the bound of `bias`, as the rows place it
+  metal.bias.vss: resistor_preamp.stk:107:17: the metal on "vss" of `bias`, as the rows place it
+  native.tail1.ibias.gate.0: resistor_preamp.stk:115:17: the support of one of `tail1`'s gate straps of "ibias", as the rows place it
+  native.tail1.tail.sd.1: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "tail", as the rows place it
+  native.tail1.tail.sd.2: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "tail", as the rows place it
+  native.tail1.tail.sd.3: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "tail", as the rows place it
+  native.tail1.tail.sd.4: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "tail", as the rows place it
+  native.tail1.vss.sd.5: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "vss", as the rows place it
+  native.tail1.vss.sd.6: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "vss", as the rows place it
+  native.tail1.vss.sd.7: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "vss", as the rows place it
+  native.tail1.vss.sd.8: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "vss", as the rows place it
+  native.tail1.vss.sd.9: resistor_preamp.stk:115:17: the support of one of `tail1`'s contacts of "vss", as the rows place it
+  row.tail1: resistor_preamp.stk:115:17: the bound of `tail1`, as the rows place it
+  metal.tail1.ibias: resistor_preamp.stk:115:17: the metal on "ibias" of `tail1`, as the rows place it
+  metal.tail1.tail: resistor_preamp.stk:115:17: the metal on "tail" of `tail1`, as the rows place it
+  metal.tail1.vss: resistor_preamp.stk:115:17: the metal on "vss" of `tail1`, as the rows place it
   native.tails.rail: resistor_preamp.stk:117:17: the rail of `tails`, as the rows place it
+  row.tails: resistor_preamp.stk:117:17: the bound of `tails`, as the rows place it
+  metal.tails.vss: resistor_preamp.stk:117:17: the metal on "vss" of `tails`, as the rows place it
+  native.tail2.ibias.gate.0: resistor_preamp.stk:119:17: the support of one of `tail2`'s gate straps of "ibias", as the rows place it
+  native.tail2.tail.sd.1: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "tail", as the rows place it
+  native.tail2.tail.sd.2: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "tail", as the rows place it
+  native.tail2.tail.sd.3: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "tail", as the rows place it
+  native.tail2.tail.sd.4: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "tail", as the rows place it
+  native.tail2.vss.sd.5: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "vss", as the rows place it
+  native.tail2.vss.sd.6: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "vss", as the rows place it
+  native.tail2.vss.sd.7: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "vss", as the rows place it
+  native.tail2.vss.sd.8: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "vss", as the rows place it
+  native.tail2.vss.sd.9: resistor_preamp.stk:119:17: the support of one of `tail2`'s contacts of "vss", as the rows place it
+  row.tail2: resistor_preamp.stk:119:17: the bound of `tail2`, as the rows place it
+  metal.tail2.ibias: resistor_preamp.stk:119:17: the metal on "ibias" of `tail2`, as the rows place it
+  metal.tail2.tail: resistor_preamp.stk:119:17: the metal on "tail" of `tail2`, as the rows place it
+  metal.tail2.vss: resistor_preamp.stk:119:17: the metal on "vss" of `tail2`, as the rows place it
+  native.base.rail: resistor_preamp.stk:121:17: the rail of `base`, as the rows place it
+  row.base: resistor_preamp.stk:121:17: the bound of `base`, as the rows place it
+  metal.base.vss: resistor_preamp.stk:121:17: the metal on "vss" of `base`, as the rows place it

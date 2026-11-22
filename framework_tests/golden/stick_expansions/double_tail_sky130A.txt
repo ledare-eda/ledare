@@ -1891,11 +1891,98 @@ provenance:
   left_end(latch_p), l, right_end(latch_p)/l/t_gates-t_clkb: double_tail.stk:24:17: the hold of `l` within the width of `latch_p`, as `columns` writes it between the band's ends
   left_end(vss), d, right_end(vss)/d/t_clk-t_gates: double_tail.stk:25:17: the hold of `d` within the width of `vss`, as `columns` writes it between the band's ends
   native.vdd_top.rail: double_tail.stk:34:17: the rail of `vdd_top`, as the rows place it
-  native.vdd_bottom.rail: double_tail.stk:134:17: the rail of `vdd_bottom`, as the rows place it
   row.vdd_top: double_tail.stk:34:17: the bound of `vdd_top`, as the rows place it
+  metal.vdd_top.vdd: double_tail.stk:34:17: the metal on "vdd" of `vdd_top`, as the rows place it
+  native.latch_p.clk.gate.0: double_tail.stk:36:17: the support of one of `latch_p`'s gate straps of "clk", as the rows place it
+  native.latch_p.clk.gate.1: double_tail.stk:36:17: the support of one of `latch_p`'s gate straps of "clk", as the rows place it
+  native.latch_p.clkb.gate.2: double_tail.stk:36:17: the support of one of `latch_p`'s gate straps of "clkb", as the rows place it
+  native.latch_p.clkb.gate.3: double_tail.stk:36:17: the support of one of `latch_p`'s gate straps of "clkb", as the rows place it
+  native.latch_p.outn.gate.4: double_tail.stk:36:17: the support of one of `latch_p`'s gate straps of "outn", as the rows place it
+  native.latch_p.outp.gate.5: double_tail.stk:36:17: the support of one of `latch_p`'s gate straps of "outp", as the rows place it
+  native.latch_p.outn.sd.6: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "outn", as the rows place it
+  native.latch_p.outp.sd.7: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "outp", as the rows place it
+  native.latch_p.tail2.sd.8: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.9: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.10: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.11: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.12: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.13: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.14: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.15: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.16: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.17: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.tail2.sd.18: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "tail2", as the rows place it
+  native.latch_p.vdd.sd.19: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "vdd", as the rows place it
+  native.latch_p.vdd.sd.20: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "vdd", as the rows place it
+  native.latch_p.vdd.sd.21: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "vdd", as the rows place it
+  native.latch_p.vdd.sd.22: double_tail.stk:36:17: the support of one of `latch_p`'s contacts of "vdd", as the rows place it
   row.latch_p: double_tail.stk:36:17: the bound of `latch_p`, as the rows place it
+  metal.latch_p.clk: double_tail.stk:36:17: the metal on "clk" of `latch_p`, as the rows place it
+  metal.latch_p.clkb: double_tail.stk:36:17: the metal on "clkb" of `latch_p`, as the rows place it
+  metal.latch_p.outn: double_tail.stk:36:17: the metal on "outn" of `latch_p`, as the rows place it
+  metal.latch_p.outp: double_tail.stk:36:17: the metal on "outp" of `latch_p`, as the rows place it
+  metal.latch_p.tail2: double_tail.stk:36:17: the metal on "tail2" of `latch_p`, as the rows place it
+  metal.latch_p.vdd: double_tail.stk:36:17: the metal on "vdd" of `latch_p`, as the rows place it
+  native.latch_n.fn.gate.0: double_tail.stk:70:17: the support of one of `latch_n`'s gate straps of "fn", as the rows place it
+  native.latch_n.fp.gate.1: double_tail.stk:70:17: the support of one of `latch_n`'s gate straps of "fp", as the rows place it
+  native.latch_n.outn.gate.2: double_tail.stk:70:17: the support of one of `latch_n`'s gate straps of "outn", as the rows place it
+  native.latch_n.outp.gate.3: double_tail.stk:70:17: the support of one of `latch_n`'s gate straps of "outp", as the rows place it
+  native.latch_n.outn.sd.4: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "outn", as the rows place it
+  native.latch_n.outn.sd.5: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "outn", as the rows place it
+  native.latch_n.outp.sd.6: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "outp", as the rows place it
+  native.latch_n.outp.sd.7: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "outp", as the rows place it
+  native.latch_n.vss.sd.8: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "vss", as the rows place it
+  native.latch_n.vss.sd.9: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "vss", as the rows place it
+  native.latch_n.vss.sd.10: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "vss", as the rows place it
+  native.latch_n.vss.sd.11: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "vss", as the rows place it
+  native.latch_n.vss.sd.12: double_tail.stk:70:17: the support of one of `latch_n`'s contacts of "vss", as the rows place it
   row.latch_n: double_tail.stk:70:17: the bound of `latch_n`, as the rows place it
+  metal.latch_n.fn: double_tail.stk:70:17: the metal on "fn" of `latch_n`, as the rows place it
+  metal.latch_n.fp: double_tail.stk:70:17: the metal on "fp" of `latch_n`, as the rows place it
+  metal.latch_n.outn: double_tail.stk:70:17: the metal on "outn" of `latch_n`, as the rows place it
+  metal.latch_n.outp: double_tail.stk:70:17: the metal on "outp" of `latch_n`, as the rows place it
+  metal.latch_n.vss: double_tail.stk:70:17: the metal on "vss" of `latch_n`, as the rows place it
+  native.vss.rail: double_tail.stk:80:17: the rail of `vss`, as the rows place it
   row.vss: double_tail.stk:80:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: double_tail.stk:80:17: the metal on "vss" of `vss`, as the rows place it
+  native.input.clk.gate.0: double_tail.stk:92:17: the support of one of `input`'s gate straps of "clk", as the rows place it
+  native.input.inn.gate.1: double_tail.stk:92:17: the support of one of `input`'s gate straps of "inn", as the rows place it
+  native.input.inp.gate.2: double_tail.stk:92:17: the support of one of `input`'s gate straps of "inp", as the rows place it
+  native.input.fn.sd.3: double_tail.stk:92:17: the support of one of `input`'s contacts of "fn", as the rows place it
+  native.input.fn.sd.4: double_tail.stk:92:17: the support of one of `input`'s contacts of "fn", as the rows place it
+  native.input.fp.sd.5: double_tail.stk:92:17: the support of one of `input`'s contacts of "fp", as the rows place it
+  native.input.fp.sd.6: double_tail.stk:92:17: the support of one of `input`'s contacts of "fp", as the rows place it
+  native.input.tail1.sd.7: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.8: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.9: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.10: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.11: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.12: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.13: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.tail1.sd.14: double_tail.stk:92:17: the support of one of `input`'s contacts of "tail1", as the rows place it
+  native.input.vss.sd.15: double_tail.stk:92:17: the support of one of `input`'s contacts of "vss", as the rows place it
   row.input: double_tail.stk:92:17: the bound of `input`, as the rows place it
+  metal.input.clk: double_tail.stk:92:17: the metal on "clk" of `input`, as the rows place it
+  metal.input.fn: double_tail.stk:92:17: the metal on "fn" of `input`, as the rows place it
+  metal.input.fp: double_tail.stk:92:17: the metal on "fp" of `input`, as the rows place it
+  metal.input.inn: double_tail.stk:92:17: the metal on "inn" of `input`, as the rows place it
+  metal.input.inp: double_tail.stk:92:17: the metal on "inp" of `input`, as the rows place it
+  metal.input.tail1: double_tail.stk:92:17: the metal on "tail1" of `input`, as the rows place it
+  metal.input.vss: double_tail.stk:92:17: the metal on "vss" of `input`, as the rows place it
+  native.precharge.clk.gate.0: double_tail.stk:124:17: the support of one of `precharge`'s gate straps of "clk", as the rows place it
+  native.precharge.clkb.gate.1: double_tail.stk:124:17: the support of one of `precharge`'s gate straps of "clkb", as the rows place it
+  native.precharge.clkb.gate.2: double_tail.stk:124:17: the support of one of `precharge`'s gate straps of "clkb", as the rows place it
+  native.precharge.fn.sd.3: double_tail.stk:124:17: the support of one of `precharge`'s contacts of "fn", as the rows place it
+  native.precharge.fn.sd.4: double_tail.stk:124:17: the support of one of `precharge`'s contacts of "fn", as the rows place it
+  native.precharge.fp.sd.5: double_tail.stk:124:17: the support of one of `precharge`'s contacts of "fp", as the rows place it
+  native.precharge.fp.sd.6: double_tail.stk:124:17: the support of one of `precharge`'s contacts of "fp", as the rows place it
+  native.precharge.vdd.sd.7: double_tail.stk:124:17: the support of one of `precharge`'s contacts of "vdd", as the rows place it
   row.precharge: double_tail.stk:124:17: the bound of `precharge`, as the rows place it
+  metal.precharge.clk: double_tail.stk:124:17: the metal on "clk" of `precharge`, as the rows place it
+  metal.precharge.clkb: double_tail.stk:124:17: the metal on "clkb" of `precharge`, as the rows place it
+  metal.precharge.fn: double_tail.stk:124:17: the metal on "fn" of `precharge`, as the rows place it
+  metal.precharge.fp: double_tail.stk:124:17: the metal on "fp" of `precharge`, as the rows place it
+  metal.precharge.vdd: double_tail.stk:124:17: the metal on "vdd" of `precharge`, as the rows place it
+  native.vdd_bottom.rail: double_tail.stk:134:17: the rail of `vdd_bottom`, as the rows place it
   row.vdd_bottom: double_tail.stk:134:17: the bound of `vdd_bottom`, as the rows place it
+  metal.vdd_bottom.vdd: double_tail.stk:134:17: the metal on "vdd" of `vdd_bottom`, as the rows place it

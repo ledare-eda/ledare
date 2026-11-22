@@ -9,8 +9,12 @@ candidate in each variant (proposals/stick_blocks.md, step 6b).
 
 The diagram is any file: an edited copy outside the source tree too. Its
 rows' declarations and the statements that they draw by are made from it
-(`stick_declarations`), as the harness's genrules make the checked-in
-diagrams'. The cell is finished; with `--check`, DRC and LVS check it too.
+by the build's declarations step (`stick_declarations` given the subcells'
+directories), and it is drawn from its own layout's derived source, as the
+build draws it, so that what the report says of a copy with a note or of
+noncanonical text is the build's, at `layout`'s lines. A diagram whose
+layout calls subcells is refused there, as the report draws none. The cell
+is finished; with `--check`, DRC and LVS check it too.
 The limits are the build's, the lowering's own and the harness's CPU
 deadline (`LOWERING_CPU`), but where `--limits` gives the lowering's.
 
@@ -47,10 +51,10 @@ import argparse
 import hashlib
 import math
 import os
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -71,6 +75,7 @@ from ledare.layout.routing.lowering.results import (
     Objective,
     Work,
 )
+from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -340,6 +345,8 @@ def report(
     outcome: stick_layouts.Outcome, text: str, free: str | None = None
 ) -> pb.DrawReport:
     """The draw report of `outcome`, of the diagram whose text is `text`:
+    what failed, in the build's words and, of a lowering's failure that
+    names the graph's things, at the diagram's places (`Outcome.places`);
     DRC's and LVS's results where they ran, by the stages that it timed,
     the tracks that `free` freed, `stick_expand`'s `--free`, the limits
     that the lowering solved at (`solved_at`), and where the lowering drew,
@@ -368,6 +375,17 @@ def report(
     if outcome.stage is not None:
         found.outcome.stage = _STAGES[outcome.stage]
         found.outcome.message = outcome.failure
+        found.outcome.places.extend(
+            pb.Place(
+                name=p.name,
+                start=p.place.start,
+                end=p.place.end,
+                line=p.line,
+                column=p.column,
+                what=p.place.what,
+            )
+            for p in outcome.places
+        )
         if outcome.stage == "lowering":
             found.outcome.kind = failure_kind(outcome.error)
             met = limit_met(outcome.error)
@@ -418,33 +436,52 @@ def _declarations(
     program: str,
     pdk_descriptors: str,
     work: Path,
-) -> tuple[Path, Path] | str:
+) -> tuple[Path, Path, Path] | str:
     """The rows' declarations and the statements that they draw by of the
-    variant whose files are `files`, as `stick_declarations` writes them
-    into `work`; or its diagnostics, where the diagram doesn't read or
-    check there."""
+    variant whose files are `files`, and the block's own layout's derived
+    source, as the build's declarations step writes them into `work`
+    (diagram.py, `declarations`, given the subcells' directories): the
+    derived source the diagram itself, byte for byte, where it is, else
+    `layout`, as of a diagram with a note or a text that the formatter would
+    change, whose lines aren't the file's, so that what the steps after say
+    of it is what the build's say. Or the front end's diagnostics, where the
+    diagram doesn't read or check there; or why the report can't draw a
+    diagram whose layout calls subcells, which it draws none of."""
     declarations, statements = work / "declarations.binpb", work / "statements.binpb"
-    ran = subprocess.run(
-        [
-            program,
-            f"--diagram={diagram.path}",
-            f"--descriptors={diagram.descriptors}",
-            f"--message={diagram.message}",
-            f"--pdks={diagram.pdks}",
-            f"--pdk-descriptors={pdk_descriptors}",
-            f"--variant={':'.join(files)}",
-            f"--output={declarations}",
-            f"--statements={statements}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if ran.returncode == 1:
-        return ran.stdout
-    if ran.returncode != 0:
-        raise RuntimeError(f"stick_declarations: {ran.stdout}{ran.stderr}")
-    return declarations, statements
+    name, pdk, parameters, circuit, images, descriptor = files
+    given = diagram_lib.Subcells(work / "subcells", work / "parts", work / "source")
+    try:
+        diagram_lib.declarations(
+            diagram_lib.Programs(Path(program), Path(), Path(pdk_descriptors)),
+            diagram_lib.Diagram(
+                Path(diagram.path),
+                Path(diagram.descriptors),
+                tuple(diagram.pdks.split(",")),
+                diagram.block,
+            ),
+            diagram_lib.Variant(
+                name,
+                pdk,
+                diagram.message,
+                Path(parameters),
+                Path(circuit),
+                Path(images),
+                Path(descriptor),
+            ),
+            declarations,
+            statements,
+            subcells=given,
+        )
+    except diagram_lib.DiagramError as error:
+        return error.diagnostics
+    level = given.parts / "level_1"
+    called = sorted(p.name for p in level.iterdir()) if level.is_dir() else []
+    if called:
+        return (
+            f"{Path(diagram.path).name}: its layout calls the subcells "
+            f"{', '.join(called)}, which the draw report draws none of\n"
+        )
+    return declarations, statements, diagram_lib.derived_source(given.source)
 
 
 def draw(
@@ -470,7 +507,10 @@ def draw(
 
     It draws from a copy of the diagram named as the block's own,
     `<block>.stk`, so that what the report says of it, as the diagnostics'
-    places, is the same whatever the given file's name."""
+    places, is the same whatever the given file's name; and, as the build
+    does, from that copy's derived source (`_declarations`), so that what it
+    says of a copy with a note, or a text that the formatter would change,
+    is what the build says, at the lines of `layout`."""
     text = path.read_text()
     # The block's parameters message, by its full name, as its schema types
     # the diagram's formulas.
@@ -518,6 +558,8 @@ def draw(
         variant = stick_layouts.Variant(
             block, name, pdk, str(made[0]), str(made[1]), *files
         )
+        # The steps after read the derived source, as the build's do.
+        diagram = replace(diagram, path=str(made[2]))
         programs = stick_layouts.Programs(
             find("ledare/layout/stick/expansion/stick_expand"), pdk_descriptors
         )

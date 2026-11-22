@@ -236,7 +236,6 @@ pub fn expand_freeing(
         wires_made: BTreeMap::new(),
         straps_made: Vec::new(),
         orders: Vec::new(),
-        objects: Vec::new(),
         on_metal: Vec::new(),
         points: BTreeMap::new(),
         correspondences: Vec::new(),
@@ -292,6 +291,7 @@ pub fn expand_freeing(
     }
     written.statements.extend(expander.alike());
     let frames = expander.index();
+    let objects = expander.row_objects(rows);
     let provenance = [
         expander.nodes,
         expander.segments,
@@ -301,7 +301,7 @@ pub fn expand_freeing(
         expander.statement_origins,
         expander.withins,
         expander.distances,
-        expander.objects,
+        objects,
     ]
     .concat();
     Ok(Expanded {
@@ -437,10 +437,9 @@ pub(crate) struct Expander<'a> {
     /// What each strap between things side by side made, which the
     /// tracks' orders name, in the order of the text.
     straps_made: Vec<StrapMade>,
-    /// The provenance of the orders, in the graph's order, and of the rows'
-    /// objects that they name, in the order first named.
+    /// The provenance of the orders, in the graph's order. The rows'
+    /// objects' is made once the graph is ([`Expander::row_objects`]).
     orders: Vec<Origin>,
-    objects: Vec<Origin>,
     /// Each run's and rail's layer and the nodes on its metal there: its
     /// stops and its landings.
     on_metal: Vec<(String, BTreeSet<String>)>,
@@ -562,14 +561,97 @@ impl Expander<'_> {
                         }
                     })
                     .collect();
+                let range = variant.thing(f).range;
                 FrameIndex {
                     label: variant.thing(f).label.clone().unwrap_or_default(),
+                    // As the declarations name it: among several frames
+                    // alone, the layout's one frame having no name.
+                    name: if variant.frames.len() > 1 {
+                        self.frame_name(f)
+                    } else {
+                        String::new()
+                    },
+                    start: range.start,
+                    end: range.end,
                     tracks,
                     columns,
                     ..Default::default()
                 }
             })
             .collect()
+    }
+
+    /// The provenance of each object of `rows`, the rows placed, that the
+    /// lowering may name, whatever names it: a band's bound, a tap's rail
+    /// (a row of resistors' body's among them), a contact's support and a
+    /// row's metal, each found by its row and its role (`Object.row`,
+    /// `Object.role`), never by its name's spelling, at its band's
+    /// definition, with its row, in the placed rows' order. An object of a
+    /// row that no band of the variant is labelled by has none, as the rows
+    /// name each row by its band's label.
+    fn row_objects(&self, rows: &Rows) -> Vec<Origin> {
+        let variant = self.variant;
+        // Each band by its label, which names its row; a row of resistors'
+        // body stands in its row's, which declares it.
+        let bands: BTreeMap<&str, Id> = variant
+            .things
+            .iter()
+            .enumerate()
+            .map(|(i, thing)| (Id(i as u32), thing))
+            .filter(|(id, thing)| {
+                matches!(
+                    thing.def,
+                    Def::Row(_)
+                        | Def::Rail(_)
+                        | Def::Resistors(_)
+                        | Def::Capacitors(_)
+                        | Def::Cells(_)
+                ) && !self.lines.body.contains_key(id)
+            })
+            .filter_map(|(id, thing)| thing.label.as_deref().map(|label| (label, id)))
+            .collect();
+        // Each contact's support by its name, as the rows' crate names it
+        // and the lowering reads it (`Placed::support`), with its contact.
+        let contacts: BTreeMap<String, &Contact> = rows
+            .rows
+            .iter()
+            .flat_map(|r| &r.contacts)
+            .map(|c| (format!("native.{}", c.name), c))
+            .collect();
+        let mut found = Vec::new();
+        for object in &rows.objects {
+            let Some(&band) = bands.get(object.row.as_str()) else {
+                continue;
+            };
+            let def = &variant.thing(band).def;
+            let name = variant.name(band);
+            let net = &object.net;
+            let what = match object.role.as_known() {
+                Some(Role::BOUND) => format!("the bound of {name}, as the rows place it"),
+                Some(Role::RAIL) => format!("the rail of {name}, as the rows place it"),
+                Some(Role::METAL) if matches!(def, Def::Cells(_)) => format!(
+                    "the metal on {net:?} of {name}'s cells on a layer that they leave open, as \
+                     the rows place it"
+                ),
+                Some(Role::METAL) => {
+                    format!("the metal on {net:?} of {name}, as the rows place it")
+                }
+                Some(Role::SUPPORT) => {
+                    let gate = contacts
+                        .get(&object.name)
+                        .is_some_and(|c| c.kind.as_known() == Some(Kind::GATE));
+                    let (_, what) = kinds(def, gate);
+                    format!(
+                        "the support of one of {name}'s {what} of {net:?}, as the rows place it"
+                    )
+                }
+                _ => continue,
+            };
+            let mut origin = origin(&object.name, variant.thing(band).range, what);
+            origin.row = object.row.clone();
+            found.push(origin);
+        }
+        found
     }
 }
 
@@ -754,9 +836,9 @@ impl<'a> Expander<'a> {
 
     /// The rows' object of `role` of band `band`'s row, a row of
     /// resistors' for its body: its bound or its tap's rail, selected by
-    /// row and role; its provenance, its band's definition, recorded once,
-    /// in the order first named. A diagnostic at `range` where the rows
-    /// place none, which `by` names.
+    /// row and role, whose provenance is its band's definition, as every
+    /// rows' object's is ([`Expander::row_objects`]). A diagnostic at
+    /// `range` where the rows place none, which `by` names.
     fn row_object(&mut self, band: Id, role: Role, range: Span, by: &str) -> Option<String> {
         let row = self.lines.band(band);
         let name = self.variant.thing(row).label.clone().unwrap_or_default();
@@ -769,16 +851,7 @@ impl<'a> Expander<'a> {
             self.fail(range, message);
             return None;
         };
-        let object = object.name.clone();
-        if !self.objects.iter().any(|o| o.name == object) {
-            let what = format!(
-                "the {kind} of {}, as the rows place it",
-                self.variant.name(row)
-            );
-            let range = self.variant.thing(row).range;
-            self.objects.push(origin(&object, range, what));
-        }
-        Some(object)
+        Some(object.name.clone())
     }
 
     /// The rows' object of rail `rail`'s metal, `native.<row>.rail`, which

@@ -22,7 +22,9 @@ diagram (step 3):
   and objects (`objects_of`), as the drawing step lowers, and what the
   expansion says of the drawn cell set on it as the build's actions set it
   (ledare/layout/stick/diagram.py, `mark`), at the stage `lowering`,
-  stopped where it takes more than `LOWERING_CPU` of CPU time;
+  stopped where it takes more than `LOWERING_CPU` of CPU time, its failure
+  located at the diagram's places as the drawing step locates it
+  (`located`);
 - the cell finished, at the stage `finish`;
 - the cell's DRC and LVS (`check`), as `current_mirror_check_test` checks a
   cell that no block draws, at the stages `drc` and `lvs`.
@@ -234,7 +236,12 @@ class Outcome:
     comparison and the draw report (stick_draw_report.py): its layout, from
     the placement on, its graph, the rows' pins and the `Expanded`, from the
     expansion on, the expansion as text (`expansion`), and what the
-    lowering returned, from the lowering on (`lowered`)."""
+    lowering returned, from the lowering on (`lowered`). A lowering's
+    failure that names the graph's things fails with its text located at
+    the diagram's places, as the build's draw step locates it
+    (`diagram.located`), with those places (`places`), and its `error` is
+    the lowering's own, whose records its kind and its limit are read
+    from."""
 
     variant: Variant
     stage: str | None = None
@@ -248,6 +255,9 @@ class Outcome:
     expansion: str = ""
     expanded: expansion_pb2.Expanded | None = None
     lowered: DrawnGraph | None = None
+    # Of a failed lowering whose records name the graph's things, each name
+    # that its failure's text places, at its place (`diagram.placed`).
+    places: tuple[diagram_lib.Placed, ...] = ()
 
     @property
     def drawn(self) -> bool:
@@ -443,7 +453,17 @@ def draw(
     except LoweringOverrun as error:
         return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time", error)
     except ValueError as error:
-        return outcome.failed("lowering", _text(error), error)
+        # Located as the build's draw step locates it, so that what fails
+        # says what the build says.
+        drawn_from = diagram_lib.Diagram(
+            Path(diagram.path),
+            Path(diagram.descriptors),
+            tuple(diagram.pdks.split(",")),
+            diagram.block,
+        )
+        said = diagram_lib.located(error, drawn_from, expanded)
+        outcome.places = diagram_lib.placed(error, drawn_from, expanded)
+        return outcome.failed("lowering", _text(said), error)
     finally:
         outcome.times["lowering"] = time.perf_counter() - start
         outcome.cpu["lowering"] = _cpu() - cpu

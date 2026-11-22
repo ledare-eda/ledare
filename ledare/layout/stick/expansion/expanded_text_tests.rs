@@ -98,6 +98,24 @@ fn a_dangling_name_a_shared_one_and_a_missing_provenance_are_problems() {
 }
 
 #[test]
+fn a_rows_objects_provenance_with_its_row_needs_no_name_of_the_graph() {
+    // The bound of a row that nothing of the graph names: traced with its
+    // row, as the expansion traces every object of the placed rows; without
+    // its row, a stray; and with its row twice, two provenances.
+    let mut found = expanded(graph(), &["p", "v", "s", "a", "row.m1"]);
+    found.provenance[4].row = "m1".to_string();
+    assert_eq!(problems(&found), Vec::<String>::new());
+    found.provenance[4].row.clear();
+    assert_eq!(
+        problems(&found),
+        ["the provenance names \"row.m1\", which the graph doesn't"]
+    );
+    found.provenance[4].row = "m1".to_string();
+    found.provenance.push(found.provenance[4].clone());
+    assert_eq!(problems(&found), ["\"row.m1\" has two provenances"]);
+}
+
+#[test]
 fn the_text_gives_each_ranges_place_as_a_line_and_column() {
     let mut found = expanded(graph(), &["p", "v", "s", "a"]);
     found.provenance[0].start = 4;

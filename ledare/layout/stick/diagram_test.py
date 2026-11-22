@@ -8,7 +8,12 @@ source, which copies no block, and its diagram's copy
 - a diagram that fails is reported at its places, a front end's
   diagnostic (fixtures/diagnostic.stk), a refusal of the expansion's
   (fixtures/refusal.stk) and a conflict of the lowering's
-  (fixtures/conflict.stk), each with its exact message;
+  (fixtures/conflict.stk), each with its exact message, the tap's rail
+  that only the completion names among its places;
+- the lowering's other failures that name the graph's things, an
+  unproven separation, unanchored coordinates, values that the box
+  decides and a work limit's open choices, each made of the conflict
+  fixture's things and located at its places;
 - a drawing's statements rolled back when its lowering fails, which the
   lowering was given, staged on its snapshot
   (fixtures/conflict_stated.stk);
@@ -60,7 +65,21 @@ from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
-from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering import messages
+from ledare.layout.routing.lowering.failures import (
+    Limit,
+    OpenChoices,
+    OpenPair,
+    OrderKinds,
+    Unseparated,
+)
+from ledare.layout.routing.lowering.metric import (
+    BoxDependent,
+    ConstraintError,
+    Unanchored,
+    WorkLimit,
+)
+from ledare.layout.routing.lowering.results import Lack, Unproven
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
@@ -214,6 +233,31 @@ def _gf180() -> Pdk:
     return pdk_lib.load("gf180mcuD")
 
 
+def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:
+    """The fixture `name`.stk and its `Expanded`, on its rows placed as the
+    build places them, of the block's schematic on gf180mcuD."""
+    pdk = _gf180()
+    block = drawn(_DRAWN, pdk)
+    fixture = _layout(name).diagram
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+        declared, stated = work / "declarations.binpb", work / "statements.binpb"
+        diagram.declarations(_Files.programs, fixture, variant, declared, stated)
+        native = diagram.place(
+            Layout(block, pdk),
+            _DRAWN,
+            Declarations.FromString(declared.read_bytes()),
+            Statements.FromString(stated.read_bytes()),
+            fixture.block,
+        )
+        rows = work / "rows.binpb"
+        rows.write_bytes(diagram.rows_of(native))
+        output = work / "expanded.binpb"
+        diagram.expand(_Files.programs, fixture, variant, rows, output)
+        return fixture, Expanded.FromString(output.read_bytes())
+
+
 class DrawTest(unittest.TestCase):
     def test_the_block_draws_from_its_diagram(self) -> None:
         layout = _layout("transistor").draw(_DRAWN, _gf180())
@@ -261,6 +305,9 @@ class DrawTest(unittest.TestCase):
             "row.m1 (conflict.stk:14:17)",
             "t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30)",
             "t_d.d/m1.d.sd.1.via (conflict.stk:13:40)",
+            # The tap's rail, which only the order completion names, at its
+            # band's definition, as the provenance traces every rows' object.
+            "native.ground.rail (conflict.stk:12:17)",
         ):
             self.assertIn(named, said)
         self.assertIn(
@@ -278,9 +325,15 @@ class DrawTest(unittest.TestCase):
             "                                       ^^^^^^^^^^^^^^^^^\n",
             said,
         )
-        # A name of the rows' own, the tap's rail, has no place.
-        self.assertIn("below native.ground.rail on m1", said)
-        # Nor has the order, which its rows name as their source: the
+        self.assertIn(
+            "conflict.stk:12:17: native.ground.rail: the rail of `ground`, as the rows "
+            "place it\n"
+            '                ground := rail("s", contacts(m1, "s"), s_col),\n',
+            said,
+        )
+        # A name in a statement that a reason quotes keeps its words.
+        self.assertIn("at='t_d.d/m1.d.sd.1.via', why=...", said)
+        # The order has no place, which its rows name as their source: the
         # diagram labels it by its text, which their reasons quote.
         self.assertIn("above(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
         self.assertNotIn(": the order of ", said)
@@ -507,6 +560,176 @@ class DrawTest(unittest.TestCase):
         layout = _layout("transistor")
         pdk = _gf180()
         self.assertIs(layout(_DRAWN, pdk), layout(_DRAWN, pdk))
+
+
+class LocatedTest(unittest.TestCase):
+    """The lowering's failures other than a conflict located at the
+    diagram's places (`located`), each made of the conflict fixture's
+    things, as no diagram's draw is known to give them: each name of the
+    graph's, each rows' object and each of the lowering's own variables that
+    the expansion records followed by its place, and each place's line
+    shown after; the failure of its class, with its records, which the
+    lowering's message refuses as a client's (`messages.failure_of`)."""
+
+    fixture: diagram.Diagram
+    expanded: Expanded
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.fixture, cls.expanded = _expanded("conflict")
+
+    def _where(self, said: str, *named: tuple[str, str]) -> None:
+        """That `said` lists each of `named`, a name and its place, after
+        "Where the diagram writes them:", in that order, each with its
+        line."""
+        lead = "Where the diagram writes them:\n"
+        self.assertIn(lead, said)
+        listed = said.split(lead, 1)[1]
+        at = [listed.index(f"{place}: {name}: ") for name, place in named]
+        self.assertEqual(at, sorted(at), listed)
+
+    def test_unanchored_coordinates_are_placed_by_their_points(self) -> None:
+        names = ["t_d.d/m1.d.sd.1.via.y", "$row.m1", "native.ground.rail.x"]
+        error = Unanchored(names)
+        found = diagram.located(error, self.fixture, self.expanded)
+        self.assertIs(type(found), Unanchored)
+        assert isinstance(found, Unanchored)
+        self.assertEqual((found.names, found.points), (error.names, error.points))
+        said = str(found)
+        self.assertTrue(
+            said.startswith(
+                "no lower anchor for [$row.m1 (conflict.stk:14:17), "
+                "native.ground.rail.x (conflict.stk:12:17), "
+                "t_d.d/m1.d.sd.1.via.y (conflict.stk:13:40)]; add a spatial relation"
+            ),
+            said,
+        )
+        self._where(
+            said,
+            ("$row.m1", "conflict.stk:14:17"),
+            ("native.ground.rail", "conflict.stk:12:17"),
+            ("t_d.d/m1.d.sd.1.via", "conflict.stk:13:40"),
+        )
+        self.assertIn("the offset of the row `m1`, as the rows place it", said)
+        with self.assertRaisesRegex(TypeError, "a client's"):
+            messages.failure_of(found)
+        messages.failure_of(error)
+
+    def test_values_that_the_box_decides_are_placed_by_their_points(self) -> None:
+        error = BoxDependent(["t_d.d/m1.d.sd.1.via.x", "row.m1"])
+        found = diagram.located(error, self.fixture, self.expanded)
+        self.assertIs(type(found), BoxDependent)
+        said = str(found)
+        self.assertTrue(
+            said.startswith(
+                "the values that the metric solve found for "
+                "[t_d.d/m1.d.sd.1.via.x (conflict.stk:13:40), "
+                "row.m1 (conflict.stk:14:17)] hold only"
+            ),
+            said,
+        )
+        self._where(
+            said,
+            ("t_d.d/m1.d.sd.1.via", "conflict.stk:13:40"),
+            ("row.m1", "conflict.stk:14:17"),
+        )
+        self.assertEqual(
+            [
+                (p.name, p.line, p.column)
+                for p in diagram.placed(error, self.fixture, self.expanded)
+            ],
+            [("t_d.d/m1.d.sd.1.via", 13, 40), ("row.m1", 14, 17)],
+        )
+
+    def test_an_unproven_separation_places_each_lacks_shapes(self) -> None:
+        via, piece = "t_d.d/m1.d.sd.1.via", "t_d.d/m1.d.sd.1-d_col"
+        lacking = Unseparated(via, "via1", "d", "native.ground.rail", "m1", "s")
+        lacks = (
+            Lack(via, "via1", "native.ground.rail", "m1"),
+            Lack(piece, "m2", "row.m1", "m2"),
+        )
+        error = Unproven(lacking, lacks, others=1)
+        found = diagram.located(error, self.fixture, self.expanded)
+        self.assertIs(type(found), Unproven)
+        assert isinstance(found, Unproven)
+        self.assertEqual(found.lacking, lacking)
+        said = str(found)
+        self.assertTrue(
+            said.startswith(
+                f"{via} (conflict.stk:13:40) (via1, d) and native.ground.rail "
+                "(conflict.stk:12:17) (m1, s) lack a proven separation"
+            ),
+            said,
+        )
+        self.assertIn(
+            "The pairs of shapes that the proof lacks a separation between:\n"
+            f"  {via} (conflict.stk:13:40) (via1) and native.ground.rail "
+            "(conflict.stk:12:17) (m1)\n"
+            f"  {piece} (conflict.stk:13:30) (m2) and row.m1 (conflict.stk:14:17) (m2)\n",
+            said,
+        )
+        self._where(
+            said,
+            (via, "conflict.stk:13:40"),
+            ("native.ground.rail", "conflict.stk:12:17"),
+            (piece, "conflict.stk:13:30"),
+            ("row.m1", "conflict.stk:14:17"),
+        )
+
+    def test_a_work_limit_lists_its_open_pairs_by_tracks_and_columns(self) -> None:
+        """What its pass left open, after its words, which count it: each
+        pair by the tracks and columns that hold its items, the most pairs
+        first, and each room by its group's first via."""
+        frame = self.expanded.frames[0]
+        (wire,) = next(t for t in frame.tracks if t.label == "t_d").wires
+        column = next(c for c in frame.columns if c.label == "d_col")
+        via = wire.stops[0]
+        top = next(n for n in column.nodes if n not in wire.stops)
+        pairs = (
+            OpenPair((via, "native.ground.rail"), 2),
+            OpenPair((via, top), 2),
+            OpenPair((via, "row.m1"), 2),
+        )
+        open_ = OpenChoices(
+            rooms=(via,),
+            order_kinds=(OrderKinds("via", "rail", 3, 6),),
+            pairs=pairs,
+        )
+        error = WorkLimit("decide", "the wire length", Limit("work", 0.05), (), open_)
+        found = diagram.located(error, self.fixture, self.expanded)
+        self.assertIs(type(found), WorkLimit)
+        assert isinstance(found, WorkLimit)
+        self.assertEqual((found.open_, found.limit), (open_, error.limit))
+        said = str(found)
+        self.assertTrue(said.startswith(str(error) + "\n"), said)
+        self.assertIn(
+            "The pairs whose order it left open, by the tracks and the columns of the "
+            "diagram that hold their items, the most pairs first:\n"
+            "  between the track `t_d` and what no track or column holds, 2 pairs:\n"
+            f"    {via} (conflict.stk:13:40) and native.ground.rail "
+            "(conflict.stk:12:17)\n"
+            f"    {via} (conflict.stk:13:40) and row.m1 (conflict.stk:14:17)\n"
+            "  between the track `t_d` and the column `d_col`, 1 pair:\n"
+            f"    {via} (conflict.stk:13:40) and {top} (conflict.stk:6:17)\n"
+            "The choices of vias' cuts that it left open, each named by the first via "
+            "of its group, which stands for the vias that choose their cuts with it: "
+            f"{via} (conflict.stk:13:40).\n",
+            said,
+        )
+        self._where(
+            said,
+            (via, "conflict.stk:13:40"),
+            ("native.ground.rail", "conflict.stk:12:17"),
+            ("row.m1", "conflict.stk:14:17"),
+            (top, "conflict.stk:6:17"),
+        )
+        with self.assertRaisesRegex(TypeError, "a client's"):
+            messages.failure_of(found)
+
+    def test_a_failure_that_names_nothing_placed_is_as_it_is(self) -> None:
+        error = Unanchored(["nowhere.x"])
+        self.assertIs(diagram.located(error, self.fixture, self.expanded), error)
+        self.assertEqual(diagram.placed(error, self.fixture, self.expanded), ())
 
 
 class ReferenceTest(unittest.TestCase):

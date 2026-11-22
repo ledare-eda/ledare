@@ -2,13 +2,13 @@
 
 Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b, 7 and 8 are built. Step 5 is
 done: every block draws from its stick diagram, the resistor preamp the last.
-Step 6's reports in the diagram's names remain but for their first slice, 6b's
-draw report: three MRs, 6c to 6e ([Step 6 in detail](#step-6-in-detail)), the
-lowering's failures at the diagram's places, the room that a conflict needs in
-the diagram's statements, and the lowering's choices by the diagram's places.
-Step 7 is done: the comparisons of the diagrams with the pictures went with the
-last picture, and the rest, 7a to 7h ([Step 7 in detail](#step-7-in-detail)),
-revised after !932's review, moved Ledare's cases to Stick
+Step 6's reports in the diagram's names remain but for 6b's draw report and 6c's
+failures at the diagram's places: two MRs, 6d and 6e
+([Step 6 in detail](#step-6-in-detail)), the room that a conflict needs in the
+diagram's statements, and the lowering's choices by the diagram's places. Step 7
+is done: the comparisons of the diagrams with the pictures went with the last
+picture, and the rest, 7a to 7h ([Step 7 in detail](#step-7-in-detail)), revised
+after !932's review, moved Ledare's cases to Stick
 (`ledare/layout/stick/cases/`, its replay's acceptance amended after !977's
 review, [The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test
 of the pictures its counterpart, moved the decisions that outlive them, and
@@ -838,13 +838,16 @@ against their blocks.
      column stands, by the diagram's labels, which the expansion's index
      (`Expanded.frames`) gives; and the lowering's objective's levels and its
      CP-SAT work, as the lowering reports them (lowering.md, step 6).
-   - To build, three MRs, each done as its acceptance in
-     [Step 6 in detail](#step-6-in-detail) says: 6c, each failure of the
+   - Built: 6c ([Step 6 in detail](#step-6-in-detail)), each failure of the
      lowering's that names the diagram's things, at their places, in the build's
-     error and the draw report alike, not the conflict alone; 6d, the room that
-     a conflict needs, said by the diagram's gap statements at their places; and
-     6e, the lowering's choices by the diagram's places, which each drawing, a
-     def's among them, writes beside its cell and the draw report holds.
+     error and the draw report alike, not the conflict alone, every object of
+     the placed rows traced to its band's definition and each frame of the index
+     with its declared name and its definition's range.
+   - To build, two MRs, each done as its acceptance in
+     [Step 6 in detail](#step-6-in-detail) says: 6d, the room that a conflict
+     needs, said by the diagram's gap statements at their places; and 6e, the
+     lowering's choices by the diagram's places, which each drawing, a def's
+     among them, writes beside its cell and the draw report holds.
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
@@ -1851,7 +1854,8 @@ that the provenance holds followed by its place, and after the conflict each
 place's line, what it is in the diagram's words, and carets under it
 (decisions/routing.md, "What fails in a diagram is reported at the diagram's
 places, ..."). The action that fails prints it with the block, its process and
-the step. The lowering's other failures keep its words, until step 6's reports.
+the step. The lowering's other failures that name the graph's things are located
+alike since step 6's 6c.
 
 ### Single cuts
 
@@ -1937,8 +1941,9 @@ there, none of them kept: the preamplifier's diagram drawn by
 near, and at limits low enough to stop its decide pass. Revised the same day
 after !1022's review, the user's decision that step 6 reports and writes no pins
 ([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6 asks of
-its code. Step 6's remainder is three MRs, 6c to 6e. Each is a client of what
-the lowering reports (proposals/lowering.md, step 6) and changes no lowering.
+its code. Step 6's remainder is three MRs, 6c to 6e, of which 6c is built. Each
+is a client of what the lowering reports (proposals/lowering.md, step 6) and
+changes no lowering.
 
 ### What a designer sees today
 
@@ -2143,11 +2148,52 @@ loses "until the reports in the diagram's names". Done when:
   without `def`s changes nothing here, its provenance following the file's lines
   already.
 
-6c starts once Hierarchical Stick's Q5 merges, which draws `DiagramLayout` level
-by level, as both edit `DiagramLayout` in diagram.py. Its provenance rewrites
-the expansion's golden (`fixtures_golden.txt`), as !1020, !1015 and
+6c started once Hierarchical Stick's Q5 merged, which draws `DiagramLayout`
+level by level, as both edit `DiagramLayout` in diagram.py. Its provenance
+rewrites the expansion's golden (`fixtures_golden.txt`), as !1020, !1015 and
 [stick_column_places.md](stick_column_places.md)'s step 7 do, so it rebases onto
 them just before its merge train.
+
+**Built: 6c.** As specified, with these readings of it:
+
+- `located` (diagram.py) takes every failure of `LOCATED`, the lowering's
+  conflict, unproven separation, unanchored coordinates, values that the box
+  decides and work limit or budget; each failure class takes a client's `locate`
+  and notes, as `ConstraintError` did (`Unproven.located`, `Unanchored.located`,
+  `BoxDependent.located`, `WorkLimit.noted`), of the same class with the same
+  records and limits, which `messages.failure_of` refuses as the client's;
+  `placed` gives its places as records.
+- An unproven separation lists every lack after its words where it lacks more
+  than one, `lacks` holding them all; a work limit lists its pairs grouped by
+  the tracks and columns that hold their items, a node by the first track whose
+  wire's run stops at it, else its column, a segment by what holds both its
+  ends, and what neither holds, a rows' object or a strap's piece, as "what no
+  track or column holds". The pads' sides and the other counted choices, which
+  the record holds by count alone, aren't listed.
+- The lowering's own variables are placed by what the expansion records:
+  `$row.<row>` by `Origin.row`, which every rows' object's provenance carries,
+  `$frame.<name>` by `FrameIndex.name`, `$centre.<name>` by its correspondence.
+- A name that a quote opens in a reason, a statement's argument
+  (`no_end_pads(..., at='v')`), keeps its words (metric.py's `_located`), where
+  a name before a possessive's `'s` is placed.
+- The room's description of a conflict whatever the gaps names its rows' things
+  with their places, and the list after holds the conflict's, not the room's:
+  `located` doesn't solve the room, which a test that reads only the conflict
+  would pay for; 6d says the room.
+- `FrameIndex.name` is "" for the layout's one frame, as the declarations name
+  it none.
+- The draw report's conflict test is the preamplifier's rows pinned too near, in
+  `stick_draw_report_voltage_divider_test`, as no copy of the voltage divider
+  that its front end accepts gives a conflict; its work limit is the voltage
+  divider's at `--limits=0.001,1000,0.05`, its decide pass's. The draw report
+  runs the front end as the build's declarations step does, given the subcells'
+  directories, and draws from the derived source, so that a copy under a note or
+  of noncanonical text says the build's words at `layout`'s lines; the test
+  holds both to them.
+- A subcell's rows refusal names the subcell by its def, in `place_rows` and in
+  a tool's process (`DiagramError.subcell`), and a stated gap that the rows'
+  placement refuses stands after the derived source's line of the row above it,
+  the declarations holding no gap's place until 6d's `StatedGap.source`.
 
 **6d. The room in the diagram's statements.** Where a conflict ends with the
 room between rows or frames that it needs, a diagram's error says the room by

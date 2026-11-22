@@ -330,7 +330,7 @@ from ledare.layout.layout import Layout, NativeRows, _gaps_alike
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of, room
-from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering.metric import BoxDependent, ConstraintError
 from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import (
@@ -675,6 +675,8 @@ class LoweredTest(unittest.TestCase):
     drawn_by: list[Stated]
     # What the last lowering of `lowered` drew.
     drawn: DrawnGraph
+    # The last expansion that `lowered` lowered.
+    expanded: expansion_pb2.Expanded
 
     def placed(
         self, fixture: str, pdk_name: str, *, mirrored: bool = False
@@ -710,6 +712,7 @@ class LoweredTest(unittest.TestCase):
             expanded = expansion_pb2.Expanded.FromString(
                 (Path(work) / "expanded.binpb").read_bytes()
             )
+        self.expanded = expanded
         self.statements = [statement_of_message(m) for m in expanded.statements]
         graph = graph_of_message(expanded.graph)
         # The statements, the gaps that the symmetry statements hold equal
@@ -740,7 +743,14 @@ class LoweredTest(unittest.TestCase):
         # The tail's one drain next to the pair's middle source, on one
         # track: their windows apart, but too near for a via each, which the
         # lowering's proof finds, as the contacts fix their x and no order
-        # can part them.
+        # can part them. Located as the drawing step locates it, each via at
+        # its join, and each join's line after.
+        fixture = diagram.Diagram(
+            Path(_file("--shared_too_near")),
+            Path(_file("--descriptors")),
+            ("gf180mcuD", "sky130A"),
+            "fixture",
+        )
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
                 with self.assertRaisesRegex(
@@ -748,8 +758,29 @@ class LoweredTest(unittest.TestCase):
                     r"^t_tail\.tail/pair\.tail\.sd\.5\.via \((via1|m1), tail\) and "
                     r"t_tail\.tail/tail\.tail\.sd\.1\.via \((via1|m1), tail\) lack a "
                     "proven separation",
-                ):
+                ) as raised:
                     self.lowered("shared_too_near", pdk)
+                said = str(diagram.located(raised.exception, fixture, self.expanded))
+                self.assertRegex(
+                    said,
+                    r"^t_tail\.tail/pair\.tail\.sd\.5\.via \(shared_too_near\.stk:12:46\) "
+                    r"\((via1|m1), tail\) and t_tail\.tail/tail\.tail\.sd\.1\.via "
+                    r"\(shared_too_near\.stk:12:70\) \((via1|m1), tail\) lack a proven "
+                    "separation",
+                )
+                self.assertIn(
+                    "Where the diagram writes them:\n"
+                    "shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.via: the via "
+                    'of the wire of "tail" on `t_tail` over one of `pair`\'s contacts of '
+                    '"tail"\n',
+                    said,
+                )
+                self.assertIn(
+                    "shared_too_near.stk:12:70: t_tail.tail/tail.tail.sd.1.via: the via "
+                    'of the wire of "tail" on `t_tail` over one of `tail`\'s contacts of '
+                    '"tail"\n',
+                    said,
+                )
 
     def test_a_shared_track_lowers_between_its_rows(self) -> None:
         # Its vias on one line, between the rows; each escape reaches from
@@ -1569,6 +1600,46 @@ class LoweredTest(unittest.TestCase):
                         self.assertTrue(b.startswith(rows[frame]), b)
                         (xa, ya), (xb, yb) = points[a], points[b]
                         self.assertEqual((xa + xb, ya), (2 * axes[frame], yb), (a, b))
+
+    def test_a_frames_and_a_free_centres_variables_are_placed_as_the_index_says(
+        self,
+    ) -> None:
+        # The lowering's own variables of the second frame, by its declared
+        # name, its top labelled band's, and of its correspondence's free
+        # centre, named in values that the box decides, are placed by what
+        # the expansion records of them, the frame's index entry
+        # (`FrameIndex.name`, its range) and the correspondence, never by
+        # splitting the names: at the frame's definition and the statement.
+        self.lowered("frames_mirrored", "gf180mcuD", mirrored=True)
+        frame = self.expanded.frames[1]
+        self.assertEqual((frame.label, frame.name), ("", "loads"))
+        correspondence = self.expanded.graph.correspondences[1].name
+        fixture = diagram.Diagram(
+            Path(_file("--frames_mirrored")),
+            Path(_file("--descriptors")),
+            ("gf180mcuD", "sky130A"),
+            "fixture",
+        )
+        text = fixture.path.read_text()
+        second = text.index("        frame(", text.index("        frame(") + 1) + 8
+        at = f"frames_mirrored.stk:{text[:second].count(chr(10)) + 1}:9"
+        statement = text.index("mirror_x", text.index("loads := row("))
+        line = text[:statement].count("\n") + 1
+        centre = f"frames_mirrored.stk:{line}:17"
+        error = BoxDependent(["$frame.loads", f"$centre.{correspondence}.x"])
+        said = str(diagram.located(error, fixture, self.expanded))
+        self.assertIn(f"$frame.loads ({at})", said)
+        self.assertIn(f"$centre.{correspondence}.x ({centre})", said)
+        self.assertIn(
+            f"{at}: $frame.loads: the offset of the frame named by its top labelled "
+            "band's label, `loads`, as the rows place it\n",
+            said,
+        )
+        self.assertIn(
+            f"{centre}: $centre.{correspondence}: the free centre of the "
+            "correspondence of a mirror_x of a frame\n",
+            said,
+        )
 
     def test_a_frames_mirror_y_holds_its_own_rows_gaps_alone(self) -> None:
         # The second frame's mirror_y holds the gaps between its rows that

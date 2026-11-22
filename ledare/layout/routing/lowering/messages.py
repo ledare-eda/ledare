@@ -443,10 +443,21 @@ def failure_of(error: Exception) -> lowering_pb2.Failure:
     is, as its message: by its fields where the lowering holds it as
     records, else by its kind and its text. A TypeError for an exception of
     another class than the lowering's failures (an AssertionError, a bug's,
-    among them), and for a ConstraintError that holds what its caller adds
-    alone (`ConstraintError.plain`)."""
+    among them), and for a failure that holds what its caller adds alone, a
+    ConstraintError's room (`ConstraintError.plain`) or any failure's names
+    placed by a client or its notes (``plain``, as diagram.py's `located`
+    adds them), which the message would drop."""
     if type(error) not in _FAILURES:
         raise TypeError(f"not a failure of the lowering's: {type(error).__name__}")
+    if (
+        isinstance(error, (Unanchored, BoxDependent, Unproven, WorkLimit))
+        and not error.plain
+    ):
+        raise TypeError(
+            f"a {type(error).__name__} that names its graph's things by a client's "
+            "places or holds a client's notes, which its caller adds, not the "
+            "lowering"
+        )
     message = lowering_pb2.Failure()
     if isinstance(error, ConstraintError):
         if not error.plain:

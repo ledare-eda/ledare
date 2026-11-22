@@ -46,9 +46,12 @@ their own, ...").
 
 A step fails at the diagram's places: the front end's diagnostics and the
 expansion's refusals as those programs render them, the rows' errors,
-which name the diagram's line, and a conflict of the lowering's with each
-thing of the diagram's in it named by its place, through the expansion's
-provenance (`located`). No block code runs in any of them: the
+which name the diagram's line, and each failure of the lowering's whose
+records name the graph's things, a conflict, an unproven separation,
+unanchored coordinates, values that the box decides and a work limit's
+open choices, with each thing of the diagram's in it named by its place,
+through the expansion's provenance and its index (`located`). No block
+code runs in any of them: the
 parameters are decoded by the descriptors of the block's protos, which
 the build gives, and the schematic is the circuit that the block's
 `name_<pdk>_schematic_circuit` wrote.
@@ -94,7 +97,18 @@ from ledare.layout.layout import (
 )
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
-from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
+from ledare.layout.routing.lowering.metric import (
+    CENTRE,
+    FRAME,
+    ROW,
+    BoxDependent,
+    ConstraintError,
+    Unanchored,
+    WorkLimit,
+    point_of,
+)
+from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
@@ -106,24 +120,36 @@ from ledare.schematic.schematic import Block, Generator
 from ledare.schematic_circuit import images
 
 # The stages at which a diagram fails with a DiagramError, in order: the
-# lowering after them fails with its own errors, a conflict located at the
-# diagram's places (`located`).
+# lowering after them fails with its own errors, each that names the
+# graph's things located at the diagram's places (`located`).
 STAGES = ("declarations", "placement", "expansion")
+
+# The lowering's failures whose records name the graph's things, which
+# `located` places: a conflict, an unproven separation, unanchored
+# coordinates, values that the box decides, and a work limit or a budget
+# met, with what its pass left open.
+LOCATED = (ConstraintError, Unproven, Unanchored, BoxDependent, WorkLimit)
 
 
 class DiagramError(LayoutError):
     """A layout that its stick diagram can't draw: at `stage`, one of
     `STAGES`, with what fails there at the diagram's places, as the front
     end and the expansion render their diagnostics (`diagnostics`), or the
-    rows' error, which names the diagram's line (placement)."""
+    rows' error, which names the diagram's line (placement); of its
+    subcell `subcell`, by its def's name, where a subcell's own steps
+    fail, as the build's steps name it (stick_layout.py, `main`)."""
 
-    def __init__(self, stage: str, block: str, diagnostics: str) -> None:
+    def __init__(
+        self, stage: str, block: str, diagnostics: str, subcell: str = ""
+    ) -> None:
         self.stage = stage
         self.diagnostics = diagnostics
+        self.subcell = subcell
+        of = f"'s subcell {subcell}" if subcell else ""
         said = {
-            "declarations": "its stick diagram fails in the variant",
-            "placement": "the rows that its stick diagram declares can't be placed",
-            "expansion": "Stick's expansion refuses its diagram on the rows placed",
+            "declarations": f"its stick diagram{of} fails in the variant",
+            "placement": f"the rows that its stick diagram{of} declares can't be placed",
+            "expansion": f"Stick's expansion refuses its diagram{of} on the rows placed",
         }[stage]
         super().__init__(f"{block}: {said}:\n{diagnostics.rstrip()}")
 
@@ -427,6 +453,7 @@ def place(
     declared: Declarations,
     statements: Statements,
     block: str,
+    subcell: str = "",
 ) -> NativeRows:
     """Step 4, and step 2 where a tool runs the steps in its process
     (`drawn`): the rows that `declared` declares placed on `layout`,
@@ -440,10 +467,11 @@ def place(
     pins' places in two fields (`stated_pins`), before anything is placed.
     The rows' errors are a DiagramError at the stage `placement`, each
     naming the diagram's line that declares the row
-    (`Declaration.source`). The build's step 2, `place_rows`, places
-    them and refuses the parameters alike, in these words. A subcell's own
-    drawing (`Layout.part`) reads none of the block's pins' places, as its
-    pins stand at no edge of the block's."""
+    (`Declaration.source`), of the block's subcell `subcell`, where they
+    are its rows, whose lines are its derived source's. The build's step
+    2, `place_rows`, places them and refuses the parameters alike, in
+    these words. A subcell's own drawing (`Layout.part`) reads none of the
+    block's pins' places, as its pins stand at no edge of the block's."""
     if layout.part is None:
         stated_pins(parameters, block)
     if parameters_single_cuts(parameters):
@@ -458,7 +486,7 @@ def place(
         layout.state(*(statement_of_message(m) for m in statements.statements))
         return layout.place_declarations(declared)
     except ValueError as error:
-        raise DiagramError("placement", block, str(error)) from error
+        raise DiagramError("placement", block, str(error), subcell) from error
 
 
 def rows_of(native: NativeRows) -> bytes:
@@ -503,7 +531,7 @@ def expand(
         *(f"--callee={callee}" for callee in callees),
     )
     if ran.returncode:
-        raise DiagramError("expansion", diagram.block, ran.stdout)
+        raise DiagramError("expansion", diagram.block, ran.stdout, diagram.subcell)
     if ran.stdout:
         sys.stdout.write(ran.stdout)
 
@@ -569,9 +597,10 @@ def draw(
     cell refuses (`met`), leaves what was applied before it: the routing
     that the lowering drew, with its statements, and, where the expansion
     says so, the fill's mark (`Cell.top_to_bottom`), the layers left open
-    (`Layout.leave_open`) and the pins passed through. A conflict of the
-    lowering's is raised with each thing of the diagram's in it named by
-    its place, and each place's line shown after it (`located`). Gives what
+    (`Layout.leave_open`) and the pins passed through. A failure of the
+    lowering's whose records name the graph's things (`LOCATED`) is raised
+    with each thing of the diagram's in it named by its place, and each
+    place's line shown after it (`located`). Gives what
     the lowering drew, with the rows that it drew on, which a tool that
     inspects the routes reads (ledare/layout/routing/inspection.py). A
     subcell's own drawing (`Layout.part`) reads none of the block's pins'
@@ -597,7 +626,7 @@ def draw(
         lowered = apply_lowering(
             layout, graph, native.pins, objects_of(native), statements=statements
         )
-    except ConstraintError as error:
+    except LOCATED as error:
         raise located(error, diagram, expanded) from None
     mark(layout, expanded)
     cells(layout, expanded, diagram)
@@ -803,13 +832,51 @@ class Place:
 
 
 def places(expanded: expansion_pb2.Expanded) -> dict[str, Place]:
-    """Each name of `expanded`'s graph by its place in the diagram."""
+    """Each name of `expanded`'s graph, and each object of the placed rows
+    that its provenance traces, by its place in the diagram."""
     return {
         o.name: Place(
             o.start, o.end, o.what, tuple((c.start, c.end) for c in o.callers)
         )
         for o in expanded.provenance
     }
+
+
+def variables(expanded: expansion_pb2.Expanded) -> dict[str, Place]:
+    """Each of the lowering's own variables that `expanded` places, by its
+    name as the lowering spells it (metric.py's `ROW`, `FRAME`, `CENTRE`),
+    built of the names that the expansion records, never read apart: a
+    row's offset (`$row.<row>`) at its band's definition, of each row that
+    the provenance's objects name (`Origin.row`); a frame's
+    (`$frame.<name>`) at its definition, of each frame of the index that
+    the declarations name (`FrameIndex.name`); and a correspondence's free
+    centre (`$centre.<name>`) at its statement."""
+    found: dict[str, Place] = {}
+    for o in expanded.provenance:
+        if o.row and ROW + o.row not in found:
+            found[ROW + o.row] = Place(
+                o.start, o.end, f"the offset of the row `{o.row}`, as the rows place it"
+            )
+    for frame in expanded.frames:
+        if frame.name:
+            label = (
+                f"`{frame.label}`"
+                if frame.label
+                else f"named by its top labelled band's label, `{frame.name}`"
+            )
+            found[FRAME + frame.name] = Place(
+                frame.start,
+                frame.end,
+                f"the offset of the frame {label}, as the rows place it",
+            )
+    traced = places(expanded)
+    for correspondence in expanded.graph.correspondences:
+        at = traced.get(correspondence.name)
+        if at is not None:
+            found[CENTRE + correspondence.name] = Place(
+                at.start, at.end, f"the free centre of {at.what}", at.callers
+            )
+    return found
 
 
 def _position(text: bytes, offset: int) -> tuple[int, int, int, int]:
@@ -856,31 +923,235 @@ def _at(path: str, text: bytes, place: Place) -> str:
     return f"{path}:{line}:{column}"
 
 
-def located(
-    error: ConstraintError, diagram: Diagram, expanded: expansion_pb2.Expanded
-) -> ConstraintError:
-    """`error`, a conflict of the lowering's on the graph of `expanded`,
-    with each name of the diagram's in its rows named by its place,
-    `name (mirror_bank.stk:12:9)`, and after it each of those places, in the
-    order first named, with its line and what it is in the diagram's words,
-    as the front end renders a diagnostic, after its notes. A name of the
-    rows' own, a contact or a tap's rail, has no place and stays as it is."""
-    conflict = error.conflict
-    if conflict is None:
-        return error
-    found = places(expanded)
-    text = diagram.path.read_bytes()
-    # An order's rows name it as their source; one that its client labels,
-    # as a diagram labels each by its text, is named by that label in their
-    # reasons already, and a script's, which carry none, by their places.
+@dataclass(frozen=True)
+class Placed:
+    """A name of a lowering's failure's at its place in the diagram, as a
+    report holds it (the draw report's `Outcome.places`): the name, its
+    place, and where its range starts, its line and its column, from 1, the
+    column in characters, as `render` gives them."""
+
+    name: str
+    place: Place
+    line: int
+    column: int
+
+
+def _named(
+    error: ValueError, expanded: expansion_pb2.Expanded, found: dict[str, Place]
+) -> list[str]:
+    """The names of `error`'s records that `found` places, each once, in
+    the order first named: of a conflict, its rows' routing objects and
+    sources, but an order that its client labels, which its rows' reasons
+    name by that label already, as a diagram labels each by its text; of an
+    unproven separation, its first pair's owners, its ruled-out pair's
+    relations' items and their rows' names, then each lack's two owners and
+    the fills' owners among them; of unanchored coordinates and of values
+    that the box decides, their points (`Unanchored.points`, `point_of`);
+    and of a work limit, the items of each pair whose order its pass left
+    open, by the tracks and columns that hold them (`_pairs`), then the
+    first via of each group of vias that choose their cuts together, which
+    is all that its record holds of the group (`OpenChoices.rooms`)."""
     labelled = {o.name for o in expanded.graph.orders if o.label}
-    named: list[str] = []
-    for row in conflict.rows:
-        for name in (*row.names, row.source):
-            if name in found and name not in named and name not in labelled:
-                named.append(name)
+    names: list[str] = []
+    if isinstance(error, ConstraintError):
+        rows = error.conflict.rows if error.conflict is not None else ()
+        names = [n for row in rows for n in (*row.names, row.source)]
+    elif isinstance(error, Unproven):
+        names = [error.lacking.first, error.lacking.second]
+        for ruled in error.ruled_out.relations if error.ruled_out else ():
+            names += ruled.order.items
+            names += [
+                n for row in ruled.conflict.rows for n in (*row.names, row.source)
+            ]
+        for lack in error.lacks:
+            names += [lack.first, lack.first_fill, lack.second, lack.second_fill]
+    elif isinstance(error, Unanchored):
+        names = [point for point, _ in error.points]
+    elif isinstance(error, BoxDependent):
+        names = [point_of(name)[0] for name in error.names]
+    elif isinstance(error, WorkLimit) and error.open_ is not None:
+        for _, pairs in _pairs(error.open_, expanded):
+            names += [item for pair in pairs for item in pair.items]
+        names += error.open_.rooms
+    found_names: list[str] = []
+    for name in names:
+        if name in found and name not in labelled and name not in found_names:
+            found_names.append(name)
+    return found_names
+
+
+def _holders(expanded: expansion_pb2.Expanded) -> tuple[dict[str, str], list[str]]:
+    """What holds each node and segment of `expanded`'s graph in the
+    diagram, as the expansion's index gives it (`Expanded.frames`), in the
+    diagram's words, "the track `t_tail`" or "the column `tail_col`", and
+    those words in the index's order, frames left to right, each frame's
+    tracks top to bottom and then its columns left to right. A node is held
+    by the first track whose wire's run stops at it, else the first column
+    that it joins, as a via where a column joins a track is the track's; a
+    segment by what holds both of its ends, else either, first in that
+    order, as a column's piece is its column's and a wire's escape its
+    track's. What no track or column holds, a rows' object, a strap's or a
+    rail's piece, isn't among them."""
+    by_node: dict[str, list[str]] = {}
+    order: list[str] = []
+    for frame in expanded.frames:
+        held: list[tuple[str, list[str]]] = [
+            (
+                f"the track `{track.label}`",
+                [stop for wire in track.wires for stop in wire.stops],
+            )
+            for track in frame.tracks
+        ] + [
+            (f"the column `{column.label}`", list(column.nodes))
+            for column in frame.columns
+        ]
+        for words, nodes in held:
+            order.append(words)
+            for node in nodes:
+                by_node.setdefault(node, []).append(words)
+    holder = {node: words[0] for node, words in by_node.items()}
+    for segment in expanded.graph.segments:
+        start = by_node.get(segment.start, [])
+        end = by_node.get(segment.end, [])
+        either = [w for w in start if w in end] or start or end
+        if either:
+            holder[segment.name] = either[0]
+    return holder, order
+
+
+# What a work limit's listing calls what no track or column of the
+# diagram's holds.
+_UNHELD = "what no track or column holds"
+
+
+def _pairs(
+    open_: OpenChoices, expanded: expansion_pb2.Expanded
+) -> list[tuple[str, list[OpenPair]]]:
+    """The pairs whose order a pass left open (`OpenChoices.pairs`), grouped
+    by the diagram's tracks and columns that hold their two items
+    (`_holders`), each group in the diagram's words, "between the track
+    `i3` and the column `inp`", "within the track `t_tail`" or "between
+    things that no track or column holds", the most
+    pairs first, a stable sort, so that groups of as many keep the order
+    in which the record first names them, and each group's pairs in the
+    record's order, the graph's."""
+    holder, order = _holders(expanded)
+    rank = {words: k for k, words in enumerate(order)}
+    groups: dict[tuple[str, str], list[OpenPair]] = {}
+    for pair in open_.pairs:
+        held = sorted(
+            (holder.get(item, _UNHELD) for item in pair.items[:2]),
+            key=lambda words: rank.get(words, len(rank)),
+        )
+        key = (held[0], held[-1])
+        groups.setdefault(key, []).append(pair)
+    found: list[tuple[str, list[OpenPair]]] = []
+    for (first, second), pairs in sorted(groups.items(), key=lambda g: -len(g[1])):
+        if first != second:
+            words = f"between {first} and {second}"
+        elif first == _UNHELD:
+            words = "between things that no track or column holds"
+        else:
+            words = f"within {first}"
+        found.append((words, pairs))
+    return found
+
+
+def _counted(n: int, one: str, more: str) -> str:
+    """`n` of what `one` calls one, and `more` more or none."""
+    return f"{n} {one if n == 1 else more}"
+
+
+def _left_open(
+    open_: OpenChoices, expanded: expansion_pb2.Expanded, locate: Callable[[str], str]
+) -> list[str]:
+    """What a work limit's pass left open, in the diagram's names, each
+    named by `locate`, as a note after its words, which count them: each
+    pair whose order it left open, grouped by the diagram's tracks and
+    columns that hold its items (`_pairs`), the most pairs first; and each
+    choice of vias' cuts by its group's first via, which is all that the
+    record holds of it (`OpenChoices.rooms`), said to stand for the vias
+    that choose their cuts with it."""
+    notes: list[str] = []
+    grouped = _pairs(open_, expanded)
+    if grouped:
+        lines = [
+            "The pairs whose order it left open, by the tracks and the columns of "
+            "the diagram that hold their items, the most pairs first:"
+        ]
+        for words, pairs in grouped:
+            lines.append(f"  {words}, {_counted(len(pairs), 'pair', 'pairs')}:")
+            lines += [
+                "    " + " and ".join(locate(item) for item in pair.items)
+                for pair in pairs
+            ]
+        notes.append("\n".join(lines))
+    if open_.rooms:
+        rooms = [locate(room) for room in open_.rooms]
+        listed = ", ".join(rooms[:-1]) + (" and " if len(rooms) > 1 else "") + rooms[-1]
+        notes.append(
+            "The choices of vias' cuts that it left open, each named by the first "
+            "via of its group, which stands for the vias that choose their cuts "
+            f"with it: {listed}."
+        )
+    return notes
+
+
+def _lacks(error: Unproven, locate: Callable[[str], str]) -> list[str]:
+    """Of an unproven separation of more than one pair, each pair that the
+    proof lacks a separation between, in the graph's order, each owner
+    named by `locate` with its layer, and a fill's by the object whose
+    shapes it joins and the fill's owner (`Lack`); none for one pair, which
+    its words say."""
+    if len(error.lacks) < 2:
+        return []
+    lines = ["The pairs of shapes that the proof lacks a separation between:"]
+    for lack in error.lacks:
+        shapes = []
+        for owner, layer, fill in (
+            (lack.first, lack.first_layer, lack.first_fill),
+            (lack.second, lack.second_layer, lack.second_fill),
+        ):
+            by = f", the fill {locate(fill)}" if fill else ""
+            shapes.append(f"{locate(owner)} ({layer}{by})")
+        lines.append("  " + " and ".join(shapes))
+    return ["\n".join(lines)]
+
+
+def located(
+    error: ValueError, diagram: Diagram, expanded: expansion_pb2.Expanded
+) -> ValueError:
+    """`error`, a failure of the lowering's on the graph of `expanded`, with
+    each name of the diagram's in its records named by its place,
+    `name (mirror_bank.stk:12:9)`, and after it each of those places, in the
+    order first named (`_named`), with its line and what it is in the
+    diagram's words, as the front end renders a diagnostic, after its
+    notes; of the same class, with the same records and limits, so that
+    what reads its records reads them alike. Of a conflict, its rows'
+    routing objects; of an unproven separation, its pair's two owners, each
+    lack's, listed after its words where it lacks more than one, and a
+    ruled-out pair's rows; of unanchored coordinates and of values that the
+    box decides, each variable by its point; and of a work limit or a
+    budget met in a pass's solve or its proof, its words kept, which count
+    what the pass left open, and after them each pair whose order it left
+    open, grouped by the diagram's tracks and columns that hold its items,
+    the most pairs first, and each choice of vias' cuts by its group's
+    first via (`_left_open`). A name is looked up whole, never split by its
+    spelling: a graph's name and a rows' object by the provenance
+    (`places`), the lowering's own variables by what the expansion records
+    of them (`variables`). A name in a statement that a reason quotes keeps
+    its words, as does a name that nothing places, as of another failure,
+    and a failure that names nothing placed is given as it is.
+
+    A subcell's own drawing names its derived source (`Diagram.name`), as
+    its steps' errors do, and a script's places show their callers."""
+    if not isinstance(error, LOCATED):
+        return error
+    found = {**variables(expanded), **places(expanded)}
+    named = _named(error, expanded, found)
     if not named:
         return error
+    text = diagram.path.read_bytes()
 
     def locate(name: str) -> str:
         place = found.get(name)
@@ -892,11 +1163,54 @@ def located(
         shown(diagram.name, text, found[name], f"{name}: {found[name].what}")
         for name in named
     )
-    # Located, its notes, which `located` drops, kept before the places.
-    said = error.located(locate)
-    for note in error.notes:
+    where = f"Where the {diagram.writer} writes them:\n{written.rstrip()}"
+    if isinstance(error, ConstraintError):
+        # Located, its notes, which `located` drops, kept before the places.
+        said = error.located(locate)
+        for note in error.notes:
+            said = said.noted(note)
+        return said.noted(where)
+    if isinstance(error, Unproven):
+        return error.located(locate, (*error.notes, *_lacks(error, locate), where))
+    if isinstance(error, (Unanchored, BoxDependent)):
+        points = (
+            dict(zip(error.names, (p for p, _ in error.points), strict=True))
+            if isinstance(error, Unanchored)
+            else {n: point_of(n)[0] for n in error.names}
+        )
+
+        def variable(name: str) -> str:
+            place = found.get(points[name])
+            if place is None:
+                return name
+            return f"{name} ({_at(diagram.name, text, place)})"
+
+        return error.located(variable, (*error.notes, where))
+    assert isinstance(error, WorkLimit) and error.open_ is not None
+    said = error
+    for note in (*_left_open(error.open_, expanded, locate), where):
         said = said.noted(note)
-    return said.noted(f"Where the {diagram.writer} writes them:\n{written.rstrip()}")
+    return said
+
+
+def placed(
+    error: ValueError, diagram: Diagram, expanded: expansion_pb2.Expanded
+) -> tuple[Placed, ...]:
+    """The names of `error`'s records that `located` places, each with its
+    place and its line and column, in the order first named, as a report
+    holds them for a reader that points at the text (the draw report's
+    `Outcome.places`): none of a failure that names nothing placed, or of
+    another kind (`LOCATED`)."""
+    if not isinstance(error, LOCATED):
+        return ()
+    found = {**variables(expanded), **places(expanded)}
+    text = diagram.path.read_bytes()
+    named: list[Placed] = []
+    for name in _named(error, expanded, found):
+        place = found[name]
+        line, column, _, _ = _position(text, min(place.start, len(text)))
+        named.append(Placed(name, place, line, column))
+    return tuple(named)
 
 
 def variant_files(
@@ -1143,6 +1457,7 @@ def _subcell_drawn(
         Declarations.FromString((at / "declarations.binpb").read_bytes()),
         Statements.FromString((at / "rows_statements.binpb").read_bytes()),
         diagram.block,
+        part.name,
     )
     rows = work / f"{part.name}_rows.binpb"
     rows.write_bytes(rows_of(native))

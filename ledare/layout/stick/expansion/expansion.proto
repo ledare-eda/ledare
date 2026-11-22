@@ -27,9 +27,15 @@ message Expanded {
   ledare.routing.Graph graph = 1;
   // Of each name that the graph holds, the rows' contacts' among them, in
   // the graph's order: nodes, segments, accesses, orders, correspondences,
-  // spacings, widths, same metals, then withins; and then of each of the
-  // rows' objects that an order or a within names, a row's bound or its
-  // tap's rail, its band's definition, in the order first named.
+  // spacings, widths, same metals, withins, then distances; and then of
+  // each object of the placed rows that the lowering may name, whatever
+  // names it, a band's bound, a tap's rail, a contact's support and a
+  // row's metal, its band's definition, each found by its row and its role
+  // (`Object.row`, `Object.role`), never by its name's spelling, with its
+  // row (`Origin.row`), in the placed rows' order (proposals/stick_blocks.md,
+  // step 6's 6c), so that a report of a lowering places every object that
+  // it names, as the lowering's completion names objects that no order of
+  // the expansion's does.
   repeated Origin provenance = 2;
   // The statements that the caller states on the layout, as `Layout.state`
   // states a picture's, before the graph is lowered: the diagram's
@@ -167,6 +173,18 @@ message Freed {
 message FrameIndex {
   // Its label, where the diagram writes one.
   string label = 1;
+  // Its name as the rows' declarations declare it, which the placement
+  // and the lowering name it by (`$frame.<name>`): among several frames,
+  // its label, or where it has none, its top labelled band's label, which
+  // names that band in a statement, not the frame; "" for the layout's one
+  // frame, which the declarations name none (decisions/routing.md, "Stick's
+  // expansion writes a variant's rows' declarations as Python's API writes
+  // them, ..."). With `label`, it tells a frame's own label from its band's.
+  string name = 4;
+  // Its definition's text range, `frame(...)`, in bytes of the diagram's
+  // file, where a report places it.
+  uint32 start = 5;
+  uint32 end = 6;
   // Its tracks, top to bottom, a row's `above` and `below` in place: the
   // order that the frame's lines give them, which they keep strictly.
   repeated TrackIndex tracks = 2;
@@ -224,6 +242,11 @@ message Origin {
   // word's call was made, the innermost first. Stick's expansion leaves it
   // empty: a diagram has no functions.
   repeated Caller callers = 5;
+  // Of an object of the placed rows, the row that holds it, by its name in
+  // the placed rows (`Object.row`), its band's label, so that a reader
+  // tells a rows' object from a name of the graph's, which the graph need
+  // not name (`expanded_text::problems`); "" for every other name.
+  string row = 6;
 }
 
 // A call of a script's own function, by its text range in bytes of the

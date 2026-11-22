@@ -180,9 +180,23 @@ provenance:
   left_end(vdd), y_pin, right_end(vdd)/y_pin/t_y_pmos-top: inverter.stk:38:17: the hold of `y_pin` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(pmos), y_pin, right_end(pmos)/y_pin/t_y_pmos-top: inverter.stk:38:17: the hold of `y_pin` within the width of `pmos`, as `columns` writes it between the band's ends
   left_end(nmos), y_pin, right_end(nmos)/y_pin/t_y_pmos-top: inverter.stk:38:17: the hold of `y_pin` within the width of `nmos`, as `columns` writes it between the band's ends
-  row.vdd: inverter.stk:43:17: the bound of `vdd`, as the rows place it
-  row.pmos: inverter.stk:44:17: the bound of `pmos`, as the rows place it
-  row.nmos: inverter.stk:57:17: the bound of `nmos`, as the rows place it
-  row.vss: inverter.stk:63:17: the bound of `vss`, as the rows place it
   native.vdd.rail: inverter.stk:43:17: the rail of `vdd`, as the rows place it
+  row.vdd: inverter.stk:43:17: the bound of `vdd`, as the rows place it
+  metal.vdd.vdd: inverter.stk:43:17: the metal on "vdd" of `vdd`, as the rows place it
+  native.pmos.a.gate.0: inverter.stk:44:17: the support of one of `pmos`'s gate straps of "a", as the rows place it
+  native.pmos.vdd.sd.1: inverter.stk:44:17: the support of one of `pmos`'s contacts of "vdd", as the rows place it
+  native.pmos.y.sd.2: inverter.stk:44:17: the support of one of `pmos`'s contacts of "y", as the rows place it
+  row.pmos: inverter.stk:44:17: the bound of `pmos`, as the rows place it
+  metal.pmos.a: inverter.stk:44:17: the metal on "a" of `pmos`, as the rows place it
+  metal.pmos.vdd: inverter.stk:44:17: the metal on "vdd" of `pmos`, as the rows place it
+  metal.pmos.y: inverter.stk:44:17: the metal on "y" of `pmos`, as the rows place it
+  native.nmos.a.gate.0: inverter.stk:57:17: the support of one of `nmos`'s gate straps of "a", as the rows place it
+  native.nmos.vss.sd.1: inverter.stk:57:17: the support of one of `nmos`'s contacts of "vss", as the rows place it
+  native.nmos.y.sd.2: inverter.stk:57:17: the support of one of `nmos`'s contacts of "y", as the rows place it
+  row.nmos: inverter.stk:57:17: the bound of `nmos`, as the rows place it
+  metal.nmos.a: inverter.stk:57:17: the metal on "a" of `nmos`, as the rows place it
+  metal.nmos.vss: inverter.stk:57:17: the metal on "vss" of `nmos`, as the rows place it
+  metal.nmos.y: inverter.stk:57:17: the metal on "y" of `nmos`, as the rows place it
   native.vss.rail: inverter.stk:63:17: the rail of `vss`, as the rows place it
+  row.vss: inverter.stk:63:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: inverter.stk:63:17: the metal on "vss" of `vss`, as the rows place it

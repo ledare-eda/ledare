@@ -5,9 +5,10 @@ constraint's reason; a conflict's lead; what the proof lacks between two
 shapes, its first pair and the count of the others, and where the pair's
 every relation the differences ruled out, each relation's rows in place of
 the advice to add an order; and why a room's gaps couldn't be determined or
-its room found. And a work limit's, of its record: its pass, the limit at
-its value, what it solved and what each kind of the metric's calls spent,
-and what its pass left open."""
+its room found; each name of an unproven separation's named by a client's
+`locate`. And a work limit's, of its record: its pass, the limit at its
+value, what it solved and what each kind of the metric's calls spent, and
+what its pass left open."""
 
 from __future__ import annotations
 
@@ -301,6 +302,32 @@ class RuledOutTest(unittest.TestCase):
                         failures.unproven(lacking, others), f"{lacking}{more}"
                     )
                     self.assertTrue(str(lacking).startswith(f"{said}; {_AFTER}"))
+
+
+class LocatedUnprovenTest(unittest.TestCase):
+    def test_a_clients_locate_names_the_pair_and_the_ruled_out_rows(self) -> None:
+        # The pair's two owners, each relation's items and its rows'
+        # routing objects, each named as the client's `locate` says; the
+        # record keeps its names.
+        lacking = Unseparated("p", "m1", "y", "q", "m1", "x")
+        row = Row((("q.y", 1),), 1, None, "far from q", ("q",))
+        ruled = RuledOut(
+            ("p", "q"),
+            (
+                Ruled(
+                    SpatialOrder("bottom_to_top", ("p", "q"), layers=("m1",)),
+                    Conflict((row,), 5, (1,), 1),
+                ),
+            ),
+        )
+        said = failures.unproven(lacking, 0, ruled, lambda n: f"{n} (here)")
+        self.assertTrue(
+            said.startswith("p (here) (m1, y) and q (here) (m1, x) lack a proven"),
+            said,
+        )
+        self.assertIn("  p (here) below q (here) on m1: this one can't hold", said)
+        self.assertIn("    far from q (here): q.y >= 0.005 um", said)
+        self.assertEqual(lacking.first, "p")
 
 
 def _ruled(*layers: tuple[str, ...]) -> RuledOut:

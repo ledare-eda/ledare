@@ -2364,10 +2364,86 @@ provenance:
   left_end(pmos), m10d_land, right_end(pmos)/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:32:17: the hold of `m10d_land` within the width of `pmos`, as `columns` writes it between the band's ends
   left_end(vss2), m10d_trunk, right_end(vss2)/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:34:17: the hold of `m10d_trunk` within the width of `vss2`, as `columns` writes it between the band's ends
   left_end(vdd), vdd_right, right_end(vdd)/vdd_right/t_vdd_2-t_vdd: strongarm.stk:35:17: the hold of `vdd_right` within the width of `vdd`, as `columns` writes it between the band's ends
-  row.pair: strongarm.stk:129:17: the bound of `pair`, as the rows place it
-  row.tail: strongarm.stk:160:17: the bound of `tail`, as the rows place it
+  native.vdd.rail: strongarm.stk:70:17: the rail of `vdd`, as the rows place it
   row.vdd: strongarm.stk:70:17: the bound of `vdd`, as the rows place it
+  metal.vdd.vdd: strongarm.stk:70:17: the metal on "vdd" of `vdd`, as the rows place it
+  native.pmos.clk.gate.0: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clk", as the rows place it
+  native.pmos.clk.gate.1: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clk", as the rows place it
+  native.pmos.clk.gate.2: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clk", as the rows place it
+  native.pmos.clk.gate.3: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clk", as the rows place it
+  native.pmos.clkb.gate.4: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clkb", as the rows place it
+  native.pmos.clkb.gate.5: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clkb", as the rows place it
+  native.pmos.clkb.gate.6: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clkb", as the rows place it
+  native.pmos.clkb.gate.7: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "clkb", as the rows place it
+  native.pmos.outn.gate.8: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "outn", as the rows place it
+  native.pmos.outp.gate.9: strongarm.stk:78:17: the support of one of `pmos`'s gate straps of "outp", as the rows place it
+  native.pmos.M1.d.sd.10: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "M1.d", as the rows place it
+  native.pmos.M1.d.sd.11: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "M1.d", as the rows place it
+  native.pmos.M1.d.sd.12: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "M1.d", as the rows place it
+  native.pmos.M10.d.sd.13: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "M10.d", as the rows place it
+  native.pmos.M10.d.sd.14: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "M10.d", as the rows place it
+  native.pmos.M10.d.sd.15: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "M10.d", as the rows place it
+  native.pmos.outn.sd.16: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "outn", as the rows place it
+  native.pmos.outn.sd.17: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "outn", as the rows place it
+  native.pmos.outn.sd.18: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "outn", as the rows place it
+  native.pmos.outp.sd.19: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "outp", as the rows place it
+  native.pmos.outp.sd.20: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "outp", as the rows place it
+  native.pmos.outp.sd.21: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "outp", as the rows place it
+  native.pmos.vdd.sd.22: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "vdd", as the rows place it
+  native.pmos.vdd.sd.23: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "vdd", as the rows place it
+  native.pmos.vdd.sd.24: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "vdd", as the rows place it
+  native.pmos.vdd.sd.25: strongarm.stk:78:17: the support of one of `pmos`'s contacts of "vdd", as the rows place it
   row.pmos: strongarm.stk:78:17: the bound of `pmos`, as the rows place it
+  metal.pmos.M1.d: strongarm.stk:78:17: the metal on "M1.d" of `pmos`, as the rows place it
+  metal.pmos.M10.d: strongarm.stk:78:17: the metal on "M10.d" of `pmos`, as the rows place it
+  metal.pmos.clk: strongarm.stk:78:17: the metal on "clk" of `pmos`, as the rows place it
+  metal.pmos.clkb: strongarm.stk:78:17: the metal on "clkb" of `pmos`, as the rows place it
+  metal.pmos.outn: strongarm.stk:78:17: the metal on "outn" of `pmos`, as the rows place it
+  metal.pmos.outp: strongarm.stk:78:17: the metal on "outp" of `pmos`, as the rows place it
+  metal.pmos.vdd: strongarm.stk:78:17: the metal on "vdd" of `pmos`, as the rows place it
+  native.latch.outn.gate.0: strongarm.stk:118:17: the support of one of `latch`'s gate straps of "outn", as the rows place it
+  native.latch.outp.gate.1: strongarm.stk:118:17: the support of one of `latch`'s gate straps of "outp", as the rows place it
+  native.latch.M1.d.sd.2: strongarm.stk:118:17: the support of one of `latch`'s contacts of "M1.d", as the rows place it
+  native.latch.M10.d.sd.3: strongarm.stk:118:17: the support of one of `latch`'s contacts of "M10.d", as the rows place it
+  native.latch.outn.sd.4: strongarm.stk:118:17: the support of one of `latch`'s contacts of "outn", as the rows place it
+  native.latch.outp.sd.5: strongarm.stk:118:17: the support of one of `latch`'s contacts of "outp", as the rows place it
   row.latch: strongarm.stk:118:17: the bound of `latch`, as the rows place it
+  metal.latch.M1.d: strongarm.stk:118:17: the metal on "M1.d" of `latch`, as the rows place it
+  metal.latch.M10.d: strongarm.stk:118:17: the metal on "M10.d" of `latch`, as the rows place it
+  metal.latch.outn: strongarm.stk:118:17: the metal on "outn" of `latch`, as the rows place it
+  metal.latch.outp: strongarm.stk:118:17: the metal on "outp" of `latch`, as the rows place it
+  native.vss2.rail: strongarm.stk:128:17: the rail of `vss2`, as the rows place it
   row.vss2: strongarm.stk:128:17: the bound of `vss2`, as the rows place it
+  metal.vss2.vss: strongarm.stk:128:17: the metal on "vss" of `vss2`, as the rows place it
+  native.pair.inn.gate.0: strongarm.stk:129:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: strongarm.stk:129:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.M1.d.sd.2: strongarm.stk:129:17: the support of one of `pair`'s contacts of "M1.d", as the rows place it
+  native.pair.M1.d.sd.3: strongarm.stk:129:17: the support of one of `pair`'s contacts of "M1.d", as the rows place it
+  native.pair.M1.d.sd.4: strongarm.stk:129:17: the support of one of `pair`'s contacts of "M1.d", as the rows place it
+  native.pair.M10.d.sd.5: strongarm.stk:129:17: the support of one of `pair`'s contacts of "M10.d", as the rows place it
+  native.pair.M10.d.sd.6: strongarm.stk:129:17: the support of one of `pair`'s contacts of "M10.d", as the rows place it
+  native.pair.M10.d.sd.7: strongarm.stk:129:17: the support of one of `pair`'s contacts of "M10.d", as the rows place it
+  native.pair.tail.sd.8: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.9: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.10: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.11: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.12: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.13: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.14: strongarm.stk:129:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: strongarm.stk:129:17: the bound of `pair`, as the rows place it
+  metal.pair.M1.d: strongarm.stk:129:17: the metal on "M1.d" of `pair`, as the rows place it
+  metal.pair.M10.d: strongarm.stk:129:17: the metal on "M10.d" of `pair`, as the rows place it
+  metal.pair.inn: strongarm.stk:129:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: strongarm.stk:129:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.tail: strongarm.stk:129:17: the metal on "tail" of `pair`, as the rows place it
+  native.tail.clk.gate.0: strongarm.stk:160:17: the support of one of `tail`'s gate straps of "clk", as the rows place it
+  native.tail.tail.sd.1: strongarm.stk:160:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.2: strongarm.stk:160:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.vss.sd.3: strongarm.stk:160:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  row.tail: strongarm.stk:160:17: the bound of `tail`, as the rows place it
+  metal.tail.clk: strongarm.stk:160:17: the metal on "clk" of `tail`, as the rows place it
+  metal.tail.tail: strongarm.stk:160:17: the metal on "tail" of `tail`, as the rows place it
+  metal.tail.vss: strongarm.stk:160:17: the metal on "vss" of `tail`, as the rows place it
+  native.vss.rail: strongarm.stk:172:17: the rail of `vss`, as the rows place it
   row.vss: strongarm.stk:172:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: strongarm.stk:172:17: the metal on "vss" of `vss`, as the rows place it

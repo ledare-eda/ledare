@@ -241,8 +241,12 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
 
 /// What the step prints where it refuses, as the Python step printed it:
 /// which block's layout on which process can't be drawn from which
-/// diagram, at which step, and why; of the block's subcell `subcell`, where
-/// the step places a subcell's rows.
+/// diagram, at which step, and why; where the step places the rows of the
+/// block's subcell `subcell`, that subcell by its def's name, as the
+/// drawing step names it (ledare/layout/stick/stick_layout.py, `main`),
+/// never the diagram's file, whose lines its declarations' sources aren't
+/// (decisions/routing.md, "A step of a diagram's build names the
+/// diagram's file only at its own lines: ...").
 pub(crate) fn refusal(
     flags: &BTreeMap<String, String>,
     subcell: Option<&str>,
@@ -251,13 +255,14 @@ pub(crate) fn refusal(
     let flag = |name: &str| flags.get(name).map(String::as_str).unwrap_or_default();
     let diagram = flag("--diagram");
     let name = diagram.rsplit('/').next().unwrap_or(diagram);
-    let of = match subcell {
-        Some(subcell) => format!("{}'s subcell {subcell}", flag("--block")),
-        None => flag("--block").to_string(),
+    let from = match subcell {
+        Some(subcell) => format!("its stick diagram's subcell {subcell}"),
+        None => format!("its stick diagram, {name}"),
     };
     format!(
-        "The layout of {of} on {} can't be drawn from its stick diagram, {name} (step rows): \
-         nothing that reads the layout can be built until it can.\n{words}",
+        "The layout of {} on {} can't be drawn from {from} (step rows): nothing that reads \
+         the layout can be built until it can.\n{words}",
+        flag("--block"),
         flag("--pdk"),
     )
 }
@@ -436,6 +441,8 @@ pub(crate) struct Inputs<'a> {
 /// placed, which `--request` writes.
 pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Failed> {
     let block = inputs.block;
+    // The subcell whose rows these are, which a refusal names.
+    let subcell = inputs.part.map(|part| part.name.as_str());
     let parameters = inputs.parameters;
     let package = inputs.package;
     let name = package.top.as_str();
@@ -480,14 +487,14 @@ pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Fai
     // The rest fails as the Python's `place` raised a ValueError there: as
     // the rows that the diagram declares can't be placed.
     let refused = |failed: Failed| match failed {
-        Failed::Refused(words) => Failed::Refused(unplaced(block, &words)),
+        Failed::Refused(words) => Failed::Refused(unplaced(block, subcell, &words)),
         fault => fault,
     };
     let mut diagram = Vec::new();
     for statement in &inputs.statements.statements {
         diagram.push(
             statements::from_message(statement)
-                .map_err(|words| Failed::Refused(unplaced(block, &words)))?,
+                .map_err(|words| Failed::Refused(unplaced(block, subcell, &words)))?,
         );
     }
     let stated = stating(&layout, stated, diagram).map_err(refused)?;
@@ -498,7 +505,7 @@ pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Fai
     let found = match rows::messages::place(&request).result {
         Some(place_result::Result::Placed(found)) => found,
         Some(place_result::Result::Problems(problems)) => {
-            return Err(failed(block, name, &problems, inputs.declarations));
+            return Err(failed(block, subcell, name, &problems, inputs.declarations));
         }
         None => {
             return Err(Failed::Unreadable(
@@ -506,7 +513,14 @@ pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Fai
             ));
         }
     };
-    checked_pairs(block, package, module, inputs.declarations, inputs.subcells)?;
+    checked_pairs(
+        block,
+        subcell,
+        package,
+        module,
+        inputs.declarations,
+        inputs.subcells,
+    )?;
     Ok((request, found.rows.as_option().cloned().unwrap_or_default()))
 }
 
@@ -533,10 +547,12 @@ fn stating(
 
 /// `words` as the drawing step says that the rows that `block`'s diagram
 /// declares can't be placed (diagram.py's `DiagramError` at the stage
-/// `placement`).
-pub(crate) fn unplaced(block: &str, words: &str) -> String {
+/// `placement`), of its subcell `subcell`, by its def's name, where they
+/// are a subcell's.
+pub(crate) fn unplaced(block: &str, subcell: Option<&str>, words: &str) -> String {
+    let of = subcell.map_or_else(String::new, |subcell| format!("'s subcell {subcell}"));
     format!(
-        "{block}: the rows that its stick diagram declares can't be placed:\n{}",
+        "{block}: the rows that its stick diagram{of} declares can't be placed:\n{}",
         words.trim_end_matches(is_space)
     )
 }
@@ -549,21 +565,22 @@ pub(crate) fn unplaced(block: &str, words: &str) -> String {
 /// Python's placement raised as no `ValueError`, is a fault of Ledare's.
 fn failed(
     block: &str,
+    subcell: Option<&str>,
     name: &str,
     problems: &message::Problems,
     declarations: &Declarations,
 ) -> Failed {
     if !problems.problems.is_empty() {
         let rendered = rows::messages::rendered(problems, declarations);
-        return Failed::Refused(unplaced(block, &format!("{name}: {rendered}")));
+        return Failed::Refused(unplaced(block, subcell, &format!("{name}: {rendered}")));
     }
     let failure = problems.failure.as_option().cloned().unwrap_or_default();
     let words = failure.words;
     match failure.kind.as_known() {
         Some(Kind::ROWS | Kind::DECLARATION) => {
-            Failed::Refused(unplaced(block, &format!("{name}: {words}")))
+            Failed::Refused(unplaced(block, subcell, &format!("{name}: {words}")))
         }
-        Some(Kind::VALUE) => Failed::Refused(unplaced(block, &words)),
+        Some(Kind::VALUE) => Failed::Refused(unplaced(block, subcell, &words)),
         kind => Failed::Unreadable(format!(
             "{block}: the rows' placement failed ({}): {words}",
             kind.map_or_else(|| format!("{:?}", failure.kind), |kind| format!("{kind:?}"))
@@ -579,6 +596,7 @@ fn failed(
 /// the package lacks, a `KeyError`, a fault of Ledare's.
 fn checked_pairs(
     block: &str,
+    subcell: Option<&str>,
     package: &Package,
     module: &Module,
     declarations: &Declarations,
@@ -590,13 +608,14 @@ fn checked_pairs(
         Ok(()) => Ok(()),
         Err(Failure::Rows(words)) => Err(Failed::Refused(unplaced(
             block,
+            subcell,
             &format!("{}: {words}", package.top),
         ))),
         Err(Failure::Circuit(Symmetry::Symmetry(words))) => {
-            Err(Failed::Refused(unplaced(block, &words)))
+            Err(Failed::Refused(unplaced(block, subcell, &words)))
         }
         Err(Failure::Circuit(Symmetry::Unsupported(unsupported))) => {
-            Err(Failed::Refused(unplaced(block, &unsupported.0)))
+            Err(Failed::Refused(unplaced(block, subcell, &unsupported.0)))
         }
         Err(Failure::Circuit(Symmetry::Missing(missing))) => Err(Failed::Unreadable(format!(
             "{block}: the circuit lacks {}",

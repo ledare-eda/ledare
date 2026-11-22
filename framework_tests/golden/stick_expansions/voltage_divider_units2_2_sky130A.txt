@@ -96,5 +96,18 @@ provenance:
   left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:21:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
   right_end(body)/strap.vss.body-vss_pin/body: voltage_divider.stk:55:17: the landing strap.vss.body-vss_pin/body held at `body`'s right end, as the rows place it
   left_end(chain), out_pin, right_end(chain)/out_pin/bottom-chain: voltage_divider.stk:14:17: the hold of `out_pin` within the width of `chain`, as `columns` writes it between the band's ends
+  native.chain.R0.b: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "top1", as the rows place it
+  native.chain.R0.a: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "vin", as the rows place it
+  native.chain.R1.a: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "top1", as the rows place it
+  native.chain.R1.b: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "out", as the rows place it
+  native.chain.R2.b: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "bottom1", as the rows place it
+  native.chain.R2.a: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "out", as the rows place it
+  native.chain.R3.a: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "bottom1", as the rows place it
+  native.chain.R3.b: voltage_divider.stk:24:17: the support of one of `chain`'s terminals of "vss", as the rows place it
   native.chain.rail: voltage_divider.stk:24:17: the rail of `chain`, as the rows place it
   row.chain: voltage_divider.stk:24:17: the bound of `chain`, as the rows place it
+  metal.chain.bottom1: voltage_divider.stk:24:17: the metal on "bottom1" of `chain`, as the rows place it
+  metal.chain.out: voltage_divider.stk:24:17: the metal on "out" of `chain`, as the rows place it
+  metal.chain.top1: voltage_divider.stk:24:17: the metal on "top1" of `chain`, as the rows place it
+  metal.chain.vin: voltage_divider.stk:24:17: the metal on "vin" of `chain`, as the rows place it
+  metal.chain.vss: voltage_divider.stk:24:17: the metal on "vss" of `chain`, as the rows place it

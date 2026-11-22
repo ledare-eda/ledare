@@ -316,8 +316,9 @@ impl Expander<'_> {
     }
 
     /// The name of frame `frame` among several, as the rows' declarations
-    /// name it: its label, else its top labelled band's.
-    fn frame_name(&self, frame: Id) -> String {
+    /// name it: its label, else its top labelled band's, which the index
+    /// gives too (`FrameIndex.name`).
+    pub(super) fn frame_name(&self, frame: Id) -> String {
         let variant = self.variant;
         variant.thing(frame).label.clone().unwrap_or_else(|| {
             gaps::bands(variant, frame)
