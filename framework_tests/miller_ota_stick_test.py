@@ -112,16 +112,21 @@ def _drawn(name: str) -> Layout:
 # sky130A's out column left of the core, between the rows' left ends and
 # the input pair's, which a test below moves within the pair's and the
 # mirror's.
+_OUT_COLUMN = (
+    "                out_left := column(\n"
+    '                    "out",\n'
+    "                    unordered = [top, source, well_tail, well, substrate, ground],\n"
+    '                    to = ["top", "bottom"],\n'
+    "                    pin = True,\n"
+    "                ),\n"
+)
 _OUT_LEFT = (
     "                left_end(top, source, well_tail, well, substrate, ground),\n"
-    '                out_left := column("out", to = ["top", "bottom"], pin = True),\n'
-    "                left_end(input),\n"
+    + _OUT_COLUMN
+    + "                left_end(input),\n"
 )
 _LEFT_ENDS = "                left_end(top, source, well_tail, input, well, substrate, ground),\n"
 _TAIL_END = "                left_end(tail, load, driver),\n"
-_OUT = (
-    '                out_left := column("out", to = ["top", "bottom"], pin = True),\n'
-)
 
 
 class MillerOtaFramesTest(unittest.TestCase):
@@ -156,7 +161,7 @@ class MillerOtaTechniquesTest(unittest.TestCase):
         # diagram before any row is declared.
         text = _changed(_OUT_LEFT, _LEFT_ENDS)
         assert text.count(_TAIL_END) == 1
-        moved = text.replace(_TAIL_END, _TAIL_END + _OUT)
+        moved = text.replace(_TAIL_END, _TAIL_END + _OUT_COLUMN)
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(params("sky130A"), pdks.load("sky130A"))
         self.assertEqual(raised.exception.stage, "declarations")
