@@ -243,3 +243,70 @@ fn the_top_level_and_the_called_function_share_one_bound_of_steps() {
         steps_error().render(testing::NAME, &both)
     );
 }
+
+#[test]
+fn a_function_of_the_scripts_own_is_told_by_its_identity() {
+    // `_own` and `taking` are defined by the top level, `two` too but
+    // bound again; `inner` within `layout`, of the name of a top-level
+    // function, `shadow`; `r` the guard of the word `mark`, which the top
+    // level took; `mark` the word itself in the program, `len` Starlark's.
+    let text = "\
+def _own():
+    pass
+
+def taking(a, b = 1):
+    pass
+
+def two():
+    pass
+
+two = 2
+
+def shadow():
+    pass
+
+r = mark
+
+def layout():
+    def shadow():
+        pass
+
+    what(_own)
+    what(taking)
+    what(shadow)
+    what(r)
+    what(mark)
+    what(len)
+    what(lambda: 1)
+    what(\"_own\")
+    what(two)
+";
+    assert_eq!(
+        called(text, "layout"),
+        "own _own at 4..8 of None
+own taking at 26..32 of Some(\"a, b = 1\")
+other shadow
+word mark
+word mark
+word len
+lambda
+none
+none
+"
+    );
+}
+
+#[test]
+fn the_functions_that_the_top_level_defines_are_its_defs_that_bind_their_names_alone() {
+    let script = Script::new(
+        testing::NAME,
+        "def a():\n    pass\n\ndef b(x):\n    pass\n\nb = 1\n\nif True:\n    def c():\n        pass\n"
+            .to_string(),
+        testing::parameters(),
+    );
+    let found: Vec<(String, Option<String>)> = defined(&script)
+        .into_iter()
+        .map(|d| (d.name, d.parameters))
+        .collect();
+    assert_eq!(found, [("a".to_string(), None)]);
+}

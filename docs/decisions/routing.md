@@ -7397,7 +7397,10 @@ schematic of its own, so moving a cut changes neither the netlist, nor a
 device's name, nor the simulations or the spec
 ([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), "What a
 subcell is drawn and checked against"); the rules are
-[stick_format.md, Subcells](../stick_format.md#subcells).
+[stick_format.md, Subcells](../stick_format.md#subcells). A procedural layout's
+subcell has the same part, of the same message, its cut read from its
+declarations rather than its metal ("A script's subcell is a top-level function
+of no parameters that a row of cells places, ...", under Procedural layouts).
 
 - **The part** (`stick_frontend::Part`, frontend/part.proto) is found from the
   whole call tree's drawings in the variant, each subcell's after those that it
@@ -7551,36 +7554,56 @@ subcell's gates, which the subcell never saw).
 fills, with the ports as it found them and each item at its place; the rules
 read no front end's syntax tree.** Stick's front end fills the summary from a
 diagram's parse (frontend/parts.rs, `summary`), and a procedural layout's host
-is to fill it from its script's declarations, so that the two share one
-implementation (Phase 3 of
+fills it from its plan of the script's cuts (procedural/plan.rs), so that the
+two share one implementation (Phase 3 of
 [proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md) as near-IR, the
-user's decision of 2026-11-22). There are two summaries: the call tree whatever
-the variant (`Calls`), each call at its place, of which the crate gives the
-levels and the calls beyond the block's depth; and the tree in one variant
-(`Tree`): the circuit's devices, what each is and its pairs, whether the layout
-is cut at all, and each layout's drawing, the devices of its own rows, the
-instances of its rows of cells and its calls, each at its row and a call with
-its turn, and each subcell's cut, its ports, each with what joins it on the
-other side, its pins and pass-throughs, whether it has a real axis, and its
-`pins_at` and waivers. What a subcell owns through its callees the crate derives
-(`Tree::owns`). Each refusal stands at the place of what it is about, which the
-items carry as the front end's own kind of place, so that a diagram's
-diagnostics keep their spans, and with them the goldens and the failure places
-that read them. The ports stay each front end's to find, as each reads a cut by
-its own rule: Stick from the metal on either side of it ("A subcell's part is a
-cut of its block's circuit, ..."), a script from its declarations, as a parent's
-metal exists only after the subcell's cell does. A rule of one front end's alone
-stays with it, as the names that a subcell's derived source would bind twice,
-Stick's (`bound_twice`); so, until a script names placed blocks' groups by path,
-does the check that a statement names only blocks that its layout places
-(`unplaced_paths`), which Stick runs on a derived source alone too. *Rejected:*
-a second copy of the rules in the host (the user's point against duplicated
-complex rules: two copies drift); the rules over Stick's `Variant` or `Document`
-(the host may depend on neither Stick's front end nor its expansion); the crate
-finding the ports (each front end reads its cut otherwise); a refusal's place
-looked up in a front end's tree (a script's host has no Stick tree, and the
-summary carries each place); the pairs given per cut (a pair split between two
-cuts is neither's).
+user's decision of 2026-11-22). The plan runs each cut's function only up to its
+rows, so it knows no cut's exports, `pins_at` or waivers: the crate's rules come
+in two parts, those that the plan holds (`Tree::check_planned`), and each cut's
+exports and statements, which a subcell's own run holds once its function has
+run whole, against the planned tree (`Tree::check_ran`); the two are
+`Tree::check`'s rules, which Stick holds at once, in its order. Each speaks the
+words of the front end that asks (`Words`): a diagram's `pass_through` and
+diagrams, a script's `export` and layouts, `layout()` the block's own. There are
+two summaries: the call tree whatever the variant (`Calls`), each call at its
+place, of which the crate gives the levels and the calls beyond the block's
+depth; and the tree in one variant (`Tree`): the circuit's devices, what each is
+and its pairs, whether the layout is cut at all, and each layout's drawing, the
+devices of its own rows, the instances of its rows of cells and its calls, each
+at its row and a call with its turn, and each subcell's cut, its ports, each
+with what joins it on the other side, its pins and pass-throughs, whether it has
+a real axis, and its `pins_at` and waivers. What a subcell owns through its
+callees the crate derives (`Tree::owns`). Each refusal stands at the place of
+what it is about, which the items carry as the front end's own kind of place, so
+that a diagram's diagnostics keep their spans, and with them the goldens and the
+failure places that read them. The ports stay each front end's to find, as each
+reads a cut by its own rule: Stick from the metal on either side of it ("A
+subcell's part is a cut of its block's circuit, ..."), a script from its
+declarations, as a parent's metal exists only after the subcell's cell does. A
+rule of one front end's alone stays with it, as the names that a subcell's
+derived source would bind twice, Stick's (`bound_twice`). That a layout's same
+metal names its own rows of transistors' devices alone, the block's own layout
+any that its call tree draws, is the crate's too (`same_metal_refused`), each
+front end giving its own reading of its rows: Stick's of a diagram's variant
+(frontend/parts.rs, `unrowed_in`), which it holds of every diagram, whatever
+else is refused, and the host of a subcell's planned cut, once its function has
+run, in a script's words. That a statement naming a placed block's group by its
+members' paths names a block that its layout places, its own rows of cells or
+the subcells that they place at any level, reads each front end's instances, so
+each holds it, worded alike: Stick's `unplaced_paths`, which it runs on a
+derived source alone too, and the host's `stating::unplaced`, over its rows of
+cells and its subcells' parts, in each run, a subcell's naming the subcell.
+*Rejected:* a second copy of the rules in the host (the user's point against
+duplicated complex rules: two copies drift); the rules over Stick's `Variant` or
+`Document` (the host may depend on neither Stick's front end nor its expansion);
+the crate finding the ports (each front end reads its cut otherwise); a
+refusal's place looked up in a front end's tree (a script's host has no Stick
+tree, and the summary carries each place); the pairs given per cut (a pair split
+between two cuts is neither's); the plan checking the whole tree with each cut's
+pins empty (each port would be refused as unpinned); a cut's exports checked in
+the host's own code (a second copy of a rule, worded apart, which the crate
+holds); Stick's words in a script's refusals (`pass_through`, which a script
+hasn't).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -9840,13 +9863,14 @@ step draws after the lowering, a field of `Expanded` (rows.md, "Taps are rows.
 ## Procedural layouts
 
 A procedural layout, `<block>.stk.star`, is a Starlark script that declares a
-block's rows with Stick's words, its rows of cells, which place its children,
-among them, places them once, reads the placed rows and the PDK's rules, and
-states its routing as the IR, which a Rust host, the crate `procedural_layout`
-and its program `script_layout` (`ledare/layout/procedural/`), evaluates in each
-variant of the block, and the same drawing step as a stick diagram's lowers. A
-block's BUILD names it as its layout (`layout = "<block>.stk.star"`; blocks.md,
-"A block's layout is its stick diagram, its procedural layout or Python, one of
+block's rows with Stick's words, its rows of cells, which place its children and
+its subcells, the parts of its layout that its own functions draw apart, among
+them, places them once, reads the placed rows and the PDK's rules, and states
+its routing as the IR, which a Rust host, the crate `procedural_layout` and its
+program `script_layout` (`ledare/layout/procedural/`), evaluates in each variant
+of the block, and the same drawing step as a stick diagram's lowers. A block's
+BUILD names it as its layout (`layout = "<block>.stk.star"`; blocks.md, "A
+block's layout is its stick diagram, its procedural layout or Python, one of
 them: ..."). Its guide is [procedural_layouts.md](../procedural_layouts.md), and
 how it was built and what remains is
 [proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md).
@@ -9861,12 +9885,12 @@ data out, writing the rows' declarations and Stick's `Expanded` for the drawing
 step to lower; the script never lowers or reads a lowered result.** A stick
 diagram states a block's rows, its children's rows of cells among them, and
 routing as data, and a procedural layout builds the same IR by a program, as
-routes that the sizes choose between, its children's rows of cells among them
-too (proposals/stick_hierarchy.md, Phase 3: the escape hatch has a diagram's
-reach). What neither states is drawn by Python's direct drawing on `Layout`
-(`layout_py`): children placed by `Cell.place`, as the cells that their own
-layouts drew, and joined by the parent's own wires and vias, where no row of
-cells places them, and passives drawn by `Layout.resistors` and
+routes that the sizes choose between, its children's rows of cells and its
+subcells among them too (proposals/stick_hierarchy.md, Phase 3: the escape hatch
+has a diagram's reach). What neither states is drawn by Python's direct drawing
+on `Layout` (`layout_py`): children placed by `Cell.place`, as the cells that
+their own layouts drew, and joined by the parent's own wires and vias, where no
+row of cells places them, and passives drawn by `Layout.resistors` and
 `Layout.capacitor`; no Starlark dialect is planned for it
 (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A diagram
 leaves a layer open by `leave_open`, as Python does, and a script by the same
@@ -9931,16 +9955,16 @@ another in one frame). A value that the top level takes of such a word, as
 in the program it forwards to the word, two frames deeper, so a chain of calls
 meets the bound two calls sooner, and it isn't equal to the word (`r == row` is
 False). The names stay the module's after the rebinding, among `Module::names`,
-which is why an unbound name's suggestion may be a word's: a later lookup of the
-script's own functions, as a plan of the script's subcells must make, tells them
-from the host's words by the binding's source or the callable's kind, not by the
-name alone. `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` work at the
-top level. It finds the function by its name whatever its visibility, as a
-subcell's, `_compensation`, must be found by the name that the plan read from
-its value. Subcells, next
-([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), Phase 3), need
-each cut as a function that the host can call alone, and one form for every
-script is easier to learn than two. The shared host (`procedural_host`,
+which is why an unbound name's suggestion may be a word's: a lookup of the
+script's own functions, as the `cells` of a subcell makes, tells them from the
+host's words by the value that the top level's own `def` bound, not by the name
+alone ("A script's subcell is a top-level function ..."). `p()`, `value_in`,
+`pdk()`, `rules()` and `matched_nets` work at the top level. It finds the
+function by its name whatever its visibility, as a subcell's, `_compensation`,
+is found by the name that the plan read from its value. Subcells
+([procedural_layouts.md, Subcells](../procedural_layouts.md#subcells)) need each
+cut as a function that the host can call alone, and one form for every script is
+easier to learn than two. The shared host (`procedural_host`,
 `evaluate_calling`) calls the function named, so that a subcell's is called
 alike, and holds whether the top level runs, which a word reads at its call: the
 words' places are the stack's, which can't tell a helper that the top level
@@ -9992,6 +10016,78 @@ them); `Design`'s `pin` and `wire`; an order word of its own,
 "bottom_to_top"); `pass_through` in a script (a statement of the ports that the
 diagram leaves unpinned, which a script's exports state one by one; the user let
 it go, proposals/stick_hierarchy.md, Phase 3).
+
+**A script's subcell is a top-level function of no parameters that a row of
+cells places, `cells("row", name)`, known by the value that the top level's own
+`def` bound; its cut is read from its declarations, not from its metal; and the
+host draws a script with subcells in three modes, its plan, each subcell's run
+and the block's, each writing what Stick's chain writes of a diagram's.** Phase
+3 of [proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md) as near-IR:
+the user's form (a), one form for every script, each subcell another top-level
+function, and the reading of the cut from the declarations, which the user
+didn't overrule (2026-11-22); the guide is
+[procedural_layouts.md, Subcells](../procedural_layouts.md#subcells).
+
+- **The form.** A subcell's name is its function's, which its row places as its
+  one instance, and any function that no `cells` call is given is a helper. A
+  diagram's `def` is read from its text, but a script's function is a value: the
+  host knows a subcell by its identity, the values that the top level's own
+  `def`s bound, each the one binding of its name, which the run takes once the
+  top level has run (`procedural_host::function_of`), as each word that the
+  program alone may call stays bound in the module under its name. A lambda, a
+  function defined within another, one whose name the top level binds otherwise
+  too, a word of the host's or of Starlark's, `layout` and a function of
+  parameters are refused at the call.
+- **The cut.** A subcell owns its rows' devices, its rows of cells' instances
+  and its callees' parts; its ports are the nets of its own devices, instances
+  and rails, and of its callees' ports, that a device or an instance that it
+  doesn't own, or a rail of a cut outside it, has too, or that are the block's
+  ports, each with that reason; its exports are exactly its ports. A script
+  runs, and the metal of a subcell's placer exists only once the subcell's cell
+  does, so a cut read as Stick reads a diagram's, from the metal on either side
+  of it, would ask for the placer drawn before its subcell and after it; the
+  declarations are known before anything is drawn. A rail counts on either side,
+  as a diagram's metal does: a subcell's tap rail of `vss` is a piece of `vss`
+  that its placer joins, and a block's rail of a net that the subcell's devices
+  alone join is one that the subcell's pin must give it. The part is Stick's
+  message (part.proto), which `procedural_comparisons_test` holds to a diagram's
+  of the same subcell, byte for byte (`subcells_tail`).
+- **The modes** (script_layout.rs). The plan (`--plan`) runs, from `layout()`
+  down the calls, each cut's function only up to its `place_rows`, which records
+  the rows that it takes and stops it, and writes each subcell's part and calls
+  at its level, as `stick_declarations --subcells` writes a diagram's
+  (`level_<k>/<def>/part.binpb`, `call.<callee>`), refusing a subcell placed
+  twice, by one that it places, or deeper than the block's `subcell_depth`, from
+  the calls that the variant's run makes, and the crate `cuts`' rules that it
+  can hold (`Tree::check_planned`). A subcell's run (`--part`, a `--callee`
+  each) and the block's (`--subcells`, `--subcell-cells`) then write what a leaf
+  writes, given the parts and the cells of the subcells that their rows of cells
+  place, as Stick's rows step is (`PlaceRequest.subcells`), so that every step
+  after the host is the diagram's: the rows' placement of a subcell's cell, the
+  drawing on a `Layout` masked by the part, the flatten. A subcell's run plans
+  the tree again, in milliseconds, holds the part that it is given to the
+  planned one, and once its function has run whole holds its exports and
+  statements to the crate's rules against the planned tree (`Tree::check_ran`),
+  whose other cuts' ownership the checks of a waiver and of a same metal read,
+  and holds its statements by paths to the blocks that it places, its callees'
+  among them (`stating::unplaced`).
+- **The build** draws no script's subcells yet (`ledare_block` refuses
+  `subcell_depth` beside a script); a tool draws them in its process,
+  `ScriptLayout(..., subcell_depth = ...)`, as `DiagramLayout` draws a diagram's
+  (script_layout.py, `drawn_with_subcells`).
+
+*Rejected:* the cut read from the metal, as Stick reads a diagram's (above); the
+ports from the devices' and instances' nets alone (as for a diagram: a subcell's
+own rail of a net that its devices don't touch would be an unpinned piece of
+it); a subcell known by its name in the module (a host word's name stays bound
+there, so `cells("r", row)` would name the word); a word of its own for a
+subcell, as `subcell(name)` (a row of cells' pattern is where a diagram's call
+stands); the plan reading the `cells` calls from the script's text (a script's
+calls follow from its values and sizes, which only a run gives); a subcell's run
+given its part alone, its exports and waivers checked against the part (a part
+holds no other cut's ownership, which a waiver's refusal names); a subcell's
+function run once, for its plan and its drawing (its callees' cells, which its
+rows place, are drawn between).
 
 **A thing of a script's is a handle, its name a string given first; a record is
 a dict; and the graph's order is the order of the calls.** A word gives a handle

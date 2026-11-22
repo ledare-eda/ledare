@@ -159,7 +159,7 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
 | `resistors` | the row's name, its pattern | `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
-| `cells` | the row's name, its pattern of instances | `mirrored = []`, `turned = []` |
+| `cells` | the row's name, its pattern of instances or a subcell | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' names, nm or None |  |
 | `place_rows` | a list of the rows, from the top down | `gaps = []` |
 
@@ -285,9 +285,115 @@ place_rows([comparator, arrays], gaps = [exact_gap("comparator", "arrays", 0)])
 A script writes what a diagram's expansion writes of these
 (`//ledare/layout/stick:procedural_comparisons_test` holds `cells_dac` to a
 diagram of the same rows, its pins passed through, meets, fill's exclusions and
-graph), so the drawing places and draws them as a diagram's. A subcell of a
-script's own, a row of cells that calls a function of the script's, is to come
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), Phase 3).
+graph), so the drawing places and draws them as a diagram's. A row of cells may
+place a part of the block's own layout instead, drawn apart: a subcell (below).
+
+## Subcells
+
+A script draws parts of its block apart, as subcells, as a diagram does
+([stick_format.md, Subcells](stick_format.md#subcells)): a subcell is a function
+of the script's top level, of no parameters, `def name():`, which a row of cells
+places alone, `cells("row", name)`, its one instance named after the function,
+by which `mirrored` and `turned` name it. Its function draws it as `layout()`
+draws the block: it declares and places its rows, routes them and exports its
+pins. It has no schematic, module or target of its own, its devices and nets
+being its block's, and it places subcells of its own as the block does, the
+calls a tree whose levels the block's `subcell_depth` bounds.
+`//ledare/tests/script_layout_test`'s `drawn_cut.stk.star` draws the fixture's
+pair apart, abridged:
+
+```python
+def pair():
+    """The pair's rows and routes, M2's the image of M1's, and its pins."""
+    place_rows([
+        row("pair", "M1 | M2", sd = "down"),
+        rail("ground", "vss"),
+    ])
+    ...
+    export("inp", gate_column)
+    ...
+
+def layout():
+    """The pair's subcell, mirrored, and each of its pins passed through."""
+    place_rows([cells("core", pair, mirrored = ["pair"])])
+    for net in _NETS:
+        for pin in contacts("core", net):
+            export(net, pin)
+```
+
+- **A subcell is told by its call and its value.** A function that a `cells`
+  call is given is a subcell, any other a helper. The host knows it by its
+  value, the one that the top level's own `def` bound, never by its name alone,
+  as the host's words stay bound in the module under theirs: a lambda, a
+  function defined within another, one whose name the top level binds otherwise
+  too, a word of the host's or of Starlark's (`cells("r", row)`), `layout`
+  itself and a function of parameters are refused at the call, each saying what
+  it is.
+- **Its cut is read from its declarations.** A subcell owns the devices of its
+  rows, the instances of its rows of cells and what the subcells that it places
+  own. Its ports are the nets of its own devices, instances and rails, and of
+  its callees' ports, that something outside its cut has too, a device or an
+  instance that it doesn't own or a rail of a cut outside it, or that are the
+  block's ports; a net that its callee has inside alone crosses no cut of its
+  own. Its exports, a cell's pin that it passes through among them, are exactly
+  its ports: a port that it doesn't export is refused at its `def`, and an
+  export of a net that crosses no cut at the export. Where a diagram's cut is
+  read from the metal on either side of it, a script's is read from its
+  declarations, as the metal of the layout that places a subcell exists only
+  once the subcell's cell does.
+- **The call tree is held together** by the rules that hold a diagram's, one
+  crate's (`ledare/layout/cuts`), each refusal at the script's line: a subcell
+  is placed once, alone in its row of cells; no subcell places itself, or one
+  that places it; the block's layout and its subcells draw each device and place
+  each instance once between them, and one that none draws is refused at
+  `def layout():`; no pair of the schematic's is split between two layouts; a
+  subcell that draws a pair, itself or through those that it places, has a real
+  axis at its x = 0, a row whose pattern has a `|` or a row of cells that places
+  a subcell with one, turned no quarter, and is turned no quarter itself; a
+  subcell is named after no device or instance of the circuit, states no
+  `pins_at`, as its pins are its placer's to join, at no edge of the block's,
+  waives (`allow_unrelated_conductors`) only a matched group that it draws whole
+  itself, and states the same metal (`same_metal`) of its own rows' devices
+  alone, where the block's own layout may name any; a statement that names a
+  placed block's group by its members' paths names a block that its layout's
+  rows of cells place, or the subcells that they place, at any level; and a
+  placing deeper than the block's `subcell_depth` is refused at it, naming the
+  depth that the block needs. `contact_set` of a subcell's row takes a net of
+  its part's ports.
+- **Deferred, as for diagrams:** a subcell with arguments, placed many times, as
+  an array's cells would be, and more than one subcell in a row of cells.
+
+The host draws a script with subcells in three modes (ledare/layout/procedural/
+script_layout.rs), each writing what Stick's chain writes of a diagram's, so
+that every step after it, the rows of cells' placement, the drawing, the flatten
+and the attribution of what fails, is the diagram's:
+
+1. **the plan**, `--plan=<dir>` at the block's `--subcell-depth`: from
+   `layout()` down the calls, it runs each cut's function only up to its
+   `place_rows`, which records the rows that it takes and stops it, and writes
+   each subcell's part at its level, as `stick_declarations --subcells` writes a
+   diagram's, `level_<k>/<def>/part.binpb`, with an empty `call.<callee>` for
+   each subcell that it places;
+2. **a subcell**, `--part=<part.binpb>` and a
+   `--callee=<part.binpb>|<cells.binpb>` for each subcell that it places: its
+   function run whole, its rows placed with its callees' cells, writing what a
+   leaf writes; it plans the tree again, in milliseconds, holds its part to the
+   plan's, and checks its exports and statements against the planned cut once
+   its function has run;
+3. **the block**, `--subcells=<dir>` and `--subcell-cells=<dir>`, level 1's
+   parts and the cells that their drawings drew: `layout()` run whole.
+
+The build draws no script's subcells yet: `ledare_block` refuses `subcell_depth`
+beside a script. A tool or a test draws them in its process, each level's the
+deepest first and then the block, given the block's depth,
+`ScriptLayout(..., subcell_depth = 2)` (below), as
+`//ledare/tests/script_layout_test:subcells_test` draws `drawn_cut` and
+`drawn_nested`, which places the same subcell two levels deep. The host's
+fixtures `subcells_*` hold each plan and each refusal
+(`//ledare/layout/procedural:fixtures_test`), and
+`//ledare/layout/stick:procedural_comparisons_test` holds a script's subcell,
+`subcells_tail`, to a diagram's: the same parts, byte for byte, though each
+reads the cut by its own rule, and the subcell's rows declared and placed alike.
 
 ## The routing
 
@@ -542,12 +648,13 @@ checks its arguments as the IR's own checks would; the rows' own problems stand
 at their row's word; after the run, the host checks that the rows were placed,
 that `place_rows` took every row, that something meets every terminal, that no
 order or statement of a choice names a cell's pin that nothing meets, and the
-statements' images. A conflict of the lowering's names each of the script's
-things with its place, each of the placed rows' objects, a row's bound, its
-rail, its metal or a pin's support, and each row's offset, `$row.<row>`, at the
-call of its row's word, as the `Expanded`'s provenance traces every object of
-the placed rows with its row, as Stick's expansion traces a diagram's, and shows
-each place's line with its callers:
+statements' images, and of a subcell's run its exports and its statements
+against its cut ([Subcells](#subcells)). A conflict of the lowering's names each
+of the script's things with its place, each of the placed rows' objects, a row's
+bound, its rail, its metal or a pin's support, and each row's offset,
+`$row.<row>`, at the call of its row's word, as the `Expanded`'s provenance
+traces every object of the placed rows with its row, as Stick's expansion traces
+a diagram's, and shows each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:
@@ -589,13 +696,16 @@ or a parent's tool that draws the block at parameters that no target declares
 runs the same two steps in its process (ledare/layout/procedural/
 script_layout.py, `ScriptLayout`), given the block's reference, `script:`, and a
 parent's children's cells, drawn first (ledare/layout/child_cells.py), as a
-diagram's are; a test draws a script of its own so too, as script_test.py in
-that package does. A test or a tool that reads what the host writes takes it
-from `ScriptLayout`: `written`, the host's run alone, its declarations,
-statements, rows and `Expanded` read, and `drawn`, the drawing with the
-`Expanded` and what the lowering drew of each thing, as the double tail's layout
-test and inspection read them. To try a piece of a script outside its block, run
-the host as the block's action does:
+diagram's are, after the host's plan, which finds a script's subcells, each
+drawn first, level by level, as [Subcells](#subcells) says
+(`drawn_with_subcells`); a test draws a script of its own so too, as
+script_test.py in that package does. A test or a tool that reads what the host
+writes takes it from `ScriptLayout`: `written`, the host's run alone, its
+declarations, statements, rows and `Expanded` read, of a script without
+subcells, whose block's run places no cells that their drawings draw, and
+`drawn`, the drawing with the `Expanded` and what the lowering drew of each
+thing, as the double tail's layout test and inspection read them. To try a piece
+of a script outside its block, run the host as the block's action does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
 prints its command line, which takes a script in `scratch/` in place of the
 block's.
@@ -610,7 +720,8 @@ public function's docstring for `Args:` and `Returns:`, so a script's functions
 are private, `_drain`, each docstring opening with a summary line. `layout`,
 public by the host's name, takes and returns nothing, and its docstring, which
 the lint asks of it where it holds more than a few statements, is a summary
-line.
+line; so is a subcell's, which may be public as `layout` is, `pair`, its name
+the subcell's.
 
 ## Starlark is not Python
 

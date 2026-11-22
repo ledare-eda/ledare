@@ -1,0 +1,17 @@
+"""A subcell that draws the schematic's pair about its axis, turned a quarter.
+"""
+
+def core():
+    """The pair about its axis."""
+    place_rows([row("pair", "M1 | M2", sd = "up")])
+
+def layout():
+    """The rest, the pair's subcell turned a quarter among it."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        cells("cores", core, turned = {"core": 90}),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+    ])

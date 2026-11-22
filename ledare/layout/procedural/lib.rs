@@ -30,6 +30,16 @@
 //!   alike (checks.rs). It gives the outputs, or every error as a
 //!   [`Diagnostic`], which [`Diagnostic::render`] shows at its place.
 //! - [`describe`] writes the outputs as text, a line each.
+//! - A script with subcells (procedural_layouts.md, "Subcells"), each a
+//!   function of its top level that a row of cells places, is drawn in
+//!   three modes, each writing what Stick's chain writes of a diagram's:
+//!   [`plan`], which runs each cut's function up to its rows and writes
+//!   each subcell's part at its level ([`Plan`]), the cut read from its
+//!   declarations and held to the rules of the crate `cuts` (plan.rs);
+//!   [`run`] of a subcell's function (`Inputs::of_subcell`), given its
+//!   callees' parts and cells, whose exports and statements are checked
+//!   against the planned cut once it has run; and [`run`] of the block's
+//!   own layout, given level 1's (`Inputs::with_subcells`).
 //!
 //! What a script reads beside its rows: `p()` and `value_in`, every host's
 //! (`procedural_host`); `pdk()`, the PDK's name; `rules()`, the PDK's rules
@@ -58,6 +68,7 @@ mod holds;
 mod host;
 mod images;
 mod matched;
+mod plan;
 mod recorder;
 mod routing;
 mod rows;
@@ -71,4 +82,5 @@ mod words;
 
 pub use describe::describe;
 pub use host::{Inputs, Outputs, run};
+pub use plan::{Plan, plan};
 pub use procedural_host::Diagnostic;

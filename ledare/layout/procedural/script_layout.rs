@@ -9,15 +9,44 @@
 //! nothing, prints each error at its place on stdout and exits 1; where its
 //! inputs don't read, it says so on stderr and exits 2.
 //!
+//! A script with subcells (procedural_layouts.md, "Subcells") is drawn in
+//! three modes, as Stick's chain draws a diagram's
+//! (decisions/routing.md, "A diagram's subcells are drawn by chains of
+//! their own, ..."):
+//!
+//! 1. **the plan**, `--plan=<dir>`, which writes, in place of the outputs,
+//!    each subcell's part and its calls at its level, as
+//!    `stick_declarations --subcells` writes a diagram's,
+//!    `<dir>/level_<k>/<def>/part.binpb` and an empty `call.<callee>` for
+//!    each subcell that it places, which stands at the level below; given
+//!    the block's `--subcell-depth`, 1 where it is left out, beyond which a
+//!    placing is refused. It refuses a directory that holds anything
+//!    before it writes, as a run of another text leaves, exit 2;
+//! 2. **a subcell**, `--part=<part.binpb>`, the part that the plan wrote,
+//!    with a `--callee=<part.binpb>|<cells.binpb>` for each subcell that it
+//!    places, its part and the cells that its drawing drew, as
+//!    `place_rows --part` is given them: its function's outputs, what a leaf
+//!    writes;
+//! 3. **the block**, `--subcells=<dir> --subcell-cells=<dir>`, the plan's
+//!    directory, whose level 1 holds the parts of the subcells that the
+//!    block's own layout places, and the directory of their cells,
+//!    `<def>/cells.binpb`, as `place_rows --subcells --subcell-cells` reads
+//!    them: `layout()`'s outputs. A missing directory is one of no
+//!    subcells, as the build gives none for a level that no subcell reaches.
+//!
 //! Usage:
 //!
 //! ```text
 //! script_layout --script=<layout.stk.star> --name=<the path that places name>
 //!     --descriptors=<descriptor set> --parameters-text=<parameters.txtpb>
 //!     --parameters=<parameters.binpb> --circuit=<schematic_circuit.binpb>
-//!     --pdk-descriptor=<pdk descriptor.binpb>
-//!     --declarations=<out> --rows-statements=<out> --rows=<out>
-//!     --expanded=<out> --text=<out> [--cells=<a child's cells.binpb> ...]
+//!     --pdk-descriptor=<pdk descriptor.binpb> [--cells=<a child's cells.binpb> ...]
+//!     [--subcell-depth=<levels>]
+//!     ( --plan=<directory>
+//!     | --declarations=<out> --rows-statements=<out> --rows=<out>
+//!       --expanded=<out> --text=<out>
+//!       [--part=<part.binpb> [--callee=<part.binpb>|<cells.binpb> ...]
+//!        | --subcells=<directory> --subcell-cells=<directory>] )
 //! ```
 //!
 //! `--name`, `blocks/x/x.stk.star`, is the path that the script's places
@@ -32,19 +61,22 @@
 //! place_rows, is given them.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
+use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
-use procedural_layout::{Inputs, describe, run};
+use placement_rust_proto::ledare::rows::Subcell;
+use procedural_layout::{Diagnostic, Inputs, describe, plan, run};
 
-/// The flags, each given once.
-const FLAGS: &[&str] = &[
+/// The flags that every mode takes, each given once.
+const INPUTS: &[&str] = &[
     "--script",
     "--name",
     "--descriptors",
@@ -52,6 +84,11 @@ const FLAGS: &[&str] = &[
     "--parameters",
     "--circuit",
     "--pdk-descriptor",
+];
+
+/// The outputs of a run that draws a cut, each given once, which the plan
+/// takes none of.
+const OUTPUTS: &[&str] = &[
     "--declarations",
     "--rows-statements",
     "--rows",
@@ -59,16 +96,34 @@ const FLAGS: &[&str] = &[
     "--text",
 ];
 
+/// The flags that may be given, at most once each.
+const OPTIONAL: &[&str] = &[
+    "--subcell-depth",
+    "--plan",
+    "--part",
+    "--subcells",
+    "--subcell-cells",
+];
+
 /// The flag given once for each child, in the order given.
 const CELLS: &str = "--cells";
 
-/// Each flag's value, by its flag, every one of [`FLAGS`] once; and the
-/// values of [`CELLS`], in the order given.
-type Flags = (BTreeMap<&'static str, String>, Vec<String>);
+/// The flag given once for each subcell that a subcell places.
+const CALLEE: &str = "--callee";
+
+/// Each flag's value, by its flag, every one of [`INPUTS`] once and each of
+/// [`OUTPUTS`] once but for a plan; the values of [`CELLS`], in the order
+/// given; and those of [`CALLEE`], each a part's path and its cells'.
+struct Flags {
+    given: BTreeMap<&'static str, String>,
+    cells: Vec<String>,
+    callees: Vec<(String, String)>,
+}
 
 fn flags() -> Result<Flags, String> {
-    let mut flags = BTreeMap::new();
+    let mut given = BTreeMap::new();
     let mut cells = Vec::new();
+    let mut callees = Vec::new();
     for arg in std::env::args().skip(1) {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
@@ -77,17 +132,71 @@ fn flags() -> Result<Flags, String> {
             cells.push(value.to_string());
             continue;
         }
-        let Some(known) = FLAGS.iter().find(|known| **known == flag) else {
+        if flag == CALLEE {
+            let Some((part, library)) = value
+                .split_once('|')
+                .filter(|(p, c)| !p.is_empty() && !c.is_empty())
+            else {
+                return Err(format!(
+                    "{arg}: give a callee's part and its cells, --callee=<part>|<cells>"
+                ));
+            };
+            callees.push((part.to_string(), library.to_string()));
+            continue;
+        }
+        let known = INPUTS.iter().chain(OUTPUTS).chain(OPTIONAL);
+        let Some(known) = known.into_iter().find(|known| **known == flag) else {
             return Err(format!("{flag} is no flag of script_layout"));
         };
-        if flags.insert(*known, value.to_string()).is_some() {
+        if given.insert(*known, value.to_string()).is_some() {
             return Err(format!("{flag} is given twice"));
         }
     }
-    if let Some(missing) = FLAGS.iter().find(|flag| !flags.contains_key(**flag)) {
+    if let Some(missing) = INPUTS.iter().find(|flag| !given.contains_key(**flag)) {
         return Err(format!("{missing} is required"));
     }
-    Ok((flags, cells))
+    let has = |flag: &str| given.contains_key(flag);
+    if has("--plan") {
+        let other = OUTPUTS
+            .iter()
+            .chain(&["--part", "--subcells", "--subcell-cells"])
+            .find(|flag| has(flag));
+        if let Some(other) = other {
+            return Err(format!(
+                "--plan and {other}: the plan writes each subcell's part, and a run that draws a \
+                 cut its outputs"
+            ));
+        }
+        if !callees.is_empty() {
+            return Err(
+                "--plan and --callee: a subcell's callees are given to its own run".to_string(),
+            );
+        }
+    } else if let Some(missing) = OUTPUTS.iter().find(|flag| !has(flag)) {
+        return Err(format!("{missing} is required"));
+    }
+    if has("--part") && has("--subcells") {
+        return Err(
+            "--part and --subcells: a subcell's callees are given a --callee each, the block's \
+             subcells by their directory"
+                .to_string(),
+        );
+    }
+    if has("--subcells") != has("--subcell-cells") {
+        return Err("--subcells and --subcell-cells are given together".to_string());
+    }
+    if !callees.is_empty() && !has("--part") {
+        return Err(
+            "--callee without --part: a callee's part and cells are given to the subcell that \
+             places it"
+                .to_string(),
+        );
+    }
+    Ok(Flags {
+        given,
+        cells,
+        callees,
+    })
 }
 
 fn read_file(path: &str) -> Result<Vec<u8>, String> {
@@ -102,6 +211,81 @@ fn text_of(path: &str) -> Result<String, String> {
     String::from_utf8(read_file(path)?).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The subcell of `part` with the cells that its drawing drew, `cells`, as
+/// the rows' placement's request carries it (`PlaceRequest.subcells`).
+fn subcell(part: Part, cells: Library) -> Subcell {
+    Subcell {
+        part: MessageField::some(part),
+        cells: MessageField::some(cells),
+        ..Default::default()
+    }
+}
+
+/// The subcells that the block's own layout places, of `directory`'s
+/// `level_1/<def>/part.binpb`, each with its cells, `cells`'
+/// `<def>/cells.binpb`; none where `level_1` isn't there, as the build
+/// gives no directory for a level that no subcell reaches. A part not named
+/// after its directory doesn't read.
+fn level_one(directory: &str, cells: &str) -> Result<Vec<Subcell>, String> {
+    let level = Path::new(directory).join("level_1");
+    let entries = match std::fs::read_dir(&level) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", level.display())),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let at = entry
+            .map_err(|e| format!("{}: {e}", level.display()))?
+            .path();
+        let name = at
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let part: Part = decoded(&at.join("part.binpb").to_string_lossy())?;
+        if part.name != name {
+            return Err(format!(
+                "{}: the part of {:?}, in {name}'s directory",
+                at.display(),
+                part.name
+            ));
+        }
+        let library = decoded(
+            &Path::new(cells)
+                .join(&name)
+                .join("cells.binpb")
+                .to_string_lossy(),
+        )?;
+        found.push(subcell(part, library));
+    }
+    Ok(found)
+}
+
+/// Writes the plan's files into `directory`, which it makes, refusing one
+/// that holds anything already, as a run of another text leaves, which a
+/// step after would read as this run's.
+fn write_plan(directory: &str, files: &[(std::path::PathBuf, Vec<u8>)]) -> Result<(), String> {
+    let root = Path::new(directory);
+    if let Ok(mut entries) = std::fs::read_dir(root)
+        && entries.next().is_some()
+    {
+        return Err(format!(
+            "{directory}: holds files that this run doesn't write, as a run of another text \
+             leaves, which a step after would read as this one's; give a --plan directory that \
+             holds nothing, as a new one doesn't"
+        ));
+    }
+    std::fs::create_dir_all(root).map_err(|e| format!("{directory}: {e}"))?;
+    for (path, bytes) in files {
+        let at = root.join(path);
+        if let Some(parent) = at.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(&at, bytes).map_err(|e| format!("{}: {e}", at.display()))?;
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     match main_run() {
         Ok(true) => ExitCode::SUCCESS,
@@ -114,8 +298,12 @@ fn main() -> ExitCode {
 }
 
 fn main_run() -> Result<bool, String> {
-    let (flags, cells) = flags()?;
-    let flag = |name: &str| flags[name].as_str();
+    let Flags {
+        given,
+        cells,
+        callees,
+    } = flags()?;
+    let flag = |name: &str| given.get(name).map(String::as_str).unwrap_or_default();
     let text_path = flag("--parameters-text");
     let message = stated_parameters::message_of(&text_of(text_path)?, text_path)?;
     let descriptors = flag("--descriptors");
@@ -137,7 +325,59 @@ fn main_run() -> Result<bool, String> {
         .iter()
         .map(|path| decoded(path))
         .collect::<Result<Vec<Library>, String>>()?;
-    let inputs = Inputs::new(name, text, parameters, package, pdk)?.with_cells(cells);
+    let depth = match given.get("--subcell-depth") {
+        None => 1,
+        Some(depth) => match depth.parse::<usize>() {
+            Ok(depth) if depth >= 1 => depth,
+            _ => {
+                return Err(format!(
+                    "--subcell-depth={depth}: not a number of levels, 1 or more, as a block's \
+                     `subcell_depth` is"
+                ));
+            }
+        },
+    };
+    let mut inputs = Inputs::new(name, text, parameters, package, pdk)?
+        .with_cells(cells)
+        .with_depth(depth);
+    if let Some(part) = given.get("--part") {
+        let part: Part = decoded(part)?;
+        let mut placed = Vec::new();
+        for (callee, library) in &callees {
+            placed.push(subcell(decoded(callee)?, decoded(library)?));
+        }
+        let mut names: Vec<String> = (placed.iter())
+            .filter_map(|s| s.part.as_option().map(|p| p.name.clone()))
+            .collect();
+        names.sort();
+        if names != part.subcells {
+            return Err(format!(
+                "the subcell {} places {:?}, whose parts and cells are given a --callee each, \
+                 but those given are of {names:?}",
+                part.name, part.subcells
+            ));
+        }
+        inputs = inputs.of_subcell(part).with_subcells(placed);
+    } else if let (Some(directory), Some(cells)) =
+        (given.get("--subcells"), given.get("--subcell-cells"))
+    {
+        inputs = inputs.with_subcells(level_one(directory, cells)?);
+    }
+    let failed = |diagnostics: Vec<Diagnostic>| {
+        for diagnostic in diagnostics {
+            print!("{}", diagnostic.render(name, inputs.text()));
+        }
+        Ok(false)
+    };
+    if let Some(directory) = given.get("--plan") {
+        return match plan(&inputs) {
+            Ok(planned) => {
+                write_plan(directory, &planned.files())?;
+                Ok(true)
+            }
+            Err(diagnostics) => failed(diagnostics),
+        };
+    }
     match run(&inputs) {
         Ok(outputs) => {
             let file = name.rsplit('/').next().unwrap_or(name);
@@ -157,11 +397,6 @@ fn main_run() -> Result<bool, String> {
             }
             Ok(true)
         }
-        Err(diagnostics) => {
-            for diagnostic in diagnostics {
-                print!("{}", diagnostic.render(name, inputs.text()));
-            }
-            Ok(false)
-        }
+        Err(diagnostics) => failed(diagnostics),
     }
 }

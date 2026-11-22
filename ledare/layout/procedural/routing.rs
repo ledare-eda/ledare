@@ -1486,7 +1486,10 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// block's covers. A
     /// terminal at a cell's pin is passed through: the drawing draws a copy
     /// of the pin's metal, pinned as the port, as Stick's `pass_through`
-    /// passes a row of cells' pins (`Expanded.passed`).
+    /// passes a row of cells' pins (`Expanded.passed`). A subcell's exports
+    /// are its pins, which its cut's check holds to its part's ports once
+    /// its function has run, the port of a cell's pin that it passes among
+    /// them (plan.rs).
     fn export<'v>(
         #[starlark(require = pos)] net: Value<'v>,
         #[starlark(require = pos)] thing: Value<'v>,
@@ -1572,11 +1575,19 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             }
         }
         let layout = Layout::of(call.host);
+        layout
+            .recorder
+            .borrow_mut()
+            .exports
+            .push((net.to_string(), call.place.clone()));
         if let Kind::Terminal(terminal) = &at.kind
             && terminal.cell
         {
+            // A subcell's pins are its part's ports, which its cut's check
+            // holds its exports to once its function has run (plan.rs), as
+            // they are the nets that cross its cut, its block's ports or not.
             let module = layout.inputs.module();
-            if !module.ports.iter().any(|port| port.name == net) {
+            if !layout.subcell && !module.ports.iter().any(|port| port.name == net) {
                 return Err(call.fail(format!(
                     "`net` is {net:?}, which is no port of {}: a cell's pin passed through is a \
                      pin of the block's port",

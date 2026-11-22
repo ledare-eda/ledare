@@ -373,7 +373,10 @@ the block's reference gives (`DiagramLayout`), which each fixture's
 actions drew. A block's `name` with a `subcell_depth` below 1 fails, saying so
 (`no_levels_test`), and a call deeper than the block's depth fails its front
 end, naming the depth that the block needs, in the build and in a tool's process
-alike.
+alike. A procedural layout draws subcells too, each a function of its script's
+top level that a row of cells places, its cut read from its declarations; the
+build draws no script's subcells yet, and a tool draws them in its process alike
+([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 
 ## Rows
 

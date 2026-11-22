@@ -1,0 +1,259 @@
+use super::*;
+use crate::testing::{NAME, inputs};
+
+/// The plan of `text` with the fixtures' inputs, at `depth`, each
+/// subcell's level and part a line, or each error rendered at its place.
+fn shown(text: &str, depth: usize) -> String {
+    match plan(&inputs(text).with_depth(depth)) {
+        Ok(plan) => plan
+            .subcells
+            .iter()
+            .map(|(level, part)| {
+                format!(
+                    "{level} {}: devices {:?}, instances {:?}, subcells {:?}, ports {:?}, axis {}\n",
+                    part.name, part.devices, part.instances, part.subcells, part.ports, part.axis
+                )
+            })
+            .collect(),
+        Err(diagnostics) => diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.render(NAME, text))
+            .collect(),
+    }
+}
+
+/// The block's rows but the tail's, which `rows` place in its stead.
+fn around(rows: &str) -> String {
+    format!(
+        "place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \"down\"), \
+         row(\"pair\", \"M1 M2\", sd = \"up\"), {rows}, resistors(\"bias\", \"R0 R1 R2\"), \
+         capacitors(\"cap\", \"C0\", contacts = \"left\")])"
+    )
+}
+
+/// The tail and its tap drawn apart, `tail()`, and placed by the block.
+fn tail_apart() -> String {
+    format!(
+        "def tail():\n    \"\"\"M0 over its tap.\"\"\"\n    place_rows([row(\"tail\", \"M0\", sd = \
+         \"up\"), rail(\"ground\", \"vss\")])\n\ndef layout():\n    {}\n",
+        around("cells(\"tails\", tail)")
+    )
+}
+
+#[test]
+fn a_subcell_owns_its_rows_devices_and_its_ports_are_what_crosses_its_cut() {
+    // M0's drain, `tail`, joins M1 and M2, which the block draws; its gate
+    // and source are the block's ports.
+    assert_eq!(
+        shown(&tail_apart(), 1),
+        "1 tail: devices [\"M0\"], instances [], subcells [], ports [\"bias\", \"tail\", \
+         \"vss\"], axis false\n"
+    );
+}
+
+#[test]
+fn the_plan_writes_each_subcells_part_and_its_calls_at_its_level() {
+    let plan = Plan {
+        subcells: vec![
+            (
+                1,
+                Part {
+                    name: "outer".to_string(),
+                    subcells: vec!["inner".to_string()],
+                    ..Default::default()
+                },
+            ),
+            (
+                2,
+                Part {
+                    name: "inner".to_string(),
+                    ..Default::default()
+                },
+            ),
+        ],
+    };
+    let files: Vec<(String, usize)> = plan
+        .files()
+        .into_iter()
+        .map(|(path, bytes)| (path.display().to_string(), bytes.len()))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("level_1/outer/part.binpb".to_string(), 14),
+            ("level_1/outer/call.inner".to_string(), 0),
+            ("level_2/inner/part.binpb".to_string(), 7),
+        ]
+    );
+}
+
+/// What a run of `inputs` gives, its first error's place and words, or
+/// "ran".
+fn ran(inputs: &crate::Inputs, text: &str) -> String {
+    match crate::run(inputs) {
+        Ok(_) => "ran".to_string(),
+        Err(diagnostics) => diagnostics[0]
+            .render(NAME, text)
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_string(),
+    }
+}
+
+/// The subcell `tail` as the block's own layout's run is given it: its
+/// part, of `ports`, and no cells, which no test here places.
+fn given(ports: &[&str]) -> placement_rust_proto::ledare::rows::Subcell {
+    placement_rust_proto::ledare::rows::Subcell {
+        part: buffa::MessageField::some(Part {
+            name: "tail".to_string(),
+            devices: vec!["M0".to_string()],
+            ports: ports.iter().map(|p| p.to_string()).collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_layouts_run_is_given_the_part_and_the_cell_of_each_subcell_that_it_places() {
+    let text = tail_apart();
+    assert!(
+        ran(&inputs(&text), &text).contains(
+            "the subcell `tail`'s part and cell aren't given: a layout's subcells are drawn \
+             before it"
+        ),
+        "{}",
+        ran(&inputs(&text), &text)
+    );
+}
+
+#[test]
+fn a_set_of_a_subcells_pins_is_of_one_of_its_ports() {
+    let text = "def tail():\n    \"\"\"M0.\"\"\"\n    place_rows([row(\"tail\", \"M0\", sd = \
+                \"up\")])\n\ndef layout():\n    \"\"\"A set of the tail's pins.\"\"\"\n    \
+                tails = cells(\"tails\", tail)\n    contact_set(\"tails\", \"outp\")\n";
+    let inputs = inputs(text).with_subcells(vec![given(&["bias", "tail", "vss"])]);
+    assert_eq!(
+        ran(&inputs, text),
+        "test.stk.star:8:5: `tails` has no pin of \"outp\": the subcell `tail`'s pins are its \
+         part's ports, the nets that cross its cut, and \"outp\" is none of them"
+    );
+}
+
+#[test]
+fn a_subcells_run_is_given_its_planned_part() {
+    let text = tail_apart();
+    let part = Part {
+        name: "tail".to_string(),
+        devices: vec!["M0".to_string()],
+        ..Default::default()
+    };
+    assert!(
+        ran(&inputs(&text).of_subcell(part.clone()), &text).contains(
+            "the part of the subcell `tail` that the run is given isn't the one that the \
+             script's plan finds in the variant"
+        )
+    );
+    let stray = Part {
+        name: "stray".to_string(),
+        ..part
+    };
+    assert!(
+        ran(&inputs(&text).of_subcell(stray), &text)
+            .contains("the script's plan has no subcell `stray`")
+    );
+}
+
+/// The script on the DAC whose subcell `arrays` places its pair of arrays,
+/// XP and XN, and states `statement` after its rows, where the block's own
+/// layout places the comparator, XC, whose latch has matched groups
+/// (`testing::matched_dac_inputs`).
+fn arrays_apart(statement: &str) -> String {
+    format!(
+        "def arrays():\n    \"\"\"The arrays.\"\"\"\n    place_rows([cells(\"arrays\", \"XP | XN\", \
+         mirrored = [\"XP\"])])\n    {statement}\n\ndef layout():\n    \"\"\"The comparator and \
+         the arrays.\"\"\"\n    place_rows([cells(\"comparator\", \"XC\"), cells(\"halves\", \
+         arrays)])\n"
+    )
+}
+
+#[test]
+fn a_subcells_statement_by_paths_names_a_group_of_a_block_that_it_places() {
+    for (word, statement) in [
+        (
+            "allow_unrelated_conductors",
+            "allow_unrelated_conductors([\"XC/M1\", \"XC/M2\", \"XC/R1\"], why = \"w\")",
+        ),
+        (
+            "same_metal",
+            "same_metal([\"XC/M4\", \"XC/M5\"], coverage = \"equal\")",
+        ),
+    ] {
+        let text = arrays_apart(statement);
+        let inputs = || crate::testing::matched_dac_inputs(&text);
+        let found = plan(&inputs()).expect("the plan");
+        let (_, part) = &found.subcells[0];
+        assert_eq!(
+            ran(&inputs().of_subcell(part.clone()), &text),
+            format!(
+                "test.stk.star:4:5: `{word}` in the subcell `arrays` names a group of \"XC\", \
+                 which it doesn't place: a statement covers its own drawing, and names a group \
+                 of a block that its rows of cells place, or those of a subcell that it places"
+            )
+        );
+    }
+}
+
+/// A row of cells, taken by `place_rows`, of `instances`, or of the
+/// subcell `subcell` alone.
+fn taken(name: &str, instances: &[&str], subcell: Option<&str>) -> crate::recorder::Declared {
+    crate::recorder::Declared {
+        name: name.to_string(),
+        row: rows::native::Native::Instances(rows::declarations::Instances {
+            left: instances.iter().map(|i| i.to_string()).collect(),
+            right: None,
+            name: rows::text::Value::Str(name.to_string()),
+            mirrored: Vec::new(),
+            turned: Vec::new(),
+            source: None,
+        }),
+        ring: None,
+        place: Place::end(""),
+        taken: true,
+        subcell: subcell.map(String::from),
+    }
+}
+
+#[test]
+fn a_layout_names_a_group_of_a_block_that_it_or_its_subcells_place() {
+    use crate::stating::unplaced;
+    let text = arrays_apart("pass");
+    let comparator = Part {
+        name: "comparator".to_string(),
+        instances: vec!["XC".to_string()],
+        ..Default::default()
+    };
+    let given = placement_rust_proto::ledare::rows::Subcell {
+        part: buffa::MessageField::some(comparator.clone()),
+        ..Default::default()
+    };
+    let blocks = ["XC".to_string()];
+    // The block's own layout, its subcell's row standing for what the
+    // subcell places, at any depth.
+    let mut recorder = crate::recorder::Recorder::new(Vec::new());
+    recorder
+        .rows
+        .push(taken("comparators", &["comparator"], Some("comparator")));
+    let block = crate::testing::matched_dac_inputs(&text).with_subcells(vec![given]);
+    assert_eq!(unplaced("same_metal", &blocks, &recorder, &block), None);
+    // A subcell that places XC itself.
+    let mut own = crate::recorder::Recorder::new(Vec::new());
+    own.rows.push(taken("comparator", &["XC"], None));
+    let subcell = crate::testing::matched_dac_inputs(&text).of_subcell(comparator);
+    assert_eq!(unplaced("same_metal", &blocks, &own, &subcell), None);
+    // The same subcell, its rows placing the arrays alone.
+    let mut other = crate::recorder::Recorder::new(Vec::new());
+    other.rows.push(taken("arrays", &["XP", "XN"], None));
+    assert!(unplaced("same_metal", &blocks, &other, &subcell).is_some());
+}

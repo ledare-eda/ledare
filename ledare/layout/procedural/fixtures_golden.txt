@@ -3739,6 +3739,265 @@ provenance:
 == steps.stk.star
 steps.stk.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
 
+== subcells_beyond.stk.star
+subcells_beyond.stk.star:7:17: the subcell `tail` is placed by the subcell `lower`, at level 2 of the block's subcells, but the block's `subcell_depth` is 1, the levels that its build draws: nesting 2 levels deep needs `subcell_depth = 2` on the block (`ledare_block`)
+    place_rows([cells("tails", tail)])
+                ^^^^^^^^^^^^^^^^^^^^
+
+== subcells_drawn_twice.stk.star
+subcells_drawn_twice.stk.star:7:17: "M0" is drawn by the block's own layout too: the block's layout and its subcells draw each device and place each instance once between them, and the subcell `tail` draws it here
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_drawn_twice.stk.star:14:5: "C0" is drawn by no layout: a script with subcells draws each device and places each instance of its block's circuit exactly once, in `layout()` or in a subcell that it calls
+def layout():
+    ^^^^^^
+
+== subcells_lambda.stk.star
+subcells_lambda.stk.star:6:17: `pattern` is a lambda, which names no subcell: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`
+    place_rows([cells("cells", lambda: None)])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_layout.stk.star
+subcells_layout.stk.star:6:17: `pattern` is `layout`, the block's own program, which the host calls: a row of cells places a subcell, another function of the script's top level, `def name():`
+    place_rows([cells("cells", layout)])
+                ^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_nested_cycle.stk.star
+subcells_nested_cycle.stk.star:7:17: the subcell `again` places itself: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer
+    place_rows([cells("again", again)])
+                ^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_nested_cycle_through.stk.star
+subcells_nested_cycle_through.stk.star:11:17: the subcell `first` is placed by the subcell `second`, which `first` places, itself or through the subcells that it places: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer
+    place_rows([cells("firsts", first)])
+                ^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_nested_function.stk.star
+subcells_nested_function.stk.star:21:17: `pattern` is the function `tail`, which no `def` of the script's top level defines alone, as a function defined within another or one whose name the top level binds otherwise too: a subcell is a function of the top level, `def tail():`, which the host calls alone
+    place_rows([cells("tails", tail)])
+                ^^^^^^^^^^^^^^^^^^^^
+
+== subcells_nested_tail.stk.star
+level_1/lower/part.binpb
+level_1/lower/call.tail
+level_2/tail/part.binpb
+level 1: lower: devices ["M0"], instances [], subcells ["tail"], ports ["bias", "tail", "vss"], axis false
+level 2: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
+-- the subcell tail
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail") at subcells_nested_tail.stk.star:15
+    tap("vss", name="ground") at subcells_nested_tail.stk.star:15
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  bias at tail.bias.gate.0
+  tail at tail.tail.sd.1
+  vss at ground_pin
+provenance:
+  tail.bias.gate.0: subcells_nested_tail.stk.star:16:16: one of the gate straps of `tail` on "bias"
+  tail.tail.sd.1: subcells_nested_tail.stk.star:18:16: one of the contacts of `tail` on "tail"
+  ground_pin: subcells_nested_tail.stk.star:20:19: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  row.tail: subcells_nested_tail.stk.star:15:17: the bound of the row `tail`, as the rows place it
+  row.ground: subcells_nested_tail.stk.star:15:47: the bound of the row `ground`, as the rows place it
+
+== subcells_nested_twice.stk.star
+subcells_nested_twice.stk.star:10:17: the subcell `tail` is placed twice, first at line 6: a subcell is placed once, alone in its row of cells, as its cut is one part of the block's circuit; a subcell placed many times, with arguments, is to come
+    place_rows([cells("tails", tail)])
+                ^^^^^^^^^^^^^^^^^^^^
+
+== subcells_no_axis.stk.star
+subcells_no_axis.stk.star:4:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, through a row whose pattern has a `|`, as the rows check its pairs about it
+def core():
+    ^^^^
+
+== subcells_no_rows.stk.star
+subcells_no_rows.stk.star:4:5: the subcell `empty` places no rows: its function, as `layout()` does, calls `place_rows([...])` once
+def empty():
+    ^^^^^
+
+== subcells_parameters.stk.star
+subcells_parameters.stk.star:14:17: the subcell `taking` takes parameters, `taking(net)`: a subcell is a function of no parameters, `def taking():`, which the host calls alone, as a row of cells places it once; a subcell placed many times, with arguments, is to come
+    place_rows([cells("cells", taking)])
+                ^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_quarter.stk.star
+subcells_quarter.stk.star:13:9: the subcell `core` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all
+        cells("cores", core, turned = {"core": 90}),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_same_metal_other.stk.star
+level_1/tail/part.binpb
+level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
+-- the subcell tail
+subcells_same_metal_other.stk.star:14:5: `same_metal` in the subcell `tail` names "M1", which the block's own layout draws: a subcell states the same metal of a group that its own rows draw whole, and one that other layouts draw is the block's own layout's to state, as its cell holds every layout's gates
+    same_metal(["M1", "M2"], coverage = "none")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_same_metal_other.stk.star:14:5: `same_metal` in the subcell `tail` names "M2", which the block's own layout draws: a subcell states the same metal of a group that its own rows draw whole, and one that other layouts draw is the block's own layout's to state, as its cell holds every layout's gates
+    same_metal(["M1", "M2"], coverage = "none")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_same_metal_own.stk.star
+level_1/core/part.binpb
+level 1: core: devices ["M1", "M2"], instances [], subcells [], ports ["inn", "inp", "outn", "outp", "tail", "vss"], axis true
+-- the subcell core
+declarations:
+  frame ""
+    row("M1 | M2", sd="up", name="pair") at subcells_same_metal_own.stk.star:10
+    tap("vss", name="ground") at subcells_same_metal_own.stk.star:10
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "pair" offset 1045 envelope -2220 575 2220 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  pair.inn.gate.0 inn on m1 at 905 625 1135 885
+  pair.inp.gate.1 inp on m1 at -1135 625 -905 885
+  pair.outn.sd.2 outn on m1 at -1135 1140 -905 1950
+  pair.outp.sd.3 outp on m1 at 905 1140 1135 1950
+  pair.tail.sd.4 tail on m1 at -2155 1140 -1925 1950
+  pair.tail.sd.5 tail on m1 at -115 1140 115 1950
+  pair.tail.sd.6 tail on m1 at 1925 1140 2155 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  inp at pair.inp.gate.1
+  inn at pair.inn.gate.0
+  outn at pair.outn.sd.2
+  outp at pair.outp.sd.3
+  tail at pair.tail.sd.4
+  tail at pair.tail.sd.5
+  tail at pair.tail.sd.6
+  vss at ground_pin
+same metals:
+  same_metal("M1", "M2", coverage="none"): [M1, M2] coverage none
+statements:
+  same metal [M1, M2] coverage none
+provenance:
+  pair.inp.gate.1: subcells_same_metal_own.stk.star:12:20: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: subcells_same_metal_own.stk.star:12:20: one of the gate straps of `pair` on "inn"
+  pair.outn.sd.2: subcells_same_metal_own.stk.star:15:20: one of the contacts of `pair` on "outn"
+  pair.outp.sd.3: subcells_same_metal_own.stk.star:15:20: one of the contacts of `pair` on "outp"
+  pair.tail.sd.4: subcells_same_metal_own.stk.star:15:20: one of the contacts of `pair` on "tail"
+  pair.tail.sd.5: subcells_same_metal_own.stk.star:15:20: one of the contacts of `pair` on "tail"
+  pair.tail.sd.6: subcells_same_metal_own.stk.star:15:20: one of the contacts of `pair` on "tail"
+  ground_pin: subcells_same_metal_own.stk.star:17:19: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  same_metal("M1", "M2", coverage="none"): subcells_same_metal_own.stk.star:18:5: the statement same_metal("M1", "M2", coverage="none")
+  row.pair: subcells_same_metal_own.stk.star:10:17: the bound of the row `pair`, as the rows place it
+  row.ground: subcells_same_metal_own.stk.star:10:52: the bound of the row `ground`, as the rows place it
+
+== subcells_split_pair.stk.star
+subcells_split_pair.stk.star:7:17: the pair "M1" and "M2" is split between the block's own layout and the subcell `half`: a pair stands in one layout, about its axis, as no statement holds a point of one solve against one of another
+    place_rows([row("half", "M1", sd = "up")])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_statements.stk.star
+level_1/tail/part.binpb
+level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
+-- the subcell tail
+subcells_statements.stk.star:7:5: `allow_unrelated_conductors` in the subcell `tail` waives a matched group whose "M1" the block's own layout draws: a group that several layouts draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing
+    allow_unrelated_conductors(["M1", "M2"], why = "the pair's own")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_statements.stk.star:14:5: `pins_at` in the subcell `tail`: a subcell's pins are its placer's to join, at no edge of the block's, and the block's own layout places the block's pins
+    pins_at([])
+    ^^^^^^^^^^^
+
+== subcells_stray_export.stk.star
+level_1/core/part.binpb
+level 1: core: devices ["M0", "M1", "M2"], instances [], subcells [], ports ["bias", "inn", "inp", "outn", "outp", "vss"], axis true
+-- the subcell core
+subcells_stray_export.stk.star:19:13: this export is of "tail", which crosses no cut of the subcell `core`: nothing outside it has "tail", no device or instance that it doesn't own, no rail of the rest of the block's layout and no port of the block, so no parent would join its pin
+            export(net, pin)
+            ^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:19:13: this export is of "tail", which crosses no cut of the subcell `core`: nothing outside it has "tail", no device or instance that it doesn't own, no rail of the rest of the block's layout and no port of the block, so no parent would join its pin
+            export(net, pin)
+            ^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:19:13: this export is of "tail", which crosses no cut of the subcell `core`: nothing outside it has "tail", no device or instance that it doesn't own, no rail of the rest of the block's layout and no port of the block, so no parent would join its pin
+            export(net, pin)
+            ^^^^^^^^^^^^^^^^
+
+== subcells_tail.stk.star
+level_1/tail/part.binpb
+level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
+-- the subcell tail
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail") at subcells_tail.stk.star:9
+    tap("vss", name="ground") at subcells_tail.stk.star:9
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  bias at tail.bias.gate.0
+  tail at tail.tail.sd.1
+  vss at ground_pin
+provenance:
+  tail.bias.gate.0: subcells_tail.stk.star:10:16: one of the gate straps of `tail` on "bias"
+  tail.tail.sd.1: subcells_tail.stk.star:12:16: one of the contacts of `tail` on "tail"
+  ground_pin: subcells_tail.stk.star:14:19: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  row.tail: subcells_tail.stk.star:9:17: the bound of the row `tail`, as the rows place it
+  row.ground: subcells_tail.stk.star:9:47: the bound of the row `ground`, as the rows place it
+
+== subcells_twice.stk.star
+subcells_twice.stk.star:16:39: the subcell `tail` is placed by the row of cells `tails` of line 16 too: a subcell is placed once, alone in its row of cells
+    place_rows([cells("tails", tail), cells("more", tail)])
+                                      ^^^^^^^^^^^^^^^^^^^
+
+== subcells_unexported.stk.star
+level_1/tail/part.binpb
+level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
+-- the subcell tail
+subcells_unexported.stk.star:5:5: "tail" crosses the cut of the subcell `tail`, as "M1", which it doesn't own, joins it: the subcell exports it (`export`), and it doesn't
+def tail():
+    ^^^^
+
+== subcells_word.stk.star
+subcells_word.stk.star:7:17: `pattern` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`
+    place_rows([cells("cells", row)])
+                ^^^^^^^^^^^^^^^^^^^
+
 == syntax_error.stk.star
 syntax_error.stk.star:5:1: Parse error: unexpected new line, expected expression
 

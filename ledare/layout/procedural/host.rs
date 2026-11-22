@@ -3,15 +3,16 @@
 //! holds as the host's own, and its outputs
 //! (proposals/done/procedural_layouts.md, "The host", "The interpreter").
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Module, Package};
 use expansion_rust_proto::ledare::stick::Expanded;
+use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::Rows;
-use placement_rust_proto::ledare::rows::Declarations;
+use placement_rust_proto::ledare::rows::{Declarations, Subcell};
 use procedural_host::{Diagnostic, Host, MAX_STEPS, Script};
 use starlark::any::ProvidesStaticType;
 use statements::Stated;
@@ -25,7 +26,12 @@ use crate::words;
 /// What a script is evaluated with: its name and text, the variant's
 /// parameters, the circuit from the block's schematic, the PDK's
 /// descriptor, whose rules the rows are placed by, and the cells of the
-/// blocks that its rows of cells place.
+/// blocks that its rows of cells place; and of a script with subcells
+/// (stick_format.md, "Subcells"; procedural_layouts.md, "Subcells"), the
+/// cut that a run draws, the block's own layout or a subcell's, by its
+/// part, the subcells that its rows of cells place, each its part and the
+/// cells that its own drawing drew, and the block's `subcell_depth`, the
+/// levels of its subcells, which the plan holds them to.
 pub struct Inputs {
     script: Script,
     file: String,
@@ -34,6 +40,9 @@ pub struct Inputs {
     top: usize,
     tech: Tech,
     cells: Vec<Library>,
+    part: Option<Part>,
+    subcells: Vec<Subcell>,
+    depth: usize,
 }
 
 impl Inputs {
@@ -66,6 +75,9 @@ impl Inputs {
             top,
             tech,
             cells: Vec::new(),
+            part: None,
+            subcells: Vec::new(),
+            depth: 1,
         })
     }
 
@@ -77,6 +89,36 @@ impl Inputs {
     /// leaf.
     pub fn with_cells(self, cells: Vec<Library>) -> Inputs {
         Inputs { cells, ..self }
+    }
+
+    /// The inputs given `subcells`, the subcells that the rows of cells of
+    /// the cut that a run draws place, each its part, as the plan wrote it,
+    /// and the cells that its own drawing drew, as Stick's rows step is
+    /// given them (place_rows' `--subcells` and `--subcell-cells`, or a
+    /// `--callee` each): of the block's own layout, its level 1's; of a
+    /// subcell's, those that it calls. The rows' placement places each as
+    /// its cell, sorted by name (`PlaceRequest.subcells`). None where the
+    /// cut places none.
+    pub fn with_subcells(self, mut subcells: Vec<Subcell>) -> Inputs {
+        subcells.sort_by(|a, b| subcell_name(a).cmp(subcell_name(b)));
+        Inputs { subcells, ..self }
+    }
+
+    /// The inputs whose run draws the subcell of `part`, as the plan wrote
+    /// its part, by calling its function, rather than the block's own
+    /// layout, `layout()`.
+    pub fn of_subcell(self, part: Part) -> Inputs {
+        Inputs {
+            part: Some(part),
+            ..self
+        }
+    }
+
+    /// The inputs of a block whose `subcell_depth` is `depth`, the levels
+    /// of its script's subcells that its build draws, which the plan holds
+    /// them to: 1 where it is left out, where no subcell places another.
+    pub fn with_depth(self, depth: usize) -> Inputs {
+        Inputs { depth, ..self }
     }
 
     /// The path that the script's places and errors give.
@@ -113,6 +155,58 @@ impl Inputs {
     pub(crate) fn cells(&self) -> &[Library] {
         &self.cells
     }
+
+    /// The script, as every host runs it.
+    pub(crate) fn as_script(&self) -> &Script {
+        &self.script
+    }
+
+    /// The part of the subcell that a run draws, None where it draws the
+    /// block's own layout.
+    pub(crate) fn part(&self) -> Option<&Part> {
+        self.part.as_ref()
+    }
+
+    /// The subcells that the rows of cells of the cut that a run draws
+    /// place, sorted by name.
+    pub(crate) fn subcells(&self) -> &[Subcell] {
+        &self.subcells
+    }
+
+    /// The subcell named `name` among those that the rows of cells place.
+    pub(crate) fn subcell(&self, name: &str) -> Option<&Subcell> {
+        self.subcells.iter().find(|s| subcell_name(s) == name)
+    }
+
+    /// The block's `subcell_depth`.
+    pub(crate) fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// The function that a run calls: the block's own layout's, `layout()`
+    /// (`PROGRAM`), or the subcell's whose part it draws.
+    pub(crate) fn entry(&self) -> &str {
+        self.part
+            .as_ref()
+            .map_or(PROGRAM, |part| part.name.as_str())
+    }
+}
+
+/// The name of `subcell`, its part's.
+pub(crate) fn subcell_name(subcell: &Subcell) -> &str {
+    subcell
+        .part
+        .as_option()
+        .map_or("", |part| part.name.as_str())
+}
+
+/// What a run does: draws the cut whose function it calls, to its end; or
+/// plans it, stopping the function at its `place_rows`, which records the
+/// rows that it takes (plan.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Draw,
+    Plan,
 }
 
 /// What a run gives: what Stick's first three steps give of a diagram, so
@@ -139,11 +233,16 @@ pub struct Outputs {
 }
 
 /// The layout's state during a run, the host's own, which the run's
-/// [`Host`] holds: the inputs, and what the words recorded.
+/// [`Host`] holds: the inputs, what the run does, whether the function that
+/// it calls is a subcell's rather than `layout()`, what the words recorded,
+/// and whether a plan's `place_rows` stopped the function.
 #[derive(ProvidesStaticType)]
 pub(crate) struct Layout<'a> {
     pub inputs: &'a Inputs,
+    pub mode: Mode,
+    pub subcell: bool,
     pub recorder: RefCell<Recorder>,
+    pub stopped: Cell<bool>,
 }
 
 impl<'a> Layout<'a> {
@@ -228,8 +327,9 @@ pub(crate) fn images_problem(
 /// refuses one names its field, on the layout before the script runs.
 /// Refused at no place of the script's: a message with two fields of
 /// either, a statement that its own check refuses, or one that the
-/// layout's check refuses.
-fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagnostic> {
+/// layout's check refuses. The plan states them before each cut's
+/// function too (plan.rs).
+pub(crate) fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagnostic> {
     let mut stated: Vec<Stated> = Vec::new();
     let mut fields: Vec<String> = Vec::new();
     for field in [
@@ -260,34 +360,64 @@ fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagn
 pub(crate) const PROGRAM: &str = "layout";
 
 /// Evaluates the script of `inputs` with the layout's words and at most
-/// `max_steps` steps, then calls its program, `layout()` (`PROGRAM`), `stated`
-/// the statements stated before it runs, and gives what its calls recorded,
-/// or the error that stopped it; and the steps that it took. The top level
-/// defines the script's functions and values, and `layout()` runs the words
-/// that declare, state and route (`words::layout_call`).
+/// `max_steps` steps, then calls its program, `layout()` (`PROGRAM`), or the
+/// subcell's function whose part `inputs` give, `stated` the statements
+/// stated before it runs, and gives what its calls recorded, or the error
+/// that stopped it; and the steps that it took. The top level defines the
+/// script's functions and values, and the function that it calls runs the
+/// words that declare, state and route (`words::layout_call`).
 pub(crate) fn evaluate(
     inputs: &Inputs,
     stated: Vec<(Stated, String)>,
     max_steps: u64,
 ) -> (Result<Recorder, Diagnostic>, u64) {
+    evaluate_as(inputs, inputs.entry(), Mode::Draw, stated, max_steps)
+}
+
+/// [`evaluate`] of the function `entry`, the run doing what `mode` says:
+/// where it plans, the function's `place_rows` stops it, which the run
+/// gives as done, what the function recorded up to it among it.
+pub(crate) fn evaluate_as(
+    inputs: &Inputs,
+    entry: &str,
+    mode: Mode,
+    stated: Vec<(Stated, String)>,
+    max_steps: u64,
+) -> (Result<Recorder, Diagnostic>, u64) {
     let layout = Layout {
         inputs,
+        mode,
+        subcell: entry != PROGRAM,
         recorder: RefCell::new(Recorder::new(stated)),
+        stopped: Cell::new(false),
     };
     let (outcome, steps) = procedural_host::evaluate_calling(
         &inputs.script,
         words::host_words,
         &layout,
-        PROGRAM,
+        entry,
         max_steps,
     );
+    let outcome = match outcome {
+        Err(_) if layout.stopped.get() => Ok(()),
+        outcome => outcome,
+    };
     (outcome.map(|()| layout.recorder.into_inner()), steps)
 }
 
 /// What the script of `inputs` gives, or its errors: the parameters'
 /// statements' refusal, the one that stopped its run, or every failure of
-/// the checks after a run that completes, in the order of the text.
+/// the checks after a run that completes, in the order of the text. A run
+/// of a subcell's function (`Inputs::of_subcell`) plans the script's call
+/// tree first, holding the subcell to its planned part, and is checked too,
+/// once its function has run, against the tree that the plan found: its
+/// exports exactly its part's ports, and none of its statements that a
+/// subcell may not state (plan.rs, `check_ran`).
 pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
+    let planned = match inputs.part() {
+        Some(part) => Some(crate::plan::planned_cut(inputs, part)?),
+        None => None,
+    };
     let stated = parameters_statements(inputs).map_err(|error| vec![error])?;
     let mut recorder = evaluate(inputs, stated, MAX_STEPS)
         .0
@@ -304,6 +434,11 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
             .as_ref()
             .map_or((true, 0, 0), |range| (false, range.start, range.end))
     });
+    // A subcell's cut's, after them, in the order of the rules, as Stick's
+    // front end holds the call tree's after each diagram's own checks.
+    if let Some(planned) = &planned {
+        failures.extend(crate::plan::check_ran(planned, &recorder));
+    }
     if !failures.is_empty() {
         return Err(failures);
     }

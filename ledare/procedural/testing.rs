@@ -18,8 +18,8 @@ use starlark::values::list::ListRef;
 use starlark::values::none::NoneType;
 
 use crate::{
-    Call, Diagnostic, Host, Keywords, MAX_STEPS, Script, bool_of, evaluate, evaluate_calling,
-    known_keywords, program_words, str_of, strs,
+    Call, Diagnostic, Function, Host, Keywords, MAX_STEPS, Script, bool_of, evaluate,
+    evaluate_calling, function_of, known_keywords, program_words, str_of, strs,
 };
 
 /// The name that the tests' scripts are given.
@@ -65,8 +65,9 @@ pub(crate) struct Notes(pub RefCell<Vec<String>>);
 /// `takes(known, **kwargs)`, which refuses each keyword but those of the
 /// list of strs `known`, as a word of a host's refuses them; and
 /// `truth(value)` and `names(value)`, which record a bool and a list of
-/// strs as `bool_of` and `strs` read them; and `top_level()`, whether the
-/// script's top level runs ([`Host::at_top_level`]).
+/// strs as `bool_of` and `strs` read them; `top_level()`, whether the
+/// script's top level runs ([`Host::at_top_level`]); and `what(value)`,
+/// which records what `value` is as a function ([`function_of`]).
 #[starlark_module]
 pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
     fn takes<'v>(
@@ -124,6 +125,27 @@ pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
 
     fn top_level(eval: &mut Evaluator<'_, '_, '_>) -> starlark::Result<bool> {
         Ok(Host::of(eval).at_top_level())
+    }
+
+    /// Records what `value` is as a function ([`function_of`]): `own` and
+    /// its name, where its name stands and its parameters, `word` and its
+    /// name, `lambda`, `other` and its name, or `none`.
+    fn what<'v>(
+        #[starlark(require = pos)] value: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let what = match function_of(eval, value) {
+            Function::Own(defined) => format!(
+                "own {} at {:?} of {:?}",
+                defined.name, defined.at.call, defined.parameters
+            ),
+            Function::Word(name) => format!("word {name}"),
+            Function::Lambda => "lambda".to_string(),
+            Function::Other(name) => format!("other {name}"),
+            Function::None => "none".to_string(),
+        };
+        Host::of(eval).state::<Notes>().0.borrow_mut().push(what);
+        Ok(NoneType)
     }
 }
 

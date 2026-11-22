@@ -1,0 +1,52 @@
+"""
+    The tail and its tap drawn apart, as the subcell `tail`, which the block's own layout places
+    alone in a row of cells: its gate's, its drain's and its source's nets are its pins, at columns.
+"""
+
+
+def tail():
+    """M0 over its tap."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(t, ground),
+                    right_end(t, ground),
+                    g_col := column("bias", to = "top", pin = "top"),
+                    d_col := column("tail", to = "top", pin = "top"),
+                    s_col := column("vss", to = "top", pin = "top"),
+                ],
+                rows = [
+                    t := row(
+                        "M0",
+                        above = [
+                            t_g := track(wire("bias", gate(t, "bias"), g_col)),
+                            t_d := track(wire("tail", contacts(t, "tail"), d_col)),
+                        ],
+                        sd = "up",
+                    ),
+                    ground := rail("vss", contacts(t, "vss"), s_col),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, loads, pair, tails, divider, body, cap),
+                right_end(top, loads, pair, tails, divider, body, cap),
+            ],
+            rows = [
+                top := rail("vdd"),
+                loads := row("M3 M4", sd = "down"),
+                pair := row("M1 M2", sd = "up"),
+                tails := cells(tail()),
+                divider := resistors("R0 R1 R2", body := rail("vss")),
+                cap := capacitors("C0", contacts = "left"),
+            ],
+        ),
+    ],
+)

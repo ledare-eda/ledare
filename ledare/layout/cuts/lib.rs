@@ -29,7 +29,8 @@
 //! the summary's items carry as `S`, the front end's own kind of place: a
 //! range of the diagram's text for Stick's front end, a place in the script
 //! for the host. The rules read no front end's syntax tree, nor anything but
-//! the summary.
+//! the summary, and say what they refuse in the words of the front end that
+//! asks ([`Words`]): a diagram's `pass_through`, a script's `export`.
 //!
 //! A procedural layout's host fills the summary from its plan of each cut
 //! (proposals/stick_hierarchy.md, Phase 3 as near-IR, "Subcells"), each item
@@ -38,7 +39,14 @@
 //! parameters, that a `cells` call is given, and its name is the function's.
 //! The host tells it from a host word by the binding's provenance, a `def` in
 //! the script's own text, or by the callable's kind, never by a module name
-//! alone, as a host word's name stays bound in the module.
+//! alone, as a host word's name stays bound in the module. The plan runs
+//! each cut's function only up to its `place_rows`, so a cut's exports, its
+//! pins, and its statements after its rows, its `pins_at` and its waivers,
+//! aren't known when it checks the tree: it checks the tree but those
+//! ([`Tree::check_planned`]), and the host checks each cut's exports and
+//! statements once the cut's function has run whole, against the planned
+//! ownership ([`Tree::check_ran`]). The two together are [`Tree::check`]'s
+//! rules, in its order.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,6 +86,22 @@ impl<S> Refusal<S> {
     fn new(at: S, message: String) -> Refusal<S> {
         Refusal { at, message }
     }
+}
+
+/// The front end whose words a refusal speaks, where the two front ends'
+/// words differ: what a subcell's call is, what makes its pins, and what a
+/// layout of the call tree is called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Words {
+    /// A stick diagram's, Stick's front end's: a subcell called as
+    /// `cells(name())`, its pins its wires', rails', columns' and straps',
+    /// and its rows' cells' pins passed by `pass_through`; each layout a
+    /// diagram.
+    Diagram,
+    /// A procedural layout's, the host's: a subcell placed as
+    /// `cells("row", name)`, its pins its `export`s, a cell's pin among
+    /// them; each layout a function's, `layout()` the block's own.
+    Script,
 }
 
 // ---- The call tree, whatever the variant ----
@@ -139,8 +163,15 @@ impl<S: Clone + Ord> Calls<S> {
     /// its build draws (`ledare_block`): a refusal at the call, naming the
     /// subcell, its caller and the depth that its block needs, in every
     /// variant, as its level is the same in each ([`Calls::levels`]), in the
-    /// order of their places.
+    /// order of their places, in a diagram's words.
     pub fn beyond(&self, depth: usize) -> Vec<Refusal<S>> {
+        self.beyond_in(depth, Words::Diagram)
+    }
+
+    /// [`Calls::beyond`], in the words of the front end `words`: a
+    /// diagram's call of the subcell, `name()`, or a script's placing of it
+    /// by `cells`.
+    pub fn beyond_in(&self, depth: usize, words: Words) -> Vec<Refusal<S>> {
         let levels = self.levels();
         let deepest = levels.values().map(|(level, _)| *level).max().unwrap_or(0);
         let mut found: Vec<Refusal<S>> = Vec::new();
@@ -150,14 +181,23 @@ impl<S: Clone + Ord> Calls<S> {
                     continue;
                 };
                 if level > depth {
+                    let called = match words {
+                        Words::Diagram => format!(
+                            "`{}()` is called from the subcell `{}`",
+                            callee.name, subcell.name
+                        ),
+                        Words::Script => format!(
+                            "the subcell `{}` is placed by the subcell `{}`",
+                            callee.name, subcell.name
+                        ),
+                    };
                     found.push(Refusal::new(
                         callee.at.clone(),
                         format!(
-                            "`{}()` is called from the subcell `{}`, at level {level} of the \
-                             block's subcells, but the block's `subcell_depth` is {depth}, the \
-                             levels that its build draws: nesting {deepest} levels deep needs \
-                             `subcell_depth = {deepest}` on the block (`ledare_block`)",
-                            callee.name, subcell.name
+                            "{called}, at level {level} of the block's subcells, but the \
+                             block's `subcell_depth` is {depth}, the levels that its build \
+                             draws: nesting {deepest} levels deep needs \
+                             `subcell_depth = {deepest}` on the block (`ledare_block`)"
                         ),
                     ));
                 }
@@ -341,10 +381,41 @@ impl<S> Tree<S> {
     }
 }
 
+/// Which of the tree's rules a check holds: all of them, as a diagram's front
+/// end holds them at once; those that a script's plan can, every rule but a
+/// cut's exports and its statements, which its function states after its
+/// rows; or those of one cut, by its index among [`Tree::subcells`], once
+/// its function has run whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scope {
+    Whole,
+    Planned,
+    Ran(usize),
+}
+
+impl Scope {
+    /// Whether it holds the rules of the whole tree and of each cut's
+    /// ownership, which the plan knows.
+    fn planned(self) -> bool {
+        matches!(self, Scope::Whole | Scope::Planned)
+    }
+
+    /// Whether it holds the exports and the statements of the subcell
+    /// `index`, which its function states after its rows.
+    fn ran(self, index: usize) -> bool {
+        match self {
+            Scope::Whole => true,
+            Scope::Planned => false,
+            Scope::Ran(ran) => ran == index,
+        }
+    }
+}
+
 impl<S: Clone> Tree<S> {
     /// The rules that hold the call tree together in the variant
     /// (stick_format.md, "Subcells", "The call tree is checked whole"), each
-    /// refusal at its place, in the order of the rules:
+    /// refusal at its place, in the order of the rules, in a diagram's words
+    /// ([`Words::Diagram`]):
     ///
     /// - the block's layout and its subcells draw each device, and place
     ///   each instance, of the block's circuit in exactly one layout: one
@@ -379,8 +450,43 @@ impl<S: Clone> Tree<S> {
     /// - no row of cells, the block's or a subcell's, turns a quarter a
     ///   subcell that draws a pair, itself or through the subcells that it
     ///   calls, never.
+    ///
+    /// [`Tree::check_planned`] and [`Tree::check_ran`] are its rules in
+    /// two parts, for a front end that knows a cut's exports and statements
+    /// only once the cut's function has run.
     pub fn check(&self) -> Vec<Refusal<S>> {
+        self.rules(Words::Diagram, Scope::Whole)
+    }
+
+    /// The rules of [`Tree::check`] but each cut's exports and statements,
+    /// in their order, in the words of `words`: what a front end that runs
+    /// each cut's function only up to its rows, as a script's plan does,
+    /// knows of the tree, its [`Cut::pins`] and [`Cut::statements`] read by
+    /// none of them.
+    pub fn check_planned(&self, words: Words) -> Vec<Refusal<S>> {
+        self.rules(words, Scope::Planned)
+    }
+
+    /// The rules of [`Tree::check`] of the exports and the statements of
+    /// the subcell `index` of [`Tree::subcells`] alone, in their order, in
+    /// the words of `words`, once its function has run whole, against the
+    /// ownership that the tree's other items plan: each net that crosses its
+    /// cut pinned or passed through, no other pinned, no `pins_at`, and a
+    /// waiver of its own drawing alone. With [`Tree::check_planned`], every
+    /// rule of [`Tree::check`].
+    pub fn check_ran(&self, index: usize, words: Words) -> Vec<Refusal<S>> {
+        self.rules(words, Scope::Ran(index))
+    }
+
+    /// The rules that `scope` holds, in [`Tree::check`]'s order, in the
+    /// words of `words`.
+    fn rules(&self, words: Words, scope: Scope) -> Vec<Refusal<S>> {
         let mut found = Vec::new();
+        // What each front end calls a layout of the call tree.
+        let layout = match words {
+            Words::Diagram => "diagram",
+            Words::Script => "layout",
+        };
         // Each layout's name, the block's own layout first.
         let names: Vec<String> = std::iter::once("the block's own layout".to_string())
             .chain(
@@ -399,15 +505,19 @@ impl<S: Clone> Tree<S> {
             for (what, list) in [("draws", &drawing.devices), ("places", &drawing.instances)] {
                 for item in list {
                     match owner.get(item.name.as_str()) {
-                        Some(&(first, _)) if first != k => found.push(Refusal::new(
-                            item.at.clone(),
-                            format!(
-                                "{:?} is drawn by {} too: the block's layout and its subcells \
-                                 draw each device and place each instance once between them, and \
-                                 {} {what} it here",
-                                item.name, names[first], names[k]
-                            ),
-                        )),
+                        Some(&(first, _)) if first != k => {
+                            if scope.planned() {
+                                found.push(Refusal::new(
+                                    item.at.clone(),
+                                    format!(
+                                        "{:?} is drawn by {} too: the block's layout and its \
+                                         subcells draw each device and place each instance once \
+                                         between them, and {} {what} it here",
+                                        item.name, names[first], names[k]
+                                    ),
+                                ));
+                            }
+                        }
                         Some(_) => {}
                         None => {
                             owner.insert(item.name.as_str(), (k, &item.at));
@@ -416,21 +526,29 @@ impl<S: Clone> Tree<S> {
                 }
             }
         }
-        if self.has_subcells {
+        if self.has_subcells && scope.planned() {
             for name in self.devices.keys() {
                 if !owner.contains_key(name.as_str()) {
+                    let whole = match words {
+                        Words::Diagram => "a diagram with subcells",
+                        Words::Script => "a script with subcells",
+                    };
+                    let own = match words {
+                        Words::Diagram => "the block's own layout",
+                        Words::Script => "`layout()`",
+                    };
                     found.push(Refusal::new(
                         self.block.at.clone(),
                         format!(
-                            "{name:?} is drawn by no diagram: a diagram with subcells draws each \
-                             device and places each instance of its block's circuit exactly once, \
-                             in the block's own layout or in a subcell that it calls"
+                            "{name:?} is drawn by no {layout}: {whole} draws each device and \
+                             places each instance of its block's circuit exactly once, in {own} \
+                             or in a subcell that it calls"
                         ),
                     ));
                 }
             }
         }
-        for (a, b) in &self.pairs {
+        for (a, b) in self.pairs.iter().filter(|_| scope.planned()) {
             let (Some(&(x, at_a)), Some(&(y, at_b))) =
                 (owner.get(a.as_str()), owner.get(b.as_str()))
             else {
@@ -445,8 +563,8 @@ impl<S: Clone> Tree<S> {
                 at.clone(),
                 format!(
                     "the pair {a:?} and {b:?} is split between {} and {}: a pair stands in one \
-                     diagram, about its axis, as no statement holds a point of one solve against \
-                     one of another",
+                     {layout}, about its axis, as no statement holds a point of one solve \
+                     against one of another",
                     names[x.min(y)],
                     names[x.max(y)]
                 ),
@@ -456,7 +574,9 @@ impl<S: Clone> Tree<S> {
             // Its layout's number, after the block's own layout's.
             let k = index + 1;
             let at = &cut.drawing.at;
-            if let Some(what) = self.devices.get(&cut.name) {
+            if scope.planned()
+                && let Some(what) = self.devices.get(&cut.name)
+            {
                 found.push(Refusal::new(
                     at.clone(),
                     format!(
@@ -468,36 +588,11 @@ impl<S: Clone> Tree<S> {
                     ),
                 ));
             }
-            let exports = cut.exports();
-            for port in &cut.ports {
-                if exports.contains(port.net.as_str()) {
-                    continue;
-                }
-                found.push(Refusal::new(
-                    at.clone(),
-                    format!(
-                        "{:?} crosses the cut of the subcell `{}`, as {}: the subcell pins it, or \
-                         passes it through (`pass_through`), and it does neither",
-                        port.net, cut.name, port.why
-                    ),
-                ));
+            if scope.ran(index) {
+                found.extend(self.exports_refused(cut, words));
             }
-            for pin in &cut.pins {
-                if !cut.ports.iter().any(|port| port.net == pin.name) {
-                    found.push(Refusal::new(
-                        pin.at.clone(),
-                        format!(
-                            "this pin is of {net:?}, which crosses no cut of the subcell `{}`: \
-                             nothing on the other side joins {net:?}, no device that it doesn't \
-                             own, no metal of the rest of the block's drawing and no port of the \
-                             block, so no parent would join the pin",
-                            cut.name,
-                            net = pin.name
-                        ),
-                    ));
-                }
-            }
-            if !cut.axis
+            if scope.planned()
+                && !cut.axis
                 && let Some((a, b)) = self.pair_in(&self.owns(index))
             {
                 // Drawn by a subcell that it calls, at some level, rather
@@ -508,64 +603,27 @@ impl<S: Clone> Tree<S> {
                     .filter(|&o| o != k)
                     .map(|o| format!(", which {} draws,", names[o]))
                     .unwrap_or_else(|| ",".to_string());
+                let (frame, calls) = match words {
+                    Words::Diagram => (
+                        ", in its one frame",
+                        " or a row of cells that calls a subcell with one",
+                    ),
+                    Words::Script => ("", " or a row of cells that places a subcell with one"),
+                };
                 found.push(Refusal::new(
                     at.clone(),
                     format!(
                         "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
-                         axis: a subcell that draws a pair has a real one, at its x = 0, in its \
-                         one frame, through a row whose pattern has a `|`{}, as the rows check \
-                         its pairs about it",
+                         axis: a subcell that draws a pair has a real one, at its x = 0{frame}, \
+                         through a row whose pattern has a `|`{}, as the rows check its pairs \
+                         about it",
                         cut.name,
-                        if through == "," {
-                            ""
-                        } else {
-                            " or a row of cells that calls a subcell with one"
-                        }
+                        if through == "," { "" } else { calls }
                     ),
                 ));
             }
-            for statement in &cut.statements {
-                match statement {
-                    Statement::PinsAt(at) => found.push(Refusal::new(
-                        at.clone(),
-                        format!(
-                            "`pins_at` in the subcell `{}`: a subcell's pins are its placer's to \
-                             join, at no edge of the block's, and the block's own layout places \
-                             the block's pins",
-                            cut.name
-                        ),
-                    )),
-                    // A placed block's group, which the block draws whole,
-                    // is the subcell's to waive where it places the block.
-                    Statement::Waiver { members, .. }
-                        if members.iter().any(|member| member.contains('/')) => {}
-                    Statement::Waiver { members, at } => {
-                        let mut members = members.clone();
-                        members.sort();
-                        // A member that another layout draws, a subcell
-                        // that this one calls among them, whose drawing its
-                        // waiver doesn't cover.
-                        let other = members
-                            .iter()
-                            .find(|d| owner.get(d.as_str()).map(|&(o, _)| o) != Some(k));
-                        if let Some(other) = other {
-                            let by = owner
-                                .get(other.as_str())
-                                .map_or("no diagram".to_string(), |&(o, _)| names[o].clone());
-                            found.push(Refusal::new(
-                                at.clone(),
-                                format!(
-                                    "`allow_unrelated_conductors` in the subcell `{}` waives a \
-                                     matched group whose {other:?} {by} draws: a group that \
-                                     several diagrams draw is waived by the block's own layout \
-                                     alone, as matching measures it on the block's cell, and a \
-                                     subcell's waiver covers its own drawing",
-                                    cut.name
-                                ),
-                            ));
-                        }
-                    }
-                }
+            if scope.ran(index) {
+                found.extend(self.statements_refused(cut, k, &owner, &names, words));
             }
         }
         // A subcell turned a quarter, in a row of cells of the block's own
@@ -576,7 +634,11 @@ impl<S: Clone> Tree<S> {
         // owns what they own, is refused for good, as the turn would lay the
         // axis that it mirrors the pair about across the row's
         // (proposals/stick_hierarchy.md, "Symmetry across a cut").
-        for call in drawings.iter().flat_map(|drawing| &drawing.calls) {
+        let calls = drawings
+            .iter()
+            .flat_map(|drawing| &drawing.calls)
+            .filter(|_| scope.planned());
+        for call in calls {
             if call.turn != 90 && call.turn != 270 {
                 continue;
             }
@@ -598,4 +660,216 @@ impl<S: Clone> Tree<S> {
         }
         found
     }
+
+    /// What the rules refuse of `cut`'s exports, in the words of `words`:
+    /// each net that crosses its cut and that it neither pins nor passes
+    /// through, at the subcell, then each pin of a net that crosses none, at
+    /// the pin.
+    fn exports_refused(&self, cut: &Cut<S>, words: Words) -> Vec<Refusal<S>> {
+        let mut found = Vec::new();
+        let at = &cut.drawing.at;
+        let exports = cut.exports();
+        for port in &cut.ports {
+            if exports.contains(port.net.as_str()) {
+                continue;
+            }
+            let neither = match words {
+                Words::Diagram => {
+                    "the subcell pins it, or passes it through (`pass_through`), and it does \
+                     neither"
+                }
+                Words::Script => "the subcell exports it (`export`), and it doesn't",
+            };
+            found.push(Refusal::new(
+                at.clone(),
+                format!(
+                    "{:?} crosses the cut of the subcell `{}`, as {}: {neither}",
+                    port.net, cut.name, port.why
+                ),
+            ));
+        }
+        for pin in &cut.pins {
+            if cut.ports.iter().any(|port| port.net == pin.name) {
+                continue;
+            }
+            let message = match words {
+                Words::Diagram => format!(
+                    "this pin is of {net:?}, which crosses no cut of the subcell `{}`: nothing on \
+                     the other side joins {net:?}, no device that it doesn't own, no metal of the \
+                     rest of the block's drawing and no port of the block, so no parent would \
+                     join the pin",
+                    cut.name,
+                    net = pin.name
+                ),
+                Words::Script => format!(
+                    "this export is of {net:?}, which crosses no cut of the subcell `{}`: nothing \
+                     outside it has {net:?}, no device or instance that it doesn't own, no rail \
+                     of the rest of the block's layout and no port of the block, so no parent \
+                     would join its pin",
+                    cut.name,
+                    net = pin.name
+                ),
+            };
+            found.push(Refusal::new(pin.at.clone(), message));
+        }
+        found
+    }
+
+    /// What the rules refuse of `cut`'s statements, the layout numbered `k`
+    /// of the tree's, after the block's own layout's, of which `owner` holds
+    /// the layout that draws each device and `names` each layout's name, in
+    /// the words of `words`: a `pins_at`, and a waiver of a group that it
+    /// doesn't draw whole itself, each at its call.
+    fn statements_refused(
+        &self,
+        cut: &Cut<S>,
+        k: usize,
+        owner: &BTreeMap<&str, (usize, &S)>,
+        names: &[String],
+        words: Words,
+    ) -> Vec<Refusal<S>> {
+        let (layout, layouts) = match words {
+            Words::Diagram => ("diagram", "diagrams"),
+            Words::Script => ("layout", "layouts"),
+        };
+        let mut found = Vec::new();
+        for statement in &cut.statements {
+            match statement {
+                Statement::PinsAt(at) => found.push(Refusal::new(
+                    at.clone(),
+                    format!(
+                        "`pins_at` in the subcell `{}`: a subcell's pins are its placer's to \
+                         join, at no edge of the block's, and the block's own layout places the \
+                         block's pins",
+                        cut.name
+                    ),
+                )),
+                // A placed block's group, which the block draws whole, is
+                // the subcell's to waive where it places the block.
+                Statement::Waiver { members, .. }
+                    if members.iter().any(|member| member.contains('/')) => {}
+                Statement::Waiver { members, at } => {
+                    let mut members = members.clone();
+                    members.sort();
+                    // A member that another layout draws, a subcell that
+                    // this one calls among them, whose drawing its waiver
+                    // doesn't cover.
+                    let other = members
+                        .iter()
+                        .find(|d| owner.get(d.as_str()).map(|&(o, _)| o) != Some(k));
+                    if let Some(other) = other {
+                        let by = owner
+                            .get(other.as_str())
+                            .map_or(format!("no {layout}"), |&(o, _)| names[o].clone());
+                        found.push(Refusal::new(
+                            at.clone(),
+                            format!(
+                                "`allow_unrelated_conductors` in the subcell `{}` waives a \
+                                 matched group whose {other:?} {by} draws: a group that several \
+                                 {layouts} draw is waived by the block's own layout alone, as \
+                                 matching measures it on the block's cell, and a subcell's \
+                                 waiver covers its own drawing",
+                                cut.name
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+// ---- A layout's statements of the same metal ----
+
+/// A statement of the same metal over a matched group's gates,
+/// `same_metal`, of one layout of a call tree: its members, as written, at
+/// its call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SameMetal<S> {
+    /// The group's members: devices of the block's circuit, or a placed
+    /// block's devices by their paths, `XC/M1`, which the check of the
+    /// blocks that a layout places reads.
+    pub members: Vec<String>,
+    /// The call.
+    pub at: S,
+}
+
+/// The layout of a call tree whose statements of the same metal
+/// [`same_metal_refused`] holds, and what it reads of the others': each
+/// front end gives its own reading of its rows, a diagram's of its variant,
+/// a script's of its plan.
+#[derive(Clone, Debug)]
+pub struct Rowed<'a> {
+    /// The layout's name in a refusal: "the block's own layout", "the
+    /// subcell `core`".
+    pub name: &'a str,
+    /// The devices in its own rows of transistors.
+    pub own: BTreeSet<&'a str>,
+    /// Each device that another layout of the call tree draws in a row of
+    /// transistors, by the name of the first such layout, the block's own
+    /// layout first, then the subcells in their order.
+    pub others: BTreeMap<&'a str, &'a str>,
+    /// Whether it is the block's own layout, which may name a device that
+    /// any layout of its call tree draws, as its cell holds every one's
+    /// gates.
+    pub block: bool,
+    /// Whether the block's layout is cut into subcells.
+    pub tree: bool,
+}
+
+/// The devices of the block's circuit, of which `circuit` says whether a
+/// name is one, that `statements`, the statements of the same metal of the
+/// layout `rowed`, name outside the rows of transistors that it may name,
+/// each a refusal at the statement, in the order of the statements and of
+/// their members, in the words of `words` (stick_format.md, "Same metal";
+/// decisions/routing.md, "A statement of the same metal over a matched
+/// group's gates, ..."):
+///
+/// - the block's own layout may name a device that a row of transistors of
+///   any layout of the call tree draws, its own or a subcell's at any level,
+///   as the subcells' devices are the block's, on its nets, and its cell,
+///   where `Layout.finish` checks the statement, holds them all;
+/// - a subcell names only devices of its own rows, so a group that another
+///   layout draws, one that it places among them, is the block's own
+///   layout's to state.
+///
+/// A name that is no device of the circuit, a placed block's member by its
+/// path among them, is the statement's own check's, and the check of the
+/// blocks that the layout places.
+pub fn same_metal_refused<S: Clone>(
+    rowed: &Rowed,
+    statements: &[SameMetal<S>],
+    circuit: impl Fn(&str) -> bool,
+    words: Words,
+) -> Vec<Refusal<S>> {
+    let (layout, layouts) = match words {
+        Words::Diagram => ("diagram", "diagrams"),
+        Words::Script => ("layout", "layouts"),
+    };
+    let name = rowed.name;
+    let mut found = Vec::new();
+    for statement in statements {
+        for device in statement.members.iter().filter(|d| circuit(d)) {
+            if rowed.own.contains(device.as_str()) {
+                continue;
+            }
+            let message = match rowed.others.get(device.as_str()) {
+                Some(_) if rowed.block => continue,
+                Some(other) => format!(
+                    "`same_metal` in {name} names {device:?}, which {other} draws: a subcell \
+                     states the same metal of a group that its own rows draw whole, and one \
+                     that other {layouts} draw is the block's own layout's to state, as its \
+                     cell holds every {layout}'s gates"
+                ),
+                None if rowed.block && rowed.tree => format!(
+                    "{device:?} is in no row of transistors of the block's own layout or of \
+                     its subcells"
+                ),
+                None => format!("{device:?} is in no row of transistors of the {layout}"),
+            };
+            found.push(Refusal::new(statement.at.clone(), message));
+        }
+    }
+    found
 }

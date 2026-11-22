@@ -58,6 +58,11 @@ impl ProgramWord {
     pub(crate) fn word<'v>(&self) -> Value<'v> {
         self.function.to_value()
     }
+
+    /// The word's name.
+    pub(crate) fn name(&self) -> &str {
+        &self.word
+    }
 }
 
 #[starlark_value(type = "function")]

@@ -35,6 +35,9 @@ pub(crate) struct Declared {
     pub place: Place,
     /// Whether `place_rows` took it.
     pub taken: bool,
+    /// Of a row of cells that places a subcell, the subcell's name, its
+    /// function's, which its declaration places as its one instance.
+    pub subcell: Option<String>,
 }
 
 /// A gap between two rows as its word stated it, which states nothing
@@ -244,6 +247,24 @@ pub(crate) struct Recorder {
     /// The call of `top_to_bottom`, where the script states that its
     /// drawing is its own image top to bottom (`Expanded.top_to_bottom`).
     pub top_to_bottom: Option<Place>,
+    /// The net of each `export`, of a segment or of a cell's pin, at its
+    /// call, in their order: a subcell's pins, which its cut's check holds
+    /// to its ports (plan.rs).
+    pub exports: Vec<(String, Place)>,
+    /// The call of each `pins_at`, in their order, which a subcell's cut's
+    /// check refuses.
+    pub pins_at_calls: Vec<Place>,
+    /// Each waiver of a matched group, `allow_unrelated_conductors`, its
+    /// members as written, at its call, in their order, which a subcell's
+    /// cut's check holds to its own drawing.
+    pub waivers: Vec<(Vec<String>, Place)>,
+    /// Each statement of the same metal, `same_metal`, its members as
+    /// written, at its call, in their order, which a subcell's cut's check
+    /// holds to its own rows' devices.
+    pub same_metals: Vec<(Vec<String>, Place)>,
+    /// Where a plan's `place_rows` stopped the function, having taken its
+    /// rows (`Declared::taken`); None where it didn't.
+    pub planned: Option<Place>,
 }
 
 impl Recorder {
@@ -282,6 +303,11 @@ impl Recorder {
             passed_at: BTreeMap::new(),
             exported: BTreeSet::new(),
             top_to_bottom: None,
+            exports: Vec::new(),
+            pins_at_calls: Vec::new(),
+            waivers: Vec::new(),
+            same_metals: Vec::new(),
+            planned: None,
         }
     }
 

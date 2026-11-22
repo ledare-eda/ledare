@@ -17,6 +17,9 @@ use starlark::environment::{Globals, GlobalsBuilder, Module};
 use starlark::eval::Evaluator;
 use starlark::syntax::ast::{AstStmt, Stmt};
 use starlark::syntax::{AstModule, Dialect, DialectTypes};
+use starlark::values::dict::DictRef;
+use starlark::values::function::FUNCTION_TYPE;
+use starlark::values::{Value, ValueLike};
 
 use crate::diagnostic::Diagnostic;
 use crate::place::Place;
@@ -81,10 +84,47 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
+/// A function that the script's top level defines by a `def` of its own,
+/// the one binding of its name in the module, as the script's text states
+/// it: its name, the place of the name in the `def`, and the text of its
+/// parameters, None where it takes none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Defined {
+    /// Its name.
+    pub name: String,
+    /// The place of its name in its `def`.
+    pub at: Place,
+    /// The text of its parameters, `a, b = 1`, None where it takes none.
+    pub parameters: Option<String>,
+}
+
+/// What a value that a word takes as a function is, as a host tells a
+/// script's own function from the rest ([`function_of`]): by the value's
+/// identity, never by its name alone, as each word that the program alone
+/// may call stays bound in the module under its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Function {
+    /// A function that the script's top level defines by a `def` of its
+    /// own, which binds its name alone ([`Defined`]).
+    Own(Defined),
+    /// A word of the host's or a function of Starlark's, by its name.
+    Word(String),
+    /// A lambda.
+    Lambda,
+    /// Another function, by its name: one that a function defines within
+    /// it, one that the top level defines where it binds the name
+    /// otherwise too, or a bound method.
+    Other(String),
+    /// No function.
+    None,
+}
+
 /// The run's state, which the evaluator's `extra` holds: the script, the
 /// parameters as `p()` read them, the failure of a word's call, whether the
-/// script's top level runs, and the host's own state, which its words read
-/// and record into ([`Host::state`]).
+/// script's top level runs, the host's own state, which its words read and
+/// record into ([`Host::state`]), and what tells the script's own
+/// functions from the rest: the functions that its top level defines and
+/// the globals ([`function_of`]).
 #[derive(ProvidesStaticType)]
 pub struct Host<'a> {
     script: &'a Script,
@@ -92,16 +132,25 @@ pub struct Host<'a> {
     parameters: RefCell<Option<Arc<MessageReading>>>,
     failure: RefCell<Option<Diagnostic>>,
     top_level: Cell<bool>,
+    defined: Vec<Defined>,
+    globals: Globals,
 }
 
 impl<'a> Host<'a> {
-    fn new(script: &'a Script, state: &'a dyn AnyLifetime<'a>) -> Host<'a> {
+    fn new(
+        script: &'a Script,
+        state: &'a dyn AnyLifetime<'a>,
+        defined: Vec<Defined>,
+        globals: Globals,
+    ) -> Host<'a> {
         Host {
             script,
             state,
             parameters: RefCell::new(None),
             failure: RefCell::new(None),
             top_level: Cell::new(true),
+            defined,
+            globals,
         }
     }
 
@@ -311,6 +360,85 @@ fn bindings(statement: &AstStmt, direct: bool, found: &mut Vec<(String, Binding)
     }
 }
 
+/// The functions that `found`, the bindings of a module's scope
+/// (`bindings`), define by a `def` of the top level itself, each the one
+/// binding of its name, in the order of the text.
+fn defined_in(text: &str, found: &[(String, Binding)]) -> Vec<Defined> {
+    found
+        .iter()
+        .filter(|(name, _)| found.iter().filter(|(other, _)| other == name).count() == 1)
+        .filter_map(|(name, binding)| match binding {
+            Binding::Def {
+                name: at,
+                parameters,
+            } => Some(Defined {
+                name: name.clone(),
+                at: Place {
+                    call: at.clone(),
+                    callers: Vec::new(),
+                },
+                parameters: parameters.clone().map(|range| text[range].to_string()),
+            }),
+            Binding::Other(_) => None,
+        })
+        .collect()
+}
+
+/// The functions that `script`'s top level defines by a `def` of its own,
+/// each the one binding of its name in the module, in the order of the
+/// text, as its program and the functions that a host calls alone are
+/// ([`evaluate_calling`]); none where the script doesn't parse.
+pub fn defined(script: &Script) -> Vec<Defined> {
+    let Ok(ast) = AstModule::parse(&script.path, script.text.clone(), &dialect()) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    bindings(ast.statement(), true, &mut found);
+    defined_in(&script.text, &found)
+}
+
+/// What `value`, which a word of the program that `eval` runs is given as a
+/// function, is, by its identity ([`Function`]): a function that the
+/// script's top level defines by a `def` of its own, as the run holds them
+/// once the top level has run ([`evaluate_calling`]); a word of the host's
+/// or a function of Starlark's, of the run's globals, a word that the
+/// program alone may call by its guard or by the word itself; a lambda;
+/// another function; or none. A run without a program holds no functions
+/// of the script's own.
+pub fn function_of<'v>(eval: &Evaluator<'v, '_, '_>, value: Value<'v>) -> Function {
+    let host = Host::of(eval);
+    // The script's own, by the values that the run took of their names.
+    if let Some(own) = eval.module().extra_value().and_then(DictRef::from_value) {
+        for (name, function) in own.iter() {
+            if function.ptr_eq(value)
+                && let Some(defined) = (name.unpack_str())
+                    .and_then(|name| host.defined.iter().find(|d| d.name == name))
+            {
+                return Function::Own(defined.clone());
+            }
+        }
+    }
+    if let Some(word) = value.downcast_ref::<ProgramWord>() {
+        return Function::Word(word.name().to_string());
+    }
+    for (name, global) in host.globals.iter() {
+        let word = ProgramWord::of(global).map(|word| word.word());
+        if global.to_value().ptr_eq(value) || word.is_some_and(|word| word.ptr_eq(value)) {
+            return Function::Word(name.to_string());
+        }
+    }
+    if value.get_type() != FUNCTION_TYPE {
+        return Function::None;
+    }
+    // A function's display is its name after its module's, `test.star.f`,
+    // a lambda's "lambda".
+    let shown = value.to_str();
+    match shown.rsplit('.').next().unwrap_or(&shown) {
+        "lambda" => Function::Lambda,
+        name => Function::Other(name.to_string()),
+    }
+}
+
 /// `script`'s program `entry` as its text states it, before it runs, of
 /// `found`, the bindings of its module's scope (`bindings`): refused where
 /// the module binds no `entry`, binds it otherwise than by one `def` of its
@@ -365,6 +493,28 @@ fn program_form(text: &str, found: &[(String, Binding)], entry: &str) -> Result<
     }
 }
 
+/// Holds, in the module that `eval` evaluates, whose top level has run, the
+/// values of `names`, the functions that its top level defines by a `def`
+/// of its own ([`defined`]), as a dict of each by its name, the module's
+/// extra value, by which [`function_of`] tells them: each read as the
+/// module's own code reads it, whatever its visibility, as `call_entry`
+/// reads the program.
+fn own_functions(
+    eval: &mut Evaluator,
+    globals: &Globals,
+    names: &[String],
+) -> starlark::Result<()> {
+    let items: Vec<String> = names
+        .iter()
+        .map(|name| format!("{name:?}: {name}"))
+        .collect();
+    let text = format!("{{{}}}", items.join(", "));
+    let ast = AstModule::parse("<functions>", text, &dialect())?;
+    let functions = eval.eval_module(ast, globals)?;
+    eval.module().set_extra_value(functions);
+    Ok(())
+}
+
 /// Calls `entry`, the script's program, of the module that `eval`
 /// evaluates, whose top level has run and whose form `program_form` has
 /// checked, with no arguments, its top level done: found by its name
@@ -413,6 +563,7 @@ fn run<'a>(
         return (Err(refused), 0);
     }
     let bound: HashSet<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    let defined = defined_in(&script.text, &found);
     let globals = globals(host_words);
     // The words that the program alone may call, which the script doesn't
     // bind itself, where it has a program.
@@ -423,7 +574,11 @@ fn run<'a>(
             .filter_map(|(name, value)| Some((name, ProgramWord::of(value)?)))
             .collect(),
     };
-    let host = Host::new(script, state);
+    let own: Vec<String> = match entry {
+        None => Vec::new(),
+        Some(_) => defined.iter().map(|d| d.name.clone()).collect(),
+    };
+    let host = Host::new(script, state, defined, globals.clone());
     let (outcome, steps) = Module::with_temp_heap(|module| {
         // Each of them the module's own name while the top level runs,
         // which refuses its call there; the word itself once it has, so
@@ -448,6 +603,9 @@ fn run<'a>(
         eval.set_max_tick_count(max_steps)
             .expect("a new evaluator's tick count is unset");
         let mut outcome = eval.eval_module(ast, &globals).map(|_| ());
+        if let (Ok(()), Some(_)) = (&outcome, entry) {
+            outcome = own_functions(&mut eval, &globals, &own);
+        }
         if let (Ok(()), Some(entry)) = (&outcome, entry) {
             for (name, word) in &program_words {
                 module.set(name, word.word());

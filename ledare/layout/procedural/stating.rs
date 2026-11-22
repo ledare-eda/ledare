@@ -150,36 +150,67 @@ fn path_blocks(devices: &[String]) -> Vec<String> {
     blocks.into_iter().map(String::from).collect()
 }
 
-/// The instances that the rows of cells of `recorder` place: those of each
-/// row of cells that `place_rows` took.
-fn placed_instances(recorder: &Recorder) -> BTreeSet<String> {
-    recorder
-        .rows
-        .iter()
-        .filter(|row| row.taken)
-        .filter_map(|row| match &row.row {
-            rows::native::Native::Instances(cells) => Some(cells.names()),
-            _ => None,
-        })
-        .flatten()
-        .collect()
+/// The instances that the rows of cells of `recorder`, a run of the script
+/// of `inputs`, place: those of each row of cells that `place_rows` took,
+/// and of a row that places a subcell, those that the subcell owns, its own
+/// rows of cells' and its callees', at every level, as its part holds them,
+/// as Stick's front end reads a diagram's (parts.rs, `placed`): a subcell is
+/// transparent, and a block that it places stands at its own path in the
+/// cell of the layout that places the subcell.
+fn placed_instances(recorder: &Recorder, inputs: &Inputs) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for row in recorder.rows.iter().filter(|row| row.taken) {
+        let rows::native::Native::Instances(cells) = &row.row else {
+            continue;
+        };
+        match &row.subcell {
+            Some(subcell) => found.extend(
+                inputs
+                    .subcell(subcell)
+                    .and_then(|s| s.part.as_option())
+                    .map(|part| part.instances.clone())
+                    .unwrap_or_default(),
+            ),
+            None => found.extend(cells.names()),
+        }
+    }
+    found
 }
 
 /// Why `word`'s statement, which names a group of each of `blocks` by its
 /// members' paths, can't be stated of the layout whose rows, placed, are
-/// `recorder`'s: a block that its rows of cells don't place, as Stick's
-/// front end refuses a diagram's (parts.rs, `unplaced_paths`). A statement
-/// covers its own drawing, so it names a group of a block that its drawing
-/// places, as one that named another's would hold a group that its routing
-/// may never reach. None if it can be stated.
-pub(crate) fn unplaced(word: &str, blocks: &[String], recorder: &Recorder) -> Option<String> {
-    let placed = placed_instances(recorder);
-    blocks.iter().find(|b| !placed.contains(*b)).map(|block| {
-        format!(
+/// `recorder`'s, of a run of the script of `inputs`: a block that its rows of
+/// cells don't place, nor the subcells that they place, at any level, as
+/// Stick's front end refuses a diagram's (parts.rs, `unplaced_paths`), in a
+/// subcell's run naming the subcell, as there. A statement covers its own
+/// drawing, so it names a group of a block that its drawing places, as one
+/// that named another's would hold a group that its routing may never reach.
+/// None if it can be stated.
+pub(crate) fn unplaced(
+    word: &str,
+    blocks: &[String],
+    recorder: &Recorder,
+    inputs: &Inputs,
+) -> Option<String> {
+    let placed = placed_instances(recorder, inputs);
+    let block = blocks.iter().find(|b| !placed.contains(*b))?;
+    Some(match inputs.part() {
+        Some(part) => format!(
+            "`{word}` in the subcell `{}` names a group of {block:?}, which it doesn't place: a \
+             statement covers its own drawing, and names a group of a block that its rows of \
+             cells place, or those of a subcell that it places",
+            part.name
+        ),
+        None if !inputs.subcells().is_empty() => format!(
+            "`{word}` names a group of {block:?}, which the script's rows of cells don't place, \
+             nor its subcells: a statement covers its own drawing, and names a group of a block \
+             that its rows of cells place, or those of a subcell that it places"
+        ),
+        None => format!(
             "`{word}` names a group of {block:?}, which the script's rows of cells don't place: \
              a statement covers its own drawing, and names a group of a block that its rows of \
              cells place"
-        )
+        ),
     })
 }
 
@@ -197,7 +228,7 @@ fn placed_paths(call: &Call, word: &'static str, devices: &[String]) -> starlark
     let layout = Layout::of(call.host);
     let mut recorder = layout.recorder.borrow_mut();
     if recorder.placed.is_some() {
-        return match unplaced(word, &blocks, &recorder) {
+        return match unplaced(word, &blocks, &recorder, layout.inputs) {
             Some(words) => Err(call.fail(words)),
             None => Ok(()),
         };
@@ -805,6 +836,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         };
         let record = state(&call, &statement, None)?;
         placed_paths(&call, "same_metal", &devices)?;
+        // A subcell states the same metal of its own rows' devices alone,
+        // which its cut's check holds once its function has run (plan.rs).
+        Layout::of(call.host)
+            .recorder
+            .borrow_mut()
+            .same_metals
+            .push((devices.clone(), call.place.clone()));
         let Stated::SameMetal(stated) = &record else {
             return Err(call.fail("a same metal's record is of another kind, a fault of Ledare's"));
         };
@@ -1031,6 +1069,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         };
         state(&call, &statement, None)?;
         placed_paths(&call, "allow_unrelated_conductors", &devices)?;
+        // A subcell's waiver covers its own drawing, which its cut's check
+        // holds once its function has run (plan.rs).
+        Layout::of(call.host)
+            .recorder
+            .borrow_mut()
+            .waivers
+            .push((devices, call.place.clone()));
         Ok(Value::new_none())
     }
 
@@ -1079,6 +1124,18 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "pins_at")?;
         no_keywords(&call, "pins_at", kwargs)?;
+        // A subcell states none, which its cut's check refuses at the call
+        // once its function has run (plan.rs), as its pins are its placer's
+        // to join, its part's ports, at no edge of the block's.
+        let layout = Layout::of(call.host);
+        layout
+            .recorder
+            .borrow_mut()
+            .pins_at_calls
+            .push(call.place.clone());
+        if layout.subcell {
+            return Ok(Value::new_none());
+        }
         let wanted = "a list of the parameters' pins, as `p()` reads a repeated `ledare.EdgePin` \
                       field";
         let Some(list) = ListRef::from_value(pins) else {
@@ -1086,7 +1143,6 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         };
         // Each pin checked as `Layout.pins_at` checks it, against those of
         // the calls before and those before it in this one.
-        let layout = Layout::of(call.host);
         let inputs = layout.inputs;
         let mut placed: Vec<String> = (layout.recorder.borrow().pins_at.iter())
             .map(|pin| pin.port.clone())

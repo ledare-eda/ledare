@@ -673,7 +673,9 @@ fn rowed(variant: &Variant) -> impl Iterator<Item = &str> {
 /// The refusals of [`unrowed_same_metal`] of one diagram, `variant`, named
 /// `name`: `others` is each device that another diagram of the call tree
 /// draws, by that diagram's name, which `variant` may name where it is the
-/// block's own layout (`block`), and `tree` whether it has subcells.
+/// block's own layout (`block`), and `tree` whether it has subcells. The
+/// rule is the crate `cuts`' (`same_metal_refused`), which a procedural
+/// layout's host shares, over this diagram's rows of transistors.
 fn unrowed_in(
     name: &str,
     variant: &Variant,
@@ -682,34 +684,27 @@ fn unrowed_in(
     tree: bool,
     facts: &Facts,
 ) -> Vec<Diagnostic> {
-    let own: BTreeSet<&str> = rowed(variant).collect();
-    let mut found = Vec::new();
-    for statement in &variant.statements {
-        let StatementKind::SameMetal { devices, .. } = &statement.kind else {
-            continue;
-        };
-        for device in devices.iter().filter(|d| facts.devices.contains_key(*d)) {
-            if own.contains(device.as_str()) {
-                continue;
-            }
-            let message = match others.get(device.as_str()) {
-                Some(_) if block => continue,
-                Some(other) => format!(
-                    "`same_metal` in {name} names {device:?}, which {other} draws: a subcell \
-                     states the same metal of a group that its own rows draw whole, and one \
-                     that other diagrams draw is the block's own layout's to state, as its \
-                     cell holds every diagram's gates"
-                ),
-                None if block && tree => format!(
-                    "{device:?} is in no row of transistors of the block's own layout or of \
-                     its subcells"
-                ),
-                None => format!("{device:?} is in no row of transistors of the diagram"),
-            };
-            found.push(Diagnostic::new(statement.range, message));
-        }
-    }
-    found
+    let rowed = cuts::Rowed {
+        name,
+        own: rowed(variant).collect(),
+        others: others.clone(),
+        block,
+        tree,
+    };
+    let statements: Vec<cuts::SameMetal<Span>> = (variant.statements.iter())
+        .filter_map(|statement| match &statement.kind {
+            StatementKind::SameMetal { devices, .. } => Some(cuts::SameMetal {
+                members: devices.clone(),
+                at: statement.range,
+            }),
+            _ => None,
+        })
+        .collect();
+    let circuit = |device: &str| facts.devices.contains_key(device);
+    cuts::same_metal_refused(&rowed, &statements, circuit, cuts::Words::Diagram)
+        .into_iter()
+        .map(diagnostic)
+        .collect()
 }
 
 /// The checks across `document`'s call tree in a variant (stick_format.md,
