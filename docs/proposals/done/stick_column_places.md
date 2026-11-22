@@ -1,13 +1,19 @@
 # Proposal: where a column stands, stated
 
-Status: decided by the user on 2026-11-21 ([Decided](#decided)). Step 1,
-`unordered`, is built, and step 2 is done: the double tail, the Miller OTA and
-the resistor preamp, its three blocks, have adopted it; step 3, the IR's
-distance, is built, and the conflict for two items that no order can keep apart
-within the bound is deferred to [step 9](#steps); step 4, `most_gap`, step 6, a
-pin piece a pad long, and step 7, a row of cells' reserved layers held by the
-lowering, which lifted step 1's refusal, are built; the other steps aren't
-built. Written from a study of the four gaps below at a9eb436f8, with probes
+Status: done, with steps 8 and 9 deferred. Decided by the user on 2026-11-21
+([Decided](#decided)). Step 1, `unordered`, is built, and step 2 is done: the
+double tail, the Miller OTA and the resistor preamp, its three blocks, have
+adopted it; step 3, the IR's distance, is built, and the conflict for two items
+that no order can keep apart within the bound is deferred to [step 9](#steps);
+step 4, `most_gap`, step 6, a pin piece a pad long, and step 7, a row of cells'
+reserved layers held by the lowering, which lifted step 1's refusal, are built.
+Step 5 is no longer needed: [lowering_objective.md](lowering_objective.md)'s
+step 7 draws the resistor preamp's steps by the axis unstated. Steps 8 and 9 are
+deferred by the user's decision of 2026-11-22, as no block needs either: step
+8's kin are each built when a block needs one, and step 9's conflict, which
+would name a distance that no order meets where the solve fails it as `Unproven`
+today, waits for a design that needs it named; [Steps](#steps) gives what each
+takes. Written from a study of the four gaps below at a9eb436f8, with probes
 that drew the blocks that found them with each candidate statement, published on
 a branch that [the appendix](#appendix-the-measurements) names. It changes no
 code. It was revised twice before the decisions. The thread "Hierarchical
@@ -19,7 +25,7 @@ refuses that pair and step 7 makes the lowering hold it, and that the preamp's
 two pairs of steps have two least bounds.
 
 Stick's ports kept a table of what a diagram can't say
-([stick_blocks.md](done/stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant)).
+([stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant)).
 Three of its open rows are about where a column may stand: against the axis,
 against the rows that it passes, and against a band's ends. The thread that
 builds Stick's hierarchy added a fourth, a pin column's piece that is too short
@@ -28,7 +34,7 @@ diagram's and one rule of the lowering's.
 
 ## The premises
 
-The user's, as [lowering_objective.md](done/lowering_objective.md) records them:
+The user's, as [lowering_objective.md](lowering_objective.md) records them:
 
 1. **Determinism and overridability come first.** The lowering's objective is
    geometric and will never match every block's electrical needs, so a statement
@@ -91,8 +97,9 @@ held, which they don't, listed for when a block needs it.
   questions would close ([Lowering versus language](#lowering-versus-language)),
   and proposes no term.
 - **A pin's width,** which
-  [decisions/routing.md](../decisions/routing.md#stick-diagrams), "A block whose
-  pins a parent lands on draws its pin columns a via's pad wide, ...", decided.
+  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A block
+  whose pins a parent lands on draws its pin columns a via's pad wide, ...",
+  decided.
 - **A track held at a height over a child's gates.** Hierarchical Stick's
   `ledare/tests/known_failure_test/mismatched_parent` stays a Python layout
   because it runs `b`'s wire across the middle of its child's gates, a height
@@ -349,8 +356,8 @@ either. By the code at 79d507e2d, read and not run:
   least (placed.proto, `Object.spaces`). So a row of cells' own track takes an
   order against its row: without it the track was drawn over the child and
   refused by `finish`
-  ([decisions/routing.md](../decisions/routing.md#stick-diagrams), "A wire or a
-  strap lands on a row of cells' pins ...", among its rejected). An unordered
+  ([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A wire or
+  a strap lands on a row of cells' pins ...", among its rejected). An unordered
   column has no such order.
 - **A space of the bound's own on every layer that it stands for wouldn't hold
   it** (!943's review). Take a column that `over` fixes, whose run crosses a
@@ -604,10 +611,9 @@ stands, once freed, where a tie puts it.
 
 Each is a merge request. The thread "Hierarchical Stick" owns Stick's front end
 and expansion, and builds steps 1 and 4. The lowering's thread owns the IR and
-the lowering, and has
-[lowering_objective.md](done/lowering_objective.md#steps)'s step 4 in flight;
-steps 3, 6, 7 and 9 are its, change what every pass assembles or proves, and
-wait for it to land.
+the lowering, and has [lowering_objective.md](lowering_objective.md#steps)'s
+step 4 in flight; steps 3, 6, 7 and 9 are its, change what every pass assembles
+or proves, and wait for it to land.
 
 |  | Step | Touches | Owner | Needs |
 | -- | -- | -- | -- | -- |
@@ -618,8 +624,8 @@ wait for it to land.
 | 5 | The resistor preamp states its steps by it | a block | the block's port | 4 |
 | 6 | A pin piece a pad long | the lowering | the lowering's thread | the lowering's step 4 |
 | 7 | A row of cells' reserved layers held by the lowering | the lowering | the lowering's thread | the lowering's step 4, and 1 |
-| 8 | The kin | as each needs | as each needs | a block that needs one |
-| 9 | A distance that no separation meets, a conflict | the lowering | the lowering's thread | 3 |
+| 8 | The kin, deferred | as each needs | as each needs | a block that needs one |
+| 9 | A distance that no separation meets, a conflict, deferred | the lowering | the lowering's thread | 3 |
 
 1. **`unordered`.** stick_format.md's "Columns", "Row ends", "What the order
    binds" and "Each variant checks", with the rule of thumb, the column's lane
@@ -697,9 +703,9 @@ wait for it to land.
 5. **The resistor preamp:** two `most_gap`s for its four `left_of`s.
    *Acceptance:* its layout golden byte for byte, as the probe drew every track
    and column in its place. No longer needed: the diagram dropped the four
-   `left_of`s at step 7 of [lowering_objective.md](done/lowering_objective.md),
-   whose lengths draw the steps by the axis unstated, at K = 100; a change of K
-   past about 180 would need this step again.
+   `left_of`s at step 7 of [lowering_objective.md](lowering_objective.md), whose
+   lengths draw the steps by the axis unstated, at K = 100; a change of K past
+   about 180 would need this step again.
 
 6. **A pin piece a pad long.** *Acceptance:* a fixture whose pin piece the rule
    lengthens, and a parent that lands on it; the goldens that move are the three
@@ -812,10 +818,10 @@ wait for it to land.
 
 No entry is edited by this proposal; each step edits those that it changes.
 
-- [stick_format.md](../stick_format.md): "Columns" and "Row ends" (step 1),
+- [stick_format.md](../../stick_format.md): "Columns" and "Row ends" (step 1),
   "Stating a choice" (step 4), "Each variant checks" (both), "What a stick
   diagram does not say", whose list of distances gains `most_gap` (step 4).
-- [decisions/routing.md, Stick diagrams](../decisions/routing.md#stick-diagrams):
+- [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams):
   - a new entry for `unordered`, which names both cases of a row of cells, the
     column's lane and the rail that it may not name, with the group brackets
     among its rejected alternatives (step 1);
@@ -831,14 +837,14 @@ No entry is edited by this proposal; each step edits those that it changes.
     it for a row's own track alone (step 7, done, with a new entry in The
     lowering, "A row of cells' cells hold the routing's metal off the layers
     that they fill, ...").
-- [decisions/routing.md, Routing on placed terminals](../decisions/routing.md#routing-on-placed-terminals):
+- [decisions/routing.md, Routing on placed terminals](../../decisions/routing.md#routing-on-placed-terminals):
   the IR's distance, beside the within (step 3), and its failure where no order
   holds its two items apart, a conflict (step 9).
-- [done/stick.md](done/stick.md), "Open questions", "A column between two bands'
-  ends, whose order the rows' placement decides": closed by step 1.
-- [stick_blocks.md](done/stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant):
+- [stick.md](stick.md), "Open questions", "A column between two bands' ends,
+  whose order the rows' placement decides": closed by step 1.
+- [stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant):
   the rows that the steps close.
-- [decisions/blocks.md](../decisions/blocks.md): the Miller OTA's and the
+- [decisions/blocks.md](../../decisions/blocks.md): the Miller OTA's and the
   resistor preamp's entries on the sizes that don't draw (step 2).
 
 ## Open questions

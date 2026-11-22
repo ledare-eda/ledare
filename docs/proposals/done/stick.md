@@ -539,7 +539,7 @@ Still open:
   (decisions/routing.md, "The expansion takes the front end's judgements of the
   text from the `Variant`, ..."), and a column whose side of a band the design
   doesn't need is written `unordered` against it, which `columns` then orders it
-  on neither side of (proposals/stick_column_places.md, step 1;
+  on neither side of (proposals/done/stick_column_places.md, step 1;
   decisions/routing.md, "A column's `unordered` names the bands that `columns`
   orders it on neither side of, ...").
 

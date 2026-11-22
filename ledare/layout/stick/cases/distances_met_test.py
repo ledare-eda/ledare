@@ -15,7 +15,7 @@ it took is one that it took without the distances, of the same pair and
 relation, on its layers or some of them, as the distances' differences may
 prove a pair apart where it needed an order (the landings' `between` takes
 four fewer on sky130A, and on gf180mcuD one on m2 alone where it took it on
-via1, m1 and m2). No diagram's word states a distance yet (proposals/stick_column_places.md,
+via1, m1 and m2). No diagram's word states a distance yet (proposals/done/stick_column_places.md,
 step 4), so the test adds them to the graph that the expansion gives, where
 `lowered.lower` takes it.
 

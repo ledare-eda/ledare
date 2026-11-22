@@ -652,15 +652,15 @@ pictures drew, and gf180mcuD's NMOS latch at one more finger, which they didn't.
 MD11's `clk` risers C and D stand on their gates' vias on both PDKs, each in
 brackets with its via and `unordered` against the NMOS latch and the input row
 (stick_format.md, "Row ends"), as the pictures stood them. Until the diagram
-adopted the word (proposals/stick_column_places.md, step 2) a column that passed
-a row stood within its ends or clear of them by half its width: on sky130A the
-vias stand 0.115 µm outside the input row's ends, and the risers stood beside
-them, joined by `m2`, while gf180mcuD's switches, NMOS latch, PMOS latch and
-tail2 at twice their fingers stood a riser past the input row's end or within
-the NMOS latch's, which the diagram refused. Freed, sky130A's cell is the same
-size with two `m2` shapes fewer, gf180mcuD's the same, byte for byte, and those
-four size variants draw; sky130A's tail1 at twice its length, which drew with
-the risers beside their vias, doesn't: its via there falls over M1's gate.
+adopted the word (proposals/done/stick_column_places.md, step 2) a column that
+passed a row stood within its ends or clear of them by half its width: on
+sky130A the vias stand 0.115 µm outside the input row's ends, and the risers
+stood beside them, joined by `m2`, while gf180mcuD's switches, NMOS latch, PMOS
+latch and tail2 at twice their fingers stood a riser past the input row's end or
+within the NMOS latch's, which the diagram refused. Freed, sky130A's cell is the
+same size with two `m2` shapes fewer, gf180mcuD's the same, byte for byte, and
+those four size variants draw; sky130A's tail1 at twice its length, which drew
+with the risers beside their vias, doesn't: its via there falls over M1's gate.
 `clk`'s pin without the dummy switches is the `m1` strap that joins the two
 rows' gates, `pin = True`, as the pictures' was, where the diagram wrote an `m2`
 stub on the axis over their shared via until a strap could take a pin.

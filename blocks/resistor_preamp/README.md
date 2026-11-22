@@ -454,8 +454,8 @@ other widths of the pair, 32 and 96 µm, the loads' lengths that the load sweep
 tries, bias devices twice as wide, and bias devices longer than the replica is
 wide, as 1 µm long, which the picture drew too, in an 18.84 × 53.91 µm cell: the
 tail's columns stand over the upper tail row's outer contacts, unordered against
-the replica's and the reference's rows (proposals/stick_column_places.md, step
-2), so they stand beyond both where the tail rows outgrow them, where the
+the replica's and the reference's rows (proposals/done/stick_column_places.md,
+step 2), so they stand beyond both where the tail rows outgrow them, where the
 diagram refused those sizes while it wrote the columns within the replica's ends
 and beside the reference's. The bias sweep's longer ones, 16/1 µm, the rows
 refuse first, beyond sky130A's 6 µm (Reproducing comparisons). Of the

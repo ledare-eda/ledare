@@ -2153,8 +2153,8 @@ loses "until the reports in the diagram's names". Done when:
 6c started once Hierarchical Stick's Q5 merged, which draws `DiagramLayout`
 level by level, as both edit `DiagramLayout` in diagram.py. Its provenance
 rewrites the expansion's golden (`fixtures_golden.txt`), as !1020, !1015 and
-[stick_column_places.md](../stick_column_places.md)'s step 7 do, so it rebases
-onto them just before its merge train.
+[stick_column_places.md](stick_column_places.md)'s step 7 do, so it rebases onto
+them just before its merge train.
 
 **Built: 6c.** As specified, with these readings of it:
 
