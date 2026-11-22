@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail),
+                thru := column("bias", to = ["top", "bottom"], pin = True),
+                right_end(pair, tail),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t1 := track(wire("tail", contacts(pair, "tail"), contacts(tail, "tail"))),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+)

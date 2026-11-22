@@ -2,7 +2,7 @@ layout(
     frames = [
         frame(
             columns = [
-                c := column("vss", unordered = [wide], to = ["top", "bottom"]),
+                c := column("vss", unordered = [wide], to = ["top", "bottom"], pin = True),
                 left_end(wide),
                 right_end(wide),
             ],

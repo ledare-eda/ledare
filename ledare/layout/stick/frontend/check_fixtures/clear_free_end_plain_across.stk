@@ -5,7 +5,7 @@ layout(
                 a := column("bias", to = ["top", "bottom"]),
                 t_col := column("tail", to = ["top", "bottom"]),
                 left_end(pair),
-                l := column("vss", to = ["top", "bottom"]),
+                l := column("vss", to = ["top", "bottom"], pin = True),
                 right_end(pair),
             ],
             rows = [

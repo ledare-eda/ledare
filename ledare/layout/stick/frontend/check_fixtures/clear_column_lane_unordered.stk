@@ -3,9 +3,9 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                l := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                l := column("vss", unordered = [pair], to = ["top", "bottom"], pin = True),
                 right_end(pair),
-                m := column("vss", layer = "m4", to = ["top", "bottom"]),
+                m := column("vss", layer = "m4", to = ["top", "bottom"], pin = True),
                 b := column("bias", to = "bottom"),
             ],
             rows = [

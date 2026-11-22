@@ -4,9 +4,9 @@ layout(
             columns = [
                 a := column("bias", to = ["top", "bottom"]),
                 left_end(pair, tail),
-                u := column("tail", to = ["top", "bottom"]),
+                u := column("tail", to = ["top", "bottom"], pin = True),
                 t_col := column("tail", unordered = [tail], to = ["top", "bottom"]),
-                w := column("tail", to = ["top", "bottom"]),
+                w := column("tail", to = ["top", "bottom"], pin = True),
                 right_end(pair, tail),
             ],
             rows = [

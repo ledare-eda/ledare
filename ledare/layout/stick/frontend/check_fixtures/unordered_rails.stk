@@ -3,7 +3,7 @@ layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                c := column("vdd", unordered = [bottom], to = ["top", "bottom"]),
+                c := column("vdd", unordered = [bottom], to = ["top", "bottom"], pin = True),
                 right_end(top, bottom),
             ],
             rows = [
@@ -17,7 +17,7 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower),
-                d := column("vdd", to = ["top", "bottom"]),
+                d := column("vdd", to = ["top", "bottom"], pin = True),
                 right_end(upper, lower),
             ],
             rows = [

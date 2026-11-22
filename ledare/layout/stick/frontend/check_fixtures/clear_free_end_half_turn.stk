@@ -4,7 +4,7 @@ layout(
             columns = [
                 a := column("bias", to = ["top", "bottom"]),
                 left_end(wide),
-                l := column("vss", unordered = [wide], to = ["top", "bottom"]),
+                l := column("vss", unordered = [wide], to = ["top", "bottom"], pin = True),
                 left_end(narrow),
                 right_end(narrow),
                 c := column("tail", to = ["top", "bottom"]),
