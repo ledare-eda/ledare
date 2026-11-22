@@ -1725,6 +1725,18 @@ subcells_refused.stk:25:71: "M0" isn't the subcell that this row of cells places
                 loads := cells(load(), mirrored = ["other"], turned = ["load", "M0"]),
                                                                       ^^^^^^^^^^^^^^
 
+== subcells_same_metal.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_same_metal_refused.stk
+passes on: 
+subcells_same_metal_refused.stk:31:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of a group that its own rows draw whole, and one that other diagrams draw is the block's own layout's to state, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+            same_metal(["M1", "M2"], coverage = "none"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_same_metal_refused.stk:31:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of a group that its own rows draw whole, and one that other diagrams draw is the block's own layout's to state, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+            same_metal(["M1", "M2"], coverage = "none"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_shadowed.stk
 passes on: 
 subcells_shadowed.stk:12:5: `w` is the subcell `tail_source`'s own, and a top-level formula that its top-level formulas read: printed apart, as its derived source, the subcell would bind `w` twice, so rename its own (in gf180mcuD, sky130A)

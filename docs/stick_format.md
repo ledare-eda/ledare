@@ -329,6 +329,11 @@ layout(
     drawing alone. The block's parameters' `no_matched_enclosures`, which no
     diagram states, are the block's, and cover its whole drawing, its subcells'
     among it;
+  - a subcell's `same_metal` names only devices of its own rows; the block's own
+    layout may state the same metal of a group that its subcells draw, at any
+    depth, or that it and they draw between them. Unlike a waiver, it holds the
+    finished group: every drawing's metal over the members' gates counts, so a
+    subcell's own metal over one fails the block's `"none"`;
   - no name of a subcell's own, a formula's or a label's, is a top-level formula
     that its top-level formulas read: its derived source would bind it twice.
     Rename its own.
@@ -2495,16 +2500,22 @@ rows or the drawn cell, as below.
   net has metal there, and with `layers`, metal on each and a wire on one
   (`techniques.narrow_wires`).
 - **`same_metal(devices, coverage = c)`.** `resolve`: the devices are one
-  matched group that asks for the same metal, in the diagram's rows of
-  transistors. The lowering: the IR's `SameMetal`; it refuses a member whose
-  fingers aren't all drawn before the routing, and keeps every shape that it
-  draws on a conductor that the matching test reads off the members' gates
-  (`"none"`), or places what crosses them so that their shares match within 1 %
-  (`"equal"`); where no place holds, it refuses with the choice that can't.
-  `finish`: no shape of any net on those conductors over a member's gate, or
-  each conductor's shares within 1 %, and each member's fingers times its
-  multiplier in the cell (`techniques.covered_gates`). Sign-off: the matching
-  test measures the group by every rule that it asks for, whatever is stated.
+  matched group that asks for the same metal, in rows of transistors: the
+  block's own layout's or any subcell's of its call tree, at any depth, where
+  the block's own layout states it, and the diagram's own where a subcell does
+  (see [Subcells](#subcells)). The lowering: the IR's `SameMetal`; it refuses a
+  member whose fingers aren't all drawn before the routing, and keeps every
+  shape that it draws on a conductor that the matching test reads off the
+  members' gates (`"none"`), or places what crosses them so that their shares
+  match within 1 % (`"equal"`); where no place holds, it refuses with the choice
+  that can't. `finish`: no shape of any net on those conductors over a member's
+  gate, or each conductor's shares within 1 %, and each member's fingers times
+  its multiplier in the cell (`techniques.covered_gates`): the gates that the
+  cell's own drawings draw, its own and its subcells', each recognised in the
+  drawing that drew it, under every drawing's metal, the finished group's
+  coverage, so a subcell's own metal over a gate fails the block's `"none"`. G13
+  widens no line over them. Sign-off: the matching test measures the group by
+  every rule that it asks for, whatever is stated.
 - **`allow_unrelated_conductors(devices, why = ...)`.** `resolve`: the devices
   are all of one group that asks for no unrelated conductors. The lowering: it
   doesn't keep other nets' routing off their gates. Sign-off: the matching test
@@ -2974,7 +2985,7 @@ schematic; a row of cells that calls a subcell places no instance, and its
 - **Same metal:** a `same_metal`'s devices, none twice, are MOSFETs and exactly
   the members of one matched group of the schematic's that asks for the same
   metal (`EqualMetalCoverage`), and each is in a row of transistors of the
-  diagram.
+  diagram, or, in the block's own layout, of any diagram of its call tree.
 - **Unrelated conductors:** an `allow_unrelated_conductors`' devices, none
   twice, are all the members of one matched group of the schematic's that asks
   for no unrelated conductors (`NoUnrelatedConductors`).

@@ -13,12 +13,15 @@ that are each other's images; vss too, at two pins of each subcell's that
 are each other's images, both joined; clk and bias each at one pin on the
 axis. A fixture of the cut's symmetry, which simulates nothing: its loads
 are biased NMOS, so that no well or net crosses the axis inside a subcell.
-It has no layout code of its own."""
+The input pair asks for the same metal too, which the block's own layout
+states by equal coverage, though `pair` draws the pair inside `both`, two
+levels down (stick_format.md, "Same metal"). It has no layout code of its
+own."""
 
 from __future__ import annotations
 
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.intents import Symmetric, minimal_match
+from ledare.schematic.intents import EqualMetalCoverage, Symmetric, minimal_match
 from ledare.schematic.schematic import Netlist, bias, clock, generator, ground, inp, out
 from ledare.tests.subcell_test.cut_pb2 import CutPairedParameters
 
@@ -47,5 +50,6 @@ def cut_paired_nested(p: CutPairedParameters, pdk: Pdk, netlist: Netlist) -> Non
         Symmetric(("M1", "M2")),
         Symmetric(("M3", "M4")),
         *minimal_match(["M1", "M2"]),
+        EqualMetalCoverage(("M1", "M2")),
         *minimal_match(["M3", "M4"]),
     )

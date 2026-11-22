@@ -2211,7 +2211,7 @@ py_test(
 
 # A matched pair and a row below it, for the tests of what keeps metal off
 # the pair's gates (matched_pair_case.py): routing/lowering's
-# matched_gates_test and same_metal_test.
+# matched_gates_test, same_metal_test and subcell_gates_test.
 py_library(
     name = "matched_pair_case",
     testonly = True,
@@ -2219,6 +2219,7 @@ py_library(
     deps = [
         ":layout",
         "//ledare:units",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
@@ -2244,6 +2245,31 @@ py_test(
         "//ledare/layout/routing:graph_texts",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
+# finish's check of the same metal over a matched group's gates and G13's
+# keep-off over them where the block's subcells draw the group, at depth 1
+# and 2 (subcell_gates_test.py), on the matched pair drawn as a subcell's own
+# drawing from the graph kept as text. Small: it took 1.2 s alone
+# (2026-11-22), well within small's 60 s under load.
+py_test(
+    name = "subcell_gates_test",
+    size = "small",
+    srcs = ["subcell_gates_test.py"],
+    data = [":kept_graphs"],
+    deps = [
+        ":layout",
+        ":matched_pair_case",
+        ":techniques",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/frontend:part_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
     ],
 )

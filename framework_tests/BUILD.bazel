@@ -1050,7 +1050,7 @@ _CUT_DUMMIES = "the layout puts no dummies at its rows' ends, as the block's doe
 
 _CUT_ROWS = "the devices stand where the block's diagram stands them, as its BUILD lists it of the block"
 
-_CUT_STRAPS = "this layout's straps on m4, the ports' pins over the cell's height, cross the group's gates in nmos_fold, whose same_metal holds its own metal alone, and a layout states same_metal only of devices in its own rows, so this one can't state it of them"
+_CUT_STRAPS = "this layout's straps on m4, the ports' pins over the cell's height, cross the group's gates in nmos_fold, whose same_metal holds its own metal alone, and this layout states no same_metal of the group"
 
 _CUT_KNOWN = {
     "M0/MB3: dummies": _CUT_DUMMIES,

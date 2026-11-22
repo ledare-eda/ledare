@@ -1,9 +1,9 @@
 """A matched pair and a row below it, for the tests of what keeps metal off
 the pair's gates: the same metal (`same_metal`) and the keep-off of
 unrelated conductors, which routing/lowering's matched_gates_test lowers
-and same_metal_test finishes, on graphs kept as text on these rows
-(testdata/matched_free.txtpb and matched_fixed.txtpb, IR fixtures edited by
-hand)."""
+and same_metal_test and subcell_gates_test finish, on graphs kept as text
+on these rows (testdata/matched_free.txtpb and matched_fixed.txtpb, IR
+fixtures edited by hand)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 
 from ledare import units
 from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
@@ -58,10 +59,13 @@ def drawn_cuts_pdk(pdk_name: str) -> pdks.Pdk:
     return pdks.Pdk(descriptor)
 
 
-def placed(pdk: pdks.Pdk, match: Match, name: str) -> tuple[Layout, NativeRows]:
+def placed(
+    pdk: pdks.Pdk, match: Match, name: str, part: part_pb2.Part | None = None
+) -> tuple[Layout, NativeRows]:
     """`block`'s rows on ``pdk``: the pair, a tap of vss right below it, and
-    M3 1 um below the tap."""
-    layout = Layout(block(pdk, match, name), pdk)
+    M3 1 um below the tap; drawn as the subcell of ``part``'s own drawing,
+    where given, as subcell_gates_test draws them."""
+    layout = Layout(block(pdk, match, name), pdk, part=part)
     native = layout.place_rows(
         row("M1 M2", name="pair", sd="down"),
         tap("vss", name="vss"),

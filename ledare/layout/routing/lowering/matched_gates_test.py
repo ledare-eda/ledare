@@ -158,7 +158,7 @@ class LoweringTest(unittest.TestCase):
                 cell = kept.finish()
                 self.assertEqual(
                     techniques.covered_gates(
-                        cell.shapes, cell.shapes, [KEPT], kept._mosfets()
+                        [cell.shapes], cell.shapes, [KEPT], kept._mosfets()
                     ),
                     [],
                 )
@@ -363,7 +363,7 @@ class EqualTest(unittest.TestCase):
         self.assertLessEqual(abs(share["M2"] - share["M1"]), 0.01 + 1e-12)
         shapes = equal.cell.shapes
         self.assertEqual(
-            techniques.covered_gates(shapes, shapes, [EQUAL], equal._mosfets()), []
+            techniques.covered_gates([shapes], shapes, [EQUAL], equal._mosfets()), []
         )
         # The matching test's own measure agrees, and fails the plain one.
         for layout, held in ((plain, False), (equal, True)):

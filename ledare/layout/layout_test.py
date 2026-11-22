@@ -1439,7 +1439,7 @@ class ShapesTest(unittest.TestCase):
             self.pdk,
         )
         layout.place_rows(*rows)
-        kept = layout._unrelated_metal_gates()
+        kept = layout._kept_off_gates()
         self.assertEqual(
             sorted({tuple(sorted(gate.nets)) for gate in kept}),
             [("inn", "t", "vss", "y"), ("inp", "t", "vss", "x")],
@@ -1450,7 +1450,7 @@ class ShapesTest(unittest.TestCase):
             self.pdk,
         )
         plain.place_rows(*rows)
-        self.assertEqual(plain._unrelated_metal_gates(), [])
+        self.assertEqual(plain._kept_off_gates(), [])
 
     def test_substrate_tap(self) -> None:
         rail = self.layout.substrate_tap("vss", 0, 2000, 500)

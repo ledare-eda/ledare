@@ -110,6 +110,7 @@ __all__ = [
     "narrow_wires",
     "stray_dummy_switches",
     "covered_gates",
+    "drawn_gates",
     "unequal_metal",
     "without_columns",
     "unringed",
@@ -902,23 +903,42 @@ def _joined(a: Rect, b: Rect, diffusion: Collection[Rect]) -> bool:
     return False
 
 
+def drawn_gates(
+    drawings: Iterable[Sequence[Shape]],
+    statement: SameMetal,
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+) -> dict[str, list[Rect]]:
+    """The gates of `statement`'s members, by member, in the statement's
+    order: each drawing's of `drawings` (`gates`, among that drawing's own
+    shapes alone, as its fingers are drawn whole by the drawing that draws
+    them), in their order, so that a finger is recognised by the drawing
+    that drew it, never from another's shapes."""
+    found: dict[str, list[Rect]] = {member: [] for member in statement.members}
+    for shapes in drawings:
+        for member, channels in gates(shapes, statement, mosfets).items():
+            found[member] += channels
+    return found
+
+
 def covered_gates(
-    shapes: Sequence[Shape],
+    drawings: Sequence[Sequence[Shape]],
     metal: Collection[Shape],
     statements: Sequence[SameMetal],
     mosfets: Mapping[str, circuit_pb2.Mosfet],
 ) -> list[str]:
     """How the metal over matched devices' gates breaks `statements`: for
-    coverage "none", the shapes of `metal` (the cell's, with its placed
-    blocks', by the nets that the cell names) on each conductor of
-    `COVERING` that cover any of each member's gates (`gates`, among the
-    cell's own `shapes`), layer by layer, with their nets and the share of
+    coverage "none", the shapes of `metal` (the cell's, with its subcells'
+    and its placed blocks', by the nets that the cell names: every
+    drawing's, as the finished group holds them) on each conductor of
+    `COVERING` that cover any of each member's gates (`drawn_gates`, among
+    `drawings`, the shapes of each drawing of the layout's own, the cell's
+    and its subcells'), layer by layer, with their nets and the share of
     the member's gate area under them, as the matching test's same metal
     measures it on each layer; and a member with other than its fingers
     times its multiplier in the cell, which the gates would leave out."""
     problems: list[str] = []
     for statement in statements:
-        found = gates(shapes, statement, mosfets)
+        found = drawn_gates(drawings, statement, mosfets)
         short = [
             f"{m} has {len(found[m])} of its {_count(mosfets[m])} fingers"
             for m in statement.members

@@ -42,7 +42,8 @@ use crate::variant::*;
 /// the ports ([`Facts::of_part`]), the subcells that it calls before it, so
 /// that the row of cells that calls one takes its exports as its contacts,
 /// in a subcell's layout as in the block's; and the call tree is checked
-/// whole (`parts::check_tree`). A subcell whose call a `when` drops isn't
+/// whole (`parts::check_tree`), and which diagram draws the devices that
+/// each `same_metal` names (`parts::unrowed_same_metal`). A subcell whose call a `when` drops isn't
 /// drawn there, nor are those that it calls, and nothing of them is
 /// checked.
 ///
@@ -91,6 +92,7 @@ pub fn resolve(
         .collect();
     let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
     diagnostics.extend(found);
+    diagnostics.extend(parts::unrowed_same_metal(&variant, &subcells, facts));
     if diagnostics.is_empty() {
         diagnostics.extend(parts::check_tree(document, &variant, &subcells, facts));
     }
@@ -314,6 +316,10 @@ pub fn resolve_derived(
             let (variant, mut diagnostics) =
                 checked(&document.layout, switches.block(), values, facts, &exports);
             diagnostics.extend(ungiven(&variant, &exports));
+            // Its `same_metal`'s devices: its own rows' or its callees'.
+            diagnostics.extend(parts::unrowed_same_metal_derived(
+                &variant, None, callees, facts,
+            ));
             (variant, diagnostics)
         }
         Scope::Subcell(part, callees) => {
@@ -326,6 +332,13 @@ pub fn resolve_derived(
                 &exports,
             );
             diagnostics.extend(ungiven(&variant, &exports));
+            // Its `same_metal`'s devices: its own rows' alone.
+            diagnostics.extend(parts::unrowed_same_metal_derived(
+                &variant,
+                Some(&part.name),
+                callees,
+                facts,
+            ));
             if diagnostics.is_empty() {
                 // What it owns and its axis, which its drawing and its
                 // callees' parts alone give.
