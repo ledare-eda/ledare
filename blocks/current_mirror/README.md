@@ -236,11 +236,14 @@ which was written from the picture and held to it by `stick_pictures_test`
 before the port. It states what the picture stated, but for four differences
 that the test pinned:
 
-- `iin`'s pin: the picture pinned the first of the diode's m1 straps, where a
-  diagram's strap takes no pin, and no wire on `iin`'s contact and gate strap
-  has length, as the diode stands the gate's via over the contact. So the
+- `iin`'s pin: the picture pinned the first of the diode's m1 straps. The
   diagram keeps the diode on m1 and pins `iin` by an m3 column on the gate
-  strap's via, to the top edge.
+  strap's via, to the top edge, since that column holds gf180mcuD's gates'
+  wiring within its limit. The strap's own pin (`strap(..., pin = True)`) puts
+  it over on all six variants, 10.8 to 17.8 % apart (13.6 % on the base) as the
+  picture's 14.2 % was, and sky130A's a point further; and no wire on `iin`'s
+  contact and gate strap has length, as the diode stands the gate's via over the
+  contact.
 - `vss`'s pin: the picture pinned the first strap of `vss` to the rail, the
   diagram's rail pin is the rail's metal where that strap lands.
 - With dummies, their gates: the picture strapped them on m1 up to the tap row
