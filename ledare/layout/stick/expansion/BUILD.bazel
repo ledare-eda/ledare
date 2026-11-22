@@ -302,15 +302,17 @@ rust_test(
 # (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
 # beside it.
 # The fixtures that fixtures_test expands on gf180mcuD, each with its
-# parameters; strap_pins_drawn.stk, strap_width_rows.stk and
-# strap_span_drawn.stk, diagrams of both PDKs that the lowered and drawing
-# tests take on each, and strap_span_parent.stk, which places the latter's
-# cell, aren't.
+# parameters; strap_pins_drawn.stk, strap_width_rows.stk,
+# strap_span_drawn.stk and the pass-through's two, diagrams of both PDKs
+# that the lowered and drawing tests take on each, and
+# strap_span_parent.stk, which places the latter's cell, aren't.
 _FIXTURES = [
     fixture.removesuffix(".stk")
     for fixture in glob(
         ["fixtures/*.stk"],
         exclude = [
+            "fixtures/pass_through_drawn.stk",
+            "fixtures/pass_through_unpinned.stk",
             "fixtures/strap_pins_drawn.stk",
             "fixtures/strap_span_drawn.stk",
             "fixtures/strap_span_parent.stk",
@@ -935,6 +937,43 @@ py_test(
     ],
     data = [
         "fixtures/strap_pins_drawn.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A column of a net that no device has from the top edge to the bottom,
+# which nothing joins, its pin, as a subcell passes a net through, drawn to
+# `Layout.finish` in the test's process on gf180mcuD and sky130A, and the
+# same column with no pin, which the lowering refuses
+# (pass_through_drawn_test.py). Small: four drawings of one transistor.
+py_test(
+    name = "pass_through_drawn_test",
+    size = "small",
+    srcs = ["pass_through_drawn_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--stick_expand=$(rlocationpath :stick_expand)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--pinned=$(rlocationpath fixtures/pass_through_drawn.stk)",
+        "--unpinned=$(rlocationpath fixtures/pass_through_unpinned.stk)",
+    ],
+    data = [
+        "fixtures/pass_through_drawn.stk",
+        "fixtures/pass_through_unpinned.stk",
         ":expansion_test_descriptors",
         ":stick_declarations",
         ":stick_expand",

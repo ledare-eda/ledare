@@ -4782,6 +4782,24 @@ unmarked (the proof would keep the wire a space from the pin, which joins it,
 and nothing would anchor it at the end: "A tap row's rail taken on beyond its
 row is a wire that continues it, ..." rejects the same for a tap row's rail).
 
+**The lowering takes the net of a graph's component from its terminals, or,
+where it has none, from its exports.** A component of the graph's links that
+reaches terminals takes their net, which must be one and named; one that reaches
+none takes the net of the exports on it, an export being on the nodes of its
+segments and parts and on a pin that it names, which must be one and named too;
+a component with neither is refused, as metal of no net (`proofs::nets`). So a
+stick diagram's column that a subcell passes through from edge to edge, its pin,
+which nothing joins ([stick_format.md](../stick_format.md), "Drawing"), lowers
+on its port's net, which the proofs, the joins of one net and the drawing read
+as every node's (`Checked::nets`), and a parent joins it as it joins any pin. An
+export of another net than its component's terminals' isn't taken: the exports'
+check refuses it (`realization::check_exports`). *Rejected:* a terminal that the
+expansion emits for the column (a terminal is placed geometry, which a column
+that passes through has none of; and each client of the IR would need its own,
+where the export already names the net); every export's net among the terminals'
+nets (an export of the wrong net would then be refused as two nets on one
+component, rather than by the exports' own check, which names the export).
+
 ## Routing statements
 
 **Export a native terminal as a port without a wire.** A script's `export`

@@ -5720,8 +5720,7 @@ mod program_boundaries {
 
     /// The refusal of a junction that joins no terminal, which the reading
     /// of a build meets where no preamble refuses it first.
-    const UNATTACHED: &str =
-        "['existing geometry']: graph component needs terminals on exactly one named net, got []";
+    const UNATTACHED: &str = "['existing geometry']: graph component needs terminals on exactly one named net, or none and exports on one, got []";
 
     #[test]
     fn preamble_precedence_and_the_three_entries_own_checks() {

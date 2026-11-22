@@ -53,11 +53,15 @@ result once anything is drawn or stated in the layout after its snapshot.
 
 A segment's terminals must be on the same schematic net, which must be a module
 port if exported. An export may name a terminal: its placed window is then the
-port's pin, and it needs no wire of its own. `layout.finish()` still checks the
-completed cell; normal DRC, LVS, matching and the block's specification still
-apply. The `segment_cases.py` fixtures and `lowered_graphs_test.py` exercise
-such graphs, kept in textproto, on both supported PDKs, including an exact
-comparison with the explicit graph's cell.
+port's pin, and it needs no wire of its own. Metal that reaches no terminal
+takes the net of the exports on it, as a column that passes a net through the
+cell from edge to edge, its pin; metal that reaches neither is refused
+(decisions/routing.md, "The lowering takes the net of a graph's component from
+its terminals, ..."). `layout.finish()` still checks the completed cell; normal
+DRC, LVS, matching and the block's specification still apply. The
+`segment_cases.py` fixtures and `lowered_graphs_test.py` exercise such graphs,
+kept in textproto, on both supported PDKs, including an exact comparison with
+the explicit graph's cell.
 
 ## The graph's things
 
