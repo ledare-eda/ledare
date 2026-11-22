@@ -8463,14 +8463,18 @@ are diagram.py's functions:
    (`Block.of_package`), given its children's cells (`--child-cells`, each with
    the child's target, which its errors name), whose rows of cells place each
    cell as an instance of the layout's cell; fails where they differ from step
-   2's, states the expansion's statements, edges and pins, lowers the graph
-   once, through routing/lowered.py, which runs the lowering's program, marks
-   the cell as its own image top to bottom where the expansion says so
-   (`Expanded.top_to_bottom`), states the layers that the cell leaves open
-   (`Expanded.open_layers`) as `Layout.leave_open`, finishes the layout, and
-   writes what a Python layout's action writes (generate.py, `write`): the
-   cells, the Drawing, LVS's netlist, the circuit and the drawn GDS, which the
-   fill action fills.
+   2's, states the expansion's edges and pins, lowers the graph once, through
+   routing/lowered.py, which runs the lowering's program, the expansion's
+   statements staged with it on its snapshot and stated of the layout with what
+   it drew (`apply_lowering`'s `statements`), so that a lowering that fails
+   leaves them unstated, the edges and the pins' places, stated before it
+   lowers, staying set ("The lowering is a pure function from data to data,
+   ...": the transaction is the caller's), marks the cell as its own image top
+   to bottom where the expansion says so (`Expanded.top_to_bottom`), states the
+   layers that the cell leaves open (`Expanded.open_layers`) as
+   `Layout.leave_open`, finishes the layout, and writes what a Python layout's
+   action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
+   the circuit and the drawn GDS, which the fill action fills.
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,

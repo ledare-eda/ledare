@@ -278,11 +278,11 @@ class RoomTest(unittest.TestCase):
         # rows and its drawing on its snapshot, and its failure leaves the
         # layout as it was given: its statements, its rows, its shapes and
         # its fill's mark. What the room's request reads of the failed
-        # lowering stays on the error. The drawing step states the
-        # diagram's statements before it lowers, unstaged, so this lowers
-        # as the lowering is called, not as `diagram.draw` draws: the whole
-        # drawing step's rollback is pending its staging of them
-        # (`t3/stick-draw-staged`).
+        # lowering stays on the error. The case states nothing, so this
+        # lowers as the lowering is called; the drawing step stages a
+        # diagram's statements with it, which its own test holds
+        # (ledare/layout/stick/diagram_test.py,
+        # `test_statements_are_rolled_back_when_the_lowering_fails`).
         layout, native, graph = _prepared("gf180mcuD", (0, 0))
         before = (
             list(layout.cell.shapes),

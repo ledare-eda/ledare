@@ -425,9 +425,23 @@ def draw(
     `Layout.pins_at`, which must be those that the parameters state, if
     they state any, as `LayoutGenerator.draw` holds a Python layout's: the
     same ports in the same order, at the same places in nm (`stated_pins`);
-    its statements as `Layout.state`; and, once the graph is lowered, what
+    its statements staged with the lowering, on its snapshot, and stated of
+    the layout with what it drew (`apply_lowering`'s `statements`), as a
+    picture's `draw` stages its own; and, once the graph is lowered, what
     the expansion says of the drawn cell (`mark`) and of its rows of cells'
-    statements (`cells`). A conflict of the
+    statements (`cells`).
+
+    Its statements alone are rolled back where the lowering fails: the
+    lowering draws on its snapshot, so the layout's statements, rows,
+    shapes and least rows stay as they were given, but the edges and the
+    pins' places, which the lowering reads, are stated of the layout before
+    it lowers, the only writes that precede it, and stay set
+    (`Layout._abutting`, `_positions` and `_pins_stated`); staging them too
+    is to follow. A failure after the lowering, as a `meet` that the drawn
+    cell refuses (`met`), leaves what was applied before it: the routing
+    that the lowering drew, with its statements, and, where the expansion
+    says so, the fill's mark (`Cell.top_to_bottom`), the layers left open
+    (`Layout.leave_open`) and the pins passed through. A conflict of the
     lowering's is raised with each thing of the diagram's in it named by
     its place, and each place's line shown after it (`located`). Gives what
     the lowering drew, with the rows that it drew on, which a tool that
@@ -446,10 +460,15 @@ def draw(
         layout.abut(*_edges(expanded.abut))
     if expanded.pins_at:
         layout.pins_at(expanded.pins_at)
-    layout.state(*(statement_of_message(m) for m in expanded.statements))
     graph = graph_of_message(expanded.graph)
+    # The statements are staged with the lowering, on its snapshot, and
+    # stated of the layout with what it drew: a lowering that fails leaves
+    # them unstated, as a picture's `draw` leaves its own.
+    statements = tuple(statement_of_message(m) for m in expanded.statements)
     try:
-        lowered = apply_lowering(layout, graph, native.pins, objects_of(native))
+        lowered = apply_lowering(
+            layout, graph, native.pins, objects_of(native), statements=statements
+        )
     except ConstraintError as error:
         raise located(error, diagram, expanded) from None
     mark(layout, expanded)
