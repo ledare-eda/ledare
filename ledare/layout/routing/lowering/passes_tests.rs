@@ -10910,9 +10910,11 @@ mod ruled_out {
 mod cell_spaces {
     use super::withins::{bare, drawn, objects};
     use super::*;
+    use request_testing::graph;
     use request_testing::graph::pin::NativeArea;
     use request_testing::graph::spatial_order::Direction as Towards;
-    use request_testing::{descriptor, pin, request_pin, shape, via};
+    use request_testing::{descriptor, object, pin, request_pin, shape, via};
+    use statements_rust_proto::ledare::{Statement, statement};
 
     /// The right edge of `owner`'s rightmost shape on `layer` that `d`
     /// draws, as of a via's cuts, which stand side by side.
@@ -11507,6 +11509,327 @@ mod cell_spaces {
             "{text}"
         );
         drawn(&request(570));
+    }
+
+    #[test]
+    fn a_stub_of_a_wide_routed_plate_keeps_the_wide_space_from_a_cells_metal() {
+        // gf180mcuD: a parent's m5 plate, a segment 12 um wide from p to q,
+        // 12.5 um long as drawn, and a stub of it, 1 um wide from q right to
+        // r, which runs on 3 um past the plate; a cell's narrow m5, of
+        // another net, 0.6 um square, above the stub where it runs past the
+        // plate, 1 um right of it, held by its row's bound as the rows give
+        // it, at m5's drawn space from narrow metal, 0.51 um. The decks hold
+        // the merged plate wide, its stub too (MT.2b, gf180mcuD's own deck):
+        // 0.6 um from other metal. The pair proof takes the stub by its own
+        // width, narrow, 0.46 um, so it would draw the cell's metal 0.52 um
+        // above the stub; the lowering, reading the stub at its piece's
+        // width where the decks read pieces (`placing::PieceWidths`,
+        // `proofs::declared`), refuses it, naming the stub and the cell's
+        // metal, and draws it at 0.62 um.
+        let request = |gap: i64| {
+            let mut m = bare(&["x"]);
+            m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+            // Each pin's window as large as the ends that land on it, so
+            // that the drawing is fixed: the plate's 12 um square at p and
+            // q, the stub's 1 um at r.
+            for (name, x, half) in [("p", 0, 6000), ("q", 500, 6000), ("r", 9000, 500)] {
+                m.pins.push(request_pin(
+                    name,
+                    shape("m5", "x", rect(x - half, -half, x + half, half)),
+                ));
+            }
+            let (y0, y1) = (500 + gap, 1100 + gap);
+            let mut bound = open_object(
+                "row.cells",
+                "",
+                (7500, y0, 8100, y1),
+                &["m5"],
+                &[("m5", 510)],
+            );
+            bound.row = "cells".into();
+            bound.role = placed::object::Role::BOUND.into();
+            let owned = vec![shape("m5", "X1/n", rect(7500, y0, 8100, y1))];
+            in_cells(&mut m, vec![bound], owned);
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("p", "p", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+                pin("r", "r", NativeArea::OFF),
+            ]);
+            g.segments
+                .push(segment("plate", "m5", "p", "q", RIGHT, 12000, false));
+            g.segments
+                .push(segment("stub", "m5", "q", "r", RIGHT, 1000, false));
+            m
+        };
+        let found = withins::first_of(&request(520));
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first: \"stub\", first_layer: \"m5\"")
+                && text.contains("second_layer: \"m5\""),
+            "{text}"
+        );
+        drawn(&request(620));
+        // A drawing request's draw pass, whose model is its first request's
+        // (`Constraints::check`), holds the same: it draws the stub at 0.62
+        // um and refuses it at 0.52.
+        assert!(matches!(
+            drawn_where_they_stand(request(620)),
+            Ok(Lowered::Drawn(_))
+        ));
+        assert!(drawn_where_they_stand(request(520)).is_err());
+    }
+
+    #[test]
+    fn a_stub_of_routed_huge_metal_keeps_the_wide_space_within_its_halo() {
+        // sky130A: a parent's m3 plate, a segment 4 um wide from p to q, 4.5
+        // um long as drawn, its right edge at 0, and a stub of it, 1 um wide
+        // from q right to r, which ends 0.4 um past the plate; a cell's
+        // narrow m3, of another net, 1 um long, beyond the stub's end, held
+        // by its row's bound at m3's drawn space from narrow metal, 0.3 um,
+        // as drc/sky130A/fixtures.py's `huge` draws the case. m3.3c holds a
+        // stub's metal within 0.4 um of HugeM to 0.4 um from other metal
+        // (`Layer.wide_stubs: HALO`), which no order keeps, as the stub's
+        // footprint is one rectangle that the halo cuts: the proof measures
+        // the stub's metal within the halo as drawn (`proofs::declared`,
+        // `spacing::wide_stubs`), refuses the cell's metal 0.395 um from it,
+        // naming the stub, and draws it 0.4 um away.
+        let request = |gap: i64| {
+            let mut m = bare(&["x"]);
+            m.rules = buffa::MessageField::some(descriptor("sky130A"));
+            for (name, x, half) in [("p", -2500, 2000), ("q", -2000, 2000), ("r", -100, 500)] {
+                m.pins.push(request_pin(
+                    name,
+                    shape("m3", "x", rect(x - half, -half, x + half, half)),
+                ));
+            }
+            let (x0, x1) = (400 + gap, 1400 + gap);
+            let mut bound = open_object(
+                "row.cells",
+                "",
+                (x0, -500, x1, 500),
+                &["m3"],
+                &[("m3", 300)],
+            );
+            bound.row = "cells".into();
+            bound.role = placed::object::Role::BOUND.into();
+            let owned = vec![shape("m3", "X1/n", rect(x0, -500, x1, 500))];
+            in_cells(&mut m, vec![bound], owned);
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("p", "p", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+                pin("r", "r", NativeArea::OFF),
+            ]);
+            g.segments
+                .push(segment("plate", "m3", "p", "q", RIGHT, 4000, false));
+            g.segments
+                .push(segment("stub", "m3", "q", "r", RIGHT, 1000, false));
+            m
+        };
+        let found = withins::first_of(&request(395));
+        let Err(Stopped::Failed(failure)) = &found else {
+            panic!("a refusal: {found:?}");
+        };
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("first: \"stub\", first_layer: \"m3\"")
+                && text.contains("second_layer: \"m3\""),
+            "{text}"
+        );
+        drawn(&request(400));
+        assert!(matches!(
+            drawn_where_they_stand(request(400)),
+            Ok(Lowered::Drawn(_))
+        ));
+        assert!(drawn_where_they_stand(request(395)).is_err());
+    }
+
+    #[test]
+    fn a_routed_plate_that_makes_a_stub_drawn_before_wide_keeps_its_space() {
+        // A narrow stub of x and an island of y, drawn before the routing,
+        // the island near the stub but at the layer's own space from it,
+        // which DRC passes as they stand; and a routed plate of x that joins
+        // the stub, so that the stub is of a wide piece: gf180mcuD's m5, a 12
+        // um plate, MT.2b holding the stub whole at 0.6 um from the island
+        // above it; sky130A's m3, a 4 um plate, m3.3c holding the stub's tip
+        // within its 0.4 um halo at 0.4 um from the island past it. Neither
+        // pair is the routing's own, but the routing makes it a stub and
+        // other metal, so the proof keeps it, as `finish` would find it: it
+        // refuses the island 0.52 um, and 0.395 um, from the stub, and draws
+        // it at 0.6 um, and 0.4 um.
+        let gf180 = |gap: i64| {
+            let mut m = bare(&["x", "y"]);
+            m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+            for (name, x) in [("p", 0), ("q", 500)] {
+                m.pins.push(request_pin(
+                    name,
+                    shape("m5", "x", rect(x - 6000, -6000, x + 6000, 6000)),
+                ));
+            }
+            let placed = m.placed.get_or_insert_default();
+            // Under q's window's right part, as a pin's metal is, and on.
+            placed
+                .shapes
+                .push(shape("m5", "x", rect(6000, -500, 9500, 500)));
+            placed
+                .shapes
+                .push(shape("m5", "y", rect(8000, 500 + gap, 8600, 1100 + gap)));
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("p", "p", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+            ]);
+            g.segments
+                .push(segment("plate", "m5", "p", "q", RIGHT, 12000, false));
+            m
+        };
+        let sky130 = |gap: i64| {
+            let mut m = bare(&["x", "y"]);
+            m.rules = buffa::MessageField::some(descriptor("sky130A"));
+            for (name, x) in [("p", -2500), ("q", -2000)] {
+                m.pins.push(request_pin(
+                    name,
+                    shape("m3", "x", rect(x - 2000, -2000, x + 2000, 2000)),
+                ));
+            }
+            let placed = m.placed.get_or_insert_default();
+            // Under q's window's right part, as a pin's metal is, and on.
+            placed
+                .shapes
+                .push(shape("m3", "x", rect(-500, -500, 400, 500)));
+            placed
+                .shapes
+                .push(shape("m3", "y", rect(400 + gap, -500, 1400 + gap, 500)));
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("p", "p", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+            ]);
+            g.segments
+                .push(segment("plate", "m3", "p", "q", RIGHT, 4000, false));
+            m
+        };
+        for (pdk, request, refused, kept) in [
+            (
+                "gf180mcuD",
+                &gf180 as &dyn Fn(i64) -> lowering::Request,
+                520,
+                600,
+            ),
+            ("sky130A", &sky130, 395, 400),
+        ] {
+            let found = withins::first_of(&request(refused));
+            let Err(Stopped::Failed(failure)) = &found else {
+                panic!("{pdk}: a refusal: {found:?}");
+            };
+            let text = format!("{failure:?}");
+            assert!(text.contains("Unseparated"), "{pdk}: {text}");
+            drawn(&request(kept));
+        }
+    }
+
+    #[test]
+    fn a_via_at_a_stubs_junction_keeps_the_plates_space() {
+        // gf180mcuD: a 12 um m5 plate between vias vp and vq at pins p and q,
+        // and a stub of it, 0.46 um wide, from vq right to a junction r,
+        // where a via v from m4 to m5 stands (`Via.at`), which two wires on
+        // m4 pull right, its point held within a band to x 15.6 um; and y's
+        // island on m5 from x 16.58 um, a cell's metal at m5's drawn space
+        // of its own, 0.51 um. MT.2b holds v's m5 pad, of the plate's piece,
+        // 0.6 um from the island: the orders read v at the plate's width, as
+        // the stub that ends at its point (`placing::PieceWidths`), and draw
+        // its pad 0.6 um away, where they had read v alone, narrow, which
+        // the band then left 0.58 um away and the proof refused.
+        use cell_rust_proto::ledare::RelaxationStatement;
+        let mut m = bare(&["x", "y"]);
+        m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+        let points = |name: &str, item: &str, object: &str| graph::Within {
+            name: name.into(),
+            item: item.into(),
+            object: object.into(),
+            end: graph::within::End::NEITHER.into(),
+            points: true,
+            ..Default::default()
+        };
+        let mut nodes = Vec::new();
+        let mut withins = Vec::new();
+        for (name, x) in [("p", 0), ("q", 2000)] {
+            let at = shape("m4", "x", rect(x - 500, -500, x + 500, 500));
+            m.pins.push(request_pin(name, at.clone()));
+            m.placed.get_or_insert_default().shapes.push(at);
+            nodes.push(pin(name, name, NativeArea::OFF));
+            let via_name = format!("v{name}");
+            nodes.push(via(&via_name, "m4", "m5", Some(name), None));
+            let mut fixed = object(&format!("fixed_{name}"), rect(x, -500, x + 1, 500));
+            fixed.no_layers = true;
+            objects(&mut m).push(fixed);
+            withins.push(points(
+                &format!("fix_{name}"),
+                &via_name,
+                &format!("fixed_{name}"),
+            ));
+        }
+        nodes.push(request_testing::junction("r", "m5", false));
+        let mut band = object("band", rect(14000, -500, 15600, 500));
+        band.no_layers = true;
+        objects(&mut m).push(band);
+        withins.push(points("band_at", "v", "band"));
+        nodes.push(via("v", "m4", "m5", Some("r"), None));
+        let mut segments = vec![
+            segment("plate", "m5", "vp", "vq", RIGHT, 12000, false),
+            segment("stub", "m5", "vq", "r", RIGHT, 460, false),
+        ];
+        for (name, x) in [("b", 20000), ("c", 21000)] {
+            let at = shape("m4", "x", rect(x - 500, -500, x + 500, 500));
+            m.pins.push(request_pin(name, at.clone()));
+            m.placed.get_or_insert_default().shapes.push(at);
+            nodes.push(pin(name, name, NativeArea::OFF));
+            segments.push(segment(
+                &format!("pull_{name}"),
+                "m4",
+                "v",
+                name,
+                RIGHT,
+                500,
+                false,
+            ));
+        }
+        let island = rect(16580, -500, 17180, 500);
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m5", "y", island));
+        m.placed.get_or_insert_default().extent =
+            buffa::MessageField::some(rect(-500, -500, 21500, 500));
+        objects(&mut m).push(open_object(
+            "island",
+            "y",
+            (16580, -500, 17180, 500),
+            &["m5"],
+            &[("m5", 510)],
+        ));
+        // The end pads' room released, so that only the pad's space is at
+        // issue.
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::NoEndPads(Box::new(RelaxationStatement {
+                nets: vec!["x".into()],
+                layers: vec!["m5".into()],
+                at: vec!["v".into()],
+                why: "the pad's space alone".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let g = graph(&mut m);
+        g.nodes.extend(nodes);
+        g.withins.extend(withins);
+        g.segments.extend(segments);
+        let d = drawn(&m);
+        assert_eq!(16580 - right_of(&d, "v", "m5"), 600);
     }
 
     #[test]

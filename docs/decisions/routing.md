@@ -4450,16 +4450,49 @@ wide metal asks. The threshold is the descriptor's `wide_width_nm`, inclusive,
 the least width that the sign-off decks hold wide: on sky130A 3.000 um, where
 the DRC package's own deck counts HugeM and a 3.000 um m3 plate 350 nm from
 narrow m3 fails its m3.3d, as the manual's "min. W and L, 3 um" says, past the
-PDK's own decks' 3.005. The orders and the proof read each of the routing's
-rectangles by its own width; where the decks hold a stub of wide metal to the
-wide metal's space, within a halo of that space around the wide region
-(sky130A's m1.3a, m2.3a, m3.3c and m4.5a) or whole (gf180mcuD's MT.2b), `finish`
-refuses the stub whose metal so held stands nearer another shape than the space,
-naming the two and the plate (layout_library.md, "Every shape has a net, ..."):
-so a parent's stub of a 4 um m3 plate, 0.4 um long, 0.395 um from a cell's
-narrow m3 at its bound, which the bound by pieces admits, as the rectangles'
-proof does, and the seam's table's bound kept at 0.4, is refused there
-(layout_test.py's `WideStubsTest`). *Rejected:* the PDK's own decks' 3.005 um on
+PDK's own decks' 3.005. Wide is judged by the merged metal of one net where the
+decks judge it so, as they hold a stub of wide metal to the wide metal's space
+(`Layer.wide_stubs`), and by the rectangle elsewhere. Where they hold it whole
+(gf180mcuD's m5, MT.2b), an order reads each of the routing's shapes at the
+widest static width of its piece of metal as the graph joins it, a segment with
+the nodes at its ends on its layer, a via with the point that it stands at
+(`Via.at`, as a stub that ends at a junction ends at the via there)
+(`placing::PieceWidths`, read before the solve, in every pass, the completion's
+candidates and a pad's sides among them, and so in a drawing request's model,
+`Constraints::check`), so that a stub of a 12 um m5 plate keeps 0.6 um where
+alone it would keep 0.51 (graph_rows_relations_tests.rs's
+`an_order_keeps_a_stub_of_a_wide_plate_at_the_plates_space_where_the_decks_read_pieces`),
+and the proof proves it. Where they hold a stub's metal within a halo of the
+space around the wide region (sky130A's m1.3a, m2.3a, m3.3c and m4.5a), no order
+keeps it, as today's orders read each footprint as one rectangle, which the halo
+cuts, and holding the halo's stretch of it alone would ask orders of the halo
+itself, which a later change could model but this doesn't; the proof measures
+the held metal as drawn, as `finish` does (`spacing::wide_pieces`,
+`spacing::wide_stubs`, the one reading that both share), and refuses it, naming
+the stub and the other shape: a routed stub of a 4 um m3 plate, 0.4 um long,
+0.395 um from a cell's narrow m3 at its bound, which the bound by pieces admits,
+is refused, and drawn at 0.4 (passes_tests.rs's
+`a_stub_of_routed_huge_metal_keeps_the_wide_space_within_its_halo`). The proof
+reads the routing's metal merged with the shapes drawn before it, so that a
+merge that the graph doesn't say, a route's stub on a cell's wide plate or two
+of a net's shapes that happen to touch, is refused too, and so are two shapes
+drawn before the routing that it makes a stub and other metal, as a routed plate
+makes a cell's narrow stub of its net wide near another net's metal: what they
+were before it is their cells', what it makes of them its own (passes_tests.rs's
+`a_routed_plate_that_makes_a_stub_drawn_before_wide_keeps_its_space`); and
+`finish` refuses what other metal makes, a cell's or direct drawing's
+(layout_library.md, "Every shape has a net, ..."; layout_test.py's
+`WideStubsTest`). No drawing of Ledare's or a block's moved with it. *Rejected:*
+every shape of a wide piece at the piece's width on every layer, before the
+solve and in the proof (sky130A's decks hold a stub's metal within the halo
+alone, and the widths fixture WIDE on sky130A, whose switch's m1 source straps
+join its 3.1 um rail, could no longer be drawn: each strap was asked 0.28 um
+from the drains' and the gate's m1 beside it along its length); a piece by the
+net, every shape of a net on the layer at its widest (it holds metal that the
+graph doesn't join wide, which the decks don't); a footprint split at the halo,
+before the solve (where the wide shape will stand, and so where the halo ends,
+depends on the solve, which today's orders, of whole rectangles, can't say; a
+symbolic halo is left to a later change); the PDK's own decks' 3.005 um on
 sky130A (the sign-off deck is the DRC package's, which holds 3.000 wide); the
 wide space from an object of every layer (it stands for no metal of any width,
 and its rows' shapes, which the proof measures, are the metal there); a bound's

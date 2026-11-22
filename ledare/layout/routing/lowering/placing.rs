@@ -328,6 +328,117 @@ pub fn static_width(f: &Footprint) -> i128 {
         .unwrap_or(0)
 }
 
+/// The width at which an order reads each of the routing's shapes for its
+/// wide metal's space (`PieceWidths::width`): its static width
+/// ([`static_width`]), or, on a layer whose decks hold a stub of wide
+/// metal to the wide metal's space whole (`Layer.wide_stubs`, gf180mcuD's
+/// MT.2b), the widest static width of the routing's piece of metal that it
+/// is of there, as the graph joins it: a segment's metal with the nodes'
+/// at its ends on the segment's layer, and so on. Read before the solve,
+/// as the orders are made: where a shape merges with another of its net
+/// only as the two happen to stand, or with a shape drawn before the
+/// routing, the proof reads the metal as drawn (`proofs::declared`), and
+/// refuses what the orders didn't keep. Where the decks hold a stub within
+/// a halo of the space (sky130A's m3.3c and its siblings), only a stub's
+/// metal near the wide shape is held, which an order of whole footprints,
+/// each one rectangle, doesn't tell, so a shape keeps its own width and the
+/// proof measures the halo as drawn; where they space the opened wide region
+/// alone, a stub
+/// keeps the layer's space.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PieceWidths {
+    by_layer: BTreeMap<String, BTreeMap<String, i128>>,
+}
+
+impl PieceWidths {
+    /// The pieces of `footprints`, the routing's, by their owners on each
+    /// layer whose decks hold a stub whole (`Layer.wide_stubs`), joined by
+    /// `joins`, each a segment, the nodes at its ends and its layer, by
+    /// their names, or a via, itself and the point that it stands at
+    /// (`Via.at`); each owner the widest static width of its piece.
+    pub fn new<'a>(
+        tech: &tech::Tech,
+        joins: impl IntoIterator<Item = (&'a str, &'a str, &'a str, &'a str)>,
+        footprints: impl IntoIterator<Item = &'a Footprint>,
+    ) -> Result<PieceWidths, tech::Error> {
+        let mut read: HashMap<&'a str, bool> = HashMap::new();
+        let mut reads = |layer: &'a str| -> Result<bool, tech::Error> {
+            if let Some(&known) = read.get(layer) {
+                return Ok(known);
+            }
+            let known = tech.wide_stubs(layer)? == tech::WideStubs::Whole;
+            read.insert(layer, known);
+            Ok(known)
+        };
+        let mut index: HashMap<(&'a str, &'a str), usize> = HashMap::new();
+        let mut keys: Vec<(&'a str, &'a str)> = Vec::new();
+        let mut widest: Vec<i128> = Vec::new();
+        let mut id = |key: (&'a str, &'a str),
+                      keys: &mut Vec<(&'a str, &'a str)>,
+                      widest: &mut Vec<i128>| {
+            *index.entry(key).or_insert_with(|| {
+                keys.push(key);
+                widest.push(0);
+                keys.len() - 1
+            })
+        };
+        let mut joined: Vec<(usize, usize)> = Vec::new();
+        for f in footprints {
+            if f.layer.is_empty() || !reads(&f.layer)? {
+                continue;
+            }
+            let k = id((&f.owner, &f.layer), &mut keys, &mut widest);
+            widest[k] = widest[k].max(static_width(f));
+        }
+        for (segment, start, end, layer) in joins {
+            if !reads(layer)? {
+                continue;
+            }
+            let k = id((segment, layer), &mut keys, &mut widest);
+            for node in [start, end] {
+                joined.push((k, id((node, layer), &mut keys, &mut widest)));
+            }
+        }
+        fn root(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+        let mut parent: Vec<usize> = (0..keys.len()).collect();
+        for (a, b) in joined {
+            let (a, b) = (root(&mut parent, a), root(&mut parent, b));
+            parent[a] = b;
+        }
+        let mut most: HashMap<usize, i128> = HashMap::new();
+        for (k, &width) in widest.iter().enumerate() {
+            let r = root(&mut parent, k);
+            let w = most.entry(r).or_insert(0);
+            *w = (*w).max(width);
+        }
+        let mut by_layer: BTreeMap<String, BTreeMap<String, i128>> = BTreeMap::new();
+        for (k, (owner, layer)) in keys.iter().enumerate() {
+            let w = most[&root(&mut parent, k)];
+            by_layer
+                .entry((*layer).to_string())
+                .or_default()
+                .insert((*owner).to_string(), w);
+        }
+        Ok(PieceWidths { by_layer })
+    }
+
+    /// The width at which an order reads `f` for its wide metal's space:
+    /// its piece's widest, where its layer reads pieces, else its own.
+    pub fn width(&self, f: &Footprint) -> i128 {
+        let own = static_width(f);
+        self.by_layer
+            .get(f.layer.as_str())
+            .and_then(|owners| owners.get(f.owner.as_str()))
+            .map_or(own, |&piece| piece.max(own))
+    }
+}
+
 /// The root of `square`, a distance's square in nm², to the nearest whole
 /// nm, exactly, in integers, as no root of a whole square is a half
 /// (proposals/done/lowering_in_rust.md, "Exactness"). For every root below

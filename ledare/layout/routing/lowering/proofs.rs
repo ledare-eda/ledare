@@ -39,7 +39,7 @@ use results::{Clusters, Drawn, Way};
 use routing_ir::horizontal;
 use shapes::Shape;
 use spacings::Asked;
-use tech::Tech;
+use tech::{Tech, WideStubs};
 
 /// Why the graph doesn't hold together against its request: the
 /// lowering's refusal, in its own words (a `LayoutError`), or the rules'
@@ -1990,7 +1990,17 @@ pub fn apart_drawn(r: &Rect, s: &Rect, gap: i64) -> bool {
 /// plate's doesn't enclose), so that a landing on a
 /// cell's pin, or a wire between two cells, passes where it keeps what the
 /// decks ask of the cells' shapes, and a cut that straddles the bound's
-/// edge, or lands too near a cell's top plate, is refused; and
+/// edge, or lands too near a cell's top plate, is refused; each narrow
+/// shape of a piece of wide metal, the routing's merged as drawn with the
+/// shapes drawn before it, whose metal the decks hold to the wide metal's
+/// space (`spacing::wide_pieces`): the whole shape where they hold it so,
+/// as gf180mcuD's MT.2b holds a short stub of a wide plate, proven at the
+/// piece's wide space from each shape of its layer that isn't of the
+/// piece, routed or drawn before; its metal within a halo of the space,
+/// as sky130A's m3.3c holds it, measured as drawn (`spacing::wide_stubs`);
+/// but of two drawn before, unless the routing makes them a stub and other
+/// metal, measured as drawn; where the pair proof takes each rectangle by
+/// its own width; and
 /// each of the routing's shapes at the larger of the two layers' own spaces
 /// from a shape drawn before it (`base`, each its holder's) on another
 /// layer of the same GDS layer ([`same_gds`]), where the object that holds
@@ -2109,6 +2119,103 @@ pub fn declared(
                     lack(&mut found, a, b, *nm);
                 }
             }
+        }
+    }
+    // The routing's metal and the shapes drawn before it, merged as drawn,
+    // where the decks hold a stub of wide metal to the wide metal's space
+    // (`spacing::wide_pieces`, `Layer.wide_stubs`), where the pair proof
+    // takes each rectangle by its own width ([`check_separation`]) and holds
+    // a shape wide both ways itself to its space. Held whole (gf180mcuD's
+    // MT.2b), a narrow shape of a wide piece, as a short stub of a wide
+    // plate, keeps the piece's wide space from each shape of its layer that
+    // isn't of the piece, routed or drawn before, which the orders keep of
+    // the routing's own pieces (`placing::PieceWidths`), proven as any
+    // other. Held within a halo (sky130A's m1.3a, m2.3a, m3.3c, m4.5a), its
+    // metal within the space of the wide shape keeps the space, which no
+    // order keeps, as the orders read a footprint as one rectangle, which
+    // the halo cuts: measured as drawn, as `finish` measures it
+    // (`spacing::wide_stubs`).
+    // Two shapes drawn before the routing are their cells' to keep apart,
+    // but where the routing makes them a stub and other metal, which it
+    // keeps as drawn too.
+    let routed: Vec<Shape> = footprints
+        .iter()
+        .map(|f| at(f).map_err(Failed::Layout))
+        .collect::<Result<_, Failed>>()?;
+    let views: Vec<spacing::Shape> = routed
+        .iter()
+        .chain(&drawn_base)
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let wide = spacing::wide_pieces(tech, &views)?;
+    if wide.iter().any(Option::is_some) {
+        let all: Vec<&Footprint> = footprints.iter().chain(base).collect();
+        let drawn_before = |i: usize, j: usize| i >= routed.len() && j >= routed.len();
+        let mut kept: BTreeMap<(usize, usize), i64> = BTreeMap::new();
+        for (i, p) in wide.iter().enumerate() {
+            let Some(p) = p
+                .as_ref()
+                .filter(|p| !p.own && p.reading == WideStubs::Whole)
+            else {
+                continue;
+            };
+            for (j, other) in views.iter().enumerate() {
+                if j == i
+                    || other.layer != views[i].layer
+                    || wide[j]
+                        .as_ref()
+                        .is_some_and(|q| q.piece == p.piece || q.own)
+                    || drawn_before(i, j)
+                {
+                    continue;
+                }
+                let most = kept.entry((i.min(j), i.max(j))).or_insert(0);
+                *most = (*most).max(p.space);
+            }
+        }
+        for ((i, j), space) in kept {
+            let (a, b) = (all[i], all[j]);
+            if one(a, b) {
+                continue;
+            }
+            if !apart(a, b, space, &views[i].rect, &views[j].rect)? {
+                lack(&mut found, a, b, space);
+            }
+        }
+        // Two shapes drawn before the routing that are a stub and other
+        // metal only with it, as a routed plate makes a cell's narrow stub
+        // of its net wide, are the routing's to keep: what they were before
+        // it, as they stand, is their cells'.
+        let n = routed.len();
+        let before: BTreeSet<(usize, usize)> = spacing::wide_stubs(tech, &views[n..])?
+            .into_iter()
+            .map(|s| (s.stub + n, s.other + n))
+            .collect();
+        for stub in spacing::wide_stubs(tech, &views)? {
+            let (i, j) = (stub.stub, stub.other);
+            let made = drawn_before(i, j) && !before.contains(&(i, j));
+            // Of two shapes drawn before the routing, `wide_stubs` found the
+            // stub and the other in different pieces, which the decks space
+            // whatever `one` takes of their owners, two shapes that no
+            // object holds among them.
+            if !made
+                && (stub.reading != WideStubs::Halo
+                    || drawn_before(i, j)
+                    || wide[j].as_ref().is_some_and(|q| q.own)
+                    || one(all[i], all[j]))
+            {
+                continue;
+            }
+            let (a, b) = if i < j {
+                (all[i], all[j])
+            } else {
+                (all[j], all[i])
+            };
+            lack(&mut found, a, b, stub.space);
         }
     }
     for b in base {

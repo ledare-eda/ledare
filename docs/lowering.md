@@ -767,16 +767,21 @@ on the routing's own metal what each of the cells' shapes there asks by its
 piece, the wide metal's from wide metal alone, less its own inset; two cells
 across a seam, side by side or one above the other, still keep the seam's
 table's space whatever their metal's width. The proof measures the shapes as
-drawn, each rectangle by its own width; a stub of a wide plate whose metal the
-decks hold to the wide metal's space, within its halo on sky130A (m3.3c and its
-siblings) or whole on gf180mcuD's m5 (MT.2b), `finish` refuses where that metal
-stands nearer another shape than the space. Where the wider wires need more room
-between native rows, the lowering's solve widens the gaps that are `auto` or
-`at_least` as far as they need, and `lower` places the rows again there, as for
-any construction; where a gap is pinned, or no gaps would do, the constraints
-contradict, and the conflict's lines say what the widths make of their items: a
-segment's width (`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end
-of one (`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
+drawn, each rectangle by its own width, and a stub of a wide plate whose metal
+the decks hold to the wide metal's space as they hold it (`Layer.wide_stubs`):
+on gf180mcuD's m5, whole (MT.2b), an order reads a shape at the widest width of
+its piece of metal as the graph joins it (`placing::PieceWidths`) and the proof
+proves the space; on sky130A's m1 to m4, within a halo of the space (m3.3c and
+its siblings), which today's orders, of whole footprints, don't keep, the proof
+measures the held metal as drawn and refuses it, as it does two shapes drawn
+before the routing that the routing makes a stub and other metal. Where the
+wider wires need more room between native rows, the lowering's solve widens the
+gaps that are `auto` or `at_least` as far as they need, and `lower` places the
+rows again there, as for any construction; where a gap is pinned, or no gaps
+would do, the constraints contradict, and the conflict's lines say what the
+widths make of their items: a segment's width
+(`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end of one
+(`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
 (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
 stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's pin
 window `in a rail 0.33 um tall`), as a rail's height is native placement's, or

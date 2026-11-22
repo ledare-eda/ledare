@@ -2544,6 +2544,7 @@ fn the_reviews_orders_of_objects_at_either_end_of_64_bits_are_refused() {
         clustered: Clusters::default(),
         gaps: Default::default(),
         wide: Default::default(),
+        widths: Default::default(),
     };
     for (items, distance) in [
         (["A", "B"], (LEAST + 2000) + 5 - (MOST - 1999)),
@@ -2614,6 +2615,7 @@ fn a_width_that_the_rules_take_is_held_in_64_bits() {
             clustered: Clusters::default(),
             gaps: Default::default(),
             wide: Default::default(),
+            widths: Default::default(),
         };
         let found = order_differences(&spaces, &order, "order");
         if refused {
@@ -2661,6 +2663,7 @@ fn a_vertical_orders_reason_says_which_item_stands_above() {
         clustered: Clusters::default(),
         gaps: Default::default(),
         wide: Default::default(),
+        widths: Default::default(),
     };
     for (direction, items, said) in [
         (
@@ -2954,6 +2957,7 @@ fn a_completed_order_separates_the_wire_without_moving_its_end_pad() {
         clustered: Clusters::default(),
         gaps: Default::default(),
         wide: Default::default(),
+        widths: Default::default(),
     };
     for own in [false, true] {
         let gap = t.space("m2", None).unwrap();
@@ -3041,6 +3045,7 @@ fn scoped_object_orders_take_the_larger_requested_spacing_and_refuse_empty_scope
                 clustered: Clusters::default(),
                 gaps: Default::default(),
                 wide: Default::default(),
+                widths: Default::default(),
             };
             for own in [false, true] {
                 let points = solve_order(
@@ -3097,6 +3102,7 @@ fn an_order_keeps_nothing_from_an_object_that_stands_for_no_layer() {
             clustered: Clusters::default(),
             gaps: Default::default(),
             wide: Default::default(),
+            widths: Default::default(),
         };
         let order = SpatialOrder {
             direction: Towards::LEFT_TO_RIGHT.into(),
@@ -3172,6 +3178,7 @@ fn an_order_keeps_a_wide_wires_space_from_a_cells_shape_and_a_bound_and_their_ow
             clustered: Clusters::default(),
             gaps: Default::default(),
             wide: Default::default(),
+            widths: Default::default(),
         };
         let graph = Graph {
             orders: vec![SpatialOrder {
@@ -3203,6 +3210,95 @@ fn an_order_keeps_a_wide_wires_space_from_a_cells_shape_and_a_bound_and_their_ow
 }
 
 #[test]
+fn an_order_keeps_a_stub_of_a_wide_plate_at_the_plates_space_where_the_decks_read_pieces() {
+    // gf180mcuD: a via's pad on m5, 0.5 um square, ordered right of an
+    // object that stands for m5, a row of cells' bound whose cell's narrow
+    // m5 at its edge asks m5's drawn space, 0.51 um. Alone, the pad keeps
+    // that; as the end of a stub of a 12 um m5 plate, as the graph joins
+    // them (`placing::PieceWidths`), it keeps MT.2b's 0.6 um, which the
+    // decks hold the plate's merged metal to, a stub too
+    // (`Layer.wide_stubs: WHOLE`). On m4, whose decks space the opened wide
+    // region alone, a stub of a plate keeps its own width's space.
+    let t = tech("gf180mcuD");
+    let none = Ordered::new();
+    let mut objects: Ordered<String, Object> = Ordered::new();
+    for layer in ["m4", "m5"] {
+        let mut bound = Object::of(Rect::new(-6000, 0, -1000, 4000));
+        bound.layers = vec![layer.to_string()];
+        bound.spaces.insert(layer.to_string(), 510);
+        objects.insert(format!("row.{layer}"), bound);
+    }
+    let holds = |layer: &str, plate: bool, gap: i64| -> bool {
+        let object = format!("row.{layer}");
+        let rect = objects.get(object.as_str()).expect("the bound").rect;
+        let pad = at(
+            "v",
+            "v",
+            &shape(layer, (-250, -250, 250, 250), "x"),
+            BTreeSet::new(),
+        );
+        let wide = placing::fixed(
+            "plate",
+            &Shape::new(layer, Rect::new(10_000, -6000, 30_000, 6000), "x"),
+        );
+        let stub = placing::fixed(
+            "stub",
+            &Shape::new(layer, Rect::new(0, -500, 10_000, 500), "x"),
+        );
+        let widths = if plate {
+            PieceWidths::new(
+                &t,
+                [("plate", "p", "q", layer), ("stub", "q", "v", layer)],
+                [&wide, &stub, &pad],
+            )
+            .expect("the rules")
+        } else {
+            PieceWidths::default()
+        };
+        let spaces = OrderSpaces {
+            tech: &t,
+            extents: ordered(vec![
+                ("v".into(), vec![pad]),
+                (
+                    object.clone(),
+                    vec![placing::fixed(&object, &Shape::new("", rect, ""))],
+                ),
+            ]),
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            widened_by: &none,
+            objects: &objects,
+            default_space: 300,
+            spaced: &Asked::default(),
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+            widths,
+        };
+        let graph = Graph {
+            orders: vec![SpatialOrder {
+                direction: Towards::LEFT_TO_RIGHT.into(),
+                items: vec![object.clone(), "v".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut cs = constraints(&[("v.x", rect.x1 + gap + 250), ("v.y", 2000)]);
+        graph_orders(&mut cs, &graph, &spaces, &[]).expect("the order");
+        cs.solve().is_ok()
+    };
+    for (layer, plate, gap, held) in [
+        ("m5", false, 510, true),
+        ("m5", true, 510, false),
+        ("m5", true, 595, false),
+        ("m5", true, 600, true),
+        ("m4", true, 510, true),
+    ] {
+        assert_eq!(holds(layer, plate, gap), held, "{layer} {plate} {gap}");
+    }
+}
+
+#[test]
 fn order_construction_refuses_each_malformed_direction_list_and_extent() {
     let t = tech("sky130A");
     let none = Ordered::new();
@@ -3222,6 +3318,7 @@ fn order_construction_refuses_each_malformed_direction_list_and_extent() {
         clustered: Clusters::default(),
         gaps: Default::default(),
         wide: Default::default(),
+        widths: Default::default(),
     };
     let valid = scoped(Towards::LEFT_TO_RIGHT, ["a", "b"], "m2", false);
     // The request rule permits only three directions, a nonempty list of
@@ -3367,6 +3464,7 @@ fn an_unscoped_cut_order_keeps_the_array_clearance_in_its_solved_geometry() {
             clustered,
             gaps: Default::default(),
             wide: Default::default(),
+            widths: Default::default(),
         };
         let order = SpatialOrder {
             layers: vec![],
@@ -3419,6 +3517,7 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
         clustered: Clusters::default(),
         gaps: Default::default(),
         wide: Default::default(),
+        widths: Default::default(),
     };
     // a-b uses the 280 nm default for a layerless object; c's declared
     // 500 nm on b's physical m1 exceeds that default for b-c. A three-item

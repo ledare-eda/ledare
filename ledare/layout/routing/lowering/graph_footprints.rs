@@ -29,7 +29,7 @@ use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, Via};
 use metric::Solver;
-use placing::{Expr, Footprint, Region, Wide};
+use placing::{Expr, Footprint, PieceWidths, Region, Wide};
 use proofs::{direction, um};
 use reading::{Read, RowsHeld};
 use results::{AccessBound, Clusters, CutChoice, Way, way};
@@ -2956,6 +2956,43 @@ fn orders<'a, S: Solver + Clone>(
     let default_space = default_space.unwrap_or(tech.grid());
     // The arrays' rule, held by the rooms that the pass takes.
     let clusters = clustered.cloned().unwrap_or_default().held(choices);
+    // The routing's pieces of metal as the graph joins them, on the layers
+    // whose decks hold a wide piece wide whole.
+    // A segment joins the nodes at its ends on its layer; a via at a pin or
+    // a junction (`Via.at`) is that point's metal on each of its layers, as
+    // a stub that ends at the junction ends at the via.
+    let aliased: Vec<(&str, &str, &str)> = read
+        .alias
+        .iter()
+        .filter(|(node, point)| node != point)
+        .flat_map(|(node, point)| {
+            read.layers
+                .get(node.as_str())
+                .into_iter()
+                .flatten()
+                .map(move |layer| (node.as_str(), point.as_str(), layer.as_str()))
+        })
+        .collect();
+    let widths = PieceWidths::new(
+        tech,
+        read.graph
+            .segments
+            .iter()
+            .map(|s| {
+                (
+                    s.name.as_str(),
+                    s.start.as_str(),
+                    s.end.as_str(),
+                    s.layer.as_str(),
+                )
+            })
+            .chain(
+                aliased
+                    .iter()
+                    .map(|&(node, point, layer)| (node, node, point, layer)),
+            ),
+        extents.iter().flat_map(|(_, fs)| fs.iter()),
+    )?;
     let order_spaces = OrderSpaces {
         tech,
         extents,
@@ -2968,6 +3005,7 @@ fn orders<'a, S: Solver + Clone>(
         clustered: clusters,
         gaps: RefCell::new(HashMap::new()),
         wide: RefCell::new(HashMap::new()),
+        widths,
     };
     let stated_held = open_orders::held_orders(read.request, &read.graph, completing);
     graph_rows::graph_orders(constraints, &read.graph, &order_spaces, &stated_held)?;

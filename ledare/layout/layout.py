@@ -3248,8 +3248,8 @@ class Layout:
             )
         # A stub of a wide plate, on a layer whose decks hold it to the wide
         # metal's space, within a halo or whole, nearer another shape than
-        # that, which the routing's lowering, reading each rectangle by its
-        # own width, doesn't keep: the cell's and its blocks' metal.
+        # that, which the routing's lowering keeps or refuses of what it
+        # draws and other drawers may not: the cell's and its blocks' metal.
         if any(layer.wide_stubs for layer in self.tech.rules.layers):
             problems += _wide_stub_problems(
                 self.tech, list(_flat(self.cell, self.schematic, "", {}))

@@ -47,6 +47,7 @@ fn a_shapes_width_beside_a_pads_sides_past_64_bits_is_refused() {
         sources: &none,
         holding: &holding,
         pieces: &Ordered::new(),
+        widths: &Default::default(),
     };
     for (size, refused) in [
         (i128::from(i64::MAX), false),
@@ -283,6 +284,7 @@ fn a_keys_side_is_the_first_that_holds_for_every_pad_and_every_shape() {
         tech: &tech,
         spaced: &spaced,
         clustered: &clustered,
+        widths: &Default::default(),
     };
     let p = pad();
     let at = |x: i128, y: i128| HashMap::from([("$zero", 0), ("v.x", x), ("v.y", y)]);
@@ -345,6 +347,7 @@ fn a_stated_side_holds_each_pad_apart_from_each_shape_by_the_choices_space() {
         tech: &tech,
         spaced: &spaced,
         clustered: &clustered,
+        widths: &Default::default(),
     };
     let statement = statements::Sided {
         via: "v".into(),
