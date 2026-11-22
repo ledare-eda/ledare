@@ -1,20 +1,21 @@
 # Proposal: where a column stands, stated
 
 Status: decided by the user on 2026-11-21 ([Decided](#decided)). Step 1,
-`unordered`, is built, and of step 2 the double tail and the Miller OTA have
-adopted it; step 3, the IR's distance, is built, and the conflict for two items
-that no order can keep apart within the bound is deferred to [step 9](#steps);
-step 4, `most_gap`, and step 6, a pin piece a pad long, are built; the other
-steps aren't built. Written from a study of the four gaps below at a9eb436f8,
-with probes that drew the blocks that found them with each candidate statement,
-published on a branch that [the appendix](#appendix-the-measurements) names. It
-changes no code. It was revised twice before the decisions. The thread
-"Hierarchical Stick", which owns Stick's front end and expansion and builds
-steps 1 and 4, asked for what it says of rows of cells, symmetry over them, a
-column's lane, and a column that nothing places. !943's review then found that a
-space of the bound's own doesn't keep a column off a child's reserved layer, so
-step 1 refuses that pair and step 7 makes the lowering hold it, and that the
-preamp's two pairs of steps have two least bounds.
+`unordered`, is built, and of step 2 the double tail, the Miller OTA and the
+resistor preamp have adopted it; step 3, the IR's distance, is built, and the
+conflict for two items that no order can keep apart within the bound is deferred
+to [step 9](#steps); step 4, `most_gap`, and step 6, a pin piece a pad long, are
+built; the other steps aren't built. Written from a study of the four gaps below
+at a9eb436f8, with probes that drew the blocks that found them with each
+candidate statement, published on a branch that
+[the appendix](#appendix-the-measurements) names. It changes no code. It was
+revised twice before the decisions. The thread "Hierarchical Stick", which owns
+Stick's front end and expansion and builds steps 1 and 4, asked for what it says
+of rows of cells, symmetry over them, a column's lane, and a column that nothing
+places. !943's review then found that a space of the bound's own doesn't keep a
+column off a child's reserved layer, so step 1 refuses that pair and step 7
+makes the lowering hold it, and that the preamp's two pairs of steps have two
+least bounds.
 
 Stick's ports kept a table of what a diagram can't say
 ([stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant)).
@@ -668,7 +669,12 @@ or proves, and wait for it to land.
      own, an `over` or the order that the design means, then unordered against
      the reference ([Risks](#risks)). *Expected:* 2 of 6 size variants where 1
      draws. Its `require` keeps the finger counts that the diagram is written
-     for.
+     for. *Built:* each tail column `over` the outer tail contact of its half of
+     the upper tail row, where it stood, and unordered against the replica and
+     the reference, whose ends the tail rows outrun at longer bias devices: 2 of
+     6 size variants where 1 drew, the bias devices twice as long regained; its
+     cell 175 nm shorter for the outputs' straps' own width, in the same merge
+     request, the tail columns where they stood.
 3. **The IR's distance:** graph.proto's message, graph.py's, both conversions,
    the reading's refusals, and the rows in every pass. *Acceptance:* a lowered
    fixture whose two columns the bound draws nearer; a bound that the layout

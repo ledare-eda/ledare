@@ -10,7 +10,11 @@ layout(
                 left_end(upper, quad1, mid, quad2, lower, bias, tail1, tails, tail2, base),
                 vss_left := column("vss", to = ["top", "bottom"], pin = True),
                 left_end(replica),
-                tail_left := column("tail"),
+                tail_left := column(
+                    "tail",
+                    over = outer(contact_set(left(tail1), "tail")),
+                    unordered = [replica, reference],
+                ),
                 left_end(loads, body, reference),
                 outp_step := column("outp", layer = "m2"),
                 inp_step := column("inp", layer = "m2"),
@@ -23,7 +27,11 @@ layout(
                 outn_step := column("outn", layer = "m2"),
                 inn_step := column("inn", layer = "m2"),
                 right_end(loads, body, reference),
-                tail_right := column("tail"),
+                tail_right := column(
+                    "tail",
+                    over = outer(contact_set(right(tail1), "tail")),
+                    unordered = [replica, reference],
+                ),
                 right_end(replica),
                 vss_right := column("vss", to = ["top", "bottom"], pin = True),
                 right_end(upper, quad1, mid, quad2, lower, bias, tail1, tails, tail2, base),
@@ -97,7 +105,13 @@ layout(
                 reference := row("M5 | M5", sd = "up", dummies = 1),
                 t_reference_gate := track(wire("ibias", [gate(reference, "ibias"), ibias])),
                 bias := rail("vss", contacts(tail1, "vss"), vss_left, vss_right),
-                t_tail1 := track(wire("tail", [contacts(tail1, "tail"), tail_left, tail_right])),
+                t_tail1 := track(
+                    wire(
+                        "tail",
+                        [contacts(left(tail1), "tail"), tail_left],
+                        [contacts(right(tail1), "tail"), tail_right],
+                    ),
+                ),
                 tail1 := row("M0 | M0", sd = "up", dummies = 1),
                 t_tail1_gate := track(wire("ibias", [gate(tail1, "ibias"), ibias])),
                 tails := rail("vss", vss_left, vss_right),
@@ -108,8 +122,8 @@ layout(
             ],
             straps = [
                 strap("vdd", vdd_left, contacts(loads, "vdd"), vdd_right, layer = "m2"),
-                strap("outn", outn_left, contacts(loads, "outn"), layer = "m2"),
-                strap("outp", contacts(loads, "outp"), outp_right, layer = "m2"),
+                strap("outn", outn_left, contacts(loads, "outn"), layer = "m2", width = 170),
+                strap("outp", contacts(loads, "outp"), outp_right, layer = "m2", width = 170),
                 strap("vss", vss_left, body, layer = "m2"),
                 strap("vss", body, vss_right, layer = "m2"),
             ],
@@ -156,7 +170,6 @@ layout(
     statements = [
         clear(quad1, quad2),
         width(["vdd"], p().vdd_width),
-        width(["outn", "outp"], {"sky130A": 200}[pdk()], layers = ["m2"]),
         single_cuts(["vss"]),
         require(
             (
@@ -167,9 +180,8 @@ layout(
             why = """
                 the diagram is written for the parameter file's tail ratio, eight, and finger
                 counts, sixteen of each input transistor and two of the reference: it stands the
-                tail's columns within the replica's row's ends and beside the reference's, and the
-                supplies' straps within the tail rows' ends and beside the replica's, which other
-                counts order otherwise
+                tail's columns within the replica's row's ends, and the supplies' straps within the
+                tail rows' ends and beside the replica's, which other counts order otherwise
             """,
         ),
         require(

@@ -190,7 +190,7 @@ class ResistorPreampRowsTest(unittest.TestCase):
 
 
 # The rows' gaps, top to bottom, drawn from the diagram.
-_GAPS: tuple[int, ...] = (3240, 1355, 550, 1355, 550, 95, 750, 95, 405, 200, 200, 405)
+_GAPS: tuple[int, ...] = (3120, 1325, 550, 1325, 550, 95, 750, 95, 410, 200, 200, 405)
 
 
 class ResistorPreampGapsTest(unittest.TestCase):
@@ -261,10 +261,10 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
 # picture's, 140 nm.
 _CROSSING_GAPS: dict[str, list[int]] = {"outn": [140], "inn": [140]}
 
-# Each net's step's centre across, in nm: the inputs' at the picture's, 140
-# nm from the axis; the outputs', whose m2 the diagram states 0.2 um wide,
-# 170 nm from it, their edges where the picture's stood.
-_STEP_CENTRES: dict[str, int] = {"outn": 170, "outp": -170, "inn": 140, "inp": -140}
+# Each net's step's centre across, in nm, at the picture's, 140 nm from the
+# axis: the outputs' m2 is at its least width but their straps to the loads,
+# which are 170 nm wide (`strap(..., width = 170)`).
+_STEP_CENTRES: dict[str, int] = {"outn": 140, "outp": -140, "inn": 140, "inp": -140}
 
 
 class ResistorPreampCrossingsTest(unittest.TestCase):

@@ -181,8 +181,10 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # state (`vdd_width`), so that no strap's current has to pass a
         # landing's cut and the terminal's m1 to reach the far load; and
         # each output's strap from its lower terminal to its column is m2
-        # 200 nm wide, as the diagram states the outputs' m2, where one strap
-        # at m2's least width carried 1.03 of SKY130's limit, steered.
+        # 170 nm wide, the strap's own width, where one strap at m2's least
+        # width carried 1.03 of SKY130's limit, steered; the outputs' other
+        # m2, their crossing's and the quads' tracks, stays at m2's least
+        # width, 140 nm.
         cell = _drawn().cell
         straps = sorted(
             (pin.rect for pin in cell.pins if pin.net == "vdd"), key=lambda r: r.x0
@@ -203,7 +205,8 @@ class ResistorPreampLayoutTest(unittest.TestCase):
                     for s in cell.shapes
                     if s.net == net and s.layer == "m2"
                 }
-                self.assertEqual(min(widths), 200)
+                self.assertEqual(min(widths), 140)
+                self.assertIn(170, widths)
 
     def test_vdd_width_sizes_its_wires_from_m2_up(self) -> None:
         # The parameters state vdd's width (`vdd_width`), which sizes the
@@ -284,33 +287,28 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         assert native is not None
         self.assertEqual(native.strips, {"R1": 1, "R2": 1})
 
-    def test_refuses_longer_bias_devices(self) -> None:
-        # Bias devices 1 um long widen the reference's row past the
-        # replica's, which the diagram writes the tail's columns within and
-        # beside the reference: its expansion refuses the order on the rows
-        # placed, where the picture drew them. The bias sweep's longer ones,
-        # 16/1 um (sweeps/bias.txtpb), set the replica's and the reference's
-        # rows so tall that, with the 56 um input pair, the replica's
-        # furthest point is 6.862 um from the tap rows either side of them,
-        # beyond sky130A's 6 um, which the rows refuse first (README.md,
-        # "Reproducing comparisons").
-        for width, stage, refusal in (
-            (
-                9.6,
-                "expansion",
-                r"`tail_left` is written after `replica`'s left end and before "
-                r"`reference`'s left end",
-            ),
-            (16, "placement", r"is 6\.862 um from .* sky130A allows 6 um"),
-        ):
-            with self.subTest(width=width):
-                p = params()
-                p.bias.w.CopyFrom(units.um(width))
-                p.bias.l.CopyFrom(units.um(1))
-                with self.assertRaises(diagram.DiagramError) as raised:
-                    _draw(p)
-                self.assertEqual(raised.exception.stage, stage)
-                self.assertRegex(str(raised.exception), refusal)
+    def test_draws_longer_bias_devices_up_to_the_tap_distance(self) -> None:
+        # Bias devices 1 um long widen the tail's rows, whose outer tail
+        # contacts, which the tail's columns stand over, then fall beyond
+        # the replica's and the reference's rows: the columns are unordered
+        # against both, so the diagram draws them, where it refused them
+        # when it wrote the columns within the replica's ends and beside the
+        # reference's. The bias sweep's longer ones, 16/1 um
+        # (sweeps/bias.txtpb), set the replica's and the reference's rows so
+        # tall that, with the 56 um input pair, the replica's furthest point
+        # is 6.862 um from the tap rows either side of them, beyond sky130A's
+        # 6 um, which the rows refuse (README.md, "Reproducing comparisons").
+        p = params()
+        p.bias.w.CopyFrom(units.um(9.6))
+        p.bias.l.CopyFrom(units.um(1))
+        self.assertTrue(_draw(p).cell.shapes)
+        p.bias.w.CopyFrom(units.um(16))
+        with self.assertRaises(diagram.DiagramError) as raised:
+            _draw(p)
+        self.assertEqual(raised.exception.stage, "placement")
+        self.assertRegex(
+            str(raised.exception), r"is 6\.862 um from .* sky130A allows 6 um"
+        )
 
     def test_a_diagram_parent_reaches_its_single_pins(self) -> None:
         # A diagram parent, resistor_preamp_parent.stk, places the

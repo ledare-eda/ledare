@@ -1270,6 +1270,12 @@ layout_golden_test(
 
 layout_golden_test(
     name = "resistor_preamp_size_variants_golden",
+    # Two of its six variants draw since its tail's columns are unordered
+    # against the replica and the reference. It took 72.7 s, its longest,
+    # among 352 tests at a load of 40 to 49 on 32 cores (2026-11-22): medium.
+    # Earlier runs took 30.0 s (one variant) and 51.7 s, and one among 139
+    # tests was cut off at a small test's 60 s.
+    size = "medium",
     block = "//blocks/resistor_preamp",
     changes = _SIZE_CHANGES,
     golden = "golden/resistor_preamp_size_variants_golden.txtpb",
@@ -1354,13 +1360,15 @@ layout_golden_test(
 # preamplifier's took 12 to 15 s, so they are small; the
 # StrongARM's 51 s, the low-offset OTA's 54 s, the mirror
 # bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19),
-# the four tracks' 59 s and the resistor preamplifier's 60 s, so
+# the four tracks' 59 s, so
 # they are medium; and the double tail's 78 s and the current DAC's picture's
 # 199 s (from its diagram, 37 s at a low load, 2026-11-19), so they are
 # large. The Miller OTA's took 54 s there, and 91.6 s in a run of 160 tests at
 # a load of about 30 on 32 cores (2026-11-22), with 11 of its 24 variants
 # drawing since its columns are unordered against the bands that they only
-# pass: large.
+# pass: large. The resistor preamplifier's took 60 s there, and 97.5 s in a run
+# of 139 tests at a load of about 35 on 32 cores (2026-11-22), with 2 of its 6
+# variants drawing since its tail's columns are unordered: large.
 [
     py_test(
         name = layout + "_proof_soundness_test",
@@ -1406,7 +1414,7 @@ layout_golden_test(
         "resistor_preamp": (
             "//blocks/resistor_preamp",
             ["sky130A"],
-            "medium",
+            "large",
             1,
         ),
         "strongarm": ("//blocks/strongarm", _PDKS, "medium", 2),
