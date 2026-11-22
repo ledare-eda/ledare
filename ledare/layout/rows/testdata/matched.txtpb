@@ -1,0 +1,332 @@
+# proto-file: ledare/layout/cell.proto
+# proto-message: ledare.Library
+#
+# The cells of matched_circuit.txtpb's modules, for the records of placed
+# blocks' matched groups and channels (rows/matched.rs), drawn by hand as
+# their own layouts would draw them, each channel a diffusion shape of no
+# net, 150 nm long and 500 nm wide, its gate's poly across it, 200 nm past
+# its ends, and its source's and drain's diffusion beside it, 300 nm wide.
+# A test takes a Library of one top from these, and sets `pdk` to the PDK
+# that it places on.
+#
+# pair: its dummy dummy1, a finger of vss from x = -450; M1's two fingers
+# from x = 300, of inp, between tail, x and tail; M2's from x = 1800, of
+# inn, between tail, y and tail; and an m1 rail of vss under them, its left
+# end its vss pin. parallel: pair, and M3's and M4's fingers from x = 3300,
+# both of bias, between vss, tail and vss, which neither recognises as one
+# device's. wrap: pair as XP, mirrored and turned 90 at (3000, 1000), and an
+# m1 wire of o. host/sub: the subcell sub of host, whose part owns MH and
+# XS, as sub's own drawing flattened its subcell core into it: MH's finger at
+# x = -3700, of hg, between vss and hd, and pair as XS where core stands it,
+# turned 270 at (0, 2000) in core, which stands in sub mirrored and turned 90
+# at (1000, -500): mirrored and turned 180 at (3000, -500).
+
+cells {
+  name: "pair"
+  geometry {
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -750 y0: 0 x1: -450 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: -450 y0: 0 x1: -300 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "vss"
+      rect { x0: -450 y0: -200 x1: -300 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -300 y0: 0 x1: -150 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 0 y0: 0 x1: 300 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 300 y0: 0 x1: 450 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inp"
+      rect { x0: 300 y0: -200 x1: 450 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "x"
+      rect { x0: 450 y0: 0 x1: 750 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 750 y0: 0 x1: 900 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inp"
+      rect { x0: 750 y0: -200 x1: 900 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 900 y0: 0 x1: 1200 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 1500 y0: 0 x1: 1800 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 1800 y0: 0 x1: 1950 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inn"
+      rect { x0: 1800 y0: -200 x1: 1950 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "y"
+      rect { x0: 1950 y0: 0 x1: 2250 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 2250 y0: 0 x1: 2400 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inn"
+      rect { x0: 2250 y0: -200 x1: 2400 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 2400 y0: 0 x1: 2700 y1: 500 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -750 y0: -600 x1: 2700 y1: -400 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: -750 y0: -600 x1: -450 y1: -400 }
+    }
+    dummies {
+      name: "dummy1"
+      mosfet {
+        d: "vss"
+        g: "vss"
+        s: "vss"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+cells {
+  name: "parallel"
+  geometry {
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -750 y0: 0 x1: -450 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: -450 y0: 0 x1: -300 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "vss"
+      rect { x0: -450 y0: -200 x1: -300 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -300 y0: 0 x1: -150 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 0 y0: 0 x1: 300 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 300 y0: 0 x1: 450 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inp"
+      rect { x0: 300 y0: -200 x1: 450 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "x"
+      rect { x0: 450 y0: 0 x1: 750 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 750 y0: 0 x1: 900 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inp"
+      rect { x0: 750 y0: -200 x1: 900 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 900 y0: 0 x1: 1200 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 1500 y0: 0 x1: 1800 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 1800 y0: 0 x1: 1950 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inn"
+      rect { x0: 1800 y0: -200 x1: 1950 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "y"
+      rect { x0: 1950 y0: 0 x1: 2250 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 2250 y0: 0 x1: 2400 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "inn"
+      rect { x0: 2250 y0: -200 x1: 2400 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 2400 y0: 0 x1: 2700 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: 3000 y0: 0 x1: 3300 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 3300 y0: 0 x1: 3450 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "bias"
+      rect { x0: 3300 y0: -200 x1: 3450 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "tail"
+      rect { x0: 3450 y0: 0 x1: 3750 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 3750 y0: 0 x1: 3900 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "bias"
+      rect { x0: 3750 y0: -200 x1: 3900 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: 3900 y0: 0 x1: 4200 y1: 500 }
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -750 y0: -600 x1: 4200 y1: -400 }
+    }
+    pins {
+      net: "vss"
+      layer: "m1"
+      rect { x0: -750 y0: -600 x1: -450 y1: -400 }
+    }
+    dummies {
+      name: "dummy1"
+      mosfet {
+        d: "vss"
+        g: "vss"
+        s: "vss"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+  }
+}
+cells {
+  name: "wrap"
+  geometry {
+    shapes {
+      layer: "m1"
+      net: "o"
+      rect { x0: -2000 y0: 0 x1: 3000 y1: 200 }
+    }
+    placements {
+      name: "XP"
+      cell: "pair"
+      x: 3000
+      y: 1000
+      rotation: 90
+      mirror: true
+    }
+  }
+}
+cells {
+  name: "host/sub"
+  geometry {
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -4000 y0: 0 x1: -3700 y1: 500 }
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: -3700 y0: 0 x1: -3550 y1: 500 }
+    }
+    shapes {
+      layer: "poly"
+      net: "hg"
+      rect { x0: -3700 y0: -200 x1: -3550 y1: 700 }
+    }
+    shapes {
+      layer: "diff"
+      net: "hd"
+      rect { x0: -3550 y0: 0 x1: -3250 y1: 500 }
+    }
+    placements {
+      name: "XS"
+      cell: "pair"
+      x: 3000
+      y: -500
+      rotation: 180
+      mirror: true
+    }
+  }
+}

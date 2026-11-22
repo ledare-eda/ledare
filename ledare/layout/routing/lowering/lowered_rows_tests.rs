@@ -67,6 +67,8 @@ fn rows(
         frame_gaps,
         align,
         shapes: Vec::new(),
+        matched_groups: Vec::new(),
+        placed_channels: Vec::new(),
     }
 }
 

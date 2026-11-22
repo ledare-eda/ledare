@@ -1182,6 +1182,8 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
         frame_gaps: Vec::new(),
         align: None,
         shapes: framed.into_iter().cloned().collect(),
+        matched_groups: Vec::new(),
+        placed_channels: Vec::new(),
     }
 }
 

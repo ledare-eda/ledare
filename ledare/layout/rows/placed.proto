@@ -59,6 +59,90 @@ message Rows {
   Align align = 13;
   // Every shape that the rows draw.
   repeated ledare.Shape shapes = 14;
+  // The matched groups of the blocks that the rows of cells place, at any
+  // depth, and of those that a subcell's cell places, that ask for no
+  // unrelated conductors or for equal metal coverage over their gates and
+  // have two MOSFET members or more, sorted by `group`: what a parent's
+  // lowering is to keep its routing off, each group its block's module's
+  // own, as groups are module-local. A subcell's own devices are the
+  // layout's, drawn among the layout's own shapes, and give none; nor does a
+  // group of passive devices.
+  repeated MatchedGroup matched_groups = 15;
+  // The channels that the cells of the rows of cells draw, at any depth, one
+  // entry for each cell that holds some (`PlacedChannels.instance`), sorted
+  // by `instance`: what a lowering leaves out where it recognises the
+  // layout's own devices among the shapes drawn before the routing, so that
+  // a child's finger whose nets the layout joins to one of its own MOSFET's
+  // terminals isn't taken for that MOSFET. A subcell's own channels are the
+  // layout's, and none of these.
+  repeated PlacedChannels placed_channels = 16;
+}
+
+// A placed block's matched group (`Rows.matched_groups`).
+message MatchedGroup {
+  // As the matching test names it: its block's path, ":", and its members'
+  // names joined by "/" in the order of their letters and numbers (M9
+  // before M10): "XC:M1/M2", "X1/X3:M3/M4".
+  string group = 1;
+  // Every member by its path, MOSFET or not, in that order: "XC/M1",
+  // "XC/M2", as a waiver names a group whole.
+  repeated string members = 2;
+  // Whether it asks for no unrelated conductors over its members' gates
+  // (`MatchGroup.NO_UNRELATED_CONDUCTORS`).
+  bool no_unrelated_conductors = 3;
+  // Whether it asks for equal metal coverage over them
+  // (`MatchGroup.EQUAL_METAL_COVERAGE`).
+  bool equal_metal_coverage = 4;
+  // Its members that are MOSFETs of its block's module, each with its
+  // gates, in `members`' order: two or more.
+  repeated MatchedMember held = 5;
+}
+
+// A MOSFET member of a placed block's matched group, with its gates
+// (`MatchedGroup.held`).
+message MatchedMember {
+  // By its path: "XC/M1".
+  string member = 1;
+  // Its terminals' nets, d, g, s and b, sorted, each once, as the layout
+  // names a placed block's nets, as `Object.net` and the matching test
+  // (`Nets`) do: a net that the instances' connections join to one of the
+  // layout's by that one, at every depth, and any other by its path
+  // ("XC/tail").
+  repeated string nets = 2;
+  // The cell that holds it, as `Object.cells` names that cell
+  // (`RowCell.instance`), which reserves the layers that it fills: the
+  // block that the row of cells places, "XC" for "XC/M1" and for
+  // "XC/X3/M1", the outer block for a block that another places; and,
+  // through a subcell, whose box reserves nothing of its own, the block
+  // that the subcell places, by its own path, "X1" for "X1/M1" and for
+  // "X1/X3/M1".
+  string instance = 3;
+  // The row of cells that places it, by name, which it moves with: that
+  // row's frame is the one that `Rows.rows` gives.
+  string row = 4;
+  // Each of its fingers' channels where the rows put it, the transforms of
+  // the cells that hold it composed, sorted by (y0, x0, y1, x1). There are
+  // as many as its fingers times its multiplier, or the rows' placement
+  // refuses the row. Each is recognised in its block's own cell, among the
+  // shapes that the block's own drawing drew, in the block's own nets,
+  // against its module's MOSFETs and the dummies that its cell reports, as
+  // fingers.py recognises a placed cell's fingers.
+  repeated ledare.Rect channels = 5;
+}
+
+// The channels that one cell of a row of cells draws, at any depth
+// (`Rows.placed_channels`): every diffusion shape of no net, as a channel
+// is drawn, of its own drawing's and of every block that it places,
+// recorded by the drawing that drew it before any device is recognised, a
+// dummy's and the fingers of parallel devices that can't be told apart
+// among them.
+message PlacedChannels {
+  // The cell, as `MatchedMember.instance` names it.
+  string instance = 1;
+  // The row of cells that places it, as `MatchedMember.row`.
+  string row = 2;
+  // Where the rows put them, sorted by (y0, x0, y1, x1).
+  repeated ledare.Rect channels = 3;
 }
 
 // A row as placed.

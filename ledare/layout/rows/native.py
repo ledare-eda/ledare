@@ -77,6 +77,9 @@ from ledare.layout.rows.placed import (
     Apart,
     AtLeast,
     Gap,
+    MatchedGroup,
+    MatchedMember,
+    PlacedChannels,
     Reach,
     Stepped,
     StepReach,
@@ -740,6 +743,13 @@ class NativeRows:
     object_cells: Mapping[str, tuple[tuple[str, Rect, tuple[str, ...]], ...]] = (
         MappingProxyType({})
     )
+    # The matched groups of the blocks that the rows of cells place, at any
+    # depth, inside subcells too, that a lowering holds, sorted by name, and
+    # the channels that the rows of cells' cells draw, by the cell that
+    # holds them, sorted by it (placed.proto's `Rows.matched_groups` and
+    # `Rows.placed_channels`).
+    matched_groups: tuple[MatchedGroup, ...] = ()
+    placed_channels: tuple[PlacedChannels, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:
@@ -1198,6 +1208,29 @@ def _view(
                 for o in objects
                 if o.cells
             }
+        ),
+        matched_groups=tuple(
+            MatchedGroup(
+                g.group,
+                tuple(g.members),
+                g.no_unrelated_conductors,
+                g.equal_metal_coverage,
+                tuple(
+                    MatchedMember(
+                        m.member,
+                        tuple(m.nets),
+                        m.instance,
+                        m.row,
+                        tuple(_rect(c) for c in m.channels),
+                    )
+                    for m in g.held
+                ),
+            )
+            for g in rows.matched_groups
+        ),
+        placed_channels=tuple(
+            PlacedChannels(c.instance, c.row, tuple(_rect(r) for r in c.channels))
+            for c in rows.placed_channels
         ),
     )
 

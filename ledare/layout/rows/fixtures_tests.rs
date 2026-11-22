@@ -119,6 +119,27 @@ pub fn libraries(pdk: &str) -> BTreeMap<String, Library> {
     .collect()
 }
 
+/// The Library of testdata/matched.txtpb's cells `names`, its top `top`,
+/// drawn on PDK `pdk`: a block's cells as its own layout gives them, or a
+/// subcell's.
+pub fn matched(pdk: &str, top: &str, names: &[&str]) -> Library {
+    let mut found = library("MATCHED", pdk);
+    found.top = top.to_string();
+    found.cells.retain(|c| names.contains(&c.name.as_str()));
+    found
+}
+
+/// testdata/matched_circuit.txtpb's modules, pair, parallel, wrap and
+/// host, by name.
+pub fn matched_modules() -> BTreeMap<String, Module> {
+    Package::decode_from_slice(&runfile("MATCHED_CIRCUIT"))
+        .expect("the circuit decodes")
+        .modules
+        .into_iter()
+        .map(|m| (m.name.clone(), m))
+        .collect()
+}
+
 /// testdata/cells_circuit.txtpb's modules, double, top, unit and wide, and
 /// dac, half and latch, by name.
 pub fn cell_modules() -> BTreeMap<String, Module> {

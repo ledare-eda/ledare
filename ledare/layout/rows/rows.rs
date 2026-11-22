@@ -40,6 +40,9 @@
 //!   with an axis of its own on it, moved across by the meets between rows
 //!   of cells, their pins on the layout's nets and the layers that their
 //!   bound stands for.
+//! - [`matched`]: the records of the blocks that rows of cells place, their
+//!   matched groups with their members' gates and their channels by
+//!   provenance, for the lowering that routes over them.
 //! - [`native`]: the rows placed, one frame or frames side by side, passive
 //!   rows and rows of cells among them, their contacts, pins, objects and
 //!   bounds, the reaches, steps, least gaps and edges, and placing them
@@ -58,6 +61,7 @@ pub mod building;
 pub mod checking;
 pub mod declarations;
 pub mod instances;
+pub mod matched;
 pub mod messages;
 pub mod mirroring;
 pub mod native;

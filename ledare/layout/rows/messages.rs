@@ -789,13 +789,18 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
 }
 
 fn rect_message(r: &Rect) -> MessageField<RectMessage, buffa::Inline<RectMessage>> {
-    MessageField::some(RectMessage {
+    MessageField::some(rect_view(r))
+}
+
+/// `r` as a repeated field holds it.
+fn rect_view(r: &Rect) -> RectMessage {
+    RectMessage {
         x0: r.x0,
         y0: r.y0,
         x1: r.x1,
         y1: r.y1,
         ..Default::default()
-    })
+    }
 }
 
 fn shape_message(s: &Shape) -> ShapeMessage {
@@ -1086,6 +1091,39 @@ fn placed_message(p: &Placement) -> message::Placed {
             }),
         },
         shapes: p.shapes.iter().map(shape_message).collect(),
+        matched_groups: p
+            .matched_groups
+            .iter()
+            .map(|g| view::MatchedGroup {
+                group: g.group.clone(),
+                members: g.members.clone(),
+                no_unrelated_conductors: g.no_unrelated_conductors,
+                equal_metal_coverage: g.equal_metal_coverage,
+                held: g
+                    .held
+                    .iter()
+                    .map(|m| view::MatchedMember {
+                        member: m.member.clone(),
+                        nets: m.nets.clone(),
+                        instance: m.instance.clone(),
+                        row: m.row.clone(),
+                        channels: m.channels.iter().map(rect_view).collect(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        placed_channels: p
+            .placed_channels
+            .iter()
+            .map(|c| view::PlacedChannels {
+                instance: c.instance.clone(),
+                row: c.row.clone(),
+                channels: c.channels.iter().map(rect_view).collect(),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     };
     let counts = |by: &native::ByName<i64>| -> Vec<message::Count> {

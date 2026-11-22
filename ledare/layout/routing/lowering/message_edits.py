@@ -1018,7 +1018,7 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
     tap row's rail, a shape's
     index outside ``shapes``, a name or a shape that a mapping holds twice,
     an object that stands for no layer but lists one, and an empty
-    rectangle."""
+    rectangle, a record's channel among them."""
 
     def twice(field: str) -> RowsEdit:
         return lambda m: getattr(m, field).append(getattr(m, field)[0])
@@ -1127,6 +1127,16 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "an empty cell",
             lambda m: m.objects[0].cells.add(),
             "objects[0].cells[0].rect: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
+            "an empty channel of a placed block's group",
+            lambda m: m.matched_groups[0].held[1].channels[0].Clear(),
+            "matched_groups[0].held[1].channels[0]: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
+            "an empty channel of a placed cell",
+            lambda m: m.placed_channels[0].channels[2].Clear(),
+            "placed_channels[0].channels[2]: empty rectangle (0, 0)-(0, 0) um",
         ),
         (
             "unknown source",

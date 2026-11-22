@@ -23,6 +23,8 @@ from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.placed import (
     Align,
     Gap,
+    MatchedGroup,
+    PlacedChannels,
     Reach,
     Stepped,
     adjacent,
@@ -169,8 +171,11 @@ class Rows:
     the rows whose limit steps (``reaches``, ``stepped``); each gap's least
     as placement places it with no gap stated (``least``); the gaps between
     the rows and between the frames as the layout stated them (``stated``,
-    ``frame_gaps``); where the frames are aligned (``align``); and every
-    shape that the rows draw. Its mappings are read-only copies, its
+    ``frame_gaps``); where the frames are aligned (``align``); every
+    shape that the rows draw; and the records of the blocks that the rows
+    of cells place, their matched groups, with their members' gates, and
+    their channels by provenance (``matched_groups``, ``placed_channels``),
+    which no lowering reads yet. Its mappings are read-only copies, its
     sequences tuples."""
 
     rows: tuple[Row, ...]
@@ -187,6 +192,8 @@ class Rows:
     frame_gaps: tuple[Gap, ...]
     align: Align | None
     shapes: tuple[Shape, ...]
+    matched_groups: tuple[MatchedGroup, ...] = ()
+    placed_channels: tuple[PlacedChannels, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:

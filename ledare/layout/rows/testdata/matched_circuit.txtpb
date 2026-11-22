@@ -1,0 +1,215 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# The modules of matched.txtpb's cells and a layout that places them, for
+# the records of placed blocks' matched groups and channels (rows/matched.rs):
+# pair, of ports inp, inn, x, y and vss and a net tail of its own, whose
+# MOSFETs M1 and M2, two fingers each, are a group that asks for no
+# unrelated conductors and for equal metal coverage; parallel, pair with
+# M3 and M4, one finger each, on the same nets, whose fingers can't be told
+# apart, a group that asks for neither; wrap, of ports in, o and vss and a
+# net w of its own, which places pair as XP, its inn and y on w; and host,
+# the layout, which places pair as XP, its inputs both on in and its drains
+# both on o, and as XS, its inputs both on sp and its drains both on sx, so
+# that in host's names M1 and M2 are one device's terminals; XS is drawn by
+# sub's subcell core, with sub's own MOSFET MH; wrap as XA, and parallel as
+# XQ.
+
+modules {
+  name: "pair"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "x" direction: OUTPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "inn", "inp", "tail", "vss", "x", "y" ]
+    devices {
+      name: "M1"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "y"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [ NO_UNRELATED_CONDUCTORS, EQUAL_METAL_COVERAGE ]
+      }
+    }
+  }
+}
+modules {
+  name: "parallel"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "x" direction: OUTPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
+  ports { name: "bias" direction: INPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bias", "inn", "inp", "tail", "vss", "x", "y" ]
+    devices {
+      name: "M1"
+      mosfet {
+        d: "x"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "y"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M3"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M4"
+      mosfet {
+        d: "tail"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [ EQUAL_METAL_COVERAGE ]
+      }
+    }
+    intents {
+      match {
+        members: [ "M3", "M4" ]
+        geometry: [ UNIT_DEVICES ]
+      }
+    }
+  }
+}
+modules {
+  name: "wrap"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "o" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "in", "o", "vss", "w" ]
+    instances {
+      name: "XP"
+      module: "pair"
+      connections { port: "inp" net: "in" }
+      connections { port: "inn" net: "w" }
+      connections { port: "x" net: "o" }
+      connections { port: "y" net: "w" }
+      connections { port: "vss" net: "vss" }
+    }
+  }
+}
+modules {
+  name: "host"
+  kind: MANUFACTURABLE
+  ports { name: "in" direction: INPUT role: SIGNAL }
+  ports { name: "o" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bb", "hd", "hg", "in", "o", "o2", "sp", "sx", "vss", "yy" ]
+    devices {
+      name: "MH"
+      mosfet {
+        d: "hd"
+        g: "hg"
+        s: "vss"
+        b: "vss"
+        finger_width_nm: 500
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    instances {
+      name: "XP"
+      module: "pair"
+      connections { port: "inp" net: "in" }
+      connections { port: "inn" net: "in" }
+      connections { port: "x" net: "o" }
+      connections { port: "y" net: "o" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XA"
+      module: "wrap"
+      connections { port: "in" net: "in" }
+      connections { port: "o" net: "o2" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XS"
+      module: "pair"
+      connections { port: "inp" net: "sp" }
+      connections { port: "inn" net: "sp" }
+      connections { port: "x" net: "sx" }
+      connections { port: "y" net: "sx" }
+      connections { port: "vss" net: "vss" }
+    }
+    instances {
+      name: "XQ"
+      module: "parallel"
+      connections { port: "inp" net: "in" }
+      connections { port: "inn" net: "in" }
+      connections { port: "x" net: "o" }
+      connections { port: "y" net: "yy" }
+      connections { port: "bias" net: "bb" }
+      connections { port: "vss" net: "vss" }
+    }
+  }
+}

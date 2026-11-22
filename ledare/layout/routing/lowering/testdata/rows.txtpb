@@ -3,8 +3,11 @@
 #
 # The lowering's native rows written by hand, every field set: a contact up,
 # down and of no escape, an object of each role, one that stands for no
-# layer, shapes of each source, each kind of gap, and two frames side by
-# side, aligned at rows. rows_messages_test
+# layer, shapes of each source, each kind of gap, two frames side by side,
+# aligned at rows, and the records of a placed block XC, its group's members'
+# gates and its channels, its dummy's among them, the group asking for no
+# unrelated conductors and not for equal metal coverage, so that a reader
+# that swaps the two is seen. rows_messages_test
 # takes it to the rows and back to its bytes; message_edits.py edits it into
 # what no rows give.
 
@@ -189,4 +192,32 @@ shapes {
   rect { x0: -100 y0: 300 x1: 100 y1: 600 }
   source: BLOCK
   relaxed_strip: true
+}
+matched_groups {
+  group: "XC:M1/M2"
+  members: [ "XC/M1", "XC/M2" ]
+  no_unrelated_conductors: true
+  held {
+    member: "XC/M1"
+    nets: [ "XC/tail", "a", "vss" ]
+    instance: "XC"
+    row: "upper"
+    channels { x0: -300 y0: 300 x1: -150 y1: 800 }
+    channels { x0: 150 y0: 300 x1: 300 y1: 800 }
+  }
+  held {
+    member: "XC/M2"
+    nets: [ "XC/tail", "b", "vss" ]
+    instance: "XC"
+    row: "upper"
+    channels { x0: -300 y0: 1000 x1: -150 y1: 1500 }
+  }
+}
+placed_channels {
+  instance: "XC"
+  row: "upper"
+  channels { x0: -450 y0: 300 x1: -400 y1: 800 }
+  channels { x0: -300 y0: 300 x1: -150 y1: 800 }
+  channels { x0: 150 y0: 300 x1: 300 y1: 800 }
+  channels { x0: -300 y0: 1000 x1: -150 y1: 1500 }
 }

@@ -2109,6 +2109,71 @@ the layout's nets); `turned` as a proto map (its entries' order is no message's,
 where a mapping is a repeated field of entries in its order, as placed.proto
 keeps them).
 
+**A row of cells records the matched groups of the blocks that it places, each
+MOSFET member with its gates, and every channel that its cells draw, by
+provenance, each by the cell that holds it, for the lowering that routes over
+them.** The lowering finds a matched device's gates among the shapes drawn
+before the routing by its gate's and its diffusion's nets
+(`fingers::channels_at`), against the request's own module, so a child's groups
+were never in view, and a child's finger whose three nets the parent joins to
+one of its own MOSFET's terminals would be taken for that MOSFET. The rows' step
+already reads each placed cell and its module at every depth, and names its
+nets. So beside `Object.cells` it gives placed.proto's `Rows.matched_groups` and
+`Rows.placed_channels` (rows/matched.rs, read as `instances::own` flattens each
+cell), which the lowering's request carries (`routing.lowered.rows_of`,
+rows_messages.py and .rs). It reads the blocks that `Object.cells` reserves: the
+block that a row places and every block inside it, and the blocks that a
+subcell's cell places, at their own paths, never the subcell's own drawing,
+whose devices are the layout's and whose gates the block's lowering finds among
+its own shapes already. A group is recorded where its block's module states it,
+asks for no unrelated conductors or for equal metal coverage, and has two MOSFET
+members or more, as the lowering holds a leaf's (`intent_groups`); groups are
+module-local, so none spans a child's boundary. Its name is the matching test's,
+"XC:M1/M2", and its members are all of it by their paths, as a waiver names a
+group whole. Each MOSFET member gives:
+
+- its terminals' nets in the layout's names, as the matching test measures a
+  placed group (`Nets`): a parent only joins a child's nets, so a conductor
+  unrelated to a member may become related there, never the reverse;
+- the cell that holds it, its reservation owner, as `Object.cells` names that
+  cell: "XC" for "XC/X3/M1", and the subcell's block by its own path;
+- its row, whose frame `Rows.rows` gives;
+- its fingers' channels where the rows put them, every transform composed.
+
+The channels are recognised in the block's own cell, among the shapes that its
+own drawing drew, in its own nets, against its own module's MOSFETs and its
+cell's dummies, as fingers.py recognises a placed cell's (`fingers::finger`): no
+name of the layout's enters, so no finger is taken for another block's. A member
+whose channels number other than its fingers times its multiplier is refused,
+naming the group, the member and the cell: the matching test would fail on it
+too, and the lowering couldn't hold what isn't found. The placed channels are
+every diffusion shape of no net that a cell's blocks draw, recorded by the
+drawing that drew them before any device is recognised, so a dummy's and the
+fingers of parallel devices that can't be told apart are among them, which
+`channels_at` drops and which could still match a parent's MOSFET by their nets.
+Both stand where the rows stand and move with their row when the rows are placed
+again at a decision's gaps. *Rejected:*
+
+- the child's cell recording its own gates at its `finish`, in a field of
+  `Geometry` (it moves the records golden of every block with a moderate or
+  precise group, duplicates what the rows' step reads, and a cell drawn
+  elsewhere couldn't give it);
+- the lowering recognising a child's fingers itself, with the child's module in
+  the request (the lowering looks inside no cell, and the request would carry
+  whole modules that the rows read already);
+- recognising a child's fingers in the layout's names (the misidentification
+  above);
+- the layout's own gates as those outside every placed block's box (it infers
+  provenance where the placing step can record it);
+- each request shape's drawing as a field of `ledare.Shape` (every request
+  changes, and the shape keys the lowering's owners and objects, for what only a
+  placed block's channels need);
+- records of a subcell's gates (each gate would have two sources, and nothing
+  new would be held);
+- the placed channels as recognition gives them (it drops what could still be
+  misread);
+- one record per gate (a waiver names a group whole, its passive members too).
+
 **At a seam between two cells, each pair of their shapes keeps the largest space
 that any rule asks between their layers, whatever their widths, nets, overlaps
 or merging, but a MIM capacitor's bottom plate's space, which the plate's own

@@ -442,7 +442,8 @@ def rows_of(native: NativeRows, cells: Sequence[tuple[Shape, str]] = ()) -> Rows
     (`Snapshot.cell_shapes`), which the placement leaves out of its own:
     they join the rows' shapes, each owned by its row, so that the
     lowering moves a cell's metal with its pins wherever a pass moves the
-    rows."""
+    rows. The records of the blocks that the rows of cells place, their
+    matched groups and channels, are frozen values, taken as they are."""
     owners = dict(native.owners)
     for shape, row in cells:
         owners.setdefault(shape, row)
@@ -483,6 +484,8 @@ def rows_of(native: NativeRows, cells: Sequence[tuple[Shape, str]] = ()) -> Rows
         frame_gaps=tuple(native.frame_gaps),
         align=native.align,
         shapes=(*native.shapes, *(s for s, _ in cells)),
+        matched_groups=native.matched_groups,
+        placed_channels=native.placed_channels,
     )
 
 
