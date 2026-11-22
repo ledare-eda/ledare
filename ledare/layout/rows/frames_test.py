@@ -695,7 +695,9 @@ class ImplantTest(unittest.TestCase):
         # the rows that set them (`NativeRows.edges`), cut by a ring's
         # columns or drawn by its second ring too, and stands within them,
         # exactly where no implant meets the other halfway, where it stands
-        # between the two rows' reaches. On sky130A the rows' gate
+        # between the two rows' reaches; and each piece of a ring's columns
+        # that reaches the next row has its edges too, exactly its own, its
+        # top by that row. On sky130A the rows' gate
         # contacts, below each, cut the PMOS rows' p+ into bands: the lower
         # row's band's top, which the upper row's contacts set, moves with
         # the upper row. sky130A's deck allows a hole in an n-well only over
@@ -754,6 +756,33 @@ class ImplantTest(unittest.TestCase):
         # A band below the upper row whose top that row's contacts set.
         cut = bool(tech.rules.mos.poly_contact_to_pplus_nm) and kind == "pmos"
         self.assertEqual(by_contact > 0, cut)
+        # A ring's conductor piece that reaches the next row, which a row
+        # owns: its edges are its rectangle's, exactly, both as first placed
+        # and placed again, its bottom by its owner and its top by the row
+        # above, and the same distances above them; the piece beside the
+        # widened gap stretches by as much as the rows part.
+        start = {r.declaration.name: r.offset for r in first.rows}
+        pieces = [s for s in first.shapes if s in first.owners and s in first.edges]
+        spread = [s for s in again.shapes if s in again.owners and s in again.edges]
+        self.assertEqual(bool(pieces), rings > 0)
+        stretched = 0
+        for before, after in zip(pieces, spread, strict=True):
+            self.assertEqual(again.edges[after], first.edges[before])
+            for rows, at, shape in ((first, start, before), (again, offset, after)):
+                (low, bottom), (high, top) = rows.edges[shape]
+                self.assertEqual(low, rows.owners[shape])
+                self.assertNotEqual(high, low)
+                self.assertEqual(at[low] + bottom, shape.rect.y0)
+                self.assertEqual(at[high] + top, shape.rect.y1)
+            (low, _), (high, _) = first.edges[before]
+            if (low, high) == ("lower", "upper"):
+                parted = (offset["upper"] - offset["lower"]) - (
+                    start["upper"] - start["lower"]
+                )
+                grown = after.rect.height - before.rect.height
+                self.assertEqual(grown, parted)
+                stretched += parted > 0
+        self.assertEqual(stretched > 0, rings > 0)
 
     def test_frames_face_where_an_implants_farther_row_reads_it(self) -> None:
         # An n+ implant whose bottom meets the p+ below it halfway, at 0 nm,

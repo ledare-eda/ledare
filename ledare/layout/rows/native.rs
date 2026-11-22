@@ -21,8 +21,9 @@
 //! their contacts and their pins' windows on their metal
 //! (`placed::window`), the objects that a lowering's orders name, the rows
 //! that own each shape, the edges of the implants, wells and guard rings'
-//! taps that none owns, the latch-up reaches and steps, and each gap's
-//! least.
+//! taps that none owns and of the guard rings' conductor pieces, each of
+//! which a row owns and whose top stands by the row above, the latch-up
+//! reaches and steps, and each gap's least.
 //!
 //! Every answer is Python's: the shapes in the order that native.py drew
 //! them, a dict's entries in the order of their keys' first insertion,
@@ -853,13 +854,18 @@ fn ringed(
 /// Each guard ring of `cells` (top down) as `placed` (bottom up) stand,
 /// its columns' conductors in a piece beside each of its rows, owned by it
 /// (`owners`), its cuts with the piece that they stand on, and its tap
-/// whole (native.py's `_rings`).
+/// whole (native.py's `_rings`); and of each piece whose top stands at the
+/// bottom of the ring's row above its own, that row's name (`tops`), which
+/// its top edge stands by, so that where a lowering moves the rows apart
+/// the piece reaches the next as the placement draws it again
+/// (decisions/rows.md, "A block states a guard ring around rows, ...").
 fn placed_rings(
     given: &Given<'_>,
     cells: &[&CellRow],
     placed: &[mos::Row],
     columns: &[(String, rings::Columns)],
     owners: &mut ByShape<String>,
+    tops: &mut Vec<(Shape, String)>,
 ) -> Result<Vec<Ring>> {
     let tech = given.tech;
     let n = cells.len();
@@ -900,7 +906,9 @@ fn placed_rings(
                 .map(|(_, b)| *b)
                 .chain(std::iter::once(r.y1))
                 .collect();
-            for ((row_name, _), (low, high)) in beside.iter().zip(lows.into_iter().zip(highs)) {
+            for (k, ((row_name, _), (low, high))) in
+                beside.iter().zip(lows.into_iter().zip(highs)).enumerate()
+            {
                 if tech.is_cut(&shape.layer) {
                     if low <= r.cy() && r.cy() < high {
                         shapes.push(shape.clone());
@@ -913,6 +921,11 @@ fn placed_rings(
                     let piece =
                         Shape::new(&shape.layer, Rect::checked(r.x0, lo, r.x1, hi)?, &shape.net);
                     owners.insert(&piece, row_name.clone());
+                    // Its top at the next row's bottom, which it reaches
+                    // wherever that row stands.
+                    if let Some((above, _)) = beside.get(k + 1).filter(|_| hi == high) {
+                        tops.push((piece.clone(), above.clone()));
+                    }
                     shapes.push(piece);
                 }
             }
@@ -2531,7 +2544,15 @@ fn place_frame(
             placements: Vec::new(),
         });
     }
-    let rings = placed_rings(given, &cells, &placed_cells, &columns, &mut records.owners)?;
+    let mut ring_tops = Vec::new();
+    let rings = placed_rings(
+        given,
+        &cells,
+        &placed_cells,
+        &columns,
+        &mut records.owners,
+        &mut ring_tops,
+    )?;
     // Each placed row's index in `placed` by its name, and its offset.
     let index_of = |name: &str| -> usize {
         let k = rows.iter().position(|r| r.name() == name).expect("a row");
@@ -2672,6 +2693,20 @@ fn place_frame(
                 ),
             );
         }
+    }
+    // A ring's conductor piece: its bottom by the row that owns it, its top
+    // by the row above, at whose bottom it stands. No reader of the edges
+    // but the lowering's moving shapes takes them of a shape that a row
+    // owns, so the seams and the stacking read the piece as before.
+    for (piece, above) in &ring_tops {
+        let own = records.owners.get(piece).expect("a ring's piece's owner");
+        edges.insert(
+            piece,
+            (
+                at(Setter::Placed(index_of(own)), piece.rect.y0),
+                at(Setter::Placed(index_of(above)), piece.rect.y1),
+            ),
+        );
     }
     let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted)?;
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();

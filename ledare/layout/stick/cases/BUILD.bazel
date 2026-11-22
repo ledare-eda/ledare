@@ -969,6 +969,28 @@ py_test(
     ],
 )
 
+# A via beside a guard ring's column where the lowering spreads the ring's
+# rows (rings_opening_test.py, proposals/lowering_objective.md's step 5): the
+# decide pass holds it clear of the column as the placement draws it again.
+# Small: in a run of //ledare/layout/... and the ring blocks' goldens that
+# started at a 1-minute load of 52 on 32 cores (2026-11-22), it took 1 s,
+# within small's 15 s.
+py_test(
+    name = "rings_opening_test",
+    size = "small",
+    srcs = ["rings_opening_test.py"],
+    args = _STICK_ARGS,
+    data = _STICK_DATA,
+    deps = [
+        ":case_drawing",
+        ":fixture_goldens",
+        "//ledare/layout",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 # The room that a failed lowering needs between the rows, and the rows placed
 # again there (room_test.py), on the landings' track case, a variant of it
 # between two tap rows and the crossings' quad, as the pictures' room_test

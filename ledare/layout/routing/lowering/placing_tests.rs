@@ -145,7 +145,8 @@ fn a_shape_moves_with_its_row_and_frame_where_they_arent_pinned() {
         ("$row.upper".to_string(), 150),
         ("$frame.left".to_string(), 40),
     ]);
-    let found = moving(&BTreeMap::new(), "o", &s, &rows, &at, &frames);
+    let none = Ordered::new();
+    let found = moving(&BTreeMap::new(), "o", &s, &rows, &none, &at, &frames);
     assert_eq!(
         (found.x0, found.y0, found.x1, found.y1),
         (
@@ -157,7 +158,7 @@ fn a_shape_moves_with_its_row_and_frame_where_they_arent_pinned() {
     );
     // The row pinned: across the frames alone.
     let pinned = BTreeMap::from([("$row.upper".to_string(), 150)]);
-    let found = moving(&pinned, "o", &s, &rows, &at, &frames);
+    let found = moving(&pinned, "o", &s, &rows, &none, &at, &frames);
     assert_eq!(
         (found.x0.variable.as_str(), found.y0.clone()),
         ("$frame.left", Expr::new("$zero", 200))
@@ -167,16 +168,68 @@ fn a_shape_moves_with_its_row_and_frame_where_they_arent_pinned() {
         ("$row.upper".to_string(), 150),
         ("$frame.left".to_string(), 40),
     ]);
-    assert_eq!(moving(&both, "o", &s, &rows, &at, &frames), fixed("o", &s));
+    assert_eq!(
+        moving(&both, "o", &s, &rows, &none, &at, &frames),
+        fixed("o", &s)
+    );
     assert_eq!(
         moving(
             &BTreeMap::new(),
             "o",
             &s,
             &Ordered::new(),
+            &none,
             &at,
             &Ordered::new()
         ),
+        fixed("o", &s)
+    );
+}
+
+#[test]
+fn a_shapes_top_moves_with_the_row_that_rows_edges_stand_it_by() {
+    // A guard ring's piece, owned by the lower row, its top at the upper
+    // row's bottom: its bottom with its row, its top with the upper, so
+    // that it reaches the upper row wherever the rows stand.
+    let s = shape("m1", (1440, 530, 1800, 2425), "vss");
+    let rows = ordered(vec![(s.clone(), "$row.m1".to_string())]);
+    let tops = ordered(vec![(s.clone(), "$row.ringtop".to_string())]);
+    let at = ordered(vec![
+        ("$row.m1".to_string(), 1750),
+        ("$row.ringtop".to_string(), 2435),
+    ]);
+    let none = Ordered::new();
+    let found = moving(&BTreeMap::new(), "o", &s, &rows, &tops, &at, &none);
+    assert_eq!(
+        (found.x0, found.y0, found.x1, found.y1),
+        (
+            Expr::new("$zero", 1440),
+            Expr::new("$row.m1", -1220),
+            Expr::new("$zero", 1800),
+            Expr::new("$row.ringtop", -10),
+        )
+    );
+    // The upper row pinned: its top where it is, its bottom with its row.
+    let pinned = BTreeMap::from([("$row.ringtop".to_string(), 2435)]);
+    let found = moving(&pinned, "o", &s, &rows, &tops, &at, &none);
+    assert_eq!(
+        (found.y0, found.y1),
+        (Expr::new("$row.m1", -1220), Expr::new("$zero", 2425))
+    );
+    // Its own row pinned: its top alone moves.
+    let pinned = BTreeMap::from([("$row.m1".to_string(), 1750)]);
+    let found = moving(&pinned, "o", &s, &rows, &tops, &at, &none);
+    assert_eq!(
+        (found.y0, found.y1),
+        (Expr::new("$zero", 530), Expr::new("$row.ringtop", -10))
+    );
+    // Both pinned: where it is.
+    let both = BTreeMap::from([
+        ("$row.m1".to_string(), 1750),
+        ("$row.ringtop".to_string(), 2435),
+    ]);
+    assert_eq!(
+        moving(&both, "o", &s, &rows, &tops, &at, &none),
         fixed("o", &s)
     );
 }
@@ -290,7 +343,15 @@ fn offsets_and_extent_are_exact_past_64_bits() {
     let rows = ordered(vec![(s.clone(), "$row.r".to_string())]);
     let frames = ordered(vec![(s.clone(), "$frame.f".to_string())]);
     let at = ordered(vec![("$row.r".to_string(), 7), ("$frame.f".to_string(), 5)]);
-    let f = moving(&BTreeMap::new(), "o", &s, &rows, &at, &frames);
+    let f = moving(
+        &BTreeMap::new(),
+        "o",
+        &s,
+        &rows,
+        &Ordered::new(),
+        &at,
+        &frames,
+    );
     assert_eq!(
         [f.x0.offset, f.y0.offset, f.x1.offset, f.y1.offset],
         [

@@ -353,6 +353,7 @@ fn a_rail_windows_middle_past_64_bits_is_refused() {
         pin_frames: Ordered::new(),
         object_frames: Ordered::new(),
         shape_rows: Ordered::new(),
+        shape_tops: Ordered::new(),
         shape_frames: Ordered::new(),
         row_names: Vec::new(),
         free_rows: Vec::new(),

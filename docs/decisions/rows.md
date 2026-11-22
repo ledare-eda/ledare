@@ -520,7 +520,14 @@ to read (G7, the forward-biased diffusions that rings surround).
   the ring's rows, which moves with it as a lowering spreads them
   (`NativeRows.owners`), and placed again further apart, a ring holds more
   contacts, so `place_again` takes a different number of shapes where rows have
-  rings.
+  rings. A piece that reaches the next row's bottom gives its edges too
+  (`NativeRows.edges`), its bottom by its own row and its top by that row, so
+  that a lowering's model reaches it from piece to piece wherever the rows
+  stand, as placement draws it again, and keeps a via's pads clear of it
+  (proposals/lowering_objective.md's step 5); the seams and the stacking read a
+  shape's owner before its edges, so they read the piece as before. *Rejected:*
+  a field of placed.proto's for the pieces, where `edges` already gives a
+  shape's bottom and top each by a row.
 - **What a ring surrounds.** Rows on its net, transistors whose bulk it is and
   its taps, so that a ring of the substrate's taps surrounds NMOS rows and a
   ring of a well's taps PMOS rows, in its well; no passive row and no row of
