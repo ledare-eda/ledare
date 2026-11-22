@@ -340,8 +340,9 @@ pub(crate) fn active(document: &Document, switches: &formulas::Switches) -> BTre
 ///   one;
 /// - a subcell states no `pins_at`, as its pins are its placer's to join,
 ///   at no edge of the block's; it isn't turned a quarter, which isn't
-///   built yet; and it waives, by `allow_unrelated_conductors`, only a
-///   matched group that it draws whole: a group that several diagrams draw
+///   built yet, and one that draws a pair never; and it waives, by
+///   `allow_unrelated_conductors`, only a matched group that it draws
+///   whole: a group that several diagrams draw
 ///   is the block's own layout's to waive, as the block's cell is where
 ///   matching measures it;
 /// - no name of a subcell's own, a formula's or a label's, is a top-level
@@ -546,21 +547,44 @@ pub(crate) fn check_tree(
             }
         }
     }
-    // A subcell turned a quarter, in the block's own layout's row of cells.
+    // A subcell turned a quarter, in the block's own layout's row of cells:
+    // one that draws a pair of the schematic's for good, as the turn would
+    // lay the axis that it mirrors the pair about across the row's
+    // (proposals/stick_hierarchy.md, "Symmetry across a cut"), any other,
+    // one with an axis and no pair among them, until its quarter turns are
+    // built.
     for thing in &block.things {
         if let Def::Cells(cells) = &thing.def
             && let Some(subcell) = &cells.subcell
         {
             for (name, angle) in &cells.turned {
-                if name == subcell && (*angle == 90 || *angle == 270) {
-                    found.push(Diagnostic::new(
-                        thing.range,
+                if name != subcell || (*angle != 90 && *angle != 270) {
+                    continue;
+                }
+                let paired = subcells.iter().any(|s| {
+                    &s.name == subcell
+                        && facts
+                            .pairs
+                            .iter()
+                            .any(|(a, b)| s.part.owns(a) && s.part.owns(b))
+                });
+                found.push(Diagnostic::new(
+                    thing.range,
+                    if paired {
+                        format!(
+                            "the subcell `{subcell}` is turned {angle}, but draws a pair of the \
+                             schematic's about its axis: a quarter turn would lay its axis across \
+                             the row's, where it stands with that axis on the row's, about which \
+                             the block's pairs and its fill are mirrored, so turn it 180, or not \
+                             at all"
+                        )
+                    } else {
                         format!(
                             "the subcell `{subcell}` is turned {angle}: a subcell is turned 180, \
                              or not at all, as its quarter turns aren't built yet"
-                        ),
-                    ));
-                }
+                        )
+                    },
+                ));
             }
         }
     }

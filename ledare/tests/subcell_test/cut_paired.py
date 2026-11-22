@@ -1,0 +1,49 @@
+"""A block with pairs and `parasitic_symmetry()` drawn from its stick
+diagram, cut_paired.stk, cut between its rows across its axis into two
+subcells (stick_format.md, "Subcells"; proposals/stick_hierarchy.md,
+"Symmetry across a cut"), as the double tail would be cut into an input
+stage and a latch: `pair`, the input pair M1 and M2 about M0, their tail,
+clocked by clk; and `load`, M3 and M4, biased by bias. Each subcell draws
+its pairs about its own axis, at its x = 0, and stands alone in its row of
+cells with that axis on the frame's. outn and outp cross both cuts, at pins
+that are each other's images; vss too, at two pins of each subcell's that
+are each other's images, both joined; clk and bias each at one pin on the
+axis. A fixture of the cut's symmetry, which simulates nothing: its loads
+are biased NMOS, so that no well or net crosses the axis inside a subcell.
+It has no layout code of its own."""
+
+from __future__ import annotations
+
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import ParasiticSymmetry, Symmetric, minimal_match
+from ledare.schematic.schematic import Netlist, bias, clock, generator, ground, inp, out
+from ledare.tests.subcell_test.cut_pb2 import CutPairedParameters
+
+
+@generator(
+    parameters=CutPairedParameters,
+    ports=[
+        inp("inp"),
+        inp("inn"),
+        clock("clk"),
+        bias("bias"),
+        out("outp"),
+        out("outn"),
+        ground("vss"),
+    ],
+)
+def cut_paired(p: CutPairedParameters, pdk: Pdk, netlist: Netlist) -> None:
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=p.w, l=core.min_length_nm, fingers=2)
+    netlist.add("M0", nmos, d="tail", g="clk", s="vss", b="vss")
+    netlist.add("M1", nmos, d="outn", g="inp", s="tail", b="vss")
+    netlist.add("M2", nmos, d="outp", g="inn", s="tail", b="vss")
+    netlist.add("M3", nmos, d="outn", g="bias", s="vss", b="vss")
+    netlist.add("M4", nmos, d="outp", g="bias", s="vss", b="vss")
+    netlist.add_intents(
+        Symmetric(("M1", "M2")),
+        Symmetric(("M3", "M4")),
+        ParasiticSymmetry(),
+        *minimal_match(["M1", "M2"]),
+        *minimal_match(["M3", "M4"]),
+    )

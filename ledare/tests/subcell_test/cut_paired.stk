@@ -1,0 +1,157 @@
+"""
+    Ledare's fixture of symmetry across a cut: a block with pairs and `parasitic_symmetry()` cut
+    between its rows, across its axis, into two subcells, each drawing its pairs about its own axis
+    and standing alone in its row of cells with that axis on the frame's. The block's tracks join
+    their pins over them on m4, each pin of outn the image of one of outp's, each of vss's two pins
+    the other's image.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def load():
+    """
+        M3 and M4, biased by bias: outn and outp cross the cut at pins that are each other's images,
+        vss at two pins that are each other's images, bias at one on the axis.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column(
+                        "vss",
+                        width = pin_width,
+                        to = ["top", "bottom"],
+                        pin = True,
+                        why = """
+                            the block's vias land on the pin columns from m4 by via3, and the
+                            lowering holds a via's pad within the pin: on sky130A 330 nm, via2's pad
+                            from m2; on gf180mcuD both pads are 280 nm across, m3's least, as
+                            drawn.stk's
+                        """,
+                    ),
+                    n := column("outn", width = pin_width, to = ["top", "bottom"], pin = True),
+                    left_end(ground, m),
+                    b := column("bias", width = pin_width, to = "bottom", pin = "bottom"),
+                    right_end(ground, m),
+                    p := column("outp", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    ground := rail("vss", contacts(m, "vss"), vl, vr),
+                    m := row(
+                        "M3 | M4",
+                        above = [
+                            t_out := track(
+                                wire("outn", n, contacts(m, "outn")),
+                                wire("outp", contacts(m, "outp"), p),
+                            ),
+                        ],
+                        sd = "up",
+                    ),
+                    t_bias := track(wire("bias", gate(m, "bias"), b)),
+                ],
+                symmetry = [
+                    mirror_x(nets = {"outn": "outp"}, columns = {vl: vr, n: p, b: b}),
+                ],
+            ),
+        ],
+        statements = [
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+def pair():
+    """
+        M1 and M2, the input pair, about M0, their tail, clocked by clk: outn and outp cross the cut
+        at pins that are each other's images, vss at two pins that are each other's images, clk at
+        one on the axis, and inp and inn at pins that are each other's images, which the block
+        passes through.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    n := column("outn", width = pin_width, to = ["top", "bottom"], pin = True),
+                    i := column("inp", width = pin_width, to = "bottom", pin = "bottom"),
+                    left_end(ground, m),
+                    c := column("clk", width = pin_width, to = "bottom", pin = "bottom"),
+                    right_end(ground, m),
+                    j := column("inn", width = pin_width, to = "bottom", pin = "bottom"),
+                    p := column("outp", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    ground := rail("vss", contacts(m, "vss"), vl, vr),
+                    m := row(
+                        "M1 M0 | M0 M2",
+                        above = [
+                            t_out := track(
+                                wire("outn", n, contacts(m, "outn")),
+                                wire("outp", contacts(m, "outp"), p),
+                            ),
+                            t_tail := track(wire("tail", contacts(m, "tail"))),
+                        ],
+                        sd = "up",
+                    ),
+                    t_in := track(wire("inp", i, gate(m, "inp")), wire("inn", gate(m, "inn"), j)),
+                    t_clk := track(wire("clk", gate(m, "clk"), c)),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inp": "inn", "outn": "outp"},
+                        columns = {vl: vr, n: p, i: j, c: c},
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vl := column("vss", pin = True),
+                n := column("outn", pin = True),
+                left_end(loads, inputs),
+                right_end(loads, inputs),
+                p := column("outp", pin = True),
+                vr := column("vss", pin = True),
+            ],
+            rows = [
+                loads := cells(
+                    load(),
+                    above = [
+                        t_lv := track(wire("vss", vl, contacts(loads, "vss"), vr, layer = "m4")),
+                        t_lo := track(
+                            wire("outn", n, contacts(loads, "outn"), layer = "m4"),
+                            wire("outp", contacts(loads, "outp"), p, layer = "m4"),
+                        ),
+                    ],
+                ),
+                inputs := cells(
+                    pair(),
+                    above = [
+                        t_iv := track(wire("vss", vl, contacts(inputs, "vss"), vr, layer = "m4")),
+                        t_io := track(
+                            wire("outn", n, contacts(inputs, "outn"), layer = "m4"),
+                            wire("outp", contacts(inputs, "outp"), p, layer = "m4"),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outn": "outp"}, columns = {vl: vr, n: p}),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(loads, inputs),
+    ],
+)

@@ -258,6 +258,9 @@ fn subcells_of(
     modules: &mut BTreeMap<String, Module>,
 ) -> Result<BTreeMap<String, Subcell>, String> {
     let mut found: BTreeMap<String, Subcell> = BTreeMap::new();
+    // The schematic's pairs, symmetric and mirrored, of which a subcell
+    // draws one where it owns both members.
+    let declared = crate::instances::declared_pairs(circuit);
     let ours: BTreeMap<&str, &Instance> = match &circuit.body {
         Some(module::Body::Netlist(netlist)) => netlist
             .instances
@@ -353,6 +356,10 @@ fn subcells_of(
             Subcell {
                 ports: part.ports.iter().cloned().collect(),
                 axis: part.axis,
+                paired: declared.iter().any(|(a, b)| {
+                    let owns = |n: &String| part.devices.contains(n) || part.instances.contains(n);
+                    owns(a) && owns(b)
+                }),
             },
         );
     }

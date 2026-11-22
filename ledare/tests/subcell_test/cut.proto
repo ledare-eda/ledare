@@ -17,3 +17,9 @@ message CutParameters {
   // between its two fingers.
   ledare.Length w = 2 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// The parameters of the block with pairs cut across its axis, cut_paired:
+// its transistors' width, each split between its two fingers.
+message CutPairedParameters {
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+}

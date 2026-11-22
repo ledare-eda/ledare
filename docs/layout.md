@@ -282,13 +282,20 @@ names the file there (`cut_diagnostics_test`). Ledare's fixture is
 sign-off: `ringed`, a transistor of two fingers in a guard ring whose lower side
 is its tap rail, and `held`, which places `drawn_opened` in a row of cells of
 its own and passes its pins through, each subcell leaving m4 open for the
-block's tracks that join its pins. A tool that draws the block in its process,
-as a sweep or a standalone golden test does, draws it alike, each subcell first
-and then the block, at the depth that the block's reference gives
-(`DiagramLayout`), which `cut_drawn_golden` and `cut_goldens_alike_test` hold to
-the cells that its build's actions drew. A subcell inside a subcell isn't drawn
-yet: a block's `name` with `subcell_depth = 2` fails, saying so (`nested_test`),
-and a tool's process at that depth alike.
+block's tracks that join its pins. Its `cut_paired` is a block with pairs and
+`parasitic_symmetry()` cut between its rows across its axis, as the double tail
+would be cut into an input stage and a latch: each subcell draws its pair about
+its own axis and stands on the block's, its pins at the cut images, and
+`cut_paired_test` holds that the flat cell's pins are the block's alone, that
+the symmetry test compares the block's wires between the subcells' pins, and
+that the block's one fill is mirrored about that axis. A tool that draws the
+block in its process, as a sweep or a standalone golden test does, draws it
+alike, each subcell first and then the block, at the depth that the block's
+reference gives (`DiagramLayout`), which `cut_drawn_golden` and
+`cut_goldens_alike_test` hold to the cells that its build's actions drew. A
+subcell inside a subcell isn't drawn yet: a block's `name` with
+`subcell_depth = 2` fails, saying so (`nested_test`), and a tool's process at
+that depth alike.
 
 ## Rows
 
