@@ -15,14 +15,14 @@
 entries {
   name: "power_switch gf180mcuD"
   drawn {
-    sha256: "bb514dc60a44b1d4e84ffb7e70b695fb786cb08739838e424a8be367d64238f5"
-    shapes: 1650
+    sha256: "55344f50045e082dfe8eeab72f8d753059e76000387bcbc31d2ec8924b62d032"
+    shapes: 1667
     pins: 4
     cells: 1
-    bbox { x0: -10.61 y0: -0.16 x1: 10.75 y1: 19.35 }
-    description_sha256: "ff9bd1fc4524e414ee8454f0625d9652285731bcadd290d070ea913bc8c33465"
-    pins_sha256: "a78d2a0f19a797ea3f789db45c9b743a8815f64d0c8d877aeb2d11dc0fed5748"
-    shapes_sha256: "0fff81f1d037865f24f483d38c3ddc07212524b0d6dd3e8ee09e5fc83ef7f0eb"
-    other_sha256: "9616581b9703a82ed90cbc55b4f2dd45eaf7dda2572e29b802e0a3120d51fd28"
+    bbox { x0: -10.61 y0: -0.16 x1: 10.75 y1: 18.32 }
+    description_sha256: "14fbf8b5cfbe0d50a08b9210ef6a57c1d485880146bea6c0ab0d59cf039b9316"
+    pins_sha256: "32be033cbec19dd534196665a2ebce9708f52f5a060a27e8cd50c065d8155ca3"
+    shapes_sha256: "f594394d732068ec78a560a9344413055296cde812a4d7af7e37add823c9c473"
+    other_sha256: "91b41bba4be8ddb6e562885db5db17524d01e711fecc06de5ece510c4d1d83b4"
   }
 }

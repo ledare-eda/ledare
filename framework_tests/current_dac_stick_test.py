@@ -159,11 +159,15 @@ class DacSymmetryTest(unittest.TestCase):
         # sky130A the switches' last gap is 795 nm, where the rows' span's
         # strict order took 395: the lowering's lengths trade 400 nm of
         # height for 1 um of the cell's width and 1.8 um of wire
-        # (proposals/lowering_objective.md, step 7).
+        # (proposals/lowering_objective.md, step 7). On gf180mcuD the
+        # array's gaps came 370 to 460 nm narrower, 910, 1325 and 925 to
+        # 465, 955 and 465, where ibias's gate accesses' via1s, two cuts
+        # along y under the via2s of its column, stand along x with them
+        # since the end pads' room holds them uncrossed (step 8).
         derived = {
             "gf180mcuD": (
                 *(2665, 1885, 2665, 1885, 3625, 2375),
-                *(910, 1325, 925, 925, 1770, 925, 925, 1325, 910),
+                *(465, 955, 465, 465, 1770, 465, 465, 955, 465),
             ),
             "sky130A": (
                 *(925, 390, 925, 390, 1275, 795),

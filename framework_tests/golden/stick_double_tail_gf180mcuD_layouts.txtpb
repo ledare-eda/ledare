@@ -15,14 +15,14 @@
 entries {
   name: "double_tail gf180mcuD"
   drawn {
-    sha256: "6050b3d58a1cc042d26c8e9eef33a3d5723e91161743dc0f5f7fd9d4a6d88ea6"
-    shapes: 1369
+    sha256: "3ce3f1ac08edb280467677cff95ce1cda431767f3812dc2c2cd6cbdbe3c601c1"
+    shapes: 1396
     pins: 8
     cells: 1
-    bbox { x0: -7.655 y0: -0.16 x1: 7.655 y1: 17.82 }
-    description_sha256: "4beab73444a5bd0deca9a8ffb17e6431a6de7f5902fd6c8549fbdbeef463b517"
-    pins_sha256: "3c00193f57197945fee99c39f0a2c983a2d9d7540b4a9690c38809361efdeb38"
-    shapes_sha256: "75e5251a7390b93117924cef3af7ae471d4406e7d73b35beb7412b3121627cfe"
-    other_sha256: "22485eb11822ea675af3878ba614b2f366cdb04719f2c72d36ec4630d81433dd"
+    bbox { x0: -7.655 y0: -0.16 x1: 7.655 y1: 17.38 }
+    description_sha256: "5f298eed4667689dda999b943903f9a3264267db620ceafe1e94d7eb8895e2cf"
+    pins_sha256: "6efa7790cc9c1118e6eecf931fe9a6b643754ff04b9388a8bc91fcef194888e0"
+    shapes_sha256: "dc7e5d13ac4fed1dd7b77d916020d4e3d8b2dace491ff1512dc4686adbbb4f69"
+    other_sha256: "12ad412c37228b84bf22c840f5f3db4ca486d13be41bea3b3e70c848def77430"
   }
 }

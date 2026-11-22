@@ -12,5 +12,31 @@
 #   bazel run //ledare/layout:golden_update
 # See "Changing what layout code draws" in docs/layout.md.
 
-entries { name: "ota gf180mcuD" drawn { sha256: "b21f54d6dcbf37ba354c96db26d3b587199510fd8f09cb6e0612fba651921b61" shapes: 781 pins: 6 cells: 1 bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 11.07 } description_sha256: "6f3e10086685d9e4d07432a4a1e6aa188880d243fa6ade3020ee2cd09d528af6" pins_sha256: "89711d569956b960329db3d4e1ad8009c0fc34431dfdbab4750123c4317e67c2" shapes_sha256: "909197e2641e277c7479e74c8eed6d82fd9b1235971cfe4c12a2d726848b0107" other_sha256: "97811b7ef321afed839443d7ae330189dc7bfc8ed3d538c11906e12f2d69d551" } }
-entries { name: "ota_fast gf180mcuD" drawn { sha256: "1950b0f8a0b5a55e56a01e8cd15e9ff5c87e721624e3709a8a9264316cf63304" shapes: 758 pins: 6 cells: 1 bbox { x0: -10.81 y0: -0.16 x1: 10.81 y1: 11.325 } description_sha256: "f07bd3f3849ceafa6c051dbec2cf4b0a553cdd9fbaf32dd369d7623564784d9b" pins_sha256: "541d0ab47a34662fa877f8bcacace6aacb414a272b3fae458ef59acf65531252" shapes_sha256: "9bbc718ab36caaf27880cf8c879706ea6ff346f438c65afe9b5b1e57adb095a2" other_sha256: "718e92305e0f7b707ea742cfe4844db134f13149b1302ef5d1b6ca7f71ab5528" } }
+entries {
+  name: "ota gf180mcuD"
+  drawn {
+    sha256: "7c75677ff25f938fda609adb473bf3c4d5b55debfbbfae92175364846e0fe825"
+    shapes: 779
+    pins: 6
+    cells: 1
+    bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 11.07 }
+    description_sha256: "6f3e10086685d9e4d07432a4a1e6aa188880d243fa6ade3020ee2cd09d528af6"
+    pins_sha256: "89711d569956b960329db3d4e1ad8009c0fc34431dfdbab4750123c4317e67c2"
+    shapes_sha256: "225390bafc2b47875d4ca9b89be6a9adf1967b5b2dfbe2a038e9d90a7e91f132"
+    other_sha256: "db73f87a48e82526bb79c5e4e87b7c80a4f7b5f2871b68a8d0b75ee0ad85396a"
+  }
+}
+entries {
+  name: "ota_fast gf180mcuD"
+  drawn {
+    sha256: "16c9a4806386a88dcd15356171cccce7444c02ebb889c9ca0668fd564a68170e"
+    shapes: 756
+    pins: 6
+    cells: 1
+    bbox { x0: -10.81 y0: -0.16 x1: 10.81 y1: 11.325 }
+    description_sha256: "f07bd3f3849ceafa6c051dbec2cf4b0a553cdd9fbaf32dd369d7623564784d9b"
+    pins_sha256: "541d0ab47a34662fa877f8bcacace6aacb414a272b3fae458ef59acf65531252"
+    shapes_sha256: "6f572b74ba4ca254060bbaf182ed1e7cf7565969f26c4e8e081961e8fcefb343"
+    other_sha256: "e225dc49804d438b72b99bdcc6d17ea9f66df75b2bf9f3b50dbb1da157cd83ce"
+  }
+}

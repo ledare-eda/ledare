@@ -19,9 +19,12 @@ measured, the buffer, which places the inverter's cell, and the procedural
 voltage divider on gf180mcuD, which step 6 didn't draw. Step 5 is built by
 !1024: a ring's conductor pieces reach the next row in the decide pass's model,
 which holds clear of the column the via that on gf180mcuD it stood in the
-opening, and every golden draws byte for byte. Step 8 remains. Written on
-2026-11-20 from a study of the lowering's code at c5894ed1b and from
-measurements on the 45 block layouts that lower, which
+opening, and every golden draws byte for byte. Step 8 is built by !1026
+([Step 8 in detail](#step-8-in-detail)): the end pads' room holds two vias
+stacked at one point to one axis, which removes the 36 crossed stacks of the
+gf180mcuD layouts, moving 15 of them, each to a cell as small or smaller. Every
+step is built. Written on 2026-11-20 from a study of the lowering's code at
+c5894ed1b and from measurements on the 45 block layouts that lower, which
 [the appendix](#appendix-the-measurements) gives with their commands, and
 revised after !914's review: the decide pass's one complete solve in place of a
 settled second stage, the guard rings investigated, and the probes published. It
@@ -635,7 +638,11 @@ requalified once on a lowering that draws what it decides.
    statement that the lowering would meet unstated may stay, ...").
    *Acceptance:* every block's suite passes; each MR says what moved of the area
    and the figures.
-8. **Crossed stacks,** in the end pads' room, released by `no_end_pads`.
+8. **Crossed stacks,** in the end pads' room, released by `no_end_pads`
+   ([Step 8 in detail](#step-8-in-detail)). *Acceptance:* a fixture of Ledare's
+   draws the cross with the room released and none with it kept; `no_end_pads`
+   releases it; every block layout with a stack is requalified against its
+   unchanged spec, its area and its G13 counts in the MR.
 
 ### Step 1 in detail
 
@@ -702,6 +709,160 @@ makes a list that a test holds, before steps 2 to 4 change what is drawn.
   measured no fixture.
 - **`bazel test //ledare/layout/...` and `bazel test //framework_tests/...`
   pass.**
+
+### Step 8 in detail
+
+Decided by question 7: a crossed stack is the end pads' room's to hold, by
+default, released by `no_end_pads`, and no term of the objective.
+
+**What the room holds.** Two vias of one net that the IR stands at one point,
+the one's top the other's bottom: two vias at one pin or junction, or a landing
+on the track of the other alone (`Via.on`, both its ends that via), which stands
+at that via's point; a chain of such landings, each on the one below, stands at
+its first via's point, and a landing on a track of several vias, which stands
+wherever the solve sets it, at a point of its own, which a landing on its track
+alone shares. Where either keeps the room of its end pads on that metal (the
+metals of the room: above the PDK's first, named by the descriptor for the
+end-pad guideline at a cut of the via's stack, not released by `no_end_pads`,
+and neither the track's metal of a landing nor the metal of the pin or the rail
+that a via stands at), and each is a choice of the solve at its cut next to the
+metal, the solve may not take the lower's two cuts along x with the upper's
+along y, nor y with x: their pads would cross on the metal, where G13 pads the
+ends of neither line, for a same-net corner neck or for the room that two of its
+pads want. One cut either side stays an option, and two vias of one choice,
+mirror images or a crossing's, take their cuts alike already. It is a rule on
+the IR and the options alone, rows of the decide pass's solve, as native metal
+bars a pick of several choices' options (`OptionRows.barred`), which the drawing
+holds as any row; no level of the objective changes. Where the statements give a
+stack crossed (`two_cuts` along x and along y), the lowering refuses it, naming
+the `no_end_pads` that would release it, as a relation that keeps a room names
+it.
+
+**Where.** On gf180mcuD alone, whose descriptor names the metals of via1 to via4
+for DMF.5's end pads; sky130A's names none, so no room is kept there and nothing
+that it draws changes. Every stack found is on m2: an access's via1 at a gate's
+or a contact's head, two cuts along its escape, y, under the via2 of a column
+that lands on the access's track of one contact, two cuts along the track, x, as
+the line ends' level keeps each along its own line ([The ends](#the-ends)).
+
+**What `no_end_pads` releases.** The room of each via of the stack that keeps
+one on the metal: by its net and the metal, or naming the via (`at`), with its
+mirror images, as the room's release already asks. A landing keeps no room on
+its track's metal, so at the stacks found the access's via1 is the one to name;
+a statement of the landing alone leaves the via1's room holding the stack.
+
+**The probe,** on main at 5968a7e91, every block layout drawn as its layout
+action draws it (`scratch/crossed/` on the branch
+`t3/lowering-objective-step8-probes` at 7920226d7, never to be merged, whose
+README gives the commands): of the cells, each cluster of two cuts or more in
+one row or column whose box overlaps another of the net's on the next cut layer,
+the one along x and the other along y; and of the diagrams' layouts drawn in the
+process as `derived_gaps_test` draws them, each such pair by its vias, the ways
+that the lowering took and whether the IR stands them at one point. gf180mcuD
+has 58 such crosses, sky130A 27. Of gf180mcuD's, 36 are stacks that the IR
+stands at one point, whose 94 cut ends G13 leaves padless at the cross, the
+study's 16 on the current DAC and 12 on the buck stage among them:
+
+| Layout on gf180mcuD | Stacks crossed | Their ends padless |
+| -- | -: | -: |
+| current DAC | 8 | 16, same-net corner necks |
+| Miller OTA | 5 | 14 |
+| double tail | 4 | 16, wanting one room |
+| low-offset OTA | 4 | 8, necks |
+| buck stage | 3 | 12, wanting one room |
+| power switch | 2 | 8, wanting one room |
+| folded cascode | 2 | 8, wanting one room |
+| current mirror, each of its six variants | 1 | 2, necks |
+| OTA, and the fast OTA | 1 | 0 |
+
+The other 22 crosses aren't stacks, and step 8 leaves them: the folded cascode's
+16 and the mirror bank's 6 are an access's via1 across a collector's track of
+several contacts that a column lands on beside it, which the solve stands from 5
+nm to 510 nm off the via1, or at it, as two of the folded cascode's; on the
+mirror bank 2 of them on m3, a landing's via2 under a column's via3 5 nm and 55
+nm off. There the track's own line crosses the via1's pad, whatever the via2
+does: the line ends' level reads an access's landing's line by its escape, on
+m1, where no room is kept. The DAC comparator's 2 are its Python layout's, drawn
+directly (`along={"via1": "x", "via2": "y"}`), no lowering's. sky130A's 27 stay
+as they are.
+
+**Acceptance.**
+
+- **A fixture of Ledare's,** in the lowering's package (end_rooms_test.py,
+  `stacked`): an m1-m2 via at an m1 pin taller than it is wide, and an m2-m3 via
+  landing on its track of one via. With its room released it draws the cross, y
+  under x, as every stack was drawn before; kept, the two stand along one axis,
+  with no connection more by one cut. A statement of the landing's alone doesn't
+  release it, one of the net on m2 does; statements that give the cross are
+  refused, naming `no_end_pads('link', layers='m2', at='vl', ...)`; on sky130A
+  it draws the cross as before.
+- **The blocks that move,** by the probe the ten whose gf180mcuD layouts have a
+  stack: the current DAC, the Miller OTA, the double tail, the low-offset OTA,
+  the buck stage, the power switch, the folded cascode, the current mirror in
+  its six variants, the OTA and the fast OTA; no sky130A layout. Each is
+  requalified against its unchanged spec: DRC with G13's rating, LVS, the
+  symmetry test, and its post-layout specs where its cell changes; its golden
+  and framework_tests' goldens updated; its area and its G13 counts before and
+  after in the MR. A block that grows more than a few percent stops the step for
+  the user, who chose G13 over height before (the StrongARM's).
+
+**What it moved,** built: exactly the 15 gf180mcuD layouts with stacks, every
+other block layout byte for byte, and of Ledare's stick cases on gf180mcuD the
+landings' `near`, the frames' `mirrored`, the crossings' `latch` and
+`latch_below_resets` and the resistors' `between`, each as small or smaller. No
+block grew: an access's via1 at a stack, its two cuts along x, has a pad 0.50 um
+tall where along y it was 1.02 um, as on the current DAC, so the rows stand
+nearer. Every crossed stack is gone: by the cells' count the gf180mcuD layouts'
+crosses go from 61 to 25, the 22 that aren't stacks, of which the cells count
+the folded cascode's 16 as 17, and the DAC comparator's 2, which its Python
+draws; their padless ends from 528 to 474. Each block passes its suite against
+its unchanged spec, its `drc` with G13's rating, `lvs`, the symmetry test and
+its post-layout specs.
+
+| Layout on gf180mcuD | Box, um | Area | Padless ends | DMF.5 findings |
+| -- | -- | -: | -: | -: |
+| current DAC | 80.105 x 55.02 to 51.55 | −6.31 % | 16 to 8 | 0 to 8 |
+| current mirror | 9.94 x 4.94 to 4.57 | −7.49 % | 2 to 0 | 0 to 0 |
+| its other five variants | 0.27 to 0.385 um lower | −5.70 to −7.49 % | 2 to 0 each | 0 |
+| power switch | 21.36 x 19.51 to 18.48 | −5.28 % | 14 to 8 | 14 to 8 |
+| buck stage | 80.16 x 59.475 to 57.99 | −2.50 % | 12 to 0 | 12 to 0 |
+| double tail | 15.31 x 17.98 to 17.54 | −2.45 % | 30 to 18 | 28 to 16 |
+| Miller OTA | 70.01 x 35.05 to 34.31 | −2.11 % | 30 to 28 | 28 to 28 |
+| low-offset OTA | 28.11 x 37.755 to 37.385 | −0.98 % | 18 to 18 | 14 to 22 |
+| folded cascode | 40.74 x 93.975 | 0 | 89 to 87 | 92 to 84 |
+| OTA, and the fast OTA | 31.46 x 11.23, 21.62 x 11.485 | 0 | 8 to 8 each | 8 to 8 each |
+
+Two blocks' DMF.5 findings rise, though their padless ends don't: the deck read
+no end at a cross, where G13 left the cut ends padless all the same. The current
+DAC's "Route end pads" goes from OK to Not OK, 8 ends left without a pad for
+metal spacing, where G13 widens xc's m2 track 30 nm toward the room on one side
+alone, past the room's growth of 15 nm, which !801 measured and rejected growing
+further. The low-offset OTA's 8 are two via2s of one net on m3 that its nearer
+rows stand 515 nm apart, whose pads want one room, as the rooms of one net don't
+keep apart. Both are the room's gaps of their own, not the stacks'
+(decisions/routing.md, "The lowering keeps the room of the end pad ...", its
+later stages).
+
+**The review (!1026).** The first reading of a stack's point followed one
+landing down, and gave a landing on a track of several vias none, so a chain of
+three landings, `v1` at a pin, `v2` on its track and `v3` on `v2`'s, took `v2`
+along y under `v3` along x with no statement, and G13 refused all four of their
+m3 pads; and a stack on a collector's landing went unheld. The point now follows
+a chain to its first via, and a collector's landing has its own, each case a
+fixture of end_rooms_test.py that is refused without `no_end_pads` and released
+by it. No block layout has either: on both PDKs every layout draws as it did
+with the first reading, so the table above stands. The review measured the
+low-offset OTA's 8 as the objective's trade-off, not a fault: its stacks held
+along y leave no end padless and its cell 37.755 um tall as before, for 3.7 um
+more wire, at the same connections by one cut and line ends, so the objective
+takes x, which nothing tells of the conflict of the two rooms of one net there,
+which the solve doesn't model.
+
+**The current DAC, the user's decision of 2026-11-22.** Its "Route end pads" Not
+OK is accepted, with a follow-up: whether the sign-off should be adjusted or
+fixed, as the deck counted none of the 16 ends that the crosses left padless, so
+the OK that it rated before hid them (decisions/routing.md, "The lowering keeps
+the room of the end pad ...", its later stages).
 
 ## Step 6: the objective, measured
 
