@@ -34,7 +34,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use circuit_rust_proto::ledare::Mosfet;
 use devices::passives::{self, Capacitor, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
-use placed::{Align, Apart, Edges, Gap, Reach, StepReach, Stepped};
+use placed::{
+    Align, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach,
+    Stepped,
+};
 use python_format::{format_fixed, format_g, repr, true_divide};
 use tech::{LeastRows, Tech};
 
@@ -550,6 +553,15 @@ pub struct Placement {
     /// row of cells' bound where every cell of it leaves every layer open,
     /// which keeps nothing from the routing.
     pub no_layers: BTreeSet<String>,
+    /// The matched groups of the blocks that the rows of cells place, at
+    /// any depth, inside subcells too, that a lowering holds, sorted by
+    /// name, their members' channels where the rows put them, from the
+    /// bottom left (placed.proto's `Rows.matched_groups`, [`crate::matched`]).
+    pub matched_groups: Vec<MatchedGroup>,
+    /// The channels that the rows of cells' cells draw, at any depth, by
+    /// the cell that holds them, sorted by it, each cell's from the bottom
+    /// left (placed.proto's `Rows.placed_channels`).
+    pub placed_channels: Vec<PlacedChannels>,
     pub frames: Vec<PlacedFrame>,
     pub frame_gaps: Vec<Gap>,
     pub align: Option<Align>,
@@ -1268,6 +1280,10 @@ struct Records {
     object_cells: ByName<Vec<(String, Rect, Vec<String>)>>,
     /// The objects that stand for no layer (`Placement::no_layers`).
     no_layers: BTreeSet<String>,
+    /// The rows of cells' blocks' matched groups and channels
+    /// (`Placement::matched_groups`, `Placement::placed_channels`).
+    matched_groups: Vec<MatchedGroup>,
+    placed_channels: Vec<PlacedChannels>,
 }
 
 fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
@@ -1409,7 +1425,11 @@ fn passive_row(
 /// (`instances::Inner`), so that the lowering keeps the routing off the
 /// regions that `finish` reserves over the cell assembled with the subcell,
 /// but on the row's pins, the subcell's, which is stricter than `finish`,
-/// which takes the block's own metal under a shape too.
+/// which takes the block's own metal under a shape too. And it records its
+/// cells' blocks' matched groups and channels where the row stands them,
+/// each named by the row (`Placement::matched_groups`,
+/// `Placement::placed_channels`), each member's channels and each cell's
+/// from the bottom left.
 #[allow(clippy::too_many_arguments)]
 fn instance_row(
     tech: &Tech,
@@ -1492,6 +1512,30 @@ fn instance_row(
         }
     }
     records.object_cells.insert(&bound_name, cells);
+    // Each cell's records, where the row stands it, its row named.
+    for c in &drawn.cells {
+        records.matched_groups.extend(c.matched.iter().map(|g| {
+            MatchedGroup {
+                held: g
+                    .held
+                    .iter()
+                    .map(|m| MatchedMember {
+                        row: name.clone(),
+                        channels: bottom_left(&m.channels),
+                        ..m.clone()
+                    })
+                    .collect(),
+                ..g.clone()
+            }
+        }));
+        records
+            .placed_channels
+            .extend(c.channels.iter().map(|found| PlacedChannels {
+                row: name.clone(),
+                channels: bottom_left(&found.channels),
+                ..found.clone()
+            }));
+    }
     let mut metal = Vec::new();
     for cell in &drawn.cells {
         for (k, open) in cell.open.iter().enumerate() {
@@ -1538,6 +1582,25 @@ fn instance_row(
             })
             .collect(),
     })
+}
+
+/// `channels` from the bottom left, by (y0, x0, y1, x1).
+fn bottom_left(channels: &[Rect]) -> Vec<Rect> {
+    let mut found = channels.to_vec();
+    found.sort_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+    found
+}
+
+/// `groups` and `channels`, the records of rows of cells, in the orders that
+/// the placement gives them: the groups by name, the channels by the cell
+/// that holds them.
+fn sorted_records(
+    mut groups: Vec<MatchedGroup>,
+    mut channels: Vec<PlacedChannels>,
+) -> (Vec<MatchedGroup>, Vec<PlacedChannels>) {
+    groups.sort_by(|a, b| a.group.cmp(&b.group));
+    channels.sort_by(|a, b| a.instance.cmp(&b.instance));
+    (groups, channels)
 }
 
 /// The latch-up distances between the rows, bottom up as `offsets` and
@@ -2785,6 +2848,8 @@ fn place_frame(
         object_spaces.insert(&format!("row.{n}"), by);
     }
     object_spaces.update(&records.object_spaces);
+    let (matched_groups, placed_channels) =
+        sorted_records(records.matched_groups, records.placed_channels);
     Ok(Placement {
         rows: native,
         shapes,
@@ -2806,6 +2871,8 @@ fn place_frame(
         object_crosses: records.object_crosses,
         object_cells: records.object_cells,
         no_layers: records.no_layers,
+        matched_groups,
+        placed_channels,
         frames: Vec::new(),
         frame_gaps: Vec::new(),
         align: None,
@@ -3765,12 +3832,15 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
             .collect();
         object_cells.insert(n, moved_cells);
     }
+    let by = |r: &Rect| r.moved(dx, dy);
     Placement {
         rows,
         shapes: native.shapes.iter().map(|s| moved(s, dx, dy)).collect(),
         pins,
         objects,
         object_cells,
+        matched_groups: cells::matched_moved(&native.matched_groups, &by),
+        placed_channels: cells::channels_moved(&native.placed_channels, &by),
         owners: native.owners.mapped(|s| moved(s, dx, dy)),
         rings: native.rings.iter().map(|r| r.moved(dx, dy)).collect(),
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
@@ -3803,8 +3873,12 @@ fn merged(
     let mut no_layers = BTreeSet::new();
     let mut edges = ByShape::default();
     let mut dummies = Vec::new();
+    let mut matched_groups = Vec::new();
+    let mut placed_channels = Vec::new();
     for native in &placed {
         no_layers.extend(native.no_layers.iter().cloned());
+        matched_groups.extend(native.matched_groups.iter().cloned());
+        placed_channels.extend(native.placed_channels.iter().cloned());
         for (device, count) in &native.fingers.entries {
             let had = fingers.get(device).copied().unwrap_or(0);
             fingers.insert(device, had + count);
@@ -3860,6 +3934,7 @@ fn merged(
             shapes: native.shapes.clone(),
         });
     }
+    let (matched_groups, placed_channels) = sorted_records(matched_groups, placed_channels);
     let mut ring_shapes = Vec::new();
     let mut start = 0;
     for native in &placed {
@@ -3899,6 +3974,8 @@ fn merged(
         object_crosses,
         object_cells,
         no_layers,
+        matched_groups,
+        placed_channels,
         frames: placed_frames,
         frame_gaps: gaps,
         align: Some(align),

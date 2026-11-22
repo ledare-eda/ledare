@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use exact::Ordered;
 use geometry::Rect;
-use placed::{Align, Gap, Reach, Stepped};
+use placed::{Align, Gap, MatchedGroup, PlacedChannels, Reach, Stepped};
 use python_format::repr;
 use shapes::Shape;
 
@@ -165,7 +165,10 @@ pub struct Frame {
 /// `Edges`).
 pub type Edges = ((String, i64), (String, i64));
 
-/// The native rows as the lowering reads them (`Rows`).
+/// The native rows as the lowering reads them (`Rows`), with the records of
+/// the blocks that the rows of cells place, their matched groups with their
+/// members' gates and their channels by provenance (`matched_groups`,
+/// `placed_channels`, placed.proto's), which no lowering reads yet.
 #[derive(Clone, Debug)]
 pub struct Rows {
     pub rows: Vec<Row>,
@@ -182,6 +185,8 @@ pub struct Rows {
     pub frame_gaps: Vec<Gap>,
     pub align: Option<Align>,
     pub shapes: Vec<Shape>,
+    pub matched_groups: Vec<MatchedGroup>,
+    pub placed_channels: Vec<PlacedChannels>,
 }
 
 fn free(gaps: &[Gap]) -> Vec<bool> {

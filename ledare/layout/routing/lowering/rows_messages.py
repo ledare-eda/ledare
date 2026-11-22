@@ -33,6 +33,9 @@ from ledare.layout.rows.placed import (
     Apart,
     AtLeast,
     Gap,
+    MatchedGroup,
+    MatchedMember,
+    PlacedChannels,
     Reach,
     Stepped,
     StepReach,
@@ -125,6 +128,33 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
         frame_gaps=[gap_message(g) for g in rows.frame_gaps],
         align=_align(rows.align),
         shapes=[shape_message(s) for s in rows.shapes],
+        matched_groups=[
+            placed_pb2.MatchedGroup(
+                group=g.group,
+                members=g.members,
+                no_unrelated_conductors=g.no_unrelated_conductors,
+                equal_metal_coverage=g.equal_metal_coverage,
+                held=[
+                    placed_pb2.MatchedMember(
+                        member=m.member,
+                        nets=m.nets,
+                        instance=m.instance,
+                        row=m.row,
+                        channels=[r.proto() for r in m.channels],
+                    )
+                    for m in g.held
+                ],
+            )
+            for g in rows.matched_groups
+        ],
+        placed_channels=[
+            placed_pb2.PlacedChannels(
+                instance=c.instance,
+                row=c.row,
+                channels=[r.proto() for r in c.channels],
+            )
+            for c in rows.placed_channels
+        ],
     )
 
 
@@ -132,10 +162,11 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
     """The rows that ``message`` holds, as `message_of` gives them. A
     message that no rows give is a ValueError that names its field: a gap,
     an alignment, a contact's kind, an object's role or a shape's source of
-    no value; an empty rectangle; a shape's index outside ``shapes``; or a
-    name, or a shape, that a mapping holds twice. It reads no field against
-    another: a row's frame, or a name of a row, may name none (messages.py
-    checks what the lowering reads so)."""
+    no value; an empty rectangle, a record's channel among them; a shape's
+    index outside ``shapes``; or a name, or a shape, that a mapping holds
+    twice. It reads no field against another: a row's frame, a name of a
+    row, or a record's row or cell, may name none (messages.py checks what
+    the lowering reads so)."""
     shapes = tuple(
         shape_of_message(s, f"shapes[{i}]") for i, s in enumerate(message.shapes)
     )
@@ -211,6 +242,39 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
         frame_gaps=tuple(gap_of_message(g) for g in message.frame_gaps),
         align=_align_of(message) if message.HasField("align") else None,
         shapes=shapes,
+        matched_groups=tuple(
+            MatchedGroup(
+                g.group,
+                tuple(g.members),
+                g.no_unrelated_conductors,
+                g.equal_metal_coverage,
+                tuple(
+                    MatchedMember(
+                        m.member,
+                        tuple(m.nets),
+                        m.instance,
+                        m.row,
+                        tuple(
+                            _rect_of(r, f"matched_groups[{i}].held[{j}].channels[{k}]")
+                            for k, r in enumerate(m.channels)
+                        ),
+                    )
+                    for j, m in enumerate(g.held)
+                ),
+            )
+            for i, g in enumerate(message.matched_groups)
+        ),
+        placed_channels=tuple(
+            PlacedChannels(
+                c.instance,
+                c.row,
+                tuple(
+                    _rect_of(r, f"placed_channels[{i}].channels[{k}]")
+                    for k, r in enumerate(c.channels)
+                ),
+            )
+            for i, c in enumerate(message.placed_channels)
+        ),
     )
 
 

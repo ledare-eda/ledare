@@ -19,7 +19,9 @@ Where the solve leaves the rows where they stand, the first request draws.
 The rows that a request holds are the lowering's own (`lowered.rows_of`):
 what the lowering reads of the placement's, field by field, as values that
 hold nothing of the placement's, their objects records with the role and
-the net that the graph's order read from their names before (`Object`).
+the net that the graph's order read from their names before (`Object`),
+and the records of the blocks that rows of cells place, which reach the
+request's message as the placement gave them (rows/matched_fixture.py).
 A request names the order completion's rule, which the caller's side
 fills (`lowered.RULE`). And what a lowering reports of its open choices
 (`DrawnGraph.choices`), stated back by the statements that lowering.md
@@ -78,8 +80,10 @@ from ledare.layout.routing.lowering.results import (
     Drawn,
 )
 from ledare.layout.routing.orders import SpatialOrder
+from ledare.layout.rows import matched_fixture
 from ledare.layout.rows.placed import Gap
 from ledare.layout.statements import TwoCuts
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -910,7 +914,49 @@ class RowsOfTest(request_checks.RowsOfChecks):
     requests_test's (ledare/layout/stick/cases)."""
 
     def natives(self) -> dict[str, NativeRows]:
-        return {"rows": _rows()[1], "frames": _frames()[1], "capacitors": _capacitors()}
+        return {
+            "rows": _rows()[1],
+            "frames": _frames()[1],
+            "capacitors": _capacitors(),
+            "matched": matched_fixture.placed(Tech(pdks.load("gf180mcuD"))),
+        }
+
+
+class RecordsTest(unittest.TestCase):
+    """The records of the blocks that rows of cells place (rows/matched.rs)
+    through the lowering's request: `lowered.rows_of` takes them, and the
+    request's message carries them as the placement's result gave them, and
+    back."""
+
+    def test_the_request_carries_the_placements_records(self) -> None:
+        # host's three groups and three cells' channels, in a request whose
+        # rows are the matched placement's: its message's rows hold them as
+        # the placement's own message does, field for field, and they come
+        # back from it as the lowering's rows took them.
+        native = matched_fixture.placed(Tech(pdks.load("gf180mcuD")))
+        assert native.placed is not None
+        given = native.placed.rows
+        self.assertEqual(len(given.matched_groups), 3)
+        self.assertEqual(len(given.placed_channels), 3)
+        layout, rows = _rows()
+        request = lowered.request_of(
+            layout.snapshot(), ROWS, ROWS_PINS, objects_of(rows)
+        )
+        request = dataclasses.replace(
+            request,
+            placed=dataclasses.replace(
+                request.placed, native_rows=lowered.rows_of(native)
+            ),
+        )
+        written = messages.message_of(request).placed.native_rows
+        self.assertEqual(list(written.matched_groups), list(given.matched_groups))
+        self.assertEqual(list(written.placed_channels), list(given.placed_channels))
+        back = messages.request_of_message(messages.message_of(request))
+        assert back.placed.native_rows is not None
+        self.assertEqual(back.placed.native_rows.matched_groups, native.matched_groups)
+        self.assertEqual(
+            back.placed.native_rows.placed_channels, native.placed_channels
+        )
 
 
 class EncodingTest(unittest.TestCase):

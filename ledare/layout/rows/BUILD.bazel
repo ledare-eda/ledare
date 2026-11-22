@@ -301,6 +301,31 @@ py_test(
     ],
 )
 
+# The fixture of the records of placed blocks' matched groups and channels
+# (matched_fixture.py; rows/matched.rs): testdata/matched.txtpb's cells and
+# matched_circuit.txtpb's modules, and host's rows placed of them, which the
+# rows' tests and the lowering's request tests read
+# (//ledare/layout/routing/lowering:requests_test).
+py_library(
+    name = "matched_fixture",
+    testonly = True,
+    srcs = ["matched_fixture.py"],
+    data = [
+        "testdata/matched.txtpb",
+        "testdata/matched_circuit.txtpb",
+    ],
+    deps = [
+        ":inputs",
+        ":placement",
+        ":placement_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/stick/frontend:part_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The rows of cells' fixtures, which Stick's test of a diagram's meets
 # places too (//ledare/layout/stick/expansion:meets_test).
 exports_files(
@@ -316,8 +341,9 @@ exports_files(
 # Rows of cells in native placement: what the declaration refuses and its
 # code, the cells side by side, mirrored and turned, a mirrored row's halves,
 # a lone cell's axis, meets, their pins, bound and objects, their place among
-# the rows, and the row read from its message, of the cells and modules of
-# testdata/.
+# the rows, the row read from its message, and the records of the blocks'
+# matched groups and channels against fingers.py's, of the cells and modules
+# of testdata/.
 py_test(
     name = "instance_rows_test",
     size = "small",
@@ -332,12 +358,14 @@ py_test(
     ],
     deps = [
         ":inputs",
+        ":matched_fixture",
         ":placement",
         ":placement_py_pb2",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:fingers",
         "//ledare/layout/stick/frontend:part_py_pb2",
         "//tools/python:protobuf",
     ],
@@ -422,6 +450,8 @@ rust_library(
         "fixtures_tests.rs",
         "instances.rs",
         "instances_tests.rs",
+        "matched.rs",
+        "matched_tests.rs",
         "messages.rs",
         "messages_tests.rs",
         "mirroring.rs",
@@ -450,6 +480,7 @@ rust_library(
         ":placement_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:fingers_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
@@ -499,6 +530,8 @@ descriptor_set(
         ("cells_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("half", "ledare.Library", "ledare/layout/cell.proto"),
         ("latch", "ledare.Library", "ledare/layout/cell.proto"),
+        ("matched", "ledare.Library", "ledare/layout/cell.proto"),
+        ("matched_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
         ("subcell_chain", "ledare.Library", "ledare/layout/cell.proto"),
         ("subcell_core", "ledare.Library", "ledare/layout/cell.proto"),
     ]
@@ -511,6 +544,8 @@ _CELLS = [
     "testdata/cells_circuit.binpb",
     "testdata/half.binpb",
     "testdata/latch.binpb",
+    "testdata/matched.binpb",
+    "testdata/matched_circuit.binpb",
     "testdata/subcell_chain.binpb",
     "testdata/subcell_core.binpb",
 ]
@@ -520,6 +555,8 @@ _CELLS_ENV = {
     "CELLS_CIRCUIT": "$(rlocationpath testdata/cells_circuit.binpb)",
     "HALF": "$(rlocationpath testdata/half.binpb)",
     "LATCH": "$(rlocationpath testdata/latch.binpb)",
+    "MATCHED": "$(rlocationpath testdata/matched.binpb)",
+    "MATCHED_CIRCUIT": "$(rlocationpath testdata/matched_circuit.binpb)",
     "SUBCELL_CHAIN": "$(rlocationpath testdata/subcell_chain.binpb)",
     "SUBCELL_CORE": "$(rlocationpath testdata/subcell_core.binpb)",
 }

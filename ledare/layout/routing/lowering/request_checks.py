@@ -447,6 +447,8 @@ class RowsOfChecks(unittest.TestCase):
                     "frame_gaps",
                     "align",
                     "shapes",
+                    "matched_groups",
+                    "placed_channels",
                     "matched",
                     "free",
                     "frames_free",

@@ -78,8 +78,10 @@ use python_format::repr;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{Half, Instances, Meet, Pins, instances_repr, located, meet_repr};
+use placed::{MatchedGroup, MatchedMember, PlacedChannels};
+
 use crate::stacking::{self, clear_of_arrays, own_spaces, reached};
-use crate::{Error, Result, seams};
+use crate::{Error, Result, matched, seams};
 
 /// What the placement is given of the blocks that rows of cells place: the
 /// layout's module's instances, by name; the cells that each block's own
@@ -230,7 +232,11 @@ impl Side {
 /// of its instance, by its index among the layout's (`fill_groups`), whose
 /// cells' fill markers the layout merges over the gaps between them; and,
 /// of a subcell's cell, the blocks that it places ([`Inner`]), where they
-/// stand, none of a block's.
+/// stand, none of a block's; and the records of the blocks that it holds,
+/// at any depth, where they stand ([`crate::matched`]): their matched
+/// groups that a lowering holds, each member's row unnamed until the row
+/// names it, and their channels by provenance, by the cell that holds
+/// them, unsorted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub instance: String,
@@ -244,6 +250,8 @@ pub struct Placed {
     pub abutting: BTreeSet<Side>,
     pub fill: Option<usize>,
     pub blocks: Vec<Inner>,
+    pub matched: Vec<MatchedGroup>,
+    pub channels: Vec<PlacedChannels>,
 }
 
 /// A block that a subcell's cell places (stick_format.md, "Subcells"), at
@@ -293,6 +301,8 @@ impl Placed {
                     ..b.clone()
                 })
                 .collect(),
+            matched: matched_moved(&self.matched, &|r: &Rect| r.moved(dx, dy)),
+            channels: channels_moved(&self.channels, &|r: &Rect| r.moved(dx, dy)),
             ..self.clone()
         }
     }
@@ -305,6 +315,38 @@ impl Placed {
         }
         Ok(self.moved(dx, 0))
     }
+}
+
+/// `groups` with every member's channel where `place` puts it.
+pub fn matched_moved(groups: &[MatchedGroup], place: &dyn Fn(&Rect) -> Rect) -> Vec<MatchedGroup> {
+    groups
+        .iter()
+        .map(|g| MatchedGroup {
+            held: g
+                .held
+                .iter()
+                .map(|m| MatchedMember {
+                    channels: m.channels.iter().map(place).collect(),
+                    ..m.clone()
+                })
+                .collect(),
+            ..g.clone()
+        })
+        .collect()
+}
+
+/// `found` with every channel where `place` puts it.
+pub fn channels_moved(
+    found: &[PlacedChannels],
+    place: &dyn Fn(&Rect) -> Rect,
+) -> Vec<PlacedChannels> {
+    found
+        .iter()
+        .map(|c| PlacedChannels {
+            channels: c.channels.iter().map(place).collect(),
+            ..c.clone()
+        })
+        .collect()
 }
 
 /// A row of cells as placed: its cells, left to right, whether it is a
@@ -793,8 +835,9 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
 /// A cell of the row in its own coordinates, its module's name, its shapes
 /// at every depth on the layout's nets, its pins with their ports and the
 /// drawings that drew them (cell.proto's `Pin.scope`), its box
-/// and the layers that it leaves open, as it states them; and, of a
-/// subcell's cell, the blocks that it places, in its coordinates.
+/// and the layers that it leaves open, as it states them; of a subcell's
+/// cell, the blocks that it places, in its coordinates; and the records of
+/// the blocks that it holds ([`crate::matched`]), in its coordinates.
 struct Own {
     cell: String,
     shapes: Vec<Shape>,
@@ -803,6 +846,8 @@ struct Own {
     opened: BTreeSet<String>,
     abutting: BTreeSet<Side>,
     blocks: Vec<Inner>,
+    matched: Vec<MatchedGroup>,
+    channels: Vec<PlacedChannels>,
 }
 
 /// A rectangle of a cell's message, or what is wrong with it: unset or
@@ -831,24 +876,31 @@ fn turn_of(rotation: i32, what: &str) -> std::result::Result<i32, String> {
 
 /// What [`flat`] reads beside a cell: the cells, the modules, and the
 /// cells that place the one that it reads, in turn, which it may not
-/// place again.
+/// place again; and, where it records them, the records of the blocks
+/// that it reads ([`crate::matched`]).
 struct Flattening<'a> {
     library: &'a Library,
     modules: &'a BTreeMap<String, Module>,
     path: Vec<String>,
     shapes: Vec<Shape>,
     rects: Vec<Rect>,
+    records: Option<matched::Records>,
 }
 
 /// The shapes of cell `name` of the library and of the cells that it
 /// places, at every depth, where `place` puts each, each on the net that
 /// `net` names its own by; and the rectangles of its box, its shapes' and
-/// its pins'; or what is wrong with them.
+/// its pins'; or what is wrong with them. The cell is block `block`'s, or,
+/// where it is none, a subcell's own drawing's, which is the layout's own:
+/// where `found` records, each block's records, of its own shapes, as
+/// [`matched::record`] makes them, each block that a cell places
+/// [`matched::Block::inside`] that cell's.
 fn flat(
     found: &mut Flattening<'_>,
     name: &str,
     place: &dyn Fn(&Rect) -> Rect,
     net: &dyn Fn(&str) -> String,
+    block: Option<&matched::Block>,
 ) -> std::result::Result<(), String> {
     let library = found.library;
     let Some(cell) = library.cells.iter().find(|c| c.name == name) else {
@@ -875,8 +927,10 @@ fn flat(
         ));
     }
     found.path.push(name.to_string());
+    let mut own = Vec::with_capacity(geometry.shapes.len());
     for (k, s) in geometry.shapes.iter().enumerate() {
-        let rect = place(&rect_of(&s.rect, &format!("{name}'s shapes[{k}]"))?);
+        let at = rect_of(&s.rect, &format!("{name}'s shapes[{k}]"))?;
+        let rect = place(&at);
         let on = if s.net.is_empty() {
             String::new()
         } else {
@@ -884,6 +938,21 @@ fn flat(
         };
         found.shapes.push(Shape::new(&s.layer, rect, &on));
         found.rects.push(rect);
+        own.push(matched::Own {
+            layer: &s.layer,
+            rect: at,
+            net: &s.net,
+        });
+    }
+    if let (Some(block), Some(records)) = (block, found.records.as_mut()) {
+        let read = matched::Read {
+            block,
+            cell: name,
+            geometry,
+            shapes: &own,
+            module: found.modules.get(name),
+        };
+        matched::record(records, &read, place, net)?;
     }
     for (k, p) in geometry.pins.iter().enumerate() {
         found
@@ -928,7 +997,8 @@ fn flat(
                 Some(outer) => net(outer),
                 None => net(&format!("{}/{n}", p.name)),
             };
-            flat(found, &p.cell, &placed, &within)?;
+            let inner = matched::Block::inside(block, &p.name);
+            flat(found, &p.cell, &placed, &within, Some(&inner))?;
         }
     }
     found.path.pop();
@@ -983,8 +1053,12 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         path: Vec::new(),
         shapes: Vec::new(),
         rects: Vec::new(),
+        records: Some(matched::Records::default()),
     };
-    flat(&mut found, module, &|r: &Rect| *r, &net)?;
+    // A block's cell is the block's own drawing; a subcell's is the
+    // layout's, and the blocks that it places are their own.
+    let block = subcell.is_none().then(|| matched::Block::placed(name));
+    flat(&mut found, module, &|r: &Rect| *r, &net, block.as_ref())?;
     let Some(bbox) = Rect::bounding(found.rects.iter().copied()) else {
         return Err(format!("its cell, {module}, draws nothing"));
     };
@@ -1033,6 +1107,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
     } else {
         Vec::new()
     };
+    let records = found.records.unwrap_or_default();
     Ok(Own {
         cell: module.clone(),
         shapes: found.shapes,
@@ -1041,6 +1116,8 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         opened,
         abutting,
         blocks,
+        channels: records.placed_channels(),
+        matched: records.groups,
     })
 }
 
@@ -1066,18 +1143,22 @@ fn inner_blocks(
             rotation: turn_of(p.rotation, &format!("{module}'s {}", p.name))?,
             mirror: p.mirror,
         };
+        // Its box alone: `own`'s flattening of the subcell's cell records
+        // it.
         let mut flattened = Flattening {
             library,
             modules: children.modules,
             path: vec![module.to_string()],
             shapes: Vec::new(),
             rects: Vec::new(),
+            records: None,
         };
         flat(
             &mut flattened,
             &p.cell,
             &|r: &Rect| inner.rect(r),
             &|n: &str| n.to_string(),
+            None,
         )?;
         let Some(bbox) = Rect::bounding(flattened.rects.iter().copied()) else {
             return Err(format!(
@@ -1214,6 +1295,8 @@ impl Standing {
                     ..b.clone()
                 })
                 .collect(),
+            matched: matched_moved(&own.matched, &|r: &Rect| transform.rect(r)),
+            channels: channels_moved(&own.channels, &|r: &Rect| transform.rect(r)),
         }
     }
 

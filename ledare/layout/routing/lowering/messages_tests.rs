@@ -703,6 +703,14 @@ fn the_rows_refuse_what_no_rows_give() {
             }),
             "rows[1].envelope: empty rectangle (0, 0)-(0, 0) um",
         ),
+        (
+            Box::new(|m| m.matched_groups[0].held[1].channels[0] = Default::default()),
+            "matched_groups[0].held[1].channels[0]: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
+            Box::new(|m| m.placed_channels[0].channels[2] = Default::default()),
+            "placed_channels[0].channels[2]: empty rectangle (0, 0)-(0, 0) um",
+        ),
     ];
     assert_refused(&written_rows(), rows_messages::rows_of_message, cases);
 }
@@ -2063,6 +2071,84 @@ fn the_written_rows_give_their_every_value() {
     );
     let sources: Vec<i32> = r.shapes.iter().map(|s| s.source).collect();
     assert_eq!(sources, [1, 0, 2]);
+    // The placed block's records, carried as written.
+    let [group] = r.matched_groups.as_slice() else {
+        panic!("one group: {:?}", r.matched_groups);
+    };
+    assert_eq!(
+        (
+            group.group.as_str(),
+            group.members.as_slice(),
+            group.no_unrelated_conductors,
+            group.equal_metal_coverage
+        ),
+        (
+            "XC:M1/M2",
+            &["XC/M1".to_string(), "XC/M2".to_string()][..],
+            true,
+            false
+        )
+    );
+    // A member: its path, its nets, its cell, its row and its channels.
+    type Held<'a> = (&'a str, &'a [String], &'a str, &'a str, &'a [Rect]);
+    let held: Vec<Held<'_>> = group
+        .held
+        .iter()
+        .map(|m| {
+            (
+                m.member.as_str(),
+                m.nets.as_slice(),
+                m.instance.as_str(),
+                m.row.as_str(),
+                m.channels.as_slice(),
+            )
+        })
+        .collect();
+    let nets = |n: &[&str]| n.iter().map(|n| n.to_string()).collect::<Vec<String>>();
+    let (m1, m2) = (
+        nets(&["XC/tail", "a", "vss"]),
+        nets(&["XC/tail", "b", "vss"]),
+    );
+    assert_eq!(
+        held,
+        [
+            (
+                "XC/M1",
+                m1.as_slice(),
+                "XC",
+                "upper",
+                &[
+                    Rect::new(-300, 300, -150, 800),
+                    Rect::new(150, 300, 300, 800)
+                ][..]
+            ),
+            (
+                "XC/M2",
+                m2.as_slice(),
+                "XC",
+                "upper",
+                &[Rect::new(-300, 1000, -150, 1500)][..]
+            ),
+        ]
+    );
+    let channels: Vec<(&str, &str, &[Rect])> = r
+        .placed_channels
+        .iter()
+        .map(|c| (c.instance.as_str(), c.row.as_str(), c.channels.as_slice()))
+        .collect();
+    assert_eq!(
+        channels,
+        [(
+            "XC",
+            "upper",
+            &[
+                Rect::new(-450, 300, -400, 800),
+                Rect::new(-300, 300, -150, 800),
+                Rect::new(150, 300, 300, 800),
+                Rect::new(-300, 1000, -150, 1500)
+            ][..]
+        )]
+    );
 }
 
 fn conflict(m: &mut lowering::RoomRequest) -> &mut lowering::Conflict {

@@ -3,15 +3,18 @@
 //! `rows_of_message`, `shape_of_message` and `object_of_message` decode
 //! them, with their refusals in its words and order: a gap, an alignment, a
 //! contact's kind, an object's role or a shape's source of no value; an
-//! empty rectangle; a shape's index outside `shapes`; and a name, or a
-//! shape, that a mapping holds twice. It reads no field against another:
-//! what the lowering reads so, the crate's `rows_of` checks.
+//! empty rectangle, a record's channel among them; a shape's index outside
+//! `shapes`; and a name, or a shape, that a mapping holds twice. It reads no
+//! field against another: what the lowering reads so, the crate's `rows_of`
+//! checks.
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use geometry::Rect;
 use lowered_rows::{Contact, Frame, Kind, Object, Role, Row, RowCell, Rows};
-use placed::{Align, Apart, Gap, Reach, StepReach, Stepped};
+use placed::{
+    Align, Apart, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach, Stepped,
+};
 use placed_rust_proto::ledare::rows as view;
 use python_format::repr;
 use shapes::Shape;
@@ -155,6 +158,48 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
         Some(align) => Some(align_of(align)?),
         None => None,
     };
+    let rects = |found: &[RectMessage], field: &str| -> Result<Vec<Rect>, String> {
+        found
+            .iter()
+            .enumerate()
+            .map(|(k, r)| rect_of(r, &format!("{field}[{k}]")))
+            .collect()
+    };
+    let mut matched_groups = Vec::with_capacity(message.matched_groups.len());
+    for (i, g) in message.matched_groups.iter().enumerate() {
+        let mut held = Vec::with_capacity(g.held.len());
+        for (j, m) in g.held.iter().enumerate() {
+            held.push(MatchedMember {
+                member: m.member.clone(),
+                nets: m.nets.clone(),
+                instance: m.instance.clone(),
+                row: m.row.clone(),
+                channels: rects(
+                    &m.channels,
+                    &format!("matched_groups[{i}].held[{j}].channels"),
+                )?,
+            });
+        }
+        matched_groups.push(MatchedGroup {
+            group: g.group.clone(),
+            members: g.members.clone(),
+            no_unrelated_conductors: g.no_unrelated_conductors,
+            equal_metal_coverage: g.equal_metal_coverage,
+            held,
+        });
+    }
+    let placed_channels = message
+        .placed_channels
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            Ok(PlacedChannels {
+                instance: c.instance.clone(),
+                row: c.row.clone(),
+                channels: rects(&c.channels, &format!("placed_channels[{i}].channels"))?,
+            })
+        })
+        .collect::<Result<Vec<PlacedChannels>, String>>()?;
     Ok(Rows {
         rows,
         frames,
@@ -170,6 +215,8 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
         frame_gaps,
         align,
         shapes,
+        matched_groups,
+        placed_channels,
     })
 }
 

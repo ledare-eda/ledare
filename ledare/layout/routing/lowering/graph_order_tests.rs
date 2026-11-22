@@ -237,6 +237,8 @@ fn native_request(
                 frame_gaps: Vec::new(),
                 align: None,
                 shapes: Vec::new(),
+                matched_groups: Vec::new(),
+                placed_channels: Vec::new(),
             }),
         },
         graph: Graph::default(),

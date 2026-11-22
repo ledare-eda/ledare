@@ -3,7 +3,9 @@ routing lowering both read, apart from the placement: the gaps between rows
 and between frames as a layout states them (`AtLeast`, `at_least`, `auto`,
 `Gap`), where frames side by side are aligned (`Align`), the latch-up
 reaches and steps that placement measures (`Reach`, `Apart`, `StepReach`,
-`Stepped`), the error of rows that can't be placed as declared
+`Stepped`), the records of the blocks that rows of cells place, their
+matched groups and their channels (`MatchedGroup`, `MatchedMember`,
+`PlacedChannels`), the error of rows that can't be placed as declared
 (`RowsError`), which `AtLeast` raises, and what both read of the gaps and
 the frames (`free`, `adjacent`, `aligned`). native.py and declarations.py
 re-export them.
@@ -23,6 +25,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ledare.layout import _core
+from ledare.layout.geometry import Rect
 
 
 class RowsError(ValueError):
@@ -113,6 +116,57 @@ class Stepped:
 
     row: str
     steps: tuple[StepReach, ...]
+
+
+@dataclass(frozen=True)
+class MatchedMember:
+    """A MOSFET member of a placed block's matched group (`MatchedGroup`,
+    placed.proto's `MatchedMember`): ``member``, its path, "XC/M1"; its
+    terminals' nets as the layout names them, sorted, each once, a net that
+    the instances join to one of the layout's by that one and any other by
+    its path, as the matching test (`Nets`) names them; the cell of the row
+    of cells that holds it, ``instance``, as `NativeRows.object_cells` names
+    that cell, the block that the row places, or, through a subcell, the
+    block that the subcell places; the row that places it, which it moves
+    with; and its fingers' channels where the rows put them, from the
+    bottom left, as fingers.py recognises them in its block's own cell."""
+
+    member: str
+    nets: tuple[str, ...]
+    instance: str
+    row: str
+    channels: tuple[Rect, ...]
+
+
+@dataclass(frozen=True)
+class MatchedGroup:
+    """A matched group of a block that the rows of cells place, at any
+    depth, inside subcells too, that asks for no unrelated conductors or
+    for equal metal coverage over its gates and has two MOSFET members or
+    more (placed.proto's `MatchedGroup`, rows/matched.rs): its name as the
+    matching test names it, "XC:M1/M2"; every member by its path, in that
+    order, as a waiver names a group whole; what it asks for; and its
+    MOSFET members with their gates (``held``), in ``members``' order."""
+
+    group: str
+    members: tuple[str, ...]
+    no_unrelated_conductors: bool
+    equal_metal_coverage: bool
+    held: tuple[MatchedMember, ...]
+
+
+@dataclass(frozen=True)
+class PlacedChannels:
+    """The channels that one cell of a row of cells draws, at any depth, by
+    provenance (placed.proto's `PlacedChannels`): the cell, as
+    `MatchedMember.instance` names it, its row, and every diffusion shape of
+    no net that its drawing and its blocks' drew, before any device is
+    recognised, a dummy's and parallel devices' fingers among them, from
+    the bottom left."""
+
+    instance: str
+    row: str
+    channels: tuple[Rect, ...]
 
 
 # What the placement's rows (`native.NativeRows`) and the lowering's own

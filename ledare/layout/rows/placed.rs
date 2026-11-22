@@ -9,6 +9,9 @@
 //!   steps that placement measures ([`Reach`], [`Apart`], [`StepReach`],
 //!   [`Stepped`]), and what both read of the gaps and the frames
 //!   ([`adjacent`], [`aligned`]).
+//! - The records of the blocks that rows of cells place: their matched
+//!   groups with their members' gates ([`MatchedGroup`], [`MatchedMember`])
+//!   and their channels by provenance ([`PlacedChannels`]).
 //! - [`facing`]: which shapes of frames side by side face each other, and
 //!   the space that placement keeps between them across.
 //! - [`window`]: a pin's landing window on a row's metal.
@@ -97,6 +100,51 @@ pub struct StepReach {
 pub struct Stepped {
     pub row: String,
     pub steps: Vec<StepReach>,
+}
+
+/// A placed block's matched group, which the rows record for the lowering
+/// that routes over it (placed.proto's `MatchedGroup`): its name as the
+/// matching test names it, "XC:M1/M2"; every member by its path, in that
+/// order; whether it asks for no unrelated conductors and for equal metal
+/// coverage over its gates; and its MOSFET members with their gates.
+///
+/// Mirrored: `ledare.layout.rows.placed.MatchedGroup`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchedGroup {
+    pub group: String,
+    pub members: Vec<String>,
+    pub no_unrelated_conductors: bool,
+    pub equal_metal_coverage: bool,
+    pub held: Vec<MatchedMember>,
+}
+
+/// A MOSFET member of a placed block's matched group (placed.proto's
+/// `MatchedMember`): its path, its terminals' nets in the layout's names,
+/// sorted, each once, the cell of the row of cells that holds it, as
+/// `Object.cells` names that cell, the row that places it, and its fingers'
+/// channels where the rows put them, from the bottom left.
+///
+/// Mirrored: `ledare.layout.rows.placed.MatchedMember`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchedMember {
+    pub member: String,
+    pub nets: Vec<String>,
+    pub instance: String,
+    pub row: String,
+    pub channels: Vec<geometry::Rect>,
+}
+
+/// The channels that one cell of a row of cells draws, at any depth, by
+/// provenance (placed.proto's `PlacedChannels`): the cell, as
+/// [`MatchedMember::instance`] names it, its row, and every diffusion shape
+/// of no net of its drawing's and its blocks', from the bottom left.
+///
+/// Mirrored: `ledare.layout.rows.placed.PlacedChannels`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedChannels {
+    pub instance: String,
+    pub row: String,
+    pub channels: Vec<geometry::Rect>,
 }
 
 /// A shape's bottom or top as frames side by side read it: the row that
