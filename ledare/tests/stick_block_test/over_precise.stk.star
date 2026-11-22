@@ -2,10 +2,10 @@
 
 X1, `precise`, in a row of cells, its pins passed through as the block's,
 crossed by two nets of the block's own, a and n, each a column on m4, which
-X1 leaves open, from the cell's bottom edge to its top, a left of n and held
-at the cell's left edge by a stub to it, where the diagram holds both within
-X1's width. Where the lowering doesn't keep them off X1's gates, n stands over
-M1's on gf180mcuD, and a over M1's and n over M2's on sky130A. The script
+X1 leaves open, from the cell's bottom edge to its top, a left of n, each held
+within X1's row by its points, as the diagram writes both between the row's
+ends, so that the script draws what the diagram draws. Where the lowering
+doesn't keep them off X1's gates, n stands over M1's on gf180mcuD. The script
 states X1's group by its members' paths as its parameters say. Where it
 states the same metal at equal coverage, or nothing and says so
 (`unequal`), it crosses the pair with a wide column of g instead, X1's gate
@@ -21,22 +21,19 @@ def _column(net):
     export(net, column, run = True)
     return column
 
-def _edge_column(net):
-    """`net`'s column as `_column` draws it, held at the cell's left edge by a stub to it.
+def _held_column(net):
+    """`net`'s column on m4 across X1's row, held within it by its points.
 
-    Its stub runs on m4 from a corner on the column left to the edge: what
-    holds the column across x, where a diagram holds it within its row's
-    ends, as no word of a script's states that hold.
+    From the cell's bottom edge to its top, its pin its whole run, as the
+    diagram writes a column between the row's ends: its edges top first, as
+    Stick's expansion writes them.
     """
-    bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
     top = boundary(net + "_top", layer = "m4", side = "top")
-    corner = junction(net + "_corner", layer = "m4")
-    edge = boundary(net + "_edge", layer = "m4", side = "left")
-    segment(net + "_stub", corner, edge, layer = "m4", direction = "left")
-    lower = segment(net + "_lower", bottom, corner, layer = "m4", direction = "up")
-    upper = segment(net + "_upper", corner, top, layer = "m4", direction = "up")
-    export(net, lower, run = True)
-    return upper
+    bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
+    column = segment(net + "_column", bottom, top, layer = "m4", direction = "up")
+    export(net, column, run = True)
+    within(column, bound("xp"), points = True)
+    return column
 
 def layout():
     """X1's row of cells, the columns over it or beside it, the pins and the statement."""
@@ -66,7 +63,7 @@ def layout():
         left_of(bound("xp"), a_column)
         left_of(bound("xp"), n_column)
     else:
-        left_of(_edge_column("a"), _column("n"), layers = ["m4"])
+        left_of(_held_column("a"), _held_column("n"), layers = ["m4"], own = True)
 
     # X1's pins passed through as the block's, but g's, which the crossing
     # column pins.

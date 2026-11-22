@@ -1,8 +1,10 @@
 """`most_gap` and `no_end_pads` with `at`, as a diagram states them: two
 columns, a junction and a column, and the vias where the columns join their
-wires, listed out of order. The comparison holds the distances and the
-statement to the diagram's, each name of the script's taken as the
-diagram's name of the same thing."""
+wires, listed out of order; and each column held within the rows whose
+heights it reaches, as the diagram writes it between their ends. The
+comparison holds the distances, the withins and the statement to the
+diagram's, each name of the script's taken as the diagram's name of the
+same thing."""
 
 def _output(net, bend = None):
     """`net`'s contact on the pair, its wire on m2 and its column.
@@ -30,6 +32,11 @@ def _output(net, bend = None):
     segment(net + "_wire", start, joint, layer = "m2", direction = "right")
     top = boundary(net + "_top", layer = "m3", side = "top")
     column = segment(net + "_column", joint, top, layer = "m3", direction = "up")
+
+    # Within each row whose height it reaches, as the diagram writes it
+    # between the rows' ends.
+    for row in ["top", "loads"]:
+        within(column, bound(row), points = True)
     return turn, joint, column
 
 def layout():

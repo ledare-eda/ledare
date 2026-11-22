@@ -297,6 +297,27 @@ class DrawTest(unittest.TestCase):
         )
         self.assertTrue(written.expanded.graph.nodes)
 
+    def test_each_rows_offset_is_placed_at_its_rows_word(self) -> None:
+        """The provenance traces every object of the placed rows with its
+        row, as Stick's expansion traces a diagram's, so that a conflict
+        places each row's offset, `$row.<row>`, at the call of its row's
+        word (`diagram.variables`), and each of the rows' objects that the
+        lowering names, a tap's rail and a contact's support among them."""
+        written = _layout("transistor").written(Stated(), _gf180())
+        text = _Files.scripts["transistor"].read_bytes()
+        found = diagram.variables(written.expanded)
+        for row, call in (
+            ("ground", b'rail("ground", "s")'),
+            ("m1", b'row("m1", "M1", sd = "up")'),
+        ):
+            with self.subTest(row=row):
+                place = found["$row." + row]
+                self.assertEqual(text[place.start : place.end], call)
+        traced = {o.name: o.row for o in written.expanded.provenance if o.row}
+        self.assertEqual(traced["native.ground.rail"], "ground")
+        self.assertEqual(traced["row.m1"], "m1")
+        self.assertTrue(any(n.startswith("native.m1.d.sd.") for n in traced))
+
     def test_the_drawing_gives_its_graph_and_what_the_lowering_drew(self) -> None:
         """The layout, finished, with the host's `Expanded`, the one that
         `written` reads, and what the lowering drew of it: each of its

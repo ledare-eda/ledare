@@ -129,9 +129,10 @@ pub struct Outputs {
     /// The rows as placed.
     pub rows: Rows,
     /// The routing IR and the layout's statements, each name's provenance,
-    /// the abutting edges, the pins' places and the layers left open, and
-    /// of rows of cells the pins passed through, the meets and the fill's
-    /// exclusions; its frames' index and `freed` empty, as a script has no
+    /// the abutting edges, the pins' places, the layers left open and
+    /// whether the drawing is its own image top to bottom, and of rows of
+    /// cells the pins passed through, the meets and the fill's exclusions;
+    /// its frames' index and `freed` empty, as a script has no
     /// tracks, and `unpaired` empty, as an image attaches each of its
     /// terminals by name.
     pub expanded: Expanded,

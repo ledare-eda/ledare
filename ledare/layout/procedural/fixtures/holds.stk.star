@@ -1,0 +1,29 @@
+"""The holds beside the orders, as Stick's expansion writes them of a
+diagram: a column held within the rows that it crosses by its points, a
+strap's landing flush with its rail's right end on m1, the column ordered
+of its own shapes against a contact's support, which no wire takes; the
+drawing its own image top to bottom; and the gaps of the rows about the
+pair held alike."""
+
+def layout():
+    """The rows, a strap on the ground rail, a column and the holds."""
+    rows = place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+    pin = terminal("strap.pin", source = "ground.rail")
+    landing = via("strap/ground", bottom = "m1", top = "m2", at = pin)
+    within(landing, rail_bound("ground"), end = "right", layers = ["m1"])
+    foot = via("foot", bottom = "m2", top = "m3")
+    segment("strap", landing, foot, layer = "m2", direction = "right")
+    edge = boundary("edge", layer = "m3", side = "top")
+    column = segment("column", foot, edge, layer = "m3", direction = "up")
+    for held in ["tail", "pair", "loads", "top"]:
+        within(column, bound(held), points = True)
+    [outp] = [name for name in rows.pins if name.startswith("pair.outp.sd.")]
+    left_of(support(outp), column, own = True)
+    top_to_bottom()
+    alike([("loads", "pair"), ("pair", "tail")], why = "the pair's gaps, alike above and below")

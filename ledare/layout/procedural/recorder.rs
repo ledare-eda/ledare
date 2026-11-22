@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::OpenLayers;
-use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion, Meeting, PassedPin};
+use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion, Meeting, Origin, PassedPin};
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
+use placed_rust_proto::ledare::rows::object::Role;
 use placement_rust_proto::ledare::rows::Declarations;
 use procedural_host::Place;
 use rows::declarations::Pins;
@@ -17,7 +18,7 @@ use statements_rust_proto::ledare::{Statement, Statements, TwoCuts, statement, t
 
 use crate::host::Outputs;
 use crate::stating::two_cuts;
-use crate::things::{Axis, Routing};
+use crate::things::{Axis, Routing, origin};
 
 /// A row as its word declared it, which states nothing until `place_rows`
 /// takes it.
@@ -108,6 +109,10 @@ pub(crate) enum Goes {
     /// A via's two cuts, `cuts`, which the `Expanded` holds in one
     /// statement of each axis.
     Cuts { via: String, along: Axis },
+    /// Gaps between rows held alike (`alike`), which the `Expanded` holds
+    /// after the vias' cuts, as Stick's expansion writes the gaps that a
+    /// diagram's symmetry statements keep each other's images.
+    Alike,
 }
 
 /// Where a statement was stated: the call of its word, or the parameters'
@@ -149,6 +154,48 @@ pub(crate) struct PathsStated {
     pub blocks: Vec<String>,
     /// The call of its word.
     pub place: Place,
+}
+
+/// The provenance of each object of the placed rows `rows` that the
+/// lowering may name, whatever names it: a row's bound, a tap row's rail, a
+/// row's metal and a pin's support, each found by its row and its role
+/// (`Object.row`, `Object.role`), never by its name's spelling, at the call
+/// of its row's word among `declared`, with its row (`Origin.row`), in the
+/// placed rows' order, as Stick's expansion traces a diagram's at its
+/// band's definition (expansion/expand.rs, `row_objects`): so that a
+/// report of a lowering places every object that it names, as its
+/// completion names objects that no order of the script's does, and each
+/// row's offset (`$row.<row>`, diagram.py's `variables`). An object of a
+/// row that no word declared has none, as Stick's of a row that no band
+/// names.
+fn row_objects(rows: &Rows, declared: &[Declared]) -> Vec<Origin> {
+    let mut found = Vec::new();
+    for object in &rows.objects {
+        let Some(row) = declared.iter().find(|d| d.name == object.row) else {
+            continue;
+        };
+        let (name, net) = (&object.row, &object.net);
+        let what = match object.role.as_known() {
+            Some(Role::BOUND) => format!("the bound of the row `{name}`, as the rows place it"),
+            Some(Role::RAIL) => format!("the rail of the row `{name}`, as the rows place it"),
+            Some(Role::METAL) if matches!(row.row, Native::Instances(_)) => format!(
+                "the metal on {net:?} of the row `{name}`'s cells on a layer that they leave \
+                 open, as the rows place it"
+            ),
+            Some(Role::METAL) => {
+                format!("the metal on {net:?} of the row `{name}`, as the rows place it")
+            }
+            Some(Role::SUPPORT) => format!(
+                "the support of the rows' pin `{}`, as the rows place it",
+                object.name.strip_prefix("native.").unwrap_or(&object.name)
+            ),
+            _ => continue,
+        };
+        let mut traced = origin(&object.name, &row.place, &what);
+        traced.row = object.row.clone();
+        found.push(traced);
+    }
+    found
 }
 
 /// What the script's calls stated, in their order.
@@ -194,6 +241,9 @@ pub(crate) struct Recorder {
     /// The terminals that `export` passed through, by their index among
     /// the routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
+    /// The call of `top_to_bottom`, where the script states that its
+    /// drawing is its own image top to bottom (`Expanded.top_to_bottom`).
+    pub top_to_bottom: Option<Place>,
 }
 
 impl Recorder {
@@ -231,6 +281,7 @@ impl Recorder {
             passed: Vec::new(),
             passed_at: BTreeMap::new(),
             exported: BTreeSet::new(),
+            top_to_bottom: None,
         }
     }
 
@@ -261,14 +312,17 @@ impl Recorder {
     /// statements, the parameters' first; and the `Expanded`, its graph in
     /// the order of the calls with each name's provenance, and the layout's
     /// statements in the order of their calls, then one of two cuts for
-    /// each axis, at its vias in the order of their calls, the layers
-    /// left open, an entry for each call of `leave_open`, in their order,
-    /// and of rows of cells the cells' pins that `export` passes, each
-    /// meet's sets as placed and each `exclude_fill`'s instances, in the
-    /// order of their calls, as Stick's expansion writes a diagram's.
+    /// each axis, at its vias in the order of their calls, then each
+    /// `alike`'s, in the order of their calls, the layers left open, an
+    /// entry for each call of `leave_open`, in their order, whether the
+    /// drawing is its own image top to bottom, and of rows of cells the
+    /// cells' pins that `export` passes, each meet's sets as placed and each
+    /// `exclude_fill`'s instances, in the order of their calls, as Stick's
+    /// expansion writes a diagram's.
     pub fn into_outputs(self) -> Outputs {
         let rows_statements = self.going(&Goes::Rows);
         let mut layout_statements = self.going(&Goes::Layout);
+        let alike = self.going(&Goes::Alike);
         for (axis, vias) in two_cuts(&self.origins) {
             layout_statements.push(Statement {
                 kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
@@ -282,7 +336,11 @@ impl Recorder {
                 ..Default::default()
             });
         }
-        let provenance = self.routing.provenance();
+        layout_statements.extend(alike);
+        let mut provenance = self.routing.provenance();
+        if let Some(placed) = &self.placed {
+            provenance.extend(row_objects(&placed.rows, &self.rows));
+        }
         let placed = self.placed.unwrap_or_else(|| Placed {
             place: Place::end(""),
             declarations: Declarations::default(),
@@ -317,6 +375,7 @@ impl Recorder {
                     .into_iter()
                     .map(|(opened, _)| opened)
                     .collect(),
+                top_to_bottom: self.top_to_bottom.is_some(),
                 passed: self.passed,
                 meets: placed.meetings,
                 fill_exclusions,

@@ -23,6 +23,7 @@ use graph_rust_proto::ledare::routing::{
     Segment as SegmentMessage, Via as ViaMessage, correspondence, native_access, node, pin,
     segment,
 };
+use placed_rust_proto::ledare::rows::object::Role;
 use procedural_host::Place;
 
 /// How a terminal's metal meets its source's native metal (graph.proto's
@@ -304,9 +305,13 @@ pub(crate) enum Kind {
     Segment(Segment),
     Access(Access),
     Collector(Collector),
-    /// A row's bound, the rows' object named `name` of row `row`.
+    /// A rows' object of row `row`, which orders and withins name, of its
+    /// role (placed.proto's `Object.Role`): the row's bound (`bound`), a
+    /// tap row's rail as placed (`rail_bound`) or a pin's support
+    /// (`support`).
     Bound {
         row: String,
+        role: Role,
     },
     Image(Image),
 }
@@ -363,7 +368,10 @@ impl Drop for Thing {
     /// thing holds after it, never by Rust's: a via may stand at a via that
     /// stands at a via, as deep as a script makes them.
     fn drop(&mut self) {
-        let bare = || Kind::Bound { row: String::new() };
+        let bare = || Kind::Bound {
+            row: String::new(),
+            role: Role::BOUND,
+        };
         let mut stack = moved_parts(std::mem::replace(&mut self.kind, bare()));
         while let Some(part) = stack.pop() {
             if let Some(mut thing) = Arc::into_inner(part) {
@@ -384,7 +392,11 @@ impl Thing {
             Kind::Segment(_) => "segment",
             Kind::Access(_) => "access",
             Kind::Collector(_) => "collector",
-            Kind::Bound { .. } => "bound",
+            Kind::Bound { role, .. } => match role {
+                Role::RAIL => "rail_bound",
+                Role::SUPPORT => "support",
+                _ => "bound",
+            },
             Kind::Image(_) => "image",
         }
     }
@@ -471,10 +483,8 @@ pub(crate) struct Routing {
     pub spacings: Vec<Origin>,
     pub widths: Vec<Origin>,
     pub same_metals: Vec<Origin>,
+    pub withins: Vec<Origin>,
     pub distances: Vec<Origin>,
-    /// The rows' objects that the orders name, in the order first named.
-    pub objects: Vec<Origin>,
-    objects_named: BTreeSet<String>,
 }
 
 /// The provenance of `name`, made at `place`, which is `what`.
@@ -675,15 +685,6 @@ impl Routing {
         }
     }
 
-    /// Records the provenance of `bound`, a row's bound that an order
-    /// names, once, where it is first named.
-    pub fn name_object(&mut self, bound: &Thing) {
-        if self.objects_named.insert(bound.name.clone()) {
-            self.objects
-                .push(origin(&bound.name, &bound.place, &bound.what));
-        }
-    }
-
     /// Whether the graph holds `thing`.
     pub fn holds(&self, thing: &Thing) -> bool {
         self.written.contains(&thing.index)
@@ -691,8 +692,9 @@ impl Routing {
 
     /// The provenance of every name of the graph, in the graph's order:
     /// nodes, segments, accesses, orders, correspondences, spacings, widths,
-    /// same metals and distances, then the rows' objects that the orders
-    /// name.
+    /// same metals, withins and distances; the rows' objects, which the
+    /// recorder traces from the placed rows (`recorder::row_objects`), after
+    /// them.
     pub fn provenance(&self) -> Vec<Origin> {
         [
             &self.nodes,
@@ -703,8 +705,8 @@ impl Routing {
             &self.spacings,
             &self.widths,
             &self.same_metals,
+            &self.withins,
             &self.distances,
-            &self.objects,
         ]
         .into_iter()
         .flatten()

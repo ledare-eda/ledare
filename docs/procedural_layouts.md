@@ -228,9 +228,12 @@ tap row's rail, the block's own metal, and its pieces are one pin where
 `export(net, piece, parts = [end, ...])` names them, the rectangle that they
 cover (drawing/railed.stk.star). `gate` refuses a row of cells, which has no
 gate straps. A cell's pin enters the graph with the first thing that meets it,
-so one that nothing meets and no `export` passes is refused after the run.
-`export` of a cell's pin passes it through as the block's pin of its net's port,
-as a diagram's `pass_through` does: the drawing draws a copy of the pin's metal,
+so one that nothing meets and no `export` passes is refused after the run, and
+one that only `export` passes is no node that an order can name: an order names
+its support, `support(pin)`, the pin's terminal as the rows place it, as Stick's
+expansion orders a column against a cell's pin ([Holds](#holds)). `export` of a
+cell's pin passes it through as the block's pin of its net's port, as a
+diagram's `pass_through` does: the drawing draws a copy of the pin's metal,
 pinned as the port, where the rows stand once the graph is lowered; of a port
 that the schematic places at an edge, only the pins that reach that edge of the
 drawn cell, where one does, as `stacked` passes `q`'s four pins and the drawing
@@ -297,7 +300,7 @@ its ties by:
 | `terminal` | its name | `source`, `native_area = False` | a node at a placed pin |
 | `contacts` | a row's name, a net |  | the row's contacts of the net, left to right |
 | `gate` | a row's name, a net |  | the row's gate straps of the net, left to right |
-| `bound` | a row's name |  | the row's bound, `row.<name>`, for orders |
+| `bound` | a row's name |  | the row's bound, `row.<name>`, for orders and withins |
 | `junction` | its name | `layer`, `reaching = False` | a junction |
 | `boundary` | its name | `layer`, `side` | a point at the cell's edge |
 | `via` | its name | `bottom`, `top`, `at = None`, `cuts = None` | a via |
@@ -307,8 +310,11 @@ its ties by:
 | `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `export` | a port's net, a segment or a terminal | `run = False`, `parts = []` | None; of a cell's pin, the pin passed through |
-| `left_of`, `above` | two things or more | `layers = []`, `name = None` | None |
+| `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
 | `most_gap` | two things, nm or None |  | None |
+| `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False` | None |
+| `rail_bound` | a tap row's name |  | its rail, `native.<row>.rail`, for orders and withins |
+| `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
 
 - **A thing is a handle:** a word takes the handles that others give, so a
   misspelt variable fails as a name that nothing binds, and a composite's parts
@@ -325,10 +331,18 @@ its ties by:
   (`attach`, a dict), about the centre of two terminals (`about`), free on the
   axes in `free`: one side is made from the other.
 - **`left_of` and `above`** are one order of their things, left to right or from
-  the top down, named `name` or else by their text. A graph's order from the
-  bottom up is `above` of its items reversed. A script orders only what it
-  states, so it has no `unordered`, which frees a diagram's column from an order
-  that its columns' text writes.
+  the top down, named `name` or else by their text: the graph's nodes and
+  segments, and the rows' objects, a row's `bound`, a tap row's `rail_bound` and
+  a pin's `support`. `own = True` orders their own shapes alone, their pads
+  apart (graph.proto's `SpatialOrder.own`), as Stick's expansion orders a
+  column's run against what it passes, a wire's body apart from its end pads.
+  `label` is how the lowering's reasons name it (`SpatialOrder.label`), as a
+  diagram's order carries its statement's text, `left_of(a, b)`, for a script
+  that means to write a diagram's order exactly; without it the label is empty,
+  and the lowering names the order by its name. A graph's order from the bottom
+  up is `above` of its items reversed. A script orders only what it states, so
+  it has no `unordered`, which frees a diagram's column from an order that its
+  columns' text writes.
 - **`most_gap(a, b, length)`** is Stick's: the graph's distance, `a` and `b` at
   most `length` nm apart across x, each held by its point, so each is a via, a
   junction, a terminal or a segment that runs up or down, whose ends share an x;
@@ -382,6 +396,51 @@ def layout():
     export("outp", side.counterpart(drain_column))
 ```
 
+## Holds
+
+A diagram's columns, rails and straps hold their places by where its text writes
+them, and Stick's expansion writes those holds into the graph; a script states
+each, as it states the graph:
+
+- **`within(item, object)`** is the graph's within (graph.proto's `Within`):
+  `item`, a via or a segment, held across x within `object`, a rows' object, its
+  own shapes between the object's edges, on `layers` where it names some, and
+  flush with its `end`, `"left"` or `"right"`, where it names one; or with
+  `points = True` its points, a via's, a junction's or a segment's two ends',
+  between the edges, its wire and pads free to stand past them by up to half
+  their width. A column that a diagram writes between a row's `left_end` and
+  `right_end` is held so by its points,
+  `within(column, bound("xp"), points = True)` for each row whose height it
+  reaches, and a strap's landing on a rail's end flush with that end on the
+  rail's metal,
+  `within(landing, rail_bound("ground"), end = "right", layers = ["m1"])`. It is
+  named and labelled by its text, `within("<item>", "<object>", ...)`, the names
+  quoted. A junction without `points`, an end or layers with `points`, a layer
+  that the PDK doesn't draw, one twice, one where the item has no shape, and a
+  second within of the same text are refused at the call, as the lowering
+  refuses the first two.
+- **`rail_bound(row)`** is a tap row's rail as the rows place it,
+  `native.<row>.rail`, which Stick holds and orders what has metal on m1 by the
+  row against, where the row's `bound` stands for its own layers. A row without
+  a rail is refused.
+- **`support(pin)`** is a pin's support, `native.<pin>`, the rows' object that
+  stands for its terminal as the rows place it: a contact's, a passive's
+  terminal's or a cell's pin's, by the pin's name or by a terminal at it. Stick
+  orders a column against each contact that `left_of(column, contact_set(...))`
+  names, and against a cell's pin that it stands on, by its support; a script
+  names the contacts by name, so that no terminal of theirs joins the graph
+  unmet, and a cell's pin that only `export` takes, which is no node of the
+  graph, by its support: an order or a statement of a choice that names a
+  terminal at a cell's pin that nothing meets is refused after the run, saying
+  so. A tap row's rail has no support, `rail_bound` standing for it.
+
+`//ledare/layout/stick:procedural_comparisons_test` holds the withins and the
+orders against supports that `holds.stk.star` and `gaps_and_pads.stk.star` write
+to those that Stick's expansion writes of a diagram of the same columns, straps
+and statement, field by field; //ledare/tests/stick_block_test's
+`over_precise_script` holds its columns of a and n within X1's row, and draws
+what its diagram, `over_precise`, draws.
+
 ## Statements
 
 A script states the layout's other statements with Stick's words, each checked
@@ -391,8 +450,9 @@ at its call as `Layout.state` checks it: `spacing`, `width`, `same_metal`,
 parameters' `ledare.EdgePin`s), `leave_open` (below) and `cut_choices`; and the
 values of choices that the lowering leaves open,
 `order(first, second, relation, layers = [])` and
-`side(via, other, relation, layer =, shape = None)`. A via's room for two cuts
-is `cuts = "two_x"` or `"two_y"` on the words that make vias.
+`side(via, other, relation, layer =, shape = None)`, whose things are a node, a
+segment or a rows' object, as an order's. A via's room for two cuts is
+`cuts = "two_x"` or `"two_y"` on the words that make vias.
 `no_end_pads(nets = [...], layers = [...], why = ...)` and
 `no_end_pads(at = [...], layers = [...], why = ...)` are Stick's: the vias of
 `nets` keep no end pads on `layers`, every net and every metal where either is
@@ -454,6 +514,24 @@ A statement's image under the schematic's symmetry, as a net's relaxation and
 its image's, may be stated by a later call: the host checks the images after the
 script has run, and the drawing step states the statements together.
 
+**What a diagram's symmetry statements say of the drawing as a whole a script
+states itself,** as it states its images:
+
+- **`top_to_bottom()`** states that the drawing is its own image top to bottom
+  as a whole (`Expanded.top_to_bottom`), as a diagram's one frame does by
+  `mirror_y` without `within`: the drawing marks the cell so, and the block's
+  fill is mirrored across its middle row too. Stated twice is refused.
+- **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
+  two rows, the upper first,
+  `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (`Layout.state`'s
+  `Alike`), as Stick's expansion holds the gaps that a diagram's symmetry
+  statements keep each other's images, and the `Expanded` holds it after the
+  vias' cuts, as Stick's does. Checked at its call as `Layout.state` checks it,
+  once the rows are placed: two gaps or more, each of two neighbouring rows,
+  each once, and a reason. As Stick's expansion refuses them, so is a set whose
+  pinned gaps the rows place at different widths, or that holds one wider than a
+  pinned one, which no gap can move to meet.
+
 ## Errors and bounds
 
 An error stands at the call that made it, rendered with the script's path, line
@@ -462,9 +540,14 @@ own functions that made it, `called here`, as a schematic script's
 ([schematic_scripts.md](schematic_scripts.md#errors-and-bounds)). Each word
 checks its arguments as the IR's own checks would; the rows' own problems stand
 at their row's word; after the run, the host checks that the rows were placed,
-that `place_rows` took every row, that something meets every terminal, and the
+that `place_rows` took every row, that something meets every terminal, that no
+order or statement of a choice names a cell's pin that nothing meets, and the
 statements' images. A conflict of the lowering's names each of the script's
-things with its place, and shows each place's line with its callers:
+things with its place, each of the placed rows' objects, a row's bound, its
+rail, its metal or a pin's support, and each row's offset, `$row.<row>`, at the
+call of its row's word, as the `Expanded`'s provenance traces every object of
+the placed rows with its row, as Stick's expansion traces a diagram's, and shows
+each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:

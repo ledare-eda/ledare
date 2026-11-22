@@ -47,6 +47,7 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.cap: capacitor.stk.star:5:17: the bound of the row `cap`, as the rows place it
 
 == capacitors_contacts_left_out.stk.star
 capacitors_contacts_left_out.stk.star:4:5: `capacitors` takes `contacts = `, which is left out
@@ -137,6 +138,8 @@ provenance:
   vss_fall: cells_dac.stk.star:29:12: the segment `vss_fall` on m2, from `vss_rise` down to `vss_bottom`
   vss_side.vss_fall: cells_dac.stk.star:36:12: the image of the segment `vss_fall` under the image `vss_side`
   vss_side: cells_dac.stk.star:36:12: the image `vss_side`, mirror_x of 2 things
+  row.comparator: cells_dac.stk.star:15:18: the bound of the row `comparator`, as the rows place it
+  row.arrays: cells_dac.stk.star:16:14: the bound of the row `arrays`, as the rows place it
 
 == cells_exclude_fill_blank.stk.star on sky130A
 cells_exclude_fill_blank.stk.star:7:5: a blank `why`: say why the rows' cells keep the fill out, which the sign-off table names
@@ -177,6 +180,54 @@ cells_export_twice.stk.star:12:5: `export` passes the cell's pin `comparator.XC.
 cells_gate.stk.star:10:5: `comparator` is a row of cells, which has no gates: its cells' pins are its contacts, `contacts(row, net)`
     gate("comparator", "vdd")
     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_holds.stk.star on sky130A
+declarations:
+  frame ""
+    instances('XC', name='comparator') at cells_holds.stk.star:14
+    instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_holds.stk.star:15
+    gaps 0
+  meet contact_set("comparator", "topp") above contact_set(left("arrays"), "topp") at cells_holds.stk.star:16
+  meet contact_set("comparator", "topn") above contact_set(right("arrays"), "topn") at cells_holds.stk.star:17
+rows' statements:
+rows:
+  row "comparator" offset 1200 envelope -1500 1200 2000 3200
+  row "arrays" offset 0 envelope -1800 0 1800 1200
+pins:
+  comparator.XC.vss vss on m1 at -1500 1200 2000 1500
+  comparator.XC.vdd vdd on m1 at -1500 2900 2000 3200
+  comparator.XC.inp topp on m3 at -700 1200 -400 1600
+  comparator.XC.inn topn on m3 at 400 1200 700 1600
+  arrays.XP.vss vss on m1 at -1800 0 -200 300
+  arrays.XP.top topp on m3 at -700 800 -400 1200
+  arrays.XN.vss vss on m1 at 200 0 1800 300
+  arrays.XN.top topn on m3 at 400 800 700 1200
+nodes:
+  boundary vdd_top on m4 side TOP
+  boundary vdd_bottom on m4 side BOTTOM
+segments:
+  vdd_column on m4: vdd_bottom up to vdd_top
+accesses:
+exports:
+  vdd at vdd_column, its whole straight run
+orders:
+  left_of(native.comparator.XC.vdd, vdd_column, own = True): native.comparator.XC.vdd left of vdd_column, own, labelled 
+withins:
+  within("vdd_column", "row.comparator", points = True): vdd_column within row.comparator, by its points, labelled within("vdd_column", "row.comparator", points = True)
+passes through:
+  vdd: comparator.XC.vdd
+meets:
+  meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp")): comparator.XC.inp with arrays.XP.top, of "topp", at cells_holds.stk.star:16:5
+  meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_holds.stk.star:17:5
+provenance:
+  vdd_top: cells_holds.stk.star:25:11: the boundary `vdd_top` on m4, at the cell's top edge
+  vdd_bottom: cells_holds.stk.star:26:14: the boundary `vdd_bottom` on m4, at the cell's bottom edge
+  vdd_column: cells_holds.stk.star:27:14: the segment `vdd_column` on m4, from `vdd_bottom` up to `vdd_top`
+  left_of(native.comparator.XC.vdd, vdd_column, own = True): cells_holds.stk.star:30:5: the order `left_of(native.comparator.XC.vdd, vdd_column, own = True)` of `native.comparator.XC.vdd` and `vdd_column`, left to right, of their own shapes
+  within("vdd_column", "row.comparator", points = True): cells_holds.stk.star:29:5: the hold of `vdd_column` within `row.comparator`, by its points, as `within` states it
+  native.comparator.XC.vdd: cells_holds.stk.star:14:18: the support of the rows' pin `comparator.XC.vdd`, as the rows place it
+  row.comparator: cells_holds.stk.star:14:18: the bound of the row `comparator`, as the rows place it
+  row.arrays: cells_holds.stk.star:15:14: the bound of the row `arrays`, as the rows place it
 
 == cells_instance_twice.stk.star on sky130A
 cells_instance_twice.stk.star:6:5: `XP` stands in the row of cells `comparator` of line 5: a row of cells places each instance, and an instance stands in one row
@@ -264,6 +315,7 @@ provenance:
   vss_right_end: cells_rail_continued.stk.star:8:17: the terminal `vss_right_end`, at the rows' pin `comparator.XC.vss`
   vss_left: cells_rail_continued.stk.star:9:12: the segment `vss_left` on m1, from `vss_left_end` left to `vss_left_edge`
   vss_right: cells_rail_continued.stk.star:17:13: the segment `vss_right` on m1, from `vss_right_end` right to `vss_right_edge`
+  row.comparator: cells_rail_continued.stk.star:5:17: the bound of the row `comparator`, as the rows place it
 
 == cells_rail_one_point.stk.star on sky130A
 cells_rail_one_point.stk.star:15:5: the terminal `vss_rail` starts `vss_left` already, of line 7, which continues the rail: a rail is continued one way from each point: give each end of the rail a terminal of its own, `terminal("<name>", source = "comparator.XC.vss")`, and start each continuation at one
@@ -306,6 +358,7 @@ provenance:
   vss_down_end: cells_rail_upright.stk.star:8:16: the terminal `vss_down_end`, at the rows' pin `comparator.XC.vss`
   vss_up: cells_rail_upright.stk.star:9:10: the segment `vss_up` on m1, from `vss_up_end` up to `vss_top`
   vss_down: cells_rail_upright.stk.star:17:12: the segment `vss_down` on m1, from `vss_down_end` down to `vss_bottom`
+  row.comparator: cells_rail_upright.stk.star:5:17: the bound of the row `comparator`, as the rows place it
 
 == cells_turned_twice.stk.star on sky130A
 cells_turned_twice.stk.star:5:5: instances('XC', name='comparator', turned={'XC': 90, 'XP': 180}): turns XP, which it doesn't name
@@ -407,6 +460,11 @@ provenance:
   route.access0: collect_sides_each.stk.star:14:5: the access `route.access0`, of contact 0 of the collector `route`
   route.access1: collect_sides_each.stk.star:14:5: the access `route.access1`, of contact 1 of the collector `route`
   route.access2: collect_sides_each.stk.star:14:5: the access `route.access2`, of contact 2 of the collector `route`
+  row.top: collect_sides_each.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: collect_sides_each.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: collect_sides_each.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: collect_sides_each.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: collect_sides_each.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == collect_spine_gap_not_neighbours.stk.star
 collect_spine_gap_not_neighbours.stk.star:14:5: `spine` is the gap between `pair.tail.sd.4` and `pair.tail.sd.6`, which aren't neighbours of `terminals` in its order
@@ -499,6 +557,11 @@ exports:
   outp at pair.outp.sd.3
 provenance:
   pair.outp.sd.3: contacts_reuse_terminal.stk.star:13:5: the terminal `pair.outp.sd.3`, at the rows' pin `pair.outp.sd.3`
+  row.top: contacts_reuse_terminal.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: contacts_reuse_terminal.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: contacts_reuse_terminal.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: contacts_reuse_terminal.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: contacts_reuse_terminal.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == cuts_named_by_single_cuts.stk.star
 cuts_named_by_single_cuts.stk.star:13:5: fixture: two_cuts(at="reach.via", along='x'): reach.via already named, by single_cuts("bias", at="reach.via", why='the bias access keeps one cut')
@@ -557,6 +620,11 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.top: defaults.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: defaults.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: defaults.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: defaults.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: defaults.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == depth.stk.star
 depth.stk.star:6:12: the script's calls nest deeper than 49, the host's bound
@@ -783,6 +851,11 @@ provenance:
   vss_track.access1: each_pdk_routing.stk.star:14:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: each_pdk_routing.stk.star:18:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
   left_of(bias_reach.via, vss_top): each_pdk_routing.stk.star:21:5: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+  row.top: each_pdk_routing.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: each_pdk_routing.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: each_pdk_routing.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: each_pdk_routing.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: each_pdk_routing.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == each_pdk_routing.stk.star on sky130A
 declarations:
@@ -863,6 +936,11 @@ provenance:
   vss_track.access1: each_pdk_routing.stk.star:14:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: each_pdk_routing.stk.star:18:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
   left_of(bias_reach.via, vss_top): each_pdk_routing.stk.star:21:5: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+  row.top: each_pdk_routing.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: each_pdk_routing.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: each_pdk_routing.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: each_pdk_routing.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: each_pdk_routing.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == each_pdk_rules.stk.star on gf180mcuD
 each_pdk_rules.stk.star:9:5: fail: gf180mcuD: grid 5
@@ -934,6 +1012,12 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.top: every_keyword.stk.star:10:13: the bound of the row `top`, as the rows place it
+  row.loads: every_keyword.stk.star:11:13: the bound of the row `loads`, as the rows place it
+  row.pair: every_keyword.stk.star:12:13: the bound of the row `pair`, as the rows place it
+  row.tail: every_keyword.stk.star:13:13: the bound of the row `tail`, as the rows place it
+  row.ground: every_keyword.stk.star:14:13: the bound of the row `ground`, as the rows place it
+  row.divider: every_keyword.stk.star:15:13: the bound of the row `divider`, as the rows place it
 
 == export_run_of_terminal.stk.star
 export_run_of_terminal.stk.star:12:5: `run` exports the whole straight run that a segment is in, and `ground_pin` is a terminal
@@ -989,6 +1073,85 @@ gaps_holds_other.stk.star:4:5: `gaps` holds a row: a list of gaps, each of `leas
 gate_of_passive.stk.star:12:5: `divider` is a row of resistors, which has no gates
     gate("divider", "bias")
     ^^^^^^^^^^^^^^^^^^^^^^^
+
+== holds.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at holds.stk.star:11
+    row("M3 M4", sd="down", name="loads") at holds.stk.star:12
+    row("M1 M2", sd="up", name="pair") at holds.stk.star:13
+    row("M0", sd="up", name="tail") at holds.stk.star:14
+    tap("vss", name="ground") at holds.stk.star:15
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at 905 2555 1135 2815
+  pair.inp.gate.1 inp on m1 at -1135 2555 -905 2815
+  pair.outn.sd.2 outn on m1 at -1135 3070 -905 3880
+  pair.outp.sd.3 outp on m1 at 905 3070 1135 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin strap.pin source ground.rail native_area off
+  via strap/ground m1 to m2 at strap.pin
+  via foot m2 to m3
+  boundary edge on m3 side TOP
+segments:
+  strap on m2: strap/ground right to foot
+  column on m3: foot up to edge
+accesses:
+orders:
+  left_of(native.pair.outp.sd.3, column, own = True): native.pair.outp.sd.3 left of column, own, labelled 
+withins:
+  within("strap/ground", "native.ground.rail", end = "right", layers = ["m1"]): strap/ground within native.ground.rail, at its right end on m1, labelled within("strap/ground", "native.ground.rail", end = "right", layers = ["m1"])
+  within("column", "row.tail", points = True): column within row.tail, by its points, labelled within("column", "row.tail", points = True)
+  within("column", "row.pair", points = True): column within row.pair, by its points, labelled within("column", "row.pair", points = True)
+  within("column", "row.loads", points = True): column within row.loads, by its points, labelled within("column", "row.loads", points = True)
+  within("column", "row.top", points = True): column within row.top, by its points, labelled within("column", "row.top", points = True)
+statements:
+  alike loads-pair, pair-tail: the pair's gaps, alike above and below
+top to bottom: the drawing is its own image top to bottom as a whole
+provenance:
+  strap.pin: holds.stk.star:17:11: the terminal `strap.pin`, at the rows' pin `ground.rail`
+  strap/ground: holds.stk.star:18:15: the via `strap/ground`, m1 to m2, at `strap.pin`
+  foot: holds.stk.star:20:12: the via `foot`, m2 to m3
+  edge: holds.stk.star:22:12: the boundary `edge` on m3, at the cell's top edge
+  strap: holds.stk.star:21:5: the segment `strap` on m2, from `strap/ground` right to `foot`
+  column: holds.stk.star:23:14: the segment `column` on m3, from `foot` up to `edge`
+  left_of(native.pair.outp.sd.3, column, own = True): holds.stk.star:27:5: the order `left_of(native.pair.outp.sd.3, column, own = True)` of `native.pair.outp.sd.3` and `column`, left to right, of their own shapes
+  within("strap/ground", "native.ground.rail", end = "right", layers = ["m1"]): holds.stk.star:19:5: the hold of `strap/ground` within `native.ground.rail` on m1, flush with its right edge, as `within` states it
+  within("column", "row.tail", points = True): holds.stk.star:25:9: the hold of `column` within `row.tail`, by its points, as `within` states it
+  within("column", "row.pair", points = True): holds.stk.star:25:9: the hold of `column` within `row.pair`, by its points, as `within` states it
+  within("column", "row.loads", points = True): holds.stk.star:25:9: the hold of `column` within `row.loads`, by its points, as `within` states it
+  within("column", "row.top", points = True): holds.stk.star:25:9: the hold of `column` within `row.top`, by its points, as `within` states it
+  row.top: holds.stk.star:11:9: the bound of the row `top`, as the rows place it
+  row.loads: holds.stk.star:12:9: the bound of the row `loads`, as the rows place it
+  native.pair.outp.sd.3: holds.stk.star:13:9: the support of the rows' pin `pair.outp.sd.3`, as the rows place it
+  row.pair: holds.stk.star:13:9: the bound of the row `pair`, as the rows place it
+  row.tail: holds.stk.star:14:9: the bound of the row `tail`, as the rows place it
+  native.ground.rail: holds.stk.star:15:9: the rail of the row `ground`, as the rows place it
+  row.ground: holds.stk.star:15:9: the bound of the row `ground`, as the rows place it
 
 == image_attach_leaves_out.stk.star
 image_attach_leaves_out.stk.star:16:5: `attach` leaves out the terminal `pair.outn.sd.2` of the image's things: it attaches each of their terminals once
@@ -1107,6 +1270,11 @@ provenance:
   mirror_x: image_boundaries.stk.star:37:9: the image `mirror_x`, mirror_x of 2 things
   mirror_y: image_boundaries.stk.star:37:9: the image `mirror_y`, mirror_y of 2 things
   half_turn: image_boundaries.stk.star:37:9: the image `half_turn`, half_turn of 2 things
+  row.top: image_boundaries.stk.star:9:9: the bound of the row `top`, as the rows place it
+  row.loads: image_boundaries.stk.star:10:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_boundaries.stk.star:11:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_boundaries.stk.star:12:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_boundaries.stk.star:13:9: the bound of the row `ground`, as the rows place it
 
 == image_collector_half_turn.stk.star
 declarations:
@@ -1217,6 +1385,11 @@ provenance:
   other.route.access1: image_collector_half_turn.stk.star:19:5: the image of the access `route.access1` under the image `other`
   other.route.access2: image_collector_half_turn.stk.star:19:5: the image of the access `route.access2` under the image `other`
   other: image_collector_half_turn.stk.star:19:5: the image `other`, half_turn of 1 thing
+  row.top: image_collector_half_turn.stk.star:9:9: the bound of the row `top`, as the rows place it
+  row.loads: image_collector_half_turn.stk.star:10:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_collector_half_turn.stk.star:11:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_collector_half_turn.stk.star:12:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_collector_half_turn.stk.star:13:9: the bound of the row `ground`, as the rows place it
 
 == image_collector_mirror_y.stk.star
 declarations:
@@ -1325,6 +1498,11 @@ provenance:
   turned.route.access1: image_collector_mirror_y.stk.star:17:5: the image of the access `route.access1` under the image `turned`
   turned.route.access2: image_collector_mirror_y.stk.star:17:5: the image of the access `route.access2` under the image `turned`
   turned: image_collector_mirror_y.stk.star:17:5: the image `turned`, mirror_y of 1 thing
+  row.top: image_collector_mirror_y.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: image_collector_mirror_y.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_collector_mirror_y.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_collector_mirror_y.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_collector_mirror_y.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == image_free_not_reflected.stk.star
 image_free_not_reflected.stk.star:21:5: `free` holds "y": mirror_x doesn't reflect y, so it has no centre on that axis
@@ -1408,6 +1586,11 @@ provenance:
   outn_reach: image_half_turn.stk.star:16:13: the access `outn_reach` of `pair.outn.sd.2`, up to m2
   turned.outn_reach: image_half_turn.stk.star:24:14: the image of the access `outn_reach` under the image `turned`
   turned: image_half_turn.stk.star:24:14: the image `turned`, half_turn of 2 things
+  row.top: image_half_turn.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: image_half_turn.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_half_turn.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_half_turn.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_half_turn.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == image_landing_without_collector.stk.star
 image_landing_without_collector.stk.star:16:5: the via `column` lands on the collector `track`, which the image's things don't hold: copy a landing with its collector
@@ -1536,6 +1719,11 @@ provenance:
   outp_side.inp_lift: image_mirror_x.stk.star:40:12: the image of the access `inp_lift` under the image `outp_side`
   left_of(outn_column, outp_side.outn_column): image_mirror_x.stk.star:49:5: the order `left_of(outn_column, outp_side.outn_column)` of `outn_column` and `outp_side.outn_column`, left to right
   outp_side: image_mirror_x.stk.star:40:12: the image `outp_side`, mirror_x of 6 things
+  row.top: image_mirror_x.stk.star:10:9: the bound of the row `top`, as the rows place it
+  row.loads: image_mirror_x.stk.star:11:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_mirror_x.stk.star:12:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_mirror_x.stk.star:13:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_mirror_x.stk.star:14:9: the bound of the row `ground`, as the rows place it
 
 == image_mirror_y.stk.star
 declarations:
@@ -1620,6 +1808,11 @@ provenance:
   upper_reach: image_mirror_y.stk.star:17:13: the access `upper_reach` of `loads.outn.sd.2`, down to m2
   lower_side.upper_reach: image_mirror_y.stk.star:32:11: the image of the access `upper_reach` under the image `lower_side`
   lower_side: image_mirror_y.stk.star:32:11: the image `lower_side`, mirror_y of 3 things
+  row.top: image_mirror_y.stk.star:8:9: the bound of the row `top`, as the rows place it
+  row.loads: image_mirror_y.stk.star:9:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_mirror_y.stk.star:10:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_mirror_y.stk.star:11:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_mirror_y.stk.star:12:9: the bound of the row `ground`, as the rows place it
 
 == image_of_image.stk.star
 declarations:
@@ -1708,6 +1901,11 @@ provenance:
   left_of(below.side.stub, side.stub): image_of_image.stk.star:33:5: the order `left_of(below.side.stub, side.stub)` of `below.side.stub` and `side.stub`, left to right
   side: image_of_image.stk.star:23:12: the image `side`, mirror_x of 1 thing
   below: image_of_image.stk.star:24:13: the image `below`, mirror_y of 2 things
+  row.top: image_of_image.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: image_of_image.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_of_image.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_of_image.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_of_image.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == image_via_at_junction.stk.star
 declarations:
@@ -1798,6 +1996,11 @@ provenance:
   reach: image_via_at_junction.stk.star:18:13: the access `reach` of `pair.inp.gate.1`, down to m2
   other.reach: image_via_at_junction.stk.star:29:13: the image of the access `reach` under the image `other`
   other: image_via_at_junction.stk.star:29:13: the image `other`, mirror_x of 4 things
+  row.top: image_via_at_junction.stk.star:9:9: the bound of the row `top`, as the rows place it
+  row.loads: image_via_at_junction.stk.star:10:9: the bound of the row `loads`, as the rows place it
+  row.pair: image_via_at_junction.stk.star:11:9: the bound of the row `pair`, as the rows place it
+  row.tail: image_via_at_junction.stk.star:12:9: the bound of the row `tail`, as the rows place it
+  row.ground: image_via_at_junction.stk.star:13:9: the bound of the row `ground`, as the rows place it
 
 == keyword_not_taken.stk.star
 keyword_not_taken.stk.star:4:5: `row` takes no `turned`: its keywords are `sd`, `dummies` and `butted`
@@ -1876,6 +2079,11 @@ provenance:
   supply.access0: land_on_three.stk.star:13:14: the access `supply.access0`, of contact 0 of the collector `supply`
   supply.access1: land_on_three.stk.star:13:14: the access `supply.access1`, of contact 1 of the collector `supply`
   supply.access2: land_on_three.stk.star:13:14: the access `supply.access2`, of contact 2 of the collector `supply`
+  row.top: land_on_three.stk.star:6:9: the bound of the row `top`, as the rows place it
+  row.loads: land_on_three.stk.star:7:9: the bound of the row `loads`, as the rows place it
+  row.pair: land_on_three.stk.star:8:9: the bound of the row `pair`, as the rows place it
+  row.tail: land_on_three.stk.star:9:9: the bound of the row `tail`, as the rows place it
+  row.ground: land_on_three.stk.star:10:9: the bound of the row `ground`, as the rows place it
 
 == land_top_not_above.stk.star
 land_top_not_above.stk.star:13:5: a landing rises from the collector `track`'s track, on m2, to a metal above it, not m2
@@ -1953,6 +2161,11 @@ statements:
   least spaces of [outp] on [m2]: the outputs' tracks are dense
   least spaces of [outn] on [m2]: the outputs' tracks are dense
 provenance:
+  row.top: least_spaces_image_after.stk.star:6:9: the bound of the row `top`, as the rows place it
+  row.loads: least_spaces_image_after.stk.star:7:9: the bound of the row `loads`, as the rows place it
+  row.pair: least_spaces_image_after.stk.star:8:9: the bound of the row `pair`, as the rows place it
+  row.tail: least_spaces_image_after.stk.star:9:9: the bound of the row `tail`, as the rows place it
+  row.ground: least_spaces_image_after.stk.star:10:9: the bound of the row `ground`, as the rows place it
 
 == least_spaces_poly_after_place_rows.stk.star
 least_spaces_poly_after_place_rows.stk.star:12:5: `least_spaces` of `poly` keeps the rows' figures at the least, but the rows were placed at line 4: state it before `place_rows`
@@ -1988,6 +2201,8 @@ leaves open:
   m4, m5: a parent routes its supplies over the cell
   m3: a parent's columns too
 provenance:
+  row.tail: leave_open.stk.star:6:9: the bound of the row `tail`, as the rows place it
+  row.ground: leave_open.stk.star:7:9: the bound of the row `ground`, as the rows place it
 
 == leave_open_no_layer.stk.star
 leave_open_no_layer.stk.star:4:5: `leave_open` names no layer: name a layer or more that the PDK draws, each a str
@@ -2166,9 +2381,11 @@ provenance:
     called at matched_nets_terminals.stk.star:36:5
   outputs.second: matched_nets_terminals.stk.star:14:14: the image `outputs.second`, mirror_x of 1 thing
     called at matched_nets_terminals.stk.star:37:5
+  row.top: matched_nets_terminals.stk.star:28:9: the bound of the row `top`, as the rows place it
+  row.loads: matched_nets_terminals.stk.star:29:9: the bound of the row `loads`, as the rows place it
   row.pair: matched_nets_terminals.stk.star:30:9: the bound of the row `pair`, as the rows place it
   row.tail: matched_nets_terminals.stk.star:31:9: the bound of the row `tail`, as the rows place it
-  row.loads: matched_nets_terminals.stk.star:29:9: the bound of the row `loads`, as the rows place it
+  row.ground: matched_nets_terminals.stk.star:32:9: the bound of the row `ground`, as the rows place it
 
 == most_gap.stk.star
 declarations:
@@ -2249,6 +2466,11 @@ provenance:
   most_gap("outn_reach.via", "outp_reach.via", 2400): most_gap.stk.star:34:5: the bound of outn_reach.via and outp_reach.via at most 2400 nm apart, as the statement writes it
   most_gap("pair.outn.sd.2", "outp_reach.via", 2400): most_gap.stk.star:35:5: the bound of pair.outn.sd.2 and outp_reach.via at most 2400 nm apart, as the statement writes it
   most_gap("bend", "outp_column", 1200): most_gap.stk.star:38:5: the bound of bend and outp_column at most 1200 nm apart, as the statement writes it
+  row.top: most_gap.stk.star:8:9: the bound of the row `top`, as the rows place it
+  row.loads: most_gap.stk.star:9:9: the bound of the row `loads`, as the rows place it
+  row.pair: most_gap.stk.star:10:9: the bound of the row `pair`, as the rows place it
+  row.tail: most_gap.stk.star:11:9: the bound of the row `tail`, as the rows place it
+  row.ground: most_gap.stk.star:12:9: the bound of the row `ground`, as the rows place it
 
 == most_gap_across.stk.star
 most_gap_across.stk.star:31:5: `a` is the segment `across`, which runs right, its two ends spanning x: a via, a junction, a terminal or a vertical segment, which a distance holds by its x
@@ -2369,6 +2591,11 @@ provenance:
   tail.access0: no_end_pads.stk.star:16:12: the access `tail.access0`, of contact 0 of the collector `tail`
   tail.access1: no_end_pads.stk.star:16:12: the access `tail.access1`, of contact 1 of the collector `tail`
   tail.access2: no_end_pads.stk.star:16:12: the access `tail.access2`, of contact 2 of the collector `tail`
+  row.top: no_end_pads.stk.star:8:9: the bound of the row `top`, as the rows place it
+  row.loads: no_end_pads.stk.star:9:9: the bound of the row `loads`, as the rows place it
+  row.pair: no_end_pads.stk.star:10:9: the bound of the row `pair`, as the rows place it
+  row.tail: no_end_pads.stk.star:11:9: the bound of the row `tail`, as the rows place it
+  row.ground: no_end_pads.stk.star:12:9: the bound of the row `ground`, as the rows place it
 
 == no_end_pads_at_before_nets.stk.star
 no_end_pads_at_before_nets.stk.star:28:5: fixture: no_end_pads(nets="tail", layers="m2", why="the tail's track is dense"): no_end_pads(nets="tail", layers="m2", at="tail_middle.via", why="the tail's middle is dense") covers tail's lines on m2 too
@@ -2472,6 +2699,11 @@ provenance:
   tail_side.tail_reach: no_end_pads_at_images_alike.stk.star:19:12: the image of the access `tail_reach` under the image `tail_side`
   tail_middle: no_end_pads_at_images_alike.stk.star:26:14: the access `tail_middle` of `pair.tail.sd.5`, down to m2
   tail_side: no_end_pads_at_images_alike.stk.star:19:12: the image `tail_side`, mirror_x of 1 thing
+  row.top: no_end_pads_at_images_alike.stk.star:8:9: the bound of the row `top`, as the rows place it
+  row.loads: no_end_pads_at_images_alike.stk.star:9:9: the bound of the row `loads`, as the rows place it
+  row.pair: no_end_pads_at_images_alike.stk.star:10:9: the bound of the row `pair`, as the rows place it
+  row.tail: no_end_pads_at_images_alike.stk.star:11:9: the bound of the row `tail`, as the rows place it
+  row.ground: no_end_pads_at_images_alike.stk.star:12:9: the bound of the row `ground`, as the rows place it
 
 == no_end_pads_at_images_unalike.stk.star
 no_end_pads_at_images_unalike.stk.star:26:5: the statements of no end pads release the end pads of mirror images unalike, `tail_reach.via` on m1, `tail_side.tail_reach.via` on m2: release them on the same metals, as G13 pads mirror images alike or not at all
@@ -2569,6 +2801,13 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.top: none_is_left_out.stk.star:10:9: the bound of the row `top`, as the rows place it
+  row.loads: none_is_left_out.stk.star:11:9: the bound of the row `loads`, as the rows place it
+  row.pair: none_is_left_out.stk.star:12:9: the bound of the row `pair`, as the rows place it
+  row.tail: none_is_left_out.stk.star:13:9: the bound of the row `tail`, as the rows place it
+  row.ground: none_is_left_out.stk.star:14:9: the bound of the row `ground`, as the rows place it
+  row.divider: none_is_left_out.stk.star:15:9: the bound of the row `divider`, as the rows place it
+  row.cap: none_is_left_out.stk.star:16:9: the bound of the row `cap`, as the rows place it
 
 == not_taken.stk.star
 not_taken.stk.star:5:13: the row `spare` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
@@ -2579,7 +2818,7 @@ not_taken.stk.star:6:11: the gap between `pair` and `tail` is in no `place_rows(
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == order_of_collector.stk.star
-order_of_collector.stk.star:13:5: `thing 1` is the collector `track`: a node, a segment or a row's bound, which an order places
+order_of_collector.stk.star:13:5: `thing 1` is the collector `track`: a node, a segment or a rows' object, a row's bound, a tap row's rail or a pin's support, which an order places
     left_of(track, junction("a", layer = "m2"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2707,6 +2946,11 @@ provenance:
   lift1: provenance_callers.stk.star:7:12: the access `lift1` of `tail.vss.sd.3`, down to m2
     called at provenance_callers.stk.star:11:13
     called at provenance_callers.stk.star:22:5
+  row.top: provenance_callers.stk.star:15:9: the bound of the row `top`, as the rows place it
+  row.loads: provenance_callers.stk.star:16:9: the bound of the row `loads`, as the rows place it
+  row.pair: provenance_callers.stk.star:17:9: the bound of the row `pair`, as the rows place it
+  row.tail: provenance_callers.stk.star:18:9: the bound of the row `tail`, as the rows place it
+  row.ground: provenance_callers.stk.star:19:9: the bound of the row `ground`, as the rows place it
 
 == rail_beyond_reach.stk.star
 rail_beyond_reach.stk.star:5:5: tap("vss", name="ground", rail_width=90071992547409920): rail_width is 90071992547409920; a rail is at most 2^53 nm tall, far beyond any layout, so that the placement's sums of it stay within 64 bits
@@ -2761,6 +3005,11 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.top: reading.stk.star:10:13: the bound of the row `top`, as the rows place it
+  row.loads: reading.stk.star:11:13: the bound of the row `loads`, as the rows place it
+  row.pair: reading.stk.star:12:13: the bound of the row `pair`, as the rows place it
+  row.tail: reading.stk.star:13:13: the bound of the row `tail`, as the rows place it
+  row.ground: reading.stk.star:14:13: the bound of the row `ground`, as the rows place it
 
 == resistors_turned_angle.stk.star
 resistors_turned_angle.stk.star:4:5: `resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270
@@ -2786,6 +3035,7 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.divider: resistors_turned_dict.stk.star:5:17: the bound of the row `divider`, as the rows place it
 
 == resistors_turned_key_not_str.stk.star
 resistors_turned_key_not_str.stk.star:4:5: `turned` holds the key 1, an int: each key is a unit, a str
@@ -2850,6 +3100,10 @@ nodes:
 segments:
 accesses:
 provenance:
+  row.ring_top: ring.stk.star:6:9: the bound of the row `ring_top`, as the rows place it
+  row.pair: ring.stk.star:7:9: the bound of the row `pair`, as the rows place it
+  row.tail: ring.stk.star:8:9: the bound of the row `tail`, as the rows place it
+  row.ring_bottom: ring.stk.star:9:9: the bound of the row `ring_bottom`, as the rows place it
 
 == ring_refused.stk.star
 ring_refused.stk.star:8:9: ring(tap("vdd", name="ring_top"), row("M0", sd="up", name="tail"), tap("vss", name="ring_bottom"), name="ring_top"): its top tap is on vdd and its bottom tap on vss; a ring's taps are on one net
@@ -2975,7 +3229,11 @@ provenance:
   left_of(ground_via, vss_column): routing_defaults.stk.star:41:5: the order `left_of(ground_via, vss_column)` of `ground_via` and `vss_column`, left to right
   above(row.tail, corner, bias_reach.via): routing_defaults.stk.star:42:5: the order `above(row.tail, corner, bias_reach.via)` of `row.tail`, `corner` and `bias_reach.via`, from the top down
   stub_image: routing_defaults.stk.star:37:5: the image `stub_image`, mirror_x of 1 thing
+  row.top: routing_defaults.stk.star:10:9: the bound of the row `top`, as the rows place it
+  row.loads: routing_defaults.stk.star:11:9: the bound of the row `loads`, as the rows place it
+  row.pair: routing_defaults.stk.star:12:9: the bound of the row `pair`, as the rows place it
   row.tail: routing_defaults.stk.star:13:9: the bound of the row `tail`, as the rows place it
+  row.ground: routing_defaults.stk.star:14:9: the bound of the row `ground`, as the rows place it
 
 == routing_keywords.stk.star
 declarations:
@@ -3140,6 +3398,11 @@ provenance:
   spines: routing_keywords.stk.star:72:5: the order `spines` of `auto_lift`, `supply.via1` and `tail.spine`, left to right
   above(tail_column, bias_reach.via, layers = [m3, via2]): routing_keywords.stk.star:73:5: the order `above(tail_column, bias_reach.via, layers = [m3, via2])` of `tail_column` and `bias_reach.via`, from the top down
   arm_image: routing_keywords.stk.star:61:5: the image `arm_image`, half_turn of 1 thing
+  row.top: routing_keywords.stk.star:11:9: the bound of the row `top`, as the rows place it
+  row.loads: routing_keywords.stk.star:12:9: the bound of the row `loads`, as the rows place it
+  row.pair: routing_keywords.stk.star:13:9: the bound of the row `pair`, as the rows place it
+  row.tail: routing_keywords.stk.star:14:9: the bound of the row `tail`, as the rows place it
+  row.ground: routing_keywords.stk.star:15:9: the bound of the row `ground`, as the rows place it
 
 == row_after_place_rows.stk.star
 row_after_place_rows.stk.star:11:5: `row` declares a row, but the rows were placed at line 4: declare it before `place_rows`
@@ -3410,6 +3673,11 @@ provenance:
   width(("outp", "outn"), 400, layers="m2"): statements.stk.star:20:5: the statement width(("outp", "outn"), 400, layers="m2")
   width("bias", 300): statements.stk.star:21:5: the statement width("bias", 300)
   same_metal("M1", "M2", coverage="equal"): statements.stk.star:22:5: the statement same_metal("M1", "M2", coverage="equal")
+  row.top: statements.stk.star:12:9: the bound of the row `top`, as the rows place it
+  row.loads: statements.stk.star:13:9: the bound of the row `loads`, as the rows place it
+  row.pair: statements.stk.star:14:9: the bound of the row `pair`, as the rows place it
+  row.tail: statements.stk.star:15:9: the bound of the row `tail`, as the rows place it
+  row.ground: statements.stk.star:16:9: the bound of the row `ground`, as the rows place it
 
 == statements_of_sets.stk.star
 declarations:
@@ -3462,6 +3730,11 @@ statements:
 provenance:
   spacing("outp", ("vss", "tail"), times=3): statements_of_sets.stk.star:14:5: the statement spacing("outp", ("vss", "tail"), times=3)
   same_metal("M1", "M2", coverage="none"): statements_of_sets.stk.star:15:5: the statement same_metal("M1", "M2", coverage="none")
+  row.top: statements_of_sets.stk.star:7:9: the bound of the row `top`, as the rows place it
+  row.loads: statements_of_sets.stk.star:8:9: the bound of the row `loads`, as the rows place it
+  row.pair: statements_of_sets.stk.star:9:9: the bound of the row `pair`, as the rows place it
+  row.tail: statements_of_sets.stk.star:10:9: the bound of the row `tail`, as the rows place it
+  row.ground: statements_of_sets.stk.star:11:9: the bound of the row `ground`, as the rows place it
 
 == steps.stk.star
 steps.stk.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop

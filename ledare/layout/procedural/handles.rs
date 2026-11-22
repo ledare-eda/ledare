@@ -1,8 +1,8 @@
 //! The handles that the routing's words give
 //! (proposals/done/procedural_layouts.md, "Names, handles and records"): a
 //! value of the host's type for each kind of thing, `terminal`, `junction`,
-//! `via`, `boundary`, `segment`, `access`, `collector`, `bound` and `image`,
-//! which holds its thing as the word recorded it, so that its attributes are
+//! `via`, `boundary`, `segment`, `access`, `collector`, `image`, and the
+//! rows' objects, `bound`, `rail_bound` and `support`, which holds its thing as the word recorded it, so that its attributes are
 //! its parts and what the IR holds of it (`get_attr`), and which compares and
 //! hashes by its thing (`equals`, `write_hash`), so that it keys a dict. An
 //! image's `counterpart` is a method of its type's.
@@ -12,6 +12,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use allocative::Allocative;
+use placed_rust_proto::ledare::rows::object::Role;
 use starlark::collections::StarlarkHasher;
 use starlark::environment::MethodsBuilder;
 use starlark::starlark_module;
@@ -82,6 +83,8 @@ handle!(SegmentValue, "segment");
 handle!(AccessValue, "access");
 handle!(CollectorValue, "collector");
 handle!(BoundValue, "bound");
+handle!(RailBoundValue, "rail_bound");
+handle!(SupportValue, "support");
 handle!(ImageValue, "image", IMAGE_METHODS);
 
 /// The thing of `value`, where it is a handle.
@@ -95,6 +98,8 @@ pub(crate) fn thing_of(value: Value) -> Option<Arc<Thing>> {
         .or_else(|| AccessValue::from_value(value).map(|h| &h.0))
         .or_else(|| CollectorValue::from_value(value).map(|h| &h.0))
         .or_else(|| BoundValue::from_value(value).map(|h| &h.0))
+        .or_else(|| RailBoundValue::from_value(value).map(|h| &h.0))
+        .or_else(|| SupportValue::from_value(value).map(|h| &h.0))
         .or_else(|| ImageValue::from_value(value).map(|h| &h.0));
     found.cloned()
 }
@@ -110,7 +115,11 @@ pub(crate) fn handle<'v>(thing: &Arc<Thing>, heap: Heap<'v>) -> Value<'v> {
         Kind::Segment(_) => heap.alloc(SegmentValue(thing)),
         Kind::Access(_) => heap.alloc(AccessValue(thing)),
         Kind::Collector(_) => heap.alloc(CollectorValue(thing)),
-        Kind::Bound { .. } => heap.alloc(BoundValue(thing)),
+        Kind::Bound { role, .. } => match *role {
+            Role::RAIL => heap.alloc(RailBoundValue(thing)),
+            Role::SUPPORT => heap.alloc(SupportValue(thing)),
+            _ => heap.alloc(BoundValue(thing)),
+        },
         Kind::Image(_) => heap.alloc(ImageValue(thing)),
     }
 }
@@ -179,7 +188,7 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Collector(c), "spine") => handle(&c.spine, heap),
         (Kind::Collector(c), "accesses") => handles(&c.accesses, heap),
         (Kind::Collector(c), "buses") => handles(&c.buses, heap),
-        (Kind::Bound { row }, "row") => text(row),
+        (Kind::Bound { row, .. }, "row") => text(row),
         (Kind::Image(image), "kind") => text(image.transform.word()),
         _ => return None,
     })
