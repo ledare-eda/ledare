@@ -1,0 +1,195 @@
+"""
+    Ledare's fixture of subcells turned a quarter: the block cut into three, each drawn apart and
+    placed alone in a row of cells of the block's own layout, `ringed` turned 90 and `first` turned
+    270, whose pins the turn lays across at their sides, where the block's tracks join them on m4. A
+    `mirror_x` within `first`'s band takes its n and g as images, which its turn stands at its two
+    sides at unlike heights: the expansion lists both pins as without an image.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def ringed():
+    """
+        M1, of two fingers, in a guard ring of s, whose lower side is its tap rail: d, g and s cross
+        the cut.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    d_col := column(
+                        "d",
+                        width = pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                        why = """
+                            the block's vias land on the pins from m4 by via3, and the lowering
+                            holds a via's pad within the pin: on sky130A 330 nm, via2's pad from m2;
+                            on gf180mcuD both pads are 280 nm across, m3's least, as drawn.stk's
+                        """,
+                    ),
+                    left_end(ring_top, m, ring_bottom),
+                    right_end(ring_top, m, ring_bottom),
+                    s_col := column("s", width = pin_width, pin = True),
+                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
+                ],
+                rows = [
+                    ring_top := rail("s", s_col),
+                    m := row(
+                        "M1",
+                        above = [t_g := track(wire("g", gate(m, "g"), g_col))],
+                        below = [t_d := track(wire("d", d_col, contacts(m, "d")))],
+                        sd = "down",
+                    ),
+                    ring_bottom := rail("s", contacts(m, "s"), s_col, ring = ring_top),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d", "g", "s"]),
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+def first():
+    """M2, of one finger, its source on n, above a tap rail of s: d1, g, n and s cross the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    d_col := column(
+                        "d1",
+                        width = pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                        why = "as `ringed`'s d column",
+                    ),
+                    left_end(m, tap),
+                    right_end(m, tap),
+                    s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = True),
+                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
+                    n_col := column("n", width = pin_width, to = "bottom", pin = "bottom"),
+                ],
+                rows = [
+                    m := row(
+                        "M2",
+                        above = [t_g := track(wire("g", gate(m, "g"), g_col))],
+                        below = [
+                            t_d := track(
+                                wire("d1", d_col, contacts(m, "d1")),
+                                wire("n", contacts(m, "n"), n_col),
+                            ),
+                        ],
+                        sd = "down",
+                    ),
+                    tap := rail("s", s_col),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d1", "g", "n", "s"]),
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+def second():
+    """M3, M2's like, of the matched group whose other half `first` holds."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    d_col := column(
+                        "d2",
+                        width = pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                        why = "as `ringed`'s d column",
+                    ),
+                    left_end(m, tap),
+                    right_end(m, tap),
+                    s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = True),
+                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
+                    n_col := column("n", width = pin_width, to = "bottom", pin = "bottom"),
+                ],
+                rows = [
+                    m := row(
+                        "M3",
+                        above = [t_g := track(wire("g", gate(m, "g"), g_col))],
+                        below = [
+                            t_d := track(
+                                wire("d2", d_col, contacts(m, "d2")),
+                                wire("n", contacts(m, "n"), n_col),
+                            ),
+                        ],
+                        sd = "down",
+                    ),
+                    tap := rail("s", s_col),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d2", "g", "n", "s"]),
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                g_left := column("g", pin = True),
+                d1_col := column("d1", to = "top", pin = "top"),
+                n_col := column("n", pin = True),
+                left_end(a, b, c),
+                right_end(a, b, c),
+                s_col := column("s", pin = True),
+                d2_col := column("d2", to = "bottom", pin = "bottom"),
+                d_col := column("d", to = "top", pin = "top"),
+                g_right := column("g", pin = True),
+            ],
+            rows = [
+                t_g := track(wire("g", g_left, g_right, layer = "m4")),
+                a := cells(
+                    ringed(),
+                    turned = {"ringed": 90},
+                    above = [
+                        t_ag := track(wire("g", g_left, contacts(a, "g"), layer = "m4")),
+                        t_as := track(wire("s", contacts(a, "s"), s_col, layer = "m4")),
+                        t_ad := track(wire("d", contacts(a, "d"), d_col, layer = "m4")),
+                    ],
+                ),
+                b := cells(
+                    first(),
+                    turned = {"first": 270},
+                    above = [
+                        t_bd := track(wire("d1", d1_col, contacts(b, "d1"), layer = "m4")),
+                        t_bs := track(wire("s", contacts(b, "s"), s_col, layer = "m4")),
+                        t_b := track(
+                            wire("n", n_col, contacts(b, "n"), layer = "m4"),
+                            wire("g", contacts(b, "g"), g_right, layer = "m4"),
+                        ),
+                    ],
+                ),
+                c := cells(
+                    second(),
+                    above = [
+                        t_cg := track(wire("g", g_left, contacts(c, "g"), layer = "m4")),
+                        t_cs := track(wire("s", contacts(c, "s"), s_col, layer = "m4")),
+                        t_cd := track(wire("d2", contacts(c, "d2"), d2_col, layer = "m4")),
+                        t_cn := track(wire("n", n_col, contacts(c, "n"), layer = "m4")),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_x(nets = {"n": "g"}, within = [b, b]),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "d1", "d2", "g", "n", "s"]),
+    ],
+)

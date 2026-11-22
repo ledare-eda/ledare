@@ -1,0 +1,71 @@
+"""
+    strap_pins.stk's subcell, `network`, inside `wrap`, which draws nothing of its own, turned a
+    quarter by the block: refused, as `wrap` draws C1 and R1 through `network`, whose turns the flat
+    cell records per device, a record that its placer doesn't compose with a subcell's turn.
+"""
+
+
+def network():
+    """C1 and R1: outp joined between them, outp, mid and vss their pins."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cc, chain, body),
+                    right_end(cc, chain, body),
+                ],
+                rows = [
+                    cc := capacitors("C1", contacts = "left"),
+                    chain := resistors("R1", body := rail("vss")),
+                ],
+                straps = [
+                    strap(
+                        "outp",
+                        contacts(cc, "outp"),
+                        contacts(chain, "outp"),
+                        layer = "m5",
+                        pin = True,
+                    ),
+                    strap("mid", contacts(chain, "mid"), pin = True),
+                    strap("vss", contacts(cc, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+def wrap():
+    """`network` alone, whose pins it passes through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(nets),
+                    right_end(nets),
+                ],
+                rows = [
+                    nets := cells(network()),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(nets),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(wrapped),
+                mid_col := column("mid", to = "bottom", pin = "bottom"),
+                right_end(wrapped),
+            ],
+            rows = [
+                wrapped := cells(wrap(), turned = {"wrap": 90}),
+                t_mid := track(wire("mid", [contacts(wrapped, "mid"), mid_col])),
+            ],
+        ),
+    ],
+)

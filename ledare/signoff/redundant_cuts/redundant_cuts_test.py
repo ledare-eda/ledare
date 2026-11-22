@@ -84,6 +84,16 @@ def _items(cell: Cell) -> list[str]:
     return [f.item for f in found]
 
 
+# A flattened subcell's placements: turned 180, mirrored, and turned a
+# quarter, mirrored or not.
+_SUBCELL_TURNS = (
+    Transform(5000, 3000, 180, False),
+    Transform(5000, 3000, 0, True),
+    Transform(5000, 3000, 90, True),
+    Transform(5000, 3000, 270, False),
+)
+
+
 class ConnectionsTest(unittest.TestCase):
     """Which connections are by one cut, by sky130A's via1."""
 
@@ -228,14 +238,11 @@ class FindingsTest(unittest.TestCase):
     ) -> None:
         """A subcell's statement that net a keeps single cuts at every
         connection, flattened into the cell that places it, turned 180 or
-        mirrored, answers for the cut that its own drawing drew alone
-        (`Shape.scope`), not for the cell's; the cell's own statement of a
-        answers for its own alone."""
+        mirrored, or turned a quarter, mirrored or not, answers for the cut
+        that its own drawing drew alone (`Shape.scope`), not for the cell's;
+        the cell's own statement of a answers for its own alone."""
         height = SIZE + 2 * SIDES
-        for turn in (
-            Transform(5000, 3000, 180, False),
-            Transform(5000, 3000, 0, True),
-        ):
+        for turn in _SUBCELL_TURNS:
             for own in ((), (SingleCutsStatement(("a",), "the cell's"),)):
                 with self.subTest(turn=turn, own=bool(own)):
                     sub = _pad(
@@ -252,7 +259,7 @@ class FindingsTest(unittest.TestCase):
                     )
                     top.single_cuts = list(own)
                     top.place("first", sub).transform = turn
-                    subcells.flatten(top, circuit_pb2.Module())
+                    subcells.flatten(top, circuit_pb2.Module(), {"first": ()})
                     top.freeze()
                     found, stated = redundant_cuts.findings(
                         top, circuit_pb2.Package(), TECH, RULES
@@ -271,8 +278,17 @@ class FindingsTest(unittest.TestCase):
     def test_a_vias_name_is_its_own_drawings(self) -> None:
         """The cell's own via named `first/v` and the subcell `first`'s via
         named `v`: each statement that names its via answers for its own
-        drawing's cut alone, by its scope, never by the name's spelling; and
-        a via of the cell's own named `v:1` is an answer's via as any is."""
+        drawing's cut alone, by its scope, never by the name's spelling,
+        wherever the subcell stands, turned 180, or a quarter, mirrored or
+        not, its cut found where its placement puts it; and a via of the
+        cell's own named `v:1` is an answer's via as any is."""
+        for turn in _SUBCELL_TURNS:
+            with self.subTest(turn=turn):
+                self._vias_named(turn)
+
+    def _vias_named(self, turn: Transform) -> None:
+        """`test_a_vias_name_is_its_own_drawings` with the subcell placed
+        by `turn`."""
         height = SIZE + 2 * SIDES
         sub = _pad(
             1000,
@@ -292,8 +308,8 @@ class FindingsTest(unittest.TestCase):
             SingleCutsStatement(("a",), "the cell's via", ("first/v",)),
             SingleCutsStatement(("a",), "the cell's other via", ("v:1",)),
         ]
-        top.place("first", sub).transform = Transform(5000, 3000, 180, False)
-        subcells.flatten(top, circuit_pb2.Module())
+        top.place("first", sub).transform = turn
+        subcells.flatten(top, circuit_pb2.Module(), {"first": ()})
         top.freeze()
         found, stated = redundant_cuts.findings(top, circuit_pb2.Package(), TECH, RULES)
         self.assertEqual(found, [])
@@ -320,8 +336,8 @@ class FindingsTest(unittest.TestCase):
             named=("v",),
         )
         sub.subcell = True
-        bare.place("first", sub).transform = Transform(5000, 3000, 180, False)
-        subcells.flatten(bare, circuit_pb2.Module())
+        bare.place("first", sub).transform = turn
+        subcells.flatten(bare, circuit_pb2.Module(), {"first": ()})
         bare.freeze()
         found, stated = redundant_cuts.findings(
             bare, circuit_pb2.Package(), TECH, RULES

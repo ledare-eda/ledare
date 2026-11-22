@@ -113,6 +113,62 @@ class ExceptedEndPadsTest(unittest.TestCase):
                 ],
             )
 
+    def test_a_turned_subcells_cuts_are_its_own_statements(self) -> None:
+        # A subcell `first` turned a quarter, mirrored or not: its via `va`'s
+        # cut, which its scope records in its own frame, is excepted by its
+        # statement at `va` where the turn puts it, and its other cut of
+        # link by nothing, though the cell states every cut of link: the
+        # cell's statement covers its own cut alone. With the scope's turn
+        # lost, its named cut stands elsewhere, and its statement excepts
+        # nothing.
+        tech = Tech(pdk_lib.load(PDK))
+        named = Shape("via1", Rect(100, 10, 360, 270), "link")
+        other = Shape("via1", Rect(700, 10, 960, 270), "link")
+        for turn in (Transform(3000, 1000, 90, True), Transform(3000, 1000, 270)):
+            with self.subTest(turn=turn):
+                theirs = [
+                    dataclasses.replace(s.transformed(turn), scope="first")
+                    for s in (named, other)
+                ]
+
+                def placed(frame: Transform) -> Cell:
+                    cell = Cell("excepted")
+                    for shape in (LINE, NAMED, *theirs):
+                        cell.add(shape.layer, shape.rect, shape.net, scope=shape.scope)
+                    cell.named_cuts = [NamedCut("va", NAMED)]
+                    cell.no_end_pads = [
+                        RelaxationStatement(("link",), ("m2",), "the cell's every cut")
+                    ]
+                    cell.subcells = [
+                        SubcellScope(
+                            "first",
+                            frame,
+                            Rect(0, 0, 1000, 280),
+                            no_end_pads=(
+                                RelaxationStatement(
+                                    ("link",), ("m2",), "the subcell's via", ("va",)
+                                ),
+                            ),
+                            named_cuts=(NamedCut("va", named),),
+                        )
+                    ]
+                    cell.freeze()
+                    return cell
+
+                cell = placed(turn)
+                for given in (cell, from_library(cell.library(PDK))):
+                    self.assertEqual(
+                        excepted(tech, given),
+                        [
+                            (NAMED.rect, "m2", "the cell's every cut"),
+                            (theirs[0].rect, "m2", "the subcell's via"),
+                        ],
+                    )
+                lost = placed(Transform(turn.x, turn.y, 0, turn.mirror))
+                self.assertEqual(
+                    excepted(tech, lost), [(NAMED.rect, "m2", "the cell's every cut")]
+                )
+
     def test_a_statement_at_a_via_that_drew_no_cut_excepts_none(self) -> None:
         tech = Tech(pdk_lib.load(PDK))
         at_vb = RelaxationStatement(("link",), ("m2",), "another via", ("vb",))

@@ -315,7 +315,14 @@ would be cut into an input stage and a latch: each subcell draws its pair about
 its own axis and stands on the block's, its pins at the cut images, and
 `cut_paired_test` holds that the flat cell's pins are the block's alone, that
 the symmetry test compares the block's wires between the subcells' pins, and
-that the block's one fill is mirrored about that axis. `cut_nested`, at
+that the block's one fill is mirrored about that axis. Its `cut_turned` turns
+two of its three subcells a quarter, `ringed` 90 and `first` 270, as a parent
+turns a child block, their pins lying across at their sides, where the block's
+tracks land on them, and `cut_turned_test` holds that the guard rings', the
+source taps' and the matching checks read each subcell where its placement puts
+it, its matched group, which stands in `first` and in the upright `second`,
+falling short of gate direction, as it should, and that a `mirror_x` within
+`first`'s band lists its turned pins without an image. `cut_nested`, at
 `subcell_depth = 2`, places `cut`'s subcells one level deeper: its own layout
 places `both`, cut's own layout as a subcell, which places `ringed` and `held`
 and joins their pins, and whose pins the block passes through; its scopes nest,
