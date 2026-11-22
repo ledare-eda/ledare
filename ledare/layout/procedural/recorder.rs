@@ -88,6 +88,21 @@ pub(crate) struct Stating {
     pub goes: Goes,
 }
 
+/// A `no_end_pads` whose `at` lists vias, which is stated once the script
+/// has run, of the nets that its vias are joined to
+/// (`stating::state_at_vias`).
+#[derive(Clone, Debug)]
+pub(crate) struct AtVias {
+    /// The vias' names, sorted, each once.
+    pub vias: Vec<String>,
+    pub layers: Vec<String>,
+    pub why: String,
+    /// The call of its word.
+    pub place: Place,
+    /// How many statements were stated before it, where it goes among them.
+    pub position: usize,
+}
+
 /// What the script's calls stated, in their order.
 #[derive(Debug)]
 pub(crate) struct Recorder {
@@ -112,6 +127,8 @@ pub(crate) struct Recorder {
     /// (`leave_open`), and the call's place, which a later call that names
     /// one of them again is refused by.
     pub open_layers: Vec<(OpenLayers, Place)>,
+    /// The `no_end_pads` calls whose `at` lists vias, in their order.
+    pub at_vias: Vec<AtVias>,
 }
 
 impl Recorder {
@@ -142,6 +159,7 @@ impl Recorder {
             abut: Vec::new(),
             pins_at: Vec::new(),
             open_layers: Vec::new(),
+            at_vias: Vec::new(),
         }
     }
 

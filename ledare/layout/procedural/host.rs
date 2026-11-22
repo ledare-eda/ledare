@@ -265,10 +265,11 @@ pub(crate) fn evaluate(
 /// the checks after a run that completes, in the order of the text.
 pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
     let stated = parameters_statements(inputs).map_err(|error| vec![error])?;
-    let recorder = evaluate(inputs, stated, MAX_STEPS)
+    let mut recorder = evaluate(inputs, stated, MAX_STEPS)
         .0
         .map_err(|error| vec![error])?;
-    let failures = checks::check(inputs, &recorder);
+    let mut failures = crate::stating::state_at_vias(inputs, &mut recorder);
+    failures.extend(checks::check(inputs, &recorder));
     if !failures.is_empty() {
         return Err(failures);
     }

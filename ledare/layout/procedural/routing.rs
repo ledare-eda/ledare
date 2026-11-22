@@ -16,6 +16,8 @@
 //!   under a transform, each of their terminals attached to its image.
 //! - `export`, `left_of` and `above`: a port's pin, and Stick's orders of
 //!   two things or more.
+//! - `most_gap`: Stick's bound of two things at most a distance apart
+//!   across x, the graph's distance.
 //!
 //! Each refuses at its call what `Design`'s method refused, in the host's
 //! words, and what the placed rows lack, naming the nearest; a via's
@@ -25,7 +27,7 @@ use std::sync::Arc;
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
-use graph_rust_proto::ledare::routing::{Export, SpatialOrder, spatial_order};
+use graph_rust_proto::ledare::routing::{Distance, Export, SpatialOrder, spatial_order};
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::object::Role;
 use procedural_host::{
@@ -1423,6 +1425,112 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             eval,
         )
     }
+
+    /// `a` and `b`, each a via, a junction, a terminal or a vertical
+    /// segment, held at most `length` nm apart across x by their points,
+    /// as Stick's `most_gap` holds two columns' centre lines: the graph's
+    /// distance (graph.proto's `Distance`), named and labelled by its text;
+    /// `length` None states nothing.
+    fn most_gap<'v>(
+        #[starlark(require = pos)] a: Value<'v>,
+        #[starlark(require = pos)] b: Value<'v>,
+        #[starlark(require = pos)] length: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        most_gap(a, b, length, eval)
+    }
+}
+
+/// What a distance holds by its point, as a refusal says it.
+const HELD: &str = "a via, a junction, a terminal or a vertical segment, which a distance holds by \
+                    its x";
+
+/// The thing of the argument `argument` of a `most_gap`, which a distance
+/// holds by its point: a via, a junction or a terminal, or a segment that
+/// runs up or down, whose two ends share an x; not a boundary, whose point
+/// stands at the cell's edge, nor a segment across, whose two ends span x
+/// (`proofs::distances_checked`).
+fn held(call: &Call, argument: &str, value: Value) -> starlark::Result<Arc<Thing>> {
+    let kinds = ["via", "junction", "terminal", "segment"];
+    let thing = thing_among(call, argument, value, &kinds, HELD)?;
+    if let Kind::Segment(s) = &thing.kind
+        && matches!(s.way, Way::Left | Way::Right)
+    {
+        return Err(call.fail(format!(
+            "`{argument}` is the segment `{}`, which runs {}, its two ends spanning x: {HELD}",
+            thing.name,
+            s.way.word()
+        )));
+    }
+    Ok(thing)
+}
+
+/// `most_gap(a, b, length)`: the graph's distance between `a` and `b`, as
+/// Stick's expansion writes it (expansion/orders.rs, `distances`), named
+/// and labelled by the call's text, `most_gap("<a>", "<b>", <length>)`, the
+/// names quoted; refused where the two are one thing, or `length` is under
+/// 0, as Stick's front end refuses them, and stating nothing, its things
+/// unread, where `length` is None. A segment runs straight, so the column that Stick's
+/// expansion refuses, one that a continued rail parts into runs, has no
+/// counterpart here.
+fn most_gap<'v>(
+    a: Value<'v>,
+    b: Value<'v>,
+    length: Value<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = layout_call(eval, "most_gap")?;
+    // One of no length doesn't exist in the variant, whatever it names, as
+    // Stick's front end drops it before it reads its columns.
+    if length.is_none() {
+        return Ok(Value::new_none());
+    }
+    let first = held(&call, "a", a)?;
+    let second = held(&call, "b", b)?;
+    if first.index == second.index {
+        return Err(call.fail(format!(
+            "`most_gap` names the {} `{}` twice, where it bounds the distance between two things",
+            first.word(),
+            first.name
+        )));
+    }
+    let most = int_of(
+        &call,
+        "length",
+        length,
+        "the most that the two stand apart, an int of nm, or None for none in the variant",
+    )?;
+    if most < 0 {
+        return Err(call.fail(format!(
+            "`length` is {most} nm: a distance is at least 0 nm"
+        )));
+    }
+    let layout = Layout::of(call.host);
+    let mut recorder = layout.recorder.borrow_mut();
+    // Each name quoted, so that no two pairs of names write one text.
+    let name = format!("most_gap({:?}, {:?}, {most})", first.name, second.name);
+    free(
+        &call,
+        &recorder.routing,
+        &name,
+        ", a distance's by its text,",
+    )?;
+    let routing = &mut recorder.routing;
+    routing.graph.distances.push(Distance {
+        name: name.clone(),
+        first: first.name.clone(),
+        second: second.name.clone(),
+        most,
+        label: name.clone(),
+        ..Default::default()
+    });
+    let what = format!(
+        "the bound of {} and {} at most {most} nm apart, as the statement writes it",
+        first.name, second.name
+    );
+    routing.distances.push(origin(&name, &call.place, &what));
+    routing.names.insert(name, call.place.clone());
+    Ok(Value::new_none())
 }
 
 /// Refuses `continues` of a segment on `layer` from `start`, unless

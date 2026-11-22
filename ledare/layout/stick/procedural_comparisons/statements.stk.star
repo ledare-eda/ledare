@@ -1,6 +1,6 @@
 """The statements that the two formats share, as a diagram states them:
 a width whose layers repeat one and stand out of order, as written, a
-spacing, the same metal, a relaxation, unrelated conductors allowed, the
+spacing, the same metal, two relaxations, unrelated conductors allowed, the
 cuts' choice, and the layers left open, by two statements. The diagram routes the nets that its width and spacing
 ask metal of, which the comparison doesn't read: the script routes none."""
 
@@ -17,6 +17,7 @@ def layout():
     spacing(["outp"], ["outn"], times = 2)
     same_metal(["M1", "M2"], coverage = "equal")
     least_spaces(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
+    no_end_pads(nets = ["outp", "outn"], layers = ["m3"], why = "the outputs' columns land on dense tracks")
     allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them")
     cut_choices("heuristic")
     leave_open("m4", "m5", why = "a parent routes its supplies over the cell")

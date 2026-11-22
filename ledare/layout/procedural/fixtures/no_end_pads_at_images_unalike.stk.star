@@ -1,0 +1,31 @@
+"""A tail's via and its image listed on different metals."""
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+
+    [inp] = gate("pair", "inp")
+    [inn] = gate("pair", "inn")
+    tails = contacts("pair", "tail")
+    reach = access("tail_reach", tails[0], layer = "m2", side = "down")
+    side = image(
+        "tail_side",
+        [reach],
+        kind = "mirror_x",
+        attach = {tails[0]: tails[2]},
+        about = (inp, inn),
+    )
+    access("tail_middle", tails[1], layer = "m2", side = "down")
+    export("inp", inp)
+    export("inn", inn)
+    no_end_pads(at = [reach.landing], layers = ["m1"], why = "the tail's track is dense")
+    no_end_pads(
+        at = [side.counterpart(reach).landing],
+        layers = ["m2"],
+        why = "the tail's track is dense",
+    )

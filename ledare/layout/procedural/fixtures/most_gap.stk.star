@@ -1,0 +1,40 @@
+"""Stick's `most_gap`, the graph's distance: two columns, two vias, a
+terminal and a via, and a junction and a column, each held by its x; and
+two of no length, which state nothing and read neither thing, one of them
+naming one thing twice."""
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+
+    [outn] = contacts("pair", "outn")
+    [outp] = contacts("pair", "outp")
+    n = access("outn_reach", outn, layer = "m3", side = "down")
+    p = access("outp_reach", outp, layer = "m3", side = "down")
+    n_column = segment(
+        "outn_column",
+        n.landing,
+        boundary("outn_bottom", layer = "m3", side = "bottom"),
+        layer = "m3",
+        direction = "down",
+    )
+    p_column = segment(
+        "outp_column",
+        p.landing,
+        boundary("outp_bottom", layer = "m3", side = "bottom"),
+        layer = "m3",
+        direction = "down",
+    )
+    most_gap(n_column, p_column, 2400)
+    most_gap(n.landing, p.landing, 2400)
+    most_gap(outn, p.landing, 2400)
+    bend = junction("bend", layer = "m3")
+    segment("outp_arm", p.landing, bend, layer = "m3", direction = "right")
+    most_gap(bend, p_column, 1200)
+    most_gap(n_column, p_column, None)
+    most_gap(n_column, n_column, None)

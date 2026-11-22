@@ -578,6 +578,26 @@ fn every_kind_is_written_as_the_message_that_reads_back_as_it() {
 }
 
 #[test]
+fn a_no_end_pads_at_vias_is_written_with_its_vias() {
+    // The vias of a `no_end_pads` that names them, which a procedural
+    // layout's host writes by `to_message`, as Stick's expansion writes
+    // them.
+    let record = Stated::Relaxation(Relaxation {
+        kind: Relaxed::NoEndPads,
+        nets: v(&["tail"]),
+        layers: v(&["m3"]),
+        why: "the tail's column lands among its taps".into(),
+        at: v(&["tail.via1", "tail_column"]),
+    });
+    let written = to_message(&record);
+    let Some(statement::Kind::NoEndPads(relaxed)) = &written.kind else {
+        panic!("not a no_end_pads: {written:?}");
+    };
+    assert_eq!(relaxed.at, v(&["tail.via1", "tail_column"]));
+    assert_eq!(from_message(&written), Ok(record));
+}
+
+#[test]
 fn every_kind_of_the_textproto_decodes_to_its_record() {
     // testdata/statements.txtpb, a statement of every kind, which Python
     // encoded: each its whole record, in order.

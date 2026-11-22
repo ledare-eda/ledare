@@ -198,6 +198,7 @@ its ties by:
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `export` | a port's net, a segment or a terminal | `run = False` | None |
 | `left_of`, `above` | two things or more | `layers = []`, `name = None` | None |
+| `most_gap` | two things, nm or None |  | None |
 
 - **A thing is a handle:** a word takes the handles that others give, so a
   misspelt variable fails as a name that nothing binds, and a composite's parts
@@ -215,7 +216,16 @@ its ties by:
   axes in `free`: one side is made from the other.
 - **`left_of` and `above`** are one order of their things, left to right or from
   the top down, named `name` or else by their text. A graph's order from the
-  bottom up is `above` of its items reversed.
+  bottom up is `above` of its items reversed. A script orders only what it
+  states, so it has no `unordered`, which frees a diagram's column from an order
+  that its columns' text writes.
+- **`most_gap(a, b, length)`** is Stick's: the graph's distance, `a` and `b` at
+  most `length` nm apart across x, each held by its point, so each is a via, a
+  junction, a terminal or a segment that runs up or down, whose ends share an x;
+  named and labelled by its text, `most_gap("<a>", "<b>", <length>)`, the names
+  quoted, which the lowering's reasons quote. One thing twice, a length under 0,
+  a boundary and a segment across are refused at the call, and a length of None
+  states nothing and reads neither thing, as a diagram's drops the statement.
 - **A record is a dict,** and a function that gives a few things gives a tuple.
 
 The fixture's script, its pair's routing one side and its image:
@@ -266,20 +276,36 @@ def layout():
 
 A script states the layout's other statements with Stick's words, each checked
 at its call as `Layout.state` checks it: `spacing`, `width`, `same_metal`,
-`least_spaces`, `clear`, `shield`, `allow_unrelated_conductors`, `abut`,
-`pins_at` (`pins_at(p().pins)`, the parameters' `ledare.EdgePin`s), `leave_open`
-(below) and `cut_choices`; and the values of choices that the lowering leaves
-open, `order(first, second, relation, layers = [])` and
+`least_spaces`, `no_end_pads` (below), `clear`, `shield`,
+`allow_unrelated_conductors`, `abut`, `pins_at` (`pins_at(p().pins)`, the
+parameters' `ledare.EdgePin`s), `leave_open` (below) and `cut_choices`; and the
+values of choices that the lowering leaves open,
+`order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`. A via's room for two cuts
-is `cuts = "two_x"` or `"two_y"` on the words that make vias. **Single cuts are
-the parameters':** a script's block states them in its parameters' one top-level
-repeated `ledare.SingleCuts` field, with their reasons, as a Python layout's do,
-and its BUILD lists them in `guideline_declines`' `redundant_cuts`; the host
-states them, and the matched devices' least enclosures
-(`ledare.NoMatchedEnclosures`), before the script runs. A statement's `why` is a
-Starlark string, taken as written: where a diagram's `"""` block is prose, whose
-lines its front end joins, a script's triple-quoted string keeps its newlines
-and indent, so a long reason is written as strings joined by `+`.
+is `cuts = "two_x"` or `"two_y"` on the words that make vias.
+`no_end_pads(nets = [...], layers = [...], why = ...)` and
+`no_end_pads(at = [...], layers = [...], why = ...)` are Stick's: the vias of
+`nets` keep no end pads on `layers`, every net and every metal where either is
+left out; or, with `at` in place of `nets`, only the vias that it lists, by
+their handles, a `via`, a `land`, an access's `landing` or a collector's `taps`
+and `spine`, which the statement writes sorted, each once, as Stick's writes the
+vias of the joins that its `at` names. An `at` names its vias' nets, as a
+diagram's names its joins': the host finds the net that each via is joined to,
+through the graph to a terminal, once the script has run, and then checks every
+statement from it on again in the order of the calls, each against those before
+it, as a diagram's are. An empty `at`, an `at` of None and `at` beside `nets`
+are refused, and so, as the lowering pads mirror images alike or not at all, is
+a via whose image under an `image`, the graph's correspondence of two vias, no
+`at` lists, and a via and its images whose end pads the statements release on
+unalike metals, every `no_end_pads` read. **Single cuts are the parameters':** a
+script's block states them in its parameters' one top-level repeated
+`ledare.SingleCuts` field, with their reasons, as a Python layout's do, and its
+BUILD lists them in `guideline_declines`' `redundant_cuts`; the host states
+them, and the matched devices' least enclosures (`ledare.NoMatchedEnclosures`),
+before the script runs. A statement's `why` is a Starlark string, taken as
+written: where a diagram's `"""` block is prose, whose lines its front end
+joins, a script's triple-quoted string keeps its newlines and indent, so a long
+reason is written as strings joined by `+`.
 
 **A parent routes over a block only on the layers that the block leaves open,**
 as a block carries its own fill on every layer that its PDK fills, m3 and m4
