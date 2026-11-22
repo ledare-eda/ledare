@@ -607,8 +607,17 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             ));
         }
     }
-    // A distance holds two vias, junctions or segments by their points, as
-    // the lowering reads it, at least 0 nm apart, one item not twice.
+    let pins: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Pin(p)) => Some(p.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    // A distance holds two vias, junctions, pins or segments by their
+    // points, as the lowering reads it, at least 0 nm apart, one item not
+    // twice.
     for d in &graph.distances {
         if d.name.is_empty() {
             found.push(format!(
@@ -618,10 +627,14 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         }
         for item in [&d.first, &d.second] {
             let item = item.as_str();
-            if !vias.contains(item) && !junctions.contains(item) && !segments.contains(item) {
+            if !vias.contains(item)
+                && !junctions.contains(item)
+                && !segments.contains(item)
+                && !pins.contains(item)
+            {
                 found.push(format!(
-                    "{}: {item} is no via, junction or segment of the graph, which a distance \
-                     holds",
+                    "{}: {item} is no via, junction, pin or segment of the graph, which a \
+                     distance holds",
                     d.name
                 ));
             }
@@ -633,14 +646,6 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             found.push(format!("{} is {} nm, under 0", d.name, d.most));
         }
     }
-    let pins: BTreeSet<&str> = graph
-        .nodes
-        .iter()
-        .filter_map(|n| match &n.kind {
-            Some(node::Kind::Pin(p)) => Some(p.name.as_str()),
-            _ => None,
-        })
-        .collect();
     for e in &graph.exports {
         for at in std::iter::once(&e.segment).chain(&e.parts) {
             if !segments.contains(at.as_str()) && !pins.contains(at.as_str()) {

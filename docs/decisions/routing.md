@@ -7807,58 +7807,60 @@ for every such column, of each band whose height it reaches but one that its
 `unordered` names, which takes none, as it takes no order either ("A column's
 `unordered` names the bands that `columns` orders it on neither side of, ...")
 (`Bound::End`, `Against::Within`; orders.rs, `within`): its run's piece, or
-where it has none, its join at the band, a via or a junction, within the object
-that an order against the band would name, the row's bound, or its tap's rail
-for metal on m1, at neither end and by its points, as "Row ends" places the
-column's centre line within the band's width, its wire free to stand past an end
-by up to half its width; labelled `left_end(r), c, right_end(r)`, as `columns`
-writes the column between the band's ends, and named by its label and its item,
-as a strap's landing's within is. One function says how a column is held
-(orders.rs, `column_within`). A rail is never taken on to a column within its
-ends, which lands at a pin of the rail, so no within meets the rail's metal
-taken on. *Rejected:* orders against the outermost contacts' supports of each
-band, which the IR's orders can state, but which are stricter than the width
-that the format says; an object of zero width at each end of each row, which the
-rows' placement would give, exact within a grid, but which changes the rows'
-output and needs the lowering to take it for no obstacle; stick_format.md's rule
-loosened, so that a diagram would no longer mean what it shows; a direction of
-`SpatialOrder` (what reads an order reads it as a separation: the graph's orders
-as given to the completion, the stated orders that a pass holds, their sameness,
-the orders that the solve took and the arrays' rule's restating of them); the
-item's every shape, its ends' pads too (stricter than its wire, and unlike what
-an order of its own shapes keeps apart, at a cost in area by a band's end; a
-column is held by its centre line alone, as "Row ends" places it, above); an
-axis, y too (no client holds a thing within another across y, and a graph's
-message is never stored, so a field costs its builders alone when one does); a
-client's word for it, before a block needs one; one form for every pass, of each
-pass's pads (the single-cut pass, at one cut's room, had no point where only two
-cuts along x meet both ends of a band, and failed the request, which a later
-pass would have drawn); the node's extent, as an order of a via's own shapes
-reads it (it holds the square of a wire's end that meets the via, which is the
-wire's: a 500 nm wire's in a 400 nm band where the via's own 320 nm m2 pad
-fits); a choice's footprints, its pads' edges rounded out to the grid, by which
-the separation proof bounds them (a pad whose offsets stand off the grid fits
-nowhere in a band that its exact edges fit). *Rejected for the points' form:* an
-enum of what the within holds (its zero would be UNSPECIFIED, which the graph
-refuses, where every message that leaves the field unset holds the item's
-shapes); a message of its own (every reader of a within would read two); a
-client that widens the object by half the item's width (the object is the rows',
-which the client doesn't place, and the width is the PDK's or a block's, which
-the mode is to depend on none of); `LEFT` and `RIGHT` defined now (no client
-needs them, and a point flush with an edge would put half the item past the end,
-which no format asks). *Rejected for a junction:* a junction held by its shapes
-(it has none of its own, only the vias' and the wires' ends' that stand at it,
-which are theirs to hold); the strap's segment held by its points in its place
-(its other end may lie beyond the band, which would hold that end within it
-too); no within where the join is a junction (the column would lose the format's
-guarantee there). *Rejected for a column:* its wire within the band, by the
-item's shapes (stricter than the width that a designer reads in the format: the
-Miller OTA's `vdd_right`, written between the load's and the tail's right ends,
-which stand 0.5 µm apart on gf180mcuD, has a 0.9 µm `vdd` wire by its `width`,
-which no place there holds; and on sky130A an m3 column on a row's outermost
-contact stands 25 nm past the row's bound, its wire's half width, 150 nm, more
-than the 125 nm from the contact's centre to the bound's edge, so that no column
-on a band's end contact could be written within its ends).
+where it has none, its join at the band, a via or a junction (and none for a
+column on a row of cells' pin alone, which the pin's terminal holds within the
+row), within the object that an order against the band would name, the row's
+bound, or its tap's rail for metal on m1, at neither end and by its points, as
+"Row ends" places the column's centre line within the band's width, its wire
+free to stand past an end by up to half its width; labelled
+`left_end(r), c, right_end(r)`, as `columns` writes the column between the
+band's ends, and named by its label and its item, as a strap's landing's within
+is. One function says how a column is held (orders.rs, `column_within`). A rail
+is never taken on to a column within its ends, which lands at a pin of the rail,
+so no within meets the rail's metal taken on. *Rejected:* orders against the
+outermost contacts' supports of each band, which the IR's orders can state, but
+which are stricter than the width that the format says; an object of zero width
+at each end of each row, which the rows' placement would give, exact within a
+grid, but which changes the rows' output and needs the lowering to take it for
+no obstacle; stick_format.md's rule loosened, so that a diagram would no longer
+mean what it shows; a direction of `SpatialOrder` (what reads an order reads it
+as a separation: the graph's orders as given to the completion, the stated
+orders that a pass holds, their sameness, the orders that the solve took and the
+arrays' rule's restating of them); the item's every shape, its ends' pads too
+(stricter than its wire, and unlike what an order of its own shapes keeps apart,
+at a cost in area by a band's end; a column is held by its centre line alone, as
+"Row ends" places it, above); an axis, y too (no client holds a thing within
+another across y, and a graph's message is never stored, so a field costs its
+builders alone when one does); a client's word for it, before a block needs one;
+one form for every pass, of each pass's pads (the single-cut pass, at one cut's
+room, had no point where only two cuts along x meet both ends of a band, and
+failed the request, which a later pass would have drawn); the node's extent, as
+an order of a via's own shapes reads it (it holds the square of a wire's end
+that meets the via, which is the wire's: a 500 nm wire's in a 400 nm band where
+the via's own 320 nm m2 pad fits); a choice's footprints, its pads' edges
+rounded out to the grid, by which the separation proof bounds them (a pad whose
+offsets stand off the grid fits nowhere in a band that its exact edges fit).
+*Rejected for the points' form:* an enum of what the within holds (its zero
+would be UNSPECIFIED, which the graph refuses, where every message that leaves
+the field unset holds the item's shapes); a message of its own (every reader of
+a within would read two); a client that widens the object by half the item's
+width (the object is the rows', which the client doesn't place, and the width is
+the PDK's or a block's, which the mode is to depend on none of); `LEFT` and
+`RIGHT` defined now (no client needs them, and a point flush with an edge would
+put half the item past the end, which no format asks). *Rejected for a
+junction:* a junction held by its shapes (it has none of its own, only the vias'
+and the wires' ends' that stand at it, which are theirs to hold); the strap's
+segment held by its points in its place (its other end may lie beyond the band,
+which would hold that end within it too); no within where the join is a junction
+(the column would lose the format's guarantee there). *Rejected for a column:*
+its wire within the band, by the item's shapes (stricter than the width that a
+designer reads in the format: the Miller OTA's `vdd_right`, written between the
+load's and the tail's right ends, which stand 0.5 µm apart on gf180mcuD, has a
+0.9 µm `vdd` wire by its `width`, which no place there holds; and on sky130A an
+m3 column on a row's outermost contact stands 25 nm past the row's bound, its
+wire's half width, 150 nm, more than the 125 nm from the contact's centre to the
+bound's edge, so that no column on a band's end contact could be written within
+its ends).
 
 **A column's `unordered` names the bands that `columns` orders it on neither
 side of, both of each band's ends, and frees it of nothing else: the `Variant`
@@ -8059,41 +8061,63 @@ both at 600 nm up to 6 µm, and drew the cell that the orders draw, every track
 and column in its place. The expansion states one distance for each statement
 (orders.rs, `distances`): of each column, its run's first piece, a vertical
 segment whose x is its centre line's, as the run is straight, or where it has no
-run its join, a via or a junction, whose point the distance holds; named and
-labelled by the statement's text, which the lowering's reasons quote. It takes
-no image: a correspondence that pairs both columns carries the bound to their
-images, as it carries a `left_of` against contacts. `resolve` refuses a column
-named twice, two columns of two frames, and a length under 0; a length of `None`
-removes it in a variant, as a gap statement's. Of two columns of different nets
-on one layer that each draw a vertical run there, their height spanning more
-than one line or an edge, and whose runs overlap in height, a bound under the
-layer's least space, the PDK's, and half of each one's width is refused at its
-place: the lowering reads a bound that leaves two shapes no order that keeps
-them apart as `Unproven`, not as a conflict that names the statement, so the
-text says so where the figures plainly settle it; the PDK's least is no more
-than the space that the lowering keeps, so the refusal is never wrong. A column
-that only lands at one line draws no run, only its via's pads, which the front
-end doesn't know, so a bound on it is the lowering's to judge, as is a bound
-between the two figures, or one that other shapes contest, which is the solve's
-conflict, naming the label: Ledare's stand-in, two m2 columns 200 nm wide on
-sky130A, both landed on one m3 track, held at the preamp's 340 nm, passes the
-check and is refused so, as their landings stand their pads 630 nm apart, where
-the preamp's steps land on staggered tracks and meet it. A column that stands on
-a row of cells' pin alone, with no run, has no item that a distance takes, a
-via, a junction or a vertical segment, as a pin's point stands on its terminal,
-so the expansion refuses a `most_gap` of it at the statement, naming the column,
-until the IR's distance takes a pin. *Rejected:* `near(a, b, length)` (it reads
-well, and stands outside the gap statements' family, where `most_gap` says its
-sense beside `least_gap` and `exact_gap`); a word for the axis,
-`near_axis(column, length)` (a column that a statement pairs with itself is on
-the axis already); `least_gap` and `exact_gap` between two columns (the same
-relation with the other bound, for when a block needs one); a distance of every
-piece of each column (a straight column's pieces share its x, so one stands for
-all, and more rows of the model would say nothing more); the refusal by Ledare's
-drawn space or the vias' pads (the front end knows no pad, and the drawn space
-differs from the PDK's on gf180mcuD, where a refusal by it could refuse what
-draws); no check of the text, the lowering's `Unproven` alone (it names the two
-shapes and not the statement, after the solve).
+run its join, a via or a junction, or else the row of cells' pin that it stands
+on, whose point the distance holds within its terminal; named and labelled by
+the statement's text, which the lowering's reasons quote. It takes no image: a
+correspondence that pairs both columns carries the bound to their images, as it
+carries a `left_of` against contacts. `resolve` refuses a column named twice,
+two columns of two frames, and a length under 0; a length of `None` removes it
+in a variant, as a gap statement's. Of two columns of different nets on one
+layer that each draw a vertical run there, their height spanning more than one
+line or an edge, and whose runs overlap in height, a bound under the layer's
+least space, the PDK's, and half of each one's width is refused at its place:
+the lowering reads a bound that leaves two shapes no order that keeps them apart
+as `Unproven`, not as a conflict that names the statement, so the text says so
+where the figures plainly settle it; the PDK's least is no more than the space
+that the lowering keeps, so the refusal is never wrong. A column that only lands
+at one line draws no run, only its via's pads, which the front end doesn't know,
+so a bound on it is the lowering's to judge, as is a bound between the two
+figures, or one that other shapes contest, which is the solve's conflict, naming
+the label: Ledare's stand-in, two m2 columns 200 nm wide on sky130A, both landed
+on one m3 track, held at the preamp's 340 nm, passes the check and is refused
+so, as their landings stand their pads 630 nm apart, where the preamp's steps
+land on staggered tracks and meet it. A column that stands on a row of cells'
+pin alone, with no run, is held by the pin's point, which the IR's distance
+takes (!983), within the pin's terminal: as near as the pin lets it stand, and a
+bound nearer than that is the solve's to refuse, naming the label. In its order
+against a column on its layer, where nothing else of either faces the other, the
+pin's terminal stands for it, the whole of its support's rectangle
+(`native.<pin>`), which the order keeps the other's metal clear of, not the
+pin's point, whose footprint is its landing alone and could leave a run within a
+long terminal beside it; `most_gap` keeps the point. Two columns on one pin take
+no order, its metal joining them, nor do a strap's stops, which its pieces
+order, judged by the pin's node before its terminal stands for it; two columns
+on two pins alone take none either, the cell placing their terminals, but are
+refused where the cell places them the other way across x than the written
+order; terminals that overlap across x take no order, as two pins on one layer
+that do stand one above the other, where their straps have room, or are one
+piece of metal (`cells_twin_columns_turned.stk`). The two pins are on one layer
+always: a pin stands in a column's chain only as its flush station, a cell's pin
+of the column's own metal (run.rs, `flush_station`), and the two-pin case takes
+pins only of columns on the layer that the order is on. A column on a pin of
+another layer lands on it by a via, which stands for it at the row, so such a
+pair takes the joins' case, its order of the via against the other's terminal
+emitted. *Rejected:* ordering such pins' points across x (it asks a space
+between landings that the cell keeps apart in y already, and refuses X7 turned
+by 270 degrees on sky130A, whose straps fit). Such a column takes no within of
+its own row, which its terminal, a cell's, holds within the row's ends, as a
+within holds no pin. *Rejected:* `near(a, b, length)` (it reads well, and stands
+outside the gap statements' family, where `most_gap` says its sense beside
+`least_gap` and `exact_gap`); a word for the axis, `near_axis(column, length)`
+(a column that a statement pairs with itself is on the axis already);
+`least_gap` and `exact_gap` between two columns (the same relation with the
+other bound, for when a block needs one); a distance of every piece of each
+column (a straight column's pieces share its x, so one stands for all, and more
+rows of the model would say nothing more); the refusal by Ledare's drawn space
+or the vias' pads (the front end knows no pad, and the drawn space differs from
+the PDK's on gf180mcuD, where a refusal by it could refuse what draws); no check
+of the text, the lowering's `Unproven` alone (it names the two shapes and not
+the statement, after the solve).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between

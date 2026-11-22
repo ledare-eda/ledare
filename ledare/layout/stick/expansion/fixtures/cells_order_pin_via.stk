@@ -1,0 +1,23 @@
+"""
+    cells_order_pin.stk with `b_left` on m4, the strap on m3: the strap's pieces order its via and
+    the pin, its stops, which take no order of their own.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", layer = "m4", to = "top"),
+                left_end(strips),
+                up := column("bias", over = contact_set(strips, "bias")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("X1"),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up], layer = "m3"),
+            ],
+        ),
+    ],
+)

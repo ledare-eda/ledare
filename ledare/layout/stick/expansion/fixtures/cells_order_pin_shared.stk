@@ -1,0 +1,25 @@
+"""
+    cells_order_pin.stk with `down`, which leaves the pin that `up` stands on, X1's pin of bias, for
+    the bottom edge: the two stand on one terminal, which joins them, and take no order; `b_left`
+    takes one against each.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                up := column("bias", over = contact_set(strips, "bias")),
+                down := column("bias", over = contact_set(strips, "bias"), to = "bottom"),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("X1"),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up, down], layer = "m3"),
+            ],
+        ),
+    ],
+)

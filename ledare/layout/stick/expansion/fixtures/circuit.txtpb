@@ -19,7 +19,8 @@
 # from inn to outn, the paired nets; X7 and X9 of twin, of ports l, r, p and
 # q, on outp, outn, inp and inn; XA and XB of twin, a mirrored pair whose
 # inn and inp stand on q and on p; X8 of turn, of ports u and w, on inp
-# and inn; XT of tie, of a port c, on bias; and XS, XU, XV and XW of
+# and inn; XT of tie, of a port c, on bias; XK of plank, of a port p, on
+# bias; and XS, XU, XV and XW of
 # strip, of ports s, h, d and o, on vss, mid, tail and bias, XS and XU a
 # pair of the schematic's.
 # net_images.txtpb pairs the pair's and the loads' nets.
@@ -378,6 +379,11 @@ modules {
       connections { port: "c" net: "bias" }
     }
     instances {
+      name: "XK"
+      module: "plank"
+      connections { port: "p" net: "bias" }
+    }
+    instances {
       name: "XS"
       module: "strip"
       connections { port: "d" net: "tail" }
@@ -497,6 +503,12 @@ modules {
   kind: MANUFACTURABLE
   ports { name: "c" direction: INPUT role: SIGNAL }
   netlist { nets: [ "c" ] }
+}
+modules {
+  name: "plank"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  netlist { nets: [ "p" ] }
 }
 modules {
   name: "strip"
