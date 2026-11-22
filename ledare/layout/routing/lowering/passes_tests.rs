@@ -1370,7 +1370,7 @@ mod rooms {
         // decide pass's point, each node's coordinates among it, which the
         // drawing draws, node by node, and reports beside its own
         // (`Drawn.decided_points`), its draw pass calling no solver
-        // (docs/proposals/lowering_objective.md, "The drawing request draws
+        // (docs/proposals/done/lowering_objective.md, "The drawing request draws
         // the decided point"). A coordinate moved so that the point breaks
         // a row of the drawing's model, and one taken out of the point, are
         // each a fault that names it: the drawing solves nothing to mend
@@ -1534,7 +1534,7 @@ mod rooms {
         // draw one: 50 nm right of p's m2 pad where the drawing without it
         // stands the pad, and as tall. The decide pass, which never saw the
         // shape, took no side of it, and the draw pass chooses none
-        // (docs/proposals/lowering_objective.md, step 3): it finds p's
+        // (docs/proposals/done/lowering_objective.md, step 3): it finds p's
         // pad, wider at the room that the decision holds, near the shape,
         // which no side that the decision or a statement holds keeps it
         // apart from, and fails, a fault of the lowering's model that names
@@ -3465,7 +3465,7 @@ mod program_wiring {
         // would, the via's cuts held at their one way, it draws all the
         // same, at the decide pass's levels, and its work holds no solve:
         // it checks the decided point against its rows, calling no solver
-        // (docs/proposals/lowering_objective.md, "The drawing request draws
+        // (docs/proposals/done/lowering_objective.md, "The drawing request draws
         // the decided point"). A draw pass that solved again would fail, at
         // its first level, the wire length, at a build's 10 units.
         let mut m = wire();
@@ -7856,7 +7856,7 @@ mod distances {
     fn the_decided_point_holds_a_distance_which_the_drawing_request_checks() {
         // stacked_request's vias p and q, at their pins, whose gap the
         // first request decides, the drawing request drawing its point on
-        // the rows as placed again (docs/proposals/lowering_objective.md,
+        // the rows as placed again (docs/proposals/done/lowering_objective.md,
         // "The drawing request draws the decided point"). Held at most
         // their decided distance apart, the same decision, which its
         // drawing checks and draws: a bound that the point meets changes

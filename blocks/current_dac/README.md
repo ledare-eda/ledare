@@ -185,7 +185,8 @@ reports give the worst DNL as 0.002693 and 0.003162 LSB and the driver energy
 per update as 1.235 and 0.442 pJ (Layout, "The diagram against the picture"); on
 SKY130 the cell is 1 µm narrower and 400 nm taller, and the energy 0.449 pJ
 before, since the lowering's lengths are one level
-([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7).
+([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
+7).
 
 | Measurement | GF180MCU | SKY130 | Limit |
 | -- | -: | -: | -: |
@@ -214,12 +215,12 @@ digital routes outside it. The layout is a stick diagram (`current_dac.stk`,
 `layout`: rows placed natively, no gap between them stated, which the lowering
 widens to the room that the routing needs. It states what the routing picture
 that drew the block until its port stated
-([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5; "The
-diagram against the picture", below). The rows are those that the rows engine
-drew until the picture replaced it: a substrate tap row; the switches of bits c,
-b and a, each row above a tap row, their sources and drains up and their gates
-down; and the following six source rows, a name one finger at the selected
-sizes, with a tap before, after and between each pair of rows:
+([proposals/done/stick_blocks.md](../../docs/proposals/done/stick_blocks.md),
+step 5; "The diagram against the picture", below). The rows are those that the
+rows engine drew until the picture replaced it: a substrate tap row; the
+switches of bits c, b and a, each row above a tap row, their sources and drains
+up and their gates down; and the following six source rows, a name one finger at
+the selected sizes, with a tap before, after and between each pair of rows:
 
 ```text
 M3 M3 M0 | M0 M3 M3

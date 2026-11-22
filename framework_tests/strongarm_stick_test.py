@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the
 StrongARM (blocks/strongarm), which draws from its own diagram,
 strongarm.stk: the counterparts on Stick of what its pictures' test held
-(proposals/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
+(proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
 test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory, its
 three levels' crossing the block's, and its four tracks' the variant

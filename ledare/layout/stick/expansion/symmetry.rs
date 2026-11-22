@@ -1,4 +1,4 @@
-//! The symmetry statements on the placed rows (proposals/stick_blocks.md,
+//! The symmetry statements on the placed rows (proposals/done/stick_blocks.md,
 //! "Correspondences"): each statement's correspondence, the gaps that the
 //! statements whose correspondences pair nodes keep each other's images
 //! held equal, the refusal of pinned images that the rows place at other

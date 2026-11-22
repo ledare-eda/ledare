@@ -1296,7 +1296,7 @@ for what that changed).
 
 ### The stick diagram
 
-Since its port (proposals/stick_blocks.md, step 5), `strongarm.stk` is the
+Since its port (proposals/done/stick_blocks.md, step 5), `strongarm.stk` is the
 block's layout, both crossings in one diagram, and its picture,
 `strongarm_layout.py`, is gone. It states what the picture and the Python beside
 it stated: the rows, the pair's tracks over its row, the clock kept three least
@@ -1344,8 +1344,8 @@ gf180mcuD's cells to 333.6 and 343.8 µm²; the outputs' and clkb's make the cel
 larger (BUILD.bazel gives each figure).
 
 Since the lowering's lengths are one level
-([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
-the four tracks' crossing on gf180mcuD stands 540 nm lower, and `outn`'s pin
+([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
+7), the four tracks' crossing on gf180mcuD stands 540 nm lower, and `outn`'s pin
 column's two vias onto its middle tracks left their `m2` pads 280 nm apart,
 where G13's relaxed enclosure would draw a corner step in the notch between
 them: two cuts kept the least enclosure, and the sign-off rated the relaxed cut

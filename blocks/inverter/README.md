@@ -147,12 +147,12 @@ corner, ss, when the limit was set, with a quarter more, as its area's is:
 69.31 ps, and the extraction's new capacitance coefficients (Magic 8.3.703 with
 open_pdks', !657) to 71.83 ps; it was 71.84 ps, and is 72.75 ps, 15 % of the
 limit left, since the lowering's lengths are one level
-([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
-which draws the cell 335 nm narrower and 70 nm taller, its energy 193.5 fJ of
-its 217.8 fJ budget, where it was 190.8. On sky130A, its NMOS 1.3 µm wide since
-(see [Switching threshold](#switching-threshold)), it was 43.65 ps before !657,
-45.36 ps after it, and is 45.84 ps, 36 % left, its pin columns a via's pad wide
-since !902. As the buffer's first stage it drives more than 10 fF, and the
+([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
+7), which draws the cell 335 nm narrower and 70 nm taller, its energy 193.5 fJ
+of its 217.8 fJ budget, where it was 190.8. On sky130A, its NMOS 1.3 µm wide
+since (see [Switching threshold](#switching-threshold)), it was 43.65 ps before
+!657, 45.36 ps after it, and is 45.84 ps, 36 % left, its pin columns a via's pad
+wide since !902. As the buffer's first stage it drives more than 10 fF, and the
 buffer judges its delay there by this limit scaled to that load
 ([buffer](../buffer#its-stages)).
 
@@ -160,7 +160,7 @@ buffer judges its delay there by this limit scaled to that load
 
 `inverter.stk` was written from `ROUTING` and `WELL_TAP`, the two routing
 pictures of the layout module that drew the block before
-(proposals/stick_blocks.md, step 5), and held to them by
+(proposals/done/stick_blocks.md, step 5), and held to them by
 `//framework_tests:stick_pictures_test` until it became the layout. It states
 what the module stated beside its pictures: `abut("left", "right")`,
 `leave_open("m3", "m4", ...)`, and the parameters' single cuts, which its
@@ -185,7 +185,7 @@ It differs from the pictures where a diagram can't say what they drew:
 
 | Cell | Picture | Diagram |
 | -- | -: | -: |
-| inverter, gf180mcuD | 3.705 × 7.44 µm, 27.57 µm² | 3.51 × 7.51 µm, 26.36 µm² since the lowering's lengths are one level (step 7 of [lowering_objective.md](../../docs/proposals/lowering_objective.md)); 3.845 × 7.44 µm, 28.61 µm², before (3.76 µm wide, 27.97 µm², at the port) |
+| inverter, gf180mcuD | 3.705 × 7.44 µm, 27.57 µm² | 3.51 × 7.51 µm, 26.36 µm² since the lowering's lengths are one level (step 7 of [lowering_objective.md](../../docs/proposals/done/lowering_objective.md)); 3.845 × 7.44 µm, 28.61 µm², before (3.76 µm wide, 27.97 µm², at the port) |
 | inverter, sky130A | 3.42 × 6.545 µm, 22.38 µm² | 2.72 × 6.80 µm, 18.50 µm² |
 | inverter_x3, gf180mcuD | 3.705 × 14.48 µm, 53.65 µm² | 3.51 × 14.48 µm, 50.82 µm² (3.76 µm wide, 54.44 µm², at the port) |
 | inverter_x3, sky130A | 2.92 × 11.81 µm, 34.49 µm² | 2.615 × 11.93 µm, 31.20 µm² |

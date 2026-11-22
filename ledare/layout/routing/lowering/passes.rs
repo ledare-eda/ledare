@@ -356,7 +356,7 @@ fn lower_decided<'e, S: Solver + Clone>(
 /// Each node's point of `graph` in the decide pass's `point`, by the node's
 /// name, sorted, as a drawing gives its own (`Drawn.points`,
 /// `decided_points`): what the drawing draws, which it reports beside its
-/// own (docs/proposals/lowering_objective.md, "The invariant"). A node that
+/// own (docs/proposals/done/lowering_objective.md, "The invariant"). A node that
 /// no relation names, of no coordinate of the solve's, has none.
 fn decided_points(graph: &Graph, point: &Ordered<String, i64>) -> Vec<(String, i64, i64)> {
     let mut found: Vec<(String, i64, i64)> = graph

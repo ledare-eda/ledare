@@ -21,10 +21,10 @@ Step 2 is detailed below into six MRs, 2a to 2f
 ([Step 2 in detail](#step-2-in-detail)), and step 3 in one
 ([Step 3 in detail](#step-3-in-detail)), and step 6's remainder in three
 ([Step 6 in detail](#step-6-in-detail)). What step 2 needs has landed: Stick's
-front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
-([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
-and gives the placed rows (`placed.proto`), and the general IR and its messages
-([lowering.md](lowering.md), steps 10 and 11).
+front end ([stick.md](stick.md)), the rows' placement in Rust
+([rows_in_rust.md](rows_in_rust.md)), which reads `declarations.proto` and gives
+the placed rows (`placed.proto`), and the general IR and its messages
+([lowering.md](../lowering.md), steps 10 and 11).
 
 ## Why
 
@@ -51,7 +51,7 @@ front end, which it depends on ([Decided](#decided)):
   finger count on the placed rows, as a picture expands a collector: a set of
   contacts or gate straps, a half, `over`. It states the written order where it
   binds, and prefers none where it doesn't; the lowering completes the orders
-  that it lacks by the IR's rule ([lowering.md](lowering.md), "The orders'
+  that it lacks by the IR's rule ([lowering.md](../lowering.md), "The orders'
   completion").
 - **The statements on the layout:** the expansion gives each statement, and its
   caller states it on the layout, as `Layout.state` states a picture's today,
@@ -59,7 +59,7 @@ front end, which it depends on ([Decided](#decided)):
   each, whoever drew it; and the expansion puts each that the IR holds into the
   graph, as a picture's expansion does: a spacing, a width, the same metal, the
   vias' cuts and the orders.
-  [stick_format.md, Intents, and where each statement is checked](../stick_format.md#intents-and-where-each-statement-is-checked)
+  [stick_format.md, Intents, and where each statement is checked](../../stick_format.md#intents-and-where-each-statement-is-checked)
   says which checks are the front end's, the lowering's and `finish`'s, and what
   sign-off holds of the schematic's intents whatever a diagram says.
 - **The provenance** of each name in the graph: the diagram's entry and its text
@@ -90,7 +90,7 @@ against their blocks.
    does steps 1 and 2, a `Variant` to the rows' declarations, and a `Variant`
    with the placed rows to the graph and the statements. Their dependency is
    decisions/routing.md's "Stick's expansion depends on its front end, never the
-   reverse, ..." ([Stick diagrams](../decisions/routing.md#stick-diagrams)).
+   reverse, ..." ([Stick diagrams](../../decisions/routing.md#stick-diagrams)).
 2. **Step 2's bar is the drawn cell, not the pictures' graph.** Each of the
    seven example diagrams (`framework_tests/stick/*.stk`) lowers in every
    declared variant of its block but the Miller OTA's on sky130A, which the
@@ -163,20 +163,20 @@ against their blocks.
    (decisions.md, "A block at other sizes, or for another use, is a variant of
    it; another block only where its measurements or layout differ"), whose
    layout is a procedural layout, its construction as a Starlark script
-   ([done/procedural_layouts.md](done/procedural_layouts.md), steps 5b and 6b),
-   and the block itself draws from its diagram; the `routing` parameter goes,
-   and the authored variants with it. Whichever of the two proposals' ports
-   reaches the block first splits it, and neither splits it again nor keeps the
-   construction on `layout_py`, Python's alone: its Python is the block's test
-   code, which a parity test holds the script's graph to until
-   done/procedural_layouts.md's step 8 deletes `Design` (its user's decision
-   14). The build needs no change for it: a block's `layout` beside `layout_py`
-   fails at analysis today, which this keeps. *Rejected:* a variant that draws
-   with its own layout, Python beside its block's diagram (two layouts behind
-   one block's name, which the macros refuse and Decided 7 rules out); the
-   authored constructions removed with the pictures (the API would lose its
-   examples, and a block that Stick can't say its escape). Done for the voltage
-   divider: `voltage_divider_procedural` and its variant
+   ([procedural_layouts.md](procedural_layouts.md), steps 5b and 6b), and the
+   block itself draws from its diagram; the `routing` parameter goes, and the
+   authored variants with it. Whichever of the two proposals' ports reaches the
+   block first splits it, and neither splits it again nor keeps the construction
+   on `layout_py`, Python's alone: its Python is the block's test code, which a
+   parity test holds the script's graph to until done/procedural_layouts.md's
+   step 8 deletes `Design` (its user's decision 14). The build needs no change
+   for it: a block's `layout` beside `layout_py` fails at analysis today, which
+   this keeps. *Rejected:* a variant that draws with its own layout, Python
+   beside its block's diagram (two layouts behind one block's name, which the
+   macros refuse and Decided 7 rules out); the authored constructions removed
+   with the pictures (the API would lose its examples, and a block that Stick
+   can't say its escape). Done for the voltage divider:
+   `voltage_divider_procedural` and its variant
    `voltage_divider_units2_2_procedural`, named for done/procedural_layouts.md's
    kind, the divider's schematic, spec, parameters' message and files named in
    their BUILD, and `routing` gone; their layout `voltage_divider.stk.star`
@@ -230,11 +230,11 @@ against their blocks.
      which it pinned: the buck stage's rings are named by their top rails, as a
      diagram names no ring. The voltage divider's authored variants were
      compared from when their Python placed the pictures' row of resistors
-     ([done/procedural_layouts.md](done/procedural_layouts.md), step 5a), where
-     it had drawn its units with `layout.resistors` and declared no rows, until
-     they became a block of their own (Decided, 8). The Miller OTA on sky130A
-     wasn't compared until its diagram held that PDK's construction too (step
-     5), and its rows are equal to its Python's there.
+     ([procedural_layouts.md](procedural_layouts.md), step 5a), where it had
+     drawn its units with `layout.resistors` and declared no rows, until they
+     became a block of their own (Decided, 8). The Miller OTA on sky130A wasn't
+     compared until its diagram held that PDK's construction too (step 5), and
+     its rows are equal to its Python's there.
 
    1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
    which settles the side and builds it. Proposed:
@@ -362,9 +362,8 @@ against their blocks.
    5. the seven without a diagram (current_mirror, double_tail, inverter, ota,
       power_switch, preamp, resistor_preamp); the double tail's authored variant
       is a block of its own already, `double_tail_procedural`, drawn from its
-      procedural layout
-      ([done/procedural_layouts.md](done/procedural_layouts.md), step 6b;
-      Decided, 8), which this port leaves alone; the double tail's done.
+      procedural layout ([procedural_layouts.md](procedural_layouts.md), step
+      6b; Decided, 8), which this port leaves alone; the double tail's done.
 
    - Built: the buck stage, `blocks/buck_stage/buck_stage.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`, its layout module and
@@ -2154,8 +2153,8 @@ loses "until the reports in the diagram's names". Done when:
 6c started once Hierarchical Stick's Q5 merged, which draws `DiagramLayout`
 level by level, as both edit `DiagramLayout` in diagram.py. Its provenance
 rewrites the expansion's golden (`fixtures_golden.txt`), as !1020, !1015 and
-[stick_column_places.md](stick_column_places.md)'s step 7 do, so it rebases onto
-them just before its merge train.
+[stick_column_places.md](../stick_column_places.md)'s step 7 do, so it rebases
+onto them just before its merge train.
 
 **Built: 6c.** As specified, with these readings of it:
 
@@ -2221,7 +2220,7 @@ only at its own lines: ...", S1's rule). Done when:
 - diagram_test's conflict, whose room widens the gap that it pins, names
   `exact_gap(ground, m1, 0)` at its line;
 - the stick cases' frames_top, its second pinned gap at 1000 nm, as
-  [lowering.md](../lowering.md)'s example of frames pins it, too narrow for
+  [lowering.md](../../lowering.md)'s example of frames pins it, too narrow for
   out's column, names `exact_gap(second, compensation, …)` at its line, with the
   least that the room finds;
 - a note's edit above a def leaves that def's declarations the same bytes, its
@@ -3090,9 +3089,9 @@ show that a diagram's draw can take.
 
 Step 2 is done when each of the seven example diagrams lowers in every declared
 variant of its block, but the Miller OTA's on sky130A, which the front end
-didn't pass then ([done/stick.md](done/stick.md), "Open questions", "Frames per
-variant"; it does since step 5): 20 in all, the voltage divider's two authored
-variants among them, which the diagram's `require` admits. Each is drawn as
+didn't pass then ([stick.md](stick.md), "Open questions", "Frames per variant";
+it does since step 5): 20 in all, the voltage divider's two authored variants
+among them, which the diagram's `require` admits. Each is drawn as
 [the harness](#the-harness) draws it, lowered once, and the cell passes
 `finish`, DRC and LVS. The MR that empties the harness's list compares each
 layout with the block's layout of today, its picture's or, for the voltage
@@ -3178,8 +3177,8 @@ where each of Ledare's own has or gets its counterpart.
 ## Porting a picture
 
 What a picture says maps onto a stick diagram as below; the words are defined in
-[../stick_format.md](../stick_format.md). A diagram writes what a picture holds,
-not everything that it draws.
+[../stick_format.md](../../stick_format.md). A diagram writes what a picture
+holds, not everything that it draws.
 
 ### What a picture says that a stick diagram can't
 

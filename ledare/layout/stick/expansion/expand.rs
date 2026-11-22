@@ -1,5 +1,5 @@
 //! A stick diagram's variant on its placed rows, as the routing IR's graph
-//! with each name's provenance (proposals/stick_blocks.md, "Step 2 in
+//! with each name's provenance (proposals/done/stick_blocks.md, "Step 2 in
 //! detail"): [`expand`].
 //!
 //! It makes, of each column, rail, wire and strap, in the order of the

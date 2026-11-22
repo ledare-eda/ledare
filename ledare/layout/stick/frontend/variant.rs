@@ -1,6 +1,6 @@
 //! The `Variant`: a stick diagram in one variant that passes every check,
 //! which the lowering reads (proposals/done/stick.md, "The functions";
-//! proposals/stick_blocks.md, "Scope").
+//! proposals/done/stick_blocks.md, "Scope").
 //!
 //! It holds the entries that exist in the variant and nothing else. Each
 //! thing that exists has an [`Id`], its index in [`Variant::things`], and
@@ -734,7 +734,7 @@ pub struct Symmetry {
     /// The call.
     pub range: Span,
     /// The call as `print` writes it on one line, without its `when`, which
-    /// names its correspondence (proposals/stick_blocks.md, "Naming").
+    /// names its correspondence (proposals/done/stick_blocks.md, "Naming").
     pub text: String,
     /// What `resolve` judges of it, which the expansion reads.
     pub judged: Judged,

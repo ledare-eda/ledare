@@ -747,14 +747,14 @@ the loop did, and its goldens move with it.
     client pins a choice by stating it, by the statement that lowering.md's
     table gives for its kind ("The lowering's choices and their statements"): a
     block's author, a diagram's from the report of Stick's step 6
-    (proposals/stick_blocks.md, which defers a writer of pins), or a lockfile's
-    search, should step 7 come (decisions/routing.md, "The lowering is a pure
-    function from data to data, ..."). The values' keys: a via's room by its
-    group's name (`CutChoice.name`), with its vias, their nets and their cuts,
-    the way taken and whether a statement or the mode narrowed it; an order by
-    its two items, its relation and its layers, open or forced, stated or not; a
-    pad's side by its via, its pad's layer and the shape that it comes near; a
-    gap by its two rows' or frames' names. In these MRs, in order: the
+    (proposals/done/stick_blocks.md, which defers a writer of pins), or a
+    lockfile's search, should step 7 come (decisions/routing.md, "The lowering
+    is a pure function from data to data, ..."). The values' keys: a via's room
+    by its group's name (`CutChoice.name`), with its vias, their nets and their
+    cuts, the way taken and whether a statement or the mode narrowed it; an
+    order by its two items, its relation and its layers, open or forced, stated
+    or not; a pad's side by its via, its pad's layer and the shape that it comes
+    near; a gap by its two rows' or frames' names. In these MRs, in order: the
     objective's levels at what a request drew and the CP-SAT work of its passes
     (L); a work limit's failure that names what spent the budget (Fb) and the
     open choices that the solve held (Fc); a pair whose every relation the

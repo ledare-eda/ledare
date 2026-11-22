@@ -1,7 +1,7 @@
 //! The rows' declarations of a stick diagram in a variant, as the message
 //! that the rows' placement reads (rows/declarations.proto's
 //! `Declarations`), written as Python's `place_rows` and `place_frames`
-//! write theirs (proposals/stick_blocks.md, step 1).
+//! write theirs (proposals/done/stick_blocks.md, step 1).
 //!
 //! - The frames stand left to right, in the order of the layout's
 //!   `frames`. A layout of one frame is `place_rows`'s: one frame of no

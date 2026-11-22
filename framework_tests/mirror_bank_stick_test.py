@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the mirror
 bank (blocks/mirror_bank), which draws from its own diagram,
 mirror_bank.stk: the counterparts on Stick of what its picture's test held
-(proposals/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
+(proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
 test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory:
 
@@ -238,7 +238,7 @@ class BankSymmetryTest(unittest.TestCase):
         # rows of contacts each, which the channels beside them widen for;
         # and the second gap from each end is 440 nm, where the rows' span's
         # strict order took 350, as the lowering's lengths trade height for
-        # the cell's width (proposals/lowering_objective.md, step 7).
+        # the cell's width (proposals/done/lowering_objective.md, step 7).
         derived = {
             "gf180mcuD": (925, 1150, 925, 480, 2600, 480, 925, 1150, 925),
             "sky130A": (200, 440, 170, 170, 675, 170, 170, 440, 200),

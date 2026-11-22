@@ -1,5 +1,5 @@
 """A block's layout drawn from its stick diagram, by the framework's chain
-of build actions (proposals/stick_blocks.md, step 3;
+of build actions (proposals/done/stick_blocks.md, step 3;
 decisions/routing.md, "A block's stick diagram is drawn by a chain
 of build actions, ...").
 
@@ -641,7 +641,7 @@ def chosen(
     once) with its names at their places in the file that the drawing
     read, its derived source, named as its diagnostics name it, a
     subcell's by its def's name, and with the statements that would state
-    its rooms and its gaps (proposals/stick_blocks.md, 6e). The build's
+    its rooms and its gaps (proposals/done/stick_blocks.md, 6e). The build's
     drawing writes it beside the cell, a subcell's in its level's
     directory (stick_layout.py, `--choices`)."""
     if not layout.lowered_choices:

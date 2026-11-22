@@ -196,7 +196,7 @@ class DrawnGraph:
     # the same.
     decided: DecidedLevels | None = field(default=None, kw_only=True, compare=False)
     # Its decide pass's point of each node, by name, as `points` gives its
-    # own, which it draws (docs/proposals/lowering_objective.md, "The
+    # own, which it draws (docs/proposals/done/lowering_objective.md, "The
     # invariant"); none where nothing was open and the decide pass drew, or
     # where no lowering made it. Of the solve, as `decided` is.
     decided_points: tuple[tuple[str, int, int], ...] = field(

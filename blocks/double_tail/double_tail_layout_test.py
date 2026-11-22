@@ -86,7 +86,7 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # gf180mcuD. Its cells measured on 2026-11-20 (the pictures' were
         # 280.13 and 166.67 um^2), and on sky130A again on 2026-11-21, 3.1 %
         # smaller than its 146.72 um^2 then, since the lowering's lengths
-        # are one level (docs/proposals/lowering_objective.md, step 7), as
+        # are one level (docs/proposals/done/lowering_objective.md, step 7), as
         # the cell with the dummy switches is 2.8 % smaller; and on
         # gf180mcuD again on 2026-11-22, 3.0 % smaller than its 265.66 um^2
         # then, since the end pads' room holds the via stacks at its gate

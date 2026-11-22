@@ -1,7 +1,7 @@
 //! Stick's expansion: what a stick diagram, checked in a variant by the front
 //! end (the crate `stick_frontend`, its
 //! [`Variant`](stick_frontend::Variant)), compiles into
-//! (proposals/stick_blocks.md, "Scope"). The front end reads, evaluates and
+//! (proposals/done/stick_blocks.md, "Scope"). The front end reads, evaluates and
 //! checks a diagram; the expansion depends on it, never the reverse
 //! (decisions/routing.md, "Stick's expansion depends on its front
 //! end, never the reverse, ...").

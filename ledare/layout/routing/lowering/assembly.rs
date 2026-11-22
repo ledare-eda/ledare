@@ -1102,13 +1102,13 @@ fn decide<S: Solver + Clone>(
     // the points that they were broken over: each pad's in the graph's
     // order, its side the first of left, right, below and above that the
     // terms and the ties before allow, its binaries but the first, last
-    // first (docs/proposals/lowering_objective.md, Decided, 3).
+    // first (docs/proposals/done/lowering_objective.md, Decided, 3).
     for (_, sides) in &decision.sides {
         ties.extend(sides.iter().skip(1).rev().map(|(_, b)| b.clone()));
     }
     // A decide pass's solve breaks the coordinates' ties after them, in the
     // graph's order and then by name, as a draw pass broke them, so that its
-    // point is the drawing's (docs/proposals/lowering_objective.md, "The
+    // point is the drawing's (docs/proposals/done/lowering_objective.md, "The
     // decide pass decides everything"); the single-cut pass's first solve
     // places the rows alone, its second the rest.
     let solved = constraints.decide(&levels, &preference, &ties, !dry)?;
@@ -1333,7 +1333,7 @@ fn solved<S: Solver + Clone>(
     // statements give, of gaps, of sides and, as the choices' rows, of
     // rooms, so that a statement bars a side in the solve alone and pinning
     // a choice leaves every pad the sides that it had
-    // (docs/proposals/lowering_objective.md, "One derivation").
+    // (docs/proposals/done/lowering_objective.md, "One derivation").
     let deciding = !how.dry && !how.drawing;
     let mut near = if deciding {
         near_pairs(read, assembled, &base, how.choices, &orders.clustered)?

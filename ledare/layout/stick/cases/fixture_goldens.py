@@ -1,7 +1,7 @@
 """Ledare's cases on Stick: each of the pictures' fixture families as stick
 diagrams, drawn in a test's process as a tool draws a block's diagram
 (ledare/layout/stick/diagram.py, `DiagramLayout`), through the same golden
-format (proposals/stick_blocks.md, "The fixtures that replace the
+format (proposals/done/stick_blocks.md, "The fixtures that replace the
 pictures'").
 
 A case is a diagram of this package, the schematic generator that its

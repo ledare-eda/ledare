@@ -1,6 +1,6 @@
 """The variants that the stick diagrams' harness (stick_layouts.py) draws
 and that fail, each with the stage where it fails, what it fails with
-there, and why (proposals/stick_blocks.md, "The harness").
+there, and why (proposals/done/stick_blocks.md, "The harness").
 stick_layouts_check_test holds each variant to it, strict both ways, so
 that a regression within a failing variant shows."""
 
@@ -27,6 +27,6 @@ class Failure:
 # written order strictly (decisions/routing.md, "A diagram's orders
 # narrow the lowering's choices and never keep a layout legal, ..."): every
 # variant passes `finish`, DRC and LVS, and step 2 is done
-# (proposals/stick_blocks.md). A variant that fails again is listed here,
+# (proposals/done/stick_blocks.md). A variant that fails again is listed here,
 # with its reason, until its fix lands.
 FAILURES: dict[tuple[str, str], Failure] = {}

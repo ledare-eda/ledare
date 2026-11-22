@@ -11,7 +11,7 @@ lowers, the cases' given the diagrams and Stick's programs that the
 target's arguments give (fixture_goldens.configured), `<dir>/tests/<test's id>.binpb`, failing ones
 included. No block's layout of Python's lowers since the resistor-load
 preamplifier, the last, draws from its stick diagram
-(proposals/stick_blocks.md, step 5): a block's lowerings are its layout
+(proposals/done/stick_blocks.md, step 5): a block's lowerings are its layout
 actions'. Each request is the one that the caller's side hands the program
 (routing/lowered.py's `result_of`), whole, so that it can be given to
 `lower` as it is. It makes `<dir>`, and refuses one that exists."""

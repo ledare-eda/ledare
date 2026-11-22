@@ -1,5 +1,5 @@
 """Each of a block's declared variants on a PDK drawn once from its stick
-diagram by the harness (stick_layouts.py; proposals/stick_blocks.md, "The
+diagram by the harness (stick_layouts.py; proposals/done/stick_blocks.md, "The
 harness"), through the placement, the expansion, the lowering and
 `finish`, its cell checked by DRC and LVS, and the cells that it lowered
 held to a golden:
@@ -12,7 +12,7 @@ held to a golden:
   doesn't draw, fail it.
 - **The decided point.** Each variant whose lowering's decide pass solved
   draws each node at that pass's point (`points_unlike`,
-  docs/proposals/lowering_objective.md, "The invariant"), with no list of
+  docs/proposals/done/lowering_objective.md, "The invariant"), with no list of
   exceptions, whether or not its rows' gaps derive: the buck stage's and
   the voltage divider's among them, which derived_gaps_test doesn't draw.
 - **The golden.** Each variant that the lowering draws, finished or not,

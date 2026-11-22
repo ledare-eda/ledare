@@ -1,5 +1,5 @@
 """What a stick diagram's lowering chose, in the diagram's names
-(choices.proto's `DiagramChoices`; proposals/stick_blocks.md, 6e): each of
+(choices.proto's `DiagramChoices`; proposals/done/stick_blocks.md, 6e): each of
 the lowering's records of its open choices as it reports them
 (lowering.proto's `Choices`), with each name in it at its place in the
 diagram, as the expansion's provenance and index place the graph's names,

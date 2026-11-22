@@ -501,8 +501,8 @@ cell is 73.955 × 28.76 µm (2127 µm²) on gf180mcuD, 130 nm wider than at the 
 since the lowering keeps the room of DMF.5's end pads, and 70.105 × 21.055 µm
 (1476 µm²) on sky130A, 400 nm narrower and 180 nm taller, 0.3 % larger, since
 the lowering's lengths are one level
-([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
-and passes DRC and LVS on both, LVS comparing it with the schematic and the
+([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
+7), and passes DRC and LVS on both, LVS comparing it with the schematic and the
 dummies that its cell reports. When the bank drew its routing picture, the cell
 was 75.175 × 28.96 µm (2177 µm²) and 71.74 × 21.68 µm (1555 µm²): the diagram
 binds less than the picture's drawing did, and the lowering packs the outer

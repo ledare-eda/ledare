@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the
 resistor-load preamplifier (blocks/resistor_preamp), which draws from its
 own diagram, resistor_preamp.stk: the counterparts on Stick of what its
-picture's test held (proposals/stick_blocks.md, "A port, steps 4 and 5"),
+picture's test held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"),
 each drawn in the test's process as a tool draws the block
 (ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or
 from a copy changed in memory:
@@ -207,7 +207,7 @@ class ResistorPreampGapsTest(unittest.TestCase):
         # 620, 95, 1000, 95, 500, 205, 205 and 500 nm. The first is 3240 nm,
         # where the rows' span's strict order took 3040: the lowering's
         # lengths trade 200 nm of height for 1.2 um of the cell's width and
-        # 3.4 um of wire (proposals/lowering_objective.md, step 7).
+        # 3.4 um of wire (proposals/done/lowering_objective.md, step 7).
         self.assertEqual(_gaps(_drawn()), _GAPS)
 
 
@@ -278,7 +278,7 @@ class ResistorPreampCrossingsTest(unittest.TestCase):
         # centres 140 nm from it, or 170 nm for the outputs' wider m2: each
         # step stands within the quad's tail contacts second from the axis,
         # where the lowering's lengths stand it unstated, as the port's
-        # `left_of`s held it (docs/proposals/lowering_objective.md, step 7).
+        # `left_of`s held it (docs/proposals/done/lowering_objective.md, step 7).
         # Without them, under the rows' span's strict order, the lowering
         # stood the steps 3.26 um from the axis, where the outer tracks left
         # the middle ones' runs across it open to the loads' body above the

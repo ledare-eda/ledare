@@ -3,8 +3,8 @@
 Status: proposed; nothing is built. Its layout view needs the lowering's
 messages ([lowering.md](lowering.md), step 11), its stick view Stick's front
 end, which is built ([done/stick.md](done/stick.md)), and the toggle between
-them a stick diagram's lowering ([stick_blocks.md](stick_blocks.md)). It views;
-it doesn't edit. An editor will be a proposal of its own.
+them a stick diagram's lowering ([stick_blocks.md](done/stick_blocks.md)). It
+views; it doesn't edit. An editor will be a proposal of its own.
 
 ## Why
 
@@ -82,10 +82,10 @@ moves and stretches from its place in one view to its place in the other, so
 that the eye follows a column from where the diagram puts it to where it landed.
 
 - Elements correspond by names. The stick diagram's lowering keeps the
-  provenance of each name in the graph ([stick_blocks.md](stick_blocks.md)), the
-  lowering's result names each shape's owner and each point's node
-  (`Drawn.shapes` and `Drawn.points` today), and a row's fingers correspond one
-  to one.
+  provenance of each name in the graph
+  ([stick_blocks.md](done/stick_blocks.md)), the lowering's result names each
+  shape's owner and each point's node (`Drawn.shapes` and `Drawn.points` today),
+  and a row's fingers correspond one to one.
 - One element of the diagram may be many shapes: a `contacts(row, net)` join is
   a via and a metal 1 piece at each contact, a column its run and its landings.
   The element splits into its shapes as it moves, and they join again on the way
@@ -141,8 +141,8 @@ Steps 1 and 2 don't depend on each other.
   port of its own.
 - **A stick view without a stick diagram,** drawn from a lowering's result by
   the orders that it found, for pictures and authored routing. Not planned: the
-  pictures go ([stick_blocks.md](stick_blocks.md)), and authored routing's form
-  is its Python.
+  pictures go ([stick_blocks.md](done/stick_blocks.md)), and authored routing's
+  form is its Python.
 - **Several variants on one page,** to compare them, rather than a page for each
   layout as the targets are.
 - **What the layout view shows besides the routing:** wells, implants and the

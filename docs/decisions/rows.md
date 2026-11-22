@@ -257,24 +257,25 @@ drawn over each run of rows in one, and joins their bulks, so the rows in a well
 must share a bulk net, as must the rows outside wells, which share the
 substrate; a passive row, outside wells, ends a well's run (routing.md, "A
 passive row is outside wells, ..."). The tie as a row is what a stick diagram
-can state, which draws nothing after the lowering (proposals/stick_blocks.md,
-Decided, 7), and the rows place it and the lowering knows it, so its routing
-keeps off it and may land on it: the power switch's tie row, above its well's
-taps, drew 416.1 µm² on gf180mcuD and 503.1 µm² on sky130A, where its picture's
-`substrate_tap` beside the rows drew 451.6 and 537.1, passing `finish`, DRC and
-LVS. *Rejected:* the tie drawn after the lowering, a statement that the drawing
-step applies, as the power switch's Python draws `substrate_tap` after its
-picture's routing (outside the IR: the lowering keeps nothing off it, lands
-nothing on it and counts none of its area, and a field of `Expanded` that draws
-after the lowering would be a second channel beside the IR, which procedural
-layouts are to share); any tap row of no transistor's bulk taken as a tie (a
-misnamed net would pass); the substrate's ring around a ring of the well's taps,
-which the rows allow already (638.5 µm² of the power switch on gf180mcuD,
-against its 481 µm² limit); a tie ring per device or row by default (glayout's;
-area, and the rings' wires were most of the StrongARM's wiring), where a block
-states the ring that it wants ("A block states a guard ring around rows, ...",
-below); starting a new well where the bulk net changes (wells on different nets
-need their space between them, as a row outside wells gives them).
+can state, which draws nothing after the lowering
+(proposals/done/stick_blocks.md, Decided, 7), and the rows place it and the
+lowering knows it, so its routing keeps off it and may land on it: the power
+switch's tie row, above its well's taps, drew 416.1 µm² on gf180mcuD and 503.1
+µm² on sky130A, where its picture's `substrate_tap` beside the rows drew 451.6
+and 537.1, passing `finish`, DRC and LVS. *Rejected:* the tie drawn after the
+lowering, a statement that the drawing step applies, as the power switch's
+Python draws `substrate_tap` after its picture's routing (outside the IR: the
+lowering keeps nothing off it, lands nothing on it and counts none of its area,
+and a field of `Expanded` that draws after the lowering would be a second
+channel beside the IR, which procedural layouts are to share); any tap row of no
+transistor's bulk taken as a tie (a misnamed net would pass); the substrate's
+ring around a ring of the well's taps, which the rows allow already (638.5 µm²
+of the power switch on gf180mcuD, against its 481 µm² limit); a tie ring per
+device or row by default (glayout's; area, and the rings' wires were most of the
+StrongARM's wiring), where a block states the ring that it wants ("A block
+states a guard ring around rows, ...", below); starting a new well where the
+bulk net changes (wells on different nets need their space between them, as a
+row outside wells gives them).
 
 **A tap row's strips carry as many cuts between them as fit, from end to end of
 the tap, at no area (decided by the user, 2026-10-30).** `tap_row` (mos.py)
@@ -528,10 +529,10 @@ to read (G7, the forward-biased diffusions that rings surround).
   (`NativeRows.edges`), its bottom by its own row and its top by that row, so
   that a lowering's model reaches it from piece to piece wherever the rows
   stand, as placement draws it again, and keeps a via's pads clear of it
-  (proposals/lowering_objective.md's step 5); the seams and the stacking read a
-  shape's owner before its edges, so they read the piece as before. *Rejected:*
-  a field of placed.proto's for the pieces, where `edges` already gives a
-  shape's bottom and top each by a row.
+  (proposals/done/lowering_objective.md's step 5); the seams and the stacking
+  read a shape's owner before its edges, so they read the piece as before.
+  *Rejected:* a field of placed.proto's for the pieces, where `edges` already
+  gives a shape's bottom and top each by a row.
 - **What a ring surrounds.** Rows on its net, transistors whose bulk it is and
   its taps, so that a ring of the substrate's taps surrounds NMOS rows and a
   ring of a well's taps PMOS rows, in its well; no passive row and no row of

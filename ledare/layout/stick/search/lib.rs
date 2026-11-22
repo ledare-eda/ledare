@@ -1,5 +1,5 @@
 //! Stick's search for a better track order, which the designer runs, never
-//! a build (proposals/stick_blocks.md, step 6b): it frees a channel's tracks,
+//! a build (proposals/done/stick_blocks.md, step 6b): it frees a channel's tracks,
 //! or all, of their written order (the expansion's `--free`), has the
 //! lowering choose their order, writes what it chose back as track edits of
 //! the text, which the front end makes and checks (`stick_frontend::edit`),

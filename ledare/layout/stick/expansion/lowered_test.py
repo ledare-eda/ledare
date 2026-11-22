@@ -1,5 +1,5 @@
 """Some of the expansion's fixtures expanded by `stick_expand` and lowered
-(proposals/stick_blocks.md, "Where the tests go", "Ledare's own,
+(proposals/done/stick_blocks.md, "Where the tests go", "Ledare's own,
 lowered"), on blocks of the test's own, which copy no block, with the
 fixtures' devices and nets: each fixture's rows placed by `Layout`, as
 the diagram declares them, the graph that `stick_expand` writes on them

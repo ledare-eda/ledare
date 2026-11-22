@@ -805,7 +805,7 @@ py_test(
 )
 
 # What `cut` and `cut_nested` chose on gf180mcuD, in their diagrams' names,
-# as their builds write them (cut_choices_test.py; proposals/stick_blocks.md,
+# as their builds write them (cut_choices_test.py; proposals/done/stick_blocks.md,
 # 6e): each def's, at levels 1 and 2, at its derived source's lines, and the
 # block's own, gathered by `name_gf180mcuD_choices`, and the same drawn in
 # the test's process level by level. Small: each draws its block once, its

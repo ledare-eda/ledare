@@ -1,5 +1,5 @@
 // What Stick's expansion makes of a stick diagram's variant on its placed
-// rows (proposals/stick_blocks.md, "What the expansion reads and gives"):
+// rows (proposals/done/stick_blocks.md, "What the expansion reads and gives"):
 // the routing IR's graph, keyed by names that the diagram's labels and words
 // give, and each name's provenance, which the IR doesn't carry
 // (decisions/routing.md, "The expansion names what it makes of the
@@ -32,7 +32,7 @@ message Expanded {
   // names it, a band's bound, a tap's rail, a contact's support and a
   // row's metal, its band's definition, each found by its row and its role
   // (`Object.row`, `Object.role`), never by its name's spelling, with its
-  // row (`Origin.row`), in the placed rows' order (proposals/stick_blocks.md,
+  // row (`Origin.row`), in the placed rows' order (proposals/done/stick_blocks.md,
   // step 6's 6c), so that a report of a lowering places every object that
   // it names, as the lowering's completion names objects that no order of
   // the expansion's does.
@@ -55,7 +55,7 @@ message Expanded {
   // Each frame's tracks and columns that exist in the variant, frames left
   // to right, each with the names of the graph's nodes that it made, so
   // that a report of a lowering, which places the graph's nodes, can say
-  // where each stands in the diagram's names (proposals/stick_blocks.md,
+  // where each stands in the diagram's names (proposals/done/stick_blocks.md,
   // step 6), reading no name's spelling.
   repeated FrameIndex frames = 6;
   // The tracks that a search freed of their orders against each other

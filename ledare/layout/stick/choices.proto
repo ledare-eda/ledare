@@ -1,5 +1,5 @@
 // What a lowering of a stick diagram chose, in the diagram's names
-// (proposals/stick_blocks.md, 6e): the lowering's open choices as it
+// (proposals/done/stick_blocks.md, 6e): the lowering's open choices as it
 // reports them (lowering.proto's `Choices`), each record as it is, with the
 // place in the diagram of each name in it and, of a room and of a gap, the
 // diagram's statement that would state it (stick_format.md, "Stating a
@@ -9,7 +9,7 @@
 // which `name_<pdk>_choices` gathers; the draw report holds those of its
 // draw (`DrawReport.choices`). It writes nothing back: a designer who pins
 // a choice writes its statement, and an order or a side has none
-// (proposals/stick_blocks.md, "Decided", 9).
+// (proposals/done/stick_blocks.md, "Decided", 9).
 syntax = "proto3";
 
 package ledare.stick;

@@ -1,5 +1,5 @@
 //! Expands a stick diagram in one variant of its block on its placed rows
-//! (proposals/stick_blocks.md, step 2): reads the diagram, evaluates its
+//! (proposals/done/stick_blocks.md, step 2): reads the diagram, evaluates its
 //! formulas in the variant, resolves it there with every check of
 //! stick_format.md's "Each variant checks", and writes the graph that it
 //! makes on the rows, with each name's provenance, a binary

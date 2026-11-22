@@ -12,7 +12,7 @@ decisions/blocks.md. !481 explored the format on paper: readers' translations of
 four blocks, seven example documents, sketches of a view, and a comparison with
 today's layout files. That MR stays unmerged as the record. Two proposals build
 on this one: [routing_view.md](../routing_view.md), the view that draws a stick
-diagram and any lowered layout, and [stick_blocks.md](../stick_blocks.md), the
+diagram and any lowered layout, and [stick_blocks.md](stick_blocks.md), the
 lowering of a stick diagram to the routing IR and the blocks' port from
 pictures. An editor will be a proposal of its own.
 
@@ -199,17 +199,17 @@ On gf180mcuD the divider's layout does two things that this diagram doesn't say.
 Each head that the chain leaves is left by two landings, for electromigration
 (decisions/blocks.md, "On GF180MCU, each head that the divider's chain leaves is
 left by two landings, ..."), which a diagram can't write
-([stick_blocks.md](../stick_blocks.md), "Porting a picture"). And `vss`'s
-landing on the rail keeps one cut of via1, which its parameters state today: a
-strap's landing on a rail's end, which a diagram can't name ("Open questions",
-"One contact of a set"). The divider's port settles both.
+([stick_blocks.md](stick_blocks.md), "Porting a picture"). And `vss`'s landing
+on the rail keeps one cut of via1, which its parameters state today: a strap's
+landing on a rail's end, which a diagram can't name ("Open questions", "One
+contact of a set"). The divider's port settles both.
 
 ## The front end
 
 A Rust crate, `stick_frontend`, in `ledare/layout/stick/frontend/`: a stick
 diagram declares a layout's rows as well as its routing. It reads a stick
 diagram and checks it; Stick's expansion, in `ledare/layout/stick/expansion/`,
-lowers it ([stick_blocks.md](../stick_blocks.md)), and depends on the front end,
+lowers it ([stick_blocks.md](stick_blocks.md)), and depends on the front end,
 never the reverse ([decisions/routing.md](../../decisions/routing.md), "Stick's
 expansion depends on its front end, never the reverse, ..."). The front end is
 Rust so that the view, and later an editor in a browser, use the same code, and
@@ -459,7 +459,7 @@ Ledare's, in the crate.
    - The proposal moves to `done/`.
 
    CLAUDE.md gains its row for stick diagrams when a block first draws from one
-   ([stick_blocks.md](../stick_blocks.md)).
+   ([stick_blocks.md](stick_blocks.md)).
 
 Steps 2 to 4 come in order, each after the one before it; step 1 comes before
 step 2's `Schema`.

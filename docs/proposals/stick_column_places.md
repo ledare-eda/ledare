@@ -19,7 +19,7 @@ refuses that pair and step 7 makes the lowering hold it, and that the preamp's
 two pairs of steps have two least bounds.
 
 Stick's ports kept a table of what a diagram can't say
-([stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant)).
+([stick_blocks.md](done/stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant)).
 Three of its open rows are about where a column may stand: against the axis,
 against the rows that it passes, and against a band's ends. The thread that
 builds Stick's hierarchy added a fourth, a pin column's piece that is too short
@@ -28,7 +28,7 @@ diagram's and one rule of the lowering's.
 
 ## The premises
 
-The user's, as [lowering_objective.md](lowering_objective.md) records them:
+The user's, as [lowering_objective.md](done/lowering_objective.md) records them:
 
 1. **Determinism and overridability come first.** The lowering's objective is
    geometric and will never match every block's electrical needs, so a statement
@@ -604,9 +604,10 @@ stands, once freed, where a tie puts it.
 
 Each is a merge request. The thread "Hierarchical Stick" owns Stick's front end
 and expansion, and builds steps 1 and 4. The lowering's thread owns the IR and
-the lowering, and has [lowering_objective.md](lowering_objective.md#steps)'s
-step 4 in flight; steps 3, 6, 7 and 9 are its, change what every pass assembles
-or proves, and wait for it to land.
+the lowering, and has
+[lowering_objective.md](done/lowering_objective.md#steps)'s step 4 in flight;
+steps 3, 6, 7 and 9 are its, change what every pass assembles or proves, and
+wait for it to land.
 
 |  | Step | Touches | Owner | Needs |
 | -- | -- | -- | -- | -- |
@@ -696,9 +697,9 @@ or proves, and wait for it to land.
 5. **The resistor preamp:** two `most_gap`s for its four `left_of`s.
    *Acceptance:* its layout golden byte for byte, as the probe drew every track
    and column in its place. No longer needed: the diagram dropped the four
-   `left_of`s at step 7 of [lowering_objective.md](lowering_objective.md), whose
-   lengths draw the steps by the axis unstated, at K = 100; a change of K past
-   about 180 would need this step again.
+   `left_of`s at step 7 of [lowering_objective.md](done/lowering_objective.md),
+   whose lengths draw the steps by the axis unstated, at K = 100; a change of K
+   past about 180 would need this step again.
 
 6. **A pin piece a pad long.** *Acceptance:* a fixture whose pin piece the rule
    lengthens, and a parent that lands on it; the goldens that move are the three
@@ -835,7 +836,7 @@ No entry is edited by this proposal; each step edits those that it changes.
   holds its two items apart, a conflict (step 9).
 - [done/stick.md](done/stick.md), "Open questions", "A column between two bands'
   ends, whose order the rows' placement decides": closed by step 1.
-- [stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant):
+- [stick_blocks.md](done/stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant):
   the rows that the steps close.
 - [decisions/blocks.md](../decisions/blocks.md): the Miller OTA's and the
   resistor preamp's entries on the sizes that don't draw (step 2).

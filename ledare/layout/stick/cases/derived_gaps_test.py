@@ -116,7 +116,7 @@ class DerivedGapsTest(unittest.TestCase):
 
     def test_each_drawing_draws_its_decide_passs_point(self) -> None:
         # Each lowering draws each node where its decide pass's point puts
-        # it (docs/proposals/lowering_objective.md, "The invariant"), with
+        # it (docs/proposals/done/lowering_objective.md, "The invariant"), with
         # no list of exceptions: the drawing request checks that point and
         # draws it, solving nothing.
         decided = 0

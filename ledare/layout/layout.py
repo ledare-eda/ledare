@@ -1655,7 +1655,7 @@ class Layout:
         stick diagram's declarations are such a message, which Stick's
         expansion writes (`stick_declarations`), so that the rows of a
         layout drawn from a diagram are what the diagram declares, written
-        nowhere else (proposals/stick_blocks.md, "The harness"). The rows
+        nowhere else (proposals/done/stick_blocks.md, "The harness"). The rows
         are then as `place_rows` or `place_frames` placed them: a lowering
         widens their gaps and places them again alike. The message's meets
         between rows of cells, which only a diagram states and Python's

@@ -1,5 +1,5 @@
 """The buffer's lowering draws each node at its decide pass's point
-(docs/proposals/lowering_objective.md, "The invariant"): its stick diagram,
+(docs/proposals/done/lowering_objective.md, "The invariant"): its stick diagram,
 a parent's row of the inverters' cells joined by tracks over them, drawn on
 both PDKs in the test's process from the diagrams that its arguments give,
 the inverters' cells drawn first (ledare/layout/child_cells.py).

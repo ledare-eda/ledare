@@ -2,7 +2,7 @@
 `stick_search`) on a block with a diagram here, in every declared variant of the
 block that its diagram is of, with the variants' files and the draw program
 (stick_draw_report.py), which the search's crate, depending on no block,
-takes as arguments (proposals/stick_blocks.md, step 6b; stick_format.md,
+takes as arguments (proposals/done/stick_blocks.md, step 6b; stick_format.md,
 "Searching for a better track order").
 
     bazel run //framework_tests:stick_search -- --block=strongarm \\
@@ -47,7 +47,7 @@ def default_diagram(workspace: Path, block: str) -> Path:
     diagram names as its `layout`, in the package that declares it
     (`stick_layouts.PACKAGES`: the low-offset OTA's is the OTA's), where it
     exists, else the example of a block not yet ported to its diagram,
-    `framework_tests/stick/<block>.stk` (proposals/stick_blocks.md, "A port,
+    `framework_tests/stick/<block>.stk` (proposals/done/stick_blocks.md, "A port,
     steps 4 and 5"). A port moves the one to the other, so a ported block
     needs no entry here."""
     package = stick_layouts.PACKAGES.get(block, block)

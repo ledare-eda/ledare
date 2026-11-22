@@ -6,7 +6,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 # Ledare's cases on Stick: the pictures' fixture families as stick diagrams,
 # drawn in a test's process as a tool draws a block's diagram
-# (proposals/stick_blocks.md, "The fixtures that replace the pictures'").
+# (proposals/done/stick_blocks.md, "The fixtures that replace the pictures'").
 package(
     default_testonly = True,
     default_visibility = ["//ledare:users"],
@@ -972,7 +972,7 @@ py_test(
 )
 
 # What the cases' lowerings chose, in their diagrams' names, as the drawing
-# step writes them (diagram_choices_test.py; proposals/stick_blocks.md, 6e):
+# step writes them (diagram_choices_test.py; proposals/done/stick_blocks.md, 6e):
 # frames_top's gaps between its frames, and frames_level's, whose frames have
 # no labels, written back drawing the same cell, and the dummy switches' and
 # the widths' sides placed. In three shards, a test each: the longest, of
@@ -1000,7 +1000,7 @@ py_test(
 )
 
 # A via beside a guard ring's column where the lowering spreads the ring's
-# rows (rings_opening_test.py, proposals/lowering_objective.md's step 5): the
+# rows (rings_opening_test.py, proposals/done/lowering_objective.md's step 5): the
 # decide pass holds it clear of the column as the placement draws it again.
 # Small: in a run of //ledare/layout/... and the ring blocks' goldens that
 # started at a 1-minute load of 52 on 32 cores (2026-11-22), it took 1 s,

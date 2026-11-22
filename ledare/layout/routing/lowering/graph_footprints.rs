@@ -1328,7 +1328,7 @@ fn rooms_at(
 /// took (`held`, by via, none where it read none), which read the routing
 /// that the via's wires lead to at every option of its cuts, where the draw
 /// pass's choices have one each (`reached`), so that its rooms are the
-/// decide pass's (docs/proposals/lowering_objective.md, "One derivation").
+/// decide pass's (docs/proposals/done/lowering_objective.md, "One derivation").
 #[allow(clippy::too_many_arguments)]
 fn end_rooms<S: Solver + Clone>(
     read: &Read,

@@ -10,7 +10,7 @@ unique ones, the distances' among them, naming the field; and the way
 there refuses a within by its
 points at an end or on layers, in the lowering's words. The blocks' graphs
 were framework_tests/graph_messages_test.py's while layouts of Python's
-lowered, until the last picture's port (proposals/stick_blocks.md, step 7)."""
+lowered, until the last picture's port (proposals/done/stick_blocks.md, step 7)."""
 
 from __future__ import annotations
 

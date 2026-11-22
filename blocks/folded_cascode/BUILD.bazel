@@ -19,7 +19,7 @@ _VSS = "with vss's connections left to the lowering, measured on the stick diagr
 # Why the single cuts that the stick diagram states remain (`cuts` and
 # `single_cuts` in folded_cascode.stk), each measured on its cell with its
 # second cuts drawn, before the lowering held its decide pass's bounds
-# (docs/proposals/lowering_objective.md, step 2) and the diagram held
+# (docs/proposals/done/lowering_objective.md, step 2) and the diagram held
 # ibias's diode vias above fc3's wires, which made the cell 3828.5 um^2,
 # not measured again since; the BUILD pins each guideline item and count
 # for sign-off review.

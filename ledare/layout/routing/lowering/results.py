@@ -126,7 +126,7 @@ class DecidedLevels:
     `Objective` defines it, evaluated at that point as a drawing's are: the
     wire length and the reach of the cell's bounded edges, in nm. The draw
     pass is to draw what the decide pass decided, so a drawing's two are
-    meant to be these (docs/proposals/lowering_objective.md, "Step 1 in
+    meant to be these (docs/proposals/done/lowering_objective.md, "Step 1 in
     detail")."""
 
     wire_length: int = 0
@@ -157,7 +157,7 @@ class DecidedBounds:
     that it took, which the draw pass holds as the decide pass read them,
     rather than reading them again on the rows as placed, where its proofs
     and its choices' one option would read them otherwise
-    (docs/proposals/lowering_objective.md, "One derivation"): each bound of
+    (docs/proposals/done/lowering_objective.md, "One derivation"): each bound of
     an access's landing by native metal in its lane (``landings``), in the
     order read, and each via's rooms of its end pads about its point, by the
     via's name (``rooms``), in the graph's order, each read with the routing
@@ -610,7 +610,7 @@ class Decision:
     rows' span's, which the offsets and the gaps give, and the binaries and
     the solve's own variables, which the coordinates determine (``point``),
     which the drawing request draws, checking it against every row of its
-    model, solving nothing (docs/proposals/lowering_objective.md, "The
+    model, solving nothing (docs/proposals/done/lowering_objective.md, "The
     drawing request draws the decided point"). Its mappings are read-only
     copies, its sequences tuples."""
 

@@ -635,7 +635,7 @@ More room between the rows and the frames would let them all hold, at the least 
 Stated so (the rows' gaps may stay `auto`, which `draw` widens), or `auto`, from
 which the lowering derives them, the frames hold the routing. A stick diagram's
 error says the same room by the diagram's gap statements, each that pins a gap
-too near at its line (proposals/stick_blocks.md, 6d). Finding the room is a
+too near at its line (proposals/done/stick_blocks.md, 6d). Finding the room is a
 request of its own, which builds the failed lowering's constraints again and
 solves them, only once the error's message or its `room` is asked for; where
 finding it fails, the message says so after the conflict:

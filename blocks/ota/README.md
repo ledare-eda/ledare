@@ -155,8 +155,8 @@ with it (see "The OTA and the fast OTA draw one layout" in
 The cell is 31.46 × 11.455 µm (360.4 µm²) on gf180mcuD, 150 nm taller than at
 the port since the lowering keeps the room of DMF.5's end pads, and 27.97 × 9.91
 µm (277.2 µm²) on sky130A, 30 nm narrower since the lowering's lengths are one
-level ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step
-7). It passes DRC and LVS, the matching test with the shortfalls that
+level ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+step 7). It passes DRC and LVS, the matching test with the shortfalls that
 [Matching](#matching) lists, and the symmetry test, whose parasitics all match
 their mirror images'. Ledare's size variants of the OTA and of `ota_fast`
 (`//framework_tests:ota_size_variants_golden` and
@@ -338,9 +338,10 @@ height. Its rows' gaps derive at its own sizes. The cell is 21.62 × 11.485 µm
 (248.3 µm²) on gf180mcuD, 150 nm taller than at the port since the lowering
 keeps the room of DMF.5's end pads, and 16.21 × 9.12 µm (147.8 µm²) on sky130A,
 30 nm narrower since the lowering's lengths are one level (step 7 of
-[lowering_objective.md](../../docs/proposals/lowering_objective.md)), against
-the picture's 243.2 and 148.2 µm², and passes DRC, LVS, the matching test, with
-the shortfalls that [Matching](#matching) lists, and the symmetry test.
+[lowering_objective.md](../../docs/proposals/done/lowering_objective.md)),
+against the picture's 243.2 and 148.2 µm², and passes DRC, LVS, the matching
+test, with the shortfalls that [Matching](#matching) lists, and the symmetry
+test.
 
 The critique, on both PDKs:
 
