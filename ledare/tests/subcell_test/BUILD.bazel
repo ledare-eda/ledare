@@ -153,6 +153,143 @@ ledare_block(
     deps = [":cut_py_pb2"],
 )
 
+# What cut_paired falls short of among the guidelines, on each PDK: on
+# sky130A, each of its rows' contacts holds one mcon between li and m1; on
+# gf180mcuD, its load's end sources butt no tap, as butting them draws li
+# too close on sky130A (li.3), and its input pair's sources on tail stand
+# below the tracks over their row, the tap rail above those.
+_PAIRED_DECLINES = {
+    "gf180mcuD": {
+        "butted_taps": {
+            device: {"why": "a fixture of the cut's symmetry, whose load butts no tap at its row's ends: the rows' butting of that row draws its li closer than li.3 allows on sky130A"}
+            for device in ("M3", "M4")
+        },
+        "source_tap_distance": {
+            device: {"why": "a fixture of the cut's symmetry, whose input pair's sources on tail stand below the tracks over their row, its tap rail above those"}
+            for device in ("M1", "M2")
+        },
+    },
+    "sky130A": {"redundant_cuts": {
+        "%s: mcon" % net: {
+            "at_most": cuts,
+            "why": "a fixture of the cut's symmetry, each of whose rows' contacts holds one mcon between li and m1",
+        }
+        for net, cuts in (
+            ("outn", 2),
+            ("outp", 2),
+            ("tail", 4),
+            ("vss", 3),
+        )
+    }},
+}
+
+# Ledare's fixture of symmetry across a cut (stick_format.md, "Subcells";
+# proposals/stick_hierarchy.md, "Symmetry across a cut"): a block with
+# pairs and `parasitic_symmetry()`, drawn from cut_paired.stk, cut between
+# its rows across its axis into two subcells, `load`, M3 and M4, and
+# `pair`, the input pair M1 and M2 about their tail, M0. Each draws its
+# pairs about its own axis, at its x = 0, and stands alone in its row of
+# cells with that axis on the frame's, the block's one axis, about which
+# its fill is mirrored; the pins at the cuts are images, which each
+# subcell's own statement holds, and the block's statement holds its own
+# wires between them. Its symmetry test compares the flat cell, which
+# holds none of the subcells' pins.
+ledare_block(
+    name = "cut_paired",
+    srcs = [
+        "cut_paired.py",
+    ],
+    generator = "cut_paired:cut_paired",
+    guideline_declines = _PAIRED_DECLINES,
+    layout = "cut_paired.stk",
+    # Two fingers, each wide enough for two cuts across its contacts.
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 2240}},
+        "sky130A": {"w": {"nm": 1680}},
+    },
+    spec = spec_of_data(
+        bench = "cut_paired.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_paired.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# `cut_paired` drawn in the test's process, as `cut` is, each subcell first
+# and then the block, which cut_paired_goldens_alike_test holds to its
+# build's drawing.
+layout_golden_test(
+    name = "cut_paired_drawn_golden",
+    block = ":cut_paired",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# cut_paired's two golden files hold the same entries, as cut's do.
+py_test(
+    name = "cut_paired_goldens_alike_test",
+    size = "small",
+    srcs = ["cut_goldens_alike_test.py"],
+    args = [
+        "--build=$(rlocationpath cut_paired_layout_golden.txtpb)",
+        "--drawn=$(rlocationpath cut_paired_drawn_golden.txtpb)",
+    ],
+    data = [
+        "cut_paired_drawn_golden.txtpb",
+        "cut_paired_layout_golden.txtpb",
+    ],
+    main = "cut_goldens_alike_test.py",
+    deps = [
+        "//ledare/layout:golden",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What cut_paired's build drew holds of symmetry across a cut, on each
+# PDK (cut_paired_test.py): each subcell's rows and pins about its axis
+# before the flatten, and its axis on the block's after; the block's
+# statement listing its pins on the axis; the flat cell's pins the block's
+# alone; its whole circuit's symmetry asked, and its symmetry test
+# comparing the block's wires between the subcells' pins; and its one fill
+# mirrored about the axis. Small: it reads the build's outputs.
+py_test(
+    name = "cut_paired_test",
+    size = "small",
+    srcs = ["cut_paired_test.py"],
+    args = [
+        "--%s=%s|$(rlocationpath :cut_paired_%s%s)" % (flag, pdk, pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for flag, output in (
+            ("cells", "_cells.binpb"),
+            ("circuit", "_schematic_circuit.binpb"),
+            ("gds", ".gds"),
+            ("symmetry", "_symmetry_report"),
+        )
+    ] + [
+        "--stick",
+        "$(rlocationpaths :cut_paired_gf180mcuD_stick)",
+        "$(rlocationpaths :cut_paired_sky130A_stick)",
+    ],
+    data = [
+        ":cut_paired_%s%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("_cells.binpb", "_schematic_circuit.binpb", ".gds", "_stick", "_symmetry_report")
+    ],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout/fill:fill_cells",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # `cut` drawn in the test's process, as a sweep draws it, its child drawn
 # first by the framework's steps (`--child-layout`), each subcell drawn
 # then, level by level, and the block last (ledare/layout/stick/diagram.py,

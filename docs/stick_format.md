@@ -277,7 +277,10 @@ layout(
   - a subcell that draws a pair has a real axis at its x = 0, which its rows
     align on: one frame, with a row whose pattern has a `|`;
   - a subcell states no `pins_at`, and isn't turned 90 or 270, which isn't built
-    yet;
+    yet; one that draws a pair of the schematic's is refused a quarter turn for
+    good, as the turn would lay the axis that it mirrors the pair about across
+    the row's, where it stands with that axis on the row's; one with an axis and
+    no pair, `"M0 | M0"`, isn't refused so;
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
     draws whole. A group that several diagrams draw is the block's own layout's
     to waive, as matching measures it on the block's cell, and a subcell's
@@ -287,6 +290,22 @@ layout(
   - no name of a subcell's own, a formula's or a label's, is a top-level formula
     that its top-level formulas read: its derived source would bind it twice.
     Rename its own.
+- **Symmetry across a cut.** A block with pairs and `parasitic_symmetry()` is
+  compared whole and flat by its symmetry test, so a cut runs between rows,
+  across the axis, and each subcell that draws a pair stands alone in its row of
+  cells with its axis on the frame's
+  ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Symmetry
+  across a cut"). Its own statements hold its pins at the cut as images, as a
+  leaf's hold its pins, and a net on the axis has its pin there or two pins that
+  are images, both joined; the block's statement holds its own wires between the
+  subcells' pins, and lists a pin that has no image, as a pin of a net on the
+  axis that `pass_through` makes the block's. The flatten drops a subcell's
+  pins, so the symmetry test compares the block's wires to them as any, and
+  leaves out only the block's own pins of nets on the axis. The block keeps one
+  axis, its first frame's, about which its one fill is mirrored; a pair about
+  another frame's axis, or a subcell that is its own image top to bottom, gets
+  no fill of its own mirrored so, as in a block without subcells. Ledare's
+  fixture is `ledare/tests/subcell_test`'s `cut_paired`.
 - **Its derived source** is the subcell printed apart as a whole diagram,
   without notes: the top-level formulas that it reads, transitively and in the
   file's order, then its own formulas, then its layout. The block's own layout

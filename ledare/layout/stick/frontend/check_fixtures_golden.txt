@@ -1602,11 +1602,23 @@ strap_width_refused.stk:27:17: this strap is a diode, 400 nm wide: its pieces ar
 == subcells.stk
 passes on: gf180mcuD, sky130A
 
+== subcells_axis_turned.stk
+passes on: 
+subcells_axis_turned.stk:38:17: the subcell `tail_source` is turned 90: a subcell is turned 180, or not at all, as its quarter turns aren't built yet (in gf180mcuD, sky130A)
+                sources := cells(tail_source(), turned = {"tail_source": 90}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_contacts_refused.stk
 passes on: 
 subcells_contacts_refused.stk:48:52: `loads` has no contact of "bias" (in gf180mcuD, sky130A)
                 t_load_bias := track(wire("bias", [contacts(loads, "bias"), bias_col])),
                                                    ^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_cut_along_axis.stk
+passes on: 
+subcells_cut_along_axis.stk:46:21: the pair "M1" and "M2" is split between the subcell `left_half` and the subcell `right_half`: a pair stands in one diagram, about its axis, as no statement holds a point of one solve against one of another (in gf180mcuD, sky130A)
+                    row_m := row("M2", sd = "up"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_drawn_never.stk
 passes on: 
@@ -1634,6 +1646,12 @@ passes on:
 subcells_pair_no_axis.stk:7:5: the subcell `pair` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a `|`, as the rows check its pairs about it (in gf180mcuD, sky130A)
 def pair():
     ^^^^
+
+== subcells_paired_turned.stk
+passes on: 
+subcells_paired_turned.stk:48:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all (in gf180mcuD, sky130A)
+                pairs := cells(pair(), turned = {"pair": 90}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_passives_turned.stk
 passes on: gf180mcuD, sky130A

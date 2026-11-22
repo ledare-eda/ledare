@@ -1,8 +1,8 @@
-"""`cut`'s two golden files hold the same entries: its build's,
-`cut_layout_golden.txtpb`, of what its layout actions drew, and that of its
-drawing in the test's process, `cut_drawn_golden.txtpb`, as a sweep draws
-it, each subcell first and then the block (ledare/layout/stick/diagram.py,
-`drawn_with_subcells`). Each golden test holds its own drawing to its own
+"""A block's two golden files hold the same entries, `cut`'s or
+`cut_paired`'s: its build's, `<block>_layout_golden.txtpb`, of what its
+layout actions drew, and that of its drawing in the test's process,
+`<block>_drawn_golden.txtpb`, as a sweep draws it, each subcell first and
+then the block (ledare/layout/stick/diagram.py, `drawn_with_subcells`). Each golden test holds its own drawing to its own
 file, so with this test the three hold the two drawings alike: a change
 that moves one path alone, both files then updated, as `golden_update`
 updates every one, fails here."""
@@ -37,15 +37,15 @@ class AlikeTest(unittest.TestCase):
         self.assertEqual(
             drawn,
             build,
-            "cut drawn in process isn't what its build's actions drew: update "
-            "neither golden file until the two drawings are alike",
+            f"{ARGUMENTS.drawn}, drawn in process, isn't what its build's actions "
+            "drew: update neither golden file until the two drawings are alike",
         )
 
 
 def _main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--build", required=True, help="cut_layout_golden.txtpb")
-    parser.add_argument("--drawn", required=True, help="cut_drawn_golden.txtpb")
+    parser.add_argument("--build", required=True, help="<block>_layout_golden.txtpb")
+    parser.add_argument("--drawn", required=True, help="<block>_drawn_golden.txtpb")
     global ARGUMENTS
     ARGUMENTS, rest = parser.parse_known_args()
     unittest.main(argv=[sys.argv[0], *rest])

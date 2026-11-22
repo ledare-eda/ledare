@@ -998,6 +998,50 @@ mod subcells {
     }
 
     #[test]
+    fn a_subcell_that_draws_a_pair_turned_a_quarter_is_refused_by_its_pair() {
+        // core, which owns latch's pair, M1 and M2, with its part's axis,
+        // turned 90 or 270, mirrored or not: refused for the pair that it
+        // mirrors about its axis, which the turn would lay across the
+        // row's, a refusal that outlasts the one of every subcell's quarter
+        // turns (proposals/stick_hierarchy.md, "Symmetry across a cut").
+        // chain, with an axis too but no pair of top's, is refused for its
+        // turn alone, which Q6 lifts.
+        let pdk = "sky130A";
+        let unpaired = subcell(
+            "chain",
+            &[],
+            &["X1", "X2"],
+            &["in", "out", "vdd", "vss"],
+            true,
+            subcell_chain(pdk),
+        );
+        for turn in [90, 270] {
+            for mirrored in [&[][..], &["core"][..]] {
+                let row = cells_row(&["core"], mirrored, &[("core", turn)]);
+                let words = among(pdk, "latch", &[core(pdk, true)], &row)
+                    .expect_err("a quarter turn of a subcell that draws a pair is refused");
+                assert!(
+                    words.ends_with(&format!(
+                        "the subcell core is turned {turn}, {}",
+                        instances::PAIRED_TURN
+                    )),
+                    "{words}"
+                );
+            }
+            let row = cells_row(&["chain"], &[], &[("chain", turn)]);
+            let words = among(pdk, "top", std::slice::from_ref(&unpaired), &row)
+                .expect_err("a quarter turn of a subcell isn't built yet");
+            assert!(
+                words.ends_with(&format!(
+                    "the subcell chain is turned {turn}: a subcell is turned 180, or not at \
+                     all, as its quarter turns aren't built yet"
+                )),
+                "{words}"
+            );
+        }
+    }
+
+    #[test]
     fn a_subcell_stands_alone_in_its_row() {
         // chain beside X4, and chain in a mirrored row's half: refused
         // before either is placed, as the row's centring would move a

@@ -104,17 +104,30 @@ pub struct Children<'a> {
 /// places one among other cells by.
 pub const ALONE: &str = "stands among other cells of the row: a subcell stands alone in its row, as its call is its row's whole pattern, so that its axis stands on the row's";
 
+/// Why a subcell that draws a pair of the schematic's isn't turned a
+/// quarter, after "the subcell <name> is turned <turn>, ", in the words
+/// that the rows' crate and the front end refuse it by: it stands with its
+/// axis on the row's, about which it mirrors the pair, and which a quarter
+/// turn would lay across, as a lone cell of a block with pairs then stands
+/// by its box's middle. A subcell with an axis and no pair isn't refused
+/// so: the axis of its row `M0 | M0` mirrors nothing of the schematic's.
+pub const PAIRED_TURN: &str = "but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all";
+
 /// What a row of cells reads of a subcell beside its cell
 /// (stick_format.md, "Subcells"; rows/placement.proto, `Subcell`): the nets
-/// that cross its cut, its part's ports, which its pins are of; and whether
+/// that cross its cut, its part's ports, which its pins are of; whether
 /// its cell has an axis of its own, at its x = 0, which its rows align on,
 /// as its part says (`Part.axis`), where a block's cell has one if its
-/// module declares pairs ([`declares_pairs`]). A subcell is transparent: its
-/// shapes' nets are the layout's own, unprefixed, and the blocks that it
-/// places stand at their own paths ([`own`]).
+/// module declares pairs ([`declares_pairs`]); and whether it draws a pair
+/// that the schematic declares, symmetric or mirrored, both of whose
+/// members it owns ([`declared_pairs`]), which its axis mirrors
+/// ([`PAIRED_TURN`]). A subcell is
+/// transparent: its shapes' nets are the layout's own, unprefixed, and the
+/// blocks that it places stand at their own paths ([`own`]).
 pub struct Subcell {
     pub ports: BTreeSet<String>,
     pub axis: bool,
+    pub paired: bool,
 }
 
 /// A placed cell's pin: its port, its metal where the row puts it on the
@@ -1002,6 +1015,25 @@ fn declares_pairs(module: &Module) -> bool {
     })
 }
 
+/// The pairs that `module` declares, symmetric and mirrored, each as its
+/// two members, in the order of its intents: those of which a subcell draws
+/// one where it owns both ([`Subcell::paired`]). Whether they make a
+/// symmetry is the pairs' check's to say (`inputs::check_pairs_among`).
+pub fn declared_pairs(module: &Module) -> Vec<(String, String)> {
+    let Some(module::Body::Netlist(netlist)) = &module.body else {
+        return Vec::new();
+    };
+    netlist
+        .intents
+        .iter()
+        .filter_map(|i| match &i.kind {
+            Some(intent::Kind::Symmetry(pair)) => Some((pair.a.clone(), pair.b.clone())),
+            Some(intent::Kind::Mirrored(pair)) => Some((pair.a.clone(), pair.b.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A cell of a row as it is to stand, before the row places it: its
 /// instance, its cell in its own coordinates, the layers that it leaves
 /// open ([`open_layers`]), the space that other shapes keep from each of its
@@ -1725,6 +1757,16 @@ pub fn drawn_in(
             .iter()
             .find(|(n, _)| n == name)
             .map_or(0, |(_, d)| *d);
+        // A subcell that draws a pair, turned a quarter, would lay the axis
+        // that it mirrors the pair about across the row's, so it is refused
+        // for good (proposals/stick_hierarchy.md, "Symmetry across a cut"),
+        // and any other subcell's quarter turn until its scopes' frames turn
+        // a quarter.
+        if children.subcells.get(name).is_some_and(|s| s.paired) && turn % 180 != 0 {
+            return Err(refused(format!(
+                "the subcell {name} is turned {turn}, {PAIRED_TURN}"
+            )));
+        }
         if children.subcells.contains_key(name) && turn % 180 != 0 {
             return Err(refused(format!(
                 "the subcell {name} is turned {turn}: a subcell is turned 180, or not at all, \

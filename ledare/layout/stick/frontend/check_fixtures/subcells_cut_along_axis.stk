@@ -1,0 +1,70 @@
+"""
+    A cut along the axis: two subcells, each drawing one half of the pair, M1 and M2, the block's
+    own layout M0 under them. The pair is split between two diagrams, which no statement holds
+    against each other, so the cut is refused.
+"""
+
+
+def left_half():
+    """M1, the pair's left half."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, bottom),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    inp_col := column("inp", to = "bottom", pin = "bottom"),
+                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    right_end(row_m, bottom),
+                ],
+                rows = [
+                    t_outn := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
+                    row_m := row("M1", sd = "up"),
+                    t_inp := track(wire("inp", [gate(row_m, "inp"), inp_col])),
+                    t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
+                    bottom := rail("vss", pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+def right_half():
+    """M2, the pair's right half."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, bottom),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    inn_col := column("inn", to = "bottom", pin = "bottom"),
+                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    right_end(row_m, bottom),
+                ],
+                rows = [
+                    t_outp := track(wire("outp", [contacts(row_m, "outp"), outp_col])),
+                    row_m := row("M2", sd = "up"),
+                    t_inn := track(wire("inn", [gate(row_m, "inn"), inn_col])),
+                    t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
+                    bottom := rail("vss", pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lefts, rights, tail),
+                right_end(lefts, rights, tail),
+            ],
+            rows = [
+                lefts := cells(left_half()),
+                rights := cells(right_half()),
+                tail := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+)

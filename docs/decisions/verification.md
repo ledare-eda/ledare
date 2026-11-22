@@ -1836,7 +1836,9 @@ between the terminals' mirror images. The copies of a device with multipliers
 are compared as sorted lists. A part's two ends are one terminal there, as
 either may be on a net's mirror image. The bulk terminals are left out, as no
 current flows through them, and so are pins of nets on the axis, which are on
-one side where the parent connects them. Terminals that the network doesn't
+one side where the parent connects them: the block's own pins, as a subcell of
+its stick diagram leaves none in the flat cell, whose wires to where its pins
+stood are compared as any (`cut_paired`). Terminals that the network doesn't
 connect are an error. With mirrored pairs, the map is partial (see above), and a
 net without a mirror image is left out, its capacitances and its resistances,
 unless the module has symmetric pairs too, whose symmetry compares it. Only a

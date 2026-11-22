@@ -2025,8 +2025,12 @@ instances joined as the circuit joins them; and its pins are of the nets that
 cross its cut alone (`messages::subcells_of`, `instances::own`). It stands on
 its own axis, its x = 0, where its part has one, its rows' real one, as a
 block's cell does where its module declares pairs, and turns 180 or not at all,
-its quarter turns refused until its scopes' frames turn a quarter. A name that
-would mean two things is refused: a subcell named as an instance or another
+its quarter turns refused until its scopes' frames turn a quarter; but one that
+owns both members of a pair that the schematic declares, symmetric or mirrored
+(`Subcell::paired`), is refused a quarter turn for good, by its own reason
+(`PAIRED_TURN`), as the turn would lay the axis that it mirrors the pair about
+across its row's (proposals/stick_hierarchy.md, "Symmetry across a cut"). A name
+that would mean two things is refused: a subcell named as an instance or another
 subcell, its cell named as a module or a block's cells, and a part that owns an
 instance that the circuit lacks. The pairs' check reads it as transparent too
 (`rows_inputs::check_pairs_among`): its row draws what its part owns, each pair
@@ -6806,14 +6810,21 @@ subcell is drawn and checked against"); the rules are
   net pinned or passed through, and no other pinned; no pair split between two
   diagrams, which the rows' `check_pairs`, reading one diagram's rows, doesn't
   see; a real axis in a subcell that draws a pair, as `check_pairs` returns
-  early without one; no `pins_at` and no quarter turn of a subcell; no subcell
-  named after a device or an instance of the block's circuit, as the row that
-  calls it places it as an instance of its name, which the placement, the
-  drawing and the flatten would take for the circuit's; no name of a subcell's
-  own that its globals read, which its derived source would bind twice. **A
-  subcell whose call a `when` drops is neither evaluated nor checked in that
-  variant**, its `require`s among it, nor is a track edit's merge of its tracks
-  judged there (`judge_merge`), though the file reads and types whole.
+  early without one, which the rows' placement reads from its part where its
+  placer places it (`check_pairs_among`, `instances::Subcell`); no `pins_at` and
+  no quarter turn of a subcell, and of one that draws a pair of the schematic's
+  for good, by its own reason, as the turn would lay the axis that it mirrors
+  the pair about across its row's, about which the block's pairs and its fill
+  are mirrored (proposals/stick_hierarchy.md, "Symmetry across a cut"; the rows
+  refuse it too, `PAIRED_TURN`), keyed to the pair, not to the axis, which a
+  subcell of `"M0 | M0"` has with no pair; no subcell named after a device or an
+  instance of the block's circuit, as the row that calls it places it as an
+  instance of its name, which the placement, the drawing and the flatten would
+  take for the circuit's; no name of a subcell's own that its globals read,
+  which its derived source would bind twice. **A subcell whose call a `when`
+  drops is neither evaluated nor checked in that variant**, its `require`s among
+  it, nor is a track edit's merge of its tracks judged there (`judge_merge`),
+  though the file reads and types whole.
 - **Waivers of a matched group across a cut.** A group that several diagrams
   draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
   matching measures it on the block's cell; a subcell waives only a group that
@@ -6841,6 +6852,12 @@ subcell is drawn and checked against"); the rules are
   for an empty level). A subcell's derived source that draws another part's
   devices, or pins other nets than its part's ports, is refused.
 
+A block with pairs cut across its axis draws and passes sign-off with no
+mechanism of its own (`cut_paired`, both PDKs, DRC, LVS, the symmetry and
+matching tests): each subcell's statement holds its pins at the cut as images,
+the block's holds its wires between them, and the flatten leaves the symmetry
+test the block's pins alone.
+
 *Rejected:* a part as a circuit of its own, a `Package` with ports (the user's
 decision 21; a writer of its own, and a netlist that moving a cut would change);
 ports from the devices' and instances' nets alone, or from the subcell's side
@@ -6852,16 +6869,18 @@ in a diagram with subcells (the proposal asks the front end, and a subcell's
 drawing counts only what it owns); a subcell named after an instance, its
 placement's name the instance's (two placements of one key); per-subcell outputs
 in the file's coordinates (the declarations serialize each row's line, and the
-placement hashes them, so a line inserted above a def would rerun its chain);
-renaming a shadowed name when printing a derived source (the derived source
-would name things that the author didn't write); one `--subcell=<def>|<part>`
-per callee in place of the directory (the build learns the subcells only from
-the front end's output, at execution, and a call that a `when` drops has no
-part); part.proto in the expansion's package (the front end finds the part, and
-`stick_check`, a front end's tool, reads it, where the expansion's targets are
-invisible to the front end); merging a subcell's waiver into the block's by
-device names (it would excuse the parent's geometry over the subcell's gates,
-which the subcell never saw).
+placement hashes them, so a line inserted above a def would rerun its chain); a
+paired subcell turned a quarter standing by its box's middle, as a lone cell of
+a block with pairs does (its axis would lie across the block's, about which the
+block's fill and its pairs are mirrored); renaming a shadowed name when printing
+a derived source (the derived source would name things that the author didn't
+write); one `--subcell=<def>|<part>` per callee in place of the directory (the
+build learns the subcells only from the front end's output, at execution, and a
+call that a `when` drops has no part); part.proto in the expansion's package
+(the front end finds the part, and `stick_check`, a front end's tool, reads it,
+where the expansion's targets are invisible to the front end); merging a
+subcell's waiver into the block's by device names (it would excuse the parent's
+geometry over the subcell's gates, which the subcell never saw).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
