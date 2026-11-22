@@ -125,7 +125,9 @@ def drawn(
     first = diagram.place(
         layout, parameters, declared, steps.statements, fixture.label(pdk)
     )
-    lowered = diagram.draw(layout, parameters, first, expanded, fixture.stick(pdk))
+    lowered = diagram.draw(
+        layout, parameters, first, expanded, fixture.stick(pdk), declared
+    )
     rows = layout.native_rows
     assert rows is not None
     return Drawing(layout, first, rows, graph_of_message(expanded.graph), lowered)

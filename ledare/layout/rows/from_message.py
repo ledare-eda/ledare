@@ -249,11 +249,21 @@ def _side(value: declarations_pb2.Value, where: str) -> Literal["left", "right"]
 
 
 def _gap(gap: declarations_pb2.StatedGap, where: str) -> Gap:
+    """`gap` as Python's placement takes it: a pinned gap in nm, or at least
+    one (`AtLeast`). A RowsError where it is no gap, or at least a length
+    below 0, which `AtLeast` refuses, after its statement's place where a
+    statement states it (`StatedGap.source`), as the rows' crate refuses it
+    of the same message (rows/messages.rs, `gaps_declared`)."""
     kind = gap.WhichOneof("gap")
     if kind == "nm":
         return gap.nm
     if kind == "at_least":
-        return AtLeast(gap.at_least)
+        try:
+            return AtLeast(gap.at_least)
+        except RowsError as error:
+            if not gap.source:
+                raise
+            raise RowsError(f"{gap.source}: {error}") from error
     raise RowsError(f"{where}: {_value(gap.other)!r} is no gap")
 
 

@@ -1151,18 +1151,30 @@ had no source, and its refusals named it by its declaration alone. What a
 declaration refuses, its pattern and its code are the rows' crate's
 (rows/declarations.rs), which the constructors call after taking their source
 from the stack, and which the Stick front end checks a diagram's rows with. A
-frame's stated gap that the placement refuses, one below 0 or none, stands after
-the source of the row above it, which names the row and the gap
-(`the gap below tap("s", ...) is -1`), as the declarations hold no place of a
-gap's own until proposals/stick_blocks.md's 6d gives each `StatedGap` its
-source; a diagram's subcell's at its derived source's line, `ringed:24`.
-*Rejected:* rows named only by their content (the line is cheap and says where
-to change the layout); `source` as each declaration's last positional field (an
-argument too many would be taken for it); a gap's refusal with no place (a
-subcell's named no line of the text); a passive row's place found by a
-procedural layout's host alone, from a problem's path (a passive row's refusals
-carry no path, and a source on the declaration serves Python's and Stick's
-errors too).
+gap that a statement states carries the statement's place too
+(`StatedGap.source`), the file and line of a diagram's `exact_gap` or
+`least_gap`, which the front end writes as it writes a row's source, of a
+subcell's derived source in its def's declarations (`ringed:47`), so that a
+note's edit leaves them the same bytes. A frame's gap that the placement
+refuses, one below 0 or none, or at least a length below 0, stands after its
+statement where one states it, refused before the rows are placed
+(rows/messages.rs, `declared`; a gap at least a length below 0 alike where
+Python's placement decodes it first, rows/from_message.py's `_gap`), and else
+after the source of the row above it, which names the row and the gap
+(`the gap below tap("s", ...) is -1`); a gap between frames alike. A layout's
+own `place_rows` and `place_frames` state no sources, and a stick diagram's
+reach a tool's process as its meets do (`Layout.place_declarations`,
+rows/inputs.py's `gap_sources`), so that its request is the build's step's, byte
+for byte. *Rejected:* rows named only by their content (the line is cheap and
+says where to change the layout); `source` as each declaration's last positional
+field (an argument too many would be taken for it); a gap's refusal with no
+place (a subcell's named no line of the text); a gap's source carried by
+Python's gap values (every layout's call takes them, and none but a diagram's
+has a source); the statement's text range in the declarations (a row's source is
+a file and a line, and the declarations' bytes would move with a column); a
+passive row's place found by a procedural layout's host alone, from a problem's
+path (a passive row's refusals carry no path, and a source on the declaration
+serves Python's and Stick's errors too).
 
 **Native placement's problems are plain data, which the rows' crate says in
 words and `DeclarationError` raises.** The rows' checks

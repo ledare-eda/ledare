@@ -114,6 +114,25 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
+def written(name: str, text: str, directory: Path) -> str:
+    """`text`, a copy of a case's diagram that a test changes, written in
+    `directory` as `name` and drawn as a case's diagram of that name
+    (`case_drawing.variant`), as `configured` takes the cases' own: the
+    name, which the variant names."""
+    path = directory / name
+    path.write_text(text)
+    _FILES.diagrams[name] = path
+    return name
+
+
+def diagram_text(name: str) -> str:
+    """The text of the case's diagram `name`, as `configured` reads it."""
+    found = _FILES.diagrams.get(name)
+    if found is None:
+        raise RuntimeError(f"{name} is not among the test's arguments")
+    return found.read_text()
+
+
 def configured(argv: Sequence[str]) -> list[str]:
     """The cases' files read from `argv`'s `ARGUMENTS`, `--diagram` once a
     diagram, each an rlocation path; the rest of `argv` given back, for the

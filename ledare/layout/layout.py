@@ -774,7 +774,10 @@ class _Again:
     the request carries, so that the rows placed again meet as they did and
     stand as near; and the subcells of a stick diagram that its rows of
     cells place (``subcells``), which the request carries too, so that the
-    rows placed again place them again."""
+    rows placed again place them again; and where its statements state the
+    rows' gaps (``gap_sources``), which the request's declarations carry, as
+    the build's rows' step is given them, so that the placement refuses a
+    stated gap at its statement in either."""
 
     name: str
     tech: Tech
@@ -789,6 +792,7 @@ class _Again:
     meets: tuple[rows_declarations_pb2.Meet, ...] = ()
     fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
     subcells: tuple[rows_placement_pb2.Subcell, ...] = ()
+    gap_sources: rows_inputs.GapSources = ((), ())
 
     def placed_at(
         self,
@@ -821,6 +825,7 @@ class _Again:
             meets=self.meets,
             fill_groups=self.fill_groups,
             subcells=self.subcells,
+            gap_sources=self.gap_sources,
         )
 
     def place(
@@ -1253,6 +1258,12 @@ class Layout:
         # meets are kept.
         self._row_fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
         self._candidate_fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
+        # Where the layout's statements state the rows' gaps
+        # (`StatedGap.source`), which only a stick diagram's declarations
+        # hold, and the candidates, as the meets are kept: the placement
+        # refuses a stated gap at its statement.
+        self._row_gap_sources: rows_inputs.GapSources = ((), ())
+        self._candidate_gap_sources: rows_inputs.GapSources = ((), ())
         self._row_instances: dict[str, Instance] = {}
         self._row_cells: tuple[_RowCell, ...] = ()
         # The dummy transistors that the rows drew (`Transistors.dummies`),
@@ -1468,7 +1479,12 @@ class Layout:
         it.
         """
         return self._placed_rows(
-            rows, gaps, rail_widths, self._candidate_meets, self._candidate_fill_groups
+            rows,
+            gaps,
+            rail_widths,
+            self._candidate_meets,
+            self._candidate_fill_groups,
+            self._candidate_gap_sources,
         )
 
     def _placed_rows(
@@ -1478,19 +1494,23 @@ class Layout:
         rail_widths: Mapping[str, int] | None,
         meets: tuple[rows_declarations_pb2.Meet, ...],
         fill_groups: tuple[rows_declarations_pb2.FillGroup, ...],
+        gap_sources: rows_inputs.GapSources = ((), ()),
     ) -> NativeRows:
         """`place_rows` of ``rows``, with ``meets`` between its rows of
-        cells and ``fill_groups`` of their instances in the placement's
-        request, which only a stick diagram's declarations state
-        (`place_declarations`, none for a layout's own call): the layout
-        keeps them for placing the rows again only once they are drawn, so
-        that a refused call leaves the rows drawn before, and their meets,
-        as they were."""
+        cells, ``fill_groups`` of their instances and where its statements
+        state its gaps, ``gap_sources``, in the placement's request, which
+        only a stick diagram's declarations state (`place_declarations`,
+        none for a layout's own call): the layout keeps them for placing the
+        rows again only once they are drawn, so that a refused call leaves
+        the rows drawn before, and their meets, as they were."""
         self._check_unplaced(rows)
         found = self._row_children(rows)
         try:
             drawn = replace(
-                self._again(), meets=meets, fill_groups=fill_groups
+                self._again(),
+                meets=meets,
+                fill_groups=fill_groups,
+                gap_sources=gap_sources,
             ).placed_at(rows=rows, gaps=gaps, rail_widths=rail_widths or {})
             rows_inputs.check_pairs(
                 self.schematic.package,
@@ -1503,6 +1523,7 @@ class Layout:
         native = self._draw_native(drawn, found)
         self._row_meets = meets
         self._row_fill_groups = fill_groups
+        self._row_gap_sources = gap_sources
         return native
 
     def place_frames(
@@ -1551,6 +1572,7 @@ class Layout:
             rail_widths,
             self._candidate_meets,
             self._candidate_fill_groups,
+            self._candidate_gap_sources,
         )
 
     def _placed_frames(
@@ -1561,15 +1583,19 @@ class Layout:
         rail_widths: Mapping[str, int] | None,
         meets: tuple[rows_declarations_pb2.Meet, ...],
         fill_groups: tuple[rows_declarations_pb2.FillGroup, ...],
+        gap_sources: rows_inputs.GapSources = ((), ()),
     ) -> NativeRows:
-        """`place_frames` of ``frames``, with ``meets`` and ``fill_groups``
-        as `_placed_rows` takes them."""
+        """`place_frames` of ``frames``, with ``meets``, ``fill_groups`` and
+        ``gap_sources`` as `_placed_rows` takes them."""
         rows = [r for f in frames if isinstance(f, Frame) for r in f.rows]
         self._check_unplaced(rows)
         found = self._row_children(rows)
         try:
             drawn = replace(
-                self._again(), meets=meets, fill_groups=fill_groups
+                self._again(),
+                meets=meets,
+                fill_groups=fill_groups,
+                gap_sources=gap_sources,
             ).placed_at(
                 frames=frames, gaps=gaps, align=align, rail_widths=rail_widths or {}
             )
@@ -1584,6 +1610,7 @@ class Layout:
         native = self._draw_native(drawn, found)
         self._row_meets = meets
         self._row_fill_groups = fill_groups
+        self._row_gap_sources = gap_sources
         return native
 
     def place_declarations(
@@ -1603,7 +1630,9 @@ class Layout:
         between rows of cells, which only a diagram states and Python's
         declarations don't hold, go to the placement's request beside the
         rows, as `place_rows`, the build's step, sends them, so that the two
-        place them alike, and again with the rows that a lowering moves. What Python's
+        place them alike, and again with the rows that a lowering moves; and
+        so do where its statements state its gaps (`StatedGap.source`), so
+        that the placement refuses a stated gap at its statement. What Python's
         declarations can't hold, as an item that is no declaration, is a
         LayoutError, and the rest is refused as those calls refuse it."""
         try:
@@ -1614,6 +1643,10 @@ class Layout:
         # as a layout calls them, and the layout keeps them once it has.
         self._candidate_meets = found.meets
         self._candidate_fill_groups = found.fill_groups
+        self._candidate_gap_sources = (
+            tuple(tuple(g.source for g in f.gaps) for f in declarations.frames),
+            tuple(g.source for g in declarations.gaps),
+        )
         try:
             if found.rows is not None:
                 return self.place_rows(*found.rows, gaps=found.gaps)
@@ -1622,6 +1655,7 @@ class Layout:
         finally:
             self._candidate_meets = ()
             self._candidate_fill_groups = ()
+            self._candidate_gap_sources = ((), ())
 
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
         """That no rows are drawn yet in this cell, none of the passive
@@ -1829,6 +1863,7 @@ class Layout:
             self._row_meets,
             self._row_fill_groups,
             self._row_subcells,
+            self._row_gap_sources,
         )
 
     def _place_again(self, moved: NativeRows) -> None:

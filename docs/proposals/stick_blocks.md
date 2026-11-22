@@ -2,21 +2,21 @@
 
 Status: proposed; steps 1, 1b, 2, 3, 4, 5, 6b, 7 and 8 are built. Step 5 is
 done: every block draws from its stick diagram, the resistor preamp the last.
-Step 6's reports in the diagram's names remain but for 6b's draw report and 6c's
-failures at the diagram's places: two MRs, 6d and 6e
-([Step 6 in detail](#step-6-in-detail)), the room that a conflict needs in the
-diagram's statements, and the lowering's choices by the diagram's places. Step 7
-is done: the comparisons of the diagrams with the pictures went with the last
-picture, and the rest, 7a to 7h ([Step 7 in detail](#step-7-in-detail)), revised
-after !932's review, moved Ledare's cases to Stick
-(`ledare/layout/stick/cases/`, its replay's acceptance amended after !977's
-review, [The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test
-of the pictures its counterpart, moved the decisions that outlive them, and
-deleted the pictures' package, its tools and its guide. Step 2 is done, the
-harness's list empty since a frame's tracks keep their written order strictly
-(2f, below), step 3 built the framework's build actions that draw a leaf block
-from its diagram, and step 4 ported the first block, the mirror bank, which
-draws from its own. Step 2 is detailed below into six MRs, 2a to 2f
+Step 6's reports in the diagram's names remain but for 6b's draw report, 6c's
+failures at the diagram's places and 6d's room in the diagram's statements: one
+MR, 6e ([Step 6 in detail](#step-6-in-detail)), the lowering's choices by the
+diagram's places. Step 7 is done: the comparisons of the diagrams with the
+pictures went with the last picture, and the rest, 7a to 7h
+([Step 7 in detail](#step-7-in-detail)), revised after !932's review, moved
+Ledare's cases to Stick (`ledare/layout/stick/cases/`, its replay's acceptance
+amended after !977's review,
+[The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test of the
+pictures its counterpart, moved the decisions that outlive them, and deleted the
+pictures' package, its tools and its guide. Step 2 is done, the harness's list
+empty since a frame's tracks keep their written order strictly (2f, below), step
+3 built the framework's build actions that draw a leaf block from its diagram,
+and step 4 ported the first block, the mirror bank, which draws from its own.
+Step 2 is detailed below into six MRs, 2a to 2f
 ([Step 2 in detail](#step-2-in-detail)), and step 3 in one
 ([Step 3 in detail](#step-3-in-detail)), and step 6's remainder in three
 ([Step 6 in detail](#step-6-in-detail)). What step 2 needs has landed: Stick's
@@ -843,11 +843,13 @@ against their blocks.
      error and the draw report alike, not the conflict alone, every object of
      the placed rows traced to its band's definition and each frame of the index
      with its declared name and its definition's range.
-   - To build, two MRs, each done as its acceptance in
-     [Step 6 in detail](#step-6-in-detail) says: 6d, the room that a conflict
-     needs, said by the diagram's gap statements at their places; and 6e, the
-     lowering's choices by the diagram's places, which each drawing, a def's
-     among them, writes beside its cell and the draw report holds.
+   - Built: 6d ([Step 6 in detail](#step-6-in-detail)), the room that a conflict
+     needs said by the diagram's gap statements at their places, which the rows'
+     declarations carry (`StatedGap.source`).
+   - To build, one MR, done as its acceptance in
+     [Step 6 in detail](#step-6-in-detail) says: 6e, the lowering's choices by
+     the diagram's places, which each drawing, a def's among them, writes beside
+     its cell and the draw report holds.
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
@@ -1941,9 +1943,9 @@ there, none of them kept: the preamplifier's diagram drawn by
 near, and at limits low enough to stop its decide pass. Revised the same day
 after !1022's review, the user's decision that step 6 reports and writes no pins
 ([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6 asks of
-its code. Step 6's remainder is three MRs, 6c to 6e, of which 6c is built. Each
-is a client of what the lowering reports (proposals/lowering.md, step 6) and
-changes no lowering.
+its code. Step 6's remainder is three MRs, 6c to 6e, of which 6c and 6d are
+built. Each is a client of what the lowering reports (proposals/lowering.md,
+step 6) and changes no lowering.
 
 ### What a designer sees today
 
@@ -2223,6 +2225,45 @@ only at its own lines: ...", S1's rule). Done when:
   least that the room finds;
 - a note's edit above a def leaves that def's declarations the same bytes, its
   gaps' places among them.
+
+**Built: 6d.** As specified, with these readings of it:
+
+- `stick_declarations` writes each stated gap's place (`StatedGap.source`) as it
+  writes a row's, the file and line of its `exact_gap` or `least_gap`, of a
+  def's derived source in its declarations; `located` reads the declarations
+  that `draw` is given (`declared`), from the build's drawing step, a tool's
+  process, the harness and the cases, and gives the room's words to the conflict
+  (`ConstraintError.located`'s `room_words`), the lowering's records unchanged.
+- The words: "More room between the rows would let them all hold, at the least
+  these, which the diagram pins nearer: raise each, or remove it to let the
+  lowering derive the gap:", then each gap that must widen that an `exact_gap`
+  pins, at its line, the call quoted whole on one line where the formatter wraps
+  it, with carets, with its least and where it stands placed; then, in one
+  sentence, "The lowering widens the others itself, at the least: ...", by their
+  rows' or frames' names, a `least_gap`'s with its statement's place and those
+  that no statement states. A `least_gap` is not "alike": the lowering widens
+  past its at least already, so it binds nothing that the room asks, and naming
+  it to raise would cure nothing. A room that widens no pinned stated gap, as of
+  declarations that a test edits, keeps `Room.describe`'s words.
+- frames_top's acceptance holds on sky130A: there the rules stand the second gap
+  at 1375 nm, under the 1515 that the room finds; on gf180mcuD they stand it at
+  1630 nm, past a pinned 1000, and the cell draws.
+- The rows' placement refuses a stated gap at its statement (Hierarchical
+  Stick's condition): before it places the rows, in rows/messages.rs's
+  `declared`, a gap below 0 or of no number, or at least a length below 0, in
+  the placement's words, a gap between frames among them; a gap that no
+  statement states, as before, at the row above it. Python's placement, which
+  decodes a gap at least a length below 0 before the crate sees it
+  (rows/from_message.py), names it at its statement alike. A tool's process
+  carries the sources as it carries the meets, so its request is the build's
+  step's, byte for byte.
+- The byte test's def with a successful stated gap is cut's `ringed`, which
+  states `least_gap(ring_top, m, 0)`, as its rows place unstated; its drawing
+  and goldens stay the same. The refusal at the statement is tested of cut's
+  `ringed` at level 1 and cut_nested's at level 2, through the build's chain and
+  `drawn_with_subcells`.
+- The procedural host writes no gap's place, and procedural_comparisons_test
+  compares the two formats' declarations without them, as without the rows'.
 
 **6e. The choices by the diagram's places.** Each drawing writes beside its
 drawn cell what the lowering chose of the diagram, in the diagram's names, as

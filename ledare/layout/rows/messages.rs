@@ -389,7 +389,10 @@ pub fn rows_digest(request: &message::PlaceRequest) -> (u64, u64) {
 /// frames; a row of taps as `Taps` refuses it (a `DeclarationError`), a row
 /// of resistors as `Resistors`, a row of a capacitor as `Capacitors`, a row
 /// of cells as `Instances`, a gap at least a length below 0 as `AtLeast`
-/// and a frame as `Frame` (each a `RowsError`). A row of transistors `Transistors` refuses nothing of,
+/// and a frame as `Frame` (each a `RowsError`); and a gap that a statement
+/// states and the placement would refuse, at that statement
+/// (`StatedGap.source`), in the placement's words, as the statement says
+/// where to change it. A row of transistors `Transistors` refuses nothing of,
 /// nor any other item: the placement's checks refuse them, as they refuse
 /// Python's.
 fn declared(declarations: &message::Declarations) -> Result<(), Failure> {
@@ -398,10 +401,17 @@ fn declared(declarations: &message::Declarations) -> Result<(), Failure> {
         if frame.other {
             continue;
         }
-        for row in &frame.rows {
-            declared_row(&native_of(row))?;
+        let rows: Vec<Native> = frame.rows.iter().map(native_of).collect();
+        for row in &rows {
+            declared_row(row)?;
         }
         gaps_declared(&frame.gaps)?;
+        let what = if rows_only {
+            "place_rows".to_string()
+        } else {
+            format!("frame {}", repr(&frame.name))
+        };
+        stated_gaps(&frame.gaps, &rows, &what)?;
         if !rows_only {
             let name = Value::Str(frame.name.clone());
             declarations::check_frame(&name, frame.rows.len()).map_err(|wrong| {
@@ -410,7 +420,46 @@ fn declared(declarations: &message::Declarations) -> Result<(), Failure> {
             })?;
         }
     }
-    gaps_declared(&declarations.gaps)
+    gaps_declared(&declarations.gaps)?;
+    let frames: Vec<&message::DeclaredFrame> = declarations.frames.iter().collect();
+    if declarations.gaps.len() + 1 == frames.len() {
+        for (k, gap) in declarations.gaps.iter().enumerate() {
+            let stated = gap_of(gap);
+            if !gap.source.is_empty() && stated.wrong() {
+                let words = native::wrong_frame_gap(&frames[k].name, &frames[k + 1].name, &stated);
+                return Err(at_statement(gap, &words));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a frame's gap between its rows `rows` that a statement states
+/// (`StatedGap.source`) and that the placement would refuse, at that
+/// statement, in the placement's words (`native::wrong_gap`), `what`
+/// naming the frame's call: where the placement refuses a gap that no
+/// statement states, it names the row above it.
+fn stated_gaps(gaps: &[message::StatedGap], rows: &[Native], what: &str) -> Result<(), Failure> {
+    if gaps.len() + 1 != rows.len() {
+        return Ok(());
+    }
+    for (k, gap) in gaps.iter().enumerate() {
+        let stated = gap_of(gap);
+        if !gap.source.is_empty() && stated.wrong() {
+            return Err(at_statement(
+                gap,
+                &native::wrong_gap(what, rows, k, &stated),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The refusal `words` of `gap` after where it is stated, its statement's
+/// file and line, as a row's refusal stands after its source.
+fn at_statement(gap: &message::StatedGap, words: &str) -> Failure {
+    let source = (!gap.source.is_empty()).then(|| gap.source.clone());
+    Failure::Error(Error::Rows(declarations::located(&source, words)))
 }
 
 /// Refuse a row that its Python class's constructor refuses.
@@ -449,11 +498,12 @@ fn declared_row(row: &Native) -> Result<(), Failure> {
     }
 }
 
-/// Refuse a gap at least a length below 0, as `AtLeast` refuses it.
+/// Refuse a gap at least a length below 0, as `AtLeast` refuses it, at
+/// its statement where one states it (`StatedGap.source`).
 fn gaps_declared(gaps: &[message::StatedGap]) -> Result<(), Failure> {
     for gap in gaps {
         if let StatedGap::AtLeast(nm) = gap_of(gap) {
-            Gap::at_least(nm).map_err(|words| Failure::Error(Error::Rows(words)))?;
+            Gap::at_least(nm).map_err(|words| at_statement(gap, &words))?;
         }
     }
     Ok(())

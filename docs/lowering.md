@@ -610,18 +610,22 @@ frames' span is the least, then their width, then each row as near its aligned
 row as it can be, then each frame as far left; a conflict along the rows (x)
 gives a room too, as it may relate frames. Where a gap between frames that the
 layout pins needs more room, the error says so, beside each frame's rows' gaps;
-the fixtures' TOP with its gaps pinned at 2000 and 1000 nm, the second too
-narrow for out's column beside the capacitor's plate:
+the stick cases' TOP on sky130A with its gaps pinned at 2000 and 1000 nm
+(frames_test's `frames_top_narrow`), where the rules stand the frames 1375 nm
+apart, too near for out's column beside the capacitor's plate (on gf180mcuD they
+stand them 1630 nm apart, which holds it):
 
 ```text
-More room between the rows and the frames would let them all hold, at the least power to load 625 nm (placed 160), load to input 615 nm (placed 240), input to ground 625 nm (placed 160), power2 to source 655 nm (placed 160), source to driver 1865 nm (placed 240), driver to ground2 625 nm (placed 160) and frames second to compensation 1725 nm (placed 1630, pinned): Layout.place_frames's gaps=[2260, 1725] nm, left to right, and the frames' own, top to bottom: first's gaps=[625, 615, 625]; second's gaps=[655, 1865, 625]; compensation's gaps=[1200] nm.
+More room between the rows and the frames would let them all hold, at the least power to load 405 nm (placed 65), input to ground 405 nm (placed 65), power2 to source 405 nm (placed 65), source to driver 1370 nm (placed 370), driver to ground2 405 nm (placed 65) and frames second to compensation 1515 nm (placed 1375, pinned): Layout.place_frames's gaps=[2000, 1515] nm, left to right, and the frames' own, top to bottom: first's gaps=[405, 370, 405]; second's gaps=[405, 1370, 405]; compensation's gaps=[1200] nm.
 ```
 
 Stated so (the rows' gaps may stay `auto`, which `draw` widens), or `auto`, from
-which the lowering derives 2260 and 1725 nm, the frames hold the routing.
-Finding the room is a request of its own, which builds the failed lowering's
-constraints again and solves them, only once the error's message or its `room`
-is asked for; where finding it fails, the message says so after the conflict:
+which the lowering derives them, the frames hold the routing. A stick diagram's
+error says the same room by the diagram's gap statements, each that pins a gap
+too near at its line (proposals/stick_blocks.md, 6d). Finding the room is a
+request of its own, which builds the failed lowering's constraints again and
+solves them, only once the error's message or its `room` is asked for; where
+finding it fails, the message says so after the conflict:
 `The room between the rows that they need couldn't be found:`, then the
 failure's class and words, `LayoutError: ...` for a refusal of the request that
 the room's builds or its solve meet, which more room wouldn't cure.
@@ -1170,7 +1174,11 @@ each name given to the client's `locate`, and `WorkLimit.noted`, whose words
 name nothing, so that the client lists what its pass left open after them. Each
 gives the failure of the same class with the same records and limits; a name in
 a statement that a reason quotes keeps its words, and the lowering's message
-refuses such a failure as the client's (`messages.failure_of`).
+refuses such a failure as the client's (`messages.failure_of`). A conflict's
+room a client may say in its own words too (`ConstraintError.located`'s
+`room_words`, which gives None for a room that it doesn't say), as Stick says it
+by the diagram's gap statements at their lines; the room's records are as they
+were.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A

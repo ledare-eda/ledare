@@ -8856,29 +8856,31 @@ the rows' step, which reads no diagram, is given the diagram's own path to name
 in its refusals' first line, beside the declarations' sources (`layout:15`),
 which it doesn't quote, as it doesn't quote a subcell's; of a subcell's rows it
 names the subcell by its def, "its stick diagram's subcell ringed", never the
-diagram's file, whose lines its sources aren't, as the drawing step names it.
-*Rejected:* the file's own lines, by a map that the front end writes beside the
-derived source or locations carried in its declarations and `Expanded` (whatever
-step reads them reruns where any line above the block's layout moves, and every
-def stands above it, a note's edit among them, so an edit of a subcell, or of a
-note, would rerun the block's expansion and its drawing, a CP-SAT solve; the
-same reason as S1's for per-subcell outputs in their own coordinates, "A
-subcell's part is a cut of its block's circuit, ..."); the diagram's name always
-(a step of a block with subcells cited the file at a line inside a def,
-`cut.stk:15` for its layout's line 95); a name of its own always (a diagram
-without subcells would name a file in bazel-bin in each of its diagnostics, and
-its declarations, which name their file, would change bytes); a name of its own
-only where the diagram has a `def` (a note, or a text that the formatter would
-change, moves the lines too, which comparing the bytes finds exactly); the name
-chosen by the declarations' step after the front end's run, by its output (a
-refusal of the derived text comes before any output, and named the file at a
-line of the derived source's, as the block's own layout of two frames that
-nothing aligns, under a note); the derived source written to a file that the
-caller names (`stick_expand` and `stick_check` name a derived source by its
-file, so `--source=out/cut.stk` had them cite `cut.stk` at a line of the derived
-source's); replacing what an earlier run left in the directories (they are the
-caller's, and given the diagram's own, `--source=.`, removing the earlier run's
-file of the diagram's name would remove the diagram).
+diagram's file, whose lines its sources aren't, as the drawing step names it. A
+gap statement's place in the declarations (`StatedGap.source`) is a line of the
+same derived source as its rows' are. *Rejected:* the file's own lines, by a map
+that the front end writes beside the derived source or locations carried in its
+declarations and `Expanded` (whatever step reads them reruns where any line
+above the block's layout moves, and every def stands above it, a note's edit
+among them, so an edit of a subcell, or of a note, would rerun the block's
+expansion and its drawing, a CP-SAT solve; the same reason as S1's for
+per-subcell outputs in their own coordinates, "A subcell's part is a cut of its
+block's circuit, ..."); the diagram's name always (a step of a block with
+subcells cited the file at a line inside a def, `cut.stk:15` for its layout's
+line 95); a name of its own always (a diagram without subcells would name a file
+in bazel-bin in each of its diagnostics, and its declarations, which name their
+file, would change bytes); a name of its own only where the diagram has a `def`
+(a note, or a text that the formatter would change, moves the lines too, which
+comparing the bytes finds exactly); the name chosen by the declarations' step
+after the front end's run, by its output (a refusal of the derived text comes
+before any output, and named the file at a line of the derived source's, as the
+block's own layout of two frames that nothing aligns, under a note); the derived
+source written to a file that the caller names (`stick_expand` and `stick_check`
+name a derived source by its file, so `--source=out/cut.stk` had them cite
+`cut.stk` at a line of the derived source's); replacing what an earlier run left
+in the directories (they are the caller's, and given the diagram's own,
+`--source=.`, removing the earlier run's file of the diagram's name would remove
+the diagram).
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,
@@ -9074,16 +9076,34 @@ the build's error's, of a copy under a note or of noncanonical text too, at
 `layout`'s lines, and the report holds its places as records, each name with its
 text range, line, column and what it is (`Outcome.places`), for a reader that
 points at the text; its kind and its limit it reads from the lowering's own
-failure. The room that a conflict needs keeps `Layout.place_rows`' gaps
-(proposals/stick_blocks.md, 6d). *Rejected:* the conflict rewritten in the
-diagram's words alone (a place can't tell a set's members apart); a work limit's
-pairs listed by the IR's kinds alone, as its words count them (a designer states
-an order of the diagram's things, which its tracks and columns hold); each room
-listed with the vias of its group (the lowering's record would change, which
-step 6 doesn't); the located failure a class of the client's, or its text set
-without its records (a reader of the kind or the limit would read the client's
-class, or a record whose text isn't its own); a name inside a quoted statement
-placed too (the statement's words would no longer read as written).
+failure. The room that a conflict needs is said by the diagram's gap statements
+(proposals/stick_blocks.md, 6d), in place of `Layout.place_rows`' and
+`place_frames`' gaps: each gap that must widen that an `exact_gap` pins, at that
+statement's line with carets under it, which the rows' declarations carry
+(`StatedGap.source`), the call quoted whole on one line where it is wrapped,
+with the least that the room finds and where it stands placed, to raise it or
+remove it; then, by their rows' or frames' names, those that the lowering widens
+itself: a `least_gap`'s, with its statement's place, and those that no statement
+states. `located` reads the declarations that its caller gives it, the build's
+drawing step, a tool's process, the harness and the cases (`draw`'s `declared`),
+and gives the room's words to the conflict (`ConstraintError.located`'s
+`room_words`), so the lowering's records are as they were; a room that gives no
+gaps, widens none, or widens none that a statement pins, as of rows that a test
+declares, keeps its own words, `Room.describe`'s. *Rejected:* the conflict
+rewritten in the diagram's words alone (a place can't tell a set's members
+apart); a work limit's pairs listed by the IR's kinds alone, as its words count
+them (a designer states an order of the diagram's things, which its tracks and
+columns hold); each room listed with the vias of its group (the lowering's
+record would change, which step 6 doesn't); the located failure a class of the
+client's, or its text set without its records (a reader of the kind or the limit
+would read the client's class, or a record whose text isn't its own); a name
+inside a quoted statement placed too (the statement's words would no longer read
+as written); the room's gaps read back from the placed rows (they hold no
+statement's place, and a gap's place in them would rerun the expansion where a
+line moves); each gap statement rewritten from its two bands and its length (a
+formula's length, or `when`, would read otherwise than written); a `least_gap`
+named to raise or remove, as an `exact_gap` is (the lowering widens past its at
+least already, so changing it cures nothing).
 
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram

@@ -194,6 +194,15 @@ message StatedGap {
     int64 at_least = 2;
     Value other = 3;
   }
+  // Where the layout states it, as a row's `source` names where the row is
+  // declared: the file and the line of the statement that states it, a
+  // stick diagram's `exact_gap` or `least_gap` ("preamp.stk:127"), of a
+  // subcell's derived source in its def's declarations ("ringed:47"),
+  // whose lines its rows' sources are too (decisions/routing.md, "A step of
+  // a diagram's build names the diagram's file only at its own lines:
+  // ..."); "" where no statement states it, as of a gap left `auto`, and of
+  // a Python layout's gaps.
+  string source = 4;
 }
 
 // A value as Python gave it; unset, None.

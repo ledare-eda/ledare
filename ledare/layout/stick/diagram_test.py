@@ -9,7 +9,8 @@ source, which copies no block, and its diagram's copy
   diagnostic (fixtures/diagnostic.stk), a refusal of the expansion's
   (fixtures/refusal.stk) and a conflict of the lowering's
   (fixtures/conflict.stk), each with its exact message, the tap's rail
-  that only the completion names among its places;
+  that only the completion names among its places, and the conflict's
+  room at its gap's statement, quoted whole where it is wrapped;
 - the lowering's other failures that name the graph's things, an
   unproven separation, unanchored coordinates, values that the box
   decides and a work limit's open choices, each made of the conflict
@@ -338,6 +339,68 @@ class DrawTest(unittest.TestCase):
         # diagram labels it by its text, which their reasons quote.
         self.assertIn("above(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
         self.assertNotIn(": the order of ", said)
+        # The room that it needs, said by the diagram's statement that pins
+        # the gap, at its line, the least that would hold and where it
+        # stands placed, in place of Layout.place_rows' gaps.
+        self.assertIn(
+            "More room between the rows would let them all hold, at the least these, "
+            "which the diagram pins nearer: raise each, or remove it to let the "
+            "lowering derive the gap:\n"
+            "conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least "
+            "(placed 160)\n"
+            "        exact_gap(ground, m1, 0),\n"
+            "        ^^^^^^^^^^^^^^^^^^^^^^^^\n",
+            said + "\n",
+        )
+        self.assertNotIn("Layout.place_rows", said)
+
+    def test_a_wrapped_gap_statement_is_quoted_whole(self) -> None:
+        """The conflict's diagram with its `exact_gap`'s length a formula of
+        0 nm too long for a line, which the formatter wraps, one argument to
+        a line, so that the copy is canonical and its own derived source:
+        the room names the statement at its first line, its arguments all
+        quoted, on one line."""
+        text = _Files.fixtures["conflict"].read_text()
+        stated = "        exact_gap(ground, m1, 0),\n"
+        self.assertEqual(text.count(stated), 1)
+        term = '{"gf180mcuD": 0}[pdk()]'
+        length = f"{term} + {term} + {term}"
+        wrapped = (
+            "        exact_gap(\n"
+            "            ground,\n"
+            "            m1,\n"
+            f"            {length},\n"
+            "        ),\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "wrapped.stk"
+            path.write_text(text.replace(stated, wrapped))
+            layout = diagram.DiagramLayout(
+                drawn,
+                diagram.Diagram(path, _Files.parameters, ("gf180mcuD",), _BLOCK),
+                _Files.programs,
+            )
+            with self.assertRaises(ConstraintError) as raised:
+                layout.draw(_DRAWN, _gf180())
+        self.assertIn(
+            f"wrapped.stk:20:9: exact_gap(ground, m1, {length}): 515 nm "
+            "at the least (placed 160)\n"
+            "        exact_gap(\n"
+            "        ^^^^^^^^^^\n",
+            str(raised.exception) + "\n",
+        )
+
+    def test_a_call_ends_past_an_escaped_quote(self) -> None:
+        """A wrapped call whose argument holds a string with an escaped
+        quote before a bracket ends at its own closing parenthesis: the
+        escaped quote doesn't close the string, so the bracket in it isn't
+        counted, in a plain string and in a triple-quoted one."""
+        call = b'exact_gap(\n    ground,\n    m1,\n    {"gf180mcuD": 0, "\\"(": 0}[pdk()],\n)'
+        self.assertEqual(diagram._call_end(call + b",\n", 0), len(call))
+        noted = (
+            b'least_gap(\n    a,\n    b,\n    0,\n    why = """a \\""" ( note""",\n)'
+        )
+        self.assertEqual(diagram._call_end(noted + b",\n", 0), len(noted))
 
     def test_statements_are_rolled_back_when_the_lowering_fails(self) -> None:
         """The conflict's diagram with a statement of the drawing's own, a

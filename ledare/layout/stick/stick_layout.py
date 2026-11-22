@@ -423,6 +423,7 @@ def run(args: argparse.Namespace) -> None:
             native,
             expansion_pb2.Expanded.FromString(Path(expanded).read_bytes()),
             diagram_,
+            Declarations.FromString(Path(args.declarations).read_bytes()),
         )
         generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
 
@@ -469,6 +470,7 @@ def _subcell_drawn(
         native,
         expansion_pb2.Expanded.FromString(Path(expanded).read_bytes()),
         diagram_,
+        Declarations.FromString(Path(args.declarations).read_bytes()),
     )
     generate.write_cells(layout, cells, drawing)
 

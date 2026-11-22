@@ -13,7 +13,9 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
   fifth and sixth (`[contacts(tail, "tail"), tail_left, tail_right]`);
 - its rows pinned too near (`exact_gap`), which the lowering refuses, at
   the diagram's places, its ground tap's rail among them, with the room
-  that it needs, as the rows are placed;
+  that it needs, as the rows are placed, said by the diagram's `exact_gap`
+  statements that must widen, each at its line, a `least_gap` among them
+  said among the gaps that the lowering widens itself;
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell.
 
@@ -226,6 +228,70 @@ class PreampGapsTest(unittest.TestCase):
                     "place it\n",
                     said,
                 )
+                # The room said by the diagram's statements that pin the
+                # gaps, in place of Layout.place_rows' gaps: each of the four
+                # that must widen at its line, the least that would hold and
+                # where it stands placed; the first, between the supply's
+                # tap and the loads, which the room keeps, nowhere.
+                self.assertNotIn("Layout.place_rows", said)
+                lines = pinned.splitlines()
+                for (a, b, n), gap in zip(
+                    zip(bands, bands[1:], given), room.gaps, strict=True
+                ):
+                    statement = f"exact_gap({a}, {b}, {n})"
+                    if gap.least <= gap.placed:
+                        self.assertNotIn(statement, said)
+                        continue
+                    line = lines.index(f"        {statement},") + 1
+                    self.assertIn(
+                        f"preamp.stk:{line}:9: {statement}: {gap.least} nm at the "
+                        f"least (placed {gap.placed})\n        {statement},\n",
+                        said,
+                    )
+                self.assertEqual(
+                    [g.least for g in room.gaps if g.least > g.placed],
+                    [1075, 1105, 995, 1075],
+                )
+
+    def test_a_least_gap_is_widened_by_the_lowering_not_named_to_change(
+        self,
+    ) -> None:
+        # The loads pinned onto the quad's upper row, and the quad's two
+        # rows stated at least 0 nm apart, which the room widens as the
+        # lowering widens a gap that no statement states, binding nothing:
+        # the exact_gap alone is named to raise, at its line; the least_gap
+        # among the gaps that the lowering widens itself, by its rows'
+        # names, with its statement's place, never quoted as one to change.
+        stated = (
+            "        exact_gap(load, quad1, 0),\n        least_gap(quad1, quad2, 0),\n"
+        )
+        pinned = _changed("    statements = [\n", "    statements = [\n" + stated)
+        with self.assertRaises(ConstraintError) as caught:
+            _layout(pinned).draw(params(), pdks.load(_PDK))
+        room = caught.exception.room
+        assert room is not None and room.gaps is not None
+        gaps = {(g.upper, g.lower): g for g in room.gaps}
+        exact, least = gaps["load", "quad1"], gaps["quad1", "quad2"]
+        self.assertFalse(exact.free)
+        self.assertGreater(exact.least, exact.placed)
+        self.assertTrue(least.free)
+        self.assertGreater(least.least, least.placed)
+        said = str(caught.exception)
+        lines = pinned.splitlines()
+        at = lines.index("        exact_gap(load, quad1, 0),") + 1
+        self.assertIn(
+            f"preamp.stk:{at}:9: exact_gap(load, quad1, 0): {exact.least} nm at the "
+            f"least (placed {exact.placed})\n        exact_gap(load, quad1, 0),\n",
+            said,
+        )
+        at = lines.index("        least_gap(quad1, quad2, 0),") + 1
+        self.assertIn(
+            f"quad1 to quad2 {least.least} nm (placed {least.placed}), stated at "
+            f"least at preamp.stk:{at}",
+            said,
+        )
+        self.assertNotIn("least_gap(quad1, quad2, 0)", said)
+        self.assertNotIn("Layout.place_rows", said)
 
 
 # A label, `name :=`, outside the diagram's strings.
