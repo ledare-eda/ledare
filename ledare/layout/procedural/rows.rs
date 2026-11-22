@@ -51,7 +51,7 @@ use starlark::values::structs::AllocStruct;
 use starlark::values::{Heap, Value};
 use statements::RowKind;
 
-use crate::host::Layout;
+use crate::host::{Layout, Mode};
 use crate::recorder::{Declared, GapStated, Placed};
 use crate::values::{GapValue, RowValue};
 use crate::words::{int_of, layout_call};
@@ -169,6 +169,7 @@ pub(crate) fn declare<'v>(
             ring,
             place: call.place,
             taken: false,
+            subcell: None,
         });
         recorder.rows.len() - 1
     };
@@ -244,14 +245,21 @@ fn placement_refusal(problems: &message::Problems, declarations: &Declarations) 
     }
 }
 
-/// What the pairs' check (`rows_inputs::check_pairs`) refuses of
-/// `declarations` of `inputs`' circuit, in its words; a part that the
-/// package lacks said as a fault of Ledare's.
+/// What the pairs' check (`rows_inputs::check_pairs_among`) refuses of
+/// `declarations` of `inputs`' circuit, among the subcells that their rows
+/// of cells place, as Stick's rows step checks a diagram's, in its words;
+/// a part that the package lacks said as a fault of Ledare's.
 fn pairs_refusal(layout: &Layout, declarations: &Declarations) -> Option<String> {
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
     let inputs = layout.inputs;
-    match rows_inputs::check_pairs(inputs.package(), inputs.module(), declarations) {
+    let checked = rows_inputs::check_pairs_among(
+        inputs.package(),
+        inputs.module(),
+        declarations,
+        inputs.subcells(),
+    );
+    match checked {
         Ok(()) => None,
         Err(Failure::Rows(words)) | Err(Failure::Circuit(Symmetry::Symmetry(words))) => Some(words),
         Err(Failure::Circuit(Symmetry::Unsupported(unsupported))) => Some(unsupported.0),
@@ -626,10 +634,12 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     /// Places `rows`, from the top down, with the gaps between neighbours
     /// that `gaps` states, the others `auto`, and the meets and the fill's
     /// groups of rows of cells stated before it, its rows of cells as the
-    /// children's cells; called once. Gives the placed rows: a struct of
-    /// `pins`, every pin of the rows by its name, a cell's pin
-    /// `<row>.<instance>.<port>`, or `<row>.<instance>.<port>.<k>` of a
-    /// port of several.
+    /// children's cells and the subcells' that the run is given; called
+    /// once. Gives the placed rows: a struct of `pins`, every pin of the
+    /// rows by its name, a cell's pin `<row>.<instance>.<port>`, or
+    /// `<row>.<instance>.<port>.<k>` of a port of several. Where the run
+    /// plans the script's cuts, it takes the rows of its list and stops the
+    /// function, placing nothing (plan.rs).
     fn place_rows<'v>(
         #[starlark(require = pos)] rows: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -691,6 +701,14 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             }
             for &index in &gaps {
                 recorder.gaps[index].taken = true;
+            }
+            // A plan reads the rows that the cut takes, its devices, its
+            // instances and the subcells that it places, and runs no
+            // further: its rows of cells' cells aren't drawn yet (plan.rs).
+            if layout.mode == Mode::Plan {
+                recorder.planned = Some(call.place.clone());
+                layout.stopped.set(true);
+                return Err(call.fail("the plan of the script's cuts stops at `place_rows`"));
             }
         }
         let recorder = layout.recorder.borrow();
@@ -877,9 +895,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             ..Default::default()
         };
         // With the children's cells and the modules that the circuit's
-        // instances name, which its rows of cells place, as Stick's rows
-        // step places a diagram's (place_rows.rs), none of either for a
-        // leaf.
+        // instances name, which its rows of cells place, and the subcells
+        // that they place, each its part and its cells, as Stick's rows
+        // step places a diagram's (place_rows.rs), none of each for a leaf.
         let mut request = rows_inputs::request(
             inputs.tech().pdk(),
             &declarations,
@@ -888,6 +906,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         );
         request.cells = inputs.cells().to_vec();
         request.modules = rows_inputs::modules(inputs.package(), inputs.module());
+        request.subcells = inputs.subcells().to_vec();
         let owned: Vec<String> = names.iter().map(|name| name.to_string()).collect();
         let stated_meets = recorder.meets.clone();
         drop(recorder);

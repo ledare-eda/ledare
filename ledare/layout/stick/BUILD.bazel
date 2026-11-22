@@ -241,7 +241,9 @@ py_test(
 # on the rows' fixtures' DAC and its children's cells on sky130A, their
 # `Expanded`s' pins passed through, meets, fill's exclusions and graph too;
 # and each of Stick's expansion's fixtures' circuit, `image_*`, on each PDK,
-# as the others. Here, as this package may see Stick's
+# as the others; and each of subcells, `subcells_*`, its subcells' parts byte
+# for byte and each leaf subcell's declarations and rows placed, neither
+# expansion nor drawing, which the build's chains of subcells draw (P4). Here, as this package may see Stick's
 # expansion and the host's may not (decisions/routing.md, "Stick's
 # expansion depends on its front end, never the reverse, ...").
 _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_comparisons/*.stk.star"])]

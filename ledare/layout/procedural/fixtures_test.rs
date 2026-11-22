@@ -12,6 +12,12 @@
 //! that the graph or a statement names alone (`snapshot`), so that a
 //! change of a row's contacts moves no line of a fixture that names none
 //! of them; the host's own tests hold the rest.
+//! A fixture whose name starts with `subcells_` is a script with
+//! subcells: what comes of it is its plan, the files that it writes and
+//! each subcell's level and part, at a `subcell_depth` of 1, of 2 where
+//! the name starts with `subcells_nested_`, and what each subcell that
+//! places none gives, its function's outputs or its errors, as its own
+//! run writes them; or the plan's errors.
 //!
 //! `bazel run //ledare/layout/procedural:fixtures_test -- --update` writes
 //! the golden file into the source tree.
@@ -30,13 +36,85 @@ use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::object::Role;
-use procedural_layout::{Inputs, Outputs, describe, run};
+use procedural_layout::{Diagnostic, Inputs, Outputs, describe, plan, run};
 use statements_rust_proto::ledare::statement;
 
 const PARAMETERS: &str = "ledare.procedural_layout_test.LayoutTestParameters";
 
 /// The prefix of the names of the fixtures that run on each PDK.
 const EACH_PDK: &str = "each_pdk_";
+
+/// The prefix of the names of the fixtures of scripts with subcells, which
+/// are planned, at a depth of 1.
+const SUBCELLS: &str = "subcells_";
+
+/// The prefix of the names of the fixtures of scripts with subcells that
+/// are planned at a depth of 2.
+const NESTED: &str = "subcells_nested_";
+
+/// `diagnostics` rendered at their places in `text`, the fixture `name`.
+fn rendered(diagnostics: &[Diagnostic], name: &str, text: &str) -> String {
+    diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.render(name, text))
+        .collect()
+}
+
+/// What planning `text`, the fixture `name`, gives, as the golden file
+/// holds it: the plan's files, a path each, and each subcell's level and
+/// part, then what each subcell that places none gives, its function run
+/// as its own run runs it; or the plan's errors.
+fn planned(
+    name: &str,
+    text: &str,
+    parameters: DynamicMessage,
+    package: Package,
+    pdk: Pdk,
+) -> String {
+    let depth = if name.starts_with(NESTED) { 2 } else { 1 };
+    let inputs = |part: Option<&part_rust_proto::ledare::stick::Part>| {
+        let inputs = Inputs::new(
+            name,
+            text.to_string(),
+            parameters.clone(),
+            package.clone(),
+            pdk.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"))
+        .with_depth(depth);
+        match part {
+            Some(part) => inputs.of_subcell(part.clone()),
+            None => inputs,
+        }
+    };
+    let found = match plan(&inputs(None)) {
+        Ok(found) => found,
+        Err(diagnostics) => return rendered(&diagnostics, name, text),
+    };
+    let mut shown = String::new();
+    for (path, _) in found.files() {
+        let _ = writeln!(shown, "{}", path.display());
+    }
+    for (level, part) in &found.subcells {
+        let _ = writeln!(
+            shown,
+            "level {level}: {}: devices {:?}, instances {:?}, subcells {:?}, ports {:?}, axis {}",
+            part.name, part.devices, part.instances, part.subcells, part.ports, part.axis
+        );
+    }
+    for (_, part) in found
+        .subcells
+        .iter()
+        .filter(|(_, part)| part.subcells.is_empty())
+    {
+        let _ = writeln!(shown, "-- the subcell {}", part.name);
+        shown += &match run(&inputs(Some(part))) {
+            Ok(outputs) => describe(&snapshot(outputs), name, text),
+            Err(diagnostics) => rendered(&diagnostics, name, text),
+        };
+    }
+    shown
+}
 
 /// The file that an rlocation path names in the runfiles.
 fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
@@ -227,6 +305,18 @@ fn main() -> ExitCode {
                 cells.clone(),
             );
             let _ = write!(actual, "\n== {name} on {process}\n{shown}");
+            continue;
+        }
+        if name.starts_with(SUBCELLS) {
+            let (_, pdk, package) = first;
+            let shown = planned(
+                name,
+                &text,
+                parameters_of(&parameters),
+                package.clone(),
+                pdk.clone(),
+            );
+            let _ = write!(actual, "\n== {name}\n{shown}");
             continue;
         }
         let on: Vec<&(String, Pdk, Package)> = if name.starts_with(EACH_PDK) {

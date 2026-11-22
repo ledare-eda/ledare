@@ -43,6 +43,20 @@
 //! which the host writes of the script as Stick's expansion writes of the
 //! diagram.
 //!
+//! A case named `subcells_*` is of a script with subcells and a diagram
+//! with the same, on each PDK: the host's plan's parts, each at its level,
+//! are those that Stick's front end finds of the diagram's call tree, byte
+//! for byte, though the host reads each cut from its declarations and Stick
+//! from the metal on either side of it; and of each subcell that places
+//! none, the rows' declarations of the host's run of its function are
+//! those that Stick's expansion writes of its derived source, but for each
+//! row's source, and the rows that it placed are those that the rows'
+//! placement places of Stick's declarations with the host's rows'
+//! statements. The graphs differ, as a diagram's wires and a script's
+//! exports are other constructions of the same pins; so this test holds
+//! neither the subcell's expansion nor the block's, nor any drawing, which
+//! the build's subcells' chains draw (stick_hierarchy.md, Phase 3, P4).
+//!
 //! A test of Ledare's in this package, which may see Stick's expansion,
 //! where the host's package may not.
 
@@ -70,6 +84,10 @@ use statements_rust_proto::ledare::{Statement, statement};
 use stick_frontend::{Facts, PdkLayers, Schema};
 
 const PARAMETERS: &str = "ledare.procedural_layout_test.LayoutTestParameters";
+
+/// The prefix of the names of the cases of scripts and diagrams with
+/// subcells.
+const SUBCELLS: &str = "subcells_";
 
 /// The file that an rlocation path names in the runfiles.
 fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
@@ -383,12 +401,169 @@ fn main() {
                     compare(case, process, &pool, &read, false);
                 }
             }
+            _ if script_name.starts_with(SUBCELLS) => {
+                for process in &processes {
+                    compare_subcells(case, process, &pool, &read);
+                }
+            }
             _ => {
                 for process in &processes {
                     compare(case, process, &pool, &read, false);
                 }
             }
         }
+    }
+}
+
+/// The facts that Stick's front end reads of `package`, the block's
+/// circuit, on `pdk`: its devices, ports and pairs, no nets' images, and
+/// the PDK's layers.
+fn facts_of(package: &Package, pdk: &Pdk) -> Facts {
+    let layers = PdkLayers {
+        layers: (pdk.layout.layers.iter().map(|l| l.name.clone()))
+            .chain(pdk.layout.cuts.iter().map(|c| c.name.clone()))
+            .collect(),
+        metals: pdk.layout.metals.clone(),
+        min_widths: (pdk.layout.layers.iter())
+            .filter(|l| l.min_width_nm > 0)
+            .map(|l| (l.name.clone(), l.min_width_nm))
+            .collect(),
+        min_spaces: (pdk.layout.layers.iter())
+            .filter(|l| l.min_space_nm > 0)
+            .map(|l| (l.name.clone(), l.min_space_nm))
+            .collect(),
+        grid: pdk.grid_nm,
+        // The vias' pads, which only a strap on one terminal alone as
+        // its pin reads, as no case here writes one.
+        pads: Default::default(),
+    };
+    Facts::new(package, &NetImages::default(), layers).expect("the facts")
+}
+
+/// Holds `case`, a script's path and a diagram's, `<script>:<diagram>`, of
+/// subcells, to each other on `process`, as the module's documentation
+/// says.
+fn compare_subcells(
+    case: &str,
+    process: &Process,
+    pool: &Arc<DescriptorPool>,
+    read: &dyn Fn(&str) -> Vec<u8>,
+) {
+    let Process {
+        name,
+        pdk,
+        package,
+        parameters,
+        cells: children,
+    } = process;
+    let module = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("the top module");
+    let facts = facts_of(package, pdk);
+    let stick_pdk = stick_frontend::Pdk::new(name);
+    let schema =
+        Schema::new(pool, PARAMETERS, std::slice::from_ref(&stick_pdk)).expect("the schema");
+    let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
+    let file = |path: &str| {
+        Path::new(path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .expect("a file's name")
+            .to_string()
+    };
+    let (script_name, diagram_name) = (file(script_path), file(diagram_path));
+    let script = String::from_utf8(read(script_path)).expect("UTF-8");
+    let diagram = String::from_utf8(read(diagram_path)).expect("UTF-8");
+    let label = format!("{script_name} on {name}");
+    let inputs = || {
+        Inputs::new(
+            &script_name,
+            script.clone(),
+            parameters.clone(),
+            package.clone(),
+            pdk.clone(),
+        )
+        .expect("the host's inputs")
+        .with_cells(children.clone())
+    };
+    let shown = |errors: Vec<procedural_layout::Diagnostic>| -> String {
+        errors
+            .iter()
+            .map(|e| e.render(&script_name, &script))
+            .collect()
+    };
+    let planned = procedural_layout::plan(&inputs())
+        .unwrap_or_else(|errors| panic!("{label}: the host's plan fails:\n{}", shown(errors)));
+    let document =
+        stick_frontend::read(&diagram, &schema).unwrap_or_else(|e| panic!("{diagram_name}: {e:?}"));
+    let values = stick_frontend::evaluate(&document, parameters, stick_pdk.clone())
+        .unwrap_or_else(|e| panic!("{diagram_name}: {e:?}"));
+    let switches = stick_frontend::switches(&document, parameters, stick_pdk.clone());
+    let variant = stick_frontend::resolve(&document, &switches, &values, &facts)
+        .unwrap_or_else(|e| panic!("{diagram_name} on {name}: {e:?}"));
+    let mut ours: Vec<(String, usize, Vec<u8>)> = (planned.subcells.iter())
+        .map(|(level, part)| (part.name.clone(), *level, part.encode_to_vec()))
+        .collect();
+    let mut theirs: Vec<(String, usize, Vec<u8>)> = (variant.subcells.iter())
+        .map(|s| (s.name.clone(), s.level, s.part.message().encode_to_vec()))
+        .collect();
+    ours.sort();
+    theirs.sort();
+    assert!(!ours.is_empty(), "{label}: the case has subcells");
+    assert_eq!(ours, theirs, "{label}: the parts differ from the diagram's");
+    for (_, part) in planned
+        .subcells
+        .iter()
+        .filter(|(_, p)| p.subcells.is_empty())
+    {
+        let outputs = run(&inputs().of_subcell(part.clone())).unwrap_or_else(|errors| {
+            panic!(
+                "{label}: the host refuses the subcell {}:\n{}",
+                part.name,
+                shown(errors)
+            )
+        });
+        let subcell = (variant.subcells.iter())
+            .find(|s| s.name == part.name)
+            .expect("the diagram's subcell");
+        let text = stick_frontend::derived(&document, Some(&part.name)).expect("a derived source");
+        let derived = stick_frontend::read_resolved(
+            &text,
+            &schema,
+            parameters,
+            stick_pdk.clone(),
+            &facts,
+            Some(stick_frontend::Scope::Subcell(&subcell.part, &[])),
+        )
+        .unwrap_or_else(|e| panic!("{diagram_name}'s {}: {e:?}", part.name));
+        let declared = stick_expansion::declarations(&derived, &part.name, &text)
+            .unwrap_or_else(|e| panic!("{diagram_name}'s {}: {e:?}", part.name));
+        assert_eq!(
+            without_sources(outputs.declarations.clone()),
+            without_sources(declared.clone()),
+            "{label}: the subcell {}'s rows' declarations differ from the diagram's",
+            part.name
+        );
+        let stated: Vec<statements::Stated> = (outputs.statements.statements.iter())
+            .map(|s| statements::from_message(s).expect("a statement"))
+            .collect();
+        let mut request = rows_inputs::request(pdk, &declared, module, &stated);
+        request.cells = children.clone();
+        request.modules = rows_inputs::modules(package, module);
+        let Some(place_result::Result::Placed(placed)) = rows::messages::place(&request).result
+        else {
+            panic!(
+                "{label}: the diagram's subcell {}'s rows don't place",
+                part.name
+            );
+        };
+        assert!(
+            Some(&outputs.rows) == placed.rows.as_option(),
+            "{label}: the subcell {}'s rows placed differ from the diagram's",
+            part.name
+        );
     }
 }
 
@@ -414,25 +589,7 @@ fn compare(
         .iter()
         .find(|m| m.name == package.top)
         .expect("the top module");
-    let layers = PdkLayers {
-        layers: (pdk.layout.layers.iter().map(|l| l.name.clone()))
-            .chain(pdk.layout.cuts.iter().map(|c| c.name.clone()))
-            .collect(),
-        metals: pdk.layout.metals.clone(),
-        min_widths: (pdk.layout.layers.iter())
-            .filter(|l| l.min_width_nm > 0)
-            .map(|l| (l.name.clone(), l.min_width_nm))
-            .collect(),
-        min_spaces: (pdk.layout.layers.iter())
-            .filter(|l| l.min_space_nm > 0)
-            .map(|l| (l.name.clone(), l.min_space_nm))
-            .collect(),
-        grid: pdk.grid_nm,
-        // The vias' pads, which only a strap on one terminal alone as
-        // its pin reads, as no case here writes one.
-        pads: Default::default(),
-    };
-    let facts = Facts::new(package, &NetImages::default(), layers).expect("the facts");
+    let facts = facts_of(package, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
     let schema =
         Schema::new(pool, PARAMETERS, std::slice::from_ref(&stick_pdk)).expect("the schema");

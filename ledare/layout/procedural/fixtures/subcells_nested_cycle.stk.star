@@ -1,0 +1,18 @@
+"""A subcell that places itself, refused at the placing: a script's subcells
+are placed in a tree.
+"""
+
+def again():
+    """Itself, placed within itself."""
+    place_rows([cells("again", again)])
+
+def layout():
+    """The block's rows, the tail's row of cells among them."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        cells("agains", again),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+    ])

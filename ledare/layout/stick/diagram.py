@@ -1592,17 +1592,17 @@ def drawn_with_subcells(
     given = Subcells(work / "subcells", work / "parts", work / "source")
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     declarations(programs, diagram, variant, declared, statements, subcell_depth, given)
-    levels = _levels(given.directory, subcell_depth)
+    written = levels(given.directory, subcell_depth)
     choices: list[choices_pb2.DiagramChoices] = []
     # Each level's subcells, the deepest first, as each template's actions
     # draw them, each given its callees' cells from the level below.
-    for level in range(len(levels), 0, -1):
+    for level in range(len(written), 0, -1):
         cells = work / f"level_{level}_cells"
         below = work / f"level_{level + 1}_cells"
-        for at in levels[level - 1]:
+        for at in written[level - 1]:
             parts = [
                 given.directory / f"level_{level + 1}" / name / "part.binpb"
-                for name in _callees_of(at)
+                for name in callees_of(at)
             ]
             called = [
                 placement_pb2.Subcell(
@@ -1651,15 +1651,17 @@ def drawn_with_subcells(
     return Drawn(layout, lowered, (*choices, chosen(layout, expanded, own)))
 
 
-def _callees_of(at: Path) -> list[str]:
+def callees_of(at: Path) -> list[str]:
     """The subcells that the subcell whose files the front end wrote in `at`
-    calls, each named by its marker, `call.<callee>`, sorted."""
+    calls, each named by its marker, `call.<callee>`, sorted, as a
+    procedural layout's plan writes them too (ledare/layout/procedural/
+    script_layout.py, `drawn_with_subcells`)."""
     return sorted(
         f.name.removeprefix("call.") for f in at.iterdir() if f.name.startswith("call.")
     )
 
 
-def _levels(directory: Path, depth: int) -> list[list[Path]]:
+def levels(directory: Path, depth: int) -> list[list[Path]]:
     """The directories of each level's subcells that the front end wrote in
     `directory`, `level_<k>/<def>/`, from level 1 to `depth`, none of a
     level that it has no directory of: a RuntimeError, before any is
@@ -1668,7 +1670,9 @@ def _levels(directory: Path, depth: int) -> list[list[Path]]:
     a level beyond `depth`, which the front end never writes, as it refuses
     a call deeper than the block's `subcell_depth`, so that each is a fault
     of Ledare's, as the build's template fails at it (ledare/layout/
-    layout.bzl, `_subcells_level`)."""
+    layout.bzl, `_subcells_level`). A procedural layout's plan writes the
+    same directories, which its drawing in a process reads so too
+    (script_layout.py, `drawn_with_subcells`)."""
     found = [
         sorted(at.iterdir()) if (at := directory / f"level_{level}").is_dir() else []
         for level in range(1, depth + 1)
@@ -1682,7 +1686,7 @@ def _levels(directory: Path, depth: int) -> list[list[Path]]:
     for level, defs in enumerate(found, start=1):
         below = {at.name for at in found[level]} if level < depth else set()
         for at in defs:
-            missing = [c for c in _callees_of(at) if c not in below]
+            missing = [c for c in callees_of(at) if c not in below]
             if missing:
                 raise RuntimeError(
                     f"the subcell {at.name} of level {level} calls "

@@ -41,6 +41,8 @@ rust_library(
         "lib.rs",
         "matched.rs",
         "matched_tests.rs",
+        "plan.rs",
+        "plan_tests.rs",
         "recorder.rs",
         "routing.rs",
         "routing_tests.rs",
@@ -68,6 +70,7 @@ rust_library(
         "//ledare/layout:statements_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/cuts",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows:placed_rust_proto",
@@ -77,6 +80,7 @@ rust_library(
         "//ledare/layout/rows:stated_parameters",
         "//ledare/layout/stick/expansion:expanded_text",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/procedural:procedural_host",
         "@crates//:buffa",
@@ -86,10 +90,11 @@ rust_library(
     ],
 )
 
-# The host's program, which the build's action `LedareScriptLayout` is to
-# run (step 4): writes the outputs, or prints the script's errors at their
-# places and exits 1; exits 2 where its inputs don't read
-# (script_layout.rs).
+# The host's program, which the build's action `LedareScriptLayout` runs:
+# writes the outputs, or prints the script's errors at their places and
+# exits 1; exits 2 where its inputs don't read (script_layout.rs). Of a
+# script with subcells, its plan (`--plan`), a subcell's run (`--part`,
+# `--callee`) and the block's (`--subcells`, `--subcell-cells`).
 rust_binary(
     name = "script_layout",
     srcs = ["script_layout.rs"],
@@ -97,7 +102,9 @@ rust_binary(
         ":procedural_layout",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:stated_parameters",
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -116,6 +123,7 @@ py_library(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
         "//ledare/layout:statements",
@@ -125,6 +133,7 @@ py_library(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
@@ -343,7 +352,10 @@ rust_test(
 # starts with `each_pdk_` on each PDK, and each whose name starts with
 # `cells_` on sky130A with the DAC's circuit, its children's cells and
 # fixtures/cells.txtpb's parameters: its
-# outputs, or each error at its place, as fixtures_golden.txt holds them. After a change that is meant to
+# outputs, or each error at its place, as fixtures_golden.txt holds them; of
+# each whose name starts with `subcells_`, a script with subcells, its plan's
+# files and parts, and what each subcell that places none gives, at a
+# `subcell_depth` of 1, or 2 where it starts with `subcells_nested_`. After a change that is meant to
 # change them, update the golden file with
 # `bazel run //ledare/layout/procedural:fixtures_test -- --update`.
 rust_test(
@@ -386,6 +398,7 @@ rust_test(
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/layout/stick/frontend:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

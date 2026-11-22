@@ -12,8 +12,13 @@
 //!   evaluator's `extra`. It gives the error that stopped the run, as a
 //!   [`Diagnostic`], which [`Diagnostic::render`] shows at its place.
 //!   [`evaluate_calling`] runs it, then calls the function of the script's
-//!   that is its program, as the layout's host calls `layout()`; the words
-//!   that [`program_words`] gives are refused at the script's top level.
+//!   that is its program, as the layout's host calls `layout()`, or another
+//!   that the host calls alone, as a subcell's; the words that
+//!   [`program_words`] gives are refused at the script's top level.
+//!   [`defined`] gives the functions that the script's top level defines by
+//!   a `def` of its own, and [`function_of`] tells a value that a word is
+//!   given as a function, one of those or another ([`Function`]), by its
+//!   identity, never by its name alone.
 //! - [`Place`] is where a word's call stands, with the calls of the
 //!   script's own functions that made it.
 //! - [`read_parameters`] reads the parameters as `p()` gives them, as
@@ -44,7 +49,10 @@ pub use diagnostic::Diagnostic;
 pub use place::{Place, line_and_column};
 pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
-pub use run::{Host, MAX_STEPS, Script, evaluate, evaluate_calling, globals, steps_error};
+pub use run::{
+    Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_calling, function_of,
+    globals, steps_error,
+};
 pub use values::{MessageValue, QuantityValue};
 pub use words::{
     Call, Keywords, bool_of, described, known_keywords, listed, nearest, no_keywords, str_of, strs,

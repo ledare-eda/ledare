@@ -665,6 +665,54 @@ py_test(
     ],
 )
 
+# Scripts with subcells at the block's schematic and parameters, drawn in
+# the test's process as a tool draws them (`ScriptLayout`, ledare/layout/
+# procedural/script_layout.py): drawn_cut.stk.star, the block's own
+# construction drawn apart as a subcell, placed mirrored, and
+# drawn_nested.stk.star, the same subcell two levels deep, on both PDKs
+# (subcells_test.py). The build draws no script's subcells yet, so neither
+# is a block's layout. Small: its seven drawings take a few seconds.
+py_test(
+    name = "subcells_test",
+    size = "small",
+    srcs = ["subcells_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--descriptors=$(rlocationpath :drawn_parameters_descriptors)",
+    ] + [
+        "--script=$(rlocationpath %s)" % script
+        for script in (
+            "drawn.stk.star",
+            "drawn_cut.stk.star",
+            "drawn_nested.stk.star",
+        )
+    ] + [
+        "--parameters=%s=$(rlocationpath :drawn_%s_parameters.txtpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        "drawn.stk.star",
+        "drawn_cut.stk.star",
+        "drawn_nested.stk.star",
+        ":drawn_gf180mcuD_parameters.txtpb",
+        ":drawn_parameters_descriptors",
+        ":drawn_sky130A_parameters.txtpb",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    deps = [
+        ":drawn",
+        ":drawn_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A test of further scripts at the block's schematic draws each through
 # `ScriptLayout` (ledare/layout/procedural/script_layout.py) in its process: a
 # `ScriptLayout(drawn, Diagram(<script>, <descriptors>, <pdks>, <label>,

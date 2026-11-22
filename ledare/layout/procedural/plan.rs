@@ -1,0 +1,672 @@
+//! The plan of a script's subcells (stick_format.md, "Subcells";
+//! procedural_layouts.md, "Subcells"; decisions/routing.md, "A subcell's
+//! part is a cut of its block's circuit, ..."): the call tree, each
+//! subcell's level and its part, a cut of the block's circuit, which the
+//! host writes as Stick's front end writes a diagram's, under
+//! `level_<k>/<def>/` (`part.binpb`, and an empty `call.<callee>` for each
+//! subcell that it places), for the chain of each subcell and of the block.
+//!
+//! A subcell is a function of no parameters that the script's top level
+//! defines, `def name():`, which a row of cells places, `cells("row",
+//! name)` (cells.rs), named after the function. The plan runs, from
+//! `layout()` down the calls, each cut's function only up to its
+//! `place_rows`, which records the rows that it takes and stops it
+//! (rows.rs): each cut is read from its declarations, not from its metal,
+//! as a parent's metal exists only once its subcells' cells do. A subcell
+//! owns the devices of its rows, the instances of its rows of cells and
+//! what the subcells that it places own; its ports are the nets of what it
+//! owns, its own rows' devices and instances, its own rails and its
+//! callees' ports, that something outside its cut has too, a device or an
+//! instance that it doesn't own or a rail of a cut outside it, or that are
+//! the block's ports. The tree is held to the rules of the crate `cuts`,
+//! the plan's part of them (`Tree::check_planned`), in a script's words.
+//!
+//! A subcell's own run (`Inputs::of_subcell`) plans the tree again, as
+//! each cut's function runs in milliseconds up to its rows, finds its cut
+//! there, holds the part that it is given to the planned one, and once its
+//! function has run whole checks the rest of the rules of its cut against
+//! the planned tree ([`check_ran`]): its exports exactly its part's ports,
+//! no `pins_at`, and a waiver of its own drawing alone.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use buffa::Message;
+use circuit_rust_proto::ledare::module::Body;
+use circuit_rust_proto::ledare::{device, intent};
+use part_rust_proto::ledare::stick::Part;
+use procedural_host::{Defined, Diagnostic, MAX_STEPS, Place, line_and_column};
+use rows::declarations::CellRow;
+use rows::native::Native;
+use statements::Stated;
+
+use crate::host::{Inputs, Mode, PROGRAM, evaluate_as, parameters_statements};
+use crate::recorder::Recorder;
+
+/// What a plan's run of one cut's function found of it, up to its
+/// `place_rows`: the rows that it takes.
+#[derive(Clone, Debug)]
+struct Cut {
+    /// Where its function's name stands in its `def`.
+    at: Place,
+    /// The devices of its rows of transistors, resistors and capacitors,
+    /// each at its row's word, in the order of the rows.
+    devices: Vec<cuts::Item<Place>>,
+    /// The instances of its rows of cells, each at its row's word.
+    instances: Vec<cuts::Item<Place>>,
+    /// The subcells that its rows of cells place, each at its row's word,
+    /// with the row's turn of it.
+    calls: Vec<cuts::Call<Place>>,
+    /// The nets of its rows of taps' rails.
+    rails: BTreeSet<String>,
+    /// The devices of its rows of transistors, which a statement of the
+    /// same metal of its own may name.
+    transistors: BTreeSet<String>,
+    /// Whether a row of its own, of transistors, of resistors or of cells,
+    /// has a `|`, an axis at its x = 0, as a script's rows stand in one
+    /// frame.
+    axis: bool,
+}
+
+/// What the plan found of a script's call tree in the variant: the tree, as
+/// the crate `cuts` reads it, each cut's pins and statements empty, as a
+/// cut's function states them after its rows; and each subcell's level and
+/// part, in the order of the tree's subcells, the order of their `def`s.
+pub(crate) struct Planned {
+    tree: cuts::Tree<Place>,
+    parts: Vec<(usize, Part)>,
+    /// The devices of each layout's rows of transistors, the block's own
+    /// layout's first, then each subcell's, in the order of the tree's.
+    rowed: Vec<BTreeSet<String>>,
+}
+
+/// What the plan of a script writes: each subcell of its call tree in the
+/// variant, with its level and its part.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plan {
+    /// Each subcell, in the order of its `def`, its level, 1 where the
+    /// block's own layout places it and k + 1 where a subcell of level k
+    /// does, and its part.
+    pub subcells: Vec<(usize, Part)>,
+}
+
+impl Plan {
+    /// The files that the plan writes into a directory, as Stick's front
+    /// end writes a diagram's subcells' (`stick_declarations --subcells`),
+    /// each by its path in it, and its bytes: each subcell's part,
+    /// `level_<k>/<def>/part.binpb`, a binary `ledare.stick.Part`, and an
+    /// empty `level_<k>/<def>/call.<callee>` for each subcell that it
+    /// places, which stands at the level below. A variant whose layout
+    /// places no subcell writes none.
+    pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files = Vec::new();
+        for (level, part) in &self.subcells {
+            let at = PathBuf::from(format!("level_{level}")).join(&part.name);
+            files.push((at.join("part.binpb"), part.encode_to_vec()));
+            for callee in &part.subcells {
+                files.push((at.join(format!("call.{callee}")), Vec::new()));
+            }
+        }
+        files
+    }
+}
+
+/// The plan of the script of `inputs` in its variant ([`Plan`]), or why
+/// the call tree fails: the error that stops a cut's function before its
+/// rows, a subcell placed twice or by one that it places, a placing deeper
+/// than the block's `subcell_depth`, or the rules of the crate `cuts` that
+/// a plan holds, each at its place.
+pub fn plan(inputs: &Inputs) -> Result<Plan, Vec<Diagnostic>> {
+    Ok(Plan {
+        subcells: planned(inputs)?.parts,
+    })
+}
+
+/// The subcell of `part` in the plan of the script of `inputs`, as a
+/// subcell's own run finds it: the planned tree and the subcell's index
+/// among its subcells. Refused where the plan fails, where the plan has no
+/// such subcell, or where its planned part isn't `part`, at no place of
+/// the script's, as the plan wrote the part that the run is given.
+pub(crate) fn planned_cut(
+    inputs: &Inputs,
+    part: &Part,
+) -> Result<(Planned, usize), Vec<Diagnostic>> {
+    let planned = planned(inputs)?;
+    let Some(index) = planned.parts.iter().position(|(_, p)| p.name == part.name) else {
+        return Err(vec![Diagnostic::nowhere(format!(
+            "the script's plan has no subcell `{}`, whose part the run is given: a subcell's \
+             part is the plan's, of the same script and variant",
+            part.name
+        ))]);
+    };
+    if &planned.parts[index].1 != part {
+        return Err(vec![Diagnostic::nowhere(format!(
+            "the part of the subcell `{}` that the run is given isn't the one that the script's \
+             plan finds in the variant, a fault of Ledare's: a subcell's part is the plan's, of \
+             the same script and variant",
+            part.name
+        ))]);
+    }
+    Ok((planned, index))
+}
+
+/// The rules of the crate `cuts` of the subcell `index` of `planned`'s
+/// tree that hold once its function has run whole, recording `recorder`
+/// (`Tree::check_ran`), in a script's words: its exports, each of its net
+/// at its call, exactly its part's ports; no `pins_at`; each waiver of a
+/// group that it draws whole itself; and each same metal of its own rows'
+/// devices. Each refusal at its place.
+pub(crate) fn check_ran(planned: &(Planned, usize), recorder: &Recorder) -> Vec<Diagnostic> {
+    let (planned, index) = planned;
+    let mut tree = planned.tree.clone();
+    let cut = &mut tree.subcells[*index];
+    cut.pins = (recorder.exports.iter())
+        .map(|(net, at)| cuts::Item::new(net.clone(), at.clone()))
+        .collect();
+    let mut statements: Vec<cuts::Statement<Place>> = (recorder.pins_at_calls.iter())
+        .map(|at| cuts::Statement::PinsAt(at.clone()))
+        .chain(
+            recorder
+                .waivers
+                .iter()
+                .map(|(members, at)| cuts::Statement::Waiver {
+                    members: members.clone(),
+                    at: at.clone(),
+                }),
+        )
+        .collect();
+    // In the order of the cut's calls.
+    statements.sort_by_key(|statement| match statement {
+        cuts::Statement::PinsAt(at) | cuts::Statement::Waiver { at, .. } => at.call.start,
+    });
+    cut.statements = statements;
+    let mut refused = tree.check_ran(*index, cuts::Words::Script);
+    // Its statements of the same metal, by the rule that Stick's front end
+    // holds a diagram's by (`cuts::same_metal_refused`), over the planned
+    // cuts' rows of transistors: the subcell's own, and those of the block's
+    // own layout and of the other subcells, the block's first, then the
+    // subcells' in their order.
+    let name = format!("the subcell `{}`", tree.subcells[*index].name);
+    let names: Vec<String> = std::iter::once("the block's own layout".to_string())
+        .chain(
+            tree.subcells
+                .iter()
+                .map(|s| format!("the subcell `{}`", s.name)),
+        )
+        .collect();
+    let mut others: BTreeMap<&str, &str> = BTreeMap::new();
+    for (k, rows) in planned.rowed.iter().enumerate() {
+        if k != index + 1 {
+            for device in rows {
+                others.entry(device.as_str()).or_insert(names[k].as_str());
+            }
+        }
+    }
+    let rowed = cuts::Rowed {
+        name: &name,
+        own: planned.rowed[index + 1]
+            .iter()
+            .map(String::as_str)
+            .collect(),
+        others,
+        block: false,
+        tree: true,
+    };
+    let same: Vec<cuts::SameMetal<Place>> = (recorder.same_metals.iter())
+        .map(|(members, at)| cuts::SameMetal {
+            members: members.clone(),
+            at: at.clone(),
+        })
+        .collect();
+    let circuit = |device: &str| tree.devices.contains_key(device);
+    refused.extend(cuts::same_metal_refused(
+        &rowed,
+        &same,
+        circuit,
+        cuts::Words::Script,
+    ));
+    refused
+        .into_iter()
+        .map(|refusal| Diagnostic::at(&refusal.at, refusal.message))
+        .collect()
+}
+
+/// The plan of the script of `inputs`, the tree and each subcell's part
+/// ([`Planned`]), or why it fails ([`plan`]).
+fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
+    let stated = parameters_statements(inputs).map_err(|error| vec![error])?;
+    let defined = procedural_host::defined(inputs.as_script());
+    let block = cut_of(inputs, &stated, &defined, PROGRAM)?;
+    // From the block's own layout down the calls, each subcell's function
+    // run once, a subcell placed twice or by one that it places refused at
+    // the second placing.
+    let mut cuts: BTreeMap<String, Cut> = BTreeMap::new();
+    let mut first: BTreeMap<String, Place> = BTreeMap::new();
+    let mut refused: Vec<Diagnostic> = Vec::new();
+    let mut pending: Vec<(cuts::Call<Place>, Vec<String>)> = block
+        .calls
+        .iter()
+        .rev()
+        .map(|c| (c.clone(), Vec::new()))
+        .collect();
+    while let Some((call, placers)) = pending.pop() {
+        let name = &call.subcell;
+        if let Some(placer) = placers.last()
+            && placers.contains(name)
+        {
+            let placed = if placer == name {
+                format!("the subcell `{name}` places itself")
+            } else {
+                format!(
+                    "the subcell `{name}` is placed by the subcell `{placer}`, which `{name}` \
+                     places, itself or through the subcells that it places"
+                )
+            };
+            refused.push(Diagnostic::at(
+                &call.at,
+                format!(
+                    "{placed}: a script's subcells are placed in a tree, from `layout()` down, \
+                     as each is drawn before its placer"
+                ),
+            ));
+            continue;
+        }
+        if let Some(earlier) = first.get(name) {
+            let line = line_and_column(inputs.text(), earlier.call.start).0;
+            refused.push(Diagnostic::at(
+                &call.at,
+                format!(
+                    "the subcell `{name}` is placed twice, first at line {line}: a subcell is \
+                     placed once, alone in its row of cells, as its cut is one part of the \
+                     block's circuit; a subcell placed many times, with arguments, is to come"
+                ),
+            ));
+            continue;
+        }
+        first.insert(name.clone(), call.at.clone());
+        let cut = cut_of(inputs, &stated, &defined, name)?;
+        let mut deeper = placers.clone();
+        deeper.push(name.clone());
+        pending.extend(cut.calls.iter().rev().map(|c| (c.clone(), deeper.clone())));
+        cuts.insert(name.clone(), cut);
+    }
+    if !refused.is_empty() {
+        refused.sort_by_key(|d| d.range.as_ref().map(|r| r.start));
+        return Err(refused);
+    }
+    // The subcells in the order of their `def`s, as Stick's front end
+    // holds a diagram's.
+    let order: Vec<&str> = defined
+        .iter()
+        .map(|d| d.name.as_str())
+        .filter(|name| cuts.contains_key(*name))
+        .collect();
+    let items = |calls: &[cuts::Call<Place>]| -> Vec<cuts::Item<Place>> {
+        calls
+            .iter()
+            .map(|c| cuts::Item::new(c.subcell.clone(), c.at.clone()))
+            .collect()
+    };
+    let calls = cuts::Calls {
+        block: items(&block.calls),
+        subcells: order
+            .iter()
+            .map(|name| cuts::Defined {
+                name: name.to_string(),
+                calls: items(&cuts[*name].calls),
+            })
+            .collect(),
+    };
+    let deep = calls.beyond_in(inputs.depth(), cuts::Words::Script);
+    if !deep.is_empty() {
+        return Err(deep
+            .into_iter()
+            .map(|refusal| Diagnostic::at(&refusal.at, refusal.message))
+            .collect());
+    }
+    let levels = calls.levels();
+    let circuit = Circuit::of(inputs);
+    let parts = parts_of(&block, &cuts, &levels, &circuit);
+    let ported = |name: &str| -> Vec<cuts::Port> {
+        let part = &parts[name];
+        let owned: BTreeSet<&str> = part
+            .devices
+            .iter()
+            .chain(&part.instances)
+            .map(String::as_str)
+            .collect();
+        let outside = rails_outside(name, &block, &cuts);
+        part.ports
+            .iter()
+            .map(|net| cuts::Port {
+                net: net.clone(),
+                why: circuit.outside(net, &owned, &outside).unwrap_or_default(),
+            })
+            .collect()
+    };
+    let drawing = |cut: &Cut| cuts::Drawing {
+        at: cut.at.clone(),
+        devices: cut.devices.clone(),
+        instances: cut.instances.clone(),
+        calls: cut.calls.clone(),
+    };
+    let tree = cuts::Tree {
+        has_subcells: !cuts.is_empty(),
+        devices: circuit
+            .devices
+            .iter()
+            .map(|(name, device)| (name.clone(), device.what.to_string()))
+            .collect(),
+        pairs: circuit.pairs.clone(),
+        block: drawing(&block),
+        subcells: order
+            .iter()
+            .map(|name| cuts::Cut {
+                name: name.to_string(),
+                drawing: drawing(&cuts[*name]),
+                ports: ported(name),
+                pins: Vec::new(),
+                pass_throughs: Vec::new(),
+                axis: parts[*name].axis,
+                statements: Vec::new(),
+            })
+            .collect(),
+    };
+    let refused: Vec<Diagnostic> = tree
+        .check_planned(cuts::Words::Script)
+        .into_iter()
+        .map(|refusal| Diagnostic::at(&refusal.at, refusal.message))
+        .collect();
+    if !refused.is_empty() {
+        return Err(refused);
+    }
+    let rowed = std::iter::once(block.transistors.clone())
+        .chain(order.iter().map(|name| cuts[*name].transistors.clone()))
+        .collect();
+    Ok(Planned {
+        tree,
+        rowed,
+        parts: order
+            .iter()
+            .map(|name| (levels[*name].0, parts[*name].clone()))
+            .collect(),
+    })
+}
+
+/// What the function `entry` of the script of `inputs`, `defined` the
+/// functions that its top level defines, takes as its rows, run as a plan
+/// runs it, up to its `place_rows`, `stated` the parameters' statements
+/// stated before it runs ([`Cut`]); or the error that stops it before its
+/// rows, or that it places none.
+fn cut_of(
+    inputs: &Inputs,
+    stated: &[(Stated, String)],
+    defined: &[Defined],
+    entry: &str,
+) -> Result<Cut, Vec<Diagnostic>> {
+    let recorder = evaluate_as(inputs, entry, Mode::Plan, stated.to_vec(), MAX_STEPS)
+        .0
+        .map_err(|error| vec![error])?;
+    let at = defined
+        .iter()
+        .find(|d| d.name == entry)
+        .map_or_else(|| Place::end(inputs.text()), |d| d.at.clone());
+    if recorder.planned.is_none() {
+        let words = if entry == PROGRAM {
+            "the script places no rows: `place_rows([...])` is called once".to_string()
+        } else {
+            format!(
+                "the subcell `{entry}` places no rows: its function, as `layout()` does, calls \
+                 `place_rows([...])` once"
+            )
+        };
+        let place = if entry == PROGRAM {
+            Place::end(inputs.text())
+        } else {
+            at
+        };
+        return Err(vec![Diagnostic::at(&place, words)]);
+    }
+    let mut cut = Cut {
+        at,
+        devices: Vec::new(),
+        instances: Vec::new(),
+        calls: Vec::new(),
+        rails: BTreeSet::new(),
+        transistors: BTreeSet::new(),
+        axis: false,
+    };
+    for row in recorder.rows.iter().filter(|row| row.taken) {
+        let place = &row.place;
+        let items = |names: Vec<String>| -> Vec<cuts::Item<Place>> {
+            names
+                .into_iter()
+                .map(|name| cuts::Item::new(name, place.clone()))
+                .collect()
+        };
+        match &row.row {
+            Native::Cell(CellRow::Transistors(t)) => {
+                cut.devices.extend(items(t.names().cloned().collect()));
+                cut.transistors.extend(t.names().cloned());
+                cut.axis |= t.right.is_some();
+            }
+            Native::Cell(CellRow::Taps(taps)) => {
+                cut.rails.insert(taps.net.clone());
+            }
+            Native::Resistors(r) => {
+                cut.devices.extend(items(r.names()));
+                cut.axis |= r.right.is_some();
+            }
+            Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
+            Native::Instances(cells) => match &row.subcell {
+                Some(subcell) => cut.calls.push(cuts::Call {
+                    subcell: subcell.clone(),
+                    at: place.clone(),
+                    turn: (cells.turned.iter())
+                        .find(|(name, _)| name == subcell)
+                        .map_or(0, |&(_, angle)| angle),
+                }),
+                None => {
+                    cut.instances.extend(items(cells.names()));
+                    cut.axis |= cells.right.is_some();
+                }
+            },
+            Native::Other(_) => {}
+        }
+    }
+    Ok(cut)
+}
+
+/// What the plan reads of a device or an instance of the block's circuit.
+struct Device {
+    /// What it is, in words, as Stick's front end says it: "a MOSFET".
+    what: &'static str,
+    /// The nets of its terminals, or of an instance's connections.
+    nets: BTreeSet<String>,
+}
+
+/// What the plan reads of the block's circuit: its devices and instances,
+/// by name, its ports and its pairs.
+struct Circuit {
+    devices: BTreeMap<String, Device>,
+    ports: BTreeSet<String>,
+    /// The pairs of devices or instances, symmetric and mirrored, as
+    /// declared, in their order.
+    pairs: Vec<(String, String)>,
+}
+
+impl Circuit {
+    /// The circuit of `inputs`' block, its top module.
+    fn of(inputs: &Inputs) -> Circuit {
+        let module = inputs.module();
+        let mut devices = BTreeMap::new();
+        let mut pairs = Vec::new();
+        if let Some(Body::Netlist(netlist)) = &module.body {
+            for d in &netlist.devices {
+                let (what, nets): (&'static str, Vec<&String>) = match &d.kind {
+                    Some(device::Kind::Mosfet(m)) => ("a MOSFET", vec![&m.d, &m.g, &m.s, &m.b]),
+                    Some(device::Kind::PdkResistor(r)) => ("a resistor", vec![&r.a, &r.b, &r.body]),
+                    Some(device::Kind::PdkCapacitor(c)) => ("a capacitor", vec![&c.a, &c.b]),
+                    Some(device::Kind::PdkDiode(x)) => ("a diode", vec![&x.a, &x.c]),
+                    _ => ("an ideal element", Vec::new()),
+                };
+                devices.insert(
+                    d.name.clone(),
+                    Device {
+                        what,
+                        nets: nets.into_iter().cloned().collect(),
+                    },
+                );
+            }
+            for instance in &netlist.instances {
+                devices.insert(
+                    instance.name.clone(),
+                    Device {
+                        what: "an instance of a block",
+                        nets: instance.connections.iter().map(|c| c.net.clone()).collect(),
+                    },
+                );
+            }
+            for i in &netlist.intents {
+                match &i.kind {
+                    Some(intent::Kind::Symmetry(pair)) => {
+                        pairs.push((pair.a.clone(), pair.b.clone()))
+                    }
+                    Some(intent::Kind::Mirrored(pair)) => {
+                        pairs.push((pair.a.clone(), pair.b.clone()))
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Circuit {
+            devices,
+            ports: module.ports.iter().map(|p| p.name.clone()).collect(),
+            pairs,
+        }
+    }
+
+    /// What has `net` outside the cut of a subcell that owns `owned`, in
+    /// words, as its refusal says why the net crosses the cut: that it is a
+    /// port of the block; or the first device or instance by name that it
+    /// doesn't own and that has `net`; or the cut outside it whose rail is
+    /// of `net`, of `rails` ([`rails_outside`]); None where nothing does.
+    fn outside(
+        &self,
+        net: &str,
+        owned: &BTreeSet<&str>,
+        rails: &BTreeMap<String, String>,
+    ) -> Option<String> {
+        if self.ports.contains(net) {
+            return Some("it is a port of the block".to_string());
+        }
+        let device = (self.devices.iter())
+            .find(|(name, device)| !owned.contains(name.as_str()) && device.nets.contains(net));
+        if let Some((name, _)) = device {
+            return Some(format!("{name:?}, which it doesn't own, joins it"));
+        }
+        rails
+            .get(net)
+            .map(|layout| format!("a rail of {layout} is of it"))
+    }
+}
+
+/// Each subcell's part, by its name, found from the deepest level up, so
+/// that each subcell's callees' parts are found before its own, of the
+/// block's own layout's cut, `block`, the subcells' cuts, `cuts`, at their
+/// levels, `levels`, of `circuit`.
+fn parts_of(
+    block: &Cut,
+    cuts: &BTreeMap<String, Cut>,
+    levels: &BTreeMap<String, (usize, Place)>,
+    circuit: &Circuit,
+) -> BTreeMap<String, Part> {
+    let mut order: Vec<&String> = cuts.keys().collect();
+    order.sort_by_key(|name| std::cmp::Reverse(levels[*name].0));
+    let mut parts: BTreeMap<String, Part> = BTreeMap::new();
+    for name in order {
+        let cut = &cuts[name];
+        let mut devices: Vec<String> = cut.devices.iter().map(|d| d.name.clone()).collect();
+        let mut instances: Vec<String> = cut.instances.iter().map(|i| i.name.clone()).collect();
+        let mut subcells: Vec<String> = cut.calls.iter().map(|c| c.subcell.clone()).collect();
+        // The nets of what it owns: its own devices', instances' and
+        // rails', and its callees' ports, which stand for all that a callee
+        // has, as a net inside a callee alone crosses no cut of its own.
+        let mut joined: BTreeSet<String> = cut.rails.clone();
+        for item in cut.devices.iter().chain(&cut.instances) {
+            if let Some(device) = circuit.devices.get(&item.name) {
+                joined.extend(device.nets.iter().cloned());
+            }
+        }
+        let mut axis = cut.axis;
+        for call in &cut.calls {
+            let callee = &parts[&call.subcell];
+            devices.extend(callee.devices.iter().cloned());
+            instances.extend(callee.instances.iter().cloned());
+            joined.extend(callee.ports.iter().cloned());
+            // A callee with an axis, turned no quarter, stands on its row's.
+            axis |= callee.axis && call.turn % 180 == 0;
+        }
+        for list in [&mut devices, &mut instances, &mut subcells] {
+            list.sort();
+            list.dedup();
+        }
+        let owned: BTreeSet<&str> = devices
+            .iter()
+            .chain(&instances)
+            .map(String::as_str)
+            .collect();
+        let outside = rails_outside(name, block, cuts);
+        let ports = joined
+            .into_iter()
+            .filter(|net| circuit.outside(net, &owned, &outside).is_some())
+            .collect();
+        let part = Part {
+            name: name.clone(),
+            devices,
+            instances,
+            subcells,
+            ports,
+            axis,
+            ..Default::default()
+        };
+        parts.insert(name.clone(), part);
+    }
+    parts
+}
+
+/// The nets of the rails of the cuts outside the subcell `name`'s, those of
+/// the block's own layout and of each subcell that neither it nor its
+/// callees, at every level, are, each with the cut that has it first, in
+/// words: the block's own layout first, then the subcells by name.
+fn rails_outside(
+    name: &str,
+    block: &Cut,
+    cuts: &BTreeMap<String, Cut>,
+) -> BTreeMap<String, String> {
+    // The subcell and its callees, at every level.
+    let mut within: BTreeSet<&str> = BTreeSet::new();
+    let mut pending = vec![name];
+    while let Some(at) = pending.pop() {
+        if within.insert(at) {
+            let callees = cuts.get(at).map(|cut| &cut.calls[..]).unwrap_or(&[]);
+            pending.extend(callees.iter().map(|c| c.subcell.as_str()));
+        }
+    }
+    let mut found: BTreeMap<String, String> = BTreeMap::new();
+    let layouts = std::iter::once(("the block's own layout".to_string(), block)).chain(
+        cuts.iter()
+            .filter(|(other, _)| !within.contains(other.as_str()))
+            .map(|(other, cut)| (format!("the subcell `{other}`"), cut)),
+    );
+    for (layout, cut) in layouts {
+        for net in &cut.rails {
+            found.entry(net.clone()).or_insert_with(|| layout.clone());
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+#[path = "plan_tests.rs"]
+mod tests;

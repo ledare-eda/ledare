@@ -107,7 +107,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     // that the rows of cells place, once `place_rows` has placed them.
     if recorder.placed.is_some() {
         for stated in &recorder.paths {
-            if let Some(words) = unplaced(stated.word, &stated.blocks, recorder) {
+            if let Some(words) = unplaced(stated.word, &stated.blocks, recorder, inputs) {
                 fail(&stated.place, words);
             }
         }

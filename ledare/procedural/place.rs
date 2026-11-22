@@ -24,6 +24,17 @@ fn range(span: &FileSpan) -> Range<usize> {
 }
 
 impl Place {
+    /// Where it stands in the text, then its callers', each by its first
+    /// byte and its end, by which places are ordered.
+    fn key(&self) -> (usize, usize, Vec<(usize, usize)>) {
+        let at = |range: &Range<usize>| (range.start, range.end);
+        (
+            self.call.start,
+            self.call.end,
+            self.callers.iter().map(at).collect(),
+        )
+    }
+
     /// The place of a word's call, from the evaluator's stack as the word
     /// runs: its top frame is the word's own, located at its call, and the
     /// frames below it, but the module's, are the calls that made it. A
@@ -69,6 +80,21 @@ impl Place {
             call: text.len()..text.len(),
             callers: Vec::new(),
         }
+    }
+}
+
+/// Places are ordered as they stand in the text, a call by its first byte,
+/// then its end, then its callers, as a host orders what it refuses, the
+/// rules of a call tree of subcells among it (the crate `cuts`).
+impl Ord for Place {
+    fn cmp(&self, other: &Place) -> std::cmp::Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+
+impl PartialOrd for Place {
+    fn partial_cmp(&self, other: &Place) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
     }
 }
 

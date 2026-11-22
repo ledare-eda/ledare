@@ -587,3 +587,285 @@ fn the_refusals_come_in_the_order_of_the_rules() {
         ]
     );
 }
+
+// ---- A script's plan and its cuts' runs ----
+
+/// The tree of `the_refusals_come_in_the_order_of_the_rules`, which breaks
+/// every rule: `s` with its pins and statements, and `p`.
+fn broken() -> Tree<At> {
+    let mut s = cut(
+        "s",
+        drawing(
+            "def s",
+            &[
+                ("M0", "twice"),
+                ("M1", "split"),
+                ("M5", "row"),
+                ("M6", "row"),
+            ],
+            &[],
+            &[],
+        ),
+    );
+    s.axis = false;
+    s.ports = vec![Port {
+        net: "tail".to_string(),
+        why: "it is a port of the block".to_string(),
+    }];
+    s.pins = items(&[("x", "pin")]);
+    s.statements = vec![
+        Statement::Waiver {
+            members: vec!["M0".to_string()],
+            at: "waiver",
+        },
+        Statement::PinsAt("pins_at"),
+    ];
+    let mut p = cut(
+        "p",
+        drawing("def p", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    );
+    p.pins = items(&[("y", "p's pin")]);
+    let mut tree = tree(
+        drawing(
+            "layout",
+            &[("M0", "row"), ("M2", "row")],
+            &[],
+            &[("s", "cells", 0), ("p", "turn", 90)],
+        ),
+        vec![s, p],
+    );
+    tree.devices
+        .insert("M9".to_string(), "a MOSFET".to_string());
+    tree.devices.insert("s".to_string(), "a MOSFET".to_string());
+    tree.pairs = vec![pair("M1", "M2"), pair("M3", "M4"), pair("M5", "M6")];
+    tree
+}
+
+/// The places of what `refused` refuses.
+fn at(refused: Vec<Refusal<At>>) -> Vec<At> {
+    refused.into_iter().map(|refusal| refusal.at).collect()
+}
+
+#[test]
+fn the_plan_holds_every_rule_but_each_cuts_exports_and_statements() {
+    let tree = broken();
+    assert_eq!(
+        at(tree.check_planned(Words::Diagram)),
+        [
+            "twice", "layout", "layout", "split", "def s", "def s", "turn"
+        ]
+    );
+    // Its unpinned port at the subcell, its stray pin at the pin.
+    assert_eq!(
+        at(tree.check_ran(0, Words::Diagram)),
+        ["def s", "pin", "waiver", "pins_at"]
+    );
+    assert_eq!(at(tree.check_ran(1, Words::Diagram)), ["p's pin"]);
+}
+
+#[test]
+fn the_plan_and_each_cuts_run_hold_every_rule_of_the_whole_check_in_its_words() {
+    // The whole check's refusals are the plan's and each cut's, each in its
+    // own order: the plan's, then each cut's inserted where its subcell's
+    // rules stand, as `check` holds them subcell by subcell.
+    let tree = broken();
+    let message = |refused: Vec<Refusal<At>>| -> Vec<(At, String)> {
+        refused.into_iter().map(|r| (r.at, r.message)).collect()
+    };
+    let mut parts = message(tree.check_planned(Words::Diagram));
+    parts.extend(message(tree.check_ran(0, Words::Diagram)));
+    parts.extend(message(tree.check_ran(1, Words::Diagram)));
+    let mut whole = refusals(&tree);
+    parts.sort();
+    whole.sort();
+    assert_eq!(parts, whole);
+}
+
+#[test]
+fn a_scripts_refusals_speak_its_words() {
+    let tree = broken();
+    let planned: Vec<String> = tree
+        .check_planned(Words::Script)
+        .into_iter()
+        .map(|r| r.message)
+        .collect();
+    assert_eq!(
+        planned[1],
+        "\"M9\" is drawn by no layout: a script with subcells draws each device and places each \
+         instance of its block's circuit exactly once, in `layout()` or in a subcell that it calls"
+    );
+    assert_eq!(
+        planned[3],
+        "the pair \"M1\" and \"M2\" is split between the block's own layout and the subcell `s`: \
+         a pair stands in one layout, about its axis, as no statement holds a point of one solve \
+         against one of another"
+    );
+    assert_eq!(
+        planned[5],
+        "the subcell `s` draws the pair \"M5\" and \"M6\", but has no axis: a subcell that draws \
+         a pair has a real one, at its x = 0, through a row whose pattern has a `|`, as the rows \
+         check its pairs about it"
+    );
+    let ran: Vec<String> = tree
+        .check_ran(0, Words::Script)
+        .into_iter()
+        .map(|r| r.message)
+        .collect();
+    assert_eq!(
+        ran,
+        [
+            "\"tail\" crosses the cut of the subcell `s`, as it is a port of the block: the \
+             subcell exports it (`export`), and it doesn't",
+            "this export is of \"x\", which crosses no cut of the subcell `s`: nothing outside it \
+             has \"x\", no device or instance that it doesn't own, no rail of the rest of the \
+             block's layout and no port of the block, so no parent would join its pin",
+            "`allow_unrelated_conductors` in the subcell `s` waives a matched group whose \"M0\" \
+             the block's own layout draws: a group that several layouts draw is waived by the \
+             block's own layout alone, as matching measures it on the block's cell, and a \
+             subcell's waiver covers its own drawing",
+            "`pins_at` in the subcell `s`: a subcell's pins are its placer's to join, at no edge \
+             of the block's, and the block's own layout places the block's pins",
+        ]
+    );
+}
+
+#[test]
+fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
+    let mut t = cut("t", drawing("def t", &[], &[], &[("u", "t's cells", 0)]));
+    t.axis = false;
+    let u = cut(
+        "u",
+        drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    );
+    let mut tree = tree(drawing("layout", &[], &[], &[("t", "t's", 0)]), vec![t, u]);
+    tree.pairs = vec![pair("M3", "M4")];
+    let planned: Vec<String> = tree
+        .check_planned(Words::Script)
+        .into_iter()
+        .map(|r| r.message)
+        .collect();
+    assert_eq!(
+        planned,
+        [
+            "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, but \
+          has no axis: a subcell that draws a pair has a real one, at its x = 0, through a row \
+          whose pattern has a `|` or a row of cells that places a subcell with one, as the rows \
+          check its pairs about it"
+        ]
+    );
+}
+
+#[test]
+fn a_scripts_call_beyond_the_blocks_depth_names_its_placing() {
+    let calls = Calls {
+        block: items(&[("a", "a")]),
+        subcells: vec![
+            Defined {
+                name: "a".to_string(),
+                calls: items(&[("b", "b")]),
+            },
+            Defined {
+                name: "b".to_string(),
+                calls: Vec::new(),
+            },
+        ],
+    };
+    let refused: Vec<String> = calls
+        .beyond_in(1, Words::Script)
+        .into_iter()
+        .map(|r| r.message)
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            "the subcell `b` is placed by the subcell `a`, at level 2 of the block's subcells, but \
+          the block's `subcell_depth` is 1, the levels that its build draws: nesting 2 levels \
+          deep needs `subcell_depth = 2` on the block (`ledare_block`)"
+        ]
+    );
+    assert_eq!(
+        calls.beyond_in(1, Words::Diagram),
+        calls.beyond(1),
+        "a diagram's words are `beyond`'s"
+    );
+}
+
+#[test]
+fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
+    let same = |members: &[&str], at: At| SameMetal {
+        members: members.iter().map(|m| m.to_string()).collect(),
+        at,
+    };
+    let statements = [
+        // Its own: none refused.
+        same(&["M1", "M2"], "own"),
+        // `M3`, which the block draws.
+        same(&["M1", "M3"], "the block's"),
+        // `M9`, which no layout draws.
+        same(&["M9"], "no one's"),
+        // A placed block's members, by their paths, and a name of no device,
+        // which the rule leaves to other checks.
+        same(&["XC/M1", "MX"], "no device"),
+    ];
+    let circuit = |d: &str| ["M1", "M2", "M3", "M9"].contains(&d);
+    let subcell = Rowed {
+        name: "the subcell `s`",
+        own: BTreeSet::from(["M1", "M2"]),
+        others: BTreeMap::from([("M3", "the block's own layout")]),
+        block: false,
+        tree: true,
+    };
+    let refused = |rowed: &Rowed, words: Words| -> Vec<(At, String)> {
+        same_metal_refused(rowed, &statements, circuit, words)
+            .into_iter()
+            .map(|r| (r.at, r.message))
+            .collect()
+    };
+    assert_eq!(
+        refused(&subcell, Words::Diagram),
+        [
+            (
+                "the block's",
+                "`same_metal` in the subcell `s` names \"M3\", which the block's own layout \
+                 draws: a subcell states the same metal of a group that its own rows draw whole, \
+                 and one that other diagrams draw is the block's own layout's to state, as its \
+                 cell holds every diagram's gates"
+                    .to_string()
+            ),
+            (
+                "no one's",
+                "\"M9\" is in no row of transistors of the diagram".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        refused(&subcell, Words::Script)
+            .into_iter()
+            .map(|(_, message)| message)
+            .collect::<Vec<_>>(),
+        [
+            "`same_metal` in the subcell `s` names \"M3\", which the block's own layout draws: a \
+             subcell states the same metal of a group that its own rows draw whole, and one that \
+             other layouts draw is the block's own layout's to state, as its cell holds every \
+             layout's gates",
+            "\"M9\" is in no row of transistors of the layout",
+        ]
+    );
+    // The block's own layout names a device that a subcell draws, but none
+    // that no layout draws.
+    let block = Rowed {
+        name: "the block's own layout",
+        own: BTreeSet::from(["M3"]),
+        others: BTreeMap::from([("M1", "the subcell `s`"), ("M2", "the subcell `s`")]),
+        block: true,
+        tree: true,
+    };
+    assert_eq!(
+        refused(&block, Words::Diagram),
+        [(
+            "no one's",
+            "\"M9\" is in no row of transistors of the block's own layout or of its subcells"
+                .to_string()
+        )]
+    );
+}
