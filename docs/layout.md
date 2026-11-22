@@ -157,14 +157,16 @@ variant's at the variant's own parameters, in four build actions
    `meet`'s two sets of pins and each `exclude_fill`'s instances
    (`Expanded.passed`, `meets`, `fill_exclusions`);
 4. **draw**: the rows placed again in the layout, a row of cells' cells as
-   instances of its cell, the expansion's statements stated, the graph lowered
-   once, the cell marked as its own image top to bottom where the expansion says
-   so, for its fill; then, where the rows stand once lowered, a copy of each
-   passed pin's metal drawn and pinned as its port, each meet's pins checked
-   touching on the drawn cell, refused at the meet's line where they don't, and
-   each fill exclusion stated as `Layout.exclude_fill`; the layout finished, and
-   the files written that a Python layout's action writes, which the block's
-   checks, golden, tables and parents read.
+   instances of its cell, the graph lowered once, with the expansion's
+   statements, which are stated of the layout with what it drew, so that a
+   lowering that fails states none of them, the cell marked as its own image top
+   to bottom where the expansion says so, for its fill; then, where the rows
+   stand once lowered, a copy of each passed pin's metal drawn and pinned as its
+   port, each meet's pins checked touching on the drawn cell, refused at the
+   meet's line where they don't, and each fill exclusion stated as
+   `Layout.exclude_fill`; the layout finished, and the files written that a
+   Python layout's action writes, which the block's checks, golden, tables and
+   parents read.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and

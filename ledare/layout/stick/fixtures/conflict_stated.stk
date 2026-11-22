@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ground, m1),
+                d_col := column("d", to = "top", pin = "top"),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+                right_end(ground, m1),
+                s_col := column("s", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                ground := rail("s", contacts(m1, "s"), s_col),
+                t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                m1 := row("M1", sd = "up"),
+                t_g := track(wire("g", gate(m1, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(ground, m1, 0),
+        no_end_pads(nets = ["d"], layers = ["m2"], why = "a statement that the drawing states"),
+    ],
+)
