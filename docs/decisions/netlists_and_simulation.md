@@ -476,11 +476,13 @@ passives (one that could go stale, where the netlist says it).
 node by default, and an extracted netlist has a node per piece of wire: one
 StrongARM variant on SKY130, with 30 Monte Carlo samples of 60 clock cycles,
 took 10.9 GB, in ngspice and in the results Python kept. The deck saves the
-testbench's nets and its voltage sources' currents, and nets inside instances
-only when named (`probes`); that variant then took 1.8 GB. The save list is
-repeated after each `mc_source`, which re-reads the circuit and resets it (a
-test checks this). Results are cached by deck, keeping the 64 most recent, so a
-long-running process doesn't keep them all.
+testbench's nets and its voltage sources' currents, nets inside instances only
+when named (`probes`), and the four noise vectors (`onoise_spectrum`,
+`inoise_spectrum`, `onoise_total`, `inoise_total`) only in decks that run a
+`Noise` analysis; that variant then took 1.8 GB. The save list is repeated after
+each `mc_source`, which re-reads the circuit and resets it (a test checks this).
+Results are cached by deck, keeping the 64 most recent, so a long-running
+process doesn't keep them all.
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
 ngspice seeds its random numbers from its process ID at startup (in the Wallace
@@ -681,15 +683,46 @@ plain pair's and less, are at the solvers' numerical noise, and differ between
 them at any tolerance. The deck says `.options klu` after its title, which
 `mc_source` reads again with the circuit; each analysis's command says
 `option reltol=...` first, as ngspice keeps it across analyses, as a transient
-says its method (next entry). A test checks that ngspice reports KLU as its
-solver, as it ignores an option that it doesn't know. *Rejected:* KLU at the
-default tolerance throughout (above); `reltol=1e-6` throughout (it bounds a
+says its method (next entry). A `Noise` analysis runs on SPARSE and restores KLU
+(`option sparse` before the analysis and `option klu` after it), as ngspice 47
+refuses noise simulation with KLU (entry below). A test checks that ngspice
+reports KLU as its solver, as it ignores an option that it doesn't know, and
+SPARSE for `Noise` followed by KLU for an analysis after it. *Rejected:* KLU at
+the default tolerance throughout (above); `reltol=1e-6` throughout (it bounds a
 transient's error per step too, and moved transients' figures well beyond the
 solvers' difference, the same with SPARSE: the mirror bank's settling after
 layout to 1 % from 53 to 71 ns on gf180mcuD, failing its test that a finer step
 changes it by under 0.5 %); selecting KLU in the PDKs' `.spiceinit` (the matrix
 solver is no PDK's choice, and every deck, with a PDK or without, is simulated
 alike).
+
+**A `Noise` analysis writes its spectra plot alone, saves the four noise vectors
+only in decks that run it, and simulates alone.**
+`Noise(output, source, start_hz, stop_hz, points_per_decade)` runs ngspice's
+small-signal noise analysis (`noise v(<output>) V<source> dec ...`) at the
+testbench's DC operating point at `reltol=1e-3`, unsetting `sqrnoise` so the
+spectra are always amplitude densities in V/√Hz, switching to SPARSE and
+restoring KLU (`unset sqrnoise`, `option sparse`, `noise ...`, `option klu`,
+`setplot previous`). ngspice creates two plots, the spectra and then the totals,
+when `stop_hz` is strictly above `start_hz` (enforced conservatively to a
+relative span of at least `1e-12`, within `[1e-100, 1e100]` Hz so ngspice's
+decimal parsing and decade stepping neither collapse the band nor overflow), so
+`setplot previous` selects the spectra plot for the deck's `write`, preserving
+one output per analysis (`<seed>_<index>.raw`), which the unchanged solver
+kernel validates by its plot prefix (`noise spectral density curves`);
+`Result.onoise` and `Result.inoise` expose the spectra as read-only arrays in
+V/√Hz, and callers integrate them over the band they state. Only a deck with a
+`Noise` analysis appends `onoise_spectrum`, `inoise_spectrum`, `onoise_total`
+and `inoise_total` to its `save` line (all four are needed, or ngspice prints an
+error that fails the session), leaving every other deck's request bytes
+unchanged. `_Simulator.shares` admits `Op` and `Ac` by exact class, so a `Noise`
+analysis simulates in its own session without changing the merge tool.
+*Rejected:* writing both plots so readers read ngspice's totals (two outputs for
+one analysis, and ngspice's total covers only the analysis's whole range);
+running the whole deck on SPARSE (changes other analyses in the same deck);
+adding the four noise vectors to every deck's `save` line (changes every
+existing request's bytes and reruns every simulation); upgrading ngspice for
+noise on KLU (reruns every simulation without a measured runtime need).
 
 **Transient integration is selected per analysis.**
 `Tran(..., method="trapezoidal")` is the default, and `method="gear"` chooses

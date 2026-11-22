@@ -108,13 +108,13 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   keeps of them, reaches no request.
 
 - **`plan`** gives the simulations of its fixture at the condition that it is
-  given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac` or
-  `Tran` of plain numbers and strings, in their order, the nets inside the
-  fixture's instances that it saves (`probes`), and the sources that it drives
-  otherwise than the fixture (`drives`), or a tuple of several. Plan only what
-  `extract` reads. A figure at another condition, as the OTA's drift reads its
-  offset at the nominal one, is another instance, which the bench's expression
-  combines.
+  given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac`,
+  `Tran` or `Noise` of plain numbers and strings, in their order, the nets
+  inside the fixture's instances that it saves (`probes`), and the sources that
+  it drives otherwise than the fixture (`drives`), or a tuple of several. Plan
+  only what `extract` reads. A figure at another condition, as the OTA's drift
+  reads its offset at the nominal one, is another instance, which the bench's
+  expression combines.
 
 - **Drives** are how one fixture serves simulations of other stimuli. A
   comparator's scan drives its inputs' sources with the scan's differences:

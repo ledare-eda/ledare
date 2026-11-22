@@ -206,13 +206,13 @@ def drive(
 @dataclass(frozen=True)
 class Simulation:
     """A simulation that a type plans: its analyses, in their order, each
-    one of the framework's, `Op`, `Dc`, `Ac` or `Tran`, of its instance's
-    fixture at the condition that the plan is given, the nets inside the
-    fixture's instances that it saves (`probes`, as "DUT.mid"), and the
-    sources that it drives otherwise than the fixture (`drives`), each
-    once, as the stages of a comparator's search drive its inputs' sources
-    with each stage's differences. The program takes a copy of it as the
-    plan returns (protocol.py, `taken`)."""
+    one of the framework's, `Op`, `Dc`, `Ac`, `Tran` or `Noise`, of its
+    instance's fixture at the condition that the plan is given, the nets
+    inside the fixture's instances that it saves (`probes`, as "DUT.mid"),
+    and the sources that it drives otherwise than the fixture (`drives`),
+    each once, as the stages of a comparator's search drive its inputs'
+    sources with each stage's differences. The program takes a copy of it
+    as the plan returns (protocol.py, `taken`)."""
 
     analyses: tuple[Analysis, ...]
     probes: tuple[str, ...] = ()

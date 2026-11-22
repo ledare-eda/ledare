@@ -29,7 +29,7 @@ from ledare.schematic.schematic import Block
 from ledare.sim import kernel, rawfile, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.mismatch import Estimated, Unit, Units
-from ledare.sim.simulator import Ac, Analysis, Dc, Op, Result, Tran
+from ledare.sim.simulator import Ac, Analysis, Dc, Noise, Op, Result, Tran
 from ledare.spec import measurement_pb2, preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
@@ -435,8 +435,8 @@ def _text(value: object, what: str) -> str:
 
 
 def _rebuilt(analysis: object) -> Analysis:
-    """`analysis`, one of the framework's, `Op`, `Dc`, `Ac` or `Tran`, made
-    again of its fields, each read once and made a plain float, int or
+    """`analysis`, one of the framework's, `Op`, `Dc`, `Ac`, `Tran` or `Noise`,
+    made again of its fields, each read once and made a plain float, int or
     str, or a dict of them, so that nothing that a type holds in it reaches
     the copy; raises ProtocolError for an analysis of another class, whose
     command the program couldn't hold to one text, or a field of another
@@ -475,16 +475,24 @@ def _rebuilt(analysis: object) -> Analysis:
             None if max_step is None else _real(max_step, "a transient's step's most"),
             method=method,
         )
+    if kind is Noise and isinstance(analysis, Noise):
+        return Noise(
+            _text(analysis.output, "a noise analysis's output"),
+            _text(analysis.source, "a noise analysis's source"),
+            _real(analysis.start_hz, "a noise analysis's start"),
+            _real(analysis.stop_hz, "a noise analysis's stop"),
+            _integer(analysis.points_per_decade, "a noise analysis's points a decade"),
+        )
     raise ProtocolError(
         f"an analysis of {kind.__name__} planned, where the framework's Op, Dc, "
-        "Ac or Tran is"
+        "Ac, Tran or Noise is"
     )
 
 
 def taken(simulation: object) -> Simulation:
     """A copy of `simulation`, as a type planned it, that nothing that the
     type holds reaches: each of its analyses one of the framework's, `Op`,
-    `Dc`, `Ac` or `Tran`, made again of its fields as plain values
+    `Dc`, `Ac`, `Tran` or `Noise`, made again of its fields as plain values
     (`_rebuilt`); its probes, plain strings; and its drives, each its
     source's name and its value's bytes. Each of its fields is read once.
     Raises ProtocolError for a simulation of another class, an analysis of

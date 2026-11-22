@@ -34,7 +34,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from numbers import Real
+from numbers import Integral, Real
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, Protocol, assert_never
@@ -62,6 +62,23 @@ from ledare.sim.tolerances import DEFAULT_RELTOL_OPTION, STATIC_RELTOL_OPTION
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_NET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\[\]]*")
+_NOISE_VECTORS = (
+    "onoise_spectrum",
+    "inoise_spectrum",
+    "onoise_total",
+    "inoise_total",
+)
+_MAX_NGSPICE_INT = (1 << 31) - 1
+# Bounds on a Noise sweep's frequencies: far from float64 underflow/overflow
+# (ngspice overflows its decade step near 1e308 and loops indefinitely), and a
+# relative span wide enough that ngspice's decimal parser (which can differ by
+# a few ULPs from IEEE-754) always sees a band and creates both noise plots so
+# `setplot previous` selects the spectra plot.
+_NOISE_MIN_HZ = 1e-100
+_NOISE_MAX_HZ = 1e100
+_NOISE_MIN_RELATIVE_SPAN = 1e-12
+
 
 IntegrationMethod = Literal["trapezoidal", "gear"]
 
@@ -193,6 +210,84 @@ class Tran:
     plot_prefix = "transient analysis"
 
 
+@dataclass(frozen=True)
+class Noise:
+    """Small-signal noise at `output`, a net of the testbench's own, and
+    the same referred to `source`, a voltage source of its own, at the
+    testbench's DC operating point, logarithmic in frequency."""
+
+    output: str
+    source: str
+    start_hz: float
+    stop_hz: float
+    points_per_decade: int = 20
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.output, str) or _NET_NAME.fullmatch(self.output) is None:
+            raise ValueError(f"invalid noise output net name {self.output!r}")
+        if (
+            not isinstance(self.source, str)
+            or _SOURCE_NAME.fullmatch(self.source) is None
+        ):
+            raise ValueError(f"invalid noise source name {self.source!r}")
+        for label, value in (
+            ("start_hz", self.start_hz),
+            ("stop_hz", self.stop_hz),
+        ):
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise ValueError(f"noise {label} must be a positive finite real number")
+            try:
+                number = float(value)
+            except OverflowError as error:
+                raise ValueError(
+                    f"noise {label} must be a positive finite real number"
+                ) from error
+            if not math.isfinite(number) or not (
+                _NOISE_MIN_HZ <= number <= _NOISE_MAX_HZ
+            ):
+                raise ValueError(
+                    f"noise {label} must be a positive finite real number between "
+                    f"{_NOISE_MIN_HZ:g} and {_NOISE_MAX_HZ:g} Hz"
+                )
+            object.__setattr__(self, label, number)
+        if self.stop_hz < self.start_hz * (1.0 + _NOISE_MIN_RELATIVE_SPAN):
+            raise ValueError(
+                f"noise stop_hz ({self.stop_hz}) must exceed start_hz "
+                f"({self.start_hz}) by at least a relative span of "
+                f"{_NOISE_MIN_RELATIVE_SPAN:g}"
+            )
+        if isinstance(self.points_per_decade, bool) or not isinstance(
+            self.points_per_decade, Integral
+        ):
+            raise ValueError("noise points_per_decade must be a positive integer")
+        points = int(self.points_per_decade)
+        if not (1 <= points <= _MAX_NGSPICE_INT):
+            raise ValueError(
+                f"noise points_per_decade must be between 1 and {_MAX_NGSPICE_INT}"
+            )
+        object.__setattr__(self, "points_per_decade", points)
+
+    def command(self) -> str:
+        # ngspice 47 refuses noise on KLU (`option sparse` before and
+        # `option klu` after switch the solver within a session) and creates
+        # two plots, the totals' last, so `setplot previous` selects the
+        # spectra's for the `write` that follows. `unset sqrnoise` ensures
+        # amplitude spectral density in V/sqrt(Hz) even if a PDK's spiceinit
+        # sets `sqrnoise`.
+        return (
+            f"{DEFAULT_RELTOL_OPTION}\n"
+            "unset sqrnoise\n"
+            "option sparse\n"
+            f"noise v({self.output}) V{self.source} dec "
+            f"{self.points_per_decade} "
+            f"{_number(self.start_hz)} {_number(self.stop_hz)}\n"
+            "option klu\n"
+            "setplot previous"
+        )
+
+    plot_prefix = "noise spectral density curves"
+
+
 class Analysis(Protocol):
     @property
     def plot_prefix(self) -> str: ...
@@ -252,6 +347,21 @@ class Result:
     def scalar_i(self, source: str) -> float:
         """The current through a source in an operating point analysis."""
         return float(np.real(self.i(source))[0])
+
+    @property
+    def onoise(self) -> npt.NDArray[np.float64]:
+        """The output noise spectral density of a noise analysis, in V/sqrt(Hz)."""
+        vector = np.real(self._vector("onoise_spectrum")).astype(np.float64)
+        vector.setflags(write=False)
+        return vector
+
+    @property
+    def inoise(self) -> npt.NDArray[np.float64]:
+        """The input-referred noise spectral density of a noise analysis,
+        in V/sqrt(Hz)."""
+        vector = np.real(self._vector("inoise_spectrum")).astype(np.float64)
+        vector.setflags(write=False)
+        return vector
 
 
 # The passive corner of typical resistors and capacitors, at which a
@@ -716,7 +826,13 @@ class _Simulator:
         lines.append(circuit)
         lines.append(".control")
         lines.append("set filetype=binary")
-        save = "save " + " ".join(_saved(bench, probes, descriptor))
+        for analysis in analyses:
+            if isinstance(analysis, Noise):
+                _check_noise(bench, analysis)
+        saved = _saved(bench, probes, descriptor)
+        if any(isinstance(a, Noise) for a in analyses):
+            saved.extend(_NOISE_VECTORS)
+        save = "save " + " ".join(saved)
         # ngspice seeds its random numbers from its process ID at startup, so
         # the values drawn while loading the deck are not reproducible. Each
         # seed draws its own with setseed and mc_source instead. (A
@@ -985,6 +1101,55 @@ class _Simulator:
         return self.run(
             bench, [Tran(step_s, stop_s, max_step_s, method=method)], probes
         )[0]
+
+    def noise(
+        self,
+        bench: Block,
+        output: str,
+        source: str,
+        start_hz: float,
+        stop_hz: float,
+        points_per_decade: int = 20,
+        probes: Sequence[str] = (),
+    ) -> Result:
+        return self.run(
+            bench,
+            [Noise(output, source, start_hz, stop_hz, points_per_decade)],
+            probes,
+        )[0]
+
+
+def _check_noise(bench: Block, analysis: Noise) -> None:
+    """Checks that `analysis`'s output net and voltage source belong to
+    `bench`'s top module."""
+    module = bench.module
+    grounds = {p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND}
+    if analysis.output not in module.netlist.nets:
+        raise SimulationError(
+            f"noise output {analysis.output!r} is not a net of {bench.name}"
+        )
+    if analysis.output in grounds:
+        raise SimulationError(
+            f"noise output {analysis.output!r} is ground of {bench.name}"
+        )
+    devices = {device.name: device for device in module.netlist.devices}
+    device = devices.get(analysis.source)
+    if device is None:
+        raise SimulationError(
+            f"noise source {analysis.source!r} is not a top-level device of "
+            f"{bench.name}; use the exact schematic source name"
+        )
+    if device.WhichOneof("kind") != "voltage_source":
+        raise SimulationError(
+            f"noise source {analysis.source!r} of {bench.name} is "
+            f"{device.WhichOneof('kind')}, not a voltage source"
+        )
+    ac_magnitude = device.voltage_source.value.ac_magnitude
+    if not math.isfinite(ac_magnitude) or ac_magnitude == 0:
+        raise SimulationError(
+            f"noise source {analysis.source!r} of {bench.name} needs a nonzero "
+            f"finite AC magnitude, got {ac_magnitude!r}"
+        )
 
 
 def _source_commands(bench: Block, sources: Mapping[str, float]) -> list[str]:
