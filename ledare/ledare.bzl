@@ -674,10 +674,9 @@ def _block_impl(ctx):
     providers = _forwarded(code)
 
     # A block's layout is one of a stick diagram, a procedural layout and
-    # Python; a diagram places children in rows of cells, and a script
-    # draws a leaf block alone (decisions/blocks.md, "A block's layout is
-    # its stick diagram, its procedural layout or Python, one of them:
-    # ...").
+    # Python; a diagram and a script place children in rows of cells
+    # (decisions/blocks.md, "A block's layout is its stick diagram, its
+    # procedural layout or Python, one of them: ...").
     if ctx.file.diagram and ctx.file.layout_script:
         fail("%s: its layout is both a stick diagram, `%s`, and a procedural layout, `%s`, but a block's layout is one of them" % (
             ctx.attr.block,
@@ -695,11 +694,6 @@ def _block_impl(ctx):
             ctx.attr.block,
             ctx.file.layout_script.basename,
             ctx.attr.layout,
-        ))
-    if ctx.file.layout_script and ctx.attr.children:
-        fail("%s: it places other blocks (`children`), but its layout is a procedural layout, `layout = \"%s\"`, which draws a leaf block alone: draw it from a stick diagram, whose row of cells (`cells(...)`) places its children, or in Python with `layout_py` and `layout_py_srcs`, placing each child's cell with `Cell.place`, until a script can place them" % (
-            ctx.attr.block,
-            ctx.file.layout_script.basename,
         ))
     if ctx.file.diagram and not ctx.file.diagram_descriptors:
         fail("%s: a block with a stick diagram needs the descriptor set of its code's protos, `diagram_descriptors`" % ctx.label)
@@ -2471,10 +2465,9 @@ def ledare_block(
         framework's build actions draw its layout, no Python of the
         block's, or None (docs/layout.md, "Drawing a block from its stick
         diagram"; docs/procedural_layouts.md). Never with `layout_py`:
-        the block's `name` fails to build, saying why, beside it, and
-        beside `children` for a script, which draws a leaf block alone; a
-        diagram places its `children` in rows of cells, as the cells that
-        their own layouts drew. Its layout's targets
+        the block's `name` fails to build, saying why, beside it; a
+        diagram or a script places its `children` in rows of cells, as the
+        cells that their own layouts drew. Its layout's targets
         are a Python layout's. Of a diagram, on each process
         `name_<pdk>_stick` holds what each action wrote, the rows'
         declarations, the rows placed and the expansion, as text too; the
@@ -2825,8 +2818,7 @@ def ledare_block(
 
     # Its layout, a stick diagram or a procedural layout (`layout`), told
     # apart by its extension, or Python (`layout_py`); the block's `name`
-    # fails to build where it names both (`_block`), as where a diagram's
-    # or a script's block names children. Its BUILD file fails to load
+    # fails to build where it names both (`_block`). Its BUILD file fails to load
     # where `layout` is neither a `.stk` nor a `.stk.star` file of its package
     # (`layout_problem` in ledare/layout_file.bzl). A schematic is a
     # `.schi` or a `.schi.star` file, so no layout is its schematic too.

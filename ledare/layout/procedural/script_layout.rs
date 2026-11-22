@@ -17,7 +17,7 @@
 //!     --parameters=<parameters.binpb> --circuit=<schematic_circuit.binpb>
 //!     --pdk-descriptor=<pdk descriptor.binpb>
 //!     --declarations=<out> --rows-statements=<out> --rows=<out>
-//!     --expanded=<out> --text=<out>
+//!     --expanded=<out> --text=<out> [--cells=<a child's cells.binpb> ...]
 //! ```
 //!
 //! `--name`, `blocks/x/x.stk.star`, is the path that the script's places
@@ -26,7 +26,10 @@
 //! `--parameters-text` names (`# proto-message:`), as the build writes a
 //! block's parameters. `--circuit` is the circuit from the block's
 //! schematic, a binary `ledare.Package`, and `--pdk-descriptor` the PDK's
-//! descriptor, binary.
+//! descriptor, binary. Each `--cells`, given once for each child, none for
+//! a leaf, is a binary `ledare.Library`, the cells that a child's own layout
+//! drew, which the script's rows of cells place, as Stick's rows step,
+//! place_rows, is given them.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -35,6 +38,7 @@ use std::sync::Arc;
 use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use procedural_layout::{Inputs, describe, run};
@@ -55,12 +59,24 @@ const FLAGS: &[&str] = &[
     "--text",
 ];
 
-fn flags() -> Result<BTreeMap<&'static str, String>, String> {
+/// The flag given once for each child, in the order given.
+const CELLS: &str = "--cells";
+
+/// Each flag's value, by its flag, every one of [`FLAGS`] once; and the
+/// values of [`CELLS`], in the order given.
+type Flags = (BTreeMap<&'static str, String>, Vec<String>);
+
+fn flags() -> Result<Flags, String> {
     let mut flags = BTreeMap::new();
+    let mut cells = Vec::new();
     for arg in std::env::args().skip(1) {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
+        if flag == CELLS {
+            cells.push(value.to_string());
+            continue;
+        }
         let Some(known) = FLAGS.iter().find(|known| **known == flag) else {
             return Err(format!("{flag} is no flag of script_layout"));
         };
@@ -71,7 +87,7 @@ fn flags() -> Result<BTreeMap<&'static str, String>, String> {
     if let Some(missing) = FLAGS.iter().find(|flag| !flags.contains_key(**flag)) {
         return Err(format!("{missing} is required"));
     }
-    Ok(flags)
+    Ok((flags, cells))
 }
 
 fn read_file(path: &str) -> Result<Vec<u8>, String> {
@@ -98,7 +114,7 @@ fn main() -> ExitCode {
 }
 
 fn main_run() -> Result<bool, String> {
-    let flags = flags()?;
+    let (flags, cells) = flags()?;
     let flag = |name: &str| flags[name].as_str();
     let text_path = flag("--parameters-text");
     let message = stated_parameters::message_of(&text_of(text_path)?, text_path)?;
@@ -117,7 +133,11 @@ fn main_run() -> Result<bool, String> {
     let pdk: Pdk = decoded(flag("--pdk-descriptor"))?;
     let text = text_of(flag("--script"))?;
     let name = flag("--name");
-    let inputs = Inputs::new(name, text, parameters, package, pdk)?;
+    let cells = cells
+        .iter()
+        .map(|path| decoded(path))
+        .collect::<Result<Vec<Library>, String>>()?;
+    let inputs = Inputs::new(name, text, parameters, package, pdk)?.with_cells(cells);
     match run(&inputs) {
         Ok(outputs) => {
             let file = name.rsplit('/').next().unwrap_or(name);

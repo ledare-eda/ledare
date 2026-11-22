@@ -583,7 +583,10 @@ def _script_actions(ctx, info, pdk, drawn):
     which places the rows again, fails where they differ from the host's,
     states the statements, lowers the graph once and finishes
     (decisions/routing.md, "A block's procedural layout is drawn
-    by two build actions, ...").
+    by two build actions, ..."). A parent's children's cells, which its
+    rows of cells place, go to both, each child's Library as its own
+    layout action drew it, as a diagram's go to its rows' step and its
+    drawing: the host's `--cells`, the drawing's `--child-cells`.
 
     Args:
       ctx: The rule's context.
@@ -607,6 +610,8 @@ def _script_actions(ctx, info, pdk, drawn):
     circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
     descriptor = ctx.file.pdk_descriptor
     variant = [script.descriptors, parameters_text, parameters, circuit, descriptor]
+    children = _children_cells(info, pdk)
+    cells = [c for _, _, c in children]
     ctx.actions.run(
         executable = ctx.attr._script_layout[DefaultInfo].files_to_run,
         arguments = [
@@ -624,8 +629,8 @@ def _script_actions(ctx, info, pdk, drawn):
             "--rows=" + rows.path,
             "--expanded=" + expanded.path,
             "--text=" + text.path,
-        ],
-        inputs = [script.file] + variant,
+        ] + ["--cells=" + c.path for c in cells],
+        inputs = [script.file] + variant + cells,
         outputs = [declarations, statements, rows, expanded, text],
         mnemonic = "LedareScriptLayout",
         progress_message = "Evaluating the procedural layout of %{label}",
@@ -653,10 +658,14 @@ def _script_actions(ctx, info, pdk, drawn):
             "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
+        ] + [
+            # Each child's target, which errors name, and its cells.
+            "--child-cells=%s|%s" % (child.block, c.path)
+            for _, child, c in children
         ],
         # The script too, which it reads to place a conflict of the
         # lowering's at its lines, as a diagram's drawing reads the diagram.
-        inputs = [script.file, declarations, statements, rows, expanded] + variant,
+        inputs = [script.file, declarations, statements, rows, expanded] + variant + cells,
         outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
         # With the PATH that genrules have, as a Python layout's action.
         use_default_shell_env = True,
@@ -682,7 +691,7 @@ def _block_layout_impl(ctx):
     # which it places rather than drawing them (child_cells.py): each by its
     # field, its target, its schematic generator and its parameters, which
     # find its cells (`_python_action`), or, for a diagram's rows of cells,
-    # by its module alone (`_stick_actions`). A script's block places none.
+    # by its module alone (`_stick_actions`, `_script_actions`).
     if not info.diagram and not info.layout_script:
         _python_action(ctx, info, pdk, parameters_file, drawn, outputs)
     _fill(ctx, pdk, drawn)

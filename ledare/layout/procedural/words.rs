@@ -11,11 +11,12 @@
 //!
 //! Here, what a script reads beside its rows: `pdk`, `rules` and
 //! `matched_nets`, which its top level may call too; the rows' words and
-//! `place_rows` are rows.rs', the routing's routing.rs' and images.rs', and
-//! the statements' stating.rs', each of which runs in `layout()` alone:
-//! `host_words` gives them as the program's words, refused at the top
-//! level before their arguments bind (`procedural_host::program_words`),
-//! and each call starts from `layout_call`, which refuses it there too.
+//! `place_rows` are rows.rs', the rows of cells' cells.rs', the routing's
+//! routing.rs' and images.rs', and the statements' stating.rs', each of
+//! which runs in `layout()` alone: `host_words` gives them as the program's
+//! words, refused at the top level before their arguments bind
+//! (`procedural_host::program_words`), and each call starts from
+//! `layout_call`, which refuses it there too.
 
 use procedural_host::{Call, described, no_keywords, program_words, str_of};
 use starlark::environment::GlobalsBuilder;
@@ -133,12 +134,14 @@ fn reading_words(builder: &mut GlobalsBuilder) {
 
 /// Every word of the host's own: what a script reads beside its rows; and
 /// as the program's words, refused at the top level before their arguments
-/// bind (`program_words`), the rows' words (rows.rs), the routing's
-/// (routing.rs, images.rs) and the statements' (stating.rs).
+/// bind (`program_words`), the rows' words (rows.rs), the rows of cells'
+/// (cells.rs), the routing's (routing.rs, images.rs) and the statements'
+/// (stating.rs).
 pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
     reading_words(builder);
     for words in [
         crate::rows::rows_words,
+        crate::cells::cells_words,
         crate::routing::routing_words,
         crate::images::image_words,
         crate::stating::statement_words,

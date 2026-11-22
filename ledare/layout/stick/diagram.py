@@ -1858,7 +1858,7 @@ class DiagramLayout:
         key = (
             parameters.SerializeToString(deterministic=True),
             id(pdk),
-            _children_digest(children),
+            children_digest(children),
         )
         entry = self._cache.get(key)
         if entry is None:
@@ -1904,9 +1904,8 @@ class DiagramLayout:
 
     def _check(self, block: Block, children: ChildCells | None) -> None:
         """A LayoutError, naming what to pass, where `children` lack the
-        cells of a module that `block` places."""
-        given = {c.library.top for c in children or ()}
-        missing = sorted({b.name for b in block.blocks.values()} - given)
+        cells of a module that `block` places (`missing_children`)."""
+        missing = missing_children(block, children)
         if missing:
             raise LayoutError(
                 f"{self.diagram.block}: {block.name} places {', '.join(missing)}, "
@@ -1918,7 +1917,16 @@ class DiagramLayout:
             )
 
 
-def _children_digest(children: ChildCells | None) -> bytes:
+def missing_children(block: Block, children: ChildCells | None) -> list[str]:
+    """The modules that `block` places whose cells `children` lack, sorted:
+    those that a parent drawn in a tool's process, from its diagram or its
+    script, is to be given, as the build gives its actions the cells that
+    the children's layout actions drew."""
+    given = {c.library.top for c in children or ()}
+    return sorted({b.name for b in block.blocks.values()} - given)
+
+
+def children_digest(children: ChildCells | None) -> bytes:
     """What of `children` a parent's cell is drawn from, for its cache: the
     SHA-256 of their Libraries' bytes, in a fixed order, however they were
     given."""

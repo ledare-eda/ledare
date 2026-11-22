@@ -1,13 +1,16 @@
 //! What the crate's tests share: the fixtures' inputs, the parameters of
 //! fixtures/parameters.txtpb, the circuit of circuits/gf180mcuD.txtpb and
 //! gf180mcuD's descriptor, and a script's outcome with them, as the
-//! fixtures' golden file holds one.
+//! fixtures' golden file holds one; and those of the fixtures of rows of
+//! cells, the rows' fixtures' DAC on sky130A with its children's cells and
+//! fixtures/cells.txtpb's parameters.
 
 use std::sync::Arc;
 
 use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 
@@ -26,8 +29,9 @@ fn runfile(variable: &str) -> Vec<u8> {
     std::fs::read(file).expect("a runfile")
 }
 
-/// The fixtures' parameters.
-pub(crate) fn parameters() -> DynamicMessage {
+/// The fixtures' parameters of the file that the environment variable
+/// `variable` names.
+fn parameters_of(variable: &str) -> DynamicMessage {
     let pool = DescriptorPool::decode(&runfile("PROCEDURAL_LAYOUT_TEST_DESCRIPTORS"))
         .expect("a descriptor set");
     let mut message = DynamicMessage::new_by_name(
@@ -36,9 +40,14 @@ pub(crate) fn parameters() -> DynamicMessage {
     )
     .expect("the fixtures' message");
     message
-        .merge(&runfile("PARAMETERS"))
+        .merge(&runfile(variable))
         .expect("the fixtures' parameters");
     message
+}
+
+/// The fixtures' parameters.
+pub(crate) fn parameters() -> DynamicMessage {
+    parameters_of("PARAMETERS")
 }
 
 /// The fixtures' circuit on gf180mcuD.
@@ -60,6 +69,36 @@ pub(crate) fn inputs(text: &str) -> Inputs {
 /// writes them, or each error rendered at its place.
 pub(crate) fn outcome(text: &str) -> String {
     match run(&inputs(text)) {
+        Ok(outputs) => describe(&outputs, NAME, text),
+        Err(diagnostics) => diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.render(NAME, text))
+            .collect(),
+    }
+}
+
+/// The inputs of `text` with the fixtures of rows of cells' parameters, the
+/// DAC's circuit, sky130A's descriptor and the DAC's children's cells.
+pub(crate) fn dac_inputs(text: &str) -> Inputs {
+    let cells = ["LATCH", "HALF"]
+        .iter()
+        .map(|variable| Library::decode_from_slice(&runfile(variable)).expect("a child's cells"))
+        .collect();
+    Inputs::new(
+        NAME,
+        text.to_string(),
+        parameters_of("CELLS_PARAMETERS"),
+        Package::decode_from_slice(&runfile("DAC")).expect("a package"),
+        Pdk::decode_from_slice(&runfile("SKY130A")).expect("a descriptor"),
+    )
+    .expect("the inputs")
+    .with_cells(cells)
+}
+
+/// What `text` gives with the DAC's inputs (`dac_inputs`), as `outcome`
+/// gives it.
+pub(crate) fn dac_outcome(text: &str) -> String {
+    match run(&dac_inputs(text)) {
         Ok(outputs) => describe(&outputs, NAME, text),
         Err(diagnostics) => diagnostics
             .iter()

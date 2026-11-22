@@ -1,10 +1,13 @@
 //! Evaluates each of the host's fixtures (fixtures/*.stk.star) with
 //! procedural_layout_test.proto's parameters, fixtures/parameters.txtpb or
 //! the fixture's own beside it, on gf180mcuD, with its circuit,
-//! circuits/gf180mcuD.txtpb, and a fixture whose name starts with
-//! `each_pdk_` on each PDK, with that PDK's circuit; and compares what
-//! comes of each with fixtures_golden.txt: its outputs as `describe` writes
-//! them, or each error rendered at its place.
+//! circuits/gf180mcuD.txtpb, a fixture whose name starts with `each_pdk_`
+//! on each PDK, with that PDK's circuit, and a fixture whose name starts
+//! with the prefix of `--cells` on that flag's PDK, with its circuit, the
+//! cells of the blocks that the circuit places, which its rows of cells
+//! place, and its parameters; and compares what comes of each with fixtures_golden.txt:
+//! its outputs as `describe` writes them, or each error rendered at its
+//! place.
 //!
 //! `bazel run //ledare/layout/procedural:fixtures_test -- --update` writes
 //! the golden file into the source tree.
@@ -18,6 +21,7 @@ use std::sync::Arc;
 use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use procedural_layout::{Inputs, describe, run};
@@ -34,17 +38,19 @@ fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
 }
 
-/// What evaluating `text`, the fixture `name`, gives, as the golden file
-/// holds it.
+/// What evaluating `text`, the fixture `name`, gives with the cells `cells`,
+/// as the golden file holds it.
 fn outcome(
     name: &str,
     text: &str,
     parameters: DynamicMessage,
     package: Package,
     pdk: Pdk,
+    cells: Vec<Library>,
 ) -> String {
     let inputs = Inputs::new(name, text.to_string(), parameters, package, pdk)
-        .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"));
+        .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"))
+        .with_cells(cells);
     match run(&inputs) {
         Ok(outputs) => describe(&outputs, name, text),
         Err(diagnostics) => diagnostics
@@ -57,6 +63,9 @@ fn outcome(
 fn main() -> ExitCode {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
     let mut pdks: Vec<(String, String, String)> = Vec::new();
+    // The fixtures of rows of cells: their names' prefix, their PDK, its
+    // descriptor, their circuit and the cells that it places.
+    let mut cells_flag: Option<(String, String, String, String, Vec<String>, String)> = None;
     let mut update = false;
     let mut fixtures = Vec::new();
     for arg in std::env::args().skip(1) {
@@ -73,6 +82,23 @@ fn main() -> ExitCode {
                 descriptor.to_string(),
                 circuit.to_string(),
             ));
+        } else if let Some(given) = arg.strip_prefix("--cells=") {
+            let parts: Vec<&str> = given.split(':').collect();
+            let [prefix, name, descriptor, circuit, libraries, parameters] = parts[..] else {
+                eprintln!(
+                    "--cells={given}: not --cells=<prefix>:<pdk>:<descriptor>:<circuit>:\
+                     <library>,...:<parameters>"
+                );
+                return ExitCode::from(2);
+            };
+            cells_flag = Some((
+                prefix.to_string(),
+                name.to_string(),
+                descriptor.to_string(),
+                circuit.to_string(),
+                libraries.split(',').map(String::from).collect(),
+                parameters.to_string(),
+            ));
         } else if let Some((flag, value)) = arg.split_once('=')
             && flag.starts_with("--")
         {
@@ -85,7 +111,9 @@ fn main() -> ExitCode {
         flags.get(name).cloned().unwrap_or_else(|| {
             eprintln!(
                 "usage: fixtures_test --descriptors=PATH --parameters=PATH --golden=PATH \
-                 --pdk=NAME:DESCRIPTOR:CIRCUIT... [--update] FIXTURE[:PARAMETERS]..."
+                 --pdk=NAME:DESCRIPTOR:CIRCUIT... \
+                 [--cells=PREFIX:NAME:DESCRIPTOR:CIRCUIT:LIBRARY,...:PARAMETERS] [--update] \
+                 FIXTURE[:PARAMETERS]..."
             );
             std::process::exit(2)
         })
@@ -114,6 +142,17 @@ fn main() -> ExitCode {
         eprintln!("fixtures_test: no --pdk");
         return ExitCode::from(2);
     };
+    let cells_process = cells_flag.map(
+        |(prefix, name, descriptor, circuit, libraries, parameters)| {
+            let pdk = Pdk::decode_from_slice(&read(&descriptor)).expect("a PDK's descriptor");
+            let package = Package::decode_from_slice(&read(&circuit)).expect("a circuit");
+            let cells: Vec<Library> = libraries
+                .iter()
+                .map(|path| Library::decode_from_slice(&read(path)).expect("a child's cells"))
+                .collect();
+            (prefix, name, pdk, package, cells, parameters)
+        },
+    );
     fixtures.sort();
     let mut actual = String::from(
         "# What each fixture of fixtures/ gives, or its errors, as fixtures_test writes it.\n",
@@ -128,6 +167,20 @@ fn main() -> ExitCode {
             .and_then(|name| name.to_str())
             .expect("a fixture's name");
         let text = String::from_utf8(read(script)).expect("a fixture in UTF-8");
+        if let Some((prefix, process, pdk, package, cells, parameters)) = &cells_process
+            && name.starts_with(prefix.as_str())
+        {
+            let shown = outcome(
+                name,
+                &text,
+                parameters_of(parameters),
+                package.clone(),
+                pdk.clone(),
+                cells.clone(),
+            );
+            let _ = write!(actual, "\n== {name} on {process}\n{shown}");
+            continue;
+        }
         let on: Vec<&(String, Pdk, Package)> = if name.starts_with(EACH_PDK) {
             processes.iter().collect()
         } else {
@@ -145,6 +198,7 @@ fn main() -> ExitCode {
                 parameters_of(&parameters),
                 package.clone(),
                 pdk.clone(),
+                Vec::new(),
             );
             let _ = write!(actual, "\n== {heading}\n{shown}");
         }

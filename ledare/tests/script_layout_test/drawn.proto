@@ -20,4 +20,9 @@ message DrawnParameters {
 
   // The nets whose connections keep single cuts, with why.
   repeated ledare.SingleCuts single_cuts = 3;
+
+  // Whether the cell abuts its neighbours at its top and bottom edges
+  // (`abut`), keeping its other shapes their margins from them, as a parent
+  // that stands it edge to edge with another, their pins meeting, needs.
+  bool abut = 4;
 }

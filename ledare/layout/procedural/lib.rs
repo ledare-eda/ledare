@@ -7,14 +7,17 @@
 //! placed, and the `Expanded`; or the script's errors at their places.
 //!
 //! - [`Inputs`] are the script's name and text, the variant's parameters,
-//!   the circuit from the block's schematic and the PDK's descriptor.
+//!   the circuit from the block's schematic, the PDK's descriptor and the
+//!   cells of the blocks that its rows of cells place.
 //! - [`run`] states the parameters' statements, then evaluates the script:
 //!   its rows' words record each row's declaration as it is called, made
 //!   and checked by the rows' crate's own constructors and checks, as
-//!   Stick's expansion makes a diagram's; `place_rows`, once, places them
-//!   by the request that the rows' inputs' crate derives
-//!   (`rows_inputs::request`) and checks their pairs against the
-//!   schematic's, and gives the placed rows; the routing's words make the
+//!   Stick's expansion makes a diagram's, a row of cells' among them, and
+//!   the meets and the fill's groups of rows of cells (cells.rs);
+//!   `place_rows`, once, places them by the request that the rows' inputs'
+//!   crate derives (`rows_inputs::request`), with the children's cells, and
+//!   checks their pairs against the schematic's, and gives the placed rows,
+//!   a cell's pins among their pins; the routing's words make the
 //!   things of the routing IR on them, each written into the graph at its
 //!   call with its provenance, and give their handles (routing.rs,
 //!   images.rs, things.rs, handles.rs); the statements' words state each
@@ -46,6 +49,7 @@
 
 #![deny(missing_docs)]
 
+mod cells;
 mod checks;
 mod describe;
 mod handles;

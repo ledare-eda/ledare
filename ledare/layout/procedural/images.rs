@@ -302,6 +302,10 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 source.len(),
                 if source.len() == 1 { "" } else { "s" }
             );
+            // The centre's terminals, which the lowering reads as the
+            // graph's pins: a terminal at a cell's pin enters the graph with
+            // what meets it, an image about it among those.
+            routing.write(&[about.0.clone(), about.1.clone()]);
             let thing = routing.make(
                 name,
                 &call.place,

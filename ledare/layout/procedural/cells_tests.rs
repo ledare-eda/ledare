@@ -1,0 +1,161 @@
+//! Tests of the rows of cells' words, on the rows' fixtures' DAC and its
+//! children's cells (testing.rs, `dac_inputs`): the words refused at the
+//! top level, a cell's pins in the placed rows, a terminal at one that the
+//! graph holds once something meets it, and what `export` of one, a meet
+//! and an `exclude_fill` write, as Stick's expansion writes a diagram's.
+
+use crate::run;
+use crate::testing::{dac_inputs, dac_outcome, program, top_level};
+
+/// The DAC's rows: its comparator above its arrays, abutting, and the
+/// arrays' top plates meeting the comparator's inputs.
+const DAC: &str = "comparator = cells(\"comparator\", \"XC\")\n\
+     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+     meet(contact_set(\"comparator\", \"topp\"), contact_set(left(\"arrays\"), \"topp\"))\n\
+     meet(contact_set(\"comparator\", \"topn\"), contact_set(right(\"arrays\"), \"topn\"))\n\
+     rows = place_rows([comparator, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n";
+
+/// The first line of what `text` gives with the DAC's inputs.
+fn dac_error(text: &str) -> String {
+    dac_outcome(text)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[test]
+fn the_rows_of_cells_words_are_refused_at_the_top_level() {
+    for (word, call) in [
+        ("cells", "cells(\"comparator\", \"XC\")"),
+        ("left", "left(\"arrays\")"),
+        ("right", "right(\"arrays\")"),
+        ("contact_set", "contact_set(\"comparator\", \"topp\")"),
+        ("meet", "meet(1, 2)"),
+        ("exclude_fill", "exclude_fill(\"arrays\", why = \"w\")"),
+    ] {
+        let shown = dac_error(&top_level(&format!("x = {call}")));
+        assert!(
+            shown.contains(&format!("`{word}` is called at the script's top level")),
+            "{word}: {shown}"
+        );
+    }
+}
+
+#[test]
+fn a_cells_pins_are_among_the_placed_rows_pins_by_row_instance_and_port() {
+    let text = program(&format!(
+        "{DAC}fail(\" \".join(sorted([n for n in rows.pins if n.startswith(\"arrays.\")])))"
+    ));
+    assert!(
+        dac_error(&text).ends_with(": arrays.XN.top arrays.XN.vss arrays.XP.top arrays.XP.vss"),
+        "{}",
+        dac_error(&text)
+    );
+}
+
+#[test]
+fn a_cells_pin_enters_the_graph_with_what_meets_it() {
+    // The pin that `export` alone names passes through, and is no node; the
+    // one that a landing stands at is a node, after the landing.
+    let text = program(&format!(
+        "{DAC}[vdd] = contacts(\"comparator\", \"vdd\")\n\
+         export(\"vdd\", vdd)\n\
+         [vss] = contacts(\"comparator\", \"vss\")\n\
+         rise = land(\"vss_rise\", vss, top = \"m2\")\n\
+         segment(\"vss_up\", rise, boundary(\"vss_top\", layer = \"m2\", side = \"top\"), \
+         layer = \"m2\", direction = \"up\")\n"
+    ));
+    let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let graph = outputs
+        .expanded
+        .graph
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
+    let names: Vec<String> = graph
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) => p.name.clone(),
+            Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => v.name.clone(),
+            Some(graph_rust_proto::ledare::routing::node::Kind::Boundary(b)) => b.name.clone(),
+            _ => String::new(),
+        })
+        .collect();
+    assert_eq!(names, ["vss_rise", "comparator.XC.vss", "vss_top"]);
+    assert!(graph.exports.is_empty(), "{:?}", graph.exports);
+    let passed = &outputs.expanded.passed;
+    assert_eq!(passed.len(), 1);
+    assert_eq!(passed[0].port, "vdd");
+    assert_eq!(passed[0].contacts, ["comparator.XC.vdd"]);
+}
+
+#[test]
+fn exports_of_one_port_are_one_entry_in_their_order() {
+    // As a diagram's `pass_through` writes each port that it passes once,
+    // with its pins row by row.
+    let text = program(&format!(
+        "{DAC}export(\"vss\", terminal(\"a\", source = \"comparator.XC.vss\"))\n\
+         export(\"vdd\", terminal(\"b\", source = \"comparator.XC.vdd\"))\n\
+         for pin in contacts(\"arrays\", \"vss\"):\n    export(\"vss\", pin)\n"
+    ));
+    let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let passed: Vec<(String, Vec<String>)> = outputs
+        .expanded
+        .passed
+        .iter()
+        .map(|p| (p.port.clone(), p.contacts.clone()))
+        .collect();
+    assert_eq!(
+        passed,
+        [
+            (
+                "vss".to_string(),
+                vec![
+                    "comparator.XC.vss".to_string(),
+                    "arrays.XP.vss".to_string(),
+                    "arrays.XN.vss".to_string()
+                ]
+            ),
+            ("vdd".to_string(), vec!["comparator.XC.vdd".to_string()]),
+        ]
+    );
+}
+
+#[test]
+fn a_meet_and_an_exclude_fill_write_the_declarations_and_the_expanded() {
+    let text = program(&format!(
+        "{}exclude_fill(\"comparator\", \"arrays\", why = \"merged\")\n{}",
+        &DAC[..DAC.find("rows = ").unwrap_or(0)],
+        &DAC[DAC.find("rows = ").unwrap_or(0)..]
+    ));
+    let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let meets = &outputs.declarations.meets;
+    assert_eq!(meets.len(), 2);
+    assert_eq!(meets[0].source.as_deref(), Some("test.stk.star:4"));
+    let groups = &outputs.declarations.fill_groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].instances, ["XC", "XP", "XN"]);
+    let exclusions = &outputs.expanded.fill_exclusions;
+    assert_eq!(exclusions[0].members, ["XC", "XP", "XN"]);
+    assert_eq!(exclusions[0].why, "merged");
+    let meetings = &outputs.expanded.meets;
+    assert_eq!(meetings[0].a, ["comparator.XC.inp"]);
+    assert_eq!(meetings[0].b, ["arrays.XP.top"]);
+    assert_eq!(meetings[1].a, ["comparator.XC.inn"]);
+    assert_eq!(meetings[1].b, ["arrays.XN.top"]);
+    assert_eq!(meetings[0].net, "topp");
+}
+
+#[test]
+fn a_landing_takes_a_cells_pin_and_no_other_terminal() {
+    let text = program(&format!(
+        "{DAC}land(\"x\", junction(\"j\", layer = \"m1\"), top = \"m2\")"
+    ));
+    assert!(
+        dac_error(&text).contains("`collector` is the junction `j`: a collector"),
+        "{}",
+        dac_error(&text)
+    );
+}

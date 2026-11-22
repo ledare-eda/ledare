@@ -16,7 +16,11 @@ scripts of drawing/:
 - the pins' places that the parameters state are held to the script's
   `pins_at` (drawing/pinned.stk.star), and a script that places none where the
   parameters state some is refused in a script's words;
-- a schematic that places blocks is refused, as a script draws a leaf;
+- a tap row's rail continued from each of its ends to both edges takes the
+  rail's width, and the rail and its pieces are one pin, its export's `parts`
+  (drawing/railed.stk.star);
+- a schematic that places blocks without its children's cells is refused,
+  naming what to pass, as a diagram's is;
 - what the host writes is read alone, without the drawing (`written`), and
   the drawing gives the `Expanded` that it lowered and what the lowering
   drew (`drawn`), for a tool that reads the routing or inspects the routes;
@@ -39,6 +43,7 @@ from typing import Any
 from python.runfiles import runfiles
 
 from ledare.layout.errors import LayoutError
+from ledare.layout.geometry import Rect
 from ledare.layout.layout_test_pb2 import Pinned, Stated
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.lowering.metric import ConstraintError
@@ -135,6 +140,32 @@ class DrawTest(unittest.TestCase):
     def test_the_block_draws_from_its_script(self) -> None:
         layout = _layout("transistor").draw(Stated(), _gf180())
         self.assertEqual(sorted(p.net for p in layout.cell.pins), ["d", "g", "s"])
+
+    def test_a_rail_continued_to_both_edges_is_one_pin(self) -> None:
+        """A tap row's rail continued from each of its ends, each a terminal
+        of its own, to the cell's left and right edges: the continuations
+        take the rail's height and width, and the rail and its pieces are
+        the source's one pin from edge to edge, the rectangle that the
+        export's `parts` make (drawing/railed.stk.star)."""
+        layout = _layout("railed").draw(Stated(), _gf180())
+        assert layout.native_rows is not None
+        rail = layout.native_rows.pins["ground.rail"].rect
+        box = layout.cell.bbox
+        (pin,) = [p for p in layout.cell.pins if p.net == "s"]
+        self.assertEqual(pin.layer, "m1")
+        self.assertEqual(pin.rect, Rect(box.x0, rail.y0, box.x1, rail.y1))
+        pieces = [
+            s.rect
+            for s in layout.cell.shapes
+            if s.layer == "m1"
+            and s.net == "s"
+            and s.rect.x0 in (box.x0, rail.x1)
+            and s.rect.y0 <= rail.y0
+            and rail.y1 <= s.rect.y1
+        ]
+        self.assertTrue(pieces)
+        for rect in pieces:
+            self.assertEqual((rect.y0, rect.y1), (rail.y0, rail.y1), rect)
 
     def test_the_parameters_single_cuts_are_stated(self) -> None:
         """A script's block states its single cuts in its parameters, which
@@ -235,11 +266,23 @@ class DrawTest(unittest.TestCase):
         ):
             _layout("transistor", pinned).draw(given, pdk)
 
-    def test_a_script_draws_a_leaf(self) -> None:
-        with self.assertRaisesRegex(
-            LayoutError, "a procedural layout draws a leaf block, which places no"
+    def test_a_parent_is_given_its_childrens_cells(self) -> None:
+        """A script whose schematic places blocks, drawn without their
+        cells, is refused before anything runs, naming what to pass, as a
+        diagram's `DiagramLayout` is; its rows of cells place the cells that
+        the children's own layouts drew, given to it (`child_cells.drawn`),
+        as script_layout_test's parent draws them."""
+        for draw in (
+            lambda layout: layout.draw(NoParameters(), _gf180()),
+            lambda layout: layout(NoParameters(), _gf180()),
+            lambda layout: layout.written(NoParameters(), _gf180()),
         ):
-            _layout("transistor", placing).draw(NoParameters(), _gf180())
+            with self.assertRaisesRegex(
+                LayoutError,
+                r"placing_\w+ places stated_\w+, whose cells a procedural layout "
+                r"drawn in a tool's process is given, .*: pass `children`",
+            ):
+                draw(_layout("transistor", placing))
 
     def test_what_the_host_writes_is_read_alone(self) -> None:
         """The host's outputs, read as their messages, without the drawing:

@@ -142,3 +142,9 @@ def layout():
     # on a layer with the layer's blockage, Metal3_BLK and Metal4_BLK, which
     # leaving them open takes off, so that a parent's fill reaches over it.
     leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
+
+    # A variant that a parent stands edge to edge with another, their pins
+    # meeting, keeps its other shapes their margins from its top and bottom
+    # edges, where its pins reach.
+    if p().abut:
+        abut("top", "bottom")

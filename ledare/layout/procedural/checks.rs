@@ -74,11 +74,20 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         met.insert(&export.segment);
         met.extend(export.parts.iter().map(String::as_str));
     }
+    // A terminal at a cell's pin, which the graph holds once something of
+    // it meets the terminal, is met where it holds it, or where `export`
+    // passed it through.
     for thing in &recorder.routing.things {
-        if matches!(thing.kind, Kind::Terminal(_))
-            && recorder.routing.holds(thing)
-            && !met.contains(thing.name.as_str())
-        {
+        let Kind::Terminal(terminal) = &thing.kind else {
+            continue;
+        };
+        let held = recorder.routing.holds(thing);
+        let unmet = if terminal.cell && !held {
+            !recorder.exported.contains(&thing.index)
+        } else {
+            held && !met.contains(thing.name.as_str())
+        };
+        if unmet {
             fail(
                 &thing.place,
                 format!(

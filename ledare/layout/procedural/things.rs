@@ -216,6 +216,11 @@ pub(crate) struct Terminal {
     pub net: String,
     pub layer: String,
     pub rect: Rect,
+    /// Whether its source is a pin of a row of cells' cell, which the graph
+    /// holds only once something of it meets the terminal, as Stick's
+    /// expansion writes a cell's pin at the join that takes it, and which
+    /// `export` passes through as the block's pin (`Expanded.passed`).
+    pub cell: bool,
 }
 
 /// A via between two metals.
@@ -522,7 +527,9 @@ impl Routing {
     }
 
     /// Writes `things` into the graph, and every thing that they hold that
-    /// it doesn't hold yet, in `Design`'s order ([`contents`]).
+    /// it doesn't hold yet, in `Design`'s order ([`contents`]): so a
+    /// terminal at a cell's pin, which its word doesn't write, enters it
+    /// with the first thing written that holds it.
     pub fn write(&mut self, things: &[Arc<Thing>]) {
         let mut stack: Vec<Arc<Thing>> = things.iter().rev().cloned().collect();
         while let Some(thing) = stack.pop() {

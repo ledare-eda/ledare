@@ -6,6 +6,7 @@
 use std::cell::RefCell;
 
 use buffa_descriptor::reflect::DynamicMessage;
+use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Module, Package};
 use expansion_rust_proto::ledare::stick::Expanded;
 use pdk_rust_proto::ledare::Pdk;
@@ -22,8 +23,9 @@ use crate::recorder::Recorder;
 use crate::words;
 
 /// What a script is evaluated with: its name and text, the variant's
-/// parameters, the circuit from the block's schematic and the PDK's
-/// descriptor, whose rules the rows are placed by.
+/// parameters, the circuit from the block's schematic, the PDK's
+/// descriptor, whose rules the rows are placed by, and the cells of the
+/// blocks that its rows of cells place.
 pub struct Inputs {
     script: Script,
     file: String,
@@ -31,6 +33,7 @@ pub struct Inputs {
     package: Package,
     top: usize,
     tech: Tech,
+    cells: Vec<Library>,
 }
 
 impl Inputs {
@@ -62,7 +65,18 @@ impl Inputs {
             package,
             top,
             tech,
+            cells: Vec::new(),
         })
+    }
+
+    /// The inputs given `cells`, the cells of the blocks that the script's
+    /// rows of cells place, each the Library that a child's own layout
+    /// drew, as Stick's rows step is given them (place_rows' `--cells`):
+    /// the rows' placement finds each by its `top`, the module that an
+    /// instance of the circuit names (`PlaceRequest.cells`). None for a
+    /// leaf.
+    pub fn with_cells(self, cells: Vec<Library>) -> Inputs {
+        Inputs { cells, ..self }
     }
 
     /// The path that the script's places and errors give.
@@ -94,14 +108,20 @@ impl Inputs {
     pub(crate) fn tech(&self) -> &Tech {
         &self.tech
     }
+
+    /// The cells of the blocks that the rows of cells place.
+    pub(crate) fn cells(&self) -> &[Library] {
+        &self.cells
+    }
 }
 
 /// What a run gives: what Stick's first three steps give of a diagram, so
 /// that the drawing step reads a script's as it reads a diagram's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Outputs {
-    /// The rows' declarations, one frame of no name, as `place_rows`
-    /// writes them.
+    /// The rows' declarations, one frame of no name, with the meets between
+    /// its rows of cells and the groups of their instances whose fill
+    /// exclusions merge, as `place_rows` writes them.
     pub declarations: Declarations,
     /// The statements that the rows draw by, as stated before the rows were
     /// placed: the parameters' first.
@@ -109,8 +129,11 @@ pub struct Outputs {
     /// The rows as placed.
     pub rows: Rows,
     /// The routing IR and the layout's statements, each name's provenance,
-    /// the abutting edges, the pins' places and the layers left open; its
-    /// frames' index and `freed` empty, as a script has no tracks.
+    /// the abutting edges, the pins' places and the layers left open, and
+    /// of rows of cells the pins passed through, the meets and the fill's
+    /// exclusions; its frames' index and `freed` empty, as a script has no
+    /// tracks, and `unpaired` empty, as an image attaches each of its
+    /// terminals by name.
     pub expanded: Expanded,
 }
 

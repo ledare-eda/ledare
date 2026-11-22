@@ -1,13 +1,16 @@
 //! What a script's calls stated, as the words record it during the run,
 //! and the outputs that it becomes after the checks.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::OpenLayers;
-use expansion_rust_proto::ledare::stick::Expanded;
+use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion, Meeting, PassedPin};
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::Declarations;
 use procedural_host::Place;
+use rows::declarations::Pins;
 use rows::native::{Native, StatedGap};
 use statements::Stated;
 use statements_rust_proto::ledare::{Statement, Statements, TwoCuts, statement, two_cuts};
@@ -50,6 +53,33 @@ pub(crate) struct GapStated {
     pub taken: bool,
 }
 
+/// A meet between two sets of pins of rows of cells as `meet` stated it,
+/// which `place_rows` takes with every other stated before it.
+#[derive(Clone, Debug)]
+pub(crate) struct MeetStated {
+    /// Its sets, `a` of the row above and `b` of the row below.
+    pub a: Pins,
+    pub b: Pins,
+    /// Its text as the script writes it, which names it.
+    pub text: String,
+    /// The call of `meet`.
+    pub place: Place,
+}
+
+/// The rows of cells whose cells' fill exclusions merge, as `exclude_fill`
+/// stated them, which `place_rows` takes with every other stated before it.
+#[derive(Clone, Debug)]
+pub(crate) struct FillStated {
+    /// The rows' names, as given.
+    pub rows: Vec<String>,
+    /// Their instances, row by row, each row's left to right.
+    pub members: Vec<String>,
+    /// Its reason.
+    pub why: String,
+    /// The call of `exclude_fill`.
+    pub place: Place,
+}
+
 /// The rows as `place_rows` placed them.
 #[derive(Clone, Debug)]
 pub(crate) struct Placed {
@@ -62,6 +92,9 @@ pub(crate) struct Placed {
     /// The rows as the statements' check reads them, each one's name, its
     /// frame's and its kind.
     pub checked: Vec<statements::Row>,
+    /// Each meet with the rows' contacts of its two sets, as placed, which
+    /// the drawing checks on the drawn cell (`Expanded.meets`).
+    pub meetings: Vec<Meeting>,
 }
 
 /// Where a statement goes among the outputs.
@@ -129,6 +162,21 @@ pub(crate) struct Recorder {
     pub open_layers: Vec<(OpenLayers, Place)>,
     /// The `no_end_pads` calls whose `at` lists vias, in their order.
     pub at_vias: Vec<AtVias>,
+    /// The meets between rows of cells, in the order of their calls.
+    pub meets: Vec<MeetStated>,
+    /// The rows of cells whose fill exclusions merge, in the order of their
+    /// calls.
+    pub fills: Vec<FillStated>,
+    /// The cells' pins that `export` passes as the block's pins, one entry
+    /// for each port, in the order of its first export, its contacts in the
+    /// order of their exports (`Expanded.passed`).
+    pub passed: Vec<PassedPin>,
+    /// The place of the export of each contact of `passed`, by its name,
+    /// which a second export of it is refused by.
+    pub passed_at: BTreeMap<String, Place>,
+    /// The terminals that `export` passed through, by their index among
+    /// the routing's things, which the checks after the run take as met.
+    pub exported: BTreeSet<usize>,
 }
 
 impl Recorder {
@@ -160,6 +208,11 @@ impl Recorder {
             pins_at: Vec::new(),
             open_layers: Vec::new(),
             at_vias: Vec::new(),
+            meets: Vec::new(),
+            fills: Vec::new(),
+            passed: Vec::new(),
+            passed_at: BTreeMap::new(),
+            exported: BTreeSet::new(),
         }
     }
 
@@ -190,8 +243,11 @@ impl Recorder {
     /// statements, the parameters' first; and the `Expanded`, its graph in
     /// the order of the calls with each name's provenance, and the layout's
     /// statements in the order of their calls, then one of two cuts for
-    /// each axis, at its vias in the order of their calls, and the layers
-    /// left open, an entry for each call of `leave_open`, in their order.
+    /// each axis, at its vias in the order of their calls, the layers
+    /// left open, an entry for each call of `leave_open`, in their order,
+    /// and of rows of cells the cells' pins that `export` passes, each
+    /// meet's sets as placed and each `exclude_fill`'s instances, in the
+    /// order of their calls, as Stick's expansion writes a diagram's.
     pub fn into_outputs(self) -> Outputs {
         let rows_statements = self.going(&Goes::Rows);
         let mut layout_statements = self.going(&Goes::Layout);
@@ -214,7 +270,17 @@ impl Recorder {
             declarations: Declarations::default(),
             rows: Rows::default(),
             checked: Vec::new(),
+            meetings: Vec::new(),
         });
+        let fill_exclusions = self
+            .fills
+            .into_iter()
+            .map(|fill| FillExclusion {
+                members: fill.members,
+                why: fill.why,
+                ..Default::default()
+            })
+            .collect();
         Outputs {
             declarations: placed.declarations,
             statements: Statements {
@@ -233,6 +299,9 @@ impl Recorder {
                     .into_iter()
                     .map(|(opened, _)| opened)
                     .collect(),
+                passed: self.passed,
+                meets: placed.meetings,
+                fill_exclusions,
                 ..Default::default()
             },
         }

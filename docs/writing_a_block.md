@@ -949,24 +949,26 @@ A floor that checks a cost's measurement has the measurement's plain name, as
 
 ## Layout
 
-A leaf block's layout is its [stick diagram](stick_format.md), `<block>.stk`: a
-text of its rows and routing, which its BUILD names (`layout = "inverter.stk"`)
-and the framework's build actions draw, with no Python of the block's
+A block's layout is its [stick diagram](stick_format.md), `<block>.stk`: a text
+of its rows and routing, which its BUILD names (`layout = "inverter.stk"`) and
+the framework's build actions draw, with no Python of the block's
 ([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)). Where a diagram
 can't state the routing, as routes that the sizes choose between, read from the
-placed rows and the PDK's figures, the leaf block's layout is a procedural
-layout instead, `<block>.stk.star`, a Starlark script that builds the same IR by
-a program (`layout = "<block>.stk.star"`), which the same actions draw, as
+placed rows and the PDK's figures, the block's layout is a procedural layout
+instead, `<block>.stk.star`, a Starlark script that builds the same IR by a
+program (`layout = "<block>.stk.star"`), which the same actions draw, as
 `double_tail_procedural`'s is ([procedural_layouts.md](procedural_layouts.md)).
 A block that places other blocks draws from a stick diagram too, which places
 them in rows of cells, as the buffer and the DAC comparator do (see
-[Blocks of blocks](#blocks-of-blocks)). A block that draws passives or shapes
-directly draws from a layout generator in Python, a function from its parameters
-to its layout drawn with `ledare.layout.layout`, as the capacitor array does. A
-block's layout is one of these kinds
-([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
-stick diagram, its procedural layout or Python, one of them: ..."). The
-inverter's diagram:
+[Blocks of blocks](#blocks-of-blocks)), or from a script, whose rows of cells
+place them alike
+([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)). A
+block that draws passives or shapes directly draws from a layout generator in
+Python, a function from its parameters to its layout drawn with
+`ledare.layout.layout`, as the capacitor array does. A block's layout is one of
+these kinds ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's
+layout is its stick diagram, its procedural layout or Python, one of them:
+..."). The inverter's diagram:
 
 ```python
 gf180 = pdk() == "gf180mcuD"

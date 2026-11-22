@@ -727,6 +727,96 @@ py_test(
     ],
 )
 
+proto_library(
+    name = "tapping_script_proto",
+    srcs = ["tapping_script.proto"],
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+py_proto_library(
+    name = "tapping_script_py_pb2",
+    deps = [":tapping_script_proto"],
+)
+
+# The descriptors of tapping_script's messages and the condition's, which
+# its spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "tapping_script_descriptors",
+    deps = [
+        ":tapping_script_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Why `tapping_script`'s ports' tracks land on its children's pins by one
+# cut each, which its parameters state, as a script's block states its
+# single cuts, as `tapping`'s diagram states them.
+_TAPPING_SCRIPT_CUTS = "its ports' tracks land on its children's pins by one cut each, as the fixture draws them"
+
+# `tapping` drawn from a script, tapping_script.stk.star: its segments
+# continue its children's tap rails, each a rail pin, from each end of each,
+# a terminal of its own, to the cell's edges and between them, at the rails'
+# width with no statement; each outer piece is a pin of its own. Its layout's checks, DRC and LVS among them, and
+# golden read it as any block's, and tapping_script_test.py the width at
+# which it continues the rails and the pins that it makes of them.
+ledare_block(
+    name = "tapping_script",
+    srcs = [
+        "tapping_script.py",
+    ],
+    children = {"drawn": ":drawn_tapped"},
+    generator = "tapping_script:tapping_script",
+    guideline_declines = _TAPPING_DECLINES,
+    layout = "tapping_script.stk.star",
+    parameters = {
+        pdk: {"single_cuts": [{
+            "nets": [
+                "d",
+                "g",
+            ],
+            "why": _TAPPING_SCRIPT_CUTS,
+        }]}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    spec = spec_of_data(
+        bench = "tapping_script.bench",
+        descriptors = ":tapping_script_descriptors",
+        parameters_type = "ledare.tests.stick_block_test.TappingScriptParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "tapping_script.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":tapping_script_py_pb2"],
+)
+
+# `tapping_script`'s own m1 of s, which continues its children's rails at
+# their width from its left edge to its right, and its two s pins, its outer
+# pieces, on both PDKs, as its layout action drew it
+# (tapping_script_test.py). Small: it reads two cells.
+py_test(
+    name = "tapping_script_test",
+    size = "small",
+    srcs = ["tapping_script_test.py"],
+    args = [
+        "%s|$(rlocationpath :tapping_script_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":tapping_script_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # `tapping_upright`'s own single cuts, which its diagram states, its ports'
 # tracks landing on its child's pins by one cut each, and its child's, which
 # its cell states.

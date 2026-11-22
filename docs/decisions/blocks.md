@@ -384,42 +384,44 @@ action of the block).
 them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
 framework's build actions draw with no Python of the block's, or `layout_py`
 with `layout_py_srcs`; a diagram places its children and its subcells too, the
-levels of which `subcell_depth` bounds, a script draws a leaf block alone, and
-nothing of the block's Python stays beside either
-(proposals/done/stick_blocks.md, step 3; proposals/done/procedural_layouts.md,
-step 4; proposals/stick_hierarchy.md, steps 5 and 11; the repo owner's direction
-on !685).** `ledare_block`'s `layout` names the diagram or the script in the
-block's package, told apart by its extension, as `schematic` tells its kinds
-apart, and its BUILD file fails to load for a file of neither; its `name` fails
-at analysis, saying why and what to do, where it names `layout_py` too, a
-diagram and a script both, or a script and `children`, which a script can't
-place yet (`_block`, ledare/ledare.bzl). A diagram places the children that its
-BUILD names in `children`, as a Python parent's does, in rows of cells
-(stick_format.md, "Rows of cells"), each as the cell that its own layout action
-drew, which the build gives the diagram's rows' step and its drawing alone
-(routing.md, "A block's stick diagram is drawn by a chain of build actions,
-..."). A diagram places its subcells too, `def`s of its own that its rows of
-cells call (stick_format.md, "Subcells"), which no BUILD names: the build learns
-them from the front end's output, at execution, and draws each by a chain of its
-own, one `map_directory` template per level (routing.md, "A diagram's subcells
-are drawn by chains of their own, ..."). Bazel must know the number of levels at
-analysis, before the diagram is read, so the block states it,
-`ledare_block(subcell_depth = ...)`, 1 by default, where a subcell calls none, 2
-where one calls a subcell that calls none, and so on; LedareBlockInfo's
-`diagram` holds it, and a variant draws as many levels as its block, sharing it
-as it shares the diagram. Its BUILD file fails to load where `subcell_depth` is
-given without a diagram's `layout`, and its `name` at analysis for a depth below
-1, saying so; a depth too small for the diagram's calls fails its front end's
-action, at the call that would nest deeper, naming the depth that the block
-needs, as only that action reads the diagram (routing.md, "A subcell's part is a
-cut of its block's circuit, ..."); a level that no subcell reaches expands to no
-action, so a deeper block costs only its analysis. A block that needs Python
-beside its diagram or its script, passives, other direct drawing, or routing
-lowered together with theirs, or children beside a script, stays on `layout_py`
-until they can say it; the layers that a block leaves open for its parents, its
-diagram or its script states (`leave_open`, routing.md, "A stick diagram states
-the layers that its block leaves open, ..." and "A layout in code is a
-procedural layout: ..."). LedareBlockInfo says the layout is a diagram or a
+levels of which `subcell_depth` bounds, a script its children, and nothing of
+the block's Python stays beside either (proposals/done/stick_blocks.md, step 3;
+proposals/done/procedural_layouts.md, step 4; proposals/stick_hierarchy.md,
+steps 5 and 11, and Phase 3; the repo owner's direction on !685).**
+`ledare_block`'s `layout` names the diagram or the script in the block's
+package, told apart by its extension, as `schematic` tells its kinds apart, and
+its BUILD file fails to load for a file of neither; its `name` fails at
+analysis, saying why and what to do, where it names `layout_py` too, or a
+diagram and a script both (`_block`, ledare/ledare.bzl). A diagram places the
+children that its BUILD names in `children`, as a Python parent's does, in rows
+of cells (stick_format.md, "Rows of cells"), each as the cell that its own
+layout action drew, which the build gives the diagram's rows' step and its
+drawing alone (routing.md, "A block's stick diagram is drawn by a chain of build
+actions, ..."); a script places them so too, in rows of cells of its own words,
+the build giving the cells to its host's action and its drawing
+(procedural_layouts.md, "Rows of cells"; routing.md, "A block's procedural
+layout is drawn by two build actions, ..."). A diagram places its subcells too,
+`def`s of its own that its rows of cells call (stick_format.md, "Subcells"),
+which no BUILD names: the build learns them from the front end's output, at
+execution, and draws each by a chain of its own, one `map_directory` template
+per level (routing.md, "A diagram's subcells are drawn by chains of their own,
+..."). Bazel must know the number of levels at analysis, before the diagram is
+read, so the block states it, `ledare_block(subcell_depth = ...)`, 1 by default,
+where a subcell calls none, 2 where one calls a subcell that calls none, and so
+on; LedareBlockInfo's `diagram` holds it, and a variant draws as many levels as
+its block, sharing it as it shares the diagram. Its BUILD file fails to load
+where `subcell_depth` is given without a diagram's `layout`, and its `name` at
+analysis for a depth below 1, saying so; a depth too small for the diagram's
+calls fails its front end's action, at the call that would nest deeper, naming
+the depth that the block needs, as only that action reads the diagram
+(routing.md, "A subcell's part is a cut of its block's circuit, ..."); a level
+that no subcell reaches expands to no action, so a deeper block costs only its
+analysis. A block that needs Python beside its diagram or its script, passives,
+other direct drawing, or routing lowered together with theirs, stays on
+`layout_py` until they can say it; the layers that a block leaves open for its
+parents, its diagram or its script states (`leave_open`, routing.md, "A stick
+diagram states the layers that its block leaves open, ..." and "A layout in code
+is a procedural layout: ..."). LedareBlockInfo says the layout is a diagram or a
 script: its `layout` is the file's short path, so every rule that asks whether a
 block has a layout (its tables, a variant's `has_layout`, `name_cells`, the
 checks) treats it as one that has, and its `diagram`, or its `layout_script`,

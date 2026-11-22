@@ -18,11 +18,19 @@ where they differ from the host's, and draws them by diagram.py's `draw`,
 which states the statements in one call, lowers the graph once and
 finishes, as for a diagram.
 
+A script's rows of cells place the blocks that its schematic places, as a
+diagram's do (procedural_layouts.md, "Rows of cells"): both steps are given
+the cells that the children's own layout actions drew, the host to place
+the rows, as Stick's rows step is, and the drawing to place the cells
+again and draw the pins that the script passes through, its meets' check
+and its fill's exclusions, by diagram.py's `draw`, as for a diagram.
+
 A tool or a test that draws the block at parameters that no target
 declares, as a sweep does, or a child of a Python parent there, runs the
 same two steps in its process, the host as a process of its own, through
 `ScriptLayout`, which the build names to it by a reference, `script:`
-(`ScriptLayout.of`, ledare/layout/references.py).
+(`ScriptLayout.of`, ledare/layout/references.py), given the children's
+cells drawn first, as a diagram's `DiagramLayout` is.
 """
 
 from __future__ import annotations
@@ -123,13 +131,19 @@ def name_of(script: diagram.Diagram) -> str:
 
 
 def evaluated(
-    host: Path, script: diagram.Diagram, variant: diagram.Variant, work: Path
+    host: Path,
+    script: diagram.Diagram,
+    variant: diagram.Variant,
+    work: Path,
+    children: ChildCells | None = None,
 ) -> Outputs:
     """`script`, a procedural layout's (`script.script`), evaluated in
     `variant` by `host`, the host's program, `script_layout`, as the build's
-    action runs it, its outputs written into `work`: a ScriptError with the
-    script's errors at their places where the host refuses it (exit 1), a
-    RuntimeError where its inputs don't read (exit 2)."""
+    action runs it, given the cells of `children`, which its rows of cells
+    place, each written into `work` for its `--cells`, its outputs written
+    into `work`: a ScriptError with the script's errors at their places
+    where the host refuses it (exit 1), a RuntimeError where its inputs
+    don't read (exit 2)."""
     parameters_text = work / "parameters.txtpb"
     message = diagram.parameters_of(
         script.descriptors, variant.message, variant.parameters.read_bytes()
@@ -146,6 +160,11 @@ def evaluated(
         work / "rows.binpb",
         work / "expanded.binpb",
     )
+    cells: list[str] = []
+    for k, child in enumerate(children or ()):
+        path = work / f"child_{k}_cells.binpb"
+        path.write_bytes(child.library.SerializeToString(deterministic=True))
+        cells.append(f"--cells={path}")
     ran = subprocess.run(
         [
             str(host),
@@ -161,6 +180,7 @@ def evaluated(
             f"--rows={outputs.rows}",
             f"--expanded={outputs.expanded}",
             f"--text={work / 'outputs.txt'}",
+            *cells,
         ],
         capture_output=True,
         text=True,
@@ -238,19 +258,23 @@ def drawn_from(
     circuit: Path,
     pdk_descriptor: Path,
     outputs: Outputs,
+    children: ChildCells | None = None,
 ) -> Layout:
     """The layout drawn from `script` in the build's drawing action
     (`stick_layout draw --script=`): of the variant's circuit, `circuit`,
-    on its PDK's descriptor, `pdk_descriptor`, at its parameters in binary,
+    each instance's block its module's (`Block.of_package`), on its PDK's
+    descriptor, `pdk_descriptor`, at its parameters in binary,
     `parameters`, decoded by the descriptors of the block's protos as the
-    message that their text's header names (`parameters_text`), from what
-    the host wrote, `outputs` (`drawn_on`)."""
+    message that their text's header names (`parameters_text`), given the
+    cells of `children`, which its rows of cells place, as a diagram's
+    drawing is, from what the host wrote, `outputs` (`drawn_on`)."""
     message = diagram.message_of(parameters_text.read_text(), str(parameters_text))
     decoded = diagram.parameters_of(
         script.descriptors, message, parameters.read_bytes()
     )
     pdk = Pdk(pdk_pb2.Pdk.FromString(pdk_descriptor.read_bytes()))
-    layout = Layout(Block(circuit_pb2.Package.FromString(circuit.read_bytes())), pdk)
+    package = circuit_pb2.Package.FromString(circuit.read_bytes())
+    layout = Layout(Block.of_package(package), pdk, children)
     return drawn_on(layout, decoded, script, outputs).layout
 
 
@@ -264,9 +288,11 @@ def drawn(
 ) -> Drawn:
     """`layout` drawn from `script`, a procedural layout's, in `variant`, in
     `work`, as a tool draws at parameters that no target declares: the
-    build's two steps, the host's run (`evaluated`) and the drawing step's
-    script mode (`drawn_on`)."""
-    return drawn_on(layout, parameters, script, evaluated(host, script, variant, work))
+    build's two steps, the host's run (`evaluated`), given the cells of the
+    children that `layout` is given, and the drawing step's script mode
+    (`drawn_on`)."""
+    outputs = evaluated(host, script, variant, work, layout.children)
+    return drawn_on(layout, parameters, script, outputs)
 
 
 # The reference's prefix, by which ledare/layout/references.py tells a
@@ -284,14 +310,16 @@ class ScriptLayout:
     `schematic`, the block's schematic generator, `script`, the script and
     its schema, and `host`, the host's program. It writes the variant's
     files from the schematic and the parameters, runs the build's two steps
-    on them (`drawn`), and finishes. A block on a script is a leaf, which
-    places no other block. Cells are cached by the parameters and the Pdk's
-    identity, as a layout generator's are."""
+    on them (`drawn`), and finishes. A script that places blocks, in its
+    rows of cells, is given their cells, as a diagram's `DiagramLayout` is
+    (`child_cells.drawn`, which draws them first in the process). Cells are
+    cached by the parameters, the Pdk's identity and the children's cells,
+    as a diagram's are."""
 
     schematic: Generator[Any]
     script: diagram.Diagram
     host: Path
-    _cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = field(
+    _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
 
@@ -336,9 +364,15 @@ class ScriptLayout:
     def __call__(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Cell:
-        """The cell drawn from `parameters` on `pdk`, as `draw` draws it,
-        once."""
-        key = (parameters.SerializeToString(deterministic=True), id(pdk))
+        """The cell drawn from `parameters` on `pdk`, given `children`, as
+        `draw` draws it, once for each set of children's cells: every call is
+        checked as `draw` checks it, a drawn cell or not."""
+        self._check(self.schematic(parameters, pdk), children)
+        key = (
+            parameters.SerializeToString(deterministic=True),
+            id(pdk),
+            diagram.children_digest(children),
+        )
         entry = self._cache.get(key)
         if entry is None:
             entry = (pdk, self.draw(parameters, pdk, children).cell)
@@ -349,23 +383,29 @@ class ScriptLayout:
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Layout:
         """The layout drawn afresh from the script at `parameters` on
-        `pdk`, and finished: a LayoutError for children given, or a
-        schematic that places blocks, which a script doesn't draw."""
+        `pdk`, and finished, given `children`, the cells of the blocks that
+        its schematic places: a LayoutError, naming what to pass, for a
+        schematic that places blocks without the cells of each of their
+        modules."""
         return self.drawn(parameters, pdk, children).layout
 
-    def written(self, parameters: Message, pdk: Pdk) -> Written:
+    def written(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> Written:
         """What the host writes of the script at `parameters` on `pdk`,
-        read, the build's first step alone, without the drawing: for a
-        tool or a test that reads the script's rows, statements or graph,
-        as the double tail's parity test reads them, or draws them itself.
-        A ScriptError where the host refuses the variant."""
+        given `children`, read, the build's first step alone, without the
+        drawing: for a tool or a test that reads the script's rows,
+        statements or graph, as the double tail's parity test reads them, or
+        draws them itself. A ScriptError where the host refuses the
+        variant."""
         block = self.schematic(parameters, pdk)
+        self._check(block, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(
                 block, pdk, parameters, work, self.schematic.name
             )
-            return evaluated(self.host, self.script, variant, work).read()
+            return evaluated(self.host, self.script, variant, work, children).read()
 
     def drawn(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
@@ -374,16 +414,25 @@ class ScriptLayout:
         `Expanded` and what the lowering drew, for a tool or a test that
         reads the routing or inspects the routes."""
         block = self.schematic(parameters, pdk)
-        if block.blocks or (children is not None and len(children)):
-            raise LayoutError(
-                f"{self.script.block}: a procedural layout draws a leaf block, "
-                f"which places no other block, but {block.name} places "
-                f"{', '.join(sorted(block.blocks)) or 'the blocks given'}"
-            )
-        layout = Layout(block, pdk)
+        self._check(block, children)
+        layout = Layout(block, pdk, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(
                 block, pdk, parameters, work, self.schematic.name
             )
             return drawn(self.host, self.script, variant, layout, parameters, work)
+
+    def _check(self, block: Block, children: ChildCells | None) -> None:
+        """A LayoutError, naming what to pass, where `children` lack the
+        cells of a module that `block` places (`diagram.missing_children`)."""
+        missing = diagram.missing_children(block, children)
+        if missing:
+            raise LayoutError(
+                f"{self.script.block}: {block.name} places {', '.join(missing)}, "
+                "whose cells a procedural layout drawn in a tool's process is "
+                "given, as the build gives its actions the cells that the "
+                "children's layout actions drew: pass `children`, the children's "
+                "cells drawn first (ledare.layout.child_cells.drawn, by the layouts "
+                "of the children that the block's target declares)"
+            )
