@@ -5977,17 +5977,48 @@ and hydrogen passivation.
   nothing over any member's gate, or `"equal"`, the same share of each member's
   gates under each conductor ("A statement of the same metal by equal coverage,
   ...").
+- **A block's own devices, wherever its diagrams draw them.** A stick diagram's
+  block's own layout may name devices that its subcells draw, at any depth, as
+  `allow_unrelated_conductors` may: a subcell's devices are the block's, on its
+  nets, and its shapes reach the block's lowering among those drawn before the
+  routing, owned by its row of cells, so the lowering finds their channels and
+  holds the statement as over its own rows'. A subcell names only devices of its
+  own rows, so a group that another diagram draws, a callee among them, is the
+  block's own layout's to state (`parts::unrowed_same_metal`; stick_format.md,
+  "Same metal"). A subcell may state a group that it draws whole, and the block
+  state it too: each holds its own drawing's routing.
 - **What metal counts.** What the matching test's same metal reads, so that a
   statement held is one that it passes: every conductor that it reads over a
   gate (`li`, the metals and a MIM capacitor's top plate, `techniques.COVERING`,
   which a test holds to `matching.METALS`), of any net, the members' own
   included, over each member's channels, as the fingers' recognition finds them
   (`fingers.channels`). Held, each member has 0 % on every layer, which passes
-  the same metal, no unrelated conductors and no MIM above alike.
-- **`expand`** checks that each member is in one of the picture's rows of
-  transistors. The picture shows no gate, nor where along a row a column crosses
-  it, so it can't show a covered gate; explain lists what it draws within those
-  rows' brackets, which the lowering keeps off.
+  the same metal, no unrelated conductors and no MIM above alike. **It is the
+  finished group's coverage, the union of every drawing's metal over its
+  gates**, the subcells' and the placed blocks' with the layout's own, not the
+  statement's drawing's routing alone, as the matching test measures the group
+  on the finished cell: a subcell's metal over a gate that the block's routing
+  never crosses fails `"none"`, and `finish` refuses it. Waivers are another
+  matter: a drawing's `allow_unrelated_conductors` covers its own drawing alone
+  ("Waivers of a matched group across a cut", under the subcells' entry).
+- **Each gate recognised in the drawing that drew it.** `finish`'s check and
+  G13's keep-off, for this statement and for a group that asks for no unrelated
+  conductors, find the gates of the layout's own drawings, the cell's and each
+  subcell's at any depth (`layout._drawings`: a placed subcell's cell's shapes
+  by their scope, `Shape.scope`), each drawing's fingers among its own shapes
+  alone (`techniques.drawn_gates`), never among a placed block's, whose fingers
+  are its own module's and whose nets meet the cell's only through its ports. So
+  G13 widens no line over a subcell's matched gates, and `finish` counts a
+  member's fingers that a subcell draws.
+- **The front end** checks that each member is in a row of transistors that the
+  statement may name: of any diagram of the call tree, the subcells' at any
+  depth, where the block's own layout states it, and of its own diagram where a
+  subcell does; a derived source resolved alone holds the same rule, its
+  callees' parts giving the other diagrams' devices
+  (`parts::unrowed_same_metal`, `unrowed_same_metal_derived`). A diagram shows
+  no gate, nor where along a row a column crosses it, so it can't show a covered
+  gate; explain lists what it draws within those rows' brackets, which the
+  lowering keeps off.
 - **The lowering** finds the members' channels among the shapes drawn before it,
   each moving with its row and frame, and for each shape that it draws on a
   conductor that counts and that its differences don't already keep off them,
@@ -6044,7 +6075,15 @@ metal, or a mode of its own for it (the intent is the same metal, which counts
 the members' own, and no listing would go: the StrongARM's pair's collectors
 cover 23.3 % of each member's gates on gf180mcuD, which the statement moves off
 for 5.7 % of the cell's area, where the pair passes the same metal and no
-unrelated metal without it).
+unrelated metal without it). Across a cut: a statement that covers its own
+drawing's routing alone, as a waiver does (a subcell's metal over a gate that
+the block's routing never crosses would pass `"none"`, which the matching test
+fails); the gates found among the cell's shapes flattened whole, or outside
+every placed block's box (a placed block's finger whose nets map through its
+ports onto a cell's transistor's would pass for it, and its place would stand
+for the provenance that the drawing records); a record of each subcell's gates
+(each gate would have two sources, and it holds nothing that the drawing's
+shapes don't).
 
 **A statement of the same metal by equal coverage,
 `same_metal(*members, coverage="equal")`, has the solve place the metal that
@@ -7180,7 +7219,9 @@ subcell is drawn and checked against"); the rules are
   matching measures it on the block's cell; a subcell waives only a group that
   its own rows draw whole, not one that it owns through a callee, and its waiver
   covers its own drawing alone, which the step that flattens it must keep to the
-  geometry that the subcell owns. The block's parameters'
+  geometry that the subcell owns. `same_metal` follows the same rule of who
+  states it, but holds the finished group, every drawing's metal ("A statement
+  of the same metal over a matched group's gates, ..."). The block's parameters'
   `no_matched_enclosures`, which no diagram states (rows/place_rows.rs), are the
   block's, and cover its whole assembled drawing, its subcells' among it
   (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against").

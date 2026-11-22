@@ -11,7 +11,11 @@
 //! part (`--part`), and the block's own layout's, given a directory of its
 //! subcells' parts (`--subcells`), each pass; the block's, given a directory
 //! that isn't there, is refused at its call of a subcell of no part; and a
-//! part given with two variants, of which it is of one, exits 2.
+//! part given with two variants, of which it is of one, exits 2. And on the
+//! derived sources of the fixtures of `same_metal` across subcells: the
+//! block's own layout's, which states it of the pair that `pair` draws two
+//! levels down, passes; `amp`'s, which states it of the pair that its callee
+//! `pair` draws, is refused, as the whole file's front end refuses it.
 
 use std::process::{Command, Output};
 use std::sync::Arc;
@@ -106,6 +110,7 @@ fn main() {
     assert!(err.contains("not --variant=name:pdk:"), "{err}");
 
     derived_sources(&runfiles);
+    derived_same_metal(&runfiles);
 }
 
 /// `stick_check` on the derived sources of `subcells_pin_internal.stk`, of
@@ -212,4 +217,109 @@ fn derived_sources(runfiles: &runfiles::Runfiles) {
     let err = String::from_utf8_lossy(&two.stderr);
     assert_eq!(two.status.code(), Some(2), "{err}");
     assert!(err.contains("give one --variant"), "{err}");
+}
+
+/// `stick_check` on the derived sources of `subcells_same_metal.stk` and
+/// `subcells_same_metal_refused.stk`, of their block, pair_circuit.txtpb,
+/// in their variant on gf180mcuD, with the parts that the passing one's
+/// call tree gives, the same in both: the block's own layout, given its
+/// subcells' directory, passes with its `same_metal` of M1 and M2, which
+/// `pair` draws inside `amp`; `amp`, given its part and `pair`'s, is
+/// refused for its own `same_metal` of them.
+fn derived_same_metal(runfiles: &runfiles::Runfiles) {
+    let file = |flag: &str| runfile(runfiles, flag);
+    let bytes = |flag: &str| std::fs::read(file(flag)).expect(flag);
+    let tmp = std::path::PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR"))
+        .join("same_metal");
+    let path = |name: &str| tmp.join(name).to_string_lossy().into_owned();
+    let message = "ledare.stick_test.StickTestParameters";
+    let pool = Arc::new(DescriptorPool::decode(&bytes("--descriptors")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).unwrap();
+    let facts = Facts::decode(&bytes("--internal_circuit"), &bytes("--images"), layers).unwrap();
+    let pdks = [Pdk::new("gf180mcuD"), Pdk::new("sky130A")];
+    let schema = Schema::new(&pool, message, &pdks).unwrap();
+    let mut parameters = DynamicMessage::new_by_name(pool.clone(), message).unwrap();
+    parameters.merge(&bytes("--same_metal_parameters")).unwrap();
+    let pdk = pdks[0].clone();
+    let passing = read(
+        &std::fs::read_to_string(file("--same_metal")).unwrap(),
+        &schema,
+    )
+    .unwrap();
+    let refused = read(
+        &std::fs::read_to_string(file("--same_metal_refused")).unwrap(),
+        &schema,
+    )
+    .unwrap();
+    let values = evaluate(&passing, &parameters, pdk.clone()).unwrap();
+    let whole = resolve(
+        &passing,
+        &switches(&passing, &parameters, pdk),
+        &values,
+        &facts,
+    )
+    .unwrap();
+    let part_of = |name: &str| {
+        &whole
+            .subcells
+            .iter()
+            .find(|s| s.name == name)
+            .expect(name)
+            .part
+    };
+    let amp_level = tmp.join("subcells/level_1/amp");
+    let pair_level = tmp.join("subcells/level_2/pair");
+    for (level, name) in [(&amp_level, "amp"), (&pair_level, "pair")] {
+        std::fs::create_dir_all(level).unwrap();
+        std::fs::write(
+            level.join("part.binpb"),
+            part_of(name).message().encode_to_vec(),
+        )
+        .unwrap();
+    }
+    std::fs::write(amp_level.join("call.pair"), b"").unwrap();
+    std::fs::write(path("block.stk"), derived(&passing, None).unwrap()).unwrap();
+    std::fs::write(path("amp.stk"), derived(&refused, Some("amp")).unwrap()).unwrap();
+    let variant = format!(
+        "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+        file("--same_metal_parameters"),
+        file("--internal_circuit"),
+        file("--images"),
+        file("--pdk")
+    );
+    let check = |diagram: &str, flags: &[String]| {
+        Command::new(file("--stick_check"))
+            .arg(format!("--diagram={}", path(diagram)))
+            .arg(format!("--descriptors={}", file("--descriptors")))
+            .arg(format!("--message={message}"))
+            .arg("--pdks=gf180mcuD,sky130A")
+            .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+            .args(flags)
+            .output()
+            .expect("stick_check runs")
+    };
+    let block = check(
+        "block.stk",
+        &[variant.clone(), format!("--subcells={}", path("subcells"))],
+    );
+    let out = String::from_utf8_lossy(&block.stdout);
+    assert_eq!(block.status.code(), Some(0), "{out}");
+    let amp = check(
+        "amp.stk",
+        &[
+            variant.clone(),
+            format!("--part={}", amp_level.join("part.binpb").display()),
+            format!("--callee={}", pair_level.join("part.binpb").display()),
+        ],
+    );
+    let out = String::from_utf8_lossy(&amp.stdout);
+    assert_eq!(amp.status.code(), Some(1), "{out}");
+    for device in ["M1", "M2"] {
+        let said = format!(
+            "`same_metal` in the subcell `amp` names \"{device}\", which the subcell `pair` \
+             draws"
+        );
+        assert_eq!(out.matches(&said).count(), 1, "{said}\n{out}");
+    }
 }

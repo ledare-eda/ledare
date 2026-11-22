@@ -2844,20 +2844,10 @@ impl<'a> Checker<'a> {
                     }
                 }
                 StatementKind::Clear { first, last } => self.clear(*first, *last, range),
-                StatementKind::SameMetal { devices, .. } => {
-                    self.group(devices, range, true);
-                    for device in devices {
-                        let in_row = self.v.things.iter().any(|t| {
-                            matches!(&t.def, Def::Row(row) if row.pattern.devices().any(|d| d == device))
-                        });
-                        if !in_row {
-                            self.fail(
-                                range,
-                                format!("{device:?} is in no row of transistors of the diagram"),
-                            );
-                        }
-                    }
-                }
+                // Which diagram draws each device is the call tree's to
+                // check (`parts::check_tree`): the block's own layout may
+                // name the devices that its subcells draw.
+                StatementKind::SameMetal { devices, .. } => self.group(devices, range, true),
                 StatementKind::AllowUnrelatedConductors { devices } => {
                     self.group(devices, range, false);
                 }

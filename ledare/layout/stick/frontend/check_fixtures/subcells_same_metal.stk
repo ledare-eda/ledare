@@ -1,0 +1,81 @@
+"""
+    A block's own layout states the same metal of the pair M1 and M2, which no row of its own draws:
+    `pair` draws it inside `amp`, at depth 2, and the block's cell holds its gates, where
+    `Layout.finish` checks the statement. subcells_nested.stk's tree.
+"""
+
+
+def amp():
+    """The pair over M0, which passes the pair's pins through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(pairs, row_t, bottom),
+                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    right_end(pairs, row_t, bottom),
+                ],
+                rows = [
+                    pairs := cells(pair()),
+                    t_tail := track(
+                        wire("tail", [contacts(pairs, "tail"), contacts(row_t, "tail")]),
+                    ),
+                    row_t := row("M0", sd = "up"),
+                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
+                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(pairs),
+        ],
+    )
+
+
+def pair():
+    """M1 | M2, which pins what crosses its cut, tail among it."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, bottom),
+                    inp_col := column("inp", to = "bottom", pin = "bottom"),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    inn_col := column("inn", to = "bottom", pin = "bottom"),
+                    right_end(row_m, bottom),
+                ],
+                rows = [
+                    t_outn := track(wire("outn", [contacts(row_m, "outn"), outn_col])),
+                    t_outp := track(wire("outp", [contacts(row_m, "outp"), outp_col])),
+                    row_m := row("M1 | M2", sd = "up"),
+                    t_inp := track(wire("inp", inp_col, gate(left(row_m), "inp"))),
+                    t_inn := track(wire("inn", gate(right(row_m), "inn"), inn_col)),
+                    t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
+                    bottom := rail("vss", pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            above(t_outp, t_inn),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(amps),
+                right_end(amps),
+            ],
+            rows = [
+                amps := cells(amp()),
+            ],
+        ),
+    ],
+    statements = [
+        same_metal(["M1", "M2"], coverage = "none"),
+    ],
+)

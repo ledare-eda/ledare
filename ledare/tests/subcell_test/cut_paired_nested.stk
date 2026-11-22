@@ -3,7 +3,9 @@
     `pair`, each drawing its pairs about its own axis, placed mirrored by a third, `both`, which the
     block's own layout places alone in its row of cells. `load`'s box and `both`'s are asymmetric
     about their axes, so each placer stands each callee by its axis, composed level by level up to
-    the block's, and not by its box's middle.
+    the block's, and not by its box's middle. The block states the same metal of the input pair,
+    which `pair` draws two levels down, by equal coverage, as `pair`'s own track of tail crosses
+    both members' gates alike.
 """
 
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
@@ -210,5 +212,6 @@ layout(
     ],
     statements = [
         pass_through(x),
+        same_metal(["M1", "M2"], coverage = "equal"),
     ],
 )

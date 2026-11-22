@@ -497,6 +497,141 @@ pub(crate) fn callees(variant: &Variant) -> Vec<String> {
         .collect()
 }
 
+/// The devices that each `same_metal` of `block`, its own layout in a
+/// variant, and of `subcells`, each subcell that it calls there, names
+/// outside the rows of transistors that it may name (stick_format.md,
+/// "Same metal"; decisions/routing.md, "A statement of the same metal
+/// ..."), each a refusal at the statement, but a name that is no device of
+/// `facts`, the block's, which the statement's own check refuses:
+///
+/// - the block's own layout may name a device that a row of transistors of
+///   any diagram of the call tree draws, its own or a subcell's at any
+///   level, as the subcells' devices are the block's, on its nets, and its
+///   cell, where `Layout.finish` checks the statement, holds them all;
+/// - a subcell names only devices of its own rows, so a group that another
+///   diagram draws, one that it calls among them, is the block's own
+///   layout's to state.
+///
+/// It runs whatever else is refused, unlike [`check_tree`], as it ran in
+/// each diagram's own checks before the block could name its subcells'
+/// devices. A derived source, resolved alone, holds the same rule by
+/// [`unrowed_same_metal_derived`].
+pub(crate) fn unrowed_same_metal(
+    block: &Variant,
+    subcells: &[variant::Subcell],
+    facts: &Facts,
+) -> Vec<Diagnostic> {
+    // Each diagram's name, the block's own layout first, and its variant.
+    let diagrams: Vec<(String, &Variant)> =
+        std::iter::once(("the block's own layout".to_string(), block))
+            .chain(
+                subcells
+                    .iter()
+                    .map(|s| (format!("the subcell `{}`", s.name), &s.variant)),
+            )
+            .collect();
+    let mut found = Vec::new();
+    for (k, (name, variant)) in diagrams.iter().enumerate() {
+        // Each device that another diagram's row of transistors draws, the
+        // first such diagram's name.
+        let mut others: BTreeMap<&str, &str> = BTreeMap::new();
+        for (o, (other, drawing)) in diagrams.iter().enumerate() {
+            if o != k {
+                for device in rowed(drawing) {
+                    others.entry(device).or_insert(other.as_str());
+                }
+            }
+        }
+        found.extend(unrowed_in(
+            name,
+            variant,
+            &others,
+            k == 0,
+            !subcells.is_empty(),
+            facts,
+        ));
+    }
+    found
+}
+
+/// [`unrowed_same_metal`] of a derived source resolved alone
+/// ([`crate::resolve::resolve_derived`]), `variant`, of the subcell named
+/// `subcell`, or of the block's own layout where `None`, given `callees`,
+/// the parts of the subcells that it calls, whose devices are the other
+/// diagrams' that it may name, the block's own layout only.
+pub(crate) fn unrowed_same_metal_derived(
+    variant: &Variant,
+    subcell: Option<&str>,
+    callees: &[Part],
+    facts: &Facts,
+) -> Vec<Diagnostic> {
+    let names: Vec<String> = callees
+        .iter()
+        .map(|part| format!("the subcell `{}`", part.name))
+        .collect();
+    let mut others: BTreeMap<&str, &str> = BTreeMap::new();
+    for (part, name) in callees.iter().zip(&names) {
+        for device in &part.devices {
+            others.entry(device.as_str()).or_insert(name.as_str());
+        }
+    }
+    let name = subcell.map_or("the block's own layout".to_string(), |s| {
+        format!("the subcell `{s}`")
+    });
+    let block = subcell.is_none();
+    unrowed_in(&name, variant, &others, block, !callees.is_empty(), facts)
+}
+
+/// The devices in `variant`'s rows of transistors.
+fn rowed(variant: &Variant) -> impl Iterator<Item = &str> {
+    variant.things.iter().flat_map(|thing| match &thing.def {
+        Def::Row(row) => row.pattern.devices().map(String::as_str).collect(),
+        _ => Vec::new(),
+    })
+}
+
+/// The refusals of [`unrowed_same_metal`] of one diagram, `variant`, named
+/// `name`: `others` is each device that another diagram of the call tree
+/// draws, by that diagram's name, which `variant` may name where it is the
+/// block's own layout (`block`), and `tree` whether it has subcells.
+fn unrowed_in(
+    name: &str,
+    variant: &Variant,
+    others: &BTreeMap<&str, &str>,
+    block: bool,
+    tree: bool,
+    facts: &Facts,
+) -> Vec<Diagnostic> {
+    let own: BTreeSet<&str> = rowed(variant).collect();
+    let mut found = Vec::new();
+    for statement in &variant.statements {
+        let StatementKind::SameMetal { devices, .. } = &statement.kind else {
+            continue;
+        };
+        for device in devices.iter().filter(|d| facts.devices.contains_key(*d)) {
+            if own.contains(device.as_str()) {
+                continue;
+            }
+            let message = match others.get(device.as_str()) {
+                Some(_) if block => continue,
+                Some(other) => format!(
+                    "`same_metal` in {name} names {device:?}, which {other} draws: a subcell \
+                     states the same metal of a group that its own rows draw whole, and one \
+                     that other diagrams draw is the block's own layout's to state, as its \
+                     cell holds every diagram's gates"
+                ),
+                None if block && tree => format!(
+                    "{device:?} is in no row of transistors of the block's own layout or of \
+                     its subcells"
+                ),
+                None => format!("{device:?} is in no row of transistors of the diagram"),
+            };
+            found.push(Diagnostic::new(statement.range, message));
+        }
+    }
+    found
+}
+
 /// The checks across `document`'s call tree in a variant (stick_format.md,
 /// "Subcells", "Each variant checks"), of `block`, its own layout there,
 /// and `subcells`, each subcell that it calls there with its layout and

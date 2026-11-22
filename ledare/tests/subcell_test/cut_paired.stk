@@ -3,7 +3,8 @@
     between its rows, across its axis, into two subcells, each drawing its pairs about its own axis
     and standing alone in its row of cells with that axis on the frame's. The block's tracks join
     their pins over them on m4, each pin of outn the image of one of outp's, each of vss's two pins
-    the other's image.
+    the other's image. The block states the same metal of the input pair, which `pair` draws, by
+    equal coverage, as `pair`'s own track of tail crosses both members' gates alike.
 """
 
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
@@ -153,5 +154,6 @@ layout(
     ],
     statements = [
         pass_through(loads, inputs),
+        same_metal(["M1", "M2"], coverage = "equal"),
     ],
 )

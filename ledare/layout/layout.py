@@ -3493,8 +3493,11 @@ class Layout:
         if widened:
             problems += techniques.narrow_wires(self.tech, self.cell.shapes, widened)
         # The same metal over matched devices' gates, stated or kept by
-        # the routing lowering (graph.SameMetal), with the placed
-        # blocks' metal.
+        # the routing lowering (graph.SameMetal): the gates that the cell's
+        # own drawings draw, its own and its subcells', each recognised in
+        # the drawing that drew it (`_drawings`), under every drawing's
+        # metal, the placed blocks' among it, as the finished group holds
+        # it.
         covered = [s for s in self._stated if isinstance(s, SameMetal)]
         if covered:
             drawn = (
@@ -3503,7 +3506,7 @@ class Layout:
                 else self.cell.shapes
             )
             problems += techniques.covered_gates(
-                self.cell.shapes, drawn, covered, self._mosfets()
+                _drawings(self.cell), drawn, covered, self._mosfets()
             )
         # The dummy switches that the schematic states, each beside its
         # switch, whatever drew them, across a subcell's cut too, on the cell
@@ -3671,15 +3674,7 @@ class Layout:
                             separations.get(key, 0),
                             statement.times * self.tech.space(layer),
                         )
-        keep_off = [
-            relaxed_rules.KeepOff(gate)
-            for statement in self._stated
-            if isinstance(statement, SameMetal)
-            for gates in techniques.gates(
-                self.cell.shapes, statement, self._mosfets()
-            ).values()
-            for gate in gates
-        ] + self._unrelated_metal_gates()
+        keep_off = self._kept_off_gates()
         widths = tuple(s for s in self._stated if isinstance(s, LeastWidths))
         pads = tuple(s for s in self._stated if isinstance(s, NoEndPads))
         # The routing's vias' cuts that statements name, by their layer and
@@ -3954,8 +3949,30 @@ class Layout:
             room_of(finished),
         )
 
-    def _unrelated_metal_gates(self) -> list[relaxed_rules.KeepOff]:
-        """The gates of the cell's own transistors in a matched group that
+    def _kept_off_gates(self) -> list[relaxed_rules.KeepOff]:
+        """The gates that G13 adds no metal over: each member's of a
+        statement of the same metal (`same_metal`), of any net, and each
+        of a matched group that asks for no unrelated conductors
+        (`_unrelated_metal_gates`), of other nets than its own; of the cell's
+        own drawings, its own and its subcells', each recognised in the
+        drawing that drew it (`_drawings`), as its lines may pass over a
+        subcell's gates as over its own."""
+        drawings = _drawings(self.cell)
+        mosfets = self._mosfets()
+        return [
+            relaxed_rules.KeepOff(gate)
+            for statement in self._stated
+            if isinstance(statement, SameMetal)
+            for gates in techniques.drawn_gates(drawings, statement, mosfets).values()
+            for gate in gates
+        ] + self._unrelated_metal_gates(drawings)
+
+    def _unrelated_metal_gates(
+        self, drawings: Sequence[Sequence[Shape]]
+    ) -> list[relaxed_rules.KeepOff]:
+        """The gates of the transistors that the cell's own drawings draw,
+        `drawings` (`_drawings`), its own and its subcells', each
+        recognised in the drawing that drew it, in a matched group that
         asks for no unrelated conductors (`NO_UNRELATED_CONDUCTORS`), each
         with its terminals' nets, which G13 adds no other net's metal over,
         so that it never spends the group's budget for it."""
@@ -3982,7 +3999,8 @@ class Layout:
                     )
                 ),
             )
-            for device, channel in fingers_lib.channels(self.cell.shapes, mosfets)
+            for shapes in drawings
+            for device, channel in fingers_lib.channels(shapes, mosfets)
             if device in members
         ]
 
@@ -4437,6 +4455,29 @@ def _placements(native: NativeRows) -> dict[str, Transform]:
     """Where the rows of cells of ``native`` place their cells, each
     instance's placement, by its name, row by row, left to right."""
     return {p.name: p.transform for r in native.rows for p in r.placements}
+
+
+def _drawings(cell: Cell) -> list[list[Shape]]:
+    """The shapes of each drawing of the layout's own in `cell`, unfinished,
+    where they stand in it: its own, then each subcell's that it places,
+    in the order of their paths, and each subcell's that one flattened in
+    turn, by its scope (`Shape.scope`), so that a finger is recognised in
+    the drawing that drew it whole, as the drawing that drew each shape is
+    recorded, never inferred from where it stands. No placed block's: a
+    block's cell is drawn by its own layout, its fingers its module's, and
+    its nets map to the cell's only through its ports, where a finger of
+    its own could pass for one of the cell's transistors."""
+    found: dict[str, list[Shape]] = {}
+    for shape in cell.shapes:
+        found.setdefault(shape.scope, []).append(shape)
+    found.setdefault("", [])
+    placed = sorted((i for i in cell.instances if i.cell.subcell), key=lambda i: i.name)
+    for instance in placed:
+        for shape in instance.cell.shapes:
+            found.setdefault(
+                subcells_lib.within(instance.name, shape.scope), []
+            ).append(shape.transformed(instance.transform))
+    return [found[""], *(shapes for scope, shapes in found.items() if scope)]
 
 
 def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
