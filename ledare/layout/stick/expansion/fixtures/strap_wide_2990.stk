@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(load, ground),
+                right_end(load, ground),
+                vb := column("vss", to = "bottom", pin = "bottom"),
+                xc := column("x"),
+            ],
+            rows = [
+                load := row("M1 M2", sd = "down"),
+                t := track(wire("x", contacts(load, "x"), xc, layer = "m2")),
+                ground := rail("vss", contacts(load, "vss")),
+            ],
+            straps = [
+                strap("x", contacts(load, "x"), gate(load, "x")),
+                strap("vss", ground, vb, layer = "m2", width = 2990),
+            ],
+        ),
+    ],
+)
