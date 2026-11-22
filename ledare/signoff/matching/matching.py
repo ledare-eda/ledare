@@ -230,6 +230,7 @@ from ledare.signoff.matching.matching_measures import (
     Measured,
     Parts,
     Sizes,
+    drawing,
 )
 from ledare.signoff.matching.matching_rules import group_name, meets, natural
 from ledare.signoff.matching.matching_wiring import SAME_WIRING
@@ -609,14 +610,15 @@ def report(
         return out
     holders = {path: held for path, held, _ in _placed(cell, modules_of(package))}
     for group in every:
-        allowed, allowed_in = _allowed(holders[group.path], group)
         entry = out.groups.add(
             name=group.name,
             module=group.module.name,
             level=group.level,
             unchecked=_unchecked(group, layout),
-            allowed=allowed,
-            allowed_in=allowed_in,
+            waivers=[
+                matching_report_pb2.MatchingWaiver(drawing=drawing, why=why)
+                for drawing, why in _waivers(holders[group.path], group)
+            ],
         )
         if entry.unchecked:
             continue
@@ -661,24 +663,28 @@ def report(
     return out
 
 
-def _allowed(holder: Cell, group: Group) -> tuple[str, str]:
-    """Why `holder`, the cell that holds `group`, allows other nets'
-    conductors over its gates, and the path of the subcell of its stick
-    diagram whose own drawing states it, a scope that the cell's flatten
-    kept (`Cell.subcells`), whose statement covers that drawing alone; ""
-    and "" where none states it, and "" for the path where the cell states
-    it itself, for its whole drawing."""
+def _waivers(holder: Cell, group: Group) -> list[tuple[str, str]]:
+    """Each waiver of `group`'s keep-off that a drawing of `holder`, the
+    cell that holds it, states, by the drawing's path in the report's cell,
+    as the conductors' drawings are named there (`MatchingCrossing.drawing`),
+    in the order of their paths, with its reason: the cell's own, at the
+    group's path, and each flattened subcell's of its stick diagram
+    (`Cell.subcells`), at its path after that. Each covers its own
+    drawing's conductors alone, so that where the cell and a subcell both
+    waive the group, the cell's covers its own straps and the subcell's its
+    own columns (decisions/verification.md, "A drawing's waiver of a
+    matched group's keep-off covers that drawing's conductors alone ...")."""
     members = set(group.members)
-    own = [("", s) for s in holder.allow_unrelated_conductors]
-    scoped = [
+    stated = [("", s) for s in holder.allow_unrelated_conductors] + [
         (scope.path, s)
         for scope in holder.subcells
         for s in scope.allow_unrelated_conductors
     ]
-    return next(
-        ((s.why, path) for path, s in [*own, *scoped] if set(s.members) == members),
-        ("", ""),
-    )
+    found: dict[str, str] = {}
+    for path, s in stated:
+        if set(s.members) == members:
+            found.setdefault(drawing(group.path, path), s.why)
+    return sorted(found.items())
 
 
 def _adds(here: Parts, alone: Parts) -> bool:

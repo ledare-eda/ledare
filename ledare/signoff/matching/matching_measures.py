@@ -167,6 +167,8 @@ class Measured:
     """A cell, as the rules see it: its fingers, its resistors' strips and
     capacitors' plates where the PDK's layout `rules`, which say how they
     are drawn, are given, its metal, the names of its blocks' nets in it,
+    and its conductors' drawings, each conductor's by its path in the cell
+    (`Shape.scope`, `drawing`), which a group's waivers are read against,
     and, where the PDK's `tech` is given, its nets' wiring
     (matching_wiring.py), which the same wiring reads, its poly meshed at
     `poly`, poly's typical resistance per square, None where the PDK gives
@@ -221,17 +223,36 @@ class Measured:
         for path, shape in cell.flat():
             if shape.layer in METALS:
                 self.metal[shape.layer].append(
-                    Shape(shape.layer, shape.rect, self.net(path, shape.net))
+                    Shape(
+                        shape.layer,
+                        shape.rect,
+                        self.net(path, shape.net),
+                        scope=drawing(path, shape.scope),
+                    )
                 )
             elif shape.layer in UNDER_METALS and shape.net:
                 self.under[shape.layer].append(
-                    Shape(shape.layer, shape.rect, self.net(path, shape.net))
+                    Shape(
+                        shape.layer,
+                        shape.rect,
+                        self.net(path, shape.net),
+                        scope=drawing(path, shape.scope),
+                    )
                 )
             elif shape.layer in contacts:
                 self.contacts.append(shape.rect)
             if shape.layer == DIFFUSION and shape.net:
                 self.diffusion.append(shape.rect)
         self.wiring = Wiring(cell, package, tech, poly) if tech is not None else None
+
+
+def drawing(path: str, scope: str) -> str:
+    """The path in a cell of the drawing at `scope` of the cell placed at
+    `path` in it, as `Cell.flat` names `path`: the cell's own drawing at
+    "" and its flattened subcells' at their paths ("first"), a placed
+    block's own at its instance's path ("X1"), and the subcells that it
+    flattened after that ("X1/first")."""
+    return "/".join(part for part in (path, scope) if part)
 
 
 def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
@@ -1114,13 +1135,20 @@ def unrelated_conductors(
     words: Words = WORDS["mosfet"],
 ) -> tuple[matching_report_pb2.MatchingRule, Parts]:
     """The rule, and the percentage of each member's gate area, or its
-    units', over or under other nets' conductors, `conductors` by layer."""
+    units', over or under other nets' conductors, `conductors` by layer;
+    the rule with each drawing's share (`MatchingRule.crossings`), the
+    largest of any member's area that the drawing's own conductors cover,
+    so that a waiver is read against its own drawing's conductors alone."""
     fractions: dict[str, float] = {}
+    shares: dict[str, float] = defaultdict(float)
     for m in members:
         foreign = [
             s for shapes in conductors.values() for s in shapes if s.net not in m.own
         ]
         fractions[m.name] = _covered(m, foreign)
+        for scope in {s.scope for s in foreign}:
+            share = _covered(m, [s for s in foreign if s.scope == scope])
+            shares[scope] = max(shares[scope], share)
     worst = max(fractions.values())
     if worst == 0:
         detail = f"no other nets' conductors over or under {words.over}"
@@ -1161,6 +1189,11 @@ def unrelated_conductors(
         "%",
         worst <= METAL + 1e-12,
         detail,
+    )
+    rule.crossings.extend(
+        matching_report_pb2.MatchingCrossing(drawing=scope, percent=share * 100)
+        for scope, share in sorted(shares.items())
+        if share > 0
     )
     return rule, {name: fraction * 100 for name, fraction in fractions.items()}
 

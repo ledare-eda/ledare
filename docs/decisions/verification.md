@@ -2741,6 +2741,39 @@ fall short of two rules); the old name for the wider rule (a rule named for
 metal that a poly or a diffusion fails); every preset (MP.10's "precision
 matching components" are precise groups, as 5.4 item 3's are).
 
+**A drawing's waiver of a matched group's keep-off covers that drawing's
+conductors alone: the matching report gives each drawing's conductors over or
+under the group its share, and each waiver its drawing.** A waiver
+(`allow_unrelated_conductors`; routing.md, "The lowering keeps other nets'
+routing off the gates of a matched group ...") lets one drawing's routing cross
+the group: the lowering of the drawing that states it. So no unrelated
+conductors records, for each drawing whose conductors of other nets lie over or
+under a member's units, the largest share of a member's area that its own
+conductors cover (`MatchingRule.crossings`), each conductor's drawing by its
+path in the report's cell (`Shape.scope`, composed with its instance's path, as
+`Cell.flat` names it), and the group records each drawing's waiver at that
+drawing (`MatchingGroup.waivers`): the holder's own, and each flattened
+subcell's of its stick diagram. The sign-off table names each waiver with its
+own drawing's share, on the line of no unrelated conductors alone, whether the
+line passes or fails, and, beside a group that a drawing waives, each other
+drawing's share as what no waiver covers, in words of the conductors over or
+under the group's units, a transistor's gates, a resistor's strips or a
+capacitor's plates. A block that restates a waiver for its straps over a
+subcell's group, as the folded cascode cut into subcells does for M1/M2, M3/M4
+and M9/M10, covers its own m4 straps, and each subcell's waiver its own m3
+columns. The verdict is the rule's, as before: a waiver changes the keep-off,
+never the measure, and a shortfall is listed by the block. A group that several
+diagrams draw is the block's own layout's to waive (routing.md, "Waivers of a
+matched group across a cut"), so a subcell's conductors over it are named as
+what no waiver covers. *Rejected:* the first waiver that names the group for
+every crossing (the block's restated waiver took the subcell's columns, and the
+report credited every crossing to the block's whole drawing, the subcell's
+waiver never read); a block's waiver for its whole cell (it would explain a
+subcell's routing that the block's lowering never drew, as D4 holds a reason to
+what its own drawing draws, and as a subcell's waiver never covers its placer's
+metal); a share for each waiver read from the conductors' places (the drawing
+that drew a conductor is recorded, not inferred).
+
 **Every matched group asks for the same contact positions, GF180MCU's DFM.10, in
 every preset: each member's contacts stand in its sources, and in its drains, as
 every other member's do, their number equal and their places within 10 nm,

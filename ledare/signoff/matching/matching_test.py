@@ -18,7 +18,7 @@ from typing import Literal
 from ledare import units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells, subcells
+from ledare.layout import cell_pb2, child_cells, subcells
 from ledare.layout.cell import AllowUnrelatedStatement, Cell, SubcellScope
 from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect, Transform
@@ -700,7 +700,11 @@ class WaiverTest(unittest.TestCase):
         why = "the column of x stands where its contact does"
         pdk = pdk_lib.load("gf180mcuD")
         block = _pair(pdk, 4)
-        for waived, allowed in ((("M2", "M1"), why), (("M1", "M0"), ""), ((), "")):
+        for waived, allowed in (
+            (("M2", "M1"), [("", why)]),
+            (("M1", "M0"), []),
+            ((), []),
+        ):
             with self.subTest(waived=waived):
                 layout_ = Layout(block, pdk)
                 layout_.place_rows(*PLAIN)
@@ -710,7 +714,7 @@ class WaiverTest(unittest.TestCase):
                     ]
                 layout_.cell.freeze()
                 (group,) = _report(layout_.cell, block.package, pdk.name).groups
-                self.assertEqual(group.allowed, allowed)
+                self.assertEqual([(w.drawing, w.why) for w in group.waivers], allowed)
 
 
 class ShapesTest(unittest.TestCase):
@@ -2536,12 +2540,13 @@ class ArgumentsTest(unittest.TestCase):
 
 
 class AllowedTest(unittest.TestCase):
-    def test_a_subcells_allowance_is_its_own_drawings(self) -> None:
+    def test_each_drawings_waiver_is_its_own(self) -> None:
         """A flattened subcell's statement that it allows other nets'
-        conductors over a group's gates is reported with its path, as it
-        covers what its own drawing drew alone; the cell's own, for its
-        whole drawing; none where neither states it."""
-        group = matching.Group("", circuit_pb2.Module(), ("M1", "M2"), "precise")
+        conductors over a group's gates is reported at its path, as it
+        covers its own drawing's conductors alone; the cell's own at the
+        cell's, for the cell's own drawing alone, beside it; each by its
+        path in the report's cell, a placed block's after its instance's;
+        none where neither states it."""
         held = Cell("block")
         held.subcells = [
             SubcellScope(
@@ -2553,20 +2558,36 @@ class AllowedTest(unittest.TestCase):
                 ),
             )
         ]
-        self.assertEqual(matching._allowed(held, group), ("its straps", "first"))
-        held.allow_unrelated_conductors = [
-            AllowUnrelatedStatement(("M1", "M2"), "the block's")
-        ]
-        self.assertEqual(matching._allowed(held, group), ("the block's", ""))
-        self.assertEqual(matching._allowed(Cell("other"), group), ("", ""))
+        for path in ("", "X1"):
+            with self.subTest(path=path):
+                group = matching.Group(
+                    path, circuit_pb2.Module(), ("M1", "M2"), "precise"
+                )
+                held.allow_unrelated_conductors = []
+                self.assertEqual(
+                    matching._waivers(held, group),
+                    [(f"{path}/first" if path else "first", "its straps")],
+                )
+                held.allow_unrelated_conductors = [
+                    AllowUnrelatedStatement(("M1", "M2"), "the block's")
+                ]
+                self.assertEqual(
+                    matching._waivers(held, group),
+                    [
+                        (path, "the block's"),
+                        (f"{path}/first" if path else "first", "its straps"),
+                    ],
+                )
+                self.assertEqual(matching._waivers(Cell("other"), group), [])
 
     def test_a_parents_crossing_fails_whatever_a_subcells_allowance(self) -> None:
         """MA and MB drawn by a subcell `first`, which allows other nets'
         conductors over their gates, flattened into a cell whose own m3 of
         another net crosses MA's gate: the group falls short of no
         unrelated conductors by the cell's crossing, which the subcell's
-        allowance covers not, though the report names it with its drawing;
-        the subcell's drawing alone meets the rule."""
+        allowance covers not: the report gives the crossing the cell's own
+        drawing, which waives nothing, and the waiver the subcell's; the
+        subcell's drawing alone meets the rule."""
         block = _shapes_pair(pdk_lib.load("gf180mcuD"))
         for crossed in (False, True):
             with self.subTest(crossed=crossed):
@@ -2584,12 +2605,117 @@ class AllowedTest(unittest.TestCase):
                 subcells.flatten(top, block.module)
                 top.freeze()
                 (group,) = _report(top, block.package, "gf180mcuD").groups
+                rule = _rules_of(group)["no unrelated conductors"]
+                self.assertEqual(rule.passed, not crossed)
                 self.assertEqual(
-                    _rules_of(group)["no unrelated conductors"].passed, not crossed
+                    [(c.drawing, round(c.percent, 6)) for c in rule.crossings],
+                    [("", 60.0)] if crossed else [],
                 )
                 self.assertEqual(
-                    (group.allowed, group.allowed_in), ("its straps", "first")
+                    [(w.drawing, w.why) for w in group.waivers],
+                    [("first", "its straps")],
                 )
+
+    def test_each_crossing_is_its_own_drawings(self) -> None:
+        """MA and MB drawn by a subcell `first`, whose own m3 of y crosses
+        MB's gate and which waives the group for it, flattened into a cell
+        whose own m4 of x crosses MA's and which waives the group for its
+        straps, as a block restates a waiver for its straps over a
+        subcell's group: each crossing is reported with its own drawing's
+        share, the cell's 60 % of MA's gate and the subcell's 20 % of MB's,
+        and each waiver at its own drawing, the cell's for its straps and
+        the subcell's for its columns, neither for the other's."""
+        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        sub = _two(block)
+        # MB's channel is from x = 3.3 to 3.8 um.
+        sub.add("m3", Rect(3400, -1000, 3500, 2000), "y")
+        sub.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("MA", "MB"), "its columns")
+        ]
+        sub.subcell = True
+        sub.freeze()
+        top = Cell(block.name)
+        top.place("first", sub)
+        top.add("m4", Rect(700, -1000, 1000, 2000), "x")
+        top.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("MB", "MA"), "the block's straps")
+        ]
+        subcells.flatten(top, block.module)
+        top.freeze()
+        (group,) = _report(top, block.package, "gf180mcuD").groups
+        rule = _rules_of(group)["no unrelated conductors"]
+        self.assertEqual(
+            [(c.drawing, round(c.percent, 6)) for c in rule.crossings],
+            [("", 60.0), ("first", 20.0)],
+        )
+        self.assertEqual(
+            [(w.drawing, w.why) for w in group.waivers],
+            [("", "the block's straps"), ("first", "its columns")],
+        )
+
+    def test_a_placed_blocks_nested_drawings_keep_their_paths(self) -> None:
+        """X1, a placed block whose cell flattened its subcell `first`,
+        which flattened its own, `inner`, turned a quarter: inner draws MA
+        and MB, its own m3 over MB's gate, and waives the group; first's
+        own m2 crosses MB's, waiving nothing; X1's own drawing passes a pin
+        of inner's on, a copy over MA's gate that is inner's metal
+        (`Layout.pass_pin`), widens it by a strip of its own (G13's), and
+        waives the group for it; and the parent's m4 crosses MA's, waiving
+        nothing. Each crossing is measured at its drawing's path in the
+        parent, the copy at inner's with inner's own m3, and each waiver at
+        its own; first's crossing and the parent's are no waiver's."""
+        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        turn = Transform(0, 0, 90, False)
+        inner = _two(block)
+        # MA's channel is from x = 0.6 to 1.1 um, MB's from 3.3 to 3.8, as
+        # inner draws them, which first turns a quarter.
+        inner.add("m3", Rect(3400, -1000, 3500, 2000), "y")
+        inner.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("MA", "MB"), "its columns")
+        ]
+        inner.subcell = True
+        inner.freeze()
+        first = Cell(f"{block.name}/first")
+        first.place("inner", inner).transform = turn
+        first.add("m2", turn.rect(Rect(3300, -1000, 3350, 2000)), "w")
+        first.subcell = True
+        subcells.flatten(first, block.module)
+        first.freeze()
+        x1 = Cell(block.name)
+        x1.place("first", first)
+        subcells.flatten(x1, block.module)
+        x1.add(
+            "m3",
+            turn.rect(Rect(700, -1000, 1000, 2000)),
+            "z",
+            cell_pb2.Shape.GENERATED,
+            scope="first/inner",
+        )
+        x1.add(
+            "m3",
+            turn.rect(Rect(3600, -1000, 3700, 2000)),
+            "z",
+            cell_pb2.Shape.GENERATED,
+            relaxed_strip=True,
+        )
+        x1.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("MA", "MB"), "its strips")
+        ]
+        x1.freeze()
+        parent, top = _parent(
+            "parent", [(block, x1)], ("m4", turn.rect(Rect(600, -1000, 650, 2000)), "x")
+        )
+        (group,) = _report(top, parent.package, "gf180mcuD").groups
+        self.assertEqual(group.name, "X1:MA/MB")
+        rule = _rules_of(group)["no unrelated conductors"]
+        shares = {c.drawing: round(c.percent, 6) for c in rule.crossings}
+        self.assertEqual(
+            shares,
+            {"": 10.0, "X1": 20.0, "X1/first": 10.0, "X1/first/inner": 60.0},
+        )
+        waivers = {w.drawing: w.why for w in group.waivers}
+        self.assertEqual(waivers, {"X1": "its strips", "X1/first/inner": "its columns"})
+        self.assertEqual(sorted(shares.keys() - waivers.keys()), ["", "X1/first"])
 
 
 if __name__ == "__main__":
