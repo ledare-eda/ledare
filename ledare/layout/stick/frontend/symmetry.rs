@@ -1490,6 +1490,27 @@ fn unordered_alike(
     None
 }
 
+/// Why a statement of kind `kind` that compares `compares` points and
+/// pairs none is refused: none has an image, so it would hold nothing.
+fn pairs_none(kind: SymmetryKind, compares: usize) -> String {
+    let word = kind.word();
+    let turn = if kind == SymmetryKind::MirrorX {
+        String::new()
+    } else {
+        format!(
+            " (a {word} turns up into down: metal that leaves a point downward leaves its image \
+             upward)"
+        )
+    };
+    format!(
+        "this {word} pairs none of the {compares} point{} that it compares, so it would hold \
+         nothing: none has an image, a point of the partner net at its mirror place, on the same \
+         layers, with metal leaving it in the mirrored directions{turn}; state it over points \
+         that are each other's images, or drop it",
+        if compares == 1 { "" } else { "s" },
+    )
+}
+
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
@@ -1503,8 +1524,6 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let mut placed: BTreeSet<Key> = BTreeSet::new();
     // Each point's statements that give it an image, by their places.
     let mut imaged_by: BTreeMap<Key, Vec<Span>> = BTreeMap::new();
-    // The statements that compare points but pair none.
-    let mut idle: Vec<Unpaired> = Vec::new();
     // The pairs of columns whose widths have been compared, the lesser
     // first, so that each is reported once.
     let mut widths_compared: BTreeSet<(Id, Id)> = BTreeSet::new();
@@ -1582,16 +1601,11 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     }
                 }
             }
-            // A statement that compares points but pairs none holds
-            // nothing: listed, as a point without an image is; one that
+            // A statement that compares points but pairs none would hold
+            // nothing: refused, as no block relies on one; one that
             // compares none, as a variant's `when` may leave it, is not.
             if compares > 0 && pairs.is_empty() {
-                idle.push(Unpaired {
-                    range: s.range,
-                    point: s.kind.word().to_string(),
-                    statements: vec![s.range],
-                    kind: Listed::PairsNone(compares),
-                });
+                diagnostics.push(Diagnostic::new(s.range, pairs_none(s.kind, compares)));
             }
             // Each strap whose every point has an image, and the strap
             // whose points those images are, its image: as wide as it.
@@ -1658,7 +1672,6 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
             });
         }
     }
-    unpaired.extend(idle);
     unpaired.sort_by(|a, b| (a.range.start, &a.point).cmp(&(b.range.start, &b.point)));
     Checked {
         unpaired,

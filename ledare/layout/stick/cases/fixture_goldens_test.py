@@ -17,11 +17,10 @@ from ledare.layout.stick.cases.fixture_goldens import (
 )
 
 # What `stick_check` prints of a diagram that passes and lists a point
-# without an image, a free end that no statement places and a statement
-# that pairs none.
+# without an image and a free end that no statement places.
 _HEADING = (
-    "What the symmetry statements list: the points that none gives an image, "
-    "the free ends that none places, and the statements that pair none:\n"
+    "What the symmetry statements list: the points that none gives an image "
+    "and the free ends that none places:\n"
 )
 _NO_IMAGE = (
     'case.stk:14:17: `pair`\'s contacts of "outn" in its left half has no image '
@@ -34,11 +33,6 @@ _UNPLACED = (
     "symmetry statement: the statement at line 22 pairs it with free ends alone "
     "(in fixture on gf180mcuD)\n                t_in := track(...),\n"
     "                                                   ^^^^^\n"
-)
-_PAIRS_NONE = (
-    "case.stk:23:17: this half_turn pairs none of the 4 points that it compares, "
-    "so it holds nothing (in fixture on gf180mcuD)\n                half_turn(...),\n"
-    "                ^^^^^^^^^\n"
 )
 _PASSED = "case.stk: 1 of 1 variants pass\n"
 
@@ -146,11 +140,11 @@ class FixtureGoldensTest(unittest.TestCase):
 class ListedPointsTest(unittest.TestCase):
     def test_a_missing_image_stays_beside_the_listed_entries(self) -> None:
         # The unplaced free end, which has an image, is left out; the point
-        # without one, and the statement that pairs none, stay.
-        printed = _HEADING + _UNPLACED + _NO_IMAGE + _PAIRS_NONE + _PASSED
+        # without one stays.
+        printed = _HEADING + _UNPLACED + _NO_IMAGE + _PASSED
         # As the listing reads, without the newline before the line of the
         # variants that pass.
-        self.assertEqual(listed_points(printed), (_NO_IMAGE + _PAIRS_NONE)[:-1])
+        self.assertEqual(listed_points(printed), _NO_IMAGE[:-1])
 
     def test_nothing_listed_is_empty(self) -> None:
         self.assertEqual(listed_points(_PASSED), "")

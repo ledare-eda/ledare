@@ -16,6 +16,7 @@ layout(
             ],
             symmetry = [
                 mirror_y(),
+                mirror_y(within = [upper, lower]),
             ],
         ),
     ],

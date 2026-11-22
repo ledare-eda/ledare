@@ -1,0 +1,29 @@
+"""
+    cells_passed.stk's `mirror_x` within the two rows that it can't pair: without `axis`, whose pin
+    is its own image, it pairs no node, and lists the passed pins of inp and inn that no pin is the
+    image of, which shows it, so it isn't refused as holding nothing.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lone, other, axis),
+                right_end(lone, other, axis),
+            ],
+            rows = [
+                lone := cells("X7"),
+                other := cells("X9"),
+                axis := cells("XT"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(lone),
+        pass_through(other),
+        pass_through(axis),
+    ],
+)

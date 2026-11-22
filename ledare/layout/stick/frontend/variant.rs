@@ -43,9 +43,8 @@ pub struct Variant {
     /// hold.
     pub statements: Vec<Statement>,
     /// The points that no symmetry statement gives an image, though one
-    /// compares them, the free ends that the statements pair but none
-    /// places, and the statements that compare points but pair none, in the
-    /// order of the text (stick_format.md, "The symmetry statements and
+    /// compares them, and the free ends that the statements pair but none
+    /// places, in the order of the text (stick_format.md, "The symmetry statements and
     /// their listed points").
     pub unpaired: Vec<Unpaired>,
     /// The pairs that the written order binds, which the lowering keeps
@@ -1163,13 +1162,13 @@ pub struct Unpaired {
     pub point: String,
     /// The statements that compare it, by their places in the text; of a
     /// free end that no statement places, those that pair it, each with an
-    /// end; of a statement that pairs none, itself.
+    /// end.
     pub statements: Vec<Span>,
     /// Why it is listed.
     pub kind: Listed,
 }
 
-/// Why a point or a statement is listed among a variant's points that the
+/// Why a point is listed among a variant's points that the
 /// symmetry statements leave alone (stick_format.md, "The symmetry
 /// statements and their listed points").
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1183,9 +1182,6 @@ pub enum Listed {
     /// reaching ends draw it toward its image, out as far as the rules allow
     /// where the image lies ahead of it, back to its last join where behind.
     Unplaced,
-    /// A statement, `point` its word, that compares this many points and
-    /// pairs none, so that it holds nothing: none has an image.
-    PairsNone(usize),
 }
 
 /// An edge of the cell.

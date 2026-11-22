@@ -1,0 +1,32 @@
+"""
+    A `half_turn` that swaps outn and outp over two rows whose drains, as placed, are their own
+    nets' images: upper's M1, in its left half, stands at the mirror place of lower's M1, in its
+    right half, so each contact of outn in upper mirrors onto one of outn in lower, not of outp. The
+    front end compares the two sets by their nets, without places, and pairs them; the expansion
+    pairs no node on the placed rows, so the statement, which would hold nothing, is refused. Its
+    columns, which it names no images of, pair nothing either.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, upper, lower, bottom),
+                outn_up := column("outn", to = "top"),
+                outp_down := column("outp", to = "bottom"),
+                right_end(top, upper, lower, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                t_upper := track(wire("outn", [contacts(upper, "outn"), outn_up])),
+                upper := row("M1 | M2", sd = "up"),
+                lower := row("M2 | M1", sd = "down"),
+                t_lower := track(wire("outp", [contacts(lower, "outp"), outp_down])),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                half_turn(nets = {"outp": "outn"}, within = [t_upper, t_lower]),
+            ],
+        ),
+    ],
+)

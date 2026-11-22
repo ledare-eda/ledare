@@ -2460,23 +2460,43 @@ and lists, in the `Variant`:
   the statements that compare them;
 - the free ends that the statements pair only with free ends, which places
   neither (see [Free ends](#free-ends)), by their places and the statements that
-  pair them;
-- the statements that compare points but pair none, so that they hold nothing,
-  by their places, with why: none of their points has an image, as where a
-  `half_turn` over a lone track below a row, whose joins all reach up to the row
-  and whose column runs down from it, would need images reaching down and up. A
-  statement that compares no point, as a variant's `when` may leave it, isn't
-  listed.
+  pair them.
 
 `stick_check` prints the list, the routing view shows it
 ([proposals/routing_view.md](proposals/routing_view.md)), and a block's test in
 `framework_tests` pins it, so that a new asymmetry is a test's failure. A listed
 point isn't refused, as a point without an image is the construction's, not an
-intent's shortfall; nor is a listed free end, nor, yet, a listed statement
-(decisions/routing.md, "Everything in a stick diagram is written out, ..."). A
-row of cells' pin that a statement gives no image as the rows place it, which
-the front end can't see, is listed so by the expansion, by the pin and the
-statement, at the join or `pass_through` that takes it (`Expanded.unpaired`).
+intent's shortfall; nor is a listed free end (decisions/routing.md, "Everything
+in a stick diagram is written out, ..."). A row of cells' pin that a statement
+gives no image as the rows place it, which the front end can't see, is listed so
+by the expansion, by the pin and the statement, at the join or `pass_through`
+that takes it (`Expanded.unpaired`).
+
+A statement that compares points but pairs none, which would hold nothing, is
+refused at its place, with why:
+
+- by `resolve`, where none of its points has an image in the text, as where a
+  `half_turn` over a lone track below a row, whose joins all reach up to the row
+  and whose column runs down from it, would need images reaching down and up;
+- by the expansion, where the front end pairs its points but the rows place no
+  point of the partner net at a mirror place, so that its correspondence pairs
+  no node: the front end compares two sets by their nets, without places, so a
+  `half_turn` that swaps `x` and `out` over two channels pairs them in the text,
+  while as placed a contact of `out` in one row mirrors onto `out`'s in the
+  other, not onto `x`'s. The build's expand step prints the refusal, naming a
+  contact, its mirror place and the partner net's contacts; where its points
+  make no nodes at all, as a row's own contacts don't, it says so instead. A
+  statement whose correspondence comes out empty isn't refused where something
+  else of it shows: a cell's pin without an image that it lists
+  (`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
+  its own image, or a `mirror_y` without `within` in a layout of one frame,
+  which marks the drawing its own image top to bottom for the fill. Only a
+  layout of one frame is so marked, so one in a frame among several marks
+  nothing, nor does one with `within` beside one that marks the fill, and each
+  is refused.
+
+A statement that compares no point, as a variant's `when` may leave it, is
+accepted.
 
 The two lists are seen in different places, as the front end places no rows:
 

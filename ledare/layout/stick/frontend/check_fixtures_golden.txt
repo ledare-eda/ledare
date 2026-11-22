@@ -955,56 +955,20 @@ groups.stk:32:9: "inp"'s image under the schematic's pairs, "inn", needs the sam
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == half_turn_row_track.stk
-passes on: gf180mcuD, sky130A
-listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                pair := row("M1 | M2", sd = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                pair := row("M1 | M2", sd = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                pair := row("M1 | M2", sd = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:16:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                pair := row("M1 | M2", sd = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                pair := row("M1 | M2", sd = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                pair := row("M1 | M2", sd = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:17:47: "tail" at `pair`'s contacts of "tail" on `t_tail` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                                              ^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_row_track.stk:17:71: "tail" at `tail_col` on `t_tail` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                                                                      ^^^^^^^^
-listed: half_turn_row_track.stk:21:17: this half_turn pairs none of the 8 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+passes on: 
+half_turn_row_track.stk:21:17: this half_turn pairs none of the 8 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
                 half_turn(columns = {tail_col: tail_col}, within = [pair, t_tail]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == half_turn_track.stk
-passes on: gf180mcuD, sky130A
-listed: half_turn_track.stk:18:47: "tail" at `pair`'s contacts of "tail" on `t_tail` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                                              ^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_track.stk:18:71: "tail" at `tail_col` on `t_tail` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                                                                      ^^^^^^^^
-listed: half_turn_track.stk:22:17: this half_turn pairs none of the 2 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+passes on: 
+half_turn_track.stk:23:17: this half_turn pairs none of the 2 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
                 half_turn(columns = {tail_col: tail_col}, within = [t_tail, t_tail]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == half_turn_track_nets.stk
-passes on: gf180mcuD, sky130A
-listed: half_turn_track_nets.stk:16:47: "tail" at `pair`'s contacts of "tail" on `t_tail` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                                              ^^^^^^^^^^^^^^^^^^^^^^
-listed: half_turn_track_nets.stk:16:71: "tail" at `tail_col` on `t_tail` has no image under the symmetry statement at line 20 that compares it (in gf180mcuD, sky130A)
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                                                                      ^^^^^^^^
-listed: half_turn_track_nets.stk:20:17: this half_turn pairs none of the 2 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
+passes on: 
+half_turn_track_nets.stk:20:17: this half_turn pairs none of the 2 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
                 half_turn(
                 ^^^^^^^^^^
 
@@ -1103,9 +1067,6 @@ listed: listed_kinds.stk:14:17: `pair`'s contacts of "outn" in its left half has
 listed: listed_kinds.stk:14:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: listed_kinds.stk:23:17: this half_turn pairs none of the 4 points that it compares, so it holds nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward) (in gf180mcuD, sky130A)
-                half_turn(
-                ^^^^^^^^^^
 
 == mirror_y_ends.stk
 passes on: gf180mcuD, sky130A

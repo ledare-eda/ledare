@@ -1,3 +1,9 @@
+"""
+    part_about_oversized.stk's `about` on a `half_turn` over a track whose wires exist only where
+    `count` is 3: in the fixture's variant, where it is 2, the statement compares no point, and its
+    `about` is refused all the same, as it is checked before anything is paired.
+"""
+
 routed = p().count == 3
 
 layout(
@@ -6,24 +12,21 @@ layout(
             columns = [
                 left_end(pair, ground),
                 outn_up := column("outn", to = "top", when = routed),
-                outp_down := column("outp", to = "bottom", when = routed),
+                outp_up := column("outp", to = "top", when = routed),
                 right_end(pair, ground),
             ],
             rows = [
                 t_upper := track(
-                    wire("outn", [contacts(left(pair), "outn"), outn_up]),
-                    when = routed,
+                    wire("outn", [contacts(left(pair), "outn"), outn_up], when = routed),
+                    wire("outp", [contacts(right(pair), "outp"), outp_up], when = routed),
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                t_lower := track(
-                    wire("outp", [contacts(right(pair), "outp"), outp_down]),
-                    when = routed,
-                ),
                 ground := rail("vss"),
             ],
             symmetry = [
                 half_turn(
                     nets = {"outn": "outp"},
+                    within = [t_upper, t_upper],
                     about = [
                         inner(contact_set(left(pair), "outn"), 99),
                         inner(contact_set(right(pair), "outp"), 99),

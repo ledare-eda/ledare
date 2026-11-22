@@ -573,9 +573,7 @@ fn newly_unpaired(
 /// The points that the scope `subcell` of `resolved`, or the block's own
 /// layout, leaves without an image, each by the range that makes it and its
 /// words: its listed points of no image alone, as an edit judges an image
-/// lost, not its free ends that no statement places nor its statements that
-/// pair none, which are listed too, a statement by its own range, which
-/// makes no point.
+/// lost, not its free ends that no statement places, which are listed too.
 fn without_image(resolved: &Variant, subcell: Option<&str>) -> Vec<(Span, String)> {
     unpaired_in(resolved, subcell)
         .iter()

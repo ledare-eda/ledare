@@ -145,6 +145,111 @@ fn mirrored(a: &Rect, b: &Rect, mirror: Mirror) -> bool {
     }
 }
 
+/// The window that `mirror` makes the image of window `a`: across x the
+/// same under `mirror_y`, else mirrored about its centre.
+fn image_window(a: &Rect, mirror: Mirror) -> Rect {
+    let mut image = a.clone();
+    if let Some(four) = mirror.centre {
+        image.x0 = four / 2 - a.x1;
+        image.x1 = four / 2 - a.x0;
+    }
+    image
+}
+
+/// What a statement pairs on the placed rows ([`Expander::pairs`]).
+struct Paired {
+    /// The nodes that it pairs, each pair once, in the order of its points.
+    pairs: Vec<(String, String)>,
+    /// The first two sets that the front end pairs whose contacts pair
+    /// none as placed, if any, which says why a statement that pairs no
+    /// node pairs none.
+    missed: Option<Missed>,
+}
+
+/// Whether statement `s` of `variant`, which pairs no node on the placed
+/// rows, would hold nothing, which the expansion refuses unless it lists a
+/// cell's pin without an image ([`Expander::refuse_idle`]): the front end
+/// gives its points images, so it isn't one that a variant's `when` leaves
+/// with no point, which is accepted; it holds no point that is its own
+/// image; and it doesn't itself mark the drawing its own image top to
+/// bottom for the fill ([`marks_fill`]), as only a `mirror_y` without
+/// `within` in a layout of one frame does: one in a frame among several, or
+/// with `within` beside one that marks it, marks nothing, and is refused as
+/// any other. As the front end refuses a statement that pairs
+/// none in the text (decisions/routing.md, "Everything in a stick diagram
+/// is written out, ...").
+fn idle(variant: &Variant, s: &Symmetry) -> bool {
+    let images = &s.judged.images;
+    let own = images.iter().any(|(a, b)| a == b);
+    !images.is_empty() && !own && !marks_fill(variant, s)
+}
+
+/// Two sets that the front end pairs whose contacts pair none as placed:
+/// the first set's first contact that makes a node, the window at its
+/// mirror place, the image set's net and its contacts.
+struct Missed {
+    contact: Landed,
+    image: Rect,
+    net: String,
+    others: Vec<Landed>,
+}
+
+/// Why statement `s`, whose points the front end pairs, pairs no node on
+/// the placed rows; with, where two sets that it pairs have contacts whose
+/// mirror places hold no contact of the partner net, the first such,
+/// `missed`, which is the placement's evidence. Without it, its points make
+/// no two nodes that a correspondence holds, as a row's own contacts, which
+/// the rows place, don't, nor a contact on its own metal whose image does
+/// stand at its mirror place, and no reason of the placement's is claimed.
+fn placed_pairs_none(s: &Symmetry, missed: Option<Missed>) -> String {
+    let word = s.kind.word();
+    let n = s.judged.images.len();
+    let mut said = format!(
+        "this {word} pairs no node as the rows are placed, though the text gives its points {n} \
+         image{}, so it would hold nothing",
+        if n == 1 { "" } else { "s" }
+    );
+    match missed {
+        Some(m) => {
+            let at = |r: &Rect| format!("{}…{} nm", r.x0, r.x1);
+            let others: Vec<String> = m
+                .others
+                .iter()
+                .map(|q| {
+                    let layer = if q.layer == m.contact.layer {
+                        String::new()
+                    } else {
+                        format!(" on {}", q.layer)
+                    };
+                    format!("`{}` at {}{layer}", q.contact, at(&q.window))
+                })
+                .collect();
+            let others = if others.is_empty() {
+                "none".to_string()
+            } else {
+                others.join(", ")
+            };
+            said.push_str(&format!(
+                ": no point of the partner net stands at a mirror place, as the rows place \
+                 them: `{}` at {} on {} has its mirror place at {}, where no contact of {:?} \
+                 stands ({others}); state it over points whose contacts the rows place at \
+                 mirror places, or drop it",
+                m.contact.contact,
+                at(&m.contact.window),
+                m.contact.layer,
+                at(&m.image),
+                m.net,
+            ));
+        }
+        None => said.push_str(
+            ": no two of the points that it pairs make nodes that a correspondence holds, as a \
+             row's own contacts, and a contact that a wire takes on its own metal, make none; \
+             state it over points that wires, straps or columns join through vias, or drop it",
+        ),
+    }
+    said
+}
+
 /// A row of cells' pin, `contact` by its name in the placed rows
 /// (`<row>.<instance>.<port>`, its port's pin `.k` among several), of
 /// `net`, in the diagram's words: its instance's port, its net and its row.
@@ -165,14 +270,19 @@ fn pin_words(contact: &str, net: &str) -> String {
 /// layout of several frames is never so, as no statement speaks of all of
 /// them.
 pub(super) fn top_to_bottom(variant: &Variant) -> bool {
-    match variant.frames.as_slice() {
-        [frame] => variant
-            .frame(*frame)
-            .symmetry
-            .iter()
-            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none()),
-        _ => false,
-    }
+    variant
+        .frames
+        .iter()
+        .flat_map(|&frame| &variant.frame(frame).symmetry)
+        .any(|s| marks_fill(variant, s))
+}
+
+/// Whether statement `s` of `variant` marks the drawing its own image top
+/// to bottom, for the fill ([`top_to_bottom`]): a `mirror_y` without
+/// `within` in a layout of one frame. One with `within`, or in a frame
+/// among several, marks nothing.
+fn marks_fill(variant: &Variant, s: &Symmetry) -> bool {
+    variant.frames.len() == 1 && s.kind == SymmetryKind::MirrorY && s.within.is_none()
 }
 
 /// Why the gaps that a statement keeps images are held equal, which the
@@ -243,8 +353,14 @@ impl Expander<'_> {
                 if let Some(centre) = centre {
                     self.over_images(s, centre);
                 }
-                let pairs = self.pairs(s, centre, &name);
+                let Paired { pairs, missed } = self.pairs(s, centre, &name);
+                // Refused once every pin that it lists is in, after the
+                // passed pins' ([`Self::refuse_idle`]).
                 if pairs.is_empty() {
+                    if idle(variant, s) {
+                        self.idle
+                            .push((name, s.range, placed_pairs_none(s, missed)));
+                    }
                     continue;
                 }
                 let before = self.diagnostics.len();
@@ -318,8 +434,8 @@ impl Expander<'_> {
     /// axis, under `mirror_x` and `half_turn`. A row of cells' pin of such a
     /// set that has no image there is listed under `name`, the statement's
     /// correspondence's (`Expanded.unpaired`), as the front end, which
-    /// pairs the sets, can't see it.
-    fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Vec<(String, String)> {
+    /// pairs the sets, can't see it ([`Paired`]).
+    fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Paired {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
         let mut push = |a: String, b: String| {
@@ -334,6 +450,7 @@ impl Expander<'_> {
         };
         // Each pin without an image, its net and what takes it.
         let mut unpaired: Vec<(String, String, Span)> = Vec::new();
+        let mut missed: Option<Missed> = None;
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
@@ -354,13 +471,23 @@ impl Expander<'_> {
                             Def::Cells(_)
                         )
                     };
+                    let mut any = false;
+                    // The first contact that makes a node and has no
+                    // contact of the image set at its mirror place, the
+                    // placement's evidence; one whose image stands there
+                    // but makes no node, on its own metal, is none.
+                    let mut lost: Option<&Landed> = None;
                     for p in &x.nodes {
                         let image = y
                             .nodes
                             .iter()
                             .find(|q| images(&p.window, &p.layer, &q.window, &q.layer, mirror));
+                        if p.node.is_some() && image.is_none() && lost.is_none() {
+                            lost = Some(p);
+                        }
                         match (&p.node, image) {
                             (Some(n), Some(Landed { node: Some(m), .. })) => {
+                                any = true;
                                 push(n.clone(), m.clone());
                             }
                             (_, None) if cells(set) => {
@@ -368,6 +495,21 @@ impl Expander<'_> {
                             }
                             _ => {}
                         }
+                    }
+                    // Two sets of nodes that pair none, the first such
+                    // where the placement is why: its first contact that
+                    // makes a node with no image as placed, and the image
+                    // set's contacts.
+                    if !any
+                        && missed.is_none()
+                        && let Some(p) = lost
+                    {
+                        missed = Some(Missed {
+                            contact: p.clone(),
+                            image: image_window(&p.window, mirror),
+                            net: other.net.clone(),
+                            others: y.nodes.clone(),
+                        });
                     }
                     // A pin of the image set that has none in the first is
                     // listed as well, as the front end lists each two sets
@@ -396,7 +538,7 @@ impl Expander<'_> {
         for (contact, net, range) in unpaired {
             self.list_unpaired(&contact, &net, (name, s.range), range);
         }
-        pairs
+        Paired { pairs, missed }
     }
 
     /// Lists `contact`, a row of cells' pin of `net` that `statement`, the
@@ -518,6 +660,18 @@ impl Expander<'_> {
                         self.list_unpaired(&contact.name, net, (&name, s.range), range);
                     }
                 }
+            }
+        }
+    }
+
+    /// Refuses each statement that pairs no node and would hold nothing
+    /// ([`idle`]), unless it lists a row of cells' pin without an image,
+    /// from its sets or from `pass_through` ([`Self::unpaired_passed`]),
+    /// which shows it: so this runs once both have listed theirs.
+    pub(super) fn refuse_idle(&mut self) {
+        for (name, range, said) in std::mem::take(&mut self.idle) {
+            if !self.unpaired.iter().any(|u| u.statement == name) {
+                self.fail(range, said);
             }
         }
     }

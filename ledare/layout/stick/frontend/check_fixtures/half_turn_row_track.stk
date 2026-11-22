@@ -1,7 +1,7 @@
 """
     half_turn_track.stk's statement over the row and its tail track: the channel below the row has
     none above it to pair with, and the row's points reach down to the track, so none has an image,
-    and the statement is listed.
+    and the statement is refused.
 """
 
 layout(

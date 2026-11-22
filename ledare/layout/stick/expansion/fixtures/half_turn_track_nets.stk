@@ -1,6 +1,6 @@
 """
     half_turn_track.stk's statement with `nets`: its points have no image whatever the nets'
-    partners, and the statement is listed.
+    partners, and the statement is refused.
 """
 
 layout(

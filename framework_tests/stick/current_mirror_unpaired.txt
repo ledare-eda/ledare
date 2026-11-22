@@ -1,1 +1,1 @@
-# What current_mirror.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
+# What current_mirror.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.

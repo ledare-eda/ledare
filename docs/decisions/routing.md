@@ -6380,30 +6380,50 @@ It lists as well each free end that the statements pair only with free ends,
 which places neither, so that its length is the lowering's choice, not the
 diagram's (the current lowering draws it toward its image: a stub where the
 image lies behind it, and out toward it, as a crossing's ends that a `half_turn`
-pairs reach toward one another up to the opposing vias, where it lies ahead);
-and each statement that compares points but pairs none, which holds nothing,
-with why, as a `half_turn` over a lone track whose joins all reach the row on
-one side has no images (a half turn turns up into down). A statement that
-compares no point, as a variant's `when` may leave it, isn't listed. A block's
-test in `framework_tests` pins each diagram's list, merged across its variants,
-in a file of its own, `framework_tests/stick/<block>_unpaired.txt`, so that a
-new asymmetry fails a test and one block's port changes one file. A statement
-that pairs none is refused once no block relies on one. *Rejected:* a mirrored
-half generated from the other by a statement, which saves lines but not reading
+pairs reach toward one another up to the opposing vias, where it lies ahead). A
+block's test in `framework_tests` pins each diagram's list, merged across its
+variants, in a file of its own, `framework_tests/stick/<block>_unpaired.txt`, so
+that a new asymmetry fails a test and one block's port changes one file. A
+statement that compares points but pairs none, which would hold nothing, is
+refused at its place, with why: by `resolve` where the text gives none of its
+points an image, as a `half_turn` over a lone track whose joins all reach the
+row on one side has none (a half turn turns up into down); and by the expansion
+where the front end pairs its points but the rows place no point of the partner
+net at a mirror place, so that its correspondence comes out empty, as a
+`half_turn` that swaps two nets over two channels whose contacts, as placed,
+mirror onto the same net's (the front end compares sets by net, without places),
+unless something else of it shows: a cell's pin without an image that it lists
+(`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
+its own image, or a `mirror_y` without `within` in a layout of one frame, which
+marks the drawing its own image top to bottom for the fill: in a layout of one
+frame alone, as no statement speaks of several frames as a whole (one in a frame
+among several, or one with `within` beside one that marks the fill, marks
+nothing itself, and is refused). A statement that compares no point, as a
+variant's `when` may leave it, is accepted. *Rejected:* a mirrored half
+generated from the other by a statement, which saves lines but not reading
 (above), and makes a diagram no easier to write than tools that edit it whole;
-refusing a point without an image (it is the construction's, not an intent's
-shortfall, which the symmetry test judges); refusing a free end that no
-statement places (all eight blocks' diagrams that write `end()` have such ends:
-38 in the survey of every variant that each block builds, 36 in the variants
-that framework_tests pins, the double tail's two further `clk` ends standing
-only where its `plain` holds; the OTA's and the Miller OTA's inputs, the ibias
-stubs, and the crossings of the StrongARM, the double tail, the folded cascode
-and both preamplifiers; a refusal would rewrite every block, and what it would
-demand, a place in the text, isn't missing: the lowering lengthens or shortens
-such an end, and the crossings' lengths balance their parasitics, so the listing
-marks it for a reader without calling it negligible); making a `half_turn` pair
-across directions (a point's image keeps its metal's directions mirrored, which
-every statement reads alike; a statement that keeps up and down is `mirror_x`).
+listing a statement that pairs none rather than refusing it (it was listed only
+while the low-offset OTA had two such `half_turn`s; a statement that holds
+nothing tells a reader of a symmetry that the drawing doesn't keep, and the
+expansion, which skipped an empty correspondence in silence, left one that the
+front end pairs unlisted, as the low-offset OTA's and the mirror bank's
+net-swapped `half_turn`s); the expansion refusing every empty correspondence
+(the cells' pins without an image that a statement lists already show it, as the
+expansion lists them rather than refusing them, and a lone frame's `mirror_y`
+marks the fill); refusing a point without an image (it is the construction's,
+not an intent's shortfall, which the symmetry test judges); refusing a free end
+that no statement places (all eight blocks' diagrams that write `end()` have
+such ends: 38 in the survey of every variant that each block builds, 36 in the
+variants that framework_tests pins, the double tail's two further `clk` ends
+standing only where its `plain` holds; the OTA's and the Miller OTA's inputs,
+the ibias stubs, and the crossings of the StrongARM, the double tail, the folded
+cascode and both preamplifiers; a refusal would rewrite every block, and what it
+would demand, a place in the text, isn't missing: the lowering lengthens or
+shortens such an end, and the crossings' lengths balance their parasitics, so
+the listing marks it for a reader without calling it negligible); making a
+`half_turn` pair across directions (a point's image keeps its metal's directions
+mirrored, which every statement reads alike; a statement that keeps up and down
+is `mirror_x`).
 
 **`resolve` judges a diagram's symmetry, its orders and its shields on the text
 alone, without distances, and leaves what needs them to the lowering and

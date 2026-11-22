@@ -241,6 +241,7 @@ pub fn expand_freeing(
         points: BTreeMap::new(),
         correspondences: Vec::new(),
         paired: BTreeSet::new(),
+        idle: Vec::new(),
         join_vias: BTreeMap::new(),
         statement_origins: Vec::new(),
         withins: Vec::new(),
@@ -274,18 +275,23 @@ pub fn expand_freeing(
     expander.correspond();
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
+    // The statements that pair no node are refused once the pins that
+    // `pass_through` passes are listed too, which `written` finds, and
+    // with any other refusal of the statements, all sorted by place.
+    let refused = !expander.diagnostics.is_empty();
+    let mut written = expander.written();
+    if !refused && !expander.diagnostics.is_empty() {
+        return Err(expander.diagnostics);
+    }
+    expander.unpaired_passed(rows, &written.passed);
+    expander.refuse_idle();
     if !expander.diagnostics.is_empty() {
         expander
             .diagnostics
             .sort_by_key(|d| (d.range.start, d.range.end));
         return Err(expander.diagnostics);
     }
-    let mut written = expander.written();
-    if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
-    }
     written.statements.extend(expander.alike());
-    expander.unpaired_passed(rows, &written.passed);
     let frames = expander.index();
     let provenance = [
         expander.nodes,
@@ -447,6 +453,10 @@ pub(crate) struct Expander<'a> {
     /// The symmetry statements, by their places, whose correspondences pair
     /// nodes, which hold the gaps that they keep each other's images.
     paired: BTreeSet<Span>,
+    /// The symmetry statements that pair no node and would hold nothing,
+    /// each by its correspondence's name, its place and why, refused unless
+    /// one lists a pin (`symmetry::Expander::refuse_idle`).
+    idle: Vec<(String, Span, String)>,
     /// The vias that each join made, or shares, by its place, which its
     /// `cuts` names.
     join_vias: written::JoinVias,

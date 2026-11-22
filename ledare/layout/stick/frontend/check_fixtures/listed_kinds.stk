@@ -20,11 +20,6 @@ layout(
             ],
             symmetry = [
                 mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col, tail_col: tail_col}),
-                half_turn(
-                    nets = {"inp": "inn"},
-                    columns = {inp_col: inn_col},
-                    within = [t_gates, t_gates],
-                ),
             ],
         ),
     ],

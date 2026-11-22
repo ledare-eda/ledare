@@ -1,4 +1,4 @@
-# What folded_cascode.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
+# What folded_cascode.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 folded_cascode.stk:46:17: `out`'s end at the bottom edge has no image under the symmetry statement at line 297 that compares it (in folded_cascode on gf180mcuD)
                 out := column("out", to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
