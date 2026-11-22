@@ -8839,20 +8839,19 @@ are diagram.py's functions:
    (`Block.of_package`), given its children's cells (`--child-cells`, each with
    the child's target, which its errors name), whose rows of cells place each
    cell as an instance of the layout's cell; fails where they differ from step
-   2's, states the expansion's edges and pins, lowers the graph once, through
-   routing/lowered.py, which runs the lowering's program, the expansion's
-   statements staged with it on its snapshot and stated of the layout with what
-   it drew (`apply_lowering`'s `statements`), so that a lowering that fails
-   leaves them unstated, the edges and the pins' places, stated before it
-   lowers, staying set ("The lowering is a pure function from data to data,
-   ...": the transaction is the caller's), marks the cell as its own image top
-   to bottom where the expansion says so (`Expanded.top_to_bottom`), states the
-   layers that the cell leaves open (`Expanded.open_layers`) as
-   `Layout.leave_open`, finishes the layout, and writes what a Python layout's
-   action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
-   the circuit and the drawn GDS, which the fill action fills; and what its
-   lowering chose, in the diagram's names, `name_<pdk>_choices.txtpb`, which no
-   step reads ("Each drawing of a diagram writes what its lowering chose, ...").
+   2's, and, as one transaction on a copy of the layout, which the layout takes
+   once all of it succeeds, `finish` included (layout_library.md, "A step that
+   draws many things draws them as one transaction, ..."), states the
+   expansion's edges, pins and statements, lowers the graph once, through
+   routing/lowered.py, which runs the lowering's program, marks the cell as its
+   own image top to bottom where the expansion says so
+   (`Expanded.top_to_bottom`), states the layers that the cell leaves open
+   (`Expanded.open_layers`) as `Layout.leave_open`, and finishes the layout;
+   then it writes what a Python layout's action writes (generate.py, `write`):
+   the cells, the Drawing, LVS's netlist, the circuit and the drawn GDS, which
+   the fill action fills; and what its lowering chose, in the diagram's names,
+   `name_<pdk>_choices.txtpb`, which no step reads ("Each drawing of a diagram
+   writes what its lowering chose, ...").
 
 **A diagram's subcells are drawn by chains of their own, one `map_directory`
 template per level of the block's `subcell_depth`, each subcell's steps on its

@@ -159,16 +159,16 @@ its own for each of its subcells ([Subcells](#subcells))
    `meet`'s two sets of pins and each `exclude_fill`'s instances
    (`Expanded.passed`, `meets`, `fill_exclusions`);
 4. **draw**: the rows placed again in the layout, a row of cells' cells as
-   instances of its cell, the graph lowered once, with the expansion's
-   statements, which are stated of the layout with what it drew, so that a
-   lowering that fails states none of them, the cell marked as its own image top
-   to bottom where the expansion says so, for its fill; then, where the rows
-   stand once lowered, a copy of each passed pin's metal drawn and pinned as its
-   port, each meet's pins checked touching on the drawn cell, refused at the
-   meet's line where they don't, and each fill exclusion stated as
-   `Layout.exclude_fill`; the layout finished, and the files written that a
-   Python layout's action writes, which the block's checks, golden, tables and
-   parents read.
+   instances of its cell, and then, on a copy of the layout that the layout
+   takes once all of it succeeds, so that a drawing that fails leaves the layout
+   as it was given (`Layout.transaction`): the expansion's statements stated,
+   the graph lowered once, the cell marked as its own image top to bottom where
+   the expansion says so, for its fill; then, where the rows stand once lowered,
+   a copy of each passed pin's metal drawn and pinned as its port, each meet's
+   pins checked touching on the drawn cell, refused at the meet's line where
+   they don't, and each fill exclusion stated as `Layout.exclude_fill`; the
+   layout finished, and the files written that a Python layout's action writes,
+   which the block's checks, golden, tables and parents read.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -1041,18 +1041,19 @@ the first returns its decision, `lower` places the rows again on its snapshot,
 not in the layout (`Snapshot.widened`), as the rows' placement is the caller's,
 and the drawing request draws on them. Applying its result places them so in the
 layout. So a layout with derived gaps draws what the same gaps, stated, draw. A
-lowering or a `draw` that fails leaves the layout as it was given, as neither
-draws into it before one lowering succeeds; its error describes the rows as
-given, each gap's "placed" and the obstacles' coordinates. The rows are placed
-again, with their implants and wells, so read them from `layout.native_rows` or
-`DrawnGraph.native` after the routing, and draw nothing before it, which the
-layout refuses to leave behind; the lowering refuses pins and objects of the
-rows as they stood before. Where no gaps fit, or only gaps that the layout pins,
-the error says what can't hold whatever the gaps, or which pinned gap needs more
-room, the least gaps at which the constraints would hold, a diagnostic that
-places nothing (`lower(..., widen=False)` leads with the conflict where the rows
-stand instead); on pinned gaps, edit the routing or the gap, which the error
-gives where more room would do (see
+lowering or a `draw` that fails leaves the layout as it was given: a lowering
+draws into it only once it succeeds, and a `draw` draws on a copy of it, which
+the layout takes only once the whole drawing succeeds; its error describes the
+rows as given, each gap's "placed" and the obstacles' coordinates. The rows are
+placed again, with their implants and wells, so read them from
+`layout.native_rows` or `DrawnGraph.native` after the routing, and draw nothing
+before it, which the layout refuses to leave behind; the lowering refuses pins
+and objects of the rows as they stood before. Where no gaps fit, or only gaps
+that the layout pins, the error says what can't hold whatever the gaps, or which
+pinned gap needs more room, the least gaps at which the constraints would hold,
+a diagnostic that places nothing (`lower(..., widen=False)` leads with the
+conflict where the rows stand instead); on pinned gaps, edit the routing or the
+gap, which the error gives where more room would do (see
 [lowering.md, When constraints contradict](lowering.md#when-constraints-contradict)).
 
 ### Frames side by side

@@ -74,11 +74,13 @@ See docs/layout.md.
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import itertools
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Generic, TypeVar, assert_never
+from typing import Generic, NoReturn, TypeVar, assert_never
 
 from google.protobuf.message import Message
 
@@ -1170,6 +1172,27 @@ class Routed:
     end_rooms: tuple[Shape, ...] = ()
 
 
+class _Committed:
+    """A layout's working copy once the layout has taken its state
+    (`Layout.transaction`): any use of it is refused, as its state is the
+    layout's now, and a write through it would change the layout."""
+
+    def __getattr__(self, name: str) -> NoReturn:
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise LayoutError(
+            f"the copy of a layout that a transaction drew on was committed: its "
+            f"layout took its state (Layout.transaction), so {name!r} is the "
+            "layout's to use"
+        )
+
+    def __setattr__(self, name: str, value: object) -> NoReturn:
+        raise LayoutError(
+            "the copy of a layout that a transaction drew on was committed: its "
+            "layout took its state (Layout.transaction), so draw on the layout"
+        )
+
+
 class Layout:
     """A block's layout while its generator draws it: of `schematic` on
     `pdk`, given `children`, the cells that the blocks that the schematic
@@ -1883,6 +1906,97 @@ class Layout:
         self._after_rows = self._drawn_counts()
         self._descriptions[description] = moved.description
         self._native_rows = moved
+
+    @contextlib.contextmanager
+    def transaction(self) -> Iterator[Layout]:
+        """A copy of this layout to draw on, which this layout takes, in one
+        commit, once the `with` block that draws on it ends without an
+        error, and never otherwise: a step that writes many things, as a
+        stick diagram's drawing (`diagram.draw`), its edges, its pins'
+        places, its statements, the routing and what `finish` records,
+        draws on the copy, so that a failure anywhere in it leaves this
+        layout exactly as it was, every field of it, by construction,
+        whatever field a later change writes (decisions/layout_library.md,
+        "A step that draws many things draws them as one transaction, on a
+        copy of the layout ..."). Refused on a finished layout, which draws
+        nothing more. Once this layout has taken the copy's state, the copy
+        refuses any use (`_Committed`), as it would change this layout.
+
+        The copy is deep, every value of the layout's its own, every cell
+        among them, the children's and the subcells' as placed and as the
+        children made them (`ChildCells`), but for the inputs that nothing
+        drawn changes, which it shares (`_shared`); and the rules, which it
+        shares but for the layout's own options (`Tech.with_least_rows`),
+        which are its own. Copying the largest block's layout before its
+        lowering, buck_stage's on sky130A, 22,519 shapes, took 200 ms
+        against its lowering's 51 s. Snapshots of the copy apply to it
+        (`apply`), and to this layout once it has taken the copy, not
+        before.
+
+        Its limits, as a transaction of Python's: a reference into the copy
+        or a bound method of one of its values that a step keeps past the
+        commit (`add = drawing.cell.add`) writes to this layout's state,
+        which `_Committed` doesn't guard, as it guards the copy alone; and
+        the derived data that the copy shares, memoized, the PDK's and the
+        rules' caches (`Tech.spaces` and the rules' memos of their Rust),
+        is neither rolled back nor compared: writing one directly is a bug
+        of its own."""
+        if self.cell.frozen:
+            raise LayoutError(
+                f"{self.schematic.name}: the layout is finished, and draws nothing "
+                "more: a transaction draws on a layout that isn't finished"
+            )
+        drawing = self._fork()
+        yield drawing
+        self._take(drawing)
+
+    def _fork(self) -> Layout:
+        """A deep copy of this layout, as `transaction` says, sharing what
+        nothing drawn changes (`_shared`)."""
+        memo: dict[int, object] = {id(value): value for value in self._shared()}
+        # The rules' caches and their Rust are shared; the layout's own
+        # options, which its statements change, are the copy's own.
+        memo[id(self.tech)] = self.tech.with_least_rows(self.tech.least_rows)
+        return copy.deepcopy(self, memo)
+
+    def _shared(self) -> list[object]:
+        """The inputs that a copy of this layout shares with it
+        (`transaction`), as nothing drawn changes them: the PDK and the
+        schematic, each of which may hold a cache that reading it fills, and
+        which no draw's failure need undo; each child's cells as given
+        (`ChildCell`), by whose identity the children find the cells that
+        they made of it; the part, the subcells and the rows' messages; and
+        the rows as placed (a `NativeRows`, which placing again replaces,
+        never changes). No cell: every cell is the copy's own, so that no
+        write of a draw's reaches one that another layout reads, and so are
+        the children (`ChildCells`), whose cells made once are the copy's
+        own too, the same as those that the copy places."""
+        return [
+            self.pdk,
+            self.schematic,
+            *self.children,
+            self.part,
+            self.subcells,
+            self._native_rows,
+            self._row_libraries,
+            self._row_subcells,
+            self._row_modules,
+            self._row_meets,
+            self._candidate_meets,
+            self._row_fill_groups,
+            self._candidate_fill_groups,
+        ]
+
+    def _take(self, drawing: Layout) -> None:
+        """Takes `drawing`'s state, a copy of this layout's that drew
+        (`transaction`): the commit, every field at once; and leaves
+        `drawing` refusing any use (`_Committed`), as its state is this
+        layout's now."""
+        assert all(value is not drawing for value in vars(drawing).values())
+        self.__dict__.clear()
+        self.__dict__.update(vars(drawing))
+        drawing.__dict__.clear()
+        object.__setattr__(drawing, "__class__", _Committed)
 
     def snapshot(self) -> Snapshot:
         """This layout as drawn so far, as a value that nothing drawn later

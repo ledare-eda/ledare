@@ -587,23 +587,17 @@ def draw(
     `Layout.pins_at`, which must be those that the parameters state, if
     they state any, as `LayoutGenerator.draw` holds a Python layout's: the
     same ports in the same order, at the same places in nm (`stated_pins`);
-    its statements staged with the lowering, on its snapshot, and stated of
-    the layout with what it drew (`apply_lowering`'s `statements`); and,
-    once the graph is lowered, what the expansion says of the drawn cell
-    (`mark`) and of its rows of cells' statements (`cells`).
+    its statements stated; the graph lowered; and, once it is lowered,
+    what the expansion says of the drawn cell (`mark`) and of its rows of
+    cells' statements (`cells`).
 
-    Its statements alone are rolled back where the lowering fails: the
-    lowering draws on its snapshot, so the layout's statements, rows,
-    shapes and least rows stay as they were given, but the edges and the
-    pins' places, which the lowering reads, are stated of the layout before
-    it lowers, the only writes that precede it, and stay set
-    (`Layout._abutting`, `_positions` and `_pins_stated`); staging them too
-    is to follow. A failure after the lowering, as a `meet` that the drawn
-    cell refuses (`met`), leaves what was applied before it: the routing
-    that the lowering drew, with its statements, and, where the expansion
-    says so, the fill's mark (`Cell.top_to_bottom`), the layers left open
-    (`Layout.leave_open`) and the pins passed through. A failure of the
-    lowering's whose records name the graph's things (`LOCATED`) is raised
+    All of it is one transaction (`Layout.transaction`): drawn on a copy
+    of `layout`, which `layout` takes in one commit once everything has
+    succeeded, `finish` included. So a failure anywhere, a statement
+    refused, a lowering's conflict, a `meet` that the drawn cell refuses
+    (`met`), a problem that `finish` finds, leaves `layout` exactly as it
+    was given, every field of it, whatever a later change of this step
+    writes. A failure of the lowering's whose records name the graph's things (`LOCATED`) is raised
     with each thing of the diagram's in it named by its place, and each
     place's line shown after it, and the room that a conflict needs said
     by the diagram's gap statements, which `declared`, the rows'
@@ -620,24 +614,20 @@ def draw(
             f"(`pins_at`): give the parameters' pins to the {diagram.writer}'s "
             "`pins_at`"
         )
-    if expanded.abut:
-        layout.abut(*_edges(expanded.abut))
-    if expanded.pins_at:
-        layout.pins_at(expanded.pins_at)
     graph = graph_of_message(expanded.graph)
-    # The statements are staged with the lowering, on its snapshot, and
-    # stated of the layout with what it drew: a lowering that fails leaves
-    # them unstated.
-    statements = tuple(statement_of_message(m) for m in expanded.statements)
-    try:
-        lowered = apply_lowering(
-            layout, graph, native.pins, objects_of(native), statements=statements
-        )
-    except LOCATED as error:
-        raise located(error, diagram, expanded, declared) from None
-    mark(layout, expanded)
-    cells(layout, expanded, diagram)
-    layout.finish()
+    with layout.transaction() as drawing:
+        if expanded.abut:
+            drawing.abut(*_edges(expanded.abut))
+        if expanded.pins_at:
+            drawing.pins_at(expanded.pins_at)
+        drawing.state(*(statement_of_message(m) for m in expanded.statements))
+        try:
+            lowered = apply_lowering(drawing, graph, native.pins, objects_of(native))
+        except LOCATED as error:
+            raise located(error, diagram, expanded, declared) from None
+        mark(drawing, expanded)
+        cells(drawing, expanded, diagram)
+        drawing.finish()
     return lowered
 
 

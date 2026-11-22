@@ -15,9 +15,11 @@ source, which copies no block, and its diagram's copy
   unproven separation, unanchored coordinates, values that the box
   decides and a work limit's open choices, each made of the conflict
   fixture's things and located at its places;
-- a drawing's statements rolled back when its lowering fails, which the
-  lowering was given, staged on its snapshot
-  (fixtures/conflict_stated.stk);
+- a drawing that fails leaves the layout exactly as it was given, every
+  field of it, as it draws on a copy (`Layout.transaction`): a lowering
+  that fails, given the drawing's statement, stated on the copy
+  (fixtures/conflict_stated.stk), and a `finish` that fails after it
+  finished and wrote fields that the layout never had;
 - parameters that state single cuts are refused, as a diagram states its
   own, and the same diagram draws without them;
 - the pins' places that the parameters state are held to the diagram's
@@ -58,7 +60,7 @@ from unittest import mock
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, layout_state
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
@@ -83,6 +85,7 @@ from ledare.layout.routing.lowering.metric import (
 )
 from ledare.layout.routing.lowering.results import Lack, Unproven
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion.expansion_pb2 import Expanded
@@ -260,6 +263,37 @@ def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:
         return fixture, Expanded.FromString(output.read_bytes())
 
 
+def _placed(
+    name: str, schematic: Generator[Any] = drawn, parameters: Message = _DRAWN
+) -> tuple[Layout, NativeRows, Expanded, diagram.Diagram]:
+    """The layout of `schematic`'s block at `parameters` on gf180mcuD, its
+    rows declared from fixtures/<name>.stk, placed and expanded as the
+    build's steps do before `draw`; the rows, the expansion and the
+    diagram."""
+    pdk = _gf180()
+    block = schematic(parameters, pdk)
+    layout = Layout(block, pdk)
+    fixture = _layout(name, schematic).diagram
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        variant = diagram.variant_files(block, pdk, parameters, work, schematic.name)
+        declared, stated = work / "declarations.binpb", work / "statements.binpb"
+        diagram.declarations(_Files.programs, fixture, variant, declared, stated)
+        native = diagram.place(
+            layout,
+            parameters,
+            Declarations.FromString(declared.read_bytes()),
+            Statements.FromString(stated.read_bytes()),
+            fixture.block,
+        )
+        rows = work / "rows.binpb"
+        rows.write_bytes(diagram.rows_of(native))
+        output = work / "expanded.binpb"
+        diagram.expand(_Files.programs, fixture, variant, rows, output)
+        expanded = Expanded.FromString(output.read_bytes())
+    return layout, native, expanded, fixture
+
+
 class DrawTest(unittest.TestCase):
     def test_the_block_draws_from_its_diagram(self) -> None:
         layout = _layout("transistor").draw(_DRAWN, _gf180())
@@ -402,67 +436,87 @@ class DrawTest(unittest.TestCase):
         )
         self.assertEqual(diagram._call_end(noted + b",\n", 0), len(noted))
 
-    def test_statements_are_rolled_back_when_the_lowering_fails(self) -> None:
+    def test_a_failed_lowering_leaves_the_layout_as_given(self) -> None:
         """The conflict's diagram with a statement of the drawing's own, a
         `no_end_pads` (fixtures/conflict_stated.stk), drawn on rows placed
-        as the build places them: `draw` gives the statement to the
-        lowering, staged on the snapshot that it lowers on, and the
-        lowering's failure leaves the layout's statements as they were
-        given, and its rows, shapes, pins, description, least rows, fill's
-        mark and lowerings. The cell's records
-        aren't compared: `finish` writes them, and the conflict stops the
-        drawing before it."""
-        pdk = _gf180()
-        block = drawn(_DRAWN, pdk)
-        layout = Layout(block, pdk)
-        fixture = _layout("conflict_stated").diagram
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
-            declared, stated = work / "declarations.binpb", work / "statements.binpb"
-            diagram.declarations(_Files.programs, fixture, variant, declared, stated)
-            native = diagram.place(
-                layout,
-                _DRAWN,
-                Declarations.FromString(declared.read_bytes()),
-                Statements.FromString(stated.read_bytes()),
-                fixture.block,
-            )
-            rows = work / "rows.binpb"
-            rows.write_bytes(diagram.rows_of(native))
-            output = work / "expanded.binpb"
-            diagram.expand(_Files.programs, fixture, variant, rows, output)
-            expanded = Expanded.FromString(output.read_bytes())
-
-        def state() -> tuple[object, ...]:
-            cell = layout.cell
-            return (
-                list(cell.shapes),
-                list(cell.pins),
-                layout.describe(),
-                set(layout.tech.least_rows),
-                cell.top_to_bottom,
-                layout._lowerings,
-            )
-
+        as the build places them: `draw` states the statement on the copy
+        of the layout that it draws on (`Layout.transaction`), which the
+        lowering is given, and the lowering's failure leaves the layout
+        exactly as it was given, every field of it, its edges, pins'
+        places, statements and rows among them (`layout_state.state`)."""
+        layout, native, expanded, fixture = _placed("conflict_stated")
         # The drawing's own statement, which `draw` states, not the rows'.
         self.assertEqual(
             [m.WhichOneof("kind") for m in expanded.statements], ["no_end_pads"]
         )
-        statements = list(layout._stated)
-        before = state()
+        before = layout_state.state(layout)
         with (
             mock.patch.object(lowered, "lower", wraps=lowered.lower) as lowering,
             self.assertRaises(ConstraintError),
         ):
             diagram.draw(layout, _DRAWN, native, expanded, fixture)
-        # The lowering that failed was given the statement, staged on its
-        # snapshot, and the layout was not.
+        # The lowering that failed was given the statement, stated of the
+        # copy that it drew on, and the layout was not.
         (snapshot, *_), _ = lowering.call_args
-        self.assertEqual([type(s).__name__ for s in snapshot.staged], ["NoEndPads"])
-        self.assertEqual(list(layout._stated), statements)
+        self.assertIn("NoEndPads", [type(s).__name__ for s in snapshot.stated])
         self.assertIs(layout.native_rows, native)
-        self.assertEqual(state(), before)
+        self.assertEqual(layout_state.state(layout), before)
+
+    def test_a_failure_leaves_the_edges_and_pins_unstated(self) -> None:
+        """The pinned diagram, its drain's pin's place stated by the
+        parameters, its expansion given the edges where its ports' pins
+        stand to abut at, as a diagram's `abut` gives them, drawn to its
+        `finish`, which fails: the lowering read both, stated of the copy
+        before it, and the layout keeps neither, nor anything else."""
+        given = Pinned(pins=[EdgePin(port="d", at=nm(_PIN_NM))])
+        layout, native, expanded, fixture = _placed("pinned", pinned, given)
+        self.assertEqual(len(expanded.pins_at), 1)
+        expanded.abut[:] = ["top", "bottom"]
+        before = layout_state.state(layout)
+        with (
+            mock.patch.object(lowered, "lower", wraps=lowered.lower) as lowering,
+            mock.patch.object(Layout, "finish", side_effect=LayoutError("refused")),
+            self.assertRaisesRegex(LayoutError, "refused"),
+        ):
+            diagram.draw(layout, given, native, expanded, fixture)
+        (snapshot, *_), _ = lowering.call_args
+        self.assertEqual(snapshot.abutting, frozenset({"top", "bottom"}))
+        self.assertEqual(set(snapshot.pin_positions), {"d"})
+        self.assertEqual(
+            (layout._abutting, layout._positions, layout._pins_stated),
+            (frozenset(), {}, None),
+        )
+        self.assertEqual(layout_state.state(layout), before)
+
+    def test_a_failed_finish_leaves_the_layout_as_given(self) -> None:
+        """The transistor's diagram drawn to its end, its `finish` made to
+        fail once it has finished, after it wrote its records and froze the
+        cell, and after it wrote what no field of the layout's held before,
+        as a later change of the step might: the layout is left exactly as
+        it was given, every field of it, whatever was written, and draws
+        again, once `finish` succeeds, as it would have."""
+        layout, native, expanded, fixture = _placed("transistor")
+        before = layout_state.state(layout)
+        finish = Layout.finish
+
+        def failing(drawing: Layout) -> None:
+            finish(drawing)
+            drawing.__dict__["_written_later"] = ["a field of a later change"]
+            drawing.tech.least_rows.add("nmos")
+            drawing._stated.clear()
+            raise LayoutError("refused after finishing")
+
+        with (
+            mock.patch.object(Layout, "finish", failing),
+            self.assertRaisesRegex(LayoutError, "refused after finishing"),
+        ):
+            diagram.draw(layout, _DRAWN, native, expanded, fixture)
+        self.assertEqual(layout_state.state(layout), before)
+        self.assertNotIn("_written_later", vars(layout))
+        self.assertFalse(layout.cell.frozen)
+        diagram.draw(layout, _DRAWN, native, expanded, fixture)
+        self.assertTrue(layout.cell.frozen)
+        self.assertNotEqual(layout_state.state(layout), before)
 
     def test_parameters_that_state_single_cuts_are_refused(self) -> None:
         """A diagram states its single cuts, and the BUILD their reasons,
