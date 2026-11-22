@@ -19,6 +19,7 @@ pins on X2's pin."""
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import tempfile
 import unittest
@@ -109,7 +110,9 @@ def _unit(
 class _Chain:
     """The chain on `pdk`, its units leaving `open_layers` open, each
     stating its box fill-sensitive where `areas`, its port a joined at its
-    top edge where `edged`."""
+    top edge where `edged`, the subcell passing X1's pins
+    (`Layout.pass_pin`) where `passed`, and pinning a again as its own
+    where it passes X1's pin of a, where `doubled`."""
 
     def __init__(
         self,
@@ -117,8 +120,12 @@ class _Chain:
         open_layers: Sequence[str] = ("m1", "m2", "m3", "m4"),
         areas: bool = False,
         edged: bool = False,
+        passed: bool = False,
+        doubled: bool = False,
     ) -> None:
         self.pdk = pdk
+        self.passed = passed
+        self.doubled = doubled
         unit, library = _unit(pdk, open_layers, areas)
         netlist = Netlist()
         netlist.add("X1", unit, p="a", q="mid")
@@ -136,6 +143,11 @@ class _Chain:
         rows = layout.place_rows(native.instances("X1", name="one"))
         for port, net in (("p", "a"), ("q", "mid")):
             pin = rows.pins[f"one.X1.{port}"]
+            if self.passed:
+                layout.pass_pin("X1", rows.contact(f"one.X1.{port}"), net)
+                if self.doubled and net == "a":
+                    layout.pin(net, pin.layer, pin.rect)
+                continue
             layout.add(pin.layer, pin.rect, net)
             layout.pin(net, pin.layer, pin.rect)
         if extra is not None:
@@ -734,6 +746,92 @@ class SubcellTest(unittest.TestCase):
             {(relaxed_rules.STATED_SPACES, "pinned pins", 230)},
         )
 
+    def test_a_passed_pin_is_the_placed_cells_metal(self) -> None:
+        # The block passes X2's pin of mid as its own (`Layout.pass_pin`, a
+        # stick diagram's `pass_through`): a copy of the pin on mid, which
+        # Ledare draws, of X2's drawing, and the block's pin of mid on it.
+        chain = _Chain(pdk_lib.load("gf180mcuD"))
+        layout, rows = chain.placer()
+        contact = rows.contact("stages.X2.p")
+        layout.pass_pin("X2", contact, "mid")
+        pin = contact.shape
+        (copy,) = [
+            s for s in layout.cell.shapes if (s.layer, s.rect) == (pin.layer, pin.rect)
+        ]
+        self.assertEqual(
+            (copy.net, copy.source, copy.scope), ("mid", cell_pb2.Shape.GENERATED, "X2")
+        )
+        self.assertIn(
+            ("mid", pin.layer, pin.rect),
+            {(p.net, p.layer, p.rect) for p in layout.cell.pins},
+        )
+
+    def test_a_pin_passed_on_keeps_the_drawing_that_drew_it(self) -> None:
+        # The subcell passes X1's pin of a, and the block passes the
+        # subcell's in turn: the rows' contact on it carries X1's drawing
+        # from the subcell's pin (`NativeContact.scope`), and the block's
+        # copy and its pin keep it, a block that the subcell places, which
+        # the flatten places again at its own path, not the subcell's
+        # (`Layout._drawer`).
+        chain = _Chain(pdk_lib.load("gf180mcuD"), passed=True)
+        layout, rows = chain.placer()
+        contact = rows.contact("sub.first.a")
+        self.assertEqual(contact.scope, "X1")
+        layout.pass_pin("first", contact, "a")
+        pin = contact.shape
+        (copy,) = [
+            s for s in layout.cell.shapes if (s.layer, s.rect) == (pin.layer, pin.rect)
+        ]
+        (passed,) = [p for p in layout.cell.pins if p.net == "a"]
+        self.assertEqual(
+            (copy.source, copy.scope, passed.rect, passed.scope),
+            (cell_pb2.Shape.GENERATED, "X1", pin.rect, "X1"),
+        )
+
+    def test_coincident_pins_keep_their_own_drawings(self) -> None:
+        # The subcell passes X1's pin of a and pins a again as its own on
+        # the same metal: two pins of a, one X1's and one the subcell's,
+        # which the rows give two contacts, each carrying its own pin's
+        # drawing. The block passes both: one copy and pin X1's, the other
+        # the subcell's, whatever their order, as no rectangle tells them
+        # apart.
+        chain = _Chain(pdk_lib.load("gf180mcuD"), passed=True, doubled=True)
+        layout, rows = chain.placer()
+        contacts = [rows.contact(f"sub.first.a.{k}") for k in (0, 1)]
+        self.assertEqual(contacts[0].shape, contacts[1].shape)
+        self.assertEqual([c.scope for c in contacts], ["X1", ""])
+        for contact in reversed(contacts):
+            layout.pass_pin("first", contact, "a")
+        pin = contacts[0].shape
+        self.assertEqual(
+            [p.scope for p in layout.cell.pins if p.net == "a"], ["first", "X1"]
+        )
+        self.assertEqual(
+            [
+                s.scope
+                for s in layout.cell.shapes
+                if (s.layer, s.rect) == (pin.layer, pin.rect)
+            ],
+            ["first", "X1"],
+        )
+
+    def test_a_pin_that_a_block_passed_is_of_its_drawing_within_it(self) -> None:
+        # A contact on X2's pin of p that carries a drawing of X2's own, a
+        # subcell's, as a block that passed the pin carries it: the block's
+        # copy and its pin are that drawing's, its path within X2's.
+        chain = _Chain(pdk_lib.load("gf180mcuD"))
+        layout, rows = chain.placer()
+        contact = dataclasses.replace(rows.contact("stages.X2.p"), scope="first")
+        layout.pass_pin("X2", contact, "mid")
+        pin = contact.shape
+        (copy,) = [
+            s for s in layout.cell.shapes if (s.layer, s.rect) == (pin.layer, pin.rect)
+        ]
+        self.assertEqual(copy.scope, "X2/first")
+        self.assertEqual(
+            {p.scope for p in layout.cell.pins if p.net == "mid"}, {"X2/first"}
+        )
+
     def test_a_subcells_drawing_finishes_by_no_edges(self) -> None:
         # Port a joins the block at its top edge, and the subcell's drawing
         # abuts at its top, where its pin of a stands. Its checks of the
@@ -934,6 +1032,72 @@ class FlattenTest(unittest.TestCase):
         module.netlist.instances.add(name="X1")
         self.assertEqual(subcells_lib.flatten(top, module), ["first"])
         return top, sub, block
+
+    def test_a_findings_line_keeps_its_drawing(self) -> None:
+        # The subcell's G13 findings, at a line of its own and at its copy
+        # of X1's pin on it, keep their drawings as its shapes do: its
+        # own the subcell's path, the copy's X1's, a block that it places,
+        # which stands at its own path in the cell, so that the sign-off
+        # reports both (signoff/main.py's `record_g13_lines`).
+        block = Cell("unit")
+        block.add("m2", Rect(0, 0, 500, 500), "q")
+        block.freeze()
+        line = Shape("m3", Rect(0, 0, 280, 2000), "a")
+        sub = Cell("top/first")
+        sub.add(line.layer, line.rect, line.net)
+        sub.g13_lines = [
+            G13Line(line, 310, 280, "stated", "measured load"),
+            G13Line(dataclasses.replace(line, scope="X1"), 310, 280),
+        ]
+        sub.place("X1", block)
+        sub.subcell = True
+        sub.freeze()
+        top = Cell("top")
+        top.place("first", sub)
+        module = circuit_pb2.Module()
+        module.netlist.instances.add(name="X1")
+        subcells_lib.flatten(top, module)
+        self.assertEqual([f.line.scope for f in top.g13_lines], ["first", "X1"])
+
+    def test_a_pin_that_the_subcell_passed_keeps_its_blocks_path(self) -> None:
+        # The subcell's copy of its block X1's pin (`Layout.pass_pin`) is
+        # X1's metal, scope X1; X1 stands at its own path in the cell, as
+        # the flatten places it again, and so does the copy, where the
+        # subcell's own shapes take its path; turned as the subcell stands,
+        # a quarter among them, the copy still on X1's metal.
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                block = Cell("unit")
+                block.add("m2", Rect(0, 0, 500, 500), "q")
+                block.freeze()
+                sub = Cell("top/first")
+                sub.add(
+                    "m2",
+                    Rect(0, 0, 500, 500),
+                    "q",
+                    cell_pb2.Shape.GENERATED,
+                    scope="X1",
+                )
+                sub.add("m1", Rect(0, 0, 2000, 460), "n")
+                sub.place("X1", block)
+                sub.subcell = True
+                sub.freeze()
+                top = Cell("top")
+                top.place("first", sub).transform = turn
+                module = circuit_pb2.Module()
+                module.netlist.instances.add(name="X1")
+                subcells_lib.flatten(top, module)
+                self.assertEqual(
+                    sorted((s.layer, s.scope) for s in top.shapes),
+                    [("m1", "first"), ("m2", "X1")],
+                )
+                (x1,) = top.instances
+                (copy,) = [s for s in top.shapes if s.layer == "m2"]
+                self.assertEqual(
+                    (x1.name, copy.rect),
+                    ("X1", x1.transform.rect(Rect(0, 0, 500, 500))),
+                )
+                self.assertEqual([i.name for i in top.instances], ["X1"])
 
     def test_the_subcells_contents_are_the_cells_where_it_stood(self) -> None:
         for turn in _TURNS:

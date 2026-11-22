@@ -53,9 +53,9 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import (
     Cell,
     EndPadOutcome,
-    G13Line,
     G13Outcome,
     Instance,
+    Shape,
     SubcellScope,
     TurnedDeviceRecord,
 )
@@ -99,10 +99,22 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
     t = instance.transform
     path = instance.name
     cell.instances.remove(instance)
-    cell.shapes.extend(
-        dataclasses.replace(s.transformed(t), scope=within(path, s.scope))
-        for s in sub.shapes
-    )
+    # A shape's scope is the path of the drawing that drew it, in the cell:
+    # the subcell's own and those of the subcells that it flattened compose
+    # with its path, but a block that it places stands at its own path in
+    # the cell, as it is placed again there, and so does a shape of its
+    # that the subcell's `pass_through` copied (`Layout.pass_pin`).
+    blocks = {child.name for child in sub.instances}
+
+    def moved(shape: Shape) -> Shape:
+        return dataclasses.replace(
+            shape.transformed(t),
+            scope=shape.scope
+            if shape.scope.split("/")[0] in blocks
+            else within(path, shape.scope),
+        )
+
+    cell.shapes.extend(moved(s) for s in sub.shapes)
     for child in sub.instances:
         cell.place(child.name, child.cell).transform = child.transform.then(t)
     counter = iter(numbers)
@@ -119,9 +131,11 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
             if cell.subcell or turned.rotation % 180
         ),
     ]
+    # A G13 finding's line keeps the drawing that drew it, as a shape
+    # does, so that two drawings' findings at one line stay two.
     cell.g13_lines = [
         *cell.g13_lines,
-        *(_g13_line(f, t) for f in sub.g13_lines),
+        *(dataclasses.replace(f, line=moved(f.line)) for f in sub.g13_lines),
     ]
     cell.g13_outcomes = [
         *cell.g13_outcomes,
@@ -193,11 +207,6 @@ def _turned(record: TurnedDeviceRecord, t: Transform) -> TurnedDeviceRecord:
             )
         ),
     )
-
-
-def _g13_line(finding: G13Line, t: Transform) -> G13Line:
-    """`finding` of a subcell placed by `t`, where it stands in its placer."""
-    return dataclasses.replace(finding, line=finding.line.transformed(t))
 
 
 def _end_pad_outcome(outcome: EndPadOutcome, t: Transform, path: str) -> EndPadOutcome:

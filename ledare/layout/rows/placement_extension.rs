@@ -1504,6 +1504,7 @@ mod _placement {
                     matched: false,
                     upright: false,
                     no_cuts: Vec::new(),
+                    scope: String::new(),
                 }))
             }
         }

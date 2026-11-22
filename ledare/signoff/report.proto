@@ -201,6 +201,11 @@ message G13LineFinding {
   string why = 8;
   // As cell.proto's G13Line's.
   string kind = 9;
+  // The drawing that drew the line, by its path in `cell`, as the cell
+  // records it (cell.proto's G13Line's `line.scope`): "" for the cell's
+  // own. Two drawings' findings at one line are two findings, each read by
+  // its own reason.
+  string scope = 10;
 }
 
 message MatchedCutJudgement {

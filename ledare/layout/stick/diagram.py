@@ -645,8 +645,10 @@ def cells(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) ->
     `layout` once its graph is lowered, where the rows stand then
     (`Layout.native_rows`), before `finish` checks the cell: each pin that a
     `pass_through` passes (`Expanded.passed`) drawn as a copy of the cell's
-    pin, its contact's metal, on the port's net, and pinned as the port,
-    as a Python parent pins a placed block's pin; but of a port that the
+    pin, its contact's metal, on the port's net, of the drawing that drew
+    the pin, which the contact carries (`Layout.pass_pin`), and pinned as
+    the port, as a Python parent pins a
+    placed block's pin; but of a port that the
     schematic places at an edge (`Block.edges`), where a parent joins it,
     the pins that reach that edge of the cell drawn so far alone, where one
     does (`_at_edge`), of every pin that any statement passes of the port
@@ -662,16 +664,31 @@ def cells(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) ->
     for port, contacts in _by_port(expanded).items():
         assert native is not None, "a pin passed through is a row's"
         assert box is not None, "a cell with rows of cells drawn"
-        pins = [native.pins[contact] for contact in contacts]
+        pins = [
+            (_placed(native, contact), native.contact(contact)) for contact in contacts
+        ]
         edge = edges.get(port)
         if edge is not None:
-            pins = [p for p in pins if _at_edge(p.rect, box, edge)] or pins
-        for pin in pins:
-            layout.add(pin.layer, pin.rect, port)
-            layout.pin(port, pin.layer, pin.rect)
+            pins = [
+                (i, c) for i, c in pins if _at_edge(c.shape.rect, box, edge)
+            ] or pins
+        for instance, contact in pins:
+            layout.pass_pin(instance, contact, port)
     met(layout, expanded, diagram)
     for excluded in expanded.fill_exclusions:
         layout.exclude_fill(*excluded.members, why=excluded.why)
+
+
+def _placed(native: NativeRows, contact: str) -> str:
+    """The instance that places the cell whose pin is the rows' `contact`,
+    by the name that its row gives its cells' pins
+    (`<row>.<instance>.<port>`, rows/native.rs)."""
+    return next(
+        placement.name
+        for row in native.rows
+        for placement in row.placements
+        if contact.startswith(f"{row.name}.{placement.name}.")
+    )
 
 
 def _by_port(expanded: expansion_pb2.Expanded) -> dict[str, list[str]]:

@@ -517,6 +517,77 @@ class OutcomeTest(unittest.TestCase):
             {"a": relaxed_rules.STATED, "b": relaxed_rules.UNIT_STATED},
         )
 
+    def test_a_statement_of_the_cells_leaves_another_drawings_line(
+        self,
+    ) -> None:
+        """A line of another drawing's, a `pass_through`'s copy of a
+        placed cell's pin (`Shape.scope`), isn't the cell's to explain: the
+        cell's statement of its net leaves it to the pass, which widens it
+        where it has room, and the check doesn't take the statement for
+        it, while the cell's own line of the net stays stated."""
+        stated = LeastWidths(("a",), ("m3",), "measured load")
+        cell = _cell(
+            [("a", Rect(-1500, -2000, -1220, 2000)), ("a", Rect(0, -2000, 280, 2000))]
+        )
+        copy = dataclasses.replace(cell.shapes[-1], scope="X1")
+        cell.shapes[-1] = copy
+        outcomes: list[WidthOutcome] = []
+        added = relaxed_rules.widen_lines(
+            cell, GF, list(cell.shapes), outcomes=outcomes, least_widths=[stated]
+        )
+        self.assertEqual([w.line for w in added], [copy])
+        self.assertEqual(
+            [(o.line.scope, o.reason) for o in outcomes],
+            [("", relaxed_rules.STATED)],
+        )
+        lines = relaxed_rules.least_width_lines(GF, cell.shapes)
+        findings = relaxed_rules.room_findings(
+            GF, lines, [], [], list(cell.shapes), Room(GF, BOX), [stated]
+        )
+        self.assertEqual(
+            [(f.line.scope, f.statement, f.why) for f in findings],
+            [("", relaxed_rules.STATED, "measured load"), ("X1", "", "")],
+        )
+
+    def test_coincident_lines_keep_their_own_drawings(self) -> None:
+        """A line of the cell's own and another drawing's on it, the same
+        metal of one net (a `pass_through`'s copy of a placed cell's pin on
+        the cell's own line), whichever the cell drew first: the cell's
+        statement of the net covers its own line alone, so it leaves the
+        metal to the pass, which widens it; and the check takes the outcome
+        of neither line for the other's, as a shape's equality leaves its
+        drawing out."""
+        stated = LeastWidths(("a",), ("m3",), "measured load")
+        own = Shape("m3", Rect(0, -2000, 280, 2000), "a")
+        copy = dataclasses.replace(own, scope="X1")
+        for lines in ([own, copy], [copy, own]):
+            with self.subTest(first=lines[0].scope):
+                cell = _cell([])
+                cell.shapes.extend(lines)
+                outcomes: list[WidthOutcome] = []
+                added = relaxed_rules.widen_lines(
+                    cell,
+                    GF,
+                    list(cell.shapes),
+                    outcomes=outcomes,
+                    least_widths=[stated],
+                )
+                self.assertEqual([(w.line, w.partial) for w in added], [(own, False)])
+                self.assertEqual(outcomes, [])
+                findings = relaxed_rules.room_findings(
+                    GF,
+                    lines,
+                    [],
+                    [WidthOutcome(own, relaxed_rules.STATED)],
+                    lines,
+                    Room(GF, BOX),
+                    [stated],
+                )
+                self.assertEqual(
+                    sorted((f.line.scope, f.statement, f.why) for f in findings),
+                    [("", relaxed_rules.STATED, "measured load"), ("X1", "", "")],
+                )
+
     def test_lines_that_want_the_same_room_and_no_other(self) -> None:
         """a and b, 330 nm apart, have room to split alone but not both,
         and, with wide metal beside them, no other way: neither widens,

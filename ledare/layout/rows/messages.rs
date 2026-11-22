@@ -851,6 +851,7 @@ fn contact_view(c: &native::Contact) -> view::Contact {
                 ..Default::default()
             })
             .collect(),
+        scope: c.scope.clone(),
         ..Default::default()
     }
 }

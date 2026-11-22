@@ -145,6 +145,10 @@ pub struct Pin {
     pub rail: bool,
     pub upright: bool,
     pub no_cuts: Vec<(String, String)>,
+    /// The drawing of the cell's that drew the pin, its path in the cell,
+    /// where the cell passes another drawing's pin on (cell.proto's
+    /// `Pin.scope`); "" for the cell's own.
+    pub scope: String,
 }
 
 /// A placed cell's shape on a layer that it leaves open, where the row puts
@@ -787,13 +791,14 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
 }
 
 /// A cell of the row in its own coordinates, its module's name, its shapes
-/// at every depth on the layout's nets, its pins with their ports, its box
+/// at every depth on the layout's nets, its pins with their ports and the
+/// drawings that drew them (cell.proto's `Pin.scope`), its box
 /// and the layers that it leaves open, as it states them; and, of a
 /// subcell's cell, the blocks that it places, in its coordinates.
 struct Own {
     cell: String,
     shapes: Vec<Shape>,
-    pins: Vec<(String, Shape)>,
+    pins: Vec<(String, Shape, String)>,
     bbox: Rect,
     opened: BTreeSet<String>,
     abutting: BTreeSet<Side>,
@@ -1007,7 +1012,11 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
             ));
         };
         let rect = rect_of(&p.rect, &format!("{module}'s pins[{k}]"))?;
-        pins.push((p.net.clone(), Shape::new(&p.layer, rect, outer)));
+        pins.push((
+            p.net.clone(),
+            Shape::new(&p.layer, rect, outer),
+            p.scope.clone(),
+        ));
     }
     let opened = geometry
         .open_layers
@@ -1174,7 +1183,7 @@ impl Standing {
         let pins = own
             .pins
             .iter()
-            .map(|(port, s)| {
+            .map(|(port, s, scope)| {
                 let rail = s.rect.x0 == own.bbox.x0 && s.rect.x1 == own.bbox.x1;
                 Pin {
                     port: port.clone(),
@@ -1182,6 +1191,7 @@ impl Standing {
                     rail,
                     upright: rail && quarter,
                     no_cuts: Vec::new(),
+                    scope: scope.clone(),
                 }
             })
             .collect();

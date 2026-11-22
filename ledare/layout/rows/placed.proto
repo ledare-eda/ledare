@@ -129,6 +129,12 @@ message Contact {
   // it, as gf180mcuD's MIMTM.10 refuses via3 on its m4 (rows/instances.rs,
   // `no_cuts`). None of any other contact.
   repeated NoCut no_cuts = 8;
+  // Of a cell's pin, the drawing of the cell's that drew it, its path in
+  // the cell (cell.proto's `Pin.scope`): "" for the cell's own, and a path
+  // where the cell passes another drawing's pin on, which a layout that
+  // passes the pin on in turn composes with the cell's instance
+  // (`Layout.pass_pin`). "" of any other contact.
+  string scope = 9;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.

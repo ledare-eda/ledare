@@ -118,8 +118,7 @@ def measure(
     signoff = filled.answers
     found = report.report(cell.name, pdk.name, signoff)
     tech = Tech(pdk)
-    recorded_g13: set[tuple[str, str, str, int, int, int, int, str]] = set()
-    for path, part, to_top in _cells(cell):
+    for path, part, _ in _cells(cell):
         # The statements of the subcells that the cell's drawing flattened
         # are named by their paths after its own (stick_format.md,
         # "Subcells").
@@ -139,32 +138,7 @@ def measure(
                 recorded = found.stated_gaps_alike.add(path=where, why=held.why)
                 for upper, lower, width in held.gaps:
                     recorded.gaps.add(upper=upper, lower=lower, width=width)
-        for finding in part.g13_lines:
-            r = finding.line.rect
-            key = (
-                part.name,
-                finding.line.net,
-                finding.line.layer,
-                r.x0,
-                r.y0,
-                r.x1,
-                r.y1,
-                finding.kind,
-            )
-            if key in recorded_g13:
-                continue
-            recorded_g13.add(key)
-            found.g13_lines.add(
-                cell=part.name,
-                net=finding.line.net,
-                layer=finding.line.layer,
-                line=finding.line.rect.proto(),
-                target_width_nm=finding.target_width_nm,
-                drawn_width_nm=finding.drawn_width_nm,
-                statement=finding.statement,
-                why=finding.why,
-                kind=finding.kind,
-            )
+    record_g13_lines(found, cell)
     record_least_widths(found, tech, cell)
     record_end_pads(found, tech, cell)
     # The transistors' fingers and the taps, which the tap distance and the
@@ -316,6 +290,47 @@ def measure(
         _checked(found, resistor_routing.HAZARD, signoff.routing_over_resistors)
     check_circuit(found, package, pdk, filled, held, dummies(library), bins)
     return found
+
+
+def record_g13_lines(found: report_pb2.SignoffReport, cell: Cell) -> None:
+    """Records in `found` each G13 finding of `cell` and of each cell in it,
+    once, under the cell that found it, in that cell's frame, with the
+    drawing that drew its line by its path there (`G13LineFinding.scope`):
+    two drawings' findings at one line, a `pass_through`'s copy of a
+    placed cell's pin on the cell's own line, stay two, each read by its
+    own reason, as a statement covers its own drawing's line alone
+    (decisions/verification.md, "G13's check reads the finished cell
+    ...")."""
+    recorded: set[tuple[str, str, str, int, int, int, int, str, str]] = set()
+    for _, part, _ in _cells(cell):
+        for finding in part.g13_lines:
+            r = finding.line.rect
+            key = (
+                part.name,
+                finding.line.net,
+                finding.line.layer,
+                r.x0,
+                r.y0,
+                r.x1,
+                r.y1,
+                finding.kind,
+                finding.line.scope,
+            )
+            if key in recorded:
+                continue
+            recorded.add(key)
+            found.g13_lines.add(
+                cell=part.name,
+                net=finding.line.net,
+                layer=finding.line.layer,
+                line=finding.line.rect.proto(),
+                target_width_nm=finding.target_width_nm,
+                drawn_width_nm=finding.drawn_width_nm,
+                statement=finding.statement,
+                why=finding.why,
+                kind=finding.kind,
+                scope=finding.line.scope,
+            )
 
 
 def record_least_widths(

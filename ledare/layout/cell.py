@@ -230,7 +230,9 @@ class OpenLayersStatement:
 @dataclass(frozen=True)
 class G13Line:
     """A minimum-width line, a gate's least end cap or a cut's least
-    enclosure that has room for the PDK's relaxed figure."""
+    enclosure that has room for the PDK's relaxed figure; its `line`
+    keeps the drawing that drew it (`Shape.scope`), so that two drawings'
+    findings at one line stay two (signoff/main.py's `record_g13_lines`)."""
 
     line: Shape
     target_width_nm: int
@@ -310,14 +312,19 @@ class SubcellScope:
 
 @dataclass(frozen=True)
 class Pin:
-    """A port of the cell's module on a conductor."""
+    """A port of the cell's module on a conductor; where its metal is
+    another drawing's, which the cell re-exports, a `pass_through`'s copy
+    of a placed cell's pin (`Layout.pass_pin`), that drawing's path
+    (`scope`, cell.proto's `Pin.scope`), "" for the cell's own, so that a
+    cell that passes the pin on keeps the drawing that drew it."""
 
     net: str
     layer: str
     rect: Rect
+    scope: str = field(default="", compare=False, repr=False)
 
     def transformed(self, transform: Transform) -> Pin:
-        return Pin(self.net, self.layer, transform.rect(self.rect))
+        return Pin(self.net, self.layer, transform.rect(self.rect), self.scope)
 
 
 class Instance:
@@ -499,9 +506,9 @@ class Cell:
         self.instances.append(instance)
         return instance
 
-    def pin(self, net: str, layer: str, rect: Rect) -> Pin:
+    def pin(self, net: str, layer: str, rect: Rect, scope: str = "") -> Pin:
         self._check_open()
-        pin = Pin(net, layer, rect)
+        pin = Pin(net, layer, rect, scope)
         self.pins.append(pin)
         return pin
 
@@ -557,7 +564,9 @@ class Cell:
         """The cell as data, without the cells it places."""
         cell = cell_pb2.Cell(name=self.name)
         pins = [
-            cell_pb2.Pin(net=pin.net, layer=pin.layer, rect=pin.rect.proto())
+            cell_pb2.Pin(
+                net=pin.net, layer=pin.layer, rect=pin.rect.proto(), scope=pin.scope
+            )
             for pin in self.pins
         ]
         if self.external is not None:
@@ -622,6 +631,7 @@ class Cell:
                     layer=finding.line.layer,
                     net=finding.line.net,
                     rect=finding.line.rect.proto(),
+                    scope=finding.line.scope,
                 ),
                 target_width_nm=finding.target_width_nm,
                 drawn_width_nm=finding.drawn_width_nm,
@@ -1008,7 +1018,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
         if proto is None:
             raise CellError(f"the library has no cell {name}")
         pins = [
-            Pin(pin.net, pin.layer, Rect.of(pin.rect))
+            Pin(pin.net, pin.layer, Rect.of(pin.rect), pin.scope)
             for pin in (
                 proto.external_gds.pins
                 if proto.HasField("external_gds")
@@ -1074,7 +1084,11 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.g13_lines = [
                 G13Line(
                     Shape(
-                        f.line.layer, Rect.of(f.line.rect), f.line.net, f.line.source
+                        f.line.layer,
+                        Rect.of(f.line.rect),
+                        f.line.net,
+                        f.line.source,
+                        scope=f.line.scope,
                     ),
                     f.target_width_nm,
                     f.drawn_width_nm,

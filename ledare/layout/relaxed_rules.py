@@ -1156,12 +1156,28 @@ def widen_lines(
     guarded = set(matched_nets) | {net for net, image in images.items() if image != net}
     units, alone = _units(tech, candidates, images, matched_nets, guarded, box)
     reasons: dict[Shape, str] = dict(alone)
+    # The lines that stand as one, the same metal of one net that two
+    # drawings drew, a `pass_through`'s copy of a placed cell's pin on the
+    # cell's own line: a unit takes the first, as a shape's equality
+    # leaves out its drawing, and each line keeps its own, and its own
+    # outcome.
+    owners: dict[Shape, list[Shape]] = {}
+    for line in candidates:
+        owners.setdefault(line, []).append(line)
 
     def stated(line: Shape) -> bool:
-        return any(
-            (not s.nets or line.net in s.nets)
-            and (not s.layers or line.layer in s.layers)
-            for s in least_widths
+        # A statement of the cell's covers its own lines alone, never one
+        # that another drawing drew, by the scope that the line carries
+        # (`Shape.scope`): the metal is stated only where each drawing that
+        # drew a line of it states it, as the cell's own alone can.
+        return all(
+            not own.scope
+            and any(
+                (not s.nets or own.net in s.nets)
+                and (not s.layers or own.layer in s.layers)
+                for s in least_widths
+            )
+            for own in owners.get(line, [line])
         )
 
     pending: dict[_Unit, int] = {}
@@ -1290,7 +1306,12 @@ def room_findings(
         >= (tech.relaxed_width(widening.line.layer) or 0)
         - tech.width(widening.line.layer)
     }
-    answers = {outcome.line: outcome.reason for outcome in outcomes}
+    # By its line and the drawing that drew it, so that the outcome of a
+    # line of one drawing's explains no other drawing's line that stands
+    # on it (`Shape`'s equality leaves the drawing out).
+    answers = {
+        (outcome.line, outcome.line.scope): outcome.reason for outcome in outcomes
+    }
     near = _Near(_in_order(finished))
     result: list[G13Line] = []
     for line in sorted(lines, key=_shape_key):
@@ -1298,11 +1319,14 @@ def room_findings(
             continue
         target = tech.relaxed_width(line.layer)
         assert target is not None
+        # As the width pass, a statement of the cell's explains its own
+        # lines alone, by the scope that a line carries.
         statement = next(
             (
                 s
                 for s in least_widths
-                if (not s.nets or line.net in s.nets)
+                if not line.scope
+                and (not s.nets or line.net in s.nets)
                 and (not s.layers or line.layer in s.layers)
             ),
             None,
@@ -1311,10 +1335,11 @@ def room_findings(
             (w.nm for w in widenings if w.line == line and not w.partial),
             default=0,
         )
+        answer = answers.get((line, line.scope))
         if statement is not None:
             result.append(G13Line(line, target, drawn, STATED, statement.why))
-        elif line in answers:
-            result.append(G13Line(line, target, drawn, OUTCOME, answers[line]))
+        elif answer is not None:
+            result.append(G13Line(line, target, drawn, OUTCOME, answer))
         else:
             result.append(G13Line(line, target, drawn))
     return result

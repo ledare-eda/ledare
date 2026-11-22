@@ -2452,8 +2452,11 @@ class Layout:
         net: str = "",
         *,
         relaxed_strip: bool = False,
+        scope: str = "",
     ) -> None:
-        """Record a route lowered from Ledare's routing vocabulary."""
+        """Record a route lowered from Ledare's routing vocabulary, or a
+        shape that Ledare draws for a statement: the drawing's own, or, of
+        `scope`, the drawing at that path's (`Shape.scope`)."""
         wrong = _generated_problem(
             self.tech,
             self.schematic.module,
@@ -2468,6 +2471,7 @@ class Layout:
             net,
             cell_pb2.Shape.GENERATED,
             relaxed_strip=relaxed_strip,
+            scope=scope,
         )
 
     def wire(
@@ -2979,11 +2983,51 @@ class Layout:
     def pin(self, net: str, layer: str, rect: Rect) -> None:
         """Marks port `net` on `rect`, which the net's shapes on conductor
         `layer`, one that has pin layers (a metal), must cover."""
+        self._pin(net, layer, rect)
+
+    def _pin(self, net: str, layer: str, rect: Rect, scope: str = "") -> None:
+        """`pin`, of the metal of the drawing at path `scope` (`Pin.scope`),
+        "" for the cell's own."""
         if net not in self._ports:
             raise LayoutError(f"{self.schematic.name} has no port {net!r}")
         if not self.tech.has(layer) or not self.tech.layer(layer).HasField("pin"):
             raise LayoutError(f"{self.pdk.name} has no pin layer for {layer!r}")
-        self.cell.pin(net, layer, rect)
+        self.cell.pin(net, layer, rect, scope)
+
+    def pass_pin(self, instance: str, contact: NativeContact, port: str) -> None:
+        """Passes the pin at `contact`, the rows' contact on a pin of the
+        block or the subcell that the cell places as `instance`
+        (`NativeRows.contact`), where it stands, as port `port`'s own (a
+        stick diagram's `pass_through`): a copy of its metal on the port's
+        net, which Ledare draws for the statement, and which is the metal
+        of the drawing that drew the pin, re-exported, not the cell's: the
+        instance's, or, where the instance's cell passed the pin on in
+        turn, the drawing that drew it there, which the contact carries
+        from the cell's pin (`NativeContact.scope`), its path composed with
+        the instance's as a flatten composes it (`_drawer`); and the port's
+        pin on it, which keeps that drawing (`Pin.scope`). So a check that
+        judges a reason by the drawing that drew the metal, the DMF.5
+        reader's of a cut's landing and G13's of a line's, takes the copy as
+        that drawing's, never as the cell's own intervention, however many
+        cells pass it on (decisions/verification.md, "G13's check reads the
+        finished cell ..."). G13's widening of the copy is the cell's own,
+        as it draws it."""
+        pin = contact.shape
+        drawer = self._drawer(instance, contact.scope)
+        self._add_generated(pin.layer, pin.rect, port, scope=drawer)
+        self._pin(port, pin.layer, pin.rect, drawer)
+
+    def _drawer(self, instance: str, scope: str) -> str:
+        """The path in the cell of the drawing at path `scope` in the cell
+        placed as `instance`: within the instance's path, but for a block
+        that the instance places where the instance is a subcell, which
+        stands at its own path once the subcell is flattened (subcells.py)."""
+        (placed,) = [i for i in self.cell.instances if i.name == instance]
+        if placed.cell.subcell and scope.split("/")[0] in {
+            i.name for i in placed.cell.instances
+        }:
+            return scope
+        return subcells_lib.within(instance, scope)
 
     # --- Finishing ---------------------------------------------------------
 
@@ -4402,8 +4446,10 @@ def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
     is its own drawing's: its shapes, on the block's nets, carry its path,
     and the blocks that it places their paths after its own, so that a
     check of pairs leaves the pairs within it to its drawing's, which
-    judged them by its own statements."""
-    found: list[tuple[str, Shape]] = [("", shape) for shape in cell.shapes]
+    judged them by its own statements. A shape of the cell's own that
+    another drawing's is, a `pass_through`'s copy of a placed cell's pin
+    (`Layout.pass_pin`), carries that drawing's path (`Shape.scope`)."""
+    found: list[tuple[str, Shape]] = [(shape.scope, shape) for shape in cell.shapes]
     connections = {
         i.name: {c.port: c.net for c in i.connections}
         for i in block.module.netlist.instances
