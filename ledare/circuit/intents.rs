@@ -15,13 +15,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{
-    Device, DummySwitch, Module, intent,
+    Device, DummySwitch, Module, Package, intent,
     match_group::{Electrical, Geometry},
     port,
 };
 
 use crate::devices::{self, Kind};
-use crate::modules::{intents, netlist};
+use crate::modules::{Modules, instances, intents, netlist};
 
 /// `GEOMETRY`'s properties, in its order.
 const GEOMETRY: [Geometry; 18] = [
@@ -218,6 +218,141 @@ pub fn ratio(value: &DummySwitch) -> String {
         return value.numerator.to_string();
     }
     format!("{}/{}", value.numerator, value.denominator)
+}
+
+/// A matched group of a block that a module places, at any depth, named by
+/// its members' paths from the module, as a parent's statements name it
+/// (`same_metal(["XC/M1", "XC/M2"], ...)`, `allow_unrelated_conductors`;
+/// [`placed_groups`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedGroup {
+    /// As the matching test names it: its block's path, ":", and its
+    /// members' names in the order of their letters and numbers, joined by
+    /// "/" ("XC:M1/M2", "X1/X3:M3/M4").
+    pub group: String,
+    /// Every member by its path, MOSFET or not, in that order ("XC/M1").
+    pub members: Vec<String>,
+    /// Those of `members` that are MOSFETs of the block's module.
+    pub mosfets: Vec<String>,
+    /// Whether it asks for no unrelated conductors over its gates
+    /// (`NO_UNRELATED_CONDUCTORS`).
+    pub no_unrelated_conductors: bool,
+    /// Whether it asks for the same metal over them
+    /// (`EQUAL_METAL_COVERAGE`).
+    pub equal_metal_coverage: bool,
+}
+
+/// The matched groups of the blocks that `module`, of `package`, places,
+/// at any depth, that ask for no unrelated conductors or for the same
+/// metal and have two MOSFET members or more, block by block in the order
+/// of the instances, depth first, and in each block's order of its
+/// intents: the groups that the rows of
+/// cells record of the blocks that they place, as rows/matched.rs selects
+/// them (placed.proto's `Rows.matched_groups`), which a parent's statement
+/// names by its members' paths. A block whose module the package lacks, or
+/// a cell drawn elsewhere, with no netlist, gives none; groups are
+/// module-local, so none spans a block's boundary. A module placed inside
+/// itself, which validation refuses, is read once on each path.
+pub fn placed_groups(package: &Package, module: &Module) -> Vec<PlacedGroup> {
+    let modules = Modules::of(package);
+    let mut found = Vec::new();
+    // Each block's path, its module and the modules of the blocks that
+    // hold it, its own and the layout's among them.
+    let mut pending: Vec<(String, &Module, Vec<&str>)> = instances(module)
+        .iter()
+        .rev()
+        .filter_map(|i| {
+            let placed = modules.get(&i.module)?;
+            (placed.name != module.name)
+                .then(|| (i.name.clone(), placed, vec![module.name.as_str()]))
+        })
+        .collect();
+    while let Some((path, placed, mut within)) = pending.pop() {
+        within.push(placed.name.as_str());
+        let mosfets: BTreeSet<&str> = netlist(placed)
+            .map_or(&[][..], |netlist| &netlist.devices)
+            .iter()
+            .filter(|d| devices::kind(d) == Some(Kind::Mosfet))
+            .map(|d| d.name.as_str())
+            .collect();
+        for intent in intents(placed) {
+            let Some(intent::Kind::Match(group)) = &intent.kind else {
+                continue;
+            };
+            let asks = |what: Geometry| group.geometry.iter().any(|g| g.to_i32() == what as i32);
+            let unrelated = asks(Geometry::NO_UNRELATED_CONDUCTORS);
+            let equal = asks(Geometry::EQUAL_METAL_COVERAGE);
+            let held: Vec<&String> = group
+                .members
+                .iter()
+                .filter(|m| mosfets.contains(m.as_str()))
+                .collect();
+            if !(unrelated || equal) || held.len() < 2 {
+                continue;
+            }
+            let mut members = group.members.clone();
+            members.sort_by_cached_key(|m| natural(m));
+            let at = |m: &String| format!("{path}/{m}");
+            found.push(PlacedGroup {
+                group: format!("{path}:{}", members.join("/")),
+                mosfets: members
+                    .iter()
+                    .filter(|m| mosfets.contains(m.as_str()))
+                    .map(at)
+                    .collect(),
+                members: members.iter().map(at).collect(),
+                no_unrelated_conductors: unrelated,
+                equal_metal_coverage: equal,
+            });
+        }
+        pending.extend(instances(placed).iter().rev().filter_map(|i| {
+            let inner = modules.get(&i.module)?;
+            (!within.contains(&inner.name.as_str()))
+                .then(|| (format!("{path}/{}", i.name), inner, within.clone()))
+        }));
+    }
+    found
+}
+
+/// A part of a name as the matching test orders names (matching_rules.py's
+/// `natural`): its letters before its numbers, its numbers by their value.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum NamePart {
+    Text(String),
+    // Its digits without their leading zeros, by their count first, so that
+    // two numbers are in the order of their values.
+    Number(usize, String),
+}
+
+/// `name`'s key in the matching test's order of names (`natural`): M9
+/// before M10.
+fn natural(name: &str) -> Vec<NamePart> {
+    let mut parts = Vec::new();
+    let mut run = String::new();
+    let mut digits = false;
+    for c in name.chars() {
+        let digit = c.is_ascii_digit();
+        if digit != digits && !run.is_empty() {
+            let part = std::mem::take(&mut run);
+            parts.push(if digits {
+                let value = part.trim_start_matches('0').to_string();
+                NamePart::Number(value.len(), value)
+            } else {
+                NamePart::Text(part)
+            });
+        }
+        digits = digit;
+        run.push(c);
+    }
+    if !run.is_empty() {
+        parts.push(if digits {
+            let value = run.trim_start_matches('0').to_string();
+            NamePart::Number(value.len(), value)
+        } else {
+            NamePart::Text(run)
+        });
+    }
+    parts
 }
 
 #[cfg(test)]

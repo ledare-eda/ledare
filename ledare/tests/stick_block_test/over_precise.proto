@@ -1,0 +1,21 @@
+// The parameters of the block that routes over a placed block's precise pair
+// on a layer that the block leaves open: its child's, which the build fills
+// in from its target (`children` in BUILD.bazel), and which statement it
+// makes of the pair's group by its members' paths.
+
+edition = "2023";
+
+package ledare.tests.stick_block_test;
+
+import "ledare/tests/stick_block_test/drawn.proto";
+
+message OverPreciseParameters {
+  // The block of a precise pair, placed as X1.
+  DrawnParameters precise = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Which statement the layout makes of X1's group by its members' paths:
+  // none where empty, as the lowering then holds the group by default;
+  // "waived", `allow_unrelated_conductors`; "none" and "equal", `same_metal`
+  // at that coverage. With "equal", and with "unequal", which states
+  // nothing, the layout also runs X1's gate net g up across the pair on m4.
+  string statement = 2;
+}

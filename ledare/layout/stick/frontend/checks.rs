@@ -3211,8 +3211,13 @@ impl<'a> Checker<'a> {
 
     /// `same_metal`'s or `allow_unrelated_conductors`' devices: none twice,
     /// MOSFETs for `same_metal`, and exactly the members of one matched group
-    /// that asks for what the statement serves.
+    /// that asks for what the statement serves; of a placed block's group,
+    /// named by its members' paths, [`Checker::placed_group`].
     fn group(&mut self, devices: &[String], range: Span, same_metal: bool) {
+        if devices.iter().any(|d| d.contains('/')) {
+            self.placed_group(devices, range, same_metal);
+            return;
+        }
         let mut seen = BTreeSet::new();
         for device in devices {
             if !seen.insert(device) {
@@ -3265,6 +3270,94 @@ impl<'a> Checker<'a> {
                     }
                 ),
             );
+        }
+    }
+
+    /// `same_metal`'s or `allow_unrelated_conductors`' devices where they
+    /// name a placed block's group by its members' paths ("XC/M1"): each a
+    /// path, as a statement names one group, the block's own or a placed
+    /// block's; none twice; exactly the members of one group of a block that
+    /// the schematic places, at any depth, that asks for what the statement
+    /// serves, of those that a parent's lowering holds ([`Facts::placed`]);
+    /// and MOSFETs for `same_metal`. Which diagram places the block is the
+    /// call tree's to check (`parts::unplaced_paths`).
+    fn placed_group(&mut self, devices: &[String], range: Span, same_metal: bool) {
+        let own: Vec<&str> = (devices.iter())
+            .filter(|d| !d.contains('/'))
+            .map(String::as_str)
+            .collect();
+        if !own.is_empty() {
+            self.fail(
+                range,
+                format!(
+                    "{} {} the block's own beside a placed block's devices named by their paths: \
+                     a statement names one matched group, of the block's own devices or of a \
+                     block that it places, by all its members' paths",
+                    own.iter()
+                        .map(|d| format!("{d:?}"))
+                        .collect::<Vec<_>>()
+                        .join(" and "),
+                    if own.len() == 1 { "is" } else { "are" },
+                ),
+            );
+            return;
+        }
+        let mut seen = BTreeSet::new();
+        for device in devices {
+            if !seen.insert(device.as_str()) {
+                self.fail(range, format!("{device:?} is named twice"));
+            }
+        }
+        let asking: Vec<&crate::facts::PlacedGroup> = (self.facts.placed.iter())
+            .filter(|g| {
+                if same_metal {
+                    g.equal_metal_coverage
+                } else {
+                    g.no_unrelated_conductors
+                }
+            })
+            .collect();
+        let found = asking.iter().find(|g| {
+            g.members
+                .iter()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>()
+                == seen
+        });
+        let Some(group) = found else {
+            let (what, property) = if same_metal {
+                ("the same metal", "EqualMetalCoverage")
+            } else {
+                ("no unrelated conductors", "NoUnrelatedConductors")
+            };
+            let groups: Vec<&str> = asking.iter().map(|g| g.group.as_str()).collect();
+            self.fail(
+                range,
+                format!(
+                    "the devices {} aren't exactly the members of one matched group of a block \
+                     that the schematic places that asks for {what} ({property}); those that do: \
+                     {}",
+                    seen.iter().copied().collect::<Vec<_>>().join(", "),
+                    if groups.is_empty() {
+                        "none".to_string()
+                    } else {
+                        groups.join(", ")
+                    }
+                ),
+            );
+            return;
+        };
+        if same_metal {
+            for device in devices {
+                if !group.mosfets.contains(device) {
+                    self.fail(
+                        range,
+                        format!(
+                            "{device:?} is no MOSFET of its block, where `same_metal` names MOSFETs"
+                        ),
+                    );
+                }
+            }
         }
     }
 

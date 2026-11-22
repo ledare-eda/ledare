@@ -11,6 +11,8 @@ use std::sync::Arc;
 use buffa::Message;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
+pub use circuit::intents::PlacedGroup;
+use circuit::intents::placed_groups;
 use circuit_rust_proto::ledare::{
     MatchGroup as MatchGroupProto, Package, device, match_group, module, port,
 };
@@ -250,7 +252,8 @@ impl PdkLayers {
 }
 
 /// What the checks read of a block in a variant: of its circuit, its nets,
-/// devices, ports and matched groups; the images of its nets under its
+/// devices, ports and matched groups, and the groups of the blocks that it
+/// places; the images of its nets under its
 /// schematic's pairs; and its PDK's layers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
@@ -262,6 +265,12 @@ pub struct Facts {
     pub ports: BTreeMap<String, Port>,
     /// Its matched groups.
     pub groups: Vec<MatchGroup>,
+    /// The matched groups of the blocks that it places, at any depth, that
+    /// a parent's lowering holds, each named by its members' paths ("XC/M1"),
+    /// which a statement of the same metal or a waiver may name
+    /// (`circuit::intents::placed_groups`, the groups that the rows of cells
+    /// record).
+    pub placed: Vec<PlacedGroup>,
     /// Its pairs of devices or instances, symmetric (`SymmetryPair`) and
     /// mirrored (`MirroredPair`), each as declared.
     pub pairs: Vec<(String, String)>,
@@ -373,6 +382,7 @@ impl Facts {
             devices,
             ports,
             groups,
+            placed: placed_groups(circuit, module),
             pairs,
             images: images
                 .images

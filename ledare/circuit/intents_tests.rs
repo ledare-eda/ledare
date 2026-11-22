@@ -412,3 +412,167 @@ fn the_groups_asking_for_a_property_are_in_the_intents_order() {
     );
     assert!(asking(&cell, Geometry::COMMON_CENTROID).is_empty());
 }
+
+/// An instance `name` of `module` with no connections.
+fn instance(name: &str, module: &str) -> circuit_rust_proto::ledare::Instance {
+    circuit_rust_proto::ledare::Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        ..Default::default()
+    }
+}
+
+/// A module named `name` of `devices`, `instances` and `intents`.
+fn placing(
+    name: &str,
+    devices: Vec<Device>,
+    instances: Vec<circuit_rust_proto::ledare::Instance>,
+    intents: Vec<Intent>,
+) -> Module {
+    Module {
+        name: name.to_string(),
+        body: Some(
+            Netlist {
+                devices,
+                instances,
+                intents,
+                ..Default::default()
+            }
+            .into(),
+        ),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_placed_blocks_groups_are_named_by_their_members_paths_at_any_depth() {
+    let resistor = named(
+        "R1",
+        PdkResistor {
+            a: "a".to_string(),
+            b: "b".to_string(),
+            body: "vss".to_string(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let pair = placing(
+        "pair",
+        vec![
+            mosfet("M1", "d1", "g", "s"),
+            mosfet("M2", "d2", "g", "s"),
+            mosfet("M9", "d9", "g", "s"),
+            mosfet("M10", "d10", "g", "s"),
+            resistor,
+        ],
+        vec![],
+        vec![
+            matched(
+                &["M2", "M1"],
+                &[
+                    Geometry::NO_UNRELATED_CONDUCTORS,
+                    Geometry::EQUAL_METAL_COVERAGE,
+                ],
+            ),
+            // In the matching test's order of names, M9 before M10, and a
+            // resistor among them, which is no MOSFET.
+            matched(&["M10", "R1", "M9"], &[Geometry::EQUAL_METAL_COVERAGE]),
+            // Neither property, or one MOSFET: no group that a lowering holds.
+            matched(&["M1", "M2"], &[Geometry::UNIT_DEVICES]),
+            matched(&["M9", "R1"], &[Geometry::NO_UNRELATED_CONDUCTORS]),
+        ],
+    );
+    let outer = placing("outer", vec![], vec![instance("X3", "pair")], vec![]);
+    let top = placing(
+        "top",
+        vec![mosfet("M1", "d", "g", "s")],
+        vec![
+            instance("XC", "pair"),
+            instance("X1", "outer"),
+            // Drawn elsewhere: the package has no module of it.
+            instance("XE", "elsewhere"),
+        ],
+        vec![matched(&["M1", "XC"], &[Geometry::NO_UNRELATED_CONDUCTORS])],
+    );
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top.clone(), pair, outer],
+        ..Default::default()
+    };
+    let found = placed_groups(&package, &top);
+    // Each group's name, members, MOSFET members and what it asks for.
+    type Named<'a> = (&'a str, Vec<&'a str>, Vec<&'a str>, bool, bool);
+    let named: Vec<Named<'_>> = found
+        .iter()
+        .map(|g| {
+            (
+                g.group.as_str(),
+                g.members.iter().map(String::as_str).collect(),
+                g.mosfets.iter().map(String::as_str).collect(),
+                g.no_unrelated_conductors,
+                g.equal_metal_coverage,
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (
+                "XC:M1/M2",
+                vec!["XC/M1", "XC/M2"],
+                vec!["XC/M1", "XC/M2"],
+                true,
+                true
+            ),
+            (
+                "XC:M9/M10/R1",
+                vec!["XC/M9", "XC/M10", "XC/R1"],
+                vec!["XC/M9", "XC/M10"],
+                false,
+                true
+            ),
+            (
+                "X1/X3:M1/M2",
+                vec!["X1/X3/M1", "X1/X3/M2"],
+                vec!["X1/X3/M1", "X1/X3/M2"],
+                true,
+                true
+            ),
+            (
+                "X1/X3:M9/M10/R1",
+                vec!["X1/X3/M9", "X1/X3/M10", "X1/X3/R1"],
+                vec!["X1/X3/M9", "X1/X3/M10"],
+                false,
+                true
+            ),
+        ]
+    );
+    // A module that places none has none, its own groups' aside.
+    assert!(placed_groups(&package, &package.modules[1]).is_empty());
+}
+
+#[test]
+fn a_module_placed_inside_itself_is_read_once_on_each_path() {
+    let pair = placing(
+        "pair",
+        vec![mosfet("M1", "d1", "g", "s"), mosfet("M2", "d2", "g", "s")],
+        vec![instance("XS", "pair")],
+        vec![matched(&["M1", "M2"], &[Geometry::NO_UNRELATED_CONDUCTORS])],
+    );
+    let top = placing(
+        "top",
+        vec![],
+        vec![instance("XC", "pair"), instance("XT", "top")],
+        vec![],
+    );
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top.clone(), pair],
+        ..Default::default()
+    };
+    let found: Vec<String> = placed_groups(&package, &top)
+        .into_iter()
+        .map(|g| g.group)
+        .collect();
+    assert_eq!(found, ["XC:M1/M2"]);
+}

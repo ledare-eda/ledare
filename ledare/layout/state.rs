@@ -48,17 +48,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit::devices::{self, Kind as DeviceKind};
-use circuit::intents::matched_members;
+use circuit::intents::{matched_members, placed_groups};
 use circuit::modules::Modules;
 use circuit::symmetry;
 use circuit::{Missing, Unsupported};
-use circuit_rust_proto::ledare::{Module, Package, intent, match_group, port};
+use circuit_rust_proto::ledare::{Module, Package, intent, port};
 use tech::Tech;
 
 use crate::{
-    AllowUnrelatedConductors, Cleared, Failure, NoMatchedEnclosures, NoMetals, Refusal, Relaxation,
-    Relaxed, SameMetal, Sided, SingleCuts, Stated, Value, Widened, Written,
-    block_same_metal_problem, block_width_problem_by, checked, checked_layers_problem, metals,
+    AllowUnrelatedConductors, Cleared, Failure, NoMatchedEnclosures, NoMetals, PlacedGroup,
+    Refusal, Relaxation, Relaxed, SameMetal, Sided, SingleCuts, Stated, Value, Widened, Written,
+    block_width_problem_by, checked, checked_layers_problem, matched_statement_problem, metals,
     netlist, spaced_from_shield_by, written,
 };
 
@@ -678,7 +678,7 @@ fn problem(
             && kind == Some(Kind::AllowUnrelatedConductors)
             && let Some(Stated::AllowUnrelatedConductors(statement)) = &record
         {
-            wrong = allowed_unrelated_problem(layout, given, i, statement)?;
+            wrong = allowed_unrelated_problem(layout, statement);
         }
         if wrong.is_empty()
             && matches!(kind, Some(Kind::Relaxation(_)))
@@ -855,11 +855,35 @@ fn shield_problem(given: &impl Given, checks: &mut Checks, i: usize) -> Result<S
     Ok(spaced_from_shield_by(&found, is, holds)?.unwrap_or_default())
 }
 
-/// Why `statement` isn't stated of `layout`'s block: `_core`'s
-/// `block_same_metal_problem` of it; "" if it can be stated.
+/// Why `statement` isn't stated of `layout`'s block: [`matched_problem`]
+/// of it; "" if it can be stated.
 fn same_metal_problem(layout: &Layout<'_>, statement: &SameMetal) -> String {
+    matched_problem(layout, &Stated::SameMetal(statement.clone()))
+}
+
+/// Why `statement`, of the same metal or a waiver of a matched group's
+/// keep-off, can't be stated of `layout`'s block: the crate's one check of a
+/// statement's members (`matched_statement_problem`), which the routing
+/// lowering makes too, so that the two never disagree. A statement names
+/// the block's own devices by their names, or a placed block's by their
+/// paths ("XC/M1", "X1/X3/M1"), here held to the groups of every block that
+/// the schematic places, at any depth (`circuit::intents::placed_groups`),
+/// as the rows of cells record those that they place and a Python layout
+/// places others by `Cell.place`; "" if it can be stated.
+fn matched_problem(layout: &Layout<'_>, statement: &Stated) -> String {
+    let groups: Vec<PlacedGroup> = placed_groups(layout.package, layout.module)
+        .into_iter()
+        .map(|g| PlacedGroup {
+            group: g.group,
+            members: g.members,
+            mosfets: g.mosfets,
+            no_unrelated_conductors: g.no_unrelated_conductors,
+            equal_metal_coverage: g.equal_metal_coverage,
+        })
+        .collect();
     let name = layout.package.top.as_str();
-    block_same_metal_problem(layout.module, name, layout.frozen, statement).unwrap_or_default()
+    matched_statement_problem(layout.module, name, layout.frozen, statement, &groups)
+        .unwrap_or_default()
 }
 
 /// Why single cuts `statement`, statement `i`, aren't stated with the
@@ -1149,39 +1173,13 @@ fn relaxation_images_problem(
     Ok(None)
 }
 
-/// Why `statement`, statement `i`, of allowed unrelated conductors, can't
-/// hold: its members aren't all the members of one matched group of the
-/// block's that asks for no unrelated conductors; "" if they are
+/// Why `statement`, of allowed unrelated conductors, can't hold: its
+/// members aren't all the members of one matched group that asks for no
+/// unrelated conductors, of the block's own by their names or of a block
+/// that it places by their paths ([`matched_problem`]); "" if they are
 /// (`_allowed_unrelated_problem`).
-fn allowed_unrelated_problem(
-    layout: &Layout<'_>,
-    given: &impl Given,
-    i: usize,
-    statement: &AllowUnrelatedConductors,
-) -> Result<String, Failure> {
-    let asks = match_group::Geometry::NO_UNRELATED_CONDUCTORS as i32;
-    let groups: Vec<BTreeSet<&str>> = (netlist(layout.module).intents.iter())
-        .filter_map(|intent| match &intent.kind {
-            Some(intent::Kind::Match(group)) => Some(group),
-            _ => None,
-        })
-        .filter(|group| group.geometry.iter().any(|g| g.to_i32() == asks))
-        .map(|group| group.members.iter().map(String::as_str).collect())
-        .collect();
-    let members: BTreeSet<&str> = statement.members.iter().map(String::as_str).collect();
-    if groups.contains(&members) {
-        return Ok(String::new());
-    }
-    let mut asking = joined(groups.iter().map(|g| joined(g, "/")), ", ");
-    if asking.is_empty() {
-        asking = "none".to_string();
-    }
-    Ok(format!(
-        "{}: its devices aren't all the members of one matched group of {}'s that asks for no \
-         unrelated conductors (those that do: {asking})",
-        given.text(i)?,
-        layout.package.top
-    ))
+fn allowed_unrelated_problem(layout: &Layout<'_>, statement: &AllowUnrelatedConductors) -> String {
+    matched_problem(layout, &Stated::AllowUnrelatedConductors(statement.clone()))
 }
 
 /// Whether a device of `kind` is a transistor or a resistor, whose cuts

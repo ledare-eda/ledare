@@ -92,7 +92,7 @@ pub use edit::{
     edit_text_in,
 };
 pub use evaluate::{Switches, evaluate, switches};
-pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
+pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, PlacedGroup, Port, Role};
 pub use formulas::{Diagnostic, EdgePin, Evaluated, Pdk, Schema, Source, Value, Values};
 pub use parts::{Part, beyond, levels};
 pub use print::{WIDTH, derived, print};

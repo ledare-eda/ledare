@@ -1,0 +1,52 @@
+"""
+    The parent of a precise pair whose subcell `core` places it and crosses it with two nets of the
+    block's own, a and n, on m4, which X1 leaves open, as over_precise.stk does, and waives X1's
+    group by its members' paths for its own column.
+"""
+
+
+def core():
+    """
+        X1, whose pins pass through, and the columns of a and n across it; n stands over M1's gate,
+        which the subcell's own waiver covers.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(xp),
+                    a_col := column("a", layer = "m4", to = ["top", "bottom"], pin = True),
+                    n_col := column("n", layer = "m4", to = ["top", "bottom"], pin = True),
+                    right_end(xp),
+                ],
+                rows = [
+                    xp := cells("X1"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(xp),
+            allow_unrelated_conductors(
+                ["X1/M1", "X1/M2"],
+                why = "the subcell's column of n crosses the pair",
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c),
+                right_end(c),
+            ],
+            rows = [
+                c := cells(core()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c),
+    ],
+)

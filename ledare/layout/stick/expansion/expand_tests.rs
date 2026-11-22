@@ -234,6 +234,77 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
 }
 
 #[test]
+fn a_placed_blocks_group_named_by_its_members_paths_is_written_as_named() {
+    // The front end holds the paths to a group of a block that the
+    // diagram places; the expansion writes them unchanged, into the graph's
+    // statement of the same metal and the layout's statements, which the
+    // lowering reads against the rows' records.
+    let text = layout(
+        "tail, ground",
+        "                tail := row(\"M0\", sd = \"down\"),
+                ground := rail(\"vss\", contacts(tail, \"vss\")),
+",
+    );
+    let members = || vec!["XC/M1".to_string(), "XC/M2".to_string()];
+    // A group of a block that XC places, two levels down.
+    let nested = || vec!["XC/X3/M1".to_string(), "XC/X3/M2".to_string()];
+    let found = expanded_with(&text, |variant| {
+        use stick_frontend::variant::{Coverage, Statement, StatementKind};
+        for (kind, why, written) in [
+            (
+                StatementKind::SameMetal {
+                    devices: members(),
+                    coverage: Coverage::None,
+                },
+                None,
+                "same_metal([\"XC/M1\", \"XC/M2\"], coverage = \"none\")",
+            ),
+            (
+                StatementKind::AllowUnrelatedConductors { devices: members() },
+                Some("the parent's track crosses".to_string()),
+                "allow_unrelated_conductors([\"XC/M1\", \"XC/M2\"], why = \"...\")",
+            ),
+            (
+                StatementKind::SameMetal {
+                    devices: nested(),
+                    coverage: Coverage::Equal,
+                },
+                None,
+                "same_metal([\"XC/X3/M1\", \"XC/X3/M2\"], coverage = \"equal\")",
+            ),
+        ] {
+            variant.statements.push(Statement {
+                kind,
+                why,
+                range: stick_frontend::Span::new(0, 0),
+                text: written.to_string(),
+            });
+        }
+    })
+    .unwrap();
+    let graph = found.graph.as_option().expect("a graph");
+    assert_eq!(
+        graph
+            .same_metals
+            .iter()
+            .map(|m| m.members.clone())
+            .collect::<Vec<_>>(),
+        [members(), nested()]
+    );
+    use statements_rust_proto::ledare::statement::Kind;
+    let stated: Vec<Vec<String>> = found
+        .statements
+        .iter()
+        .filter_map(|s| match &s.kind {
+            Some(Kind::SameMetal(m)) => Some(m.members.clone()),
+            Some(Kind::AllowUnrelatedConductors(a)) => Some(a.members.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(stated, [members(), members(), nested()]);
+}
+
+#[test]
 fn a_free_end_reaches_toward_its_images_from_its_side_of_the_wire() {
     // A free end needs a symmetry statement, whose correspondence holds it.
     let text = "layout(

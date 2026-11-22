@@ -1,0 +1,20 @@
+"""A statement by path of a block that the schematic doesn't place."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c, d),
+                right_end(c, d),
+            ],
+            rows = [
+                c := cells("XC"),
+                d := cells("XD"),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c, d),
+        allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
+    ],
+)

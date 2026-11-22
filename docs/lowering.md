@@ -406,7 +406,15 @@ whether or not the rows are native, as it checks those that
 
 The same metal over a matched group's gates keeps everything that the lowering
 draws off them, `same_metal("M1", "M2", coverage="none")`, or the graph's
-`SameMetal`, named, `pair_off`:
+`SameMetal`, named, `pair_off`. A layout names its own devices by their names, a
+subcell's among them, and a placed block's group by its members' paths, its
+instances' names from the layout's cell joined by `/` and ending in the device,
+`same_metal("X1/M1", "X1/M2", coverage="none")`, which `Layout.state` holds to
+one group of a block that the schematic places that asks for it, and never both
+in one statement: a group is one module's. `finish` finds a placed member's
+gates where the rows' records put them, or, of a block placed by `Cell.place`,
+in the block's own cell (placed_gates.py), and measures the group's whole
+finished coverage, the block's own metal among it:
 
 The members are one of the schematic's matched groups that asks for the same
 metal, and `coverage="none"` is how it holds: no shape that the lowering draws,
@@ -1012,7 +1020,7 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 | A larger pad's side of a shape that it comes near | the objective's, among the sides that the decide pass's discovery problem leaves, its tie broken after the gaps', which the decision carries and the draw pass holds, choosing none | `side(via, other, relation, layer=..., shape=...)`: the via's pads on the layer and the item's shape, apart by the space that the choice keeps; of an object's, or the existing geometry's, several shapes drawn before the routing on the layer and the layers that the rules keep a space from it, `shape` names one by its place among them from 0, row by row (by the native rows that draw them, in the layout's order, frame by frame and each frame's from the top, and then those that no row draws) and within each by their rectangles' left edges, then their bottom and right edges, their layers and the request's order, an order that no offsets of the rows and the frames change (a row's own shapes move with it, a guard ring's pieces that the placement draws again for a row keep their left, bottom and right edges, and the ring's contacts, whose count changes, are on no layer that a via's pads keep a space from), and a routed item's shapes are held each (decisions/routing.md, "A pad's side is stated by `side`, ...") |
 | The order of two items that the graph leaves out, a picture's, a diagram's or a script's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `order(first, second, relation)`; the graph's own orders, a script's `left_of` and `above` |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(*members, coverage=...)` and the keep-off, never stated as a value |
-| Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(*members, why=...)`, the group's keep-off waived, with its reason |
+| Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(*members, why=...)`, the group's keep-off waived for this layout's routing, with its reason; a placed block's group by its members' paths, `"X1/M1"` |
 | Other keep-outs | none | `same_metal(..., coverage="none")`, `clear(*rows)`, `shield(net, by=...)`, `spacing(a, b, times=...)` |
 | Spaces between nets | Ledare's relaxed space | `least_spaces(nets, layers=..., why=...)`, `spacing(a, b, times=...)` |
 | Wire widths | the least | `width(nets, nm, layers=...)` |

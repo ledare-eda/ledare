@@ -1338,6 +1338,51 @@ pins.stk:18:17: `bottom`'s pin is between two columns, which is a piece of its m
                 bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== placed_paths.stk
+passes on: gf180mcuD, sky130A
+
+== placed_paths_nested.stk
+passes on: gf180mcuD, sky130A
+
+== placed_paths_refused.stk
+passes on: 
+placed_paths_refused.stk:39:9: the devices XC/M3, XC/M4 aren't exactly the members of one matched group of a block that the schematic places that asks for the same metal (EqualMetalCoverage); those that do: XC:M1/M2, XC:M5/M6/R1, XD:M1/M2, XD:M5/M6/R1 (in gf180mcuD, sky130A)
+        same_metal(["XC/M3", "XC/M4"], coverage = "none"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+placed_paths_refused.stk:40:9: "XC/R1" is no MOSFET of its block, where `same_metal` names MOSFETs (in gf180mcuD, sky130A)
+        same_metal(["XC/M5", "XC/M6", "XC/R1"], coverage = "none"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+placed_paths_refused.stk:41:9: "XD" is the block's own beside a placed block's devices named by their paths: a statement names one matched group, of the block's own devices or of a block that it places, by all its members' paths (in gf180mcuD, sky130A)
+        allow_unrelated_conductors(["XC/M1", "XD"], why = "mixed"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+placed_paths_refused.stk:42:9: the devices XC/M1, XD/M2 aren't exactly the members of one matched group of a block that the schematic places that asks for no unrelated conductors (NoUnrelatedConductors); those that do: XC:M1/M2, XC:M3/M4, XD:M1/M2, XD:M3/M4 (in gf180mcuD, sky130A)
+        allow_unrelated_conductors(["XC/M1", "XD/M2"], why = "two blocks"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== placed_paths_root_unplaced.stk
+passes on: 
+placed_paths_root_unplaced.stk:17:9: `allow_unrelated_conductors` in the block's own layout names a group of "XD", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
+        allow_unrelated_conductors(["XD/M1", "XD/M2"], why = "not placed here"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+placed_paths_root_unplaced.stk:18:9: `same_metal` in the block's own layout names a group of "XD", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
+        same_metal(["XD/M1", "XD/M2"], coverage = "none"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== placed_paths_unknown.stk
+passes on: 
+placed_paths_unknown.stk:18:9: "XQ/M1" names a device of no block of the schematic's: a path names a placed block's device from one of the schematic's instances, as "XC/M1" (in gf180mcuD, sky130A)
+        allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+placed_paths_unknown.stk:18:9: "XQ/M2" names a device of no block of the schematic's: a path names a placed block's device from one of the schematic's instances, as "XC/M1" (in gf180mcuD, sky130A)
+        allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== placed_paths_unplaced.stk
+passes on: 
+placed_paths_unplaced.stk:20:13: `allow_unrelated_conductors` in the subcell `core` names a group of "XC", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
+            allow_unrelated_conductors(["XC/M1", "XC/M2"], why = "not its own"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == port_edges.stk
 passes on: 
 port_edges.stk:6:17: `outn_col`'s pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)

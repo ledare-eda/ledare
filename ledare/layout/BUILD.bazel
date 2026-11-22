@@ -24,6 +24,7 @@ py_library(
     srcs = [
         "child_cells.py",
         "layout.py",
+        "placed_gates.py",
         "subcells.py",
     ],
     deps = [
@@ -47,6 +48,7 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/layout/fill:fill_exclusion",
         "//ledare/layout/rows:inputs",
+        "//ledare/layout/rows:placed",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick/frontend:part_py_pb2",
@@ -2122,6 +2124,32 @@ py_test(
 # Recognises the fingers of the rows of the placement's tests, placed
 # natively, and of rows_check_test's layouts, and of transistors drawn with
 # shapes.
+# The matched groups of the blocks that a layout places, a precise pair's
+# placed by `Cell.place`, mirrored and inside another block turned, held to
+# fingers.py in the parent's finished cell, the rows' records taken as they
+# are, and the same metal by the members' paths, as `finish` and G13 read it
+# (placed_gates_test.py).
+py_test(
+    name = "placed_gates_test",
+    size = "small",
+    srcs = ["placed_gates_test.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":layout",
+        ":matched_pair_case",
+        ":statements",
+        ":techniques",
+        "//ledare:units",
+        "//ledare/layout/rows:placed",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
 py_test(
     name = "fingers_test",
     size = "small",

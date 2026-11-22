@@ -346,6 +346,7 @@ layout(
         )]
         .into(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
@@ -421,6 +422,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         )]
         .into(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
@@ -520,6 +522,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         )]
         .into(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
@@ -629,6 +632,7 @@ fn pair_facts() -> Facts {
         )]
         .into(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers {
@@ -1323,6 +1327,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         devices: devices.into(),
         ports: Default::default(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers::default(),
@@ -1548,6 +1553,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
             .into(),
         ports: Default::default(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: [("n", "p"), ("p", "n")]
             .map(|(a, b)| (a.to_string(), b.to_string()))
@@ -1711,6 +1717,7 @@ fn cells_facts() -> Facts {
         devices: devices.into(),
         ports: ports.into(),
         groups: Vec::new(),
+        placed: Vec::new(),
         pairs: Vec::new(),
         images: images.into(),
         pdk: PdkLayers::default(),

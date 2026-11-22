@@ -1,0 +1,41 @@
+"""A subcell's statement by path of a block that it doesn't place."""
+
+
+def core():
+    """XD, and a waiver of XC's group, which it doesn't place."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(d),
+                    right_end(d),
+                ],
+                rows = [
+                    d := cells("XD"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(d),
+            allow_unrelated_conductors(["XC/M1", "XC/M2"], why = "not its own"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c, k),
+                right_end(c, k),
+            ],
+            rows = [
+                c := cells("XC"),
+                k := cells(core()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(c, k),
+    ],
+)

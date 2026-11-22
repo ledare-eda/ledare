@@ -793,6 +793,15 @@ def cut_mode(stated: Sequence[Stated]) -> str:
     return _core.cut_mode(stated)
 
 
+def by_path(members: Iterable[str]) -> bool:
+    """Whether `members`, a statement's of a matched group, name a placed
+    block's devices by their paths in the layout ("XC/M1", "X1/X3/M1"), as a
+    parent names a group of a block that it places, where the layout's own
+    devices are named bare ("M1"), those that its subcells draw among them;
+    the crate's `by_path`."""
+    return any("/" in m for m in members)
+
+
 def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
     """The MOSFETs of a schematic's `module`, by name."""
     devices = module.netlist.devices
