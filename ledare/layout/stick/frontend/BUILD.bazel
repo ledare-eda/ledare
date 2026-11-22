@@ -38,6 +38,9 @@ rust_library(
         "//ledare/circuit:net_images_rust_proto",
         "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
+        # The rules that hold a diagram's call tree together, over the
+        # summary that parts.rs fills.
+        "//ledare/layout/cuts",
         "//ledare/layout/rows:rows_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -257,6 +260,7 @@ _SUBCELL_BLOCKS = {
     "subcells_nested": "pair",
     "subcells_pair_no_axis": "pair",
     "subcells_paired_turned": "pair",
+    "subcells_paired_turned_paths": "paired_placing",
     "subcells_passives_nested": "rc",
     "subcells_passives_quarter": "rc",
     "subcells_passives_turned": "rc",
@@ -281,6 +285,7 @@ _SUBCELL_IMAGES = {
     "load": "net_images",
     "ota": "net_images",
     "pair": "net_images",
+    "paired_placing": "empty_net_images",
     "placing": "empty_net_images",
     "rc": "empty_net_images",
 }

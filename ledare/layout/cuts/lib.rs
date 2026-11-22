@@ -1,0 +1,601 @@
+//! The rules that hold a block's call tree of subcells together, over a
+//! neutral summary of each cut, which each front end that cuts a block's
+//! layout fills: Stick's front end from a diagram's parse
+//! (frontend/parts.rs), and a procedural layout's host from its script's
+//! declarations (stick_format.md, "Subcells"; decisions/routing.md, "The
+//! rules that hold a call tree of subcells together are one crate's, ...").
+//!
+//! A subcell is a part of its block's layout drawn apart, which a row of
+//! cells of its caller places: the block's own layout calls the subcells of
+//! level 1, and a subcell of level k those of level k + 1, each called once.
+//! It has no schematic of its own: its cut is of the block's circuit. It owns
+//! the devices that its own rows draw, the instances that its own rows of
+//! cells place, and what the subcells that it calls own, at every level
+//! ([`Tree::owns`]). Its ports are the nets that cross its cut, which each
+//! front end finds by its own reading of the cut and gives the summary as it
+//! found them ([`Port`]): Stick's from the metal on either side of it, a
+//! script's from its declarations.
+//!
+//! The crate holds two summaries:
+//!
+//! - [`Calls`], the call tree whatever the variant, each call at its place,
+//!   with the levels ([`Calls::levels`]) and the calls deeper than the
+//!   block's `subcell_depth` ([`Calls::beyond`]);
+//! - [`Tree`], the call tree in one variant, with each layout's summary
+//!   ([`Drawing`], and [`Cut`] for a subcell), which [`Tree::check`] holds
+//!   together.
+//!
+//! Every refusal ([`Refusal`]) stands at the place of what it is about, which
+//! the summary's items carry as `S`, the front end's own kind of place: a
+//! range of the diagram's text for Stick's front end, a place in the script
+//! for the host. The rules read no front end's syntax tree, nor anything but
+//! the summary.
+//!
+//! A procedural layout's host fills the summary from its plan of each cut
+//! (proposals/stick_hierarchy.md, Phase 3 as near-IR, "Subcells"), each item
+//! at the call in the script that declares it, as each field's documentation
+//! says. A subcell there is a top-level `def` of the script, of no
+//! parameters, that a `cells` call is given, and its name is the function's.
+//! The host tells it from a host word by the binding's provenance, a `def` in
+//! the script's own text, or by the callable's kind, never by a module name
+//! alone, as a host word's name stays bound in the module.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+#[cfg(test)]
+mod tests;
+
+/// A name and its place: a device's, an instance's or a net's, where a row
+/// or a statement writes it, or a subcell's, at its call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item<S> {
+    /// The name.
+    pub name: String,
+    /// Where it is written.
+    pub at: S,
+}
+
+impl<S> Item<S> {
+    /// `name` at `at`.
+    pub fn new(name: impl Into<String>, at: S) -> Item<S> {
+        Item {
+            name: name.into(),
+            at,
+        }
+    }
+}
+
+/// A refusal of the rules, at the place of what it is about, in words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal<S> {
+    /// Where it stands.
+    pub at: S,
+    /// What fails.
+    pub message: String,
+}
+
+impl<S> Refusal<S> {
+    fn new(at: S, message: String) -> Refusal<S> {
+        Refusal { at, message }
+    }
+}
+
+// ---- The call tree, whatever the variant ----
+
+/// A block's call tree whatever the variant: each call that its layouts
+/// write, the block's own and each subcell's, whether or not a variant draws
+/// it, as a subcell's level is the same in every variant that draws it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calls<S> {
+    /// The calls that the block's own layout writes, each the subcell's name
+    /// at its call, in the order written.
+    pub block: Vec<Item<S>>,
+    /// Each subcell that the block's layout defines, in the order defined,
+    /// with the calls that its own layout writes.
+    pub subcells: Vec<Defined<S>>,
+}
+
+/// A subcell as defined, with the calls that its own layout writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Defined<S> {
+    /// Its name.
+    pub name: String,
+    /// The calls of its layout, each the subcell's name at its call, in the
+    /// order written.
+    pub calls: Vec<Item<S>>,
+}
+
+impl<S: Clone> Calls<S> {
+    /// The subcell `name` as defined, the first so named.
+    fn subcell(&self, name: &str) -> Option<&Defined<S>> {
+        self.subcells.iter().find(|s| s.name == name)
+    }
+
+    /// Each subcell that the call tree reaches, by its name, with its level
+    /// and its call: 1 where the block's own layout calls it, k + 1 where a
+    /// subcell of level k does. As each subcell is called once and no cycle
+    /// of calls stands, which the front ends hold, the calls are a tree, and
+    /// a subcell's level is the same in every variant that draws it. A
+    /// subcell that nothing calls isn't here.
+    pub fn levels(&self) -> BTreeMap<String, (usize, S)> {
+        let mut found: BTreeMap<String, (usize, S)> = BTreeMap::new();
+        let mut pending: Vec<(&Item<S>, usize)> = self.block.iter().map(|call| (call, 1)).collect();
+        while let Some((call, level)) = pending.pop() {
+            if found.contains_key(&call.name) {
+                continue;
+            }
+            found.insert(call.name.clone(), (level, call.at.clone()));
+            if let Some(subcell) = self.subcell(&call.name) {
+                pending.extend(subcell.calls.iter().map(|callee| (callee, level + 1)));
+            }
+        }
+        found
+    }
+}
+
+impl<S: Clone + Ord> Calls<S> {
+    /// Each call whose subcell would stand at a level beyond `depth`, the
+    /// block's `subcell_depth`, which bounds the levels of its subcells that
+    /// its build draws (`ledare_block`): a refusal at the call, naming the
+    /// subcell, its caller and the depth that its block needs, in every
+    /// variant, as its level is the same in each ([`Calls::levels`]), in the
+    /// order of their places.
+    pub fn beyond(&self, depth: usize) -> Vec<Refusal<S>> {
+        let levels = self.levels();
+        let deepest = levels.values().map(|(level, _)| *level).max().unwrap_or(0);
+        let mut found: Vec<Refusal<S>> = Vec::new();
+        for subcell in &self.subcells {
+            for callee in &subcell.calls {
+                let Some(&(level, _)) = levels.get(&callee.name) else {
+                    continue;
+                };
+                if level > depth {
+                    found.push(Refusal::new(
+                        callee.at.clone(),
+                        format!(
+                            "`{}()` is called from the subcell `{}`, at level {level} of the \
+                             block's subcells, but the block's `subcell_depth` is {depth}, the \
+                             levels that its build draws: nesting {deepest} levels deep needs \
+                             `subcell_depth = {deepest}` on the block (`ledare_block`)",
+                            callee.name, subcell.name
+                        ),
+                    ));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.at.cmp(&b.at));
+        found
+    }
+}
+
+// ---- The call tree in one variant ----
+
+/// A block's call tree in one variant: what the rules read of its circuit,
+/// the block's own layout, and the cut of each subcell that the variant
+/// draws.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tree<S> {
+    /// Whether the block's layout is cut into subcells, in any variant: then
+    /// its call tree draws each device and places each instance of its
+    /// circuit, where a layout without subcells leaves that count to
+    /// `Layout.finish`. Stick's front end says so where the file defines a
+    /// subcell, whether or not this variant calls it.
+    pub has_subcells: bool,
+    /// The devices and instances of the block's circuit, by name, each with
+    /// what it is, in words, as "a MOSFET" or "an instance of a block".
+    pub devices: BTreeMap<String, String>,
+    /// The circuit's pairs of devices or instances, symmetric and mirrored,
+    /// each as declared, in the order declared: the schematic's, which no
+    /// cut owns, as a pair split between two cuts is no one cut's.
+    pub pairs: Vec<(String, String)>,
+    /// The block's own layout. Its [`Drawing::at`] is its whole: a
+    /// diagram's `layout(...)`, a script's `def layout():`.
+    pub block: Drawing<S>,
+    /// Each subcell of the call tree in the variant, those that the block's
+    /// own layout calls there and those that they call, at every level, in
+    /// the order defined.
+    pub subcells: Vec<Cut<S>>,
+}
+
+/// What one layout of a call tree draws itself in a variant, the block's own
+/// or a subcell's, but its callees' drawings, each at the row that draws it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drawing<S> {
+    /// Where the layout is written, at which a refusal about the whole of it
+    /// stands: the block's own layout's whole, or a subcell's name where it
+    /// is defined, a diagram's `def` or a script's.
+    pub at: S,
+    /// The devices that its own rows draw, of transistors and passives, each
+    /// at its row, in the order of its rows.
+    pub devices: Vec<Item<S>>,
+    /// The instances that its own rows of cells place, each at its row, in
+    /// the order of its rows.
+    pub instances: Vec<Item<S>>,
+    /// The subcells that it calls, each at the row of cells that places it,
+    /// in the order of its rows.
+    pub calls: Vec<Call<S>>,
+}
+
+/// A row of cells that places a subcell: its call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call<S> {
+    /// The subcell's name.
+    pub subcell: String,
+    /// The row of cells, where a diagram's `cells(name())` or a script's
+    /// `cells("row", name)` stands.
+    pub at: S,
+    /// The row's turn of the subcell, in degrees, 0, 90, 180 or 270: 0
+    /// where the row doesn't turn it.
+    pub turn: i64,
+}
+
+/// A subcell's cut of its block's circuit in a variant, and what the rules
+/// read of its layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cut<S> {
+    /// Its name, a diagram's `def`'s or a script's top-level function's.
+    pub name: String,
+    /// What it draws itself, its [`Drawing::at`] its name where defined.
+    pub drawing: Drawing<S>,
+    /// The nets that cross its cut, sorted, each with what joins it on the
+    /// other side, as its front end found them: Stick's from what it owns
+    /// and the metal of the drawings outside it, a script's from its
+    /// declarations, the nets of what it owns that something outside it also
+    /// has, a device, an instance or a rail of another cut, or that are the
+    /// block's ports.
+    pub ports: Vec<Port>,
+    /// The pins that its layout makes, each of its net, at the wire, column,
+    /// rail or strap that a diagram pins, or a script's `export`, in the
+    /// order of its layout: a script's exports are its pins.
+    pub pins: Vec<Item<S>>,
+    /// The ports that a diagram's `pass_through` passes, its rows' cells'
+    /// pins, each at its statement; a script has none, as it exports a
+    /// cell's pin instead.
+    pub pass_throughs: Vec<Item<S>>,
+    /// Whether it has a real axis, at its x = 0, which its rows align on, as
+    /// its front end found it: a diagram's one frame with a row whose
+    /// pattern has a `|`, or a row of cells that calls a subcell with one and
+    /// turns it no quarter; a script's from its declarations alike.
+    pub axis: bool,
+    /// Its statements that the rules read, in the order of its layout.
+    pub statements: Vec<Statement<S>>,
+}
+
+/// A net that crosses a cut.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Port {
+    /// The net.
+    pub net: String,
+    /// What joins it on the other side of the cut, in words, which a refusal
+    /// gives as its reason: "it is a port of the block", "\"M3\", which it
+    /// doesn't own, joins it", "the block's own layout draws metal of it".
+    pub why: String,
+}
+
+/// A subcell's statement that the rules read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Statement<S> {
+    /// A `pins_at`, at its call.
+    PinsAt(S),
+    /// A waiver of a matched group, `allow_unrelated_conductors`: its
+    /// members, as written, at its call.
+    Waiver {
+        /// The group's members: devices of the block's circuit, or a placed
+        /// block's devices by their paths, `XC/M1`, whose group the placed
+        /// block draws whole, which the subcell waives where it places the
+        /// block, as its front end checks.
+        members: Vec<String>,
+        /// The call.
+        at: S,
+    },
+}
+
+impl<S> Cut<S> {
+    /// The nets of the pins that it gives its caller, its pins' and its
+    /// pass-throughs', which the row of cells that calls it takes as its
+    /// contacts.
+    pub fn exports(&self) -> BTreeSet<&str> {
+        self.pins
+            .iter()
+            .chain(&self.pass_throughs)
+            .map(|pin| pin.name.as_str())
+            .collect()
+    }
+}
+
+impl<S> Tree<S> {
+    /// What the subcell `index` of [`Tree::subcells`] owns: the devices and
+    /// instances that its own rows draw, and those that the subcells that it
+    /// calls own, at every level.
+    pub fn owns(&self, index: usize) -> BTreeSet<&str> {
+        let mut found = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![index];
+        while let Some(k) = pending.pop() {
+            if !seen.insert(k) {
+                continue;
+            }
+            let drawing = &self.subcells[k].drawing;
+            found.extend(
+                drawing
+                    .devices
+                    .iter()
+                    .chain(&drawing.instances)
+                    .map(|item| item.name.as_str()),
+            );
+            pending.extend(
+                drawing
+                    .calls
+                    .iter()
+                    .filter_map(|call| self.subcells.iter().position(|s| s.name == call.subcell)),
+            );
+        }
+        found
+    }
+
+    /// The first of the circuit's pairs that `owned` owns both of.
+    fn pair_in(&self, owned: &BTreeSet<&str>) -> Option<&(String, String)> {
+        self.pairs
+            .iter()
+            .find(|(a, b)| owned.contains(a.as_str()) && owned.contains(b.as_str()))
+    }
+}
+
+impl<S: Clone> Tree<S> {
+    /// The rules that hold the call tree together in the variant
+    /// (stick_format.md, "Subcells", "The call tree is checked whole"), each
+    /// refusal at its place, in the order of the rules:
+    ///
+    /// - the block's layout and its subcells draw each device, and place
+    ///   each instance, of the block's circuit in exactly one layout: one
+    ///   that two draw is refused at the second's row, and, in a layout with
+    ///   subcells ([`Tree::has_subcells`]), one that none draws at the
+    ///   block's layout (proposals/stick_hierarchy.md, "What a subcell is
+    ///   drawn and checked against"). A layout without subcells leaves that
+    ///   to `Layout.finish`, which counts the devices that the cell draws;
+    /// - no pair of the schematic's, symmetric or mirrored, is split between
+    ///   two layouts, which the rows' placement, checking each layout's rows
+    ///   alone, wouldn't see, a subcell and one that it calls among them, as
+    ///   each is solved apart;
+    /// - a subcell is named as no device or instance of the block's circuit,
+    ///   as its row places it as an instance of its name, which the
+    ///   placement, the drawing and the flatten would take for the
+    ///   circuit's;
+    /// - a subcell pins, or passes through, each net that crosses its cut,
+    ///   and pins no other, as no parent would join it, at every level: a
+    ///   subcell that a subcell calls is its placer's to join, as one that
+    ///   the block calls is the block's;
+    /// - a subcell that draws a pair, itself or through the subcells that it
+    ///   calls, has a real axis ([`Cut::axis`]), composed level by level, as
+    ///   the rows' check of its pairs is silent without one;
+    /// - a subcell states no `pins_at`, as its pins are its placer's to
+    ///   join, at no edge of the block's, and it waives, by
+    ///   `allow_unrelated_conductors`, only a matched group that it draws
+    ///   whole itself: a group that several layouts draw, a subcell and one
+    ///   that it calls among them, is the block's own layout's to waive, as
+    ///   the block's cell is where matching measures it, but a placed
+    ///   block's group, named by its members' paths, which the block draws
+    ///   whole ([`Statement::Waiver`]);
+    /// - no row of cells, the block's or a subcell's, turns a quarter a
+    ///   subcell that draws a pair, itself or through the subcells that it
+    ///   calls, never.
+    pub fn check(&self) -> Vec<Refusal<S>> {
+        let mut found = Vec::new();
+        // Each layout's name, the block's own layout first.
+        let names: Vec<String> = std::iter::once("the block's own layout".to_string())
+            .chain(
+                self.subcells
+                    .iter()
+                    .map(|s| format!("the subcell `{}`", s.name)),
+            )
+            .collect();
+        let drawings: Vec<&Drawing<S>> = std::iter::once(&self.block)
+            .chain(self.subcells.iter().map(|s| &s.drawing))
+            .collect();
+        // Each device and instance, the layout that draws it first and its
+        // row.
+        let mut owner: BTreeMap<&str, (usize, &S)> = BTreeMap::new();
+        for (k, drawing) in drawings.iter().enumerate() {
+            for (what, list) in [("draws", &drawing.devices), ("places", &drawing.instances)] {
+                for item in list {
+                    match owner.get(item.name.as_str()) {
+                        Some(&(first, _)) if first != k => found.push(Refusal::new(
+                            item.at.clone(),
+                            format!(
+                                "{:?} is drawn by {} too: the block's layout and its subcells \
+                                 draw each device and place each instance once between them, and \
+                                 {} {what} it here",
+                                item.name, names[first], names[k]
+                            ),
+                        )),
+                        Some(_) => {}
+                        None => {
+                            owner.insert(item.name.as_str(), (k, &item.at));
+                        }
+                    }
+                }
+            }
+        }
+        if self.has_subcells {
+            for name in self.devices.keys() {
+                if !owner.contains_key(name.as_str()) {
+                    found.push(Refusal::new(
+                        self.block.at.clone(),
+                        format!(
+                            "{name:?} is drawn by no diagram: a diagram with subcells draws each \
+                             device and places each instance of its block's circuit exactly once, \
+                             in the block's own layout or in a subcell that it calls"
+                        ),
+                    ));
+                }
+            }
+        }
+        for (a, b) in &self.pairs {
+            let (Some(&(x, at_a)), Some(&(y, at_b))) =
+                (owner.get(a.as_str()), owner.get(b.as_str()))
+            else {
+                continue;
+            };
+            if x == y {
+                continue;
+            }
+            // At the row of the later layout's.
+            let at = if y > x { at_b } else { at_a };
+            found.push(Refusal::new(
+                at.clone(),
+                format!(
+                    "the pair {a:?} and {b:?} is split between {} and {}: a pair stands in one \
+                     diagram, about its axis, as no statement holds a point of one solve against \
+                     one of another",
+                    names[x.min(y)],
+                    names[x.max(y)]
+                ),
+            ));
+        }
+        for (index, cut) in self.subcells.iter().enumerate() {
+            // Its layout's number, after the block's own layout's.
+            let k = index + 1;
+            let at = &cut.drawing.at;
+            if let Some(what) = self.devices.get(&cut.name) {
+                found.push(Refusal::new(
+                    at.clone(),
+                    format!(
+                        "the subcell `{0}` is named after {1} in the block's circuit, `{0}`: the \
+                         row that calls it places it as an instance of its name, which the \
+                         placement, the drawing and the flatten would take for the circuit's, so \
+                         name the subcell otherwise",
+                        cut.name, what
+                    ),
+                ));
+            }
+            let exports = cut.exports();
+            for port in &cut.ports {
+                if exports.contains(port.net.as_str()) {
+                    continue;
+                }
+                found.push(Refusal::new(
+                    at.clone(),
+                    format!(
+                        "{:?} crosses the cut of the subcell `{}`, as {}: the subcell pins it, or \
+                         passes it through (`pass_through`), and it does neither",
+                        port.net, cut.name, port.why
+                    ),
+                ));
+            }
+            for pin in &cut.pins {
+                if !cut.ports.iter().any(|port| port.net == pin.name) {
+                    found.push(Refusal::new(
+                        pin.at.clone(),
+                        format!(
+                            "this pin is of {net:?}, which crosses no cut of the subcell `{}`: \
+                             nothing on the other side joins {net:?}, no device that it doesn't \
+                             own, no metal of the rest of the block's drawing and no port of the \
+                             block, so no parent would join the pin",
+                            cut.name,
+                            net = pin.name
+                        ),
+                    ));
+                }
+            }
+            if !cut.axis
+                && let Some((a, b)) = self.pair_in(&self.owns(index))
+            {
+                // Drawn by a subcell that it calls, at some level, rather
+                // than by its own rows.
+                let through = owner
+                    .get(a.as_str())
+                    .map(|&(o, _)| o)
+                    .filter(|&o| o != k)
+                    .map(|o| format!(", which {} draws,", names[o]))
+                    .unwrap_or_else(|| ",".to_string());
+                found.push(Refusal::new(
+                    at.clone(),
+                    format!(
+                        "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
+                         axis: a subcell that draws a pair has a real one, at its x = 0, in its \
+                         one frame, through a row whose pattern has a `|`{}, as the rows check \
+                         its pairs about it",
+                        cut.name,
+                        if through == "," {
+                            ""
+                        } else {
+                            " or a row of cells that calls a subcell with one"
+                        }
+                    ),
+                ));
+            }
+            for statement in &cut.statements {
+                match statement {
+                    Statement::PinsAt(at) => found.push(Refusal::new(
+                        at.clone(),
+                        format!(
+                            "`pins_at` in the subcell `{}`: a subcell's pins are its placer's to \
+                             join, at no edge of the block's, and the block's own layout places \
+                             the block's pins",
+                            cut.name
+                        ),
+                    )),
+                    // A placed block's group, which the block draws whole,
+                    // is the subcell's to waive where it places the block.
+                    Statement::Waiver { members, .. }
+                        if members.iter().any(|member| member.contains('/')) => {}
+                    Statement::Waiver { members, at } => {
+                        let mut members = members.clone();
+                        members.sort();
+                        // A member that another layout draws, a subcell
+                        // that this one calls among them, whose drawing its
+                        // waiver doesn't cover.
+                        let other = members
+                            .iter()
+                            .find(|d| owner.get(d.as_str()).map(|&(o, _)| o) != Some(k));
+                        if let Some(other) = other {
+                            let by = owner
+                                .get(other.as_str())
+                                .map_or("no diagram".to_string(), |&(o, _)| names[o].clone());
+                            found.push(Refusal::new(
+                                at.clone(),
+                                format!(
+                                    "`allow_unrelated_conductors` in the subcell `{}` waives a \
+                                     matched group whose {other:?} {by} draws: a group that \
+                                     several diagrams draw is waived by the block's own layout \
+                                     alone, as matching measures it on the block's cell, and a \
+                                     subcell's waiver covers its own drawing",
+                                    cut.name
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        // A subcell turned a quarter, in a row of cells of the block's own
+        // layout or of a subcell's, stands as a turned child block does, its
+        // passives' turns composed with its own by its placer
+        // (layout/subcells.py), but one that draws a pair of the
+        // schematic's, itself or through the subcells that it calls, as it
+        // owns what they own, is refused for good, as the turn would lay the
+        // axis that it mirrors the pair about across the row's
+        // (proposals/stick_hierarchy.md, "Symmetry across a cut").
+        for call in drawings.iter().flat_map(|drawing| &drawing.calls) {
+            if call.turn != 90 && call.turn != 270 {
+                continue;
+            }
+            let paired = self.subcells.iter().enumerate().any(|(index, s)| {
+                s.name == call.subcell && self.pair_in(&self.owns(index)).is_some()
+            });
+            if paired {
+                found.push(Refusal::new(
+                    call.at.clone(),
+                    format!(
+                        "the subcell `{}` is turned {}, but draws a pair of the schematic's about \
+                         its axis: a quarter turn would lay its axis across the row's, where it \
+                         stands with that axis on the row's, about which the block's pairs and its \
+                         fill are mirrored, so turn it 180, or not at all",
+                        call.subcell, call.turn
+                    ),
+                ));
+            }
+        }
+        found
+    }
+}

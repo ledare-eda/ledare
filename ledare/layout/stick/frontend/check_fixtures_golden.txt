@@ -1722,6 +1722,15 @@ subcells_paired_turned.stk:48:17: the subcell `pair` is turned 90, but draws a p
                 pairs := cells(pair(), turned = {"pair": 90}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== subcells_paired_turned_paths.stk
+passes on: 
+subcells_paired_turned_paths.stk:39:13: `allow_unrelated_conductors` in the subcell `pair` names a group of "XC", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
+            allow_unrelated_conductors(["XC/M1", "XC/M2"], why = "placed by the caller"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_paired_turned_paths.stk:52:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all (in gf180mcuD, sky130A)
+                pairs := cells(pair(), turned = {"pair": 90}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_passives_nested.stk
 passes on: gf180mcuD, sky130A
 

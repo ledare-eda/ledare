@@ -1,0 +1,30 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `cuts`: the rules that hold a block's call tree of subcells
+# together, over a neutral summary of each cut, which Stick's front end
+# fills from a diagram's parse (frontend/parts.rs) and a procedural
+# layout's host is to fill from its script (decisions/routing.md, "The
+# rules that hold a call tree of subcells together are one crate's, ...").
+# It depends on neither front end, nor on any syntax tree, so that the
+# host, which may depend on neither Stick's front end nor its expansion,
+# shares one implementation of the rules.
+rust_library(
+    name = "cuts",
+    srcs = [
+        "lib.rs",
+        "tests.rs",
+    ],
+)
+
+# Each rule over hand-built summaries: each refusal, its place and its
+# words, and the order of the rules.
+rust_test(
+    name = "cuts_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cuts",
+)
