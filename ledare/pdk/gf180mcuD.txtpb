@@ -905,7 +905,11 @@ layout {
     wide_width_nm: 10005
     wide_space_nm: 300
   }
-  # The top metal: MT.1, MT.2a, MT.2b, MT.4.
+  # The top metal: MT.1, MT.2a, MT.2b, MT.4. MT.2b holds a wide plate's
+  # merged metal wide whole, a short stub of it too, as the DRC package's
+  # own deck codes it (drc/gf180mcuD/sections/metal.drc:1 to 10), where
+  # M1.2b to M4.2b space the opened wide region alone (the PDK's
+  # rule_decks/metal.rb:60).
   layers {
     name: "m5"
     gds { layer: 81 datatype: 0 }
@@ -916,6 +920,7 @@ layout {
     min_area_nm2: 562500
     wide_width_nm: 10005
     wide_space_nm: 600
+    wide_stubs: WHOLE
   }
   # MIM_L_MK, "Min length marking layer for MIM Capacitor" (the design
   # manual's drawn layers, 06_Drawn_layer10.csv), which marks a MIM

@@ -677,6 +677,162 @@ class PairsTest(unittest.TestCase):
                 self._fails(message, picture, load=True, pairs=False, mirrored=True)
 
 
+_WIDE_PORTS = [inout("p", no_connect=True), inout("q", no_connect=True)]
+
+
+@generator(parameters=NoParameters, ports=_WIDE_PORTS)
+def wide_child(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A block of no devices whose layout draws its ports' metal: a side of
+    `_WideCase`'s, the plate and its stub on p, or the island on q."""
+
+
+@generator(parameters=NoParameters, ports=[inout("p"), inout("q")])
+def wide_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """`wide_child` placed, its p and q the parent's."""
+    netlist.add("X1", wide_child(NoParameters(), pdk), p="p", q="q")
+
+
+@dataclasses.dataclass(frozen=True)
+class _WideCase:
+    """A wide plate of p on `layer` with a 1 um stub of it, and q's island
+    `gap` past the stub's end, as drc/sky130A/fixtures.py's `huge` draws
+    them; and an extension of each, on its far side from the gap, where a
+    parent pins a net whose metal a child draws."""
+
+    layer: str
+    plate: Rect
+    stub: Rect
+    island: Rect
+    p_extension: Rect
+    q_extension: Rect
+
+    @staticmethod
+    def on(pdk: str, gap: int) -> _WideCase:
+        """gf180mcuD's m5, MT.2b: a 12 um plate, its stub 1 um past it.
+        sky130A's m3, m3.3c: a 4 um plate, its stub 0.4 um past it, within
+        HugeM's halo."""
+        if pdk == "gf180mcuD":
+            x = 13000 + gap
+            return _WideCase(
+                "m5",
+                Rect(0, 0, 12000, 12000),
+                Rect(12000, 5500, 13000, 6500),
+                Rect(x, 5250, x + 600, 6750),
+                Rect(-1000, 5500, 0, 6500),
+                Rect(x + 600, 5250, x + 1600, 6750),
+            )
+        x = 400 + gap
+        return _WideCase(
+            "m3",
+            Rect(-4000, -2000, 0, 2000),
+            Rect(-500, -500, 400, 500),
+            Rect(x, -500, x + 1000, 500),
+            Rect(-5000, -500, -4000, 500),
+            Rect(x + 1000, -500, x + 2000, 500),
+        )
+
+    def finish(self, pdk: pdk_lib.Pdk, owner: str) -> None:
+        """`finish` the case, the plate and stub and the island all the
+        cell's (`owner` "cell"); the island a child's, X1's (`"child
+        island"`); or the plate and stub X1's (`"child plate"`), the other
+        side the parent's, each level pinning each net on its own metal,
+        the other net's far extension where it draws one side alone."""
+        plated = [(self.plate, "p"), (self.stub, "p")]
+        island = [(self.island, "q")]
+        if owner == "cell":
+            flat = Layout(Netlist().build("wide_stub", list(_WIDE_PORTS)), pdk)
+            for rect, net in plated + island:
+                flat.add(self.layer, rect, net)
+            flat.pin("p", self.layer, self.stub)
+            flat.pin("q", self.layer, self.island)
+            flat.finish()
+            return
+        # Each level draws one side of the gap and the other net's far
+        # extension, which joins the other level's side, where it pins it.
+        p_extension, q_extension = (self.p_extension, "p"), (self.q_extension, "q")
+        if owner == "child island":
+            inner, outer = [*island, p_extension], [*plated, q_extension]
+        else:
+            inner, outer = [*plated, q_extension], [*island, p_extension]
+
+        def draw(p: NoParameters, child: Layout) -> None:
+            child.leave_open(self.layer, why="the parent draws the other side")
+            for rect, net in inner:
+                child.add(self.layer, rect, net)
+            for net in ("p", "q"):
+                rect = next(r for r, n in inner if n == net)
+                child.pin(net, self.layer, rect)
+
+        drawer = layout(schematic=wide_child)(draw)
+        block = wide_parent(NoParameters(), pdk)
+        parent = Layout(block, pdk, child_cells.drawn(block, pdk, [drawer]))
+        x1 = parent.cell.place(
+            "X1", parent.children.cell("X1", parent.schematic.instance("X1"), pdk)
+        )
+        drawn = Rect.bounding([rect for rect, _ in inner])
+        x1.move(drawn.x0 - x1.bbox.x0, drawn.y0 - x1.bbox.y0)
+        for rect, net in outer:
+            parent.add(self.layer, rect, net)
+        for net in ("p", "q"):
+            rect = next(r for r, n in outer if n == net)
+            parent.pin(net, self.layer, rect)
+        parent.finish()
+
+
+class WideStubsTest(unittest.TestCase):
+    """`finish` names a stub of a wide plate whose metal, as the decks hold
+    it, stands nearer other metal than the wide space (`Layer.wide_stubs`):
+    on gf180mcuD's m5 the whole stub (MT.2b), on sky130A's m3 its metal
+    within 0.4 um of the plate (m3.3c); the plate and stub, or the island,
+    drawn by a child that the cell places, which `finish` reads flattened
+    with its own (a check of the cell's own shapes alone would pass the
+    children's cases)."""
+
+    def test_a_stub_nearer_than_the_wide_space_is_named_at_every_level(self) -> None:
+        for pdk_name, refused, kept, stub, island in (
+            (
+                "gf180mcuD",
+                520,
+                600,
+                "m5 (12, 5.5)-(13, 6.5) um (p)",
+                "stands 0.520 um from m5 (13.52, 5.25)-(14.12, 6.75) um (q), under "
+                "the wide metal's space, 0.6 um",
+            ),
+            (
+                "sky130A",
+                395,
+                400,
+                "m3 (-0.5, -0.5)-(0.4, 0.5) um (p)",
+                "stands 0.395 um from m3 (0.795, -0.5)-(1.795, 0.5) um (q), under "
+                "the wide metal's space, 0.4 um",
+            ),
+        ):
+            pdk = pdk_lib.load(pdk_name)
+            for owner in ("cell", "child island", "child plate"):
+                with self.subTest(pdk=pdk_name, owner=owner):
+                    _WideCase.on(pdk_name, kept).finish(pdk, owner)
+                    with self.assertRaises(LayoutError) as raised:
+                        _WideCase.on(pdk_name, refused).finish(pdk, owner)
+                    self.assertIn(
+                        f"{stub} is of a wide piece of p's merged metal",
+                        str(raised.exception),
+                    )
+                    self.assertIn(island, str(raised.exception))
+
+    def test_a_stub_past_the_halo_keeps_the_layers_space(self) -> None:
+        """On sky130A, a stub 1 um long, whose end stands past HugeM's 0.4
+        um halo, 0.395 um from q's island: the deck finds nothing (its
+        fixture's `stub=1`), nor does `finish`."""
+        case = _WideCase.on("sky130A", 395)
+        far = dataclasses.replace(
+            case,
+            stub=Rect(-500, -500, 1000, 500),
+            island=Rect(1395, -500, 2395, 500),
+            q_extension=Rect(2395, -500, 3395, 500),
+        )
+        far.finish(pdk_lib.load("sky130A"), "cell")
+
+
 class FinishTest(unittest.TestCase):
     """What `finish` checks, each on a layout that is wrong in one way."""
 

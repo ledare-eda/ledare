@@ -1117,7 +1117,7 @@ fn an_unfilled_gap_keeps_its_common_extent_past_64_bits() {
         // a/b own no fills and have no recorded object names: the lack
         // names a,m1,b,m1, with empty name lists. Both are net x on m1.
         // Edge gap=240-140=100 < m1.min_space=140; each rectangle's
-        // narrow side is 140, below the wide-metal threshold 3005.
+        // narrow side is 140, below the wide-metal threshold 3000.
         // No metal covers the strip. Neither has `of`, so fill=False.
         // Common extent=2h=9_223_372_036_854_776_800 >= min_width=140:
         // across=None means "not too narrow", not a truncated i64 width.
@@ -2165,15 +2165,17 @@ fn plate_obstacles_require_enclosure_and_reserve_extra_space_only_for_other_nets
             );
         }
     }
+    // The bottom plate's m3, 2.99 um square, under sky130A's HugeM (3 um,
+    // inclusive), so that its own net keeps the ordinary space from it.
     scene
         .base
-        .push(Shape::new("m3", Rect::new(-500, -500, 2500, 2500), "n"));
+        .push(Shape::new("m3", Rect::new(-495, -495, 2495, 2495), "n"));
     for (net, required) in [
         ("n", scene.tech.space("m3", None).unwrap()),
         ("other", 1200),
     ] {
         for gap in [required - scene.tech.grid(), required] {
-            let f = fixed_box("route", "m3", net, (2500 + gap, 0, 3000 + gap, 500), &[]);
+            let f = fixed_box("route", "m3", net, (2495 + gap, 0, 2995 + gap, 500), &[]);
             let found = scene.proof(&[f], &[]);
             // A bottom plate's 1200 nm exclusion applies to other nets;
             // a disconnected piece of its own net keeps ordinary m3 space.

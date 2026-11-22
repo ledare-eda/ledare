@@ -545,10 +545,11 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(sky130.wires, ("li", "m1", "m2", "m3", "m4", "m5", "capm"))
 
     def test_wide_metal(self) -> None:
-        """met4.5b: more space next to met4 wider than 3 um; M4.2b and MT.2b
+        """met4.5b: more space next to met4 at least 3 um wide, HugeM, from
+        3.000 um inclusive as the sign-off deck holds it; M4.2b and MT.2b
         next to metal wider than 10 um. None for layers without a rule."""
-        self.assertEqual(self.sky130.wide_space("m4", 3000), 0)
-        self.assertEqual(self.sky130.wide_space("m4", 3005), 400)
+        self.assertEqual(self.sky130.wide_space("m4", 2995), 0)
+        self.assertEqual(self.sky130.wide_space("m4", 3000), 400)
         self.assertEqual(self.sky130.wide_space("m5", 100_000), 0)
         self.assertEqual(self.gf180.wide_space("m4", 10_000), 0)
         self.assertEqual(self.gf180.wide_space("m4", 10_005), 300)

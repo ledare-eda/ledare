@@ -612,7 +612,16 @@ layout {
     min_space_nm: 170
     min_area_nm2: 56100
   }
-  # met1.1, met1.2, met1.3b (wide metal: wider than 3 um), met1.6.
+  # met1.1, met1.2, met1.3b, met1.6. Wide metal, on met1 to met4 alike, is
+  # HugeM, at least 3 um wide and long: the manual's "Huge metal X min. W and
+  # L, 3 um" (assumptions/07-other.csv), inclusive at 3.000 um as the DRC
+  # package's own deck holds it at sign-off (drc/sky130A/own.drc:36 to 44,
+  # the metal that a 3 um square reaches, and sections/magic_metal.drc:13
+  # to 20, its m1.3b, m2.3b, m3.3d and m4.5b; its finding
+  # sky-huge-exact-threshold), where the PDK's own decks take it from 3.005
+  # um. A stub of HugeM keeps the wide space within that much of it, its
+  # halo (m1.3a, m2.3a, m3.3c, m4.5a: sections/huge_metal.drc:14 to 37),
+  # `wide_stubs: HALO`.
   layers {
     name: "m1"
     gds { layer: 68 datatype: 20 }
@@ -621,8 +630,9 @@ layout {
     min_width_nm: 140
     min_space_nm: 140
     min_area_nm2: 83000
-    wide_width_nm: 3005
+    wide_width_nm: 3000
     wide_space_nm: 280
+    wide_stubs: HALO
   }
   # met2.1, met2.2, met2.3b, met2.6.
   layers {
@@ -633,8 +643,9 @@ layout {
     min_width_nm: 140
     min_space_nm: 140
     min_area_nm2: 67600
-    wide_width_nm: 3005
+    wide_width_nm: 3000
     wide_space_nm: 280
+    wide_stubs: HALO
   }
   # met3.1, met3.2, met3.3d, met3.6.
   layers {
@@ -645,8 +656,9 @@ layout {
     min_width_nm: 300
     min_space_nm: 300
     min_area_nm2: 240000
-    wide_width_nm: 3005
+    wide_width_nm: 3000
     wide_space_nm: 400
+    wide_stubs: HALO
   }
   # met4.1, met4.2, met4.4a, met4.5b.
   layers {
@@ -657,8 +669,9 @@ layout {
     min_width_nm: 300
     min_space_nm: 300
     min_area_nm2: 240000
-    wide_width_nm: 3005
+    wide_width_nm: 3000
     wide_space_nm: 400
+    wide_stubs: HALO
   }
   layers {
     name: "m5"

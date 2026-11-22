@@ -1859,13 +1859,14 @@ fn rows_of_cells_keep_every_cut_layer_clear_of_an_array_where_they_stand() {
 
 #[test]
 fn a_piece_of_metal_is_wide_by_its_box_corner_to_corner_too() {
-    // sky130A's m3 is wide from 3.000 um, as Magic's deck holds it
-    // (magic_metal.drc), though its descriptor gives the least on the grid
-    // past "wider than 3 um", 3005 nm: a grid step under that is wide.
+    // sky130A's m3 is wide from 3.000 um, inclusive, as the DRC package's
+    // own deck holds it at sign-off (magic_metal.drc), and its descriptor
+    // gives; gf180mcuD's m5 from 10.005 um, past its "wider than 10 um".
     let sky = tech("sky130A");
     let m3 = sky.layer("m3").expect("m3");
-    assert_eq!((m3.wide_width_nm, m3.wide_space_nm), (3005, 400));
+    assert_eq!((m3.wide_width_nm, m3.wide_space_nm), (3000, 400));
     assert_eq!(wide_from(&sky, "m3"), Ok(Some(3000)));
+    assert_eq!(wide_from(&tech("gf180mcuD"), "m5"), Ok(Some(10005)));
     assert_eq!(wide_from(&sky, "li"), Ok(None));
     assert_eq!(wide_from(&sky, "via3"), Ok(None));
     let of = |shapes: &[(&str, Rect)]| {

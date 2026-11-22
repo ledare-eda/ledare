@@ -821,43 +821,47 @@ that the decks can't tell from one that its cells draw and fill, as a top
 plate's cuts are on via3's GDS layer on sky130A, and keeps from the routing's
 metals and cuts the largest space that any rule asks between them and a layer
 that its cells fill, less how far within the bound that layer's shapes are, as a
-MIM top plate asks 0.4 um of via3. Each contact names the cuts that no via may
-draw on its pin's metal or on the routing's metal of its layer joined to it,
-each with why (`NativeContact.no_cuts`): those that a shape of the row's cells
-stands nearer the pin than the decks ask of them, past the rules between the
-layers, as sky130A's capm.8 holds via2 0.14 um from a top plate, and gf180mcuD's
-via3 on a MIM capacitor's bottom plate metal, which its decks refuse (MIMTM.10),
-and a pin that a meet joins to another, what the other refuses; the lowering
-refuses a via that draws one there. A child that a parent lands on draws its
-pins clear of them. A cell's shape on a layer that it leaves open stands too for
-the routing's layers on its GDS layer and those that the decks ask more of than
-the rules, as a top plate for via3. Where the PDK holds an array's cuts further
-apart (GF180MCU's V\*.2b), two cells' cuts stand more than the arrays' reach
-apart where, nearer, they would join into an array, each cut layer checked again
-wherever that moves a cell, and a cluster taken for an array by its count and
-span alone, which spaces some that the decks wouldn't read as one: more than
-they ask, never less. Each pair of shapes across a seam keeps the largest space
-that any rule asks between their layers, whatever their widths, nets or merging
-(`rows/seams.rs`: the descriptor's figures and a table of what the decks ask
-beyond them, `licon.9`'s poly contact to p+ implant among them), but a MIM
-capacitor's bottom plate's space, which only the plate's own metal keeps, and
-none between two fill markers of cells that one `exclude_fill` groups, each
-within its cell's stated areas, whose markers the layout merges over the box of
-those areas, where that box is shown to stand the space from every other marker
-and every other group's box, a touching one counting as nearer, else the whole
-space; and a marker keeps the other cell's shapes that it could mark at the
-marked rule's space, so that it marks none of them; a parent draws no marker
-over its cells. Rows of cells one above the other, and a row of cells and
-another row, keep the same table between their shapes where they face, the other
-row's implants and wells among them, but the metal of a meet's pins. What no
-seam can promise, other checks catch: the block's DRC of the composed cell, a
-dummy row needed beside a large resistor marker (gf180mcuD's DCF.8b) and notches
-that the parent's wires make between two cells; Ledare's own flat tap-distance
-check (`tap_distance`), the latch-up tap distances that another cell's well can
-shorten (gf180mcuD's LU.3, LU.4); and the whole die's verification, gf180mcuD's
-density, which the block's DRC leaves out. No shape of its cells is among
-`native.shapes`. A row of cells in frames side by side or in a guard ring isn't
-placed
+MIM top plate asks 0.4 um of via3; but from the routing's metal on a layer that
+its cells fill, what each of their shapes there asks by its piece, less its own
+inset, so a narrow pin at the cells' edge asks its layer's drawn space, and only
+wide metal the wide metal's. Two cells across a seam, side by side or stacked,
+still keep the seam's table's space whatever their widths. Each contact names
+the cuts that no via may draw on its pin's metal or on the routing's metal of
+its layer joined to it, each with why (`NativeContact.no_cuts`): those that a
+shape of the row's cells stands nearer the pin than the decks ask of them, past
+the rules between the layers, as sky130A's capm.8 holds via2 0.14 um from a top
+plate, and gf180mcuD's via3 on a MIM capacitor's bottom plate metal, which its
+decks refuse (MIMTM.10), and a pin that a meet joins to another, what the other
+refuses; the lowering refuses a via that draws one there. A child that a parent
+lands on draws its pins clear of them. A cell's shape on a layer that it leaves
+open stands too for the routing's layers on its GDS layer and those that the
+decks ask more of than the rules, as a top plate for via3. Where the PDK holds
+an array's cuts further apart (GF180MCU's V\*.2b), two cells' cuts stand more
+than the arrays' reach apart where, nearer, they would join into an array, each
+cut layer checked again wherever that moves a cell, and a cluster taken for an
+array by its count and span alone, which spaces some that the decks wouldn't
+read as one: more than they ask, never less. Each pair of shapes across a seam
+keeps the largest space that any rule asks between their layers, whatever their
+widths, nets or merging (`rows/seams.rs`: the descriptor's figures and a table
+of what the decks ask beyond them, `licon.9`'s poly contact to p+ implant among
+them), but a MIM capacitor's bottom plate's space, which only the plate's own
+metal keeps, and none between two fill markers of cells that one `exclude_fill`
+groups, each within its cell's stated areas, whose markers the layout merges
+over the box of those areas, where that box is shown to stand the space from
+every other marker and every other group's box, a touching one counting as
+nearer, else the whole space; and a marker keeps the other cell's shapes that it
+could mark at the marked rule's space, so that it marks none of them; a parent
+draws no marker over its cells. Rows of cells one above the other, and a row of
+cells and another row, keep the same table between their shapes where they face,
+the other row's implants and wells among them, but the metal of a meet's pins.
+What no seam can promise, other checks catch: the block's DRC of the composed
+cell, a dummy row needed beside a large resistor marker (gf180mcuD's DCF.8b) and
+notches that the parent's wires make between two cells; Ledare's own flat
+tap-distance check (`tap_distance`), the latch-up tap distances that another
+cell's well can shorten (gf180mcuD's LU.3, LU.4); and the whole die's
+verification, gf180mcuD's density, which the block's DRC leaves out. No shape of
+its cells is among `native.shapes`. A row of cells in frames side by side or in
+a guard ring isn't placed
 ([decisions/routing.md, Native rows and frames](decisions/routing.md#native-rows-and-frames),
 "A row of cells places the schematic's instances ..." and the entries after it).
 
@@ -2294,13 +2298,21 @@ a `LayoutError` with its traceback.
   a notch or a space that DRC would find, which the routing's lowering fills
   between shapes that it joins, its proof lacking one that no fill closes, so
   that `finish` names those of native metal and direct drawing: move one shape,
-  or draw the gap's metal. A placed block's pin ends no piece in its parent:
-  where a floating piece holds one (`it holds X1's pin of p, ...`), the block's
-  port reaches none of its devices, so connect the parent's net to a terminal,
-  or delete the pin and what it is on in the block. Coordinates are in um, in
-  the cell's frame (rows are centred on x = 0). After the problems comes the
-  rows' description, as `describe()` prints it, to tell which row is where. A
-  layout that `finish` rejects has no GDS, so it can't be rendered either.
+  or draw the gap's metal. On a layer whose decks hold a stub of wide metal to
+  the wide metal's space, a narrow shape of a wide plate's piece whose metal so
+  held stands nearer another shape than that space, the cell's or a placed
+  block's: on sky130A's m1 to m4 its metal within the space of the plate (m3.3c,
+  `... whose metal within 0.4 um of its wide region the decks hold to its space ...`),
+  on gf180mcuD's `m5` all of it (MT.2b,
+  `m5 (...)-(...) um (p) is of a wide piece of p's merged metal, with m5 (...)-(...) um among it, which the decks hold wide whole, ... and stands 0.520 um from m5 (...)-(...) um (q), under the wide metal's space, 0.6 um, ...`):
+  move the other shape, or keep the plate under the wide width. A placed block's
+  pin ends no piece in its parent: where a floating piece holds one
+  (`it holds X1's pin of p, ...`), the block's port reaches none of its devices,
+  so connect the parent's net to a terminal, or delete the pin and what it is on
+  in the block. Coordinates are in um, in the cell's frame (rows are centred on
+  x = 0). After the problems comes the rows' description, as `describe()` prints
+  it, to tell which row is where. A layout that `finish` rejects has no GDS, so
+  it can't be rendered either.
 
 `layout.describe()` also gives each transistor row's furthest diffusion point
 from its holding taps, its distance and PDK limit, and the holding tap rows'

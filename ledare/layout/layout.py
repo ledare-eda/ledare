@@ -175,6 +175,7 @@ from ledare.layout.spacing import clearance as _clearance
 from ledare.layout.spacing import obstacles_of as _obstacles
 from ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ledare.layout.spacing import plate_problems as _plate_problems
+from ledare.layout.spacing import wide_stub_problems as _wide_stub_problems
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
@@ -3535,8 +3536,10 @@ class Layout:
         bottom plate cover those alone (`fill_exclusion.unexcluded`), that
         a substrate tie stands between each large fill-excluding marker and
         each channel near it, where the PDK asks for one
-        (`intervening_rows.unprotected`), and
-        that its shapes connect as their nets say, each piece of a net
+        (`intervening_rows.unprotected`), that a stub of a wide plate stands
+        the wide metal's space from other metal where the decks hold it so,
+        within a halo or whole (`spacing.wide_stub_problems`),
+        and that its shapes connect as their nets say, each piece of a net
         reaching a device's terminal or a pin; with the dummies that its
         rows drew reported in it (`Cell.dummies`), each named `dummy1`,
         `dummy2`, ..., by a number that no device or instance of the module
@@ -3729,6 +3732,14 @@ class Layout:
             )
         if any(c.no_straddle for c in self.tech.rules.capacitors):
             problems += _plate_problems(
+                self.tech, list(_flat(self.cell, self.schematic, "", {}))
+            )
+        # A stub of a wide plate, on a layer whose decks hold it to the wide
+        # metal's space, within a halo or whole, nearer another shape than
+        # that, which the routing's lowering, reading each rectangle by its
+        # own width, doesn't keep: the cell's and its blocks' metal.
+        if any(layer.wide_stubs for layer in self.tech.rules.layers):
+            problems += _wide_stub_problems(
                 self.tech, list(_flat(self.cell, self.schematic, "", {}))
             )
         problems += self._unfound_names()

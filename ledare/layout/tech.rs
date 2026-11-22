@@ -35,9 +35,23 @@ pub use python_format::{format_g, repr};
 
 use pdk_rust_proto::ledare::{
     CurrentLimit, Cut, ElectromigrationRules, Layer, LayerResistance, LayoutRules, Pdk, Rule,
-    electromigration, matched_cuts, tap_distance,
+    electromigration, layer, matched_cuts, tap_distance,
 };
 use quantity_rust_proto::ledare::Quantity;
+
+/// How the sign-off decks hold a stub of a layer's wide metal, a narrow
+/// part of a piece of merged metal that holds metal wide both ways
+/// (`Layer.wide_stubs`, `Tech::wide_stubs`): as the layer's other metal,
+/// as they space the wide region alone (`Region`); its metal within the
+/// wide space of the wide region at the wide space (`Halo`, sky130A's
+/// m1.3a, m2.3a, m3.3c and m4.5a); or the whole piece at it (`Whole`,
+/// gf180mcuD's MT.2b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WideStubs {
+    Region,
+    Halo,
+    Whole,
+}
 
 /// The unit in which a wire's current limits are read, per um of its drawn
 /// width, and a cut's, per cut (`CurrentLimit`, whose fields' dimension is
@@ -382,6 +396,25 @@ impl Tech {
     /// Whether `layer` is one of the descriptor's `metals`.
     pub fn is_metal(&self, layer: &str) -> bool {
         self.layout().metals.iter().any(|metal| metal == layer)
+    }
+
+    /// How the sign-off decks hold a stub of `layer`'s wide metal
+    /// (`Layer.wide_stubs`); `WideStubs::Region` for a layer that isn't a
+    /// metal or has no wide-metal rule, and for a value that this build
+    /// doesn't know.
+    pub fn wide_stubs(&self, layer: &str) -> Result<WideStubs> {
+        if !self.is_metal(layer) {
+            return Ok(WideStubs::Region);
+        }
+        let rules = self.layer(layer)?;
+        if rules.wide_width_nm <= 0 || rules.wide_space_nm <= 0 {
+            return Ok(WideStubs::Region);
+        }
+        Ok(match rules.wide_stubs.as_known() {
+            Some(layer::WideStubs::HALO) => WideStubs::Halo,
+            Some(layer::WideStubs::WHOLE) => WideStubs::Whole,
+            _ => WideStubs::Region,
+        })
     }
 
     /// The width that G13 draws a least-width line of metal `layer` at: its

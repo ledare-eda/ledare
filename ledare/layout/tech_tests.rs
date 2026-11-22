@@ -28,6 +28,24 @@ fn tech(name: &str) -> Tech {
 }
 
 #[test]
+fn wide_metal_is_wide_from_the_least_width_that_the_sign_off_decks_hold_wide() {
+    // sky130A's HugeM from 3.000 um, inclusive, as the DRC package's own
+    // deck reads the manual's "min. W and L 3 um" (magic_metal.drc), which
+    // the lowering's orders and its proof read through `wide_space`;
+    // gf180mcuD's from 10.005 um, the least on the grid past "wider than
+    // 10 um", which its decks hold.
+    let sky130 = tech("sky130A");
+    for layer in ["m1", "m2", "m3", "m4"] {
+        let wide = sky130.layer(layer).expect("a metal").wide_space_nm;
+        assert_eq!(sky130.wide_space(layer, 2995), Ok(0), "{layer}");
+        assert_eq!(sky130.wide_space(layer, 3000), Ok(wide), "{layer}");
+    }
+    let gf180 = tech("gf180mcuD");
+    assert_eq!(gf180.wide_space("m5", 10_000), Ok(0));
+    assert_eq!(gf180.wide_space("m5", 10_005), Ok(600));
+}
+
+#[test]
 fn reads_each_descriptor() {
     let gf180 = tech("gf180mcuD");
     assert_eq!(gf180.name(), "gf180mcuD");

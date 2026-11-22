@@ -1963,50 +1963,51 @@ order keeps a shape's wide-metal space from what it faces on its layer, ...");
 the bound stands too for each conductor and cut on the GDS layer of one that its
 cells draw and fill, and keeps, on each metal and cut of the routing that it
 stands for, the largest seam's space between a layer that its cells fill and
-that one, less that layer's inset from the edge (`Object.spaces`,
-rows/instances.rs's `bound_spaces`). A rail pin's contact says whether it stands
-upright, after a quarter turn (`Contact.upright`), and each pin's contact which
-cuts no via may draw on its metal or on the routing's metal of its layer joined
-to it (`Contact.no_cuts`, "A via joined to a cell's pin on the pin's layer draws
-no cut that the pin refuses, ..."). An object reads wide metal as DRC-safe and
-simple before exact: a piece of a cell's metal on a layer with a wide-metal
-rule, its shapes that touch or overlap, corner to corner too, is wide where its
-box spans a grid step under the descriptor's `wide_width_nm` or more both ways
-(`stacking::wide_metal`), so that a stub of a wide plate is wide metal, as
-gf180mcuD's MT.2b holds it, and metal exactly 3.000 um wide on sky130A, as
-Magic's deck holds it (drc/sky130A/sections/magic_metal.drc), though the
-descriptor gives the least on the grid past "wider than 3 um", 3005 nm; an L of
-narrow wires whose box spans that much is wide too, more than the decks ask,
-never less; and each shape of a MIM capacitor's bottom plate metal in a cell
-that draws the top plate keeps the capacitor's space, a strip beside the plate
-too. `spacing` sizes each rectangle by its own width, as before, for its other
-callers. None of the cells' shapes is among the rows' (`Rows.shapes`) or owned
-by the row: they are the instances', which the drawing step places from the
-row's placements (`PlacedRow.placements`, cell.proto's `Placement`, where the
-rows stand), each found among the layout's children by its module's name
-(layout_library.md, "A placed block's cell is the one that its own layout drew,
-..."), and moved with the rows that a lowering places again. The lowering's own
-rows hold them all the same (`routing.lowered.rows_of`, from the snapshot's
-`cell_shapes`), each among their shapes and owned by its row, so that a pass
-that moves the rows, the single-cut pass's or the decision's, moves a cell's
-metal with its pins, which a native access on a pin, whose window is that metal,
-needs. Not placed yet, each refused where a row states it: a row of cells in
-frames side by side, whose facing reads the rows' shapes, and a meet there; a
-row of cells or a passive row between a guard ring's tap rows, an outer ring's
-of a ring around a ring among them, after the row's own source (rows.md, under
-"What a ring surrounds"). A meet that a declarations' message holds reaches the
-placement's request beside the rows in `Layout` too
-(`Layout.place_declarations`), which Python's declarations don't hold, so that
-the drawing step places a diagram's rows as `place_rows` does, byte for byte,
-and again with the rows that a lowering moves. Two cells stand edge to edge
-where both abut there ("Two cells of a row of cells stand edge to edge where
-both abut there, ..."). A row of cells places a subcell of the layout's own
-stick diagram too, alone in its row (stick_format.md, "Subcells"). The request
-carries each subcell, sorted by name, with its part, the cut of the circuit that
-the front end found, and the Library that its own drawing drew
-(`PlaceRequest.subcells`). The rows' step reads them from `stick_declarations`'
-directory and from the subcells' drawings' (`place_rows --subcells`,
-`--subcell-cells`), and `Layout` from what it is given
+that one, less that layer's inset from the edge, but of its own metal what each
+of the cells' shapes there asks by its piece, less its own inset
+(`Object.spaces`, rows/instances.rs's `bound_spaces`; "An order keeps a shape's
+wide-metal space from what it faces on its layer, ..."). A rail pin's contact
+says whether it stands upright, after a quarter turn (`Contact.upright`), and
+each pin's contact which cuts no via may draw on its metal or on the routing's
+metal of its layer joined to it (`Contact.no_cuts`, "A via joined to a cell's
+pin on the pin's layer draws no cut that the pin refuses, ..."). An object reads
+wide metal as DRC-safe and simple before exact: a piece of a cell's metal on a
+layer with a wide-metal rule, its shapes that touch or overlap, corner to corner
+too, is wide where its box spans the descriptor's `wide_width_nm` or more both
+ways (`stacking::wide_metal`), the least width that the sign-off decks hold
+wide, on sky130A from 3.000 um, inclusive, as the DRC package's own deck holds
+the manual's HugeM (drc/sky130A/sections/magic_metal.drc), so that a stub of a
+wide plate is wide metal, as gf180mcuD's MT.2b holds it; an L of narrow wires
+whose box spans that much is wide too, more than the decks ask, never less; and
+each shape of a MIM capacitor's bottom plate metal in a cell that draws the top
+plate keeps the capacitor's space, a strip beside the plate too. `spacing` sizes
+each rectangle by its own width, as before, for its other callers. None of the
+cells' shapes is among the rows' (`Rows.shapes`) or owned by the row: they are
+the instances', which the drawing step places from the row's placements
+(`PlacedRow.placements`, cell.proto's `Placement`, where the rows stand), each
+found among the layout's children by its module's name (layout_library.md, "A
+placed block's cell is the one that its own layout drew, ..."), and moved with
+the rows that a lowering places again. The lowering's own rows hold them all the
+same (`routing.lowered.rows_of`, from the snapshot's `cell_shapes`), each among
+their shapes and owned by its row, so that a pass that moves the rows, the
+single-cut pass's or the decision's, moves a cell's metal with its pins, which a
+native access on a pin, whose window is that metal, needs. Not placed yet, each
+refused where a row states it: a row of cells in frames side by side, whose
+facing reads the rows' shapes, and a meet there; a row of cells or a passive row
+between a guard ring's tap rows, an outer ring's of a ring around a ring among
+them, after the row's own source (rows.md, under "What a ring surrounds"). A
+meet that a declarations' message holds reaches the placement's request beside
+the rows in `Layout` too (`Layout.place_declarations`), which Python's
+declarations don't hold, so that the drawing step places a diagram's rows as
+`place_rows` does, byte for byte, and again with the rows that a lowering moves.
+Two cells stand edge to edge where both abut there ("Two cells of a row of cells
+stand edge to edge where both abut there, ..."). A row of cells places a subcell
+of the layout's own stick diagram too, alone in its row (stick_format.md,
+"Subcells"). The request carries each subcell, sorted by name, with its part,
+the cut of the circuit that the front end found, and the Library that its own
+drawing drew (`PlaceRequest.subcells`). The rows' step reads them from
+`stick_declarations`' directory and from the subcells' drawings'
+(`place_rows --subcells`, `--subcell-cells`), and `Layout` from what it is given
 (`Layout(..., subcells=...)`, `diagram.subcells`). The two send one request,
 byte for byte, where they list the children's cells in one order; in another,
 the request's bytes differ but the rows' don't, as the placement finds each
@@ -4314,21 +4315,28 @@ fills the notch between a pad and the native metal that its run leaves" rejects.
 **An order keeps a shape's wide-metal space from what it faces on its layer, an
 object that stands for that layer too, and an object its own space.** An order
 keeps each pair of its items' shapes the larger of the rules' space and the wide
-metal's (the layer's `wide_space_nm` past its `wide_width_nm`, at the shape's
-width) of each shape of a layer of its own that faces the other on that layer,
-where the order separates them: a shape of that layer, or an object that stands
-for it (`Object.layers`), alone, as a child's metal on a layer that it leaves
-open does ("A row of cells places the schematic's instances ..."), or among
-others, as a row's bound does. An object keeps its own space (`Object.spaces`):
-a child's metal on an open layer its own, the wide metal's where it is wide; and
-a row of cells' bound, by the layer of the routing's shape that faces it, on
-each metal and each cut of the routing (the PDK's metals and the cuts between
-them) that it stands for, the largest, over the layers that its cells fill, of
-the seam's space between that layer and the routing's, the largest that any rule
-asks between the two whatever widths, nets or merging, with the layers that the
-row's cells draw (`seams::space`, "At a seam between two cells, each pair of
-their shapes keeps the largest space ..."), less how far within the bound the
-cells' shapes on that layer come nearest an edge (rows/instances.rs,
+metal's (the layer's `wide_space_nm` from its `wide_width_nm`, inclusive, at the
+shape's width) of each shape of a layer of its own that faces the other on that
+layer, where the order separates them: a shape of that layer, or an object that
+stands for it (`Object.layers`), alone, as a child's metal on a layer that it
+leaves open does ("A row of cells places the schematic's instances ..."), or
+among others, as a row's bound does. An object keeps its own space
+(`Object.spaces`): a child's metal on an open layer its own, the wide metal's
+where it is wide; and a row of cells' bound, by the layer of the routing's shape
+that faces it, on each metal and each cut of the routing (the PDK's metals and
+the cuts between them) that it stands for, the largest, over the layers that its
+cells fill, of the seam's space between that layer and the routing's, the
+largest that any rule asks between the two whatever widths, nets or merging,
+with the layers that the row's cells draw (`seams::space`, "At a seam between
+two cells, each pair of their shapes keeps the largest space ..."), less how far
+within the bound the cells' shapes on that layer come nearest an edge; but on
+the routing's own metal, what each of the cells' shapes there asks of other
+metal of its layer by its piece, its drawn space, a wide piece's wide space, a
+stub of a wide plate too, and a bottom plate's space (`stacking::own_spaces`, as
+an abutting cell's margin from its edge reads wide metal,
+`stacking::asking_more`), less how far within the bound that shape comes, and
+what the seam's table holds of the layer beyond what a piece decides
+(`seams::beyond_pieces`), less the layer's inset (rows/instances.rs,
 `bound_spaces`), where that is more than the least that an order keeps a shape
 of the routing's layer from a bound that stands for it, the layer's least space
 (`spacing::layer_space`), not its drawn space, as a bound has no layer of its
@@ -4420,31 +4428,55 @@ steers nothing: so the orders against a row of cells' objects keep the routing
 from them, and without these, a parent's wide wire beside a child's narrow
 shape, or a narrow wire beside a child's wide shape at its bound's edge on a
 layer that the child fills, would keep only the layer's space, less than the
-wide metal asks. *Rejected:* the wide space from an object of every layer (it
-stands for no metal of any width, and its rows' shapes, which the proof
-measures, are the metal there); a bound's space from its rectangle's width (a
-bound is a name for what it holds, no metal); each shape's space by its own
-width or its piece's (a narrow stub of a wide plate at the edge would ask the
-layer's space, where MT.2b holds the stub as wide, and the seam's table already
-holds the largest that any rule asks, which a cell beside the row keeps too); a
-cutoff at the layer's drawn space (a relaxed drawn space past the least, as
-gf180mcuD's m5 at 510 nm over its least 460, would drop a space between the two,
-which no order keeps from a layerless bound: a 12 um plate 100 nm within asks
-500); the table's space whatever the metal's place (a wide shape deep inside a
-cell would keep the routing off at every edge); a space for each side of the
-bound (`Object` holds one space for each layer, and the nearest edge's is the
-most that any side asks); the bound's spaces for the orders by each pair of a
-cell's layer and the routing's (the space by the routing's layer holds what an
-order keeps from the bound's edge, the largest over the cells' layers
-over-spacing a route by what a layer further in would allow, which is safe; the
-pairs themselves, the bound's `crosses`, serve the proof, which measures the
-cells' own shapes); the lowering's orders reading the seam's table for a row of
-cells' objects (the lowering never looks inside a cell, so it knows no inset,
-and it would take the rows crate for a dependency); the seam's space of a cut
-against itself (an ordinary gf180mcuD via4 would keep a top plate's cuts' 0.5
-um, and the cells' cuts the proof and the arrays' rule hold); the child's shapes
-as the orders' items (they are the instances', drawn once in the child's cell:
-"A row of cells places ..." rejects them among the rows').
+wide metal asks. The threshold is the descriptor's `wide_width_nm`, inclusive,
+the least width that the sign-off decks hold wide: on sky130A 3.000 um, where
+the DRC package's own deck counts HugeM and a 3.000 um m3 plate 350 nm from
+narrow m3 fails its m3.3d, as the manual's "min. W and L, 3 um" says, past the
+PDK's own decks' 3.005. The orders and the proof read each of the routing's
+rectangles by its own width; where the decks hold a stub of wide metal to the
+wide metal's space, within a halo of that space around the wide region
+(sky130A's m1.3a, m2.3a, m3.3c and m4.5a) or whole (gf180mcuD's MT.2b), `finish`
+refuses the stub whose metal so held stands nearer another shape than the space,
+naming the two and the plate (layout_library.md, "Every shape has a net, ..."):
+so a parent's stub of a 4 um m3 plate, 0.4 um long, 0.395 um from a cell's
+narrow m3 at its bound, which the bound by pieces admits, as the rectangles'
+proof does, and the seam's table's bound kept at 0.4, is refused there
+(layout_test.py's `WideStubsTest`). *Rejected:* the PDK's own decks' 3.005 um on
+sky130A (the sign-off deck is the DRC package's, which holds 3.000 wide); the
+wide space from an object of every layer (it stands for no metal of any width,
+and its rows' shapes, which the proof measures, are the metal there); a bound's
+space from its rectangle's width (a bound is a name for what it holds, no
+metal); each shape's space by its own width (a narrow stub of a wide plate at
+the edge would ask the layer's space, where MT.2b holds the stub as wide, which
+its piece is); the seam's table's space of the routing's own metal whatever the
+cells' metal's width, which the bound kept until the DAC comparator's diagram (a
+cell's narrow pin or tap at its edge asked the wide metal's space, m3's 0.4 um
+and m1's and m2's 0.28 on sky130A, so that the via that joins the arrays' `vss`
+pins to the comparator's ground rail, at the rail's middle 0.40 um above the
+arrays where the meet pins them, stood 10 to 150 nm short of the bound, as near
+as the Python placed it and DRC passed, where the decks hold a wide metal's
+space of wide metal alone, and an abutting cell's margin reads wide metal by
+pieces too, `stacking::asking_more`; two cells apart across a seam, side by side
+or stacked, still keep the seam's table's space whatever their widths,
+`seams::clearance`); a cutoff at the layer's drawn space (a relaxed drawn space
+past the least, as gf180mcuD's m5 at 510 nm over its least 460, would drop a
+space between the two, which no order keeps from a layerless bound: a 12 um
+plate 100 nm within asks 500); the table's space whatever the metal's place (a
+wide shape deep inside a cell would keep the routing off at every edge); a space
+for each side of the bound (`Object` holds one space for each layer, and the
+nearest edge's is the most that any side asks); the bound's spaces for the
+orders by each pair of a cell's layer and the routing's (the space by the
+routing's layer holds what an order keeps from the bound's edge, the largest
+over the cells' layers over-spacing a route by what a layer further in would
+allow, which is safe; the pairs themselves, the bound's `crosses`, serve the
+proof, which measures the cells' own shapes); the lowering's orders reading the
+seam's table for a row of cells' objects (the lowering never looks inside a
+cell, so it knows no inset, and it would take the rows crate for a dependency);
+the seam's space of a cut against itself (an ordinary gf180mcuD via4 would keep
+a top plate's cuts' 0.5 um, and the cells' cuts the proof and the arrays' rule
+hold); the child's shapes as the orders' items (they are the instances', drawn
+once in the child's cell: "A row of cells places ..." rejects them among the
+rows').
 
 **A via joined to a cell's pin on the pin's layer draws no cut that the pin
 refuses, which the placement names where a shape of the row's cells stands too

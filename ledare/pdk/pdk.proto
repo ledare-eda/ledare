@@ -800,8 +800,33 @@ message Layer {
   int64 min_area_nm2 = 7;
   // For metals with a wide-metal rule: shapes at least `wide_width_nm` wide
   // both ways keep `wide_space_nm` from the layer's other shapes.
+  // `wide_width_nm` is the least width that the sign-off decks hold wide,
+  // inclusive: on a grid of 5 nm, 10005 for a rule "wider than 10 um".
   int64 wide_width_nm = 8;
   int64 wide_space_nm = 9;
+  // How the sign-off decks hold a stub of wide metal: a narrow part of a
+  // piece of the layer's merged metal that holds metal `wide_width_nm`
+  // wide or more both ways, whose wide region, the metal that a square
+  // that wide reaches, keeps `wide_space_nm` from the layer's other metal
+  // on every PDK. `finish` names a stub nearer other metal than they hold
+  // it to (spacing.rs, `wide_stubs`).
+  enum WideStubs {
+    // As the layer's other metal: the decks space the wide region alone,
+    // and a stub keeps the layer's space (gf180mcuD's M1.2b to M4.2b, the
+    // PDK's rule_decks/metal.rb:60).
+    WIDE_STUBS_UNSPECIFIED = 0;
+    // A stub's metal within `wide_space_nm` of the wide region, its halo,
+    // keeps `wide_space_nm` from the layer's other metal (sky130A's m1.3a,
+    // m2.3a, m3.3c and m4.5a, "features attached to or extending from
+    // huge_metN for a distance of up to" that, the DRC package's
+    // drc/sky130A/sections/huge_metal.drc:14 to 37).
+    HALO = 1;
+    // The whole piece keeps `wide_space_nm`, a short stub too (gf180mcuD's
+    // MT.2b, as the DRC package's own deck codes it,
+    // drc/gf180mcuD/sections/metal.drc:1 to 10).
+    WHOLE = 2;
+  }
+  WideStubs wide_stubs = 10;
 }
 
 message GdsLayer {

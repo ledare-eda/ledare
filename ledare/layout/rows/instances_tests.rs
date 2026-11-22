@@ -766,12 +766,11 @@ fn facing_gap(found: &Drawn, layer: &str) -> i64 {
 
 #[test]
 fn a_cell_keeps_wide_metal_s_space_from_the_other_s_on_its_layer_at_the_seam() {
-    // sky130A: a plate of m3 exactly 3 um square, which Magic's deck holds
-    // wide (m3.3d: 0.400 um from other metal3, magic_metal.drc), beside a
-    // narrow pad of the other cell, on either side, which `spacing` keeps
-    // only m3's own space, as it takes the plate for narrow below 3005 nm.
-    // Each cell leaves m3 open: the plate's object keeps 0.400 um as its
-    // own too.
+    // sky130A: a plate of m3 exactly 3 um square, which the sign-off deck
+    // holds wide (m3.3d: 0.400 um from other metal3, magic_metal.drc), as
+    // the descriptor does, beside a narrow pad of the other cell, on either
+    // side: 0.400 um across the seam. Each cell leaves m3 open: the plate's
+    // object keeps 0.400 um as its own too.
     let sky = tech("sky130A");
     let plate = |side: i64| {
         leaving_open(
@@ -1045,19 +1044,21 @@ fn a_cell_s_shapes_on_what_it_leaves_open_keep_their_own_space() {
 }
 
 #[test]
-fn the_bound_keeps_what_any_rule_asks_of_a_layer_that_its_cells_fill_at_its_edge() {
-    // The bound keeps, on each metal that its cells fill, the seam's space
-    // of that layer against itself (`seams::space`), whatever the metal's
-    // width, less how far within the bound the metal comes nearest an edge.
+fn the_bound_keeps_what_each_shape_asks_by_its_piece_of_a_layer_that_its_cells_fill_at_its_edge() {
+    // The bound keeps, on each metal that its cells fill, what each of the
+    // cells' shapes there asks of other metal of its layer by its piece
+    // (`stacking::own_spaces`), less how far within the bound the shape
+    // comes nearest an edge: a wide metal's space only of wide metal.
     // wide's cell on sky130A: its m2 pad of `a`, 600 by 200 nm, flush with
-    // the cell's left and top edges, asks m2's largest space, its wide
-    // metal's, 280 nm, though it is narrow, where m2's drawn space is 140.
-    // As drawn, wide leaves m3 and m4 open, so the bound asks nothing of
-    // them. Filled, as where the cell states no open layers, its m3 plate,
-    // 4 um wide and flush with the left and bottom edges, asks m3's
-    // largest, its wide metal's, 400 nm, the row drawing no MIM top plate;
-    // its m4 pad, 900 nm within the bottom and left edges, asks 400 - 900,
-    // nothing.
+    // the cell's left and top edges, is narrow, and asks m2's drawn space,
+    // 140 nm, the least that an order keeps a shape from the bound anyway,
+    // not m2's wide metal's 280 (as the decks hold it, m2.3b, of metal
+    // wider than 3 um alone). As drawn, wide leaves m3 and m4 open, so the
+    // bound asks nothing of them. Filled, as where the cell states no open
+    // layers, its m3 plate, 4 um wide and flush with the left and bottom
+    // edges, is wide, and asks m3's wide metal's 400 nm, the row drawing no
+    // MIM top plate; its m4 pad, 900 nm within the bottom and left edges,
+    // asks m4's drawn space less 900, nothing.
     let sky = tech("sky130A");
     let m2 = sky.layer("m2").expect("m2");
     let m3 = sky.layer("m3").expect("m3");
@@ -1082,22 +1083,18 @@ fn the_bound_keeps_what_any_rule_asks_of_a_layer_that_its_cells_fill_at_its_edge
     };
     assert!(m2.wide_space_nm > m2.min_space_nm && m3.wide_space_nm > m3.min_space_nm);
     assert_eq!(
-        place(&cells, &[]).bound_spaces,
-        [("m2".to_string(), m2.wide_space_nm)]
+        sky.drawn_space("m2", None, LeastRows::default())
+            .expect("m2's"),
+        m2.min_space_nm
     );
+    assert!(place(&cells, &[]).bound_spaces.is_empty());
     let wide = cells.get_mut("wide").expect("wide");
     let Some(cell::Body::Geometry(geometry)) = &mut wide.cells[0].body else {
         panic!("wide's geometry");
     };
     geometry.open_layers.clear();
     let found = place(&cells, &[]);
-    assert_eq!(
-        found.bound_spaces,
-        [
-            ("m2".to_string(), m2.wide_space_nm),
-            ("m3".to_string(), m3.wide_space_nm)
-        ]
-    );
+    assert_eq!(found.bound_spaces, [("m3".to_string(), m3.wide_space_nm)]);
     // Turned a half, the plate and the pad stand flush with the other
     // edges, and ask the same.
     assert_eq!(
@@ -1111,18 +1108,19 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
     // On gf180mcuD, wide's cell drawn again, filling every layer: an m5
     // plate 12 um square, inset 1 um from the cell's edges, which two m1
     // strips along its bottom and top set, and a 1 um stub of the plate
-    // reaching its left edge. The stub is 1 um wide, but the seam's space
-    // of m5 against itself is the largest that any rule asks there, MT.2b's
-    // for wide metal, 600 nm, whatever the width (`seams::space`), as the
-    // decks hold the stub of a wide plate wide: so the bound keeps 600 on
-    // m5, from the stub at its edge. Without the stub the plate, 1 um
-    // within, asks 600 - 1000 there, nothing. A plate 13.8 um square inset
-    // 100 nm asks 600 - 100, 500 nm: less than m5's drawn space, 510, but
-    // more than the least that an order keeps a narrow m5 wire from the
-    // bound, m5's least space, 460 (`spacing::layer_space`), so the bound
-    // keeps it; at 460 the wire would stand 560 nm from the plate, under
-    // MT.2b's 600. The m1 strips, flush with the bottom and top, ask m1's
-    // largest, its wide metal's, 300 nm, past its least space, 230.
+    // reaching its left edge. The stub is 1 um wide, but it is of the
+    // plate's piece of metal, which is wide, and asks MT.2b's space for
+    // wide metal, 600 nm (`stacking::own_spaces`), as the decks hold the
+    // stub of a wide plate wide: so the bound keeps 600 on m5, from the
+    // stub at its edge. Without the stub the plate, 1 um within, asks
+    // 600 - 1000 there, nothing. A plate 13.8 um square inset 100 nm asks
+    // 600 - 100, 500 nm: less than m5's drawn space, 510, but more than the
+    // least that an order keeps a narrow m5 wire from the bound, m5's least
+    // space, 460 (`spacing::layer_space`), so the bound keeps it; at 460
+    // the wire would stand 560 nm from the plate, under MT.2b's 600. The m1
+    // strips, 100 nm wide and flush with the bottom and top, are narrow,
+    // and ask m1's drawn space, 255 nm, past its least space, 230, but not
+    // its wide metal's, 300.
     use cell_rust_proto::ledare::{Rect as Box_, Shape as Drawn_};
     let gf = tech("gf180mcuD");
     let m1 = gf.layer("m1").expect("m1");
@@ -1173,6 +1171,10 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
     };
     let least = LeastRows::default();
     assert_eq!((m1.wide_space_nm, m1.min_space_nm), (300, 230));
+    let m1_drawn = gf
+        .drawn_space("m1", None, LeastRows::default())
+        .expect("m1's");
+    assert_eq!(m1_drawn, 255);
     assert_eq!(
         (
             m5.wide_space_nm,
@@ -1184,15 +1186,15 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
     let plate = (1000, 1000, 13000, 13000);
     assert_eq!(
         drawn_with(plate, true).bound_spaces,
-        [("m1".to_string(), 300), ("m5".to_string(), 600)]
+        [("m1".to_string(), m1_drawn), ("m5".to_string(), 600)]
     );
     assert_eq!(
         drawn_with(plate, false).bound_spaces,
-        [("m1".to_string(), 300)]
+        [("m1".to_string(), m1_drawn)]
     );
     assert_eq!(
         drawn_with((100, 100, 13900, 13900), false).bound_spaces,
-        [("m1".to_string(), 300), ("m5".to_string(), 500)]
+        [("m1".to_string(), m1_drawn), ("m5".to_string(), 500)]
     );
 }
 
@@ -2585,22 +2587,22 @@ fn an_inset_pair_of_which_either_asks_more_than_its_layers_space_keeps_the_seams
         (m5.min_space_nm, m5.wide_width_nm, m5.wide_space_nm),
         (460, 10005, 600)
     );
-    // A plate of m5 10 um square, 1 um within its cell's right edge, and a
-    // narrow stub of it out to 255 nm within the edge; beyond the seam, a
-    // narrow pad 255 nm within the other cell's left edge, facing the stub.
-    // Each keeps its margin as `finish` sizes it, by its rectangle: 510 nm
-    // apart, past MT.2a's 460 but under MT.2b's 600. The stub, of a wide
-    // piece, asks more than m5's space, and the pair keeps the seam's 600:
-    // the rules.
+    // A plate of m5 10.005 um square, the least on the grid past "wider
+    // than 10 um", 1 um within its cell's right edge, and a narrow stub of it
+    // out to 255 nm within the edge; beyond the seam, a narrow pad 255 nm
+    // within the other cell's left edge, facing the stub. Each keeps its
+    // margin as `finish` sizes it, by its rectangle: 510 nm apart, past
+    // MT.2a's 460 but under MT.2b's 600. The stub, of a wide piece, asks
+    // more than m5's space, and the pair keeps the seam's 600: the rules.
     let plated = |tall: i64| {
         edged(
             pdk,
             "plated",
             &[
-                ("m5", r(0, 0, 10000, tall), "n"),
-                ("m5", r(10000, 4000, 10745, 4500), "n"),
+                ("m5", r(0, 0, 10005, tall), "n"),
+                ("m5", r(10005, 4000, 10750, 4500), "n"),
             ],
-            r(0, 0, 11000, 10000),
+            r(0, 0, 11005, 10005),
             both,
         )
     };
@@ -2614,7 +2616,7 @@ fn an_inset_pair_of_which_either_asks_more_than_its_layers_space_keeps_the_seams
         )
     };
     let m5_pad = || pad(pdk, "m5", r(255, 4000, 1255, 4500));
-    let (gap, metal) = seam_on(&in_a_row(&gf, vec![plated(10000), m5_pad()]), "m5");
+    let (gap, metal) = seam_on(&in_a_row(&gf, vec![plated(10005), m5_pad()]), "m5");
     assert!(gap > 0);
     assert_eq!(metal, 600);
     // A plate 9 um tall, narrow, with its stub: their margins hold, edge to
@@ -3551,8 +3553,9 @@ fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
     // On gf180mcuD, the plate's cuts 0.1 um in: the seam's table holds
     // via4 0.4 um from the plate and 0.5 from its cuts, on via4's GDS layer
     // (MIMTM.5 and MIMTM.9, conservatively, whatever the via4), less
-    // 0.1, past via4's 0.26; and its m5, flush, MT.2b's wide metal's 0.6,
-    // past m5's least, 0.46. A cell's via4 of its own, flush with an edge,
+    // 0.1, past via4's 0.26; and its m5, flush and 5 um across, under
+    // MT.2b's wide metal, past 10 um, so m5's drawn space, 0.51, past m5's
+    // least, 0.46 (`stacking::own_spaces`). A cell's via4 of its own, flush with an edge,
     // asks no more of the routing's via4 than its space, though the seam
     // reads it with the top plate's cuts: the proof keeps the two the cut's
     // space, and the arrays' rule the arrays' (`array_rule`).
@@ -3568,7 +3571,7 @@ fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
     );
     assert_eq!(
         alone(&gf, plate).bound_spaces,
-        [("m5".to_string(), 600), ("via4".to_string(), 400)]
+        [("m5".to_string(), 510), ("via4".to_string(), 400)]
     );
     let cuts = drawing(
         "gf180mcuD",
@@ -3608,9 +3611,11 @@ fn the_bound_keeps_a_bottom_plates_space_of_the_plates_own_metal_alone() {
         [("m3".to_string(), 1200), ("via3".to_string(), 260)]
     );
     // The plate 2 um within the edges, and two m3 strips of the cell's at
-    // its edges, which join no plate: the strips keep m3's wide 0.4 um, the
-    // plate its 1.2 less 2, none, as a cell's metal of a layer that it
-    // draws a capacitor on keeps no bottom plate's space where it isn't one.
+    // its edges, which join no plate: the strips, 0.3 um wide, keep m3's
+    // drawn space, 0.3 um, the least that an order keeps anyway, not its
+    // wide metal's 0.4, the plate its 1.2 less 2, none, as a cell's metal
+    // of a layer that it draws a capacitor on keeps no bottom plate's space
+    // where it isn't one.
     let apart = drawing(
         "sky130A",
         "apart",
@@ -3621,7 +3626,7 @@ fn the_bound_keeps_a_bottom_plates_space_of_the_plates_own_metal_alone() {
             ("m3", r(5700, 0, 6000, 6000)),
         ],
     );
-    assert_eq!(alone(&sky, apart).bound_spaces, [("m3".to_string(), 400)]);
+    assert!(alone(&sky, apart).bound_spaces.is_empty());
 }
 
 #[test]
