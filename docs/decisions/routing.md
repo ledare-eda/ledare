@@ -7348,6 +7348,27 @@ what any lowering can complete within reasonable work); every failure worked
 around in its diagram (the lowering's faults would stay, and the additions would
 become a diagram's routine, each holding for one version of the lowering).
 
+**A statement that the lowering would meet unstated may stay, to speed its
+solve, and its `why` says so.** The objective may come to place unstated what a
+statement places, so that the drawn cell is the same without it, while the
+statement still narrows the solve's search. The mirror bank's two contact
+orders, `left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its
+mirror, hold the crossing's columns beside their own contacts, which the
+lowering has done unstated since its lengths became one level
+(proposals/lowering_objective.md, step 7). Without them the cell is byte for
+byte the same on both PDKs, but the decide passes take 19.7 units of work
+against 10.6, and `mirror_bank_stick_test` takes 177 s alone against 88.6 (!974,
+closed). A solve can be too slow even where it completes, and a statement that
+hints is one way that a diagram gives the solver what it needs. Such a statement
+means and is checked as any other, so its `why` says that it is a hint and what
+it saves, measured. A reader then doesn't take it for an intent, and an edit
+that would drop it measures the solve first. Unlike the case of a diagram that
+the lowering fails on ("A diagram that the lowering fails on, ..."), the
+lowering draws this diagram either way. The user's decision (2026-11-22).
+*Rejected:* dropping every statement that the objective makes redundant,
+whatever the solve costs without it (the bank's solve would take twice the work
+for the same cell).
+
 **The expansion states the written order as the graph's orders of the things'
 own runs, every bound pair whole, labelled by the statement that would state it;
 a run's stops take none.** It reads the pairs that `resolve` judges bound
@@ -7454,7 +7475,7 @@ length, stood the output crossing's four m3 columns a contact pitch, 8.28 µm,
 from their own contacts, beside `vss`'s, to save 5 nm of row height, where the
 picture stood them beside their own; a probe that added the two orders that
 `left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its mirror state
-now held all four within 515 nm of their contacts, the half turns'
+now held all four within 515 nm of their contacts, the symmetry statements'
 correspondences carrying the bound to the other two, and orders on both sides of
 each column pushed them outward and failed gf180mcuD. Drawn with those two
 orders, the port passes the symmetry check on both PDKs
@@ -8020,17 +8041,16 @@ its ends; what a set of contacts makes of one contact by its wire and the rows'
 name of the contact; a correspondence by its statement's text as `print` writes
 it, without its `when`, which says only where it exists, after its frame's name
 where the layout has several, as two statements of one word over the same lines
-may differ only in their columns and `about` (the mirror bank's two `half_turn`s
-within `[r3, r2]`); and a statement that the graph holds, a `left_of` or an
-`above` among them, by its text as `print` writes it, which is also the label
-that the lowering's reasons quote. A name that two things would share is
-refused, as a fault of the rule. The rows' contacts, rails and objects keep the
-rows' names, the request's pins and objects, which the expansion selects by row,
-kind, net and order, never by their spelling, as the lowering reads none
-(proposals/lowering.md, "Names are the clients' keys"), but a contact's support,
-the object named after its contact, `native.<contact>`, as the rows' crate names
-it and the lowering reads it (`Contact::obstacle`): two of a cell's pins of one
-port may stand at one place on two metals, on one net
+may differ only in their columns and `about`; and a statement that the graph
+holds, a `left_of` or an `above` among them, by its text as `print` writes it,
+which is also the label that the lowering's reasons quote. A name that two
+things would share is refused, as a fault of the rule. The rows' contacts, rails
+and objects keep the rows' names, the request's pins and objects, which the
+expansion selects by row, kind, net and order, never by their spelling, as the
+lowering reads none (proposals/lowering.md, "Names are the clients' keys"), but
+a contact's support, the object named after its contact, `native.<contact>`, as
+the rows' crate names it and the lowering reads it (`Contact::obstacle`): two of
+a cell's pins of one port may stand at one place on two metals, on one net
 (`<row>.<instance>.<port>.0` and `.1`), and their supports differ in their names
 alone. The graph lists its nodes and segments in the order of the text, as the
 solve breaks its ties in the graph's order ("The metric solve breaks its ties in

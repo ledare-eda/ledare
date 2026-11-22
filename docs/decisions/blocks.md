@@ -2448,12 +2448,15 @@ sources and drains collected on `m2` and fed to six `m3` columns right of the
 array, `ibias` between two `vss` shields, then `vss`, `outc` and `outd`; the
 facing rows' sources joined on `m1`; `outa` and `outb` crossing between the
 middle rows on `m4`, each of the crossing's `m3` columns held beside its own
-contacts (`left_of` with `inner`). It is the first block ported from its routing
-picture (proposals/stick_blocks.md, step 4): it states what the picture stated,
-held to it by `stick_pictures_test` before the port, and draws a cell 2.3 %
-smaller on gf180mcuD and 5.4 % on sky130A (2127 against 2177 µm², 1472 against
-1555; gf180mcuD's 2123 µm² at the port, before the lowering kept the room of
-DMF.5's end pads), as the lowering packs the outer pairs' channels tighter, and
+contacts (`left_of` with `inner`). The lowering now stands them there unstated
+too, and the two orders stay as hints that halve its solve's work, as their
+`why` says (routing.md, "A statement that the lowering would meet unstated may
+stay, ..."). It is the first block ported from its routing picture
+(proposals/stick_blocks.md, step 4): it states what the picture stated, held to
+it by `stick_pictures_test` before the port, and draws a cell 2.3 % smaller on
+gf180mcuD and 5.4 % on sky130A (2127 against 2177 µm², 1472 against 1555;
+gf180mcuD's 2123 µm² at the port, before the lowering kept the room of DMF.5's
+end pads), as the lowering packs the outer pairs' channels tighter, and
 sky130A's middle one, where the diagram binds less than the picture's drawing
 did, with the same shortfalls of the matching, symmetry and sign-off checks, and
 passes DRC, LVS and the unchanged spec before and after layout on both PDKs; its
@@ -2467,10 +2470,14 @@ decide).
 
 **The mirror bank separates its output crossing from the bias feeds while
 keeping a separate path for reference-drain current.** Equal access dimensions
-and via counts alone do not balance `outa` and `outb` electrically. The crossing
-tracks are each other turned half a turn about the block's centre, and the
-middle rows' bias and ground collectors are each other's images in y (the
-diagram's `half_turn` and `mirror_y`). Their rightward feeds are not half-turn
+and via counts alone do not balance `outa` and `outb` electrically. The
+crossing's accesses are each other's images across the axis, the lower ones the
+upper ones turned half a turn about their own column, and the middle rows' bias
+and ground collectors are each other's images in y (the diagram's `mirror_x`,
+`half_turn` and `mirror_y`). The crossing tracks span each other's spans
+mirrored, through those columns, but no statement holds them at mirror heights:
+on both tracks the outer column runs down to `r2` and the inner one up to `r3`,
+which no half turn pairs. The collectors' rightward feeds are not half-turn
 images. The output tracks run on `m4`, lifted from the four `m2` accesses on
 `m3`, above those `m2` feeds and landing pads. With the updated Magic and PDKs
 this leaves bias-coupling differences using 25 % and 61 % of the unchanged
@@ -2490,7 +2497,10 @@ unit-output balance does not establish matching of differently weighted outputs.
 comparison tolerances; treating selected electrical tests as full qualification;
 adding a wiring-drop exception for a middle-only ground feed's imbalance or the
 local diode ties; changing the generic lowerer's objective to balance this
-block.
+block; a `half_turn` of the crossing tracks about the block's centre, with the
+nets swapped or not, with or without a map of the columns (none pairs a point,
+as the tracks' columns leave them the same way, and the cells are the same
+without it).
 
 **The bank's diagram is written for four reference fingers, one a place, and
 refuses others before placement.** The rows split a device's fingers evenly

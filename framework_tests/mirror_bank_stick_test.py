@@ -161,7 +161,7 @@ class BankShieldTest(unittest.TestCase):
         self.assertEqual(
             str(raised.exception),
             f"{_BLOCK}: its stick diagram fails in the variant:\n"
-            'mirror_bank.stk:127:9: "vss" doesn\'t shield `ibias`: nothing of "vss" '
+            'mirror_bank.stk:137:9: "vss" doesn\'t shield `ibias`: nothing of "vss" '
             "stands at its left on m3 at `t_ibias_r5` that the written order binds "
             "(in mirror_bank on gf180mcuD)\n"
             '        shield("ibias", by = "vss"),\n'

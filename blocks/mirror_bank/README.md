@@ -474,14 +474,22 @@ and `bazel build :mirror_bank_<pdk>_stick` writes the expansion as text:
   channel: M0 is a diode.
 - `outa` and `outb` cross between the middle rows on two `m4` tracks, `t_outa`
   and `t_outb`, their four drains' accesses lifted to `m3` columns and joined to
-  the tracks. The accesses mirror each other across the axis (`mirror_x`), the
-  lower ones are the upper ones turned half a turn about their own column, and
-  the tracks are each other turned half a turn about the block's centre
-  (`half_turn`), so that both nets have the same lengths and via counts. Each of
-  the four `m3` columns stands beside its own contacts, outward of the middle
-  row's inner `vss` contact on its side (`left_of`, with `inner`). The middle
-  rows' collectors are each other's images in y; layer separation reduces the
-  effect of their rightward branches on the crossing ("The shield").
+  the tracks. The accesses mirror each other across the axis (`mirror_x`), and
+  the lower ones are the upper ones turned half a turn about their own column
+  (`half_turn`), so that both nets have the same lengths and via counts. The
+  tracks end at the accesses' columns, so each spans the other's span mirrored
+  across the axis. No statement holds them at mirror heights about the block's
+  centre: on both tracks the outer column runs down to `r2` and the inner one up
+  to `r3`, and a half turn turns down into up, so it pairs none of their points.
+  The lowering stands them 307.5 nm either side of the middle channel's centre
+  on sky130A, and 595 nm above and 645 nm below it on gf180mcuD. Each of the
+  four `m3` columns stands beside its own contacts, outward of the middle row's
+  inner `vss` contact on its side (`left_of`, with `inner`). The lowering stands
+  them there unstated too, and the two orders stay as hints for its solve:
+  without them its decide passes take 19.7 units of work against 10.6, for the
+  same cell (!974, closed). The middle rows' collectors are each other's images
+  in y; layer separation reduces the effect of their rightward branches on the
+  crossing ("The shield").
 - Six `m3` columns stand right of the array, from the left `shield_left`,
   `ibias`, `shield_right`, `vss`, `outc` and `outd`: `ibias` between its
   shields, which land on every tap row's rail on `m2`, as `vss`'s does.
