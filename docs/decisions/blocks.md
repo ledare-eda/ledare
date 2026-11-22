@@ -2091,30 +2091,44 @@ the tail alike.** `ota_low_offset.stk`, which the block's BUILD names
 (`layout = "ota_low_offset.stk"`), was written from the picture that drew the
 block until its port in proposals/stick_blocks.md's step 5, and states what the
 picture's Python stated beside it: `clear` over each quad with its tap row, the
-frame's `mirror_x` and five half turns, gf180mcuD's `least_spaces` of `x`'s and
-`out`'s `m3` and its per-via `no_end_pads`, the lower pair row's gate joins' two
-cuts along x there, sky130A's rings and two rows of contacts in its outer tap
-rows, and the single cuts, each re-measured: `x`'s, `out`'s, the tail's and
-`vss`'s on gf180mcuD (two make the cell 2.37 µm, 965 nm and 60 nm taller,
-`vss`'s also 12 more landings without DMF.5's pads), and none of the tail's and
-`vdd`'s on sky130A, which take two cuts in the same cell. `stick_pictures_test`
-held it to the picture with two differences pinned, `ibias`'s pin on an `m2`
-stub over the bias row's gate strap and `vss`'s strip on a track below its rail
-(above). The lowering, which no level of its objective tells where across,
-stands `x`'s and `out`'s columns at ±4.62 µm on sky130A, beside the other net's
-innermost drain contacts of the upper pair row, where the picture drew them at
-±0.515 µm; two cuts side by side at their landings there held that row's drain
-tracks 410 nm apart, where the lower row's stand 350, so that M2's drain coupled
-0.0109 fF a finger more to the tail than M1's, 72 % of the symmetry test's
-limit, against the picture's 39 %: one cut at those two landings (`pair1_cuts`),
-which the `mirror_x` keeps alike, takes both channels to 350 nm and the
-difference to 0.0049 fF, 32 %. Its cells are 2.2 % smaller on gf180mcuD (1066
-µm²) and 4.0 % on sky130A (3417 µm²); its checks and its spec after layout pass
-with the same shortfalls, but gf180mcuD's relaxed cut enclosure (G13), 8 cuts at
-a corner beside a same-net pad, and its figures move by at most the unity-gain
-frequency's last digit and the gradients' noise. *Rejected:* two cuts at the
-upper pair row's landings (above); `left_of` between those columns and the
-contacts beside them (it holds a column's run, not its joins' pads, and the
+frame's `mirror_x` and three of its five half turns, gf180mcuD's `least_spaces`
+of `x`'s and `out`'s `m3` and its per-via `no_end_pads`, the lower pair row's
+gate joins' two cuts along x there, sky130A's rings and two rows of contacts in
+its outer tap rows, and the single cuts, each re-measured: `x`'s, `out`'s, the
+tail's and `vss`'s on gf180mcuD (two make the cell 2.37 µm, 965 nm and 60 nm
+taller, `vss`'s also 12 more landings without DMF.5's pads), and none of the
+tail's and `vdd`'s on sky130A, which take two cuts in the same cell.
+`stick_pictures_test` held it to the picture with two differences pinned,
+`ibias`'s pin on an `m2` stub over the bias row's gate strap, as a strap took no
+pin then, and since a strap takes one, the diode's strap, as the picture's was,
+the stub gone and the cell on gf180mcuD 170 nm lower, and `vss`'s strip on a
+track below its rail (above). Two of the picture's half turns aren't stated, of
+the channel above the upper load row and of the one below the lower pair row: on
+each, both tracks' contacts reach the same row and `O`'s and `X`'s ends there
+leave one way only, so they pair nothing; a window that reaches another channel
+pairs nothing that the expansion keeps either, as the rows' contacts don't stand
+at the images that the nets' swap asks, and finds no centre on sky130A where it
+pairs only columns, and `X` and `O` run past those tracks cross `T` on the axis,
+which the lowering refuses on gf180mcuD. They held nothing, the frame's
+`mirror_x` and the half turns over `[out_low, x_low]` and `[x1, out1]` holding
+the columns, and the symmetry test passes without them; its stick test holds
+each half turn stated a correspondence of the expanded graph. A half turn can't
+pair two rows' contacts that escape the same way, though a column landing
+mid-run there pairs. The lowering, which no level of its objective tells where
+across, stands `x`'s and `out`'s columns at ±4.62 µm on sky130A, beside the
+other net's innermost drain contacts of the upper pair row, where the picture
+drew them at ±0.515 µm; two cuts side by side at their landings there held that
+row's drain tracks 410 nm apart, where the lower row's stand 350, so that M2's
+drain coupled 0.0109 fF a finger more to the tail than M1's, 72 % of the
+symmetry test's limit, against the picture's 39 %: one cut at those two landings
+(`pair1_cuts`), which the `mirror_x` keeps alike, takes both channels to 350 nm
+and the difference to 0.0049 fF, 32 %. Its cells are 2.2 % smaller on gf180mcuD
+(1066 µm²) and 4.0 % on sky130A (3417 µm²); its checks and its spec after layout
+pass with the same shortfalls, but gf180mcuD's relaxed cut enclosure (G13), 8
+cuts at a corner beside a same-net pad, and its figures move by at most the
+unity-gain frequency's last digit and the gradients' noise. *Rejected:* two cuts
+at the upper pair row's landings (above); `left_of` between those columns and
+the contacts beside them (it holds a column's run, not its joins' pads, and the
 columns already stand right of them); two cuts on gf180mcuD's `vss`, for 14 cuts
 doubled at the cost above.
 

@@ -550,18 +550,18 @@ What the diagram draws:
   [decisions/blocks.md](../../docs/decisions/blocks.md)): `out`'s on its column
   between the load and the pair, the inputs' on their outer columns beside the
   pair's upper row, `inp`'s left of the axis and `inn`'s right of it, as in the
-  base OTA, `ibias`'s on an `m2` stub over the bias row's gate strap, and the
-  supplies' on their rails, `vdd`'s the well tap's above the load and `vss`'s
-  the substrate tap's below the bias, each its own mirror image about the axis.
-  On the load's first strap, on M3's side, `vdd`'s pin gave M3's sources a lower
-  resistance to each other on `vdd` than M4's, their mirror images', 76.6
-  against 79.3 ohms once the extraction took the metals' width bias (SR.X), past
-  the symmetry test's 2.59; with the pin taken off, the two are equal. On the
-  rail, M3's and M4's agree within 0.0003 ohms (limit 2.74). `vss`'s pin, on the
-  bias's first strap, stood on one side too, which no check showed, as M5/M6's
-  preset compares no drops. The symmetry holds for the interface that the cell
-  declares, each supply's rail its pin, joined as one ideal connection, not for
-  a supply joined at one point of the rail.
+  base OTA, `ibias`'s on the diode's `m1` strap, and the supplies' on their
+  rails, `vdd`'s the well tap's above the load and `vss`'s the substrate tap's
+  below the bias, each its own mirror image about the axis. On the load's first
+  strap, on M3's side, `vdd`'s pin gave M3's sources a lower resistance to each
+  other on `vdd` than M4's, their mirror images', 76.6 against 79.3 ohms once
+  the extraction took the metals' width bias (SR.X), past the symmetry test's
+  2.59; with the pin taken off, the two are equal. On the rail, M3's and M4's
+  agree within 0.0003 ohms (limit 2.74). `vss`'s pin, on the bias's first strap,
+  stood on one side too, which no check showed, as M5/M6's preset compares no
+  drops. The symmetry holds for the interface that the cell declares, each
+  supply's rail its pin, joined as one ideal connection, not for a supply joined
+  at one point of the rail.
 - Nothing but the quads' own nets' metal crosses them, which the diagram states
   (`clear(load1, load2)`, `clear(pair1, pair2)`, each with the tap row between
   its rows), the front end checks in the diagram and `finish` in the drawn cell.
@@ -717,17 +717,19 @@ its tap rows between the quads' rows, which cost what "The tap rows" says.
 
 `ota_low_offset.stk` was written from the picture's `ROUTING` and `COLUMNS`, and
 `stick_pictures_test` held it to them before the port, with two differences
-pinned, each what a diagram can't say: `ibias`'s pin, an `m2` stub over the bias
-row's gate strap, where the picture exported the diode's `m1` strap (a strap
-takes no pin, as in the base OTA); and `vss`'s `m2` strip, on a track of its own
-just below the substrate tap's rail `vss2`, which `S` and `R` join each by a via
-of their own, where the picture drew it on the rail's line (a track stands
-between bands, never on one). The strip keeps the inputs' couplings to `vdd`
-alike as the picture's did: 0.3655 and 0.3678 fF on sky130A, 17 % of the
-symmetry test's 0.0137 fF apart, against the picture's 10 %.
+pinned, each what a diagram couldn't say: `ibias`'s pin, an `m2` stub over the
+bias row's gate strap, where the picture exported the diode's `m1` strap (a
+strap took no pin then, as in the base OTA; since a strap takes one, !971, the
+diode's strap is the pin, the stub is gone and the cell on gf180mcuD is 170 nm
+lower, 1061 µm² from 1066); and `vss`'s `m2` strip, on a track of its own just
+below the substrate tap's rail `vss2`, which `S` and `R` join each by a via of
+their own, where the picture drew it on the rail's line (a track stands between
+bands, never on one). The strip keeps the inputs' couplings to `vdd` alike as
+the picture's did: 0.3655 and 0.3678 fF on sky130A, 17 % of the symmetry test's
+0.0137 fF apart, against the picture's 10 %.
 
 It states what the picture's Python stated beside it: `clear` over each quad,
-the frame's `mirror_x` and its five half turns, `least_spaces` and the per-via
+the frame's `mirror_x` and its half turns, `least_spaces` and the per-via
 `no_end_pads` on gf180mcuD, the lower pair row's gate joins' two cuts along x on
 gf180mcuD (`cuts = "two_x"`, the picture's `cut_statements`), sky130A's rings
 and its outer tap rows' two rows of contacts, and the single cuts, each
@@ -761,6 +763,30 @@ the pair's lower row's tracks and `out`'s pin; the diagram lists each channel's
 two tracks' contacts and landings, which `mirror_x` takes to the other net's
 track and the half turns pair as tracks but not as the rows' contacts, and the
 load's diode straps of `x`, whose image would be `out`'s.
+
+**The half turns.** The picture's five half turns paired the two tracks of each
+of its channels of `x` and `out`, which take the rows' drains on both sides. The
+diagram states three, each of which pairs points, which its stick test holds
+(`ota_low_offset_stick_test`, each half turn a correspondence of the expanded
+graph): the inputs' crossing, and the channels below the lower load row,
+`[out_low, x_low]`, and below the upper pair row, `[x1, out1]`, where `X` and
+`O` land mid-run, their column metal leaving both ways. The picture's other two,
+the channel above the upper load row, `out_top` and `x_top`, and the one below
+the lower pair row, `out2` and `x2`, it doesn't state. On each, both tracks'
+contacts reach the same row, and `O` and `X` end there, their metal leaving one
+way only, so that no point has an image whose metal leaves the mirrored way.
+Written over a window that reaches another channel, as `[out_top, x_low]`,
+`[x_top, out2]` or `[out_top, x2]`, the turn still pairs nothing that the
+expansion keeps: the rows' contacts don't stand at the images that the nets'
+swap about the axis asks (the upper load row's `out` contacts reflect onto the
+lower one's `out`, not its `x`), and where it pairs only columns the expansion
+finds it no centre on sky130A. Running `X` and `O` past their tracks, to an
+edge, crosses `T`'s run on the axis, which the lowering refuses on gf180mcuD.
+They held nothing, as the frame's `mirror_x` and the half turns over
+`[out_low, x_low]` and `[x1, out1]` hold the columns, and both cells drew the
+same without them; the symmetry test passes. A half turn can't pair two rows'
+contacts that escape the same way; a column landing mid-run on such a channel
+still pairs, as `[x1, out1]` shows.
 
 ### G13's relaxed spaces
 

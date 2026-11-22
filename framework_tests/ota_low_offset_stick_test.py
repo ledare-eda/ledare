@@ -53,8 +53,10 @@ from blocks.ota import ota_low_offset_parameters
 from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
+from ledare.layout.layout import Layout, LayoutError, NativeRows
+from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.stick import diagram
+from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
 
 _BLOCK = "//blocks/ota:ota_low_offset"
@@ -113,9 +115,31 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
+def _drawing(pdk: str) -> tuple[Layout, expansion_pb2.Expanded]:
+    """The block drawn from its diagram on `pdk`, and the expansion that it
+    was drawn from, which the draw step is given (`diagram.draw`)."""
+    expansions: list[expansion_pb2.Expanded] = []
+    draw = diagram.draw
+
+    def kept(
+        layout: Layout,
+        parameters: OtaParameters,
+        native: NativeRows,
+        expanded: expansion_pb2.Expanded,
+        source: diagram.Diagram,
+    ) -> DrawnGraph:
+        expansions.append(expanded)
+        return draw(layout, parameters, native, expanded, source)
+
+    with mock.patch.object(diagram, "draw", kept):
+        layout = _layout().draw(params(pdk), pdks.load(pdk))
+    (expanded,) = expansions
+    return layout, expanded
+
+
 def _drawn(pdk: str) -> Layout:
     """The block drawn from its diagram on `pdk`."""
-    return _layout().draw(params(pdk), pdks.load(pdk))
+    return _drawing(pdk)[0]
 
 
 # The rows, top to bottom: the load's quad between the well's tap rows,
@@ -218,6 +242,38 @@ _LABEL = re.compile(r"\b([A-Za-z_]\w*)\s*:=")
 
 # A string of the diagram's: a net, a layer, a pattern or a reason.
 _STRING = re.compile(r'"[^"]*"')
+
+
+# Each half turn's window, as the diagram writes it: the outputs' channel
+# below the load, the inputs' crossing and the outputs' channel below the
+# upper pair row, each a statement that pairs points, where their column
+# landings meet mid-run.
+_HALF_TURNS = ("out_low, x_low", "i3, i0", "x1, out1")
+
+
+class OtaLowOffsetSymmetryTest(unittest.TestCase):
+    def test_each_half_turn_emits_a_correspondence(self) -> None:
+        # Every half turn of the diagram reaches the expanded graph as a
+        # correspondence with pairs, which the lowering holds: one that
+        # pairs nothing gets none, which the expansion leaves out, and
+        # would else stand in the text holding nothing, as its half turns
+        # over the upper load row's channel and the lower pair row's did.
+        text = _Files.diagram.read_bytes()
+        self.assertEqual(text.count(b"half_turn("), len(_HALF_TURNS))
+        for pdk in PDKS:
+            with self.subTest(pdk=pdk):
+                expanded = _drawing(pdk)[1]
+                where = diagram.places(expanded)
+                windows = []
+                for correspondence in expanded.graph.correspondences:
+                    place = where[correspondence.name]
+                    entry = text[place.start : place.end].decode()
+                    if entry.startswith("half_turn("):
+                        self.assertTrue(correspondence.pairs, entry)
+                        found = re.search(r"within = \[([^\]]*)\]", entry)
+                        assert found is not None, entry
+                        windows.append(found.group(1))
+                self.assertEqual(sorted(windows), sorted(_HALF_TURNS))
 
 
 def _relabelled(text: str) -> str:

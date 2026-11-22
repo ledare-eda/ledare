@@ -55,8 +55,8 @@ def _drawn(key: tuple[str, str]) -> tuple[Cell, circuit_pb2.Package]:
 # The layer of each port's pin, by variant, as its diagram exports it:
 # in ota.stk the inputs' free-ended wires on m2, ibias's diode strap on m1,
 # out's column on m3 and the supplies' rails on m1;
-# in ota_low_offset.stk the inputs' and out's columns on m3, ibias's stub on
-# m2 and the supplies' rails on m1.
+# in ota_low_offset.stk the inputs' and out's columns on m3, ibias's diode
+# strap on m1 and the supplies' rails on m1.
 _OTA_PINS = {
     ("inp", "m2"),
     ("inn", "m2"),
@@ -72,7 +72,7 @@ _PINS = {
         ("inp", "m3"),
         ("inn", "m3"),
         ("out", "m3"),
-        ("ibias", "m2"),
+        ("ibias", "m1"),
         ("vdd", "m1"),
         ("vss", "m1"),
     },
