@@ -181,37 +181,42 @@ fn parts_of(document: &Document, switches: &Switches, values: &Values, facts: &F
                 .collect()
         })
         .collect();
-    // Each subcell's level, and the order in which each comes after those
-    // that it calls: a walk from the block's own layout's calls, which
-    // reading holds to a tree.
-    let mut levels: Vec<usize> = vec![0; drawings.len()];
+    // The order in which each subcell comes after those that it calls: a
+    // walk from the block's own layout's calls, which reading holds to a
+    // tree.
+    let mut seen: Vec<bool> = vec![false; drawings.len()];
     let mut order: Vec<usize> = Vec::with_capacity(drawings.len());
     let roots: Vec<usize> = parts::callees(&block)
         .iter()
         .filter_map(|callee| position.get(callee.as_str()).copied())
         .collect();
-    let mut pending: Vec<(usize, usize, bool)> =
-        roots.iter().rev().map(|&k| (k, 1, false)).collect();
-    while let Some((k, level, done)) = pending.pop() {
+    let mut pending: Vec<(usize, bool)> = roots.iter().rev().map(|&k| (k, false)).collect();
+    while let Some((k, done)) = pending.pop() {
         if done {
             order.push(k);
             continue;
         }
-        if levels[k] != 0 {
+        if seen[k] {
             continue;
         }
-        levels[k] = level;
-        pending.push((k, level, true));
-        pending.extend(calls[k].iter().rev().map(|&c| (c, level + 1, false)));
+        seen[k] = true;
+        pending.push((k, true));
+        pending.extend(calls[k].iter().rev().map(|&c| (c, false)));
     }
     // A subcell that no walk reached, which a call tree that reads can't
-    // hold, keeps its place, at level 1, so that what fails says so.
-    for (k, level) in levels.iter_mut().enumerate() {
-        if *level == 0 {
-            *level = 1;
-            order.push(k);
-        }
+    // hold, keeps its place, so that what fails says so.
+    for (k, _) in seen.iter().enumerate().filter(|(_, seen)| !**seen) {
+        order.push(k);
     }
+    // Each subcell's level, the file's, which the block's depth bounds
+    // ([`parts::levels`], the crate `cuts`' map, as `parts::beyond` reads
+    // it), the same in every variant that draws it; 1 for one that no call
+    // reaches, which reading refuses.
+    let file = parts::levels(document);
+    let levels: Vec<usize> = drawings
+        .iter()
+        .map(|(name, _)| file.get(*name).map_or(1, |&(level, _)| level))
+        .collect();
     // Each part after its callees', and the drawings inside its cut, itself
     // and its callees' at every level, whose metal is its own.
     let mut parts: Vec<Option<parts::Part>> = vec![None; drawings.len()];

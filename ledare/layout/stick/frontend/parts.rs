@@ -27,6 +27,16 @@
 //! split between two diagrams, and a subcell that draws one, itself or
 //! through its callees, has a real axis; and what a subcell can't state
 //! yet, or states for more than its own, is refused.
+//!
+//! Those rules, and the levels and their bound, are the crate `cuts`', which
+//! a procedural layout's host shares, over a summary of each cut that this
+//! module fills from the diagram's parse, each item at its place in the
+//! text, with the ports that it finds from the metal on either side of the
+//! cut ([`Part::of`]): [`calls_of`] and [`summary`]. This module checks
+//! itself the placed blocks whose groups a statement names by path, which
+//! it checks of a derived source too ([`unplaced_paths`]), and what is a
+//! diagram's alone, the names that a subcell's derived source would bind
+//! twice ([`bound_twice`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -86,10 +96,15 @@ impl Part {
         facts: &Facts,
         metal: &BTreeMap<String, String>,
     ) -> Part {
-        let drawn = Drawn::of(variant);
-        let mut devices: Vec<String> = drawn.devices.iter().map(|(d, _)| d.clone()).collect();
-        let mut instances: Vec<String> = drawn.instances.iter().map(|(i, _)| i.clone()).collect();
-        let mut subcells: Vec<String> = drawn.subcells.iter().map(|(s, _)| s.clone()).collect();
+        // A drawing's place is where a refusal of the whole layout stands,
+        // and finding the part refuses nothing.
+        let drawn = drawing(variant, Span::default());
+        let names = |items: &[cuts::Item<Span>]| -> Vec<String> {
+            items.iter().map(|item| item.name.clone()).collect()
+        };
+        let mut devices = names(&drawn.devices);
+        let mut instances = names(&drawn.instances);
+        let mut subcells: Vec<String> = drawn.calls.iter().map(|c| c.subcell.clone()).collect();
         let mut joined: BTreeSet<String> =
             metal_nets(variant).into_iter().map(String::from).collect();
         for callee in callees.iter().filter(|c| subcells.contains(&c.name)) {
@@ -106,8 +121,8 @@ impl Part {
             .chain(&instances)
             .map(String::as_str)
             .collect();
-        for name in drawn.devices.iter().chain(&drawn.instances).map(|(n, _)| n) {
-            if let Some(device) = facts.devices.get(name) {
+        for item in drawn.devices.iter().chain(&drawn.instances) {
+            if let Some(device) = facts.devices.get(&item.name) {
                 joined.extend(device.nets().into_iter().map(String::from));
             }
         }
@@ -270,41 +285,46 @@ pub(crate) fn metal_outside(
     found
 }
 
-/// What a layout draws in a variant, each with the range of the row that
-/// draws it: the devices of its rows and passive rows, the instances of its
-/// rows of cells, and the subcells that its rows of cells call.
-struct Drawn {
-    devices: Vec<(String, Span)>,
-    instances: Vec<(String, Span)>,
-    subcells: Vec<(String, Span)>,
-}
-
-impl Drawn {
-    fn of(variant: &Variant) -> Drawn {
-        let mut drawn = Drawn {
-            devices: Vec::new(),
-            instances: Vec::new(),
-            subcells: Vec::new(),
-        };
-        for thing in &variant.things {
-            let range = thing.range;
-            match &thing.def {
-                Def::Row(variant::Row { pattern, .. })
-                | Def::Resistors(variant::Resistors { pattern, .. })
-                | Def::Capacitors(variant::Capacitors { pattern, .. }) => drawn
-                    .devices
-                    .extend(pattern.devices().map(|d| (d.clone(), range))),
-                Def::Cells(cells) => match &cells.subcell {
-                    Some(subcell) => drawn.subcells.push((subcell.clone(), range)),
-                    None => drawn
-                        .instances
-                        .extend(cells.pattern.devices().map(|d| (d.clone(), range))),
-                },
-                _ => {}
-            }
+/// What a layout, written at `at`, draws itself in a variant, `variant`, as
+/// the crate `cuts` reads it, each at the range of the row that draws it:
+/// the devices of its rows and passive rows, the instances of its rows of
+/// cells, and the subcells that its rows of cells call, each with the row's
+/// turn of it.
+fn drawing(variant: &Variant, at: Span) -> cuts::Drawing<Span> {
+    let mut drawn = cuts::Drawing {
+        at,
+        devices: Vec::new(),
+        instances: Vec::new(),
+        calls: Vec::new(),
+    };
+    for thing in &variant.things {
+        let range = thing.range;
+        match &thing.def {
+            Def::Row(variant::Row { pattern, .. })
+            | Def::Resistors(variant::Resistors { pattern, .. })
+            | Def::Capacitors(variant::Capacitors { pattern, .. }) => drawn
+                .devices
+                .extend(pattern.devices().map(|d| cuts::Item::new(d, range))),
+            Def::Cells(cells) => match &cells.subcell {
+                // Its `turned` names the subcell alone, once, which
+                // resolving holds.
+                Some(subcell) => drawn.calls.push(cuts::Call {
+                    subcell: subcell.clone(),
+                    at: range,
+                    turn: cells
+                        .turned
+                        .iter()
+                        .find(|(name, _)| name == subcell)
+                        .map_or(0, |&(_, angle)| angle),
+                }),
+                None => drawn
+                    .instances
+                    .extend(cells.pattern.devices().map(|d| cuts::Item::new(d, range))),
+            },
+            _ => {}
         }
-        drawn
     }
+    drawn
 }
 
 /// The nets of a layout's own metal in a variant: its rails', its tracks'
@@ -418,58 +438,57 @@ fn calls(layout: &doc::Layout) -> impl Iterator<Item = &Spanned<String>> {
     })
 }
 
-/// Each subcell of `document` that its call tree reaches, by its name, and
-/// its level, whatever the variant: 1 where the block's own layout calls
-/// it, k + 1 where a subcell of level k does, and its call, where its
-/// caller writes it. As reading holds each subcell called once and no
-/// cycle of calls, the calls are a tree, and a subcell's level is the same
-/// in every variant that draws it. A subcell that nothing calls isn't here.
-pub fn levels(document: &Document) -> BTreeMap<String, (usize, Span)> {
-    let mut found: BTreeMap<String, (usize, Span)> = BTreeMap::new();
-    let mut pending: Vec<(&Spanned<String>, usize)> =
-        calls(&document.layout).map(|name| (name, 1)).collect();
-    while let Some((name, level)) = pending.pop() {
-        if found.contains_key(&name.value) {
-            continue;
-        }
-        found.insert(name.value.clone(), (level, name.range));
-        if let Some(subcell) = document.subcell(&name.value) {
-            pending.extend(calls(&subcell.layout).map(|callee| (callee, level + 1)));
-        }
+/// `document`'s call tree whatever the variant, as the crate `cuts` reads
+/// it: the calls that the block's own layout writes, and each subcell's,
+/// each the subcell's name at its call, in the order written.
+fn calls_of(document: &Document) -> cuts::Calls<Span> {
+    let items = |layout: &doc::Layout| -> Vec<cuts::Item<Span>> {
+        calls(layout)
+            .map(|name| cuts::Item::new(&name.value, name.range))
+            .collect()
+    };
+    cuts::Calls {
+        block: items(&document.layout),
+        subcells: document
+            .subcells
+            .iter()
+            .map(|subcell| cuts::Defined {
+                name: subcell.name.value.clone(),
+                calls: items(&subcell.layout),
+            })
+            .collect(),
     }
-    found
+}
+
+/// A refusal of the crate `cuts` as a diagnostic of the diagram, at its
+/// place in the text.
+fn diagnostic(refusal: cuts::Refusal<Span>) -> Diagnostic {
+    Diagnostic::new(refusal.at, refusal.message)
+}
+
+/// Each subcell of `document` that its call tree reaches, by its name, and
+/// its level, whatever the variant, with its call, where its caller writes
+/// it (`cuts::Calls::levels`): 1 where the block's own layout calls it,
+/// k + 1 where a subcell of level k does. As reading holds each subcell
+/// called once and no cycle of calls, the calls are a tree, and a subcell's
+/// level is the same in every variant that draws it. A subcell that nothing
+/// calls isn't here.
+pub fn levels(document: &Document) -> BTreeMap<String, (usize, Span)> {
+    calls_of(document).levels()
 }
 
 /// Each call of `document` whose subcell would stand at a level beyond
 /// `depth`, the block's `subcell_depth`, which bounds the levels of its
 /// subcells that its build draws (`ledare_block`): a diagnostic at the call,
 /// naming the subcell, its caller and the depth that its block needs, in
-/// every variant, as its level is the same in each ([`levels`]).
+/// every variant, as its level is the same in each
+/// (`cuts::Calls::beyond`).
 pub fn beyond(document: &Document, depth: usize) -> Vec<Diagnostic> {
-    let levels = levels(document);
-    let deepest = levels.values().map(|(level, _)| *level).max().unwrap_or(0);
-    let mut found: Vec<Diagnostic> = Vec::new();
-    for subcell in &document.subcells {
-        for callee in calls(&subcell.layout) {
-            let Some(&(level, _)) = levels.get(&callee.value) else {
-                continue;
-            };
-            if level > depth {
-                found.push(Diagnostic::new(
-                    callee.range,
-                    format!(
-                        "`{}()` is called from the subcell `{}`, at level {level} of the \
-                         block's subcells, but the block's `subcell_depth` is {depth}, the \
-                         levels that its build draws: nesting {deepest} levels deep needs \
-                         `subcell_depth = {deepest}` on the block (`ledare_block`)",
-                        callee.value, subcell.name.value
-                    ),
-                ));
-            }
-        }
-    }
-    found.sort_by_key(|d| (d.range.start, d.range.end));
-    found
+    calls_of(document)
+        .beyond(depth)
+        .into_iter()
+        .map(diagnostic)
+        .collect()
 }
 
 /// `name` and the subcells that it calls, at every level, of `parts`, by
@@ -490,10 +509,10 @@ pub(crate) fn subtree<'a>(name: &'a str, parts: &BTreeMap<&'a str, &'a Part>) ->
 /// The subcells that `variant`, a layout's in a variant, calls, in the
 /// order of its rows.
 pub(crate) fn callees(variant: &Variant) -> Vec<String> {
-    Drawn::of(variant)
-        .subcells
+    drawing(variant, Span::default())
+        .calls
         .into_iter()
-        .map(|(name, _)| name)
+        .map(|call| call.subcell)
         .collect()
 }
 
@@ -629,10 +648,10 @@ pub(crate) fn unplaced_paths(
 /// those in its own rows of cells, and those that the subcells that it calls
 /// own, of `parts`, which own their own callees'.
 pub(crate) fn placed(variant: &Variant, parts: &[&Part]) -> Vec<String> {
-    let mut found: Vec<String> = Drawn::of(variant)
+    let mut found: Vec<String> = drawing(variant, Span::default())
         .instances
         .into_iter()
-        .map(|(instance, _)| instance)
+        .map(|instance| instance.name)
         .collect();
     let called = callees(variant);
     for part in parts.iter().filter(|p| called.contains(&p.name)) {
@@ -696,40 +715,22 @@ fn unrowed_in(
 /// The checks across `document`'s call tree in a variant (stick_format.md,
 /// "Subcells", "Each variant checks"), of `block`, its own layout there,
 /// and `subcells`, each subcell that it calls there with its layout and
-/// its part, against `facts`, the block's:
+/// its part, against `facts`, the block's: the rules of the crate `cuts`
+/// (`cuts::Tree::check`) over the call tree's [`summary`], each refusal at
+/// its place in the text, then the front end's own: the placed blocks whose
+/// groups each diagram's statements name by path, which it must place
+/// ([`unplaced_paths`]), as a derived source's are checked too, and the
+/// names that a subcell's derived source would bind twice
+/// ([`bound_twice`]).
 ///
-/// - the block's layout and its subcells draw each device, and place each
-///   instance, of the block's circuit in exactly one diagram: a device that
-///   two draw is refused at the second's row, and one that none draws at
-///   the block's layout (proposals/stick_hierarchy.md, "What a subcell is
-///   drawn and checked against"). A diagram without subcells leaves that to
-///   `Layout.finish`, which counts the devices that the cell draws, as
-///   before;
-/// - a subcell is named as no device or instance of the block's circuit, as
-///   its row places it as an instance of its name, which the placement, the
-///   drawing and the flatten would take for the circuit's;
-/// - a subcell pins, or passes through, each net that crosses its cut, and
-///   pins no other, as no parent would join it, at every level: a subcell
-///   that a subcell calls is its placer's to join, as one that the block
-///   calls is the block's;
-/// - no pair of the schematic's, symmetric or mirrored, is split between
-///   two diagrams, which the rows' placement, checking each diagram's rows
-///   alone, wouldn't see, a subcell and one that it calls among them, as
-///   each is solved apart; and a subcell that draws a pair, itself or
-///   through the subcells that it calls, has a real axis ([`Part::axis`]),
-///   composed level by level, as the rows' check of its pairs is silent
-///   without one;
-/// - a subcell states no `pins_at`, as its pins are its placer's to join,
-///   at no edge of the block's; no row of cells, the block's or a
-///   subcell's, turns a quarter one that draws a pair, itself or through
-///   the subcells that it calls, never; and
-///   it waives, by `allow_unrelated_conductors`, only a matched group that
-///   it draws whole itself: a group that several diagrams draw, a subcell
-///   and one that it calls among them, is the block's own layout's to
-///   waive, as the block's cell is where matching measures it;
-/// - no name of a subcell's own, a formula's or a label's, is a top-level
-///   formula that its formulas read (its `globals`), which its derived
-///   source, printed apart, would bind twice ([`crate::print::derived`]).
+/// The rules: the block's layout and its subcells draw each device, and
+/// place each instance, of the block's circuit exactly once between them;
+/// no pair is split between two diagrams; a subcell is named after no
+/// device or instance of the circuit; it pins, or passes through, each net
+/// that crosses its cut, and pins no other, at every level; one that draws
+/// a pair, itself or through its callees, has a real axis ([`Part::axis`])
+/// and is turned no quarter; and it states no `pins_at`, and waives only a
+/// matched group that it draws whole itself.
 ///
 /// Only the subcells of the call tree in the variant are checked there
 /// ([`active`]), as only they are drawn there.
@@ -739,72 +740,43 @@ pub(crate) fn check_tree(
     subcells: &[variant::Subcell],
     facts: &Facts,
 ) -> Vec<Diagnostic> {
-    let mut found = Vec::new();
-    // Each diagram's name, the block's own layout first.
-    let names: Vec<String> = std::iter::once("the block's own layout".to_string())
-        .chain(subcells.iter().map(|s| format!("the subcell `{}`", s.name)))
+    let mut found: Vec<Diagnostic> = summary(document, block, subcells, facts)
+        .check()
+        .into_iter()
+        .map(diagnostic)
         .collect();
-    let variants: Vec<&Variant> = std::iter::once(block)
-        .chain(subcells.iter().map(|s| &s.variant))
-        .collect();
-    // Each device and instance, the diagram that draws it first and its row.
-    let mut owner: BTreeMap<String, (usize, Span)> = BTreeMap::new();
-    for (k, variant) in variants.iter().enumerate() {
-        let drawn = Drawn::of(variant);
-        for (what, list) in [("draws", &drawn.devices), ("places", &drawn.instances)] {
-            for (name, range) in list {
-                match owner.get(name) {
-                    Some(&(first, _)) if first != k => found.push(Diagnostic::new(
-                        *range,
-                        format!(
-                            "{name:?} is drawn by {} too: the block's layout and its subcells \
-                             draw each device and place each instance once between them, and \
-                             {} {what} it here",
-                            names[first], names[k]
-                        ),
-                    )),
-                    Some(_) => {}
-                    None => {
-                        owner.insert(name.clone(), (k, *range));
-                    }
-                }
-            }
-        }
-    }
-    if !document.subcells.is_empty() {
-        for name in facts.devices.keys() {
-            if !owner.contains_key(name) {
-                found.push(Diagnostic::new(
-                    document.layout.range,
-                    format!(
-                        "{name:?} is drawn by no diagram: a diagram with subcells draws each \
-                         device and places each instance of its block's circuit exactly once, \
-                         in the block's own layout or in a subcell that it calls"
-                    ),
-                ));
-            }
-        }
-    }
-    for (a, b) in &facts.pairs {
-        let (Some(&(x, at_a)), Some(&(y, at_b))) = (owner.get(a), owner.get(b)) else {
-            continue;
-        };
-        if x == y {
-            continue;
-        }
-        // At the row of the later diagram's.
-        let range = if y > x { at_b } else { at_a };
-        found.push(Diagnostic::new(
-            range,
-            format!(
-                "the pair {a:?} and {b:?} is split between {} and {}: a pair stands in one \
-                 diagram, about its axis, as no statement holds a point of one solve against one \
-                 of another",
-                names[x.min(y)],
-                names[x.max(y)]
-            ),
+    // The blocks whose groups each diagram's statements name by path: those
+    // that it places, itself or through the subcells that it calls.
+    let every: Vec<&Part> = subcells.iter().map(|s| &s.part).collect();
+    found.extend(unplaced_paths(
+        "the block's own layout",
+        block,
+        &placed(block, &every),
+    ));
+    for subcell in subcells {
+        found.extend(unplaced_paths(
+            &format!("the subcell `{}`", subcell.name),
+            &subcell.variant,
+            &subcell.part.instances,
         ));
     }
+    found.extend(bound_twice(document, subcells));
+    found
+}
+
+/// `document`'s call tree in a variant as the crate `cuts` reads it, of
+/// `block`, its own layout there, and `subcells`, each subcell that it calls
+/// there with its layout and its part, against `facts`, the block's
+/// circuit: each layout's drawing, each item at its place in the text, and
+/// each subcell's cut, its ports its part's, each with what joins it on the
+/// other side of the cut, that the block's circuit or the metal of the
+/// drawings outside it shows ([`metal_outside`]).
+fn summary(
+    document: &Document,
+    block: &Variant,
+    subcells: &[variant::Subcell],
+    facts: &Facts,
+) -> cuts::Tree<Span> {
     let drawings: Vec<(&str, &Variant)> = subcells
         .iter()
         .map(|s| (s.name.as_str(), &s.variant))
@@ -813,47 +785,26 @@ pub(crate) fn check_tree(
         .iter()
         .map(|s| (s.name.as_str(), &s.part))
         .collect();
-    for (k, subcell) in subcells.iter().enumerate() {
-        // Its diagram's number, after the block's own layout's.
-        let k = k + 1;
+    let cut = |subcell: &variant::Subcell| -> cuts::Cut<Span> {
         let part = &subcell.part;
-        let written = document.subcell(&subcell.name);
-        let at = written.map_or(Span::new(0, 0), |s| s.name.range);
-        if let Some(device) = facts.devices.get(&subcell.name) {
-            found.push(Diagnostic::new(
-                at,
-                format!(
-                    "the subcell `{0}` is named after {1} in the block's circuit, `{0}`: the row \
-                     that calls it places it as an instance of its name, which the placement, \
-                     the drawing and the flatten would take for the circuit's, so name the \
-                     subcell otherwise",
-                    subcell.name,
-                    device.kind.what()
-                ),
-            ));
-        }
+        let at = document
+            .subcell(&subcell.name)
+            .map_or(Span::new(0, 0), |s| s.name.range);
         let metal = metal_outside(&subtree(&subcell.name, &parts), block, &drawings);
-        let exports = subcell.variant.exports();
         let owned: BTreeSet<&str> = part
             .devices
             .iter()
             .chain(&part.instances)
             .map(String::as_str)
             .collect();
-        for net in &part.ports {
-            if exports.contains(net) {
-                continue;
-            }
-            let why = outside(net, &owned, facts, &metal).unwrap_or_default();
-            found.push(Diagnostic::new(
-                at,
-                format!(
-                    "{net:?} crosses the cut of the subcell `{}`, as {why}: the subcell pins it, \
-                     or passes it through (`pass_through`), and it does neither",
-                    subcell.name
-                ),
-            ));
-        }
+        let ports = part
+            .ports
+            .iter()
+            .map(|net| cuts::Port {
+                net: net.clone(),
+                why: outside(net, &owned, facts, &metal).unwrap_or_default(),
+            })
+            .collect();
         // Its wires', rails', columns' and straps' pins.
         let pins = subcell
             .variant
@@ -868,151 +819,60 @@ pub(crate) fn check_tree(
             .chain(
                 all_straps(&subcell.variant)
                     .map(|strap| (&strap.net, strap.pin.is_some(), strap.range)),
-            );
-        for (net, pinned, range) in pins {
-            if pinned && !part.ports.contains(net) {
-                found.push(Diagnostic::new(
-                    range,
-                    format!(
-                        "this pin is of {net:?}, which crosses no cut of the subcell `{}`: \
-                         nothing on the other side joins {net:?}, no device that it doesn't \
-                         own, no metal of the rest of the block's drawing and no port of the \
-                         block, so no parent would join the pin",
-                        subcell.name
-                    ),
-                ));
-            }
-        }
-        if !part.axis
-            && let Some((a, b)) = facts
-                .pairs
-                .iter()
-                .find(|(a, b)| part.owns(a) && part.owns(b))
-        {
-            // Drawn by a subcell that it calls, at some level, rather than
-            // by its own rows.
-            let through = owner
-                .get(a.as_str())
-                .map(|&(o, _)| o)
-                .filter(|&o| o != k)
-                .map(|o| format!(", which {} draws,", names[o]))
-                .unwrap_or_else(|| ",".to_string());
-            found.push(Diagnostic::new(
-                at,
-                format!(
-                    "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no axis: a \
-                     subcell that draws a pair has a real one, at its x = 0, in its one frame, \
-                     through a row whose pattern has a `|`{}, as the rows check its pairs about it",
-                    subcell.name,
-                    if through == "," {
-                        ""
-                    } else {
-                        " or a row of cells that calls a subcell with one"
-                    }
-                ),
-            ));
-        }
+            )
+            .filter(|&(_, pinned, _)| pinned)
+            .map(|(net, _, range)| cuts::Item::new(net, range))
+            .collect();
+        let mut pass_throughs = Vec::new();
+        let mut statements = Vec::new();
         for statement in &subcell.variant.statements {
             match &statement.kind {
-                StatementKind::PinsAt { .. } => found.push(Diagnostic::new(
-                    statement.range,
-                    format!(
-                        "`pins_at` in the subcell `{}`: a subcell's pins are its placer's to \
-                         join, at no edge of the block's, and the block's own layout places the \
-                         block's pins",
-                        subcell.name
-                    ),
-                )),
-                // A placed block's group, which the block draws whole, is
-                // the subcell's to waive where it places the block
-                // ([`unplaced_paths`]).
-                StatementKind::AllowUnrelatedConductors { devices }
-                    if !devices.iter().any(|d| d.contains('/')) =>
-                {
-                    let mut members = devices.clone();
-                    members.sort();
-                    // A member that another diagram draws, a subcell that
-                    // this one calls among them, whose drawing its waiver
-                    // doesn't cover.
-                    let others: Vec<&String> = members
+                StatementKind::PassThrough { ports, .. } => pass_throughs.extend(
+                    ports
                         .iter()
-                        .filter(|d| owner.get(d.as_str()).map(|&(o, _)| o) != Some(k))
-                        .collect();
-                    if let Some(other) = others.first() {
-                        let by = owner
-                            .get(other.as_str())
-                            .map_or("no diagram".to_string(), |&(o, _)| names[o].clone());
-                        found.push(Diagnostic::new(
-                            statement.range,
-                            format!(
-                                "`allow_unrelated_conductors` in the subcell `{}` waives a \
-                                 matched group whose {other:?} {by} draws: a group that several \
-                                 diagrams draw is waived by the block's own layout alone, as \
-                                 matching measures it on the block's cell, and a subcell's \
-                                 waiver covers its own drawing",
-                                subcell.name
-                            ),
-                        ));
-                    }
+                        .map(|port| cuts::Item::new(port, statement.range)),
+                ),
+                StatementKind::PinsAt { .. } => {
+                    statements.push(cuts::Statement::PinsAt(statement.range))
+                }
+                StatementKind::AllowUnrelatedConductors { devices } => {
+                    statements.push(cuts::Statement::Waiver {
+                        members: devices.clone(),
+                        at: statement.range,
+                    })
                 }
                 _ => {}
             }
         }
-    }
-    // The blocks whose groups each diagram's statements name by path: those
-    // that it places, itself or through the subcells that it calls.
-    let every: Vec<&Part> = parts.values().copied().collect();
-    found.extend(unplaced_paths(
-        "the block's own layout",
-        block,
-        &placed(block, &every),
-    ));
-    for subcell in subcells {
-        found.extend(unplaced_paths(
-            &format!("the subcell `{}`", subcell.name),
-            &subcell.variant,
-            &subcell.part.instances,
-        ));
-    }
-    // A subcell turned a quarter, in a row of cells of the block's own
-    // layout or of a subcell's, stands as a turned child block does, its
-    // passives' turns composed with its own by its placer
-    // (layout/subcells.py), but one that draws a pair of the schematic's,
-    // itself or through the subcells that it calls, as its part owns what
-    // they own, is refused for good, as the turn would lay the axis that it
-    // mirrors the pair about across the row's (proposals/stick_hierarchy.md,
-    // "Symmetry across a cut").
-    for thing in variants.iter().flat_map(|variant| &variant.things) {
-        if let Def::Cells(cells) = &thing.def
-            && let Some(subcell) = &cells.subcell
-        {
-            for (name, angle) in &cells.turned {
-                if name != subcell || (*angle != 90 && *angle != 270) {
-                    continue;
-                }
-                let paired = subcells.iter().any(|s| {
-                    &s.name == subcell
-                        && facts
-                            .pairs
-                            .iter()
-                            .any(|(a, b)| s.part.owns(a) && s.part.owns(b))
-                });
-                if paired {
-                    found.push(Diagnostic::new(
-                        thing.range,
-                        format!(
-                            "the subcell `{subcell}` is turned {angle}, but draws a pair of the \
-                             schematic's about its axis: a quarter turn would lay its axis across \
-                             the row's, where it stands with that axis on the row's, about which \
-                             the block's pairs and its fill are mirrored, so turn it 180, or not \
-                             at all"
-                        ),
-                    ));
-                }
-            }
+        cuts::Cut {
+            name: subcell.name.clone(),
+            drawing: drawing(&subcell.variant, at),
+            ports,
+            pins,
+            pass_throughs,
+            axis: part.axis,
+            statements,
         }
+    };
+    cuts::Tree {
+        has_subcells: !document.subcells.is_empty(),
+        devices: facts
+            .devices
+            .iter()
+            .map(|(name, device)| (name.clone(), device.kind.what().to_string()))
+            .collect(),
+        pairs: facts.pairs.clone(),
+        block: drawing(block, document.layout.range),
+        subcells: subcells.iter().map(cut).collect(),
     }
-    // A subcell's own name that its derived source would bind twice.
+}
+
+/// Each name of a subcell's own of `subcells`, a formula's or a label's,
+/// that is a top-level formula that its top-level formulas read (its
+/// `globals`), which its derived source, printed apart, would bind twice
+/// ([`crate::print::derived`]): a diagnostic at the name.
+fn bound_twice(document: &Document, subcells: &[variant::Subcell]) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
     let called = subcells.iter().filter_map(|s| document.subcell(&s.name));
     for subcell in called {
         let own = subcell

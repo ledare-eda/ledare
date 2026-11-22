@@ -7420,9 +7420,9 @@ subcell is drawn and checked against"); the rules are
   Bazel declares each level's template at analysis, before the file is read:
   `stick_declarations --subcell-depth` refuses each call whose subcell would
   stand deeper, at the call, naming the depth that the block needs
-  (`stick_frontend::beyond`), from the file's calls in every variant alike, so
-  that one variant's `when` neither hides nor shows the refusal. `stick_check`,
-  which knows no block, checks any depth.
+  (`stick_frontend::beyond`, the crate `cuts`' `Calls::beyond`), from the file's
+  calls in every variant alike, so that one variant's `when` neither hides nor
+  shows the refusal. `stick_check`, which knows no block, checks any depth.
 - **A subcell is resolved against the block's whole circuit with its part's
   ports as the ports** (`Facts::of_part`): its `pass_through` passes those, and
   its pins stand at no edge of the block's. A subcell pins, or passes through,
@@ -7430,9 +7430,11 @@ subcell is drawn and checked against"); the rules are
   callers' rows of cells take as their contacts. A derived source takes its
   boundary from its part, which the file's front end found from both sides of
   the cut, as the derived source alone can't.
-- **The tree's checks** (`parts::check_tree`), in each variant: in a diagram
-  with subcells, each device and instance of the block's circuit drawn by
-  exactly one diagram, one that none draws refused at the block's layout
+- **The tree's checks** (`parts::check_tree`, the crate `cuts`' rules over the
+  front end's summary of the tree: "The rules that hold a call tree of subcells
+  together are one crate's, ..."), in each variant: in a diagram with subcells,
+  each device and instance of the block's circuit drawn by exactly one diagram,
+  one that none draws refused at the block's layout
   (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against"),
   as a subcell's drawing counts only what it owns; a diagram without subcells
   leaves the device that it doesn't draw to `finish`, as before. Each crossing
@@ -7540,6 +7542,42 @@ end finds the part, and `stick_check`, a front end's tool, reads it, where the
 expansion's targets are invisible to the front end); merging a subcell's waiver
 into the block's by device names (it would excuse the parent's geometry over the
 subcell's gates, which the subcell never saw).
+
+**The rules that hold a call tree of subcells together are one crate's, `cuts`
+(ledare/layout/cuts), over a neutral summary of each cut that each front end
+fills, with the ports as it found them and each item at its place; the rules
+read no front end's syntax tree.** Stick's front end fills the summary from a
+diagram's parse (frontend/parts.rs, `summary`), and a procedural layout's host
+is to fill it from its script's declarations, so that the two share one
+implementation (Phase 3 of
+[proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md) as near-IR, the
+user's decision of 2026-11-22). There are two summaries: the call tree whatever
+the variant (`Calls`), each call at its place, of which the crate gives the
+levels and the calls beyond the block's depth; and the tree in one variant
+(`Tree`): the circuit's devices, what each is and its pairs, whether the layout
+is cut at all, and each layout's drawing, the devices of its own rows, the
+instances of its rows of cells and its calls, each at its row and a call with
+its turn, and each subcell's cut, its ports, each with what joins it on the
+other side, its pins and pass-throughs, whether it has a real axis, and its
+`pins_at` and waivers. What a subcell owns through its callees the crate derives
+(`Tree::owns`). Each refusal stands at the place of what it is about, which the
+items carry as the front end's own kind of place, so that a diagram's
+diagnostics keep their spans, and with them the goldens and the failure places
+that read them. The ports stay each front end's to find, as each reads a cut by
+its own rule: Stick from the metal on either side of it ("A subcell's part is a
+cut of its block's circuit, ..."), a script from its declarations, as a parent's
+metal exists only after the subcell's cell does. A rule of one front end's alone
+stays with it, as the names that a subcell's derived source would bind twice,
+Stick's (`bound_twice`); so, until a script names placed blocks' groups by path,
+does the check that a statement names only blocks that its layout places
+(`unplaced_paths`), which Stick runs on a derived source alone too. *Rejected:*
+a second copy of the rules in the host (the user's point against duplicated
+complex rules: two copies drift); the rules over Stick's `Variant` or `Document`
+(the host may depend on neither Stick's front end nor its expansion); the crate
+finding the ports (each front end reads its cut otherwise); a refusal's place
+looked up in a front end's tree (a script's host has no Stick tree, and the
+summary carries each place); the pairs given per cut (a pair split between two
+cuts is neither's).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
