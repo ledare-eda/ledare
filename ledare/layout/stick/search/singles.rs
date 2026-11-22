@@ -1,6 +1,6 @@
 //! Single edits from a strict draw's geometry: the search's second
 //! proposer, beside the freed solves, and what pruning reads its proposals
-//! by (proposals/stick_blocks.md, step 6b).
+//! by (proposals/done/stick_blocks.md, step 6b).
 //!
 //! Of each list of the diagram, its neighbours alone, so that their number
 //! grows with the tracks, not with their pairs:

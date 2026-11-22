@@ -372,16 +372,16 @@ sizes were tried for that range.
 
 ### The stick diagram
 
-The block draws from `folded_cascode.stk` (proposals/stick_blocks.md, step 5),
-which writes the rows and the routing that its picture drew, the constructions
-that the sections below describe. Its cell is **40.74 × 93.975 µm (3829 µm²)**,
-3.9 % smaller than the picture's 40.74 × 97.81 µm (3985 µm²): the lowering,
-which derives the rows' gaps in its one solve, packs them nearer. Before layout
-the spec's figures are unchanged but for the gradients' (within 0.3 %), which
-read the fingers' places, and after layout each is within 0.2 % of the
-picture's, the seven that the block lists (`postlayout`) still short by as much.
-The sign-off's ratings are unchanged, its route end pads (DMF.5) leaving 88
-landings without a pad where the picture left 68, and the symmetry test's
+The block draws from `folded_cascode.stk` (proposals/done/stick_blocks.md, step
+5), which writes the rows and the routing that its picture drew, the
+constructions that the sections below describe. Its cell is **40.74 × 93.975 µm
+(3829 µm²)**, 3.9 % smaller than the picture's 40.74 × 97.81 µm (3985 µm²): the
+lowering, which derives the rows' gaps in its one solve, packs them nearer.
+Before layout the spec's figures are unchanged but for the gradients' (within
+0.3 %), which read the fingers' places, and after layout each is within 0.2 % of
+the picture's, the seven that the block lists (`postlayout`) still short by as
+much. The sign-off's ratings are unchanged, its route end pads (DMF.5) leaving
+88 landings without a pad where the picture left 68, and the symmetry test's
 nearest point is 44 % of its tolerance, where the picture's was 61 %.
 
 **What it writes beyond the picture:**
@@ -403,13 +403,13 @@ nearest point is 44 % of its tolerance, where the picture's was 61 %.
   the two that cross, their runs ending apart by `m2`'s spacing at the axis
   (decisions/routing.md, "Nets that cross the axis cross on four `m2` tracks,
   ..."). Once the lowering's draw pass held the bounds that its decide pass read
-  (proposals/lowering_objective.md, step 2), the folding nodes' crossing stood
-  0.19 µm higher, `fc3` 0.14 µm below `ibias`'s diode vias' pads, too near to
-  pass under them: its ends stepped out from under the pads, to 0.78 µm either
-  side of the axis, and the pads then faced `f2`'s crossing run on the track
-  below, so that `f1`'s and `f2`'s capacitances to `ibias` came 107 % of the
-  symmetry test's tolerance apart, and to `tail`, below the crossing, 51 %. So
-  the diagram holds the pads above `fc3`'s wires, by two orders,
+  (proposals/done/lowering_objective.md, step 2), the folding nodes' crossing
+  stood 0.19 µm higher, `fc3` 0.14 µm below `ibias`'s diode vias' pads, too near
+  to pass under them: its ends stepped out from under the pads, to 0.78 µm
+  either side of the axis, and the pads then faced `f2`'s crossing run on the
+  track below, so that `f1`'s and `f2`'s capacitances to `ibias` came 107 % of
+  the symmetry test's tolerance apart, and to `tail`, below the crossing, 51 %.
+  So the diagram holds the pads above `fc3`'s wires, by two orders,
   `above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image: 23.0
   % and 17.0 %, for 11 µm² more area.
 - **`fc0`'s wires above `tail1`'s vias.** The folding nodes' crossing stands
@@ -417,7 +417,7 @@ nearest point is 44 % of its tolerance, where the picture's was 61 %.
   rise past it. The frame keeps the tracks' wires in their written order, not
   their joins' pads, so nothing stated holds those pads below `fc0`'s wires, the
   order that Ledare's crossings cases state for their lowest tracks
-  (proposals/lowering_objective.md, step 7). The diagram states it,
+  (proposals/done/lowering_objective.md, step 7). The diagram states it,
   `above(fc0, tail1_left, layers = ["m2"])` and its mirror image, as a guard:
   the lowering already stands them so. The cell draws the same shapes, which its
   layout golden holds, though 42 of its GDS file's 4,813 elements are written in

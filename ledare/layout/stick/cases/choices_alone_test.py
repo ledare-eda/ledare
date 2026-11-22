@@ -16,7 +16,7 @@ which a statement of single cuts splits into a choice of one via each
 orders, and on stacks of rows with gaps that the lowering may widen.
 
 Its cases are the pictures' list's, each with its inventory measured anew
-on the case (proposals/stick_blocks.md, 7d); choices_alone_sharding_test.py
+on the case (proposals/done/stick_blocks.md, 7d); choices_alone_sharding_test.py
 holds that the buckets deal every choice to one shard. Its
 arguments give the diagrams and Stick's programs
 (fixture_goldens.configured).

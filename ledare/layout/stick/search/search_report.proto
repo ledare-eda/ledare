@@ -1,6 +1,6 @@
 // The search's report: what `stick_search` tried of a block's diagram in
 // every declared variant, how each candidate fared, and the proposal that it
-// makes (proposals/stick_blocks.md, step 6b). The search writes it in
+// makes (proposals/done/stick_blocks.md, step 6b). The search writes it in
 // binary, which framework_tests' runner writes as text, report.txtpb,
 // beside the proposal's text and its diff.
 //

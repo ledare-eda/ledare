@@ -391,7 +391,7 @@ impl Discovery {
 /// and the solve's own variables that place a coordinate, which the
 /// coordinates determine. The drawing request draws that point, checking it
 /// against every row of its model, and solves nothing
-/// (docs/proposals/lowering_objective.md, "The drawing request draws the
+/// (docs/proposals/done/lowering_objective.md, "The drawing request draws the
 /// decided point").
 #[derive(Clone, Debug)]
 pub struct Decision {
@@ -418,7 +418,7 @@ pub struct Decision {
 /// that it took, which the draw pass holds as the decide pass read them,
 /// rather than reading them again on the rows as placed, where its proofs
 /// and its choices' one option would read them otherwise
-/// (`DecidedBounds`; docs/proposals/lowering_objective.md, "One
+/// (`DecidedBounds`; docs/proposals/done/lowering_objective.md, "One
 /// derivation"): each bound of an access's landing by native metal in its
 /// lane (`landings`, `LandingBound`), in the order read, and each via's
 /// rooms of its end pads about its point, by the via's name (`rooms`), in
@@ -610,7 +610,7 @@ pub struct Objective {
 /// (`DecidedLevels`), each as `Objective` defines it: the wire length and
 /// the reach of the cell's bounded edges, in nm. The draw pass is to draw
 /// what the decide pass decided, so a drawing's two are meant to be these
-/// (docs/proposals/lowering_objective.md, "Step 1 in detail").
+/// (docs/proposals/done/lowering_objective.md, "Step 1 in detail").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DecidedLevels {
     pub wire_length: i64,
@@ -711,7 +711,7 @@ pub struct SideTaken {
 /// and stated as a drawing reports one (`side`), which the draw pass holds
 /// as it holds a statement of the side, so that the side is chosen once,
 /// with the rooms, the orders and the gaps, and the draw pass chooses none
-/// (docs/proposals/lowering_objective.md, step 3); and whether the solve
+/// (docs/proposals/done/lowering_objective.md, step 3); and whether the solve
 /// chose it among two sides or more (`open`), which the drawing reports,
 /// rather than the differences leaving it one, which no statement need
 /// pin, as a decide pass is left that one again.

@@ -12,7 +12,7 @@ and drain, keeps one terminal (tools/magic's extresist_tied_terminals.patch
 and extract_tied_terminal_areas.patch).
 
 As the pictures' dummy_switches_check_test.py holds their pictures, which
-stays until step 7h (proposals/stick_blocks.md).
+stays until step 7h (proposals/done/stick_blocks.md).
 
 Usage: dummy_switches_check_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>

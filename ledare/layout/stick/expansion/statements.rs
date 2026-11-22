@@ -1,7 +1,7 @@
 //! A stick diagram's statements as the layout's (statements.proto), which
 //! its caller states on the layout as `Layout.state` states a picture's
 //! (stick_format.md, "Other statements" and "Stating a choice";
-//! proposals/stick_blocks.md, step 2f): each is today's statement of its
+//! proposals/done/stick_blocks.md, step 2f): each is today's statement of its
 //! name, with its meaning.
 //!
 //! - [`rows_statements`]: those that the rows draw by, `least_spaces` of

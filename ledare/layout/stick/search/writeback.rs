@@ -2,7 +2,7 @@
 //! edits of the diagram's text (stick_format.md, "Editing tracks"), which
 //! `stick_frontend::edit` makes and checks, so that every proposal is a
 //! text that the front end accepts, lowered strictly
-//! (proposals/stick_blocks.md, step 6b).
+//! (proposals/done/stick_blocks.md, step 6b).
 //!
 //! Of each list of freed tracks, by the heights at which the lowering stood
 //! each wire, a wire by its run's stops, so a wire without a horizontal

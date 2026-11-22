@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the
 voltage divider (blocks/voltage_divider), which draws from its own
 diagram, voltage_divider.stk: the counterparts on Stick of what its
-pictures' test held (proposals/stick_blocks.md, "A port, steps 4 and 5"),
+pictures' test held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"),
 each drawn in the test's process as a tool draws the block
 (ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or
 from a copy changed in memory, at each chain that its targets declare on
@@ -20,7 +20,7 @@ each PDK:
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell, its widths and cuts included.
 
-What its pictures' edit tools did has none (proposals/stick_blocks.md,
+What its pictures' edit tools did has none (proposals/done/stick_blocks.md,
 Acceptance, "The pictures' removal, step 7"). What it says elsewhere is
 held elsewhere: its routing as expanded by stick_expansions_golden, the
 cells that the harness lowers, with DRC and LVS, by

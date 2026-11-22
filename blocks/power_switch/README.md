@@ -126,7 +126,7 @@ The layout passes DRC and LVS on both PDKs.
 ### The diagram against the picture
 
 The block drew from a routing picture until the port to its stick diagram
-(docs/proposals/stick_blocks.md, step 5), which framework_tests'
+(docs/proposals/done/stick_blocks.md, step 5), which framework_tests'
 `stick_pictures_test` held to the picture first. The diagram states what the
 picture did, but for two things that a diagram can't say as the picture did:
 

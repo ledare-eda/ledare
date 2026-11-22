@@ -141,8 +141,8 @@ and at the port:
 Before layout they didn't move: 166 and 185 ps, rising and falling, and 403 fJ
 on sky130A; 253 and 266 ps and 1509 fJ on gf180mcuD. Since the lowering's
 lengths are one level
-([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
-the inverter's cell on gf180mcuD is 335 nm narrower, and the buffer, which
+([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
+7), the inverter's cell on gf180mcuD is 335 nm narrower, and the buffer, which
 places it, 106.0 µm² rather than 110.8; after layout its rising delay is 297.4
 ps rather than 296.4, its falling delay 304.0 ps rather than 303.1 and its
 energy 1636 fJ rather than 1634, and the sign-off's route end pads leave 20

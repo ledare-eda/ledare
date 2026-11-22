@@ -28,9 +28,9 @@ c5894ed1b and from measurements on the 45 block layouts that lower, which
 [the appendix](#appendix-the-measurements) gives with their commands, and
 revised after !914's review: the decide pass's one complete solve in place of a
 settled second stage, the guard rings investigated, and the probes published. It
-follows [lowering.md](lowering.md), whose steps made the lowering one pure solve
-with open choices, and it answers what that proposal left: the solve is run in
-stages whose models differ, and its objective was never examined.
+follows [lowering.md](../lowering.md), whose steps made the lowering one pure
+solve with open choices, and it answers what that proposal left: the solve is
+run in stages whose models differ, and its objective was never examined.
 
 ## The premises
 
@@ -53,10 +53,10 @@ The user's, which every decision here keeps:
   from its stick diagram, draws another cell when six of the sides that its
   drawing reports are stated back. `derived_gaps_test` excepts them
   (`UNREPRODUCED_SIDES`), and
-  [decisions/routing.md](../decisions/routing.md#routing-statements), "A pad's
-  side is stated by `side`, ...", records the limit. A first repair, the decide
-  pass's sides carried into the draw pass, broke six of Ledare's own invariant
-  tests and was dropped.
+  [decisions/routing.md](../../decisions/routing.md#routing-statements), "A
+  pad's side is stated by `side`, ...", records the limit. A first repair, the
+  decide pass's sides carried into the draw pass, broke six of Ledare's own
+  invariant tests and was dropped.
 - **The cause is not the sides.** The draw pass is described as "the lowering
   with every choice stated on the rows pinned". It isn't: it assembles its
   constraints again, and reads some of them otherwise than the decide pass did.
@@ -96,7 +96,7 @@ Two parts, the first the more important:
 
 Out of scope: topology, layers and detours, which stay above the lowering; a
 lowering that models specs, which
-[decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals),
+[decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals),
 "The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract ...", rejects; the rows' placement, which stays
 the caller's; and the lockfile of lowering.md's step 7.
@@ -355,7 +355,7 @@ Where the two models differ today, the drawing holds the decide pass's bounds
 layouts' wires by what their draw passes gained, 13.1 µm of the folded cascode's
 2.1 mm. Bounds exact for each option would keep today's wires and might narrow
 gaps, at the cost of rows by option for the orders' distances, which
-[decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals)
+[decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals)
 bounded by all rooms on purpose, so that pinning a room frees no order; they
 wait for step 6 to show a gap that they would narrow.
 
@@ -657,7 +657,7 @@ chooses the vias' rooms, the orders and the gaps between the rows
 (`assembly::decide`, which ends at the point that `Constraints::decide` gives).
 Among that solve's levels are the wire length and the reach of the cell's
 bounded edges, as
-[decisions/routing.md](../decisions/routing.md#routing-on-placed-terminals),
+[decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals),
 "The lowering's objective is lexicographic: ...", defines them. A draw pass then
 solves the coordinates again, in a drawing request on the rows as the caller
 placed them again or, where no row moves, in the same request, and the drawing
@@ -1111,7 +1111,7 @@ of them whose cell grows at all, by more than 0.1 % in brackets:
 
 No entry is edited by this proposal; each step edits those that it changes.
 
-- [decisions/routing.md, Routing on placed terminals](../decisions/routing.md#routing-on-placed-terminals):
+- [decisions/routing.md, Routing on placed terminals](../../decisions/routing.md#routing-on-placed-terminals):
   - "The lowering decides every open choice inside one solve, ...": one model
     too; the coordinates' ties are that solve's, and nothing is settled before
     its point is final (step 4).
@@ -1127,20 +1127,21 @@ No entry is edited by this proposal; each step edits those that it changes.
     a room, an order, a gap, a side, and the paragraph on the sides' ties (step
     3); the lengths' level, K and the box, and the line ends kept before it
     (step 7).
-- [Native rows and frames](../decisions/routing.md#native-rows-and-frames), "A
-  gap between native rows is pinned, or at least a value, ...": what an `auto`
-  gap is and the rejected weighted sum, with what question 4 changed (step 7).
-- [The lowering](../decisions/routing.md#the-lowering): "Budget the metric
+- [Native rows and frames](../../decisions/routing.md#native-rows-and-frames),
+  "A gap between native rows is pinned, or at least a value, ...": what an
+  `auto` gap is and the rejected weighted sum, with what question 4 changed
+  (step 7).
+- [The lowering](../../decisions/routing.md#the-lowering): "Budget the metric
   solve's work ...", the most that a layout takes (step 4); "A clearance proof
   is sought only where a pass draws ...", which request proves (step 4).
-- [Routing statements](../decisions/routing.md#routing-statements): "A pad's
+- [Routing statements](../../decisions/routing.md#routing-statements): "A pad's
   side is stated by `side`, ...", whose paragraph on sides that don't reproduce
   goes, and whose report is the decide pass's (step 3); "The lowering keeps the
   room of the end pad ...", the line ends and the crossed stacks (steps 7, 8).
-- [decisions/rows.md](../decisions/rows.md): that the placed rows give a ring's
-  conductor pieces their edges (step 5).
-- [lowering.md](../lowering.md), "The lowering's choices and their statements":
-  the objective, and a side's default.
+- [decisions/rows.md](../../decisions/rows.md): that the placed rows give a
+  ring's conductor pieces their edges (step 5).
+- [lowering.md](../../lowering.md), "The lowering's choices and their
+  statements": the objective, and a side's default.
 
 ## Not chosen
 

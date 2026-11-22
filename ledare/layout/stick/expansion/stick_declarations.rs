@@ -1,5 +1,5 @@
 //! Writes the rows' declarations of a stick diagram in one variant of its
-//! block (proposals/stick_blocks.md, step 1): reads the diagram, evaluates
+//! block (proposals/done/stick_blocks.md, step 1): reads the diagram, evaluates
 //! its formulas in the variant, resolves it there with every check of
 //! stick_format.md's "Each variant checks", and writes the declarations
 //! that the rows' placement reads, a binary `ledare.rows.Declarations`

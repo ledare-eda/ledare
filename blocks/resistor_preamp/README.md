@@ -334,14 +334,14 @@ tap vss
 ([stick_format.md](../../docs/stick_format.md)), which its BUILD names as its
 `layout`: the build's actions place these rows natively and lower the routing
 that the diagram writes on them, with no Python of the block's
-([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5). It
-was written from the routing picture that drew the block until November 21,
-2026, and held to it before it became the layout ("The stick diagram", below).
-They are the rows that the rows engine drew for the parameter file's circuit,
-each row of transistors with a dummy at each end as before, and the loads as a
-row of their own above them: one drawing of their six strips, centred on the
-axis, with one substrate tap for both, its body, as matched resistors are drawn,
-rather than an array over each output's column
+([proposals/done/stick_blocks.md](../../docs/proposals/done/stick_blocks.md),
+step 5). It was written from the routing picture that drew the block until
+November 21, 2026, and held to it before it became the layout ("The stick
+diagram", below). They are the rows that the rows engine drew for the parameter
+file's circuit, each row of transistors with a dummy at each end as before, and
+the loads as a row of their own above them: one drawing of their six strips,
+centred on the axis, with one substrate tap for both, its body, as matched
+resistors are drawn, rather than an array over each output's column
 ([composition.md](../../docs/proposals/done/composition.md), section 3 and
 decision 4). The input pair is a cross-coupled quad: M1 and M2 each have a
 quarter of their sixteen fingers in each of four places, two in each row and one
@@ -421,12 +421,12 @@ reference's sources; and, below the reference, 0.095, 0.405, 0.2, 0.2 and 0.405
 current gaps (`:resistor_preamp_stick_test` in framework_tests).
 
 The cell is 16.58 × 43.675 µm (724.13 µm²) since the lowering's lengths are one
-level ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step
-7): 1.2 µm narrower and 0.2 µm taller, with 3.4 µm less wire, than the 17.78 ×
-43.475 µm (772.99 µm²) that it was before, under the rows' span's strict order.
-That cell was 12.6 % smaller than the picture's 19.54 × 45.245 µm (884.09 µm²):
-1.76 µm narrower, as the lowering stands the columns beside the quad 0.615 to
-0.83 µm apart, their vias' two cuts one above the other, where the picture's
+level ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+step 7): 1.2 µm narrower and 0.2 µm taller, with 3.4 µm less wire, than the
+17.78 × 43.475 µm (772.99 µm²) that it was before, under the rows' span's strict
+order. That cell was 12.6 % smaller than the picture's 19.54 × 45.245 µm (884.09
+µm²): 1.76 µm narrower, as the lowering stands the columns beside the quad 0.615
+to 0.83 µm apart, their vias' two cuts one above the other, where the picture's
 stood 1.03 µm apart, their two cuts side by side; and 1.77 µm shorter, by the
 derived gaps above. Before the stick diagram, the picture's cell was 18.73 ×
 51.175 µm (958.51 µm²) with the matched devices' li 0.12 µm past their mcons
@@ -472,9 +472,9 @@ The diagram says what the picture said, as `stick_pictures_test` held it before
 it became the layout, but that it lands each of the loads' terminals once, where
 the picture landed each twice, one each side of its label, a cut of `via1` each:
 a diagram joins a terminal by one via, whose `cuts` is its room
-(proposals/stick_blocks.md, "What a picture says that a stick diagram can't"),
-as the voltage divider's heads on gf180mcuD showed. Beyond the picture it states
-what the picture's drawing held:
+(proposals/done/stick_blocks.md, "What a picture says that a stick diagram
+can't"), as the voltage divider's heads on gf180mcuD showed. Beyond the picture
+it states what the picture's drawing held:
 
 - **The crossings' steps by the axis.** The picture drew each crossing's steps
   with their centres 0.14 µm from the axis, and the outer tracks' free ends, the
@@ -494,11 +494,12 @@ what the picture's drawing held:
   parasitics that the symmetry test compared was 19.1 % of its tolerance apart,
   the picture's 17.4 %, for 0.26 µm of the cell's height. Since the lowering's
   lengths are one level
-  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7)
-  it stands the steps there unstated, the same cell, and the diagram states none
-  of the four `left_of`s. Their place is worth 260 nm of height against 47.5 µm
-  of wire, which K = 100 takes and K = 1,000 wouldn't, so a change of K would
-  need them, or a statement of their distance from the axis, again.
+  ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+  step 7) it stands the steps there unstated, the same cell, and the diagram
+  states none of the four `left_of`s. Their place is worth 260 nm of height
+  against 47.5 µm of wire, which K = 100 takes and K = 1,000 wouldn't, so a
+  change of K would need them, or a statement of their distance from the axis,
+  again.
 - **The outputs' straps' width.** One landing on each output's terminal joins
   one strap, which carries the whole tail where the inputs are held apart: at
   `m2`'s least width, 0.14 µm, it carried 1.03 of SKY130's limit, where the

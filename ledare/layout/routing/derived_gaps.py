@@ -189,7 +189,7 @@ def levels_unlike(drawn: Sequence[DrawnGraph]) -> tuple[tuple[int, int], ...]:
     wire length and its bounded edges' reach, in nm, less its decide pass's
     at that pass's point (`DrawnGraph.decided`), where either differs. The
     draw pass is to draw what the decide pass decided, so each is a place
-    where the two passes' models differ (docs/proposals/lowering_objective.md,
+    where the two passes' models differ (docs/proposals/done/lowering_objective.md,
     "What the passes disagree on")."""
     return tuple(
         (
@@ -212,7 +212,7 @@ def points_unlike(
     node that it drew elsewhere than at its decide pass's point
     (`DrawnGraph.decided_points`), by name, with where it drew it and where
     that pass put it, None where one of the two has no point of it. The
-    drawing draws the decided point (docs/proposals/lowering_objective.md,
+    drawing draws the decided point (docs/proposals/done/lowering_objective.md,
     "The invariant"), so each is a place where it doesn't."""
     found: list[tuple[str, tuple[int, int] | None, tuple[int, int] | None]] = []
     for d in drawn:

@@ -483,8 +483,8 @@ strap, on `m1`; and on `m3` the `clkb` bar, W for `vdd`, and O and Q for the
 outputs. No port declares an edge. As the diagram draws it, the cell is 15.31 ×
 17.98 µm (275.3 µm²) on gf180mcuD and 10.39 × 16.565 µm (172.1 µm²) on sky130A,
 430 nm narrower and 200 nm taller there since the lowering's lengths are one
-level ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step
-7). It passes DRC and LVS on both, the symmetry test, which compares 160
+level ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+step 7). It passes DRC and LVS on both, the symmetry test, which compares 160
 (gf180mcuD) and 186 (sky130A) parasitics with their mirror images', the nearest
 its tolerance the outputs' capacitances to `clkb`, 0.47 of it on gf180mcuD and
 0.79 on sky130A (see "The stick diagram"), and the matching test with the
@@ -612,8 +612,8 @@ the layout derives, by 16.3 aF (0.67).
 
 `double_tail.stk` was written from the six pictures and held to them by
 framework_tests' `stick_pictures_test` before the block drew from it
-(proposals/stick_blocks.md, step 5). It differs from them where a diagram can't
-say what they drew:
+(proposals/done/stick_blocks.md, step 5). It differs from them where a diagram
+can't say what they drew:
 
 - `vss`'s pin is the ground rail, where the pictures' was the input pair's strap
   to it: a rail strap takes no pin.

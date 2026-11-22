@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the power
 switch (blocks/power_switch), which draws from its own diagram,
 power_switch.stk: the counterparts on Stick of what its picture's test held
-(proposals/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
+(proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
 test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory:
 

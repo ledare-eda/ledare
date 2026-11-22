@@ -36,7 +36,7 @@ package_group(
 
 # What the expansion makes on the placed rows: the graph and each name's
 # provenance (expansion.proto, `ledare.stick.Expanded`), which
-# `stick_expand` writes (proposals/stick_blocks.md, step 2).
+# `stick_expand` writes (proposals/done/stick_blocks.md, step 2).
 proto_library(
     name = "expansion_proto",
     srcs = ["expansion.proto"],
@@ -81,7 +81,7 @@ buffa_rust_library(
 )
 
 # The expansion: a variant's rows' declarations, the message that the rows'
-# placement reads (proposals/stick_blocks.md, step 1), and the graph that
+# placement reads (proposals/done/stick_blocks.md, step 1), and the graph that
 # it makes on the placed rows (step 2).
 rust_library(
     name = "stick_expansion",

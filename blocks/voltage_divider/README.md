@@ -52,14 +52,14 @@ chains follow from the parameters
   49.15 µm² on GF180MCU at 2 + 1 (55.87 to 61.53 at 2 + 2) and from 76.75 to
   85.44 µm² on SKY130 (76.73 to 83.62), within the spec's 67 and 93 µm². Since
   the lowering's lengths are one level
-  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7)
-  the GF180MCU cells are 30 nm narrower, 48.8852 and 61.2612 µm², their left
-  edge as far from the axis as their right. After layout the ratio, its spread,
-  the current and the total resistance stay within their limits, moving in their
-  last digit: at 2 + 1 SKY130's total resistance from 64.99 to 65.00 kΩ and its
-  ratio from 0.3333 to 0.3334 V/V, and GF180MCU's current from 187.3 to 187.2 µA
-  (140.5 to 140.4 at 2 + 2) and its spread from 0.03551 to 0.0355 V/V (0.02491
-  to 0.0249); the electromigration ratios are as they were.
+  ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+  step 7) the GF180MCU cells are 30 nm narrower, 48.8852 and 61.2612 µm², their
+  left edge as far from the axis as their right. After layout the ratio, its
+  spread, the current and the total resistance stay within their limits, moving
+  in their last digit: at 2 + 1 SKY130's total resistance from 64.99 to 65.00 kΩ
+  and its ratio from 0.3333 to 0.3334 V/V, and GF180MCU's current from 187.3 to
+  187.2 µA (140.5 to 140.4 at 2 + 2) and its spread from 0.03551 to 0.0355 V/V
+  (0.02491 to 0.0249); the electromigration ratios are as they were.
 - The authored construction in Python, `voltage_divider_authored_layout.py`, was
   the layout until the pictures (step 3 of
   [proposals/done/composition.md](../../docs/proposals/done/composition.md)),
@@ -124,16 +124,16 @@ for a parent.
 The layout is a stick diagram, `voltage_divider.stk`, which the BUILD names as
 its `layout` (`layout = "voltage_divider.stk"`). It states what the routing
 pictures that drew the block until its port stated
-([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5): one
-row of resistors, `chain`, above its body, the substrate tap's rail; `vin`'s and
-`vss`'s columns on `m3` beside the row, outside its ends, from the bottom edge
-to the top, joined to the first unit's free terminal and the last unit's end;
-`out`'s column over the joint between the legs to the nearer edge, the top at 2
-\+ 1 and the bottom, across the rail, at 2 + 2; and a strap of each net between
-the terminals that meet, on `m1` on SKY130 and on `m2` on GF180MCU, `vin`'s and
-`vss`'s on `m1` to their columns on SKY130 and `m3` on GF180MCU. `vss`'s column
-feeds the body by an `m2` strap that lands at the rail's end. Its `require`
-refuses another chain than the targets' two, naming
+([proposals/done/stick_blocks.md](../../docs/proposals/done/stick_blocks.md),
+step 5): one row of resistors, `chain`, above its body, the substrate tap's
+rail; `vin`'s and `vss`'s columns on `m3` beside the row, outside its ends, from
+the bottom edge to the top, joined to the first unit's free terminal and the
+last unit's end; `out`'s column over the joint between the legs to the nearer
+edge, the top at 2 + 1 and the bottom, across the rail, at 2 + 2; and a strap of
+each net between the terminals that meet, on `m1` on SKY130 and on `m2` on
+GF180MCU, `vin`'s and `vss`'s on `m1` to their columns on SKY130 and `m3` on
+GF180MCU. `vss`'s column feeds the body by an `m2` strap that lands at the
+rail's end. Its `require` refuses another chain than the targets' two, naming
 `voltage_divider_procedural`, whose procedural layout draws any.
 
 The pins are `m3` columns that reach the cell's edges, `vin`'s and `vss`'s from
@@ -158,12 +158,12 @@ otherwise choose others, and keeps no single cut:
   the body with two side by side, `via(body, cuts = "two_x")`; on SKY130 it
   meets `vss`'s column with two one above the other, which the lowering takes
   unstated since its lengths are one level
-  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
-  where the diagram stated `cuts = "two_y"`. The pictures' parameters kept one
-  cut at each, the landing's second pad said not to fit its pin's window and the
-  column's second cut to take the 2 + 1 cell past its area limit: on the
-  diagram's cells both fit, and pass DRC and LVS, the SKY130 2 + 1 cell 155 nm
-  taller, 87.69 µm², so the redundant cuts' check finds none short.
+  ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+  step 7), where the diagram stated `cuts = "two_y"`. The pictures' parameters
+  kept one cut at each, the landing's second pad said not to fit its pin's
+  window and the column's second cut to take the 2 + 1 cell past its area limit:
+  on the diagram's cells both fit, and pass DRC and LVS, the SKY130 2 + 1 cell
+  155 nm taller, 87.69 µm², so the redundant cuts' check finds none short.
 - **Two cuts at each head on GF180MCU,** `cuts = "two_x"` on the heads' joins,
   for electromigration (see [Electromigration](#electromigration)): the pictures
   left each head by two landings of one cut each, one each side of its label,
@@ -176,12 +176,12 @@ otherwise choose others, and keeps no single cut:
   width in no level, it stood them side by side, and the cell grew wider, past
   the area limit at 2 + 1 (below), so the diagram stated `cuts = "two_y"`. Since
   the lowering's lengths are one level
-  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7)
-  it takes them one above the other unstated, and draws the same cells, at both
-  chains.
+  ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+  step 7) it takes them one above the other unstated, and draws the same cells,
+  at both chains.
 
-What the port found, by class (proposals/stick_blocks.md, "What a picture says
-that a stick diagram can't"):
+What the port found, by class (proposals/done/stick_blocks.md, "What a picture
+says that a stick diagram can't"):
 
 - **The lowering's own choice, class (b): the cells' width on SKY130.** Drawn
   from the diagram as first written, the 2 + 1 cell was 4.01 µm wide, 96.78 µm²,
@@ -202,9 +202,9 @@ that a stick diagram can't"):
   to 4.44 µm, 155 nm taller. The cells are 3.61 × 24.29 µm, 87.69 µm², and 4.44
   × 19.29 µm, 85.65 µm², both smaller than the pictures'. Since the lowering's
   lengths are one level
-  ([lowering_objective.md](../../docs/proposals/lowering_objective.md), step 7),
-  which count the cell's width, it chooses both axes so unstated, the same
-  cells, and the diagram states neither.
+  ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
+  step 7), which count the cell's width, it chooses both axes so unstated, the
+  same cells, and the diagram states neither.
 - **An expressivity gap, class (c), that costs nothing here: a head left by two
   landings.** gf180mcuD's pictures left each head by two separately placed
   landing stacks, a cut of `via1` each side of its label, joined over it by an

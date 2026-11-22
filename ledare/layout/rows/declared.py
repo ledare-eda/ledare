@@ -2,7 +2,7 @@
 request holds them (`native.declared`), and their normal form, by which a
 test compares a stick diagram's declarations (Stick's expansion,
 `stick_declarations`) with those that Python's API makes of rows written
-in Python (proposals/stick_blocks.md, step 1).
+in Python (proposals/done/stick_blocks.md, step 1).
 
 `captured` records the declarations of each request that a layout makes
 while it is open, and stops the layout at its first where it is asked to,

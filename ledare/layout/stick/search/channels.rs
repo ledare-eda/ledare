@@ -1,5 +1,5 @@
 //! A diagram's channels and the lists of tracks in them, as the search
-//! frees and edits them (proposals/stick_blocks.md, step 6b).
+//! frees and edits them (proposals/done/stick_blocks.md, step 6b).
 //!
 //! A list is what a track edit keeps a track in (stick_format.md, "Editing
 //! tracks"): the run of tracks in a frame's `rows` between two bands, or a

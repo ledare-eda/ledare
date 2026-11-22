@@ -96,8 +96,8 @@ and a procedural layout the complement where a diagram can't state a
 construction.** Each block draws from its stick diagram wherever the language
 can state its layout, so that the blocks prove, through DRC, LVS and their
 specs, that the language is expressive enough to draw real layouts, and show
-where it isn't, as gaps for it to close (proposals/stick_blocks.md; Stick's open
-questions in proposals/done/stick.md). Routing pictures in a block's
+where it isn't, as gaps for it to close (proposals/done/stick_blocks.md; Stick's
+open questions in proposals/done/stick.md). Routing pictures in a block's
 `<block>_layout.py` were the default until the diagrams replaced them, and went
 (proposals/done/routing_pictures.md; stick_blocks.md, steps 5 and 7). A diagram
 is also a layout that its reader can see, which people and agents read and
@@ -385,10 +385,10 @@ them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
 framework's build actions draw with no Python of the block's, or `layout_py`
 with `layout_py_srcs`; a diagram places its children and its subcells too, the
 levels of which `subcell_depth` bounds, a script draws a leaf block alone, and
-nothing of the block's Python stays beside either (proposals/stick_blocks.md,
-step 3; proposals/done/procedural_layouts.md, step 4;
-proposals/stick_hierarchy.md, steps 5 and 11; the repo owner's direction on
-!685).** `ledare_block`'s `layout` names the diagram or the script in the
+nothing of the block's Python stays beside either
+(proposals/done/stick_blocks.md, step 3; proposals/done/procedural_layouts.md,
+step 4; proposals/stick_hierarchy.md, steps 5 and 11; the repo owner's direction
+on !685).** `ledare_block`'s `layout` names the diagram or the script in the
 block's package, told apart by its extension, as `schematic` tells its kinds
 apart, and its BUILD file fails to load for a file of neither; its `name` fails
 at analysis, saying why and what to do, where it names `layout_py` too, a
@@ -1298,8 +1298,8 @@ both PDKs for uniformity (the measured trade-offs differ).
 on three levels between `vdd` tracks, the crossing its own image under a half
 turn.** Its diagram, `strongarm.stk`, draws both crossings, the three levels and
 the four tracks, which `when` on the tracks of each chooses, since its port
-(proposals/stick_blocks.md, step 5), where its picture drew them before. The
-diagram states the three levels' crossing a half turn, `half_turn` within
+(proposals/done/stick_blocks.md, step 5), where its picture drew them before.
+The diagram states the three levels' crossing a half turn, `half_turn` within
 `[t_outp, t_outn]`, which the picture's drawing held without a statement:
 without it the lowering stood the crossing's tracks and steps unlike, and the
 extracted comparator's threshold stood at -6.65 mV on gf180mcuD and -1.9 mV on
@@ -1432,29 +1432,30 @@ listed shortfall, and its layout would move for none).
 
 **On GF180MCU the StrongARM with four tracks draws its outputs' `m2` 310 nm
 wide, so that every cut keeps G13's relaxed enclosure.** Since the lowering's
-lengths are one level (proposals/lowering_objective.md, step 7), the crossing's
-two middle tracks stand 540 nm nearer than under the rows' span's strict order,
-and `outn`'s pin column's two vias onto them leave their `m2` pads 280 nm apart:
-G13's extra 10 nm of enclosure at the lower pad's end would draw a corner step
-in the notch between them (same-net notch spacing at a corner, which no fill
-closes), so that cut and its half-turn image, `outp`'s, kept 60 nm where the
-relaxed figure asks 70, and the sign-off table rated the relaxed cut enclosure
-Not OK. The diagram states `width(["outp", "outn"], 310, layers = ["m2"])` on
-that variant alone (`when = gf180 and four_tracks`), the user's decision of
-2026-11-21, to follow the guideline and pay the height: the tracks stand apart
-by the wider wire's pitch, and every cut keeps its relaxed enclosure, for 90 nm
-of the cell's height, 317.5 rather than 316.1 µm². Since the outer tracks' free
-ends stand at the other output's steps' mirror places (below), the cuts keep
-their relaxed enclosure without the statement too, in a cell 60 nm shorter,
-322.9 rather than 323.8 µm², but the relaxed line width falls Not OK there: 4
-lines with room left at the least width, whose net's mirror image has no drawn
-line to widen alike; so the statement stays, for the guideline. *Rejected:* the
-rating left Not OK, which verification.md allows, as both findings carry their
-recorded blocker (the user preferred the guideline); dropping the outputs' `m2`
-end pads (it loses the pads); two cuts at those vias (against the outputs'
-stated single cuts); a statement on the crossing's middle tracks alone (a
-`width` sizes a net's metal on a layer, and no statement sizes one track); the
-statement on the three levels' cell or on sky130A (neither has the finding).
+lengths are one level (proposals/done/lowering_objective.md, step 7), the
+crossing's two middle tracks stand 540 nm nearer than under the rows' span's
+strict order, and `outn`'s pin column's two vias onto them leave their `m2` pads
+280 nm apart: G13's extra 10 nm of enclosure at the lower pad's end would draw a
+corner step in the notch between them (same-net notch spacing at a corner, which
+no fill closes), so that cut and its half-turn image, `outp`'s, kept 60 nm where
+the relaxed figure asks 70, and the sign-off table rated the relaxed cut
+enclosure Not OK. The diagram states
+`width(["outp", "outn"], 310, layers = ["m2"])` on that variant alone
+(`when = gf180 and four_tracks`), the user's decision of 2026-11-21, to follow
+the guideline and pay the height: the tracks stand apart by the wider wire's
+pitch, and every cut keeps its relaxed enclosure, for 90 nm of the cell's
+height, 317.5 rather than 316.1 µm². Since the outer tracks' free ends stand at
+the other output's steps' mirror places (below), the cuts keep their relaxed
+enclosure without the statement too, in a cell 60 nm shorter, 322.9 rather than
+323.8 µm², but the relaxed line width falls Not OK there: 4 lines with room left
+at the least width, whose net's mirror image has no drawn line to widen alike;
+so the statement stays, for the guideline. *Rejected:* the rating left Not OK,
+which verification.md allows, as both findings carry their recorded blocker (the
+user preferred the guideline); dropping the outputs' `m2` end pads (it loses the
+pads); two cuts at those vias (against the outputs' stated single cuts); a
+statement on the crossing's middle tracks alone (a `width` sizes a net's metal
+on a layer, and no statement sizes one track); the statement on the three
+levels' cell or on sky130A (neither has the finding).
 
 **The StrongARM's four tracks place their outer tracks' free ends at the mirror
 places of the other output's steps, by a `mirror_x` of each outer track alone.**
@@ -1711,7 +1712,7 @@ clock's).
 their own side's clock riser on both crossing lines, and whose outputs' vias
 keep one cut on both PDKs.** `double_tail.stk` declares the two stages' rows,
 their gaps `auto`, and routes them as the three pictures that it was written
-from did (proposals/stick_blocks.md, step 5): the latch stage and the input
+from did (proposals/done/stick_blocks.md, step 5): the latch stage and the input
 stage, and the outputs' `m4` crossing on the latch's lines `high` and `low`.
 outp crosses on `low` to its gates' spine and outn on `high`; each also runs on
 the other line from its trunk, turning at `T` and `U`, and on to an end at
@@ -1787,7 +1788,7 @@ its own."), and states its own single cuts in its parameters, as a script's
 block does. A block's layout is one kind ("A block's layout is its stick
 diagram, its procedural layout or Python, one of them: ..."), and a variant
 draws with its block's, so a script can't be a variant's layout beside the
-double tail's pictures (proposals/stick_blocks.md, Decided, 8): the variant
+double tail's pictures (proposals/done/stick_blocks.md, Decided, 8): the variant
 `double_tail_authored`, which drew the construction in Python where its
 parameters chose it, `routing: AUTHORED`, went with the parameter, and the block
 took its sizes, its listings and its goldens, which draw the same cells, byte
@@ -2011,20 +2012,20 @@ picture's parameters kept them, for another reason: two made the cells on
 gf180mcuD 520 nm taller (4.6 %) at the port and the fast OTA's on sky130A 320 nm
 (3.5 %), where the load's same metal, the reason that the picture's parameters
 gave, holds either way. It was ported from its picture in
-proposals/stick_blocks.md's step 5: its cells were 2.0 % larger on gf180mcuD
-(225 nm of it `ibias`'s stub's via on the gate strap) and 0.8 % for the fast
-OTA, 3.4 and 2.1 % since the lowering keeps the room of DMF.5's end pads, and
-are within 0.05 % on sky130A; its checks and its spec pass with the shortfalls
-that its picture's had, but the load's same wiring on gf180mcuD, which it meets
-with `vdd`'s pin the whole rail, and the fast OTA's DMF.5 route end pads on
-gf180mcuD, 8 landings without a pad. *Rejected:* the single cuts dropped (every
-via takes two, and the sign-off's redundant cuts are OK, but the cells grow, the
-OTA's on sky130A alone the same); `ibias`'s stub on the bias row's `ibias`
-contact below the row (the fast OTA's cell on gf180mcuD 515 nm taller); a column
-of `ibias` to an edge (it passes the tail's column on the axis); `x`'s and
-`out`'s columns over the pair's innermost drains alone (the load's landing among
-its drains, which the picture held on the innermost, but drawn at any length of
-the pair and the load).
+proposals/done/stick_blocks.md's step 5: its cells were 2.0 % larger on
+gf180mcuD (225 nm of it `ibias`'s stub's via on the gate strap) and 0.8 % for
+the fast OTA, 3.4 and 2.1 % since the lowering keeps the room of DMF.5's end
+pads, and are within 0.05 % on sky130A; its checks and its spec pass with the
+shortfalls that its picture's had, but the load's same wiring on gf180mcuD,
+which it meets with `vdd`'s pin the whole rail, and the fast OTA's DMF.5 route
+end pads on gf180mcuD, 8 landings without a pad. *Rejected:* the single cuts
+dropped (every via takes two, and the sign-off's redundant cuts are OK, but the
+cells grow, the OTA's on sky130A alone the same); `ibias`'s stub on the bias
+row's `ibias` contact below the row (the fast OTA's cell on gf180mcuD 515 nm
+taller); a column of `ibias` to an edge (it passes the tail's column on the
+axis); `x`'s and `out`'s columns over the pair's innermost drains alone (the
+load's landing among its drains, which the picture held on the innermost, but
+drawn at any length of the pair and the load).
 
 **The OTA's pins are where its picture exports them, for now.** Its pins are
 pieces of its routing, which its stick diagram exports where its picture did, as
@@ -2114,16 +2115,16 @@ join's straps are `m1`, as the rail is).
 upper pair row's drain landings on sky130A, so that the pair's drains couple to
 the tail alike.** `ota_low_offset.stk`, which the block's BUILD names
 (`layout = "ota_low_offset.stk"`), was written from the picture that drew the
-block until its port in proposals/stick_blocks.md's step 5, and states what the
-picture's Python stated beside it: `clear` over each quad with its tap row, the
-frame's `mirror_x` and three of its five half turns, gf180mcuD's `least_spaces`
-of `x`'s and `out`'s `m3` and its per-via `no_end_pads`, the lower pair row's
-gate joins' two cuts along x there, sky130A's rings and two rows of contacts in
-its outer tap rows, and the single cuts, each re-measured: `x`'s, `out`'s, the
-tail's and `vss`'s on gf180mcuD (two make the cell 2.37 µm, 965 nm and 60 nm
-taller, `vss`'s also 12 more landings without DMF.5's pads), and none of the
-tail's and `vdd`'s on sky130A, which take two cuts in the same cell.
-`stick_pictures_test` held it to the picture with two differences pinned,
+block until its port in proposals/done/stick_blocks.md's step 5, and states what
+the picture's Python stated beside it: `clear` over each quad with its tap row,
+the frame's `mirror_x` and three of its five half turns, gf180mcuD's
+`least_spaces` of `x`'s and `out`'s `m3` and its per-via `no_end_pads`, the
+lower pair row's gate joins' two cuts along x there, sky130A's rings and two
+rows of contacts in its outer tap rows, and the single cuts, each re-measured:
+`x`'s, `out`'s, the tail's and `vss`'s on gf180mcuD (two make the cell 2.37 µm,
+965 nm and 60 nm taller, `vss`'s also 12 more landings without DMF.5's pads),
+and none of the tail's and `vdd`'s on sky130A, which take two cuts in the same
+cell. `stick_pictures_test` held it to the picture with two differences pinned,
 `ibias`'s pin on an `m2` stub over the bias row's gate strap, as a strap took no
 pin then, and since a strap takes one, the diode's strap, as the picture's was,
 the stub gone and the cell on gf180mcuD 170 nm lower, and `vss`'s strip on a
@@ -2306,10 +2307,10 @@ centroids together, and the four reference fingers and two of each LSB switch
 that it is written for, which its `require`s hold. It states no single cut: the
 via of `outn`'s on sky130A that the picture's parameters kept to one cut
 (`single_cuts`'s `at`) takes two in the lowering, in a cell of the same size. It
-is the second block ported from its picture (proposals/stick_blocks.md, step 5):
-it drew a cell 4.8 % smaller on gf180mcuD and 18.3 % on sky130A (4368 against
-4588 µm², 2601 against 3184; gf180mcuD's 4407 µm², 3.9 % smaller, since the
-lowering keeps the room of DMF.5's end pads), as the lowering packs the
+is the second block ported from its picture (proposals/done/stick_blocks.md,
+step 5): it drew a cell 4.8 % smaller on gf180mcuD and 18.3 % on sky130A (4368
+against 4588 µm², 2601 against 3184; gf180mcuD's 4407 µm², 3.9 % smaller, since
+the lowering keeps the room of DMF.5's end pads), as the lowering packs the
 switches' gaps, the outer pairs' channels and the controls' columns tighter
 where the diagram binds less than the picture's drawing did, with the same
 shortfalls of the matching and symmetry checks, the same drops' margins (20 %
@@ -2322,8 +2323,8 @@ against the picture"). The picture, with its layout module and
 `picture_explain`, is gone. *Rejected:* keeping the picture until every block
 can port (two clients of the lowering for one block); holding the port to the
 picture's area (keeping a layout the same isn't a goal of a port,
-proposals/stick_blocks.md, "What a port may move", and the checks and the spec
-decide).
+proposals/done/stick_blocks.md, "What a port may move", and the checks and the
+spec decide).
 
 ## Current mirror
 
@@ -2355,12 +2356,12 @@ gap stated, and with dummies the tap row above, and their routing, as the
 routing picture stated them, which `stick_pictures_test` held it to before the
 port: `vss`'s contacts strapped to the rail, `iout` collected on m2 below the
 row, `iin`'s diode on m1, and `vss`'s column with dummies. It was written at its
-port, as the block had no diagram before (proposals/stick_blocks.md, step 5),
-and differs from the picture in four points that the test pinned: `iin`'s pin,
-an m3 column on the gate strap's via, which holds gf180mcuD's gates' same wiring
-within its limit, as no wire on the diode's contact and gate strap has length;
-`vss`'s pin, the rail's metal where the picture's pinned strap lands; with
-dummies, their gates fed on m2 from `vss`'s column, as a rail takes no gate
+port, as the block had no diagram before (proposals/done/stick_blocks.md, step
+5), and differs from the picture in four points that the test pinned: `iin`'s
+pin, an m3 column on the gate strap's via, which holds gf180mcuD's gates' same
+wiring within its limit, as no wire on the diode's contact and gate strap has
+length; `vss`'s pin, the rail's metal where the picture's pinned strap lands;
+with dummies, their gates fed on m2 from `vss`'s column, as a rail takes no gate
 straps; and `same_metal(["M1", "M2"], coverage = "equal")`, which the picture's
 drawing met without stating it, by where it placed the collector: without the
 statement the lowering packs the collector against the row, its pads over M2's
@@ -2378,8 +2379,8 @@ picture pinned it, which a strap's own pin (`strap(..., pin = True)`) says: it
 puts gf180mcuD's gates' same wiring over its limit of 10 % on all six variants,
 10.8 to 17.8 % apart; keeping `vss`'s pin and the dummies' gates as the picture
 drew them (a diagram can't say them); holding the port to the picture's area
-(keeping a layout the same isn't a goal of a port, proposals/stick_blocks.md,
-"What a port may move").
+(keeping a layout the same isn't a goal of a port,
+proposals/done/stick_blocks.md, "What a port may move").
 
 ## Mirror bank
 
@@ -2456,11 +2457,11 @@ contacts (`left_of` with `inner`). The lowering now stands them there unstated
 too, and the two orders stay as hints that halve its solve's work, as their
 `why` says (routing.md, "A statement that the lowering would meet unstated may
 stay, ..."). It is the first block ported from its routing picture
-(proposals/stick_blocks.md, step 4): it states what the picture stated, held to
-it by `stick_pictures_test` before the port, and draws a cell 2.3 % smaller on
-gf180mcuD and 5.4 % on sky130A (2127 against 2177 µm², 1472 against 1555;
-gf180mcuD's 2123 µm² at the port, before the lowering kept the room of DMF.5's
-end pads), as the lowering packs the outer pairs' channels tighter, and
+(proposals/done/stick_blocks.md, step 4): it states what the picture stated,
+held to it by `stick_pictures_test` before the port, and draws a cell 2.3 %
+smaller on gf180mcuD and 5.4 % on sky130A (2127 against 2177 µm², 1472 against
+1555; gf180mcuD's 2123 µm² at the port, before the lowering kept the room of
+DMF.5's end pads), as the lowering packs the outer pairs' channels tighter, and
 sky130A's middle one, where the diagram binds less than the picture's drawing
 did, with the same shortfalls of the matching, symmetry and sign-off checks, and
 passes DRC, LVS and the unchanged spec before and after layout on both PDKs; its
@@ -2469,8 +2470,8 @@ MR gives the tables. The picture, which had replaced an authored Python layout
 keeping the picture until every block can port (two clients of the lowering for
 one block, and no real block would draw from a diagram); holding the port to the
 picture's area (keeping a layout the same isn't a goal of a port,
-proposals/stick_blocks.md, "What a port may move", and the checks and the spec
-decide).
+proposals/done/stick_blocks.md, "What a port may move", and the checks and the
+spec decide).
 
 **The mirror bank separates its output crossing from the bias feeds while
 keeping a separate path for reference-drain current.** Equal access dimensions
@@ -2823,10 +2824,10 @@ run into RZ, and every test passes without them).
 
 **The folded cascode draws from its stick diagram, each crossing's outer tracks
 its own mirror image.** Its diagram, `folded_cascode.stk`, draws the rows and
-routing that its picture drew, since its port (proposals/stick_blocks.md, step
-5). Each of its three crossings is its own image under a half turn, and on each
-crossing's outer tracks one net's wire runs from its column to a step and the
-other's from a free end; the diagram states each outer track its own mirror
+routing that its picture drew, since its port (proposals/done/stick_blocks.md,
+step 5). Each of its three crossings is its own image under a half turn, and on
+each crossing's outer tracks one net's wire runs from its column to a step and
+the other's from a free end; the diagram states each outer track its own mirror
 image (`mirror_x(..., within = [fc3, fc3])` and so on), pairing the nets'
 columns and leaving the steps out, which the picture's drawing held without a
 statement. Without them the lowering stood the free ends where it chose, and the
@@ -2835,10 +2836,10 @@ folding nodes' crossing, and between `f2` and `ibias` came 86 % of the symmetry
 test's tolerance apart; with them 24.5 % (the picture's 12.4 %). The outer
 tracks shield the two that cross only where their runs end near the axis: once
 the lowering's draw pass held the bounds that its decide pass read
-(proposals/lowering_objective.md, step 2), `fc3` stood too near `ibias`'s diode
-vias' pads to pass under them, its ends stepped out from under them, and the two
-came 107 % apart, as the pads faced `f2`'s crossing run; so the diagram holds
-the pads above `fc3`'s wires, by two orders
+(proposals/done/lowering_objective.md, step 2), `fc3` stood too near `ibias`'s
+diode vias' pads to pass under them, its ends stepped out from under them, and
+the two came 107 % apart, as the pads faced `f2`'s crossing run; so the diagram
+holds the pads above `fc3`'s wires, by two orders
 (`above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image), 23.0
 %, for 11 µm² more area. It holds the folding nodes' crossing's lowest track
 above `tail1`'s vias' pads as a guard, `above(fc0, tail1_left, layers = ["m2"])`
@@ -2862,7 +2863,8 @@ it); one cut at the diode vias (the smallest cell, 3,807 µm², but two more
 single cuts for the redundant cuts' guideline to decline); two cuts along x
 there (3,846 µm², the accepted post-layout shortfalls slightly worse); waiting
 for the lowering to decide the sides once (step 3 of
-proposals/lowering_objective.md: its tie-breaking alone draws the same cell).
+proposals/done/lowering_objective.md: its tie-breaking alone draws the same
+cell).
 
 **The folded cascode's pairs cross the axis each in the channel of its
 contacts.** Each pair crosses on four `m2` tracks, as the rows engine's
@@ -3148,16 +3150,16 @@ left on `m2` by a landing of two cuts of `via1`, at 0.70 of the limit steered.
 The routing picture left each by two landings of a cut each, one each side of
 its label, at 0.37 and 0.34, and each output by two runs at `m2`'s least width,
 one from each landing, at 0.55: a stick diagram joins a terminal by one via,
-whose `cuts` is its room (proposals/stick_blocks.md, "What a picture says that a
-stick diagram can't"), so each output's one strap carries the whole tail, 1.03
-of the limit at `m2`'s least width, and each output's strap is 0.17 µm wide, its
-own width (`strap(..., width = 170)`), at 0.85 of the limit, which leaves their
-crossings' and the quad's tracks at `m2`'s least width; a `width` of the
-outputs' `m2`, 0.2 µm, at 0.72, widened those too, for 0.18 µm of the cell's
-height, before a strap took a width of its own (!990). `vdd`'s strap goes from
-strap to strap through the upper terminals' landings, one wire, as the picture's
-overlay over each label made its run. A width is a size of the PDK, so a
-parameter (stick_format.md, "Other statements"), which the layout requires, as
+whose `cuts` is its room (proposals/done/stick_blocks.md, "What a picture says
+that a stick diagram can't"), so each output's one strap carries the whole tail,
+1.03 of the limit at `m2`'s least width, and each output's strap is 0.17 µm
+wide, its own width (`strap(..., width = 170)`), at 0.85 of the limit, which
+leaves their crossings' and the quad's tracks at `m2`'s least width; a `width`
+of the outputs' `m2`, 0.2 µm, at 0.72, widened those too, for 0.18 µm of the
+cell's height, before a strap took a width of its own (!990). `vdd`'s strap goes
+from strap to strap through the upper terminals' landings, one wire, as the
+picture's overlay over each label made its run. A width is a size of the PDK, so
+a parameter (stick_format.md, "Other statements"), which the layout requires, as
 the folded cascode's `supply_width`: sky130A is the block's only PDK, and at
 each layer's least width `vdd`'s run carries 1.08 of the limit. It is 0.3 µm,
 the least that a width of `vdd` takes, as its straps are `m3`: the strap carries
@@ -3201,7 +3203,7 @@ resistor-load preamplifier's loads are left on `m2` by one landing of two cuts
 on each terminal, ..."), 0.17 µm from it; and the nearest of the 851 parasitics
 that the test compared was 19.1 % of its tolerance apart, the picture's 17.4 %,
 for 0.26 µm of the cell's height. Since the lowering's lengths are one level at
-K = 100 (proposals/lowering_objective.md, step 7), the objective places the
+K = 100 (proposals/done/lowering_objective.md, step 7), the objective places the
 steps there unstated, the same cell, and the diagram states none of the four
 orders. The margin is K's: the place is worth 260 nm of height against 47.5 µm
 of wire, which breaks even near K = 180, so a change of K past that needs the
@@ -3292,29 +3294,29 @@ SKY130 it stated both axes (`two_y`) while the lowering weighed the cell's width
 in no level: the solve stood them side by side, and the 2 + 1 cell was 96.78
 µm², past its 93 µm² limit (the README's "Layout"); since the lowering's lengths
 are one level, which count the width, it takes them one above the other
-unstated, the same cells (proposals/lowering_objective.md, step 7). It is ported
-from its pictures (proposals/stick_blocks.md, step 5): it draws cells 3.6 and
-2.9 % smaller on gf180mcuD (50.89 against 52.77 µm², 63.28 against 65.15, 10 nm
-taller since the lowering keeps the room of DMF.5's end pads) and 5.4 and 4.9 %
-on sky130A (87.69 against 92.68, 85.65 against 90.08), with the same shortfalls
-of the matching check and the same electromigration ratios, every connection two
-cuts, and passes DRC, LVS and the unchanged spec after layout on both PDKs; its
-MR gives the tables. The pictures, with their layout module and
-`picture_explain`, are gone. `voltage_divider.stk.star` places the units in the
-pictures' row of resistors (`place_rows`, as `place_divider` does), joins them
-on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the routing IR,
-which the framework's drawing step lowers on the row's pins and objects, with no
-Python of the block's (proposals/done/procedural_layouts.md, step 5b); it draws
-a chain of any length. The authored construction in Python that it replaced,
-`voltage_divider_authored_layout.py`, which wrote the same graph since it placed
-its units on the row (step 5a), was the block's test code (`testonly`), whose
-parity test held the script's graph, rows and statements to it byte for byte
-until step 8 deleted it with `Design`. The script is the layout of a block of
-its own, `voltage_divider_procedural`, with its variant
+unstated, the same cells (proposals/done/lowering_objective.md, step 7). It is
+ported from its pictures (proposals/done/stick_blocks.md, step 5): it draws
+cells 3.6 and 2.9 % smaller on gf180mcuD (50.89 against 52.77 µm², 63.28 against
+65.15, 10 nm taller since the lowering keeps the room of DMF.5's end pads) and
+5.4 and 4.9 % on sky130A (87.69 against 92.68, 85.65 against 90.08), with the
+same shortfalls of the matching check and the same electromigration ratios,
+every connection two cuts, and passes DRC, LVS and the unchanged spec after
+layout on both PDKs; its MR gives the tables. The pictures, with their layout
+module and `picture_explain`, are gone. `voltage_divider.stk.star` places the
+units in the pictures' row of resistors (`place_rows`, as `place_divider` does),
+joins them on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the
+routing IR, which the framework's drawing step lowers on the row's pins and
+objects, with no Python of the block's (proposals/done/procedural_layouts.md,
+step 5b); it draws a chain of any length. The authored construction in Python
+that it replaced, `voltage_divider_authored_layout.py`, which wrote the same
+graph since it placed its units on the row (step 5a), was the block's test code
+(`testonly`), whose parity test held the script's graph, rows and statements to
+it byte for byte until step 8 deleted it with `Design`. The script is the layout
+of a block of its own, `voltage_divider_procedural`, with its variant
 `voltage_divider_units2_2_procedural` at the even chain, over the divider's
 schematic, spec and parameters' message, whose files its BUILD names rather than
 copies, as the low-offset OTA names the OTA's, its parameters the divider's with
-no single cuts merged over them (proposals/stick_blocks.md, Decided, 8: a
+no single cuts merged over them (proposals/done/stick_blocks.md, Decided, 8: a
 procedural layout is a block of its own beside the block drawn from its diagram,
 never a variant of it); the parameter `routing`, which chose it in the divider's
 variants `voltage_divider_authored` and `voltage_divider_units2_2_authored`,
@@ -3655,40 +3657,41 @@ parent couldn't override).
 via between its two rows' gates, states the layers that it leaves open, and with
 the well tap gives each row's gates a wire of its own.** It is written from its
 two pictures, `ROUTING` and `WELL_TAP`, and held to them by
-`stick_pictures_test` before it became the layout (proposals/stick_blocks.md,
-step 5). Two of the pictures' constructions needed Stick to say more: the layers
-left open for the buffer's wires over it, `leave_open("m3", "m4", ...)`
-(routing.md, "A stick diagram states the layers that its block leaves open,
-..."), and the one via between the rows on which both rows' gates join, which
-their gate straps, facing each other on `a`'s wire, share (routing.md, "Two
-rows' contacts, or two rows' gate straps, that face each other on one wire share
-one via, ..."); without the second, a track for each row's gates made
-gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of its area limit. Two
-it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates across the tap's
-rail, which a diagram can't write beside the gates' via of an `m2` wire, so the
-PMOS's gates take a wire of their own to the input's column, on sky130A a second
-single via2 of `a`'s; and the brackets that stood the input's column and `vdd`'s
-strap beyond `vdd`'s tap but within the transistor rows and `vss`'s tap, where
-the rows place both taps' ends at one place and the NMOS's within them, so the
-input's column and `vss`'s strap stand beyond every row's end, and `vdd`'s strap
-within them on gf180mcuD, where the picture's stood 0.185 µm within its rail's
-end, and beyond them on sky130A, its column written for each PDK under `when`.
-The cells: on gf180mcuD 3.845 × 7.44 µm, 28.61 µm² (+3.8 %, 0.14 µm wider), and
-inverter_x3's 50.82 µm², 87.8 % of its 57.875 µm² limit, against the picture's
-92.7 %, as the lowering draws them since it keeps the room of DMF.5's end pads
-(at the port, 27.97 and 54.44 µm²); on sky130A 18.50 µm² (−17 %) and 31.20 µm²
-(−9.5 %, 87.9 % of 35.5 µm², against 97.2 %), its pin columns a via's pad wide
-since !902 (at the port, 18.36 and 30.96 µm²). The single cuts that the
-parameters stated are the diagram's `single_cuts`: on gf180mcuD the lowering
-keeps `vdd`'s one cut unstated too, and on sky130A inverter_x3's second cuts
-would cost its cell 3.2 % for `vdd`'s and 3.5 % for `a`'s. The spec after layout
-moved by at most about 1.1 % at the port (sky130A's energy budget, 79.4 % to
-80.3 % of its limit); on gf180mcuD, `y`'s two cuts at each drain contested their
-pads' room there (DMF.5's route end pads, already Not OK, and the relaxed cut
-enclosure, G13, Not OK, 8 cuts each), the end pads' room that the lowering keeps
-since !801, where G13 is OK. *Rejected:* a track for each row's gates (above);
-two cuts along x at `y`'s vias, or single cuts there, which the README weighs
-("End pads"), as the port changes no technique of the picture's.
+`stick_pictures_test` before it became the layout
+(proposals/done/stick_blocks.md, step 5). Two of the pictures' constructions
+needed Stick to say more: the layers left open for the buffer's wires over it,
+`leave_open("m3", "m4", ...)` (routing.md, "A stick diagram states the layers
+that its block leaves open, ..."), and the one via between the rows on which
+both rows' gates join, which their gate straps, facing each other on `a`'s wire,
+share (routing.md, "Two rows' contacts, or two rows' gate straps, that face each
+other on one wire share one via, ..."); without the second, a track for each
+row's gates made gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of its
+area limit. Two it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates
+across the tap's rail, which a diagram can't write beside the gates' via of an
+`m2` wire, so the PMOS's gates take a wire of their own to the input's column,
+on sky130A a second single via2 of `a`'s; and the brackets that stood the
+input's column and `vdd`'s strap beyond `vdd`'s tap but within the transistor
+rows and `vss`'s tap, where the rows place both taps' ends at one place and the
+NMOS's within them, so the input's column and `vss`'s strap stand beyond every
+row's end, and `vdd`'s strap within them on gf180mcuD, where the picture's stood
+0.185 µm within its rail's end, and beyond them on sky130A, its column written
+for each PDK under `when`. The cells: on gf180mcuD 3.845 × 7.44 µm, 28.61 µm²
+(+3.8 %, 0.14 µm wider), and inverter_x3's 50.82 µm², 87.8 % of its 57.875 µm²
+limit, against the picture's 92.7 %, as the lowering draws them since it keeps
+the room of DMF.5's end pads (at the port, 27.97 and 54.44 µm²); on sky130A
+18.50 µm² (−17 %) and 31.20 µm² (−9.5 %, 87.9 % of 35.5 µm², against 97.2 %),
+its pin columns a via's pad wide since !902 (at the port, 18.36 and 30.96 µm²).
+The single cuts that the parameters stated are the diagram's `single_cuts`: on
+gf180mcuD the lowering keeps `vdd`'s one cut unstated too, and on sky130A
+inverter_x3's second cuts would cost its cell 3.2 % for `vdd`'s and 3.5 % for
+`a`'s. The spec after layout moved by at most about 1.1 % at the port (sky130A's
+energy budget, 79.4 % to 80.3 % of its limit); on gf180mcuD, `y`'s two cuts at
+each drain contested their pads' room there (DMF.5's route end pads, already Not
+OK, and the relaxed cut enclosure, G13, Not OK, 8 cuts each), the end pads' room
+that the lowering keeps since !801, where G13 is OK. *Rejected:* a track for
+each row's gates (above); two cuts along x at `y`'s vias, or single cuts there,
+which the README weighs ("End pads"), as the port changes no technique of the
+picture's.
 
 ## Buffer
 
@@ -3837,17 +3840,17 @@ the picture's layout stated beside it (there also on `via2`, which a landing's
 `m2` and `m3` pads hold): the written order doesn't bind two columns whose
 heights don't overlap, and with W's landing left of S's, vss's `m1` rail carries
 1.03 of its electromigration limit on gf180mcuD. The port from the picture
-(proposals/stick_blocks.md, step 5) drew a cell 3.8 % smaller on gf180mcuD and
-0.7 % on sky130A (4764 against 4953 um^2, 2529 against 2546; gf180mcuD's 4768
-um^2 since the lowering keeps the room of DMF.5's end pads), as the lowering
-packs the rows' channels tighter where the diagram binds less than the picture's
-drawing did, with the same shortfalls listed, and its spec passes after layout
-on both PDKs; gf180mcuD's sign-off rates DMF.5's route end pads Not OK, 12
-landings without a pad, which the picture's drawing had none of. Its MR gives
-the tables. *Rejected:* a diagram per PDK (MP's rows twice); narrower MP fingers
-between taps on both sides (the tracks beside the rows keep the taps beyond 2
-um); the keep-out as a stated gap (the 11 % above); keeping the picture until
-every block can port (two clients of the lowering for one block).
+(proposals/done/stick_blocks.md, step 5) drew a cell 3.8 % smaller on gf180mcuD
+and 0.7 % on sky130A (4764 against 4953 um^2, 2529 against 2546; gf180mcuD's
+4768 um^2 since the lowering keeps the room of DMF.5's end pads), as the
+lowering packs the rows' channels tighter where the diagram binds less than the
+picture's drawing did, with the same shortfalls listed, and its spec passes
+after layout on both PDKs; gf180mcuD's sign-off rates DMF.5's route end pads Not
+OK, 12 landings without a pad, which the picture's drawing had none of. Its MR
+gives the tables. *Rejected:* a diagram per PDK (MP's rows twice); narrower MP
+fingers between taps on both sides (the tracks beside the rows keep the taps
+beyond 2 um); the keep-out as a stated gap (the 11 % above); keeping the picture
+until every block can port (two clients of the lowering for one block).
 
 **On sky130A the buck stage's MP is 2200 µm, in 550 fingers of 4 µm, the least
 swept that leaves 10 % of the high side's drop limit after layout within the

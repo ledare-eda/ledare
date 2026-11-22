@@ -27,8 +27,8 @@ The decisions behind it are in
 how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
 [proposals/routing_view.md](proposals/routing_view.md) plans the view that draws
-it, and [proposals/stick_blocks.md](proposals/stick_blocks.md) its expansion and
-the blocks' port to it.
+it, and [proposals/done/stick_blocks.md](proposals/done/stick_blocks.md) its
+expansion and the blocks' port to it.
 
 ## What a stick diagram does not say
 
@@ -2453,9 +2453,9 @@ and is checked at three places:
 2. **The lowering**: the expansion, which puts the statement into the routing
    IR, and gives it to its caller, which states it on the layout as
    `Layout.state` states it; and the routing's lowering, which draws it
-   ([proposals/stick_blocks.md](proposals/stick_blocks.md), step 2). The
-   expansion refuses what needs the placed rows, and the routing's lowering what
-   needs the PDK's figures.
+   ([proposals/done/stick_blocks.md](proposals/done/stick_blocks.md), step 2).
+   The expansion refuses what needs the placed rows, and the routing's lowering
+   what needs the PDK's figures.
 3. **`finish` and sign-off**, on the drawn cell, whoever drew it. `finish`
    checks each statement that the layout states against the cell's shapes: the
    rows' own metal and what is drawn after the routing, and for `shield`,
@@ -3121,15 +3121,16 @@ as it is, and its diagnostics fail both.
 
 Stick's front end makes three edits of a frame's tracks: `move`, `merge` and
 `split`. They are what a designer's search for a better order of a channel's
-tracks proposes ([proposals/stick_blocks.md](proposals/stick_blocks.md), step
-6b), and what an editor offers where its user drags a track. Each takes a
-document and gives a document, which prints as the canonical text, or
-diagnostics at their places. `apply` (`ledare/layout/stick/frontend/edit.rs`)
-makes one edit with the checks that the text alone shows; `edit` makes a
-sequence of them, and checks besides, in each variant that the document passes
-in, a merge's wires as the written order stands them there, and the result,
-which passes every check of each of those variants and leaves no point without
-an image that the document gave one.
+tracks proposes
+([proposals/done/stick_blocks.md](proposals/done/stick_blocks.md), step 6b), and
+what an editor offers where its user drags a track. Each takes a document and
+gives a document, which prints as the canonical text, or diagnostics at their
+places. `apply` (`ledare/layout/stick/frontend/edit.rs`) makes one edit with the
+checks that the text alone shows; `edit` makes a sequence of them, and checks
+besides, in each variant that the document passes in, a merge's wires as the
+written order stands them there, and the result, which passes every check of
+each of those variants and leaves no point without an image that the document
+gave one.
 
 An edit keeps a track in its list: the run of tracks in `rows` between two bands
 (a channel), or one row's `above` or `below`. Across a band, or between a row's

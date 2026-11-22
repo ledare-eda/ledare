@@ -5,7 +5,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # Stick's search for a better track order, which the designer runs, never a
-# build (proposals/stick_blocks.md, step 6b). It never depends on a block:
+# build (proposals/done/stick_blocks.md, step 6b). It never depends on a block:
 # the draws are framework_tests' program's, whose reports it reads.
 package(default_visibility = ["//ledare:users"])
 

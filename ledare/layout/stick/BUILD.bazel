@@ -11,7 +11,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
-# A block's layout drawn from its stick diagram (proposals/stick_blocks.md,
+# A block's layout drawn from its stick diagram (proposals/done/stick_blocks.md,
 # step 3): the four steps of the build's actions, and `DiagramLayout`, which
 # runs them in a tool's or a test's process (decisions/routing.md,
 # "A block's stick diagram is drawn by a chain of build actions, ...").
@@ -43,7 +43,7 @@ py_library(
 
 # What a drawing's lowering chose, in the diagram's names (choices.proto),
 # which each drawing of a diagram writes beside its cell and the draw report
-# holds (proposals/stick_blocks.md, 6e).
+# holds (proposals/done/stick_blocks.md, 6e).
 proto_library(
     name = "choices_proto",
     srcs = ["choices.proto"],

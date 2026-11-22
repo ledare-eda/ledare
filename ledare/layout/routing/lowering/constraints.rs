@@ -430,7 +430,7 @@ fn wide_terms(terms: Vec<(String, i64)>) -> Vec<(String, i128)> {
 /// box's height + its width) + the wire length` (`LENGTHS_K`): the one
 /// place that states it, as decisions/routing.md, "The lowering's
 /// objective is lexicographic: ...", defines the level (the user's
-/// decision of 2026-11-21, proposals/lowering_objective.md, Decided, 4).
+/// decision of 2026-11-21, proposals/done/lowering_objective.md, Decided, 4).
 pub const LENGTHS_K: i64 = 100;
 
 /// The cell's box's edges, each by its side and its variable
@@ -1184,7 +1184,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// The values that `point` gives each variable, a decide pass's point,
     /// the value of each of its coordinates in nm by its variable's name,
     /// checked against every row in exact integers (`check`): the drawing's
-    /// check (docs/proposals/lowering_objective.md, "The drawing request
+    /// check (docs/proposals/done/lowering_objective.md, "The drawing request
     /// draws the decided point"), which minimises nothing, breaks no tie and
     /// calls no solver. Each coordinate's value is the point's; each of the
     /// solve's own variables that place no shape, a crossing (`slack`), at

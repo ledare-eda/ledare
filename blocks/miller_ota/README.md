@@ -615,9 +615,9 @@ sections after [Before and after](#before-and-after) describe as they were.
 
 ### The stick diagram
 
-The block draws from `miller_ota.stk` (proposals/stick_blocks.md, step 5), which
-holds both PDKs' constructions by frames per variant: gf180mcuD's `core` and
-sky130A's are alternatives of one label, each under its `when`, the second
+The block draws from `miller_ota.stk` (proposals/done/stick_blocks.md, step 5),
+which holds both PDKs' constructions by frames per variant: gf180mcuD's `core`
+and sky130A's are alternatives of one label, each under its `when`, the second
 stage's frame is gf180mcuD's alone, and the compensation is shared
 (docs/decisions/routing.md, "A frame takes `when`, as an entry does, ..."). The
 sections below describe the pictures that it replaced, whose constructions it

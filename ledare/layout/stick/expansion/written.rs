@@ -1,5 +1,5 @@
 //! What the expansion makes of a diagram's statements but the orders and
-//! the symmetry statements (proposals/stick_blocks.md, step 2f): in the
+//! the symmetry statements (proposals/done/stick_blocks.md, step 2f): in the
 //! graph, the spacings, widths and same metals that the IR holds, each
 //! named and labelled by its statement's text, as `print` writes it, as a
 //! picture's expansion names them (`_spacings`, `_widths`, `_same_metals`);

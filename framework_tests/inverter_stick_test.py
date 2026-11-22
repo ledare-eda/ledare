@@ -2,7 +2,7 @@
 (blocks/inverter), which draws from its own diagram, inverter.stk, at its
 own parameters and at inverter_x3's (blocks/buffer), with the well tap
 between its rows on sky130A: the counterparts on Stick of what its
-pictures' test held (proposals/stick_blocks.md, "A port, steps 4 and 5"),
+pictures' test held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"),
 each drawn in the test's process as a tool draws the block
 (ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or from
 a copy changed in memory:

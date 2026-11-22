@@ -1,6 +1,6 @@
 """Ledare's stick diagrams, their expansion and the lowering on the OTA
 (blocks/ota), which draws from its own diagram, ota.stk: the counterparts
-on Stick of what its picture's test held (proposals/stick_blocks.md, "A
+on Stick of what its picture's test held (proposals/done/stick_blocks.md, "A
 port, steps 4 and 5"), each drawn in the test's process as a tool draws
 the block (ledare/layout/stick/diagram.py, `DiagramLayout`), from the
 diagram or from a copy changed in memory, at the block's and `ota_fast`'s

@@ -754,7 +754,7 @@ fn within(within: &Option<Within>) -> Option<P> {
 
 /// A symmetry statement's call on one line, as [`print`] writes it, without
 /// its `when`, which says only in which variants it exists: the name of its
-/// correspondence (proposals/stick_blocks.md, "Naming").
+/// correspondence (proposals/done/stick_blocks.md, "Naming").
 pub(crate) fn symmetry_text(symmetry: &Symmetry) -> String {
     let mut p = self::symmetry(symmetry);
     if let P::Call { keywords, .. } = &mut p {

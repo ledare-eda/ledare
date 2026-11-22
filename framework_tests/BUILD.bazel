@@ -1218,7 +1218,7 @@ py_test(
 # diagram or of a copy changed in memory, on both PDKs, with the dummy
 # switches and without. Medium: its eight draws took 18 s at a load average
 # of 11 (2026-11-20); with the lowering's lengths one level, whose decide
-# passes take more than twice the work (proposals/lowering_objective.md,
+# passes take more than twice the work (proposals/done/lowering_objective.md,
 # step 7), they took 47 s alone at a load average of 31 and timed out at
 # small's 60 s in a run of //framework_tests/... at about 36 (2026-11-21).
 py_test(
@@ -2146,7 +2146,7 @@ py_test(
 # The stick diagrams of !481's exploration
 # (docs/proposals/done/stick.md, "Steps"), and those written since for
 # blocks that had none, as the current mirror's and the OTA's
-# (proposals/stick_blocks.md, step 5), in stick/ or in their blocks'
+# (proposals/done/stick_blocks.md, step 5), in stick/ or in their blocks'
 # packages, each read with
 # its block's schema: its parameters message, by its full name, typed by the
 # descriptors of the block's proto and its imports, and the PDKs that its
@@ -2155,30 +2155,30 @@ _STICK_DIAGRAMS = {
     "buck_stage": ("blocks.buck_stage.BuckStageParameters", _PDKS),
     "current_dac": ("blocks.current_dac.CurrentDacParameters", _PDKS),
     "current_mirror": ("blocks.current_mirror.CurrentMirrorParameters", _PDKS),
-    # Written from its pictures for its port (proposals/stick_blocks.md,
+    # Written from its pictures for its port (proposals/done/stick_blocks.md,
     # step 5), as the block had no diagram; in its package since.
     "double_tail": ("blocks.double_tail.DoubleTailParameters", _PDKS),
     "folded_cascode": (
         "blocks.folded_cascode.FoldedCascodeParameters",
         ["gf180mcuD"],
     ),
-    # Written from its pictures for its port (proposals/stick_blocks.md,
+    # Written from its pictures for its port (proposals/done/stick_blocks.md,
     # step 5), as the block had no diagram; in its package since.
     "inverter": ("blocks.inverter.InverterParameters", _PDKS),
     "miller_ota": ("blocks.miller_ota.MillerOtaParameters", _PDKS),
     "mirror_bank": ("blocks.mirror_bank.MirrorBankParameters", _PDKS),
     "ota": ("blocks.ota.OtaParameters", _PDKS),
-    # Written from its pictures for its port (proposals/stick_blocks.md,
+    # Written from its pictures for its port (proposals/done/stick_blocks.md,
     # step 5), as the block had no diagram; in its package since.
     "ota_low_offset": ("blocks.ota.OtaParameters", _PDKS),
     "power_switch": ("blocks.power_switch.PowerSwitchParameters", _PDKS),
-    # Written from its picture for its port (proposals/stick_blocks.md,
+    # Written from its picture for its port (proposals/done/stick_blocks.md,
     # step 5), as the block had no diagram; in its package since.
     "preamp": (
         "blocks.preamp.PreampParameters",
         ["gf180mcuD"],
     ),
-    # Written from its picture for its port (proposals/stick_blocks.md,
+    # Written from its picture for its port (proposals/done/stick_blocks.md,
     # step 5), as the block had no diagram.
     "resistor_preamp": (
         "blocks.resistor_preamp.ResistorPreampParameters",
@@ -2189,7 +2189,7 @@ _STICK_DIAGRAMS = {
 }
 
 # Each diagram's file, its block's own, which its package holds and the
-# block draws from (proposals/stick_blocks.md, steps 4 and 5), and which the
+# block draws from (proposals/done/stick_blocks.md, steps 4 and 5), and which the
 # tests here draw and check.
 _STICK_FILES = {
     "buck_stage": "//blocks/buck_stage:buck_stage_diagram",
@@ -2359,7 +2359,7 @@ rust_test(
 )
 
 # The track merges known to pack the StrongARM and the folded cascode
-# better (proposals/stick_blocks.md, step 6b), each made on its diagram by
+# better (proposals/done/stick_blocks.md, step 6b), each made on its diagram by
 # Stick's track edits, which accept it: it passes their checks of the text
 # and of each declared variant of the block, and the merged diagram every
 # check of each variant (stick_format.md, "Editing tracks"). The diagrams
@@ -2434,7 +2434,7 @@ rust_test(
 )
 
 # Each diagram's rows' declarations in each declared variant of its block
-# that it passes in (proposals/stick_blocks.md, step 1), as the expansion
+# that it passes in (proposals/done/stick_blocks.md, step 1), as the expansion
 # writes them, a binary ledare.rows.Declarations, and beside them the
 # statements that the rows draw by, a binary ledare.Statements.
 _STICK_DECLARATIONS = {
@@ -2480,7 +2480,7 @@ _STICK_DECLARATIONS = {
 ]
 
 # The harness that draws the diagrams end to end, in each declared
-# variant of their blocks that they pass in (proposals/stick_blocks.md,
+# variant of their blocks that they pass in (proposals/done/stick_blocks.md,
 # "The harness"): the rows placed from step 1's declarations, the graph
 # that stick_expand makes on them, lowered once, the cell finished and
 # checked by DRC and LVS (stick_layouts.py), and the variants that fail,
@@ -2895,7 +2895,7 @@ py_test(
 # The program that draws one declared variant of a block from a stick
 # diagram and writes its draw report (draw_report.proto, which the search
 # owns in ledare/layout/stick/search), which the search for a better
-# track order reads of each lowering (proposals/stick_blocks.md, step 6b).
+# track order reads of each lowering (proposals/done/stick_blocks.md, step 6b).
 # Every variant's files that the program reads of the diagrams' blocks, and
 # the programs that it runs.
 _STICK_DRAW_DATA = [

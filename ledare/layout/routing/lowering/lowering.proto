@@ -610,7 +610,7 @@ message CutKept {
 // adds as K times the box's height and width and the wire length; the
 // reach of the cell's bounded edges, in nm; and the choices of vias' rooms
 // other than their preferred options. The rows' span, a level before the
-// lengths' replaced it (docs/proposals/lowering_objective.md, step 7), was
+// lengths' replaced it (docs/proposals/done/lowering_objective.md, step 7), was
 // fields 3 and 4.
 message Objective {
   reserved 3, 4;
@@ -628,7 +628,7 @@ message Objective {
 // `Objective` defines it, evaluated at that point as a drawing's are: the
 // wire length and the reach of the cell's bounded edges, in nm. The draw
 // pass is to draw what the decide pass decided, so a drawing's two are
-// meant to be these (docs/proposals/lowering_objective.md, "Step 1 in
+// meant to be these (docs/proposals/done/lowering_objective.md, "Step 1 in
 // detail").
 message DecidedLevels {
   int64 wire_length = 1;
@@ -639,7 +639,7 @@ message DecidedLevels {
 // it took (`DecidedBounds`), which the draw pass holds as the decide pass
 // read them, rather than reading them again on the rows as placed, where
 // its proofs and its choices' one option would read them otherwise
-// (docs/proposals/lowering_objective.md, "One derivation").
+// (docs/proposals/done/lowering_objective.md, "One derivation").
 message DecidedBounds {
   // Each bound of an access's landing by native metal in its lane, in the
   // order read.

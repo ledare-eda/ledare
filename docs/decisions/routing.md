@@ -13,7 +13,7 @@ a program, which a Rust host evaluates and the same drawing step draws. See
 [procedural_layouts.md](../procedural_layouts.md) for their use, and
 [proposals/done/routing.md](../proposals/done/routing.md),
 [proposals/done/routing_pictures.md](../proposals/done/routing_pictures.md),
-[proposals/stick_blocks.md](../proposals/stick_blocks.md) and
+[proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md) and
 [proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md)
 for which blocks use them and what remains.
 
@@ -334,7 +334,7 @@ checked in exact integers. It is one solve on one model: the decide pass's
 breaks the rooms', the orders', the gaps' and the sides' ties and then every
 coordinate's, nothing settled or reduced before its point is final, and the
 drawing draws that point, solving nothing ("The lowering is a pure function
-...", proposals/lowering_objective.md, Decided, 1), so that no later solve
+...", proposals/done/lowering_objective.md, Decided, 1), so that no later solve
 chooses again what it chose. Its limits count work, never time: CP-SAT's
 deterministic time and conflicts, a solve's and a metric's, on one worker at a
 pinned commit ("The metric solve runs CP-SAT, ..." and "Budget the metric
@@ -426,34 +426,35 @@ every row where it stands, the first request's draw pass draws its point so, on
 the same rows. Decided is drawn: every point and every reported value of a
 drawing is the decide pass's, and the drawing reports that pass's point of each
 node beside its own (`Drawn.decided_points`), which the tests hold node by node
-on Ledare's fixtures and the blocks' layouts (proposals/lowering_objective.md,
-"The invariant"). The draw pass holds those bounds as the decide pass read them,
-each landing's moved by as much as its obstacle's row and frame moved, rather
-than reading them again, so that its model holds no row that the decide pass's
-model didn't, but what placing the rows again draws ("The lowering's input, the
-IR and the statements, ..."). The transaction is the caller's: it keeps the
-snapshot that it built the requests from (`Layout.snapshot`), places the rows
-again on it, not in the layout, and applies the drawing, the rows and the
-statements that it staged only once both requests succeed, refused where the
-layout has changed since (`Layout.apply`); a drawing that fails leaves the
-layout as it was, and a trial's result is discarded, with nothing to undo. Names
-are the clients' keys: the lowering reports in its result each open choice's
-value, by the graph's names of what it is about, its objective's levels at what
-it drew, two of them at its decide pass's point too, and the CP-SAT work of its
-passes, and reads nothing from a name's spelling; and it states none of them
-back into a layout file: the lowering reports, its clients state, each pinning a
-choice by the statement that lowering.md gives for its kind, in its own form, a
-block's author in Python, Stick's search in a diagram's text, a lockfile's
-search should proposals/lowering.md's step 7 come (its step 6). Protobuf
-messages are the boundary (the proposal's step 11). The program reads the PDK's
-descriptor, the schematic's module and the graph as their messages, and decodes
-the rest into records of its own, refusing what they can't hold (the crate
-`messages`), so that its code reads typed values, not the wire's form; the
-caller's side keeps frozen dataclasses (request.py, results.py), as a message's
-class isn't hashable and the code tells the IR's kinds apart by their types; an
-order that the solve's tie-breaks read, the graph's or the netlist's, a message
-keeps in a repeated field. The program on the messages (`lower`, lower.rs) is
-the lowering's interface for every caller, the layout's own process among them,
+on Ledare's fixtures and the blocks' layouts
+(proposals/done/lowering_objective.md, "The invariant"). The draw pass holds
+those bounds as the decide pass read them, each landing's moved by as much as
+its obstacle's row and frame moved, rather than reading them again, so that its
+model holds no row that the decide pass's model didn't, but what placing the
+rows again draws ("The lowering's input, the IR and the statements, ..."). The
+transaction is the caller's: it keeps the snapshot that it built the requests
+from (`Layout.snapshot`), places the rows again on it, not in the layout, and
+applies the drawing, the rows and the statements that it staged only once both
+requests succeed, refused where the layout has changed since (`Layout.apply`); a
+drawing that fails leaves the layout as it was, and a trial's result is
+discarded, with nothing to undo. Names are the clients' keys: the lowering
+reports in its result each open choice's value, by the graph's names of what it
+is about, its objective's levels at what it drew, two of them at its decide
+pass's point too, and the CP-SAT work of its passes, and reads nothing from a
+name's spelling; and it states none of them back into a layout file: the
+lowering reports, its clients state, each pinning a choice by the statement that
+lowering.md gives for its kind, in its own form, a block's author in Python,
+Stick's search in a diagram's text, a lockfile's search should
+proposals/lowering.md's step 7 come (its step 6). Protobuf messages are the
+boundary (the proposal's step 11). The program reads the PDK's descriptor, the
+schematic's module and the graph as their messages, and decodes the rest into
+records of its own, refusing what they can't hold (the crate `messages`), so
+that its code reads typed values, not the wire's form; the caller's side keeps
+frozen dataclasses (request.py, results.py), as a message's class isn't hashable
+and the code tells the IR's kinds apart by their types; an order that the
+solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
+repeated field. The program on the messages (`lower`, lower.rs) is the
+lowering's interface for every caller, the layout's own process among them,
 which runs it as a process of its own on each request, the request on its stdin
 and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
 the very program that users run, no extension carries the lowering, so that a
@@ -509,36 +510,36 @@ the lowering that made each value among a layout's several, and keep up with
 pictures that are being removed), and a writer of Stick's text in the lowering
 (each of a join's cuts, `left_of`, `above` and `exact_gap` new edits of the
 text, agreed across a diagram's variants: Stick's, which reads the same report
-through the expansion's provenance, and which proposals/stick_blocks.md defers
-until a block needs a pin, its step 6 reporting each choice and writing none,
-the user's decision of 2026-11-22, its Decided, 9); the draw pass reading again
-what the decide pass read before its solve (on the rows as placed, its proofs,
-with the decided orders stated, proved more native metal clear of a landing, and
-its choices, one option each, read a via's rooms with the routing that its wires
-lead to at that option alone, smaller than at every option, so that it drew a
-shorter wire than the decide pass had proved least in four block layouts and
-seven of Ledare's picture fixtures, by 60 nm to 13.1 µm, the landings' bounds
-the current DAC's on gf180mcuD, inverter x3's and the procedural double tail's
-on sky130A and the fixtures', the rooms the folded cascode's, and the folded
-cascode's six sides that didn't reproduce were its own:
-proposals/lowering_objective.md, "What the passes disagree on", step 2); reading
-them again by the same code from the decide pass's inputs (its rows are pinned,
-which proves more, and a room read in each pass is two derivations that a change
-to one would part); the draw pass solving its own model again, its ties after
-the wire length (two solves of one problem agree only where every coordinate
-ties completely, as "The lowering's objective is lexicographic: ..." shows of
-the differences, so that a decide pass's optimum could be another problem's than
-the one drawn: step 4 of proposals/lowering_objective.md ended it); the
-coordinates solved on the decide pass's model reduced by its decision, each tied
-binary and each row's offset held (the same point in each of the 45 layouts that
-the proposal measured, for no less work, and a reduction that keeps what the
-decision met may drop no row); the choices settled before the coordinates' ties
-(`Constraints::settle` drops the rows of the cuts' options, the open orders'
-rows, equal coverage's rows with its places' variables and the gates' budgets,
-so that the coordinates could break a statement that the decision met: a
-transient `x >= 10` gave x = 10 before it and x = 0 after); and the decision
-carrying the decide pass's constraints (tens of thousands of rows a layout,
-where the point and the choices say the same).
+through the expansion's provenance, and which proposals/done/stick_blocks.md
+defers until a block needs a pin, its step 6 reporting each choice and writing
+none, the user's decision of 2026-11-22, its Decided, 9); the draw pass reading
+again what the decide pass read before its solve (on the rows as placed, its
+proofs, with the decided orders stated, proved more native metal clear of a
+landing, and its choices, one option each, read a via's rooms with the routing
+that its wires lead to at that option alone, smaller than at every option, so
+that it drew a shorter wire than the decide pass had proved least in four block
+layouts and seven of Ledare's picture fixtures, by 60 nm to 13.1 µm, the
+landings' bounds the current DAC's on gf180mcuD, inverter x3's and the
+procedural double tail's on sky130A and the fixtures', the rooms the folded
+cascode's, and the folded cascode's six sides that didn't reproduce were its
+own: proposals/done/lowering_objective.md, "What the passes disagree on", step
+2); reading them again by the same code from the decide pass's inputs (its rows
+are pinned, which proves more, and a room read in each pass is two derivations
+that a change to one would part); the draw pass solving its own model again, its
+ties after the wire length (two solves of one problem agree only where every
+coordinate ties completely, as "The lowering's objective is lexicographic: ..."
+shows of the differences, so that a decide pass's optimum could be another
+problem's than the one drawn: step 4 of proposals/done/lowering_objective.md
+ended it); the coordinates solved on the decide pass's model reduced by its
+decision, each tied binary and each row's offset held (the same point in each of
+the 45 layouts that the proposal measured, for no less work, and a reduction
+that keeps what the decision met may drop no row); the choices settled before
+the coordinates' ties (`Constraints::settle` drops the rows of the cuts'
+options, the open orders' rows, equal coverage's rows with its places' variables
+and the gates' budgets, so that the coordinates could break a statement that the
+decision met: a transient `x >= 10` gave x = 10 before it and x = 0 after); and
+the decision carrying the decide pass's constraints (tens of thousands of rows a
+layout, where the point and the choices say the same).
 
 **Reuse a first request's encoding only within its unhooked caller's
 transaction.** `lower_with` retains a private copy of what the normal `first`
@@ -580,11 +581,11 @@ conversions' tests take hand-built graphs of every field, a hand-written
 textproto to the same bytes in both languages, and every picture fixture's
 graph; every block's too while layouts of Python's lowered
 (framework_tests/graph_messages_test.py, which went with the last picture,
-proposals/stick_blocks.md, step 7), as a diagram's block's graph reaches the
-lowering through these messages in its build actions. *Rejected:* the graph in
-lowering.proto (the IR is its clients', which build it without the lowering); a
-node's kind as a field of one message for all (each kind's fields apart, and an
-unset kind not refused); an unset enum read as its default (a hand-written
+proposals/done/stick_blocks.md, step 7), as a diagram's block's graph reaches
+the lowering through these messages in its build actions. *Rejected:* the graph
+in lowering.proto (the IR is its clients', which build it without the lowering);
+a node's kind as a field of one message for all (each kind's fields apart, and
+an unset kind not refused); an unset enum read as its default (a hand-written
 message that leaves a direction out would draw something); `native_area` as an
 optional bool and a flag for "auto" (two fields for one value).
 
@@ -609,12 +610,12 @@ reads; the conversions' tests take every kind, a hand-written textproto to the
 same bytes in both languages, and every picture fixture's statements; every
 block's too while layouts of Python's lowered
 (framework_tests/statements_messages_test.py, which went with the last picture,
-proposals/stick_blocks.md, step 7). *Rejected:* messages of their own for the
-kinds that the parameters and the cell hold (two messages for one statement);
-the statements in lowering.proto (every client states them, not the lowering
-alone); a package of their own (one message for one statement, in the package of
-the code that owns it); the relaxations as one message with a kind (the oneof's
-field says it, as the cell's records do).
+proposals/done/stick_blocks.md, step 7). *Rejected:* messages of their own for
+the kinds that the parameters and the cell hold (two messages for one
+statement); the statements in lowering.proto (every client states them, not the
+lowering alone); a package of their own (one message for one statement, in the
+package of the code that owns it); the relaxations as one message with a kind
+(the oneof's field says it, as the cell's records do).
 
 **The lowering's requests and its results, a decision, a drawing, a room or a
 failure, are messages (lowering.proto, in the lowering's package), each record
@@ -862,9 +863,9 @@ side holds; the conversions' tests take a hand-written drawing request to the
 same bytes in both languages, every picture fixture's first request, and every
 block's while layouts of Python's lowered
 (framework_tests/lowering_messages_test.py, which went with the last picture,
-proposals/stick_blocks.md, step 7), and the decisions and drawing requests of
-requests_test, which draw the same through their messages; and the drawings of
-some picture fixtures, a failed lowering's room's request and its room, and
+proposals/done/stick_blocks.md, step 7), and the decisions and drawing requests
+of requests_test, which draw the same through their messages; and the drawings
+of some picture fixtures, a failed lowering's room's request and its room, and
 rooms, conflicts and failures of every kind (results_messages_test). *Rejected:*
 proto maps (their order isn't defined, and the errors read it); a set in the
 order that Python iterates it (a hash's order, so bytes that differ from run to
@@ -1455,15 +1456,15 @@ computes it:
   solve another set of points to break the orders' and the gaps' over, so that
   the rooms, the orders and the gaps that a layout derived, stated, could draw
   another layout ("A gap between native rows is pinned, ...";
-  proposals/lowering_objective.md, Decided, 3). Then the cell's bounded edges,
-  bottom, left, right, top; then the reaching ends' pulls, by their
+  proposals/done/lowering_objective.md, Decided, 3). Then the cell's bounded
+  edges, bottom, left, right, top; then the reaching ends' pulls, by their
   correspondence's place in the graph and their pair's place in it; then each
   node's x and then its y, by place ("The metric solve breaks its ties in the
   graph's order"); then the rest by name. The decide pass breaks them all, the
   coordinates' after the sides', in its one solve, so that its point is final
   and is the drawing's, which draws it, breaking none
-  (proposals/lowering_objective.md, "The decide pass decides everything"). A
-  variable that the others fix, as a pad's edge that its via's point and room
+  (proposals/done/lowering_objective.md, "The decide pass decides everything").
+  A variable that the others fix, as a pad's edge that its via's point and room
   fix, isn't broken; the binaries that place a coordinate, as a latch-up step's,
   the same metal's among the regions that a statement allows, equal coverage's
   places and those of the choices of sides between frames' shapes, break no tie,
@@ -1522,36 +1523,36 @@ free end, which only its wire's length places, stands the grid from its via, at
 the least of its optima, in passes_tests'
 `a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_point`.
 Before step 4 of
-[lowering_objective.md](../proposals/lowering_objective.md#steps) the decide
-pass broke no coordinate's tie and could keep (45, 50), which its drawing,
-solving its differences again, didn't draw: the decide pass's point is the
-drawing's since that step. Such a problem is the current mirrors' draw pass but
-on sky130A's ratio1, whose boundary gives it an extent, and the authored voltage
-dividers' decide pass, which draws, as nothing is open: those 15 of the 59 block
-layouts draw what the metric's solve of the same problem draws, byte for byte,
-their wires 150 to 2720 nm shorter than at the differences' least point, their
-cells' boxes the same, and their checks hold. Its terms are wires' lengths, each
-bounded by its wire's own difference, and the box's height and width K times,
-each bounded by the pads and the shapes that the box holds, so that its least
-always exists; one that didn't would be the lowering's fault (`Fault`).
-*Rejected:* the differences' least point, each coordinate at its least, which
-minimizes an objective of no negative coefficient alone, where a wire's length
-has -1 at its start, so that a via free in its window stood at the edge farthest
-from its partner (passes_tests' program_wiring wire, two vias at 800 nm windows
-joined on m2, 2000 nm long where its least is 1460); the metric's solve, exact
-within its box alone, which would answer a request whose coordinates pass the
-box, which the decks' 32 bits or 64 bits refuse in its own words, with a
-conflict with the box, and calls CP-SAT where integers suffice; the metric's
-solve where every coordinate stands within half its box, the differences' least
-point beyond (two solves of one problem, the second not at the objective's
-least); a unit of flow a search (successive shortest paths), whose searches each
-read the whole system, one a wire: 29 s for 16,000 wires that each join a fixed
-terminal to a window, where the metric's solve takes 2.5 s and the phases 0.12
-s; reading the objective only where the differences alone anchor every
-coordinate, which called such a column `Unanchored`, and a run's end at a port
-alone that its run's shortening places, so that whether a diagram lowered turned
-on whether anything in it reached the cell's edge, which makes the solve the
-metric's.
+[lowering_objective.md](../proposals/done/lowering_objective.md#steps) the
+decide pass broke no coordinate's tie and could keep (45, 50), which its
+drawing, solving its differences again, didn't draw: the decide pass's point is
+the drawing's since that step. Such a problem is the current mirrors' draw pass
+but on sky130A's ratio1, whose boundary gives it an extent, and the authored
+voltage dividers' decide pass, which draws, as nothing is open: those 15 of the
+59 block layouts draw what the metric's solve of the same problem draws, byte
+for byte, their wires 150 to 2720 nm shorter than at the differences' least
+point, their cells' boxes the same, and their checks hold. Its terms are wires'
+lengths, each bounded by its wire's own difference, and the box's height and
+width K times, each bounded by the pads and the shapes that the box holds, so
+that its least always exists; one that didn't would be the lowering's fault
+(`Fault`). *Rejected:* the differences' least point, each coordinate at its
+least, which minimizes an objective of no negative coefficient alone, where a
+wire's length has -1 at its start, so that a via free in its window stood at the
+edge farthest from its partner (passes_tests' program_wiring wire, two vias at
+800 nm windows joined on m2, 2000 nm long where its least is 1460); the metric's
+solve, exact within its box alone, which would answer a request whose
+coordinates pass the box, which the decks' 32 bits or 64 bits refuse in its own
+words, with a conflict with the box, and calls CP-SAT where integers suffice;
+the metric's solve where every coordinate stands within half its box, the
+differences' least point beyond (two solves of one problem, the second not at
+the objective's least); a unit of flow a search (successive shortest paths),
+whose searches each read the whole system, one a wire: 29 s for 16,000 wires
+that each join a fixed terminal to a window, where the metric's solve takes 2.5
+s and the phases 0.12 s; reading the objective only where the differences alone
+anchor every coordinate, which called such a column `Unanchored`, and a run's
+end at a port alone that its run's shortening places, so that whether a diagram
+lowered turned on whether anything in it reached the cell's edge, which makes
+the solve the metric's.
 
 The single cuts come before the lengths, as every connection is to have two
 cuts, and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -1577,7 +1578,7 @@ the lowering keeps the end pads' rooms since !801 ("The lowering keeps the room
 of the end pad ..."), as that room doesn't hold what the level holds: on the 23
 layouts on gf180mcuD, the level left out, the ends that `finish` leaves padless
 go from 421 to 844 and DMF.5's findings from 396 to 828
-(proposals/lowering_objective.md, "The ends", the user's decision of
+(proposals/done/lowering_objective.md, "The ends", the user's decision of
 2026-11-21); the level costs 4.0 % of the 45 layouts' area, and 14 % of the
 current DAC's on gf180mcuD, which is what the pads that DMF.5 asks for cost, and
 a block that would rather have the area states its rooms or `no_end_pads`. The
@@ -1597,10 +1598,10 @@ statements name on any of the 59.
 
 The lengths are one level, a bounded trade, where the rows' span stood before
 the wire length, the user's decision of 2026-11-21 on step 6's measurements
-(proposals/lowering_objective.md, "Bounded trades" and "Step 6: the objective,
-measured"). Strict order spent without bound on the span before it read the
-wire: the mirror bank on sky130A, without the contact orders that its port
-stated against it, took 32.8 µm more wire to stand 5 nm lower; and it saw
+(proposals/done/lowering_objective.md, "Bounded trades" and "Step 6: the
+objective, measured"). Strict order spent without bound on the span before it
+read the wire: the mirror bank on sky130A, without the contact orders that its
+port stated against it, took 32.8 µm more wire to stand 5 nm lower; and it saw
 neither the cell's width nor its height past the rows: the voltage divider on
 sky130A, without the `two_y` that its diagram states, came 400 nm wider, 10 % in
 area, for 155 nm of wire. K = 100 is near the ratio of a cell's width to a
@@ -1672,9 +1673,9 @@ scripts that no purity check needs to read
 (proposals/done/procedural_layouts.md, step 8), a diagram is data, and no
 block's code lowers, as the drawing step does. The routing pictures, the last
 front end that the boundary admitted, went with their package
-(proposals/stick_blocks.md, step 7). *Rejected:* allowing all layout internals;
-keeping `ledare.layout.routing` admitted, with its `lower`, for a block's Python
-(no block calls it, and a construction in code is a script).
+(proposals/done/stick_blocks.md, step 7). *Rejected:* allowing all layout
+internals; keeping `ledare.layout.routing` admitted, with its `lower`, for a
+block's Python (no block calls it, and a construction in code is a script).
 
 ## Native rows and frames
 
@@ -3267,28 +3268,28 @@ with them ("The lowering keeps the room of the end pad ..."), 3.8 times below
 the budget (its picture's layout before the port, 17.8 and 36.4); the folded
 cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5, every other layout's under
 1.2. With every coordinate's tie in the decide pass's one solve and the draw
-pass drawing its point (proposals/lowering_objective.md, step 4), the most is
-the folded cascode's decide pass, 50.5 units, 2.2 times below the budget, where
-it took 35.2 before, and the current DAC's on gf180mcuD 32.8, where it took
-30.3; the 45 layouts' decide passes take 137.7 units in all, where they took
-105.2, and their draw passes none, as they solve nothing and prove each side by
-the differences; every solve stays under its 10, as each layout draws at a
-build's limits. With the lengths one level, the cell's box K times with the wire
-length (proposals/lowering_objective.md, step 7), the most is still the folded
-cascode's decide pass, 51.8 units, 2.1 times below the budget; the 45 layouts'
-decide passes take 163.6 units in all, 19 % more, and some twice what they took:
-the mirror bank's on gf180mcuD 10.5 where it took 5.7, the resistor preamp's 9.0
-where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4. What doubles it is the
-completion: a room at the bound of its via's rooms for its cuts comes near more
-shapes than the via's pads at one cut, and each such pair is a candidate whose
-relations are binaries of the solve, with the option rows of the rooms' edges.
-Every limit's failure propagates (`metric.WorkLimit`): nothing recovers from it
-by drawing other geometry, as the second cuts' recovery did before step 3, and
-the layout states choices where it says so. The 60 CPU-second and 300
-wall-second budgets that these replace counted time, which depended on the
-machine and its load: a parallel run of the repository exhausted a 30-second
-wall limit, and then a 30 CPU-second one, on nominal geometry. A golden test of
-many size variants selects a larger Bazel test size and shards
+pass drawing its point (proposals/done/lowering_objective.md, step 4), the most
+is the folded cascode's decide pass, 50.5 units, 2.2 times below the budget,
+where it took 35.2 before, and the current DAC's on gf180mcuD 32.8, where it
+took 30.3; the 45 layouts' decide passes take 137.7 units in all, where they
+took 105.2, and their draw passes none, as they solve nothing and prove each
+side by the differences; every solve stays under its 10, as each layout draws at
+a build's limits. With the lengths one level, the cell's box K times with the
+wire length (proposals/done/lowering_objective.md, step 7), the most is still
+the folded cascode's decide pass, 51.8 units, 2.1 times below the budget; the 45
+layouts' decide passes take 163.6 units in all, 19 % more, and some twice what
+they took: the mirror bank's on gf180mcuD 10.5 where it took 5.7, the resistor
+preamp's 9.0 where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4. What
+doubles it is the completion: a room at the bound of its via's rooms for its
+cuts comes near more shapes than the via's pads at one cut, and each such pair
+is a candidate whose relations are binaries of the solve, with the option rows
+of the rooms' edges. Every limit's failure propagates (`metric.WorkLimit`):
+nothing recovers from it by drawing other geometry, as the second cuts' recovery
+did before step 3, and the layout states choices where it says so. The 60
+CPU-second and 300 wall-second budgets that these replace counted time, which
+depended on the machine and its load: a parallel run of the repository exhausted
+a 30-second wall limit, and then a 30 CPU-second one, on nominal geometry. A
+golden test of many size variants selects a larger Bazel test size and shards
 (`layout_golden_test`'s `size` and `shard_count`, as `framework_tests`' do); the
 blocks' goldens, of their parameters only, are small.
 
@@ -5448,7 +5449,7 @@ one option each, would read the routing that a wire leads to at that option
 alone: so read, the folded cascode's room on m2 at the via of
 `inp_pin@t_inn_inp_quad2` reached 230 nm below its point where every option's
 reached 325 nm or more, and an order kept a wire 95 nm nearer than the decide
-pass's model held it (proposals/lowering_objective.md, step 2). A room is a
+pass's model held it (proposals/done/lowering_objective.md, step 2). A room is a
 footprint of the via's own, of its net and joins, which the solve keeps apart
 from other nets' shapes and rooms as it keeps any pad, at the drawn space, a
 spacing's distance, or the least where `least_spaces` covers the two: in the
@@ -5477,10 +5478,10 @@ options', with edges of the solve's own where they differ
 (`via_rows::choice_footprints`): no variable or kind of constraint of its own.
 
 The room holds the via stacked on its via to its own axis
-(proposals/lowering_objective.md, question 7 and step 8). The IR stands two vias
-at one point (`graph_footprints::stack_point`) where both stand at one pin or
-junction, or where one lands on the track of the other alone (`Via.on`, both its
-ends that via, `Track.run` None); a chain of such landings, each on the one
+(proposals/done/lowering_objective.md, question 7 and step 8). The IR stands two
+vias at one point (`graph_footprints::stack_point`) where both stand at one pin
+or junction, or where one lands on the track of the other alone (`Via.on`, both
+its ends that via, `Track.run` None); a chain of such landings, each on the one
 below, stands at its first via's point; and a landing on a track of several
 vias, which stands wherever the solve sets it between the track's ends, has a
 point of its own, which a landing on its track alone shares. Of two such vias of
@@ -5651,7 +5652,7 @@ placing.rs's `moving`). A piece moved rigidly with its own row left open between
 its top and the next piece what the placement fills, where a via beside the
 ring's column, as the lowering spread the ring's rows, stood its pads, and the
 drawing request refused the decision (stick/cases/rings_opening_test.py;
-proposals/lowering_objective.md, step 5).
+proposals/done/lowering_objective.md, step 5).
 
 The choice is a shape's, not an item's: an object, or the existing geometry, can
 hold several shapes on a layer, and a pad between two of them stands above one
@@ -5738,12 +5739,12 @@ in 9, each a choice of the decide pass's solve, at the same levels of the
 objective in every case and layout.
 
 Pinned equals derived for the sides since step 3 of
-proposals/lowering_objective.md. Before it, the decide pass chose a side with
-the rooms, the orders and the gaps and didn't keep it, the draw pass chose again
-and reported its own, and a stated side held in both, so that pinning the draw
-pass's could change the decide pass's decision: the folded cascode's six `above`
-sides of `ibias`'s diode vias over the `fc3` track drew another cell pinned,
-each alone, which framework_tests' derived_gaps_test excepted
+proposals/done/lowering_objective.md. Before it, the decide pass chose a side
+with the rooms, the orders and the gaps and didn't keep it, the draw pass chose
+again and reported its own, and a stated side held in both, so that pinning the
+draw pass's could change the decide pass's decision: the folded cascode's six
+`above` sides of `ibias`'s diode vias over the `fc3` track drew another cell
+pinned, each alone, which framework_tests' derived_gaps_test excepted
 (`UNREPRODUCED_SIDES`) until the draw pass held the bounds that the decide pass
 read ("The lowering is a pure function ..."), and the block held those pads
 above the track's wires by two orders (decisions/blocks.md, "The folded cascode
@@ -6467,11 +6468,11 @@ statements and cuts. A leaf block's BUILD names its diagram as its layout
 (`layout = "<block>.stk"`), and the framework draws it in build actions
 (`ledare/layout/stick/diagram.py`; layout.md, "Drawing a block from its stick
 diagram"). The blocks' port is
-[proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
-was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
-the format, its front end, its expansion or the actions that draw a diagram
-reads this section; a change to stick_format.md that departs from an entry here
-edits the entry too.
+[proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), and how the
+front end was built is [proposals/done/stick.md](../proposals/done/stick.md). A
+change to the format, its front end, its expansion or the actions that draw a
+diagram reads this section; a change to stick_format.md that departs from an
+entry here edits the entry too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of
 the routing IR distinct from it, which its expansion compiles into the IR.** A
@@ -7200,68 +7201,69 @@ highest. A frame's written order keeps its tracks' wires apart, not their joins'
 pads, so a via below whose pad rises past its own track may stand beside the
 lowest track, that track's wires ending short of it and the steps moved out with
 them, leaving the via facing a middle track that one net alone crosses on. The
-lengths' level does that where it saves height (proposals/lowering_objective.md,
-step 7): Ledare's Stick crossings on sky130A differed by up to 3.4 times the
-symmetry test's tolerance, the latch below its resets beside the clock's via
-stack, the quads' outputs' crossing beside the inputs' pin vias. So a diagram
-states `above(lowest, via, layers = ["m2"])` for each via just below a crossing,
-and `above(via, highest, layers = ["m2"])` for each just above it, as the
-crossings' cases do: on `m2` alone, since on every layer it would hold the vias'
-`m3` pads apart too, which never face each other across x (the quad 210 nm
-taller). In the latch, whose clock via faces no wire in the crossing's columns,
-the order stated the other way round fails too, at 1.86 times the tolerance. In
-the rows engine's drawings, whose columns of nets that cross kept 0.89 µm
-(GF180MCU) and 0.675 µm (SKY130) from the axis, the StrongARM's outputs'
-capacitances differed by at most 0.50 (GF180MCU, to vss) and 0.36 (SKY130, to
-vdd) of the symmetry test's tolerance, and in the engine's drawings of
-rows_check_test's cases (a latch, a latch below its resets, so that the clock's
-track is just below the crossing, a cross-coupled quad, and two quads sharing
-their loads, with three pairs crossing), which Ledare's crossings cases now draw
-from diagrams (`ledare/layout/stick/cases`), by at most 0.51 (GF180MCU, between
-the clock and an output in the latch below its resets). In the preamplifier's
-rows-engine layout (`blocks/preamp`, drawn otherwise since), a cross-coupled
-quad whose inputs and outputs both crossed above its top tap row, they differed
-by at most 0.58 (GF180MCU), in the inputs' capacitances to vdd: the inputs'
-crossing was the lower one, next to the tap row's rail. Several pairs cross one
-above the other, each on four tracks of its own, so that each net's two tracks
-are as near its image's as can be. That was rejected while the crossings passed
-under each other on `m1`, when the pairs' couplings to each other differed by up
-to 0.83 of the tolerance; on four `m2` tracks, each pair's lowest and highest
-tracks are mirror images, so pairs next to each other couple as mirror images
-(in the two quads, with three pairs, within the 0.51 above). The cost is the
-four tracks per pair: 1.0 fF (GF180MCU) and 0.7 fF (SKY130) more capacitance on
-each of the StrongARM's outputs, almost all of it between them, and decisions 7
-to 10 % (GF180MCU) and 4 to 7 % (SKY130) slower post-layout, than with one
-crossing; in the preamplifier, with the sizes it first had, 1.5 % (GF180MCU) and
-3 % (SKY130) of the post-layout bandwidth. *Rejected:* one crossing (above); a
-crossing on two tracks that twists at the axis, each net on the lower track on
-one side and on the upper one on the other, which leaves one net to pass under
-the other on `m1` between vias either side of the axis (`m1`, nearer the
-substrate, has twice the capacitance per area of `m2` on GF180MCU: the outputs
-differed by 0.11 fF to vss, 6.1 times the tolerance, whichever track the `m1`
-ran along, and by 0.09 fF, 4.3 times, on SKY130); two such crossings joined in
-parallel, the second the first turned half a turn with the nets swapped, so that
-each net passes under the other once (how they crossed at first: the StrongARM
-passed, but the lowest and highest tracks each had one net's `m2` across the
-axis, so that a net just below the crossing coupled more to one than to the
-other, 1.2 times the tolerance on SKY130 for the clock in the latch below its
-resets and for the loads' gates in the quads; it cost 1.2 fF on SKY130's
-outputs, and decisions up to 14 % slower; and its variants were worse: the
-second crossing the first's mirror image rather than turned, 1.1 to 1.9 times
-the tolerance, or only near the axis, 0.65 of the resistance's tolerance for as
-much capacitance); `m3` for one net's crossing (ports' columns run through the
-channel, such as the StrongARM's clock on the axis on GF180MCU and its inputs'
-0.58 µm from it on SKY130); a spare track between the crossing and the tracks
-below it instead (it only weakens the coupling to what is below the crossing,
-for a track too); several pairs' crossings nested, each pair's outer tracks as
-far below and above the middle of them all as its inner ones, so that turning
-them all half a turn turns each pair's crossing into itself (how they crossed
-while both columns of a port that crosses were pins; with one pin, an outer
-pair's nets join their columns six tracks apart, and in the quads their
-resistances differed by 2.35 ohms on GF180MCU, more than the tolerance); three
-tracks (both nets would cross the axis on the middle one); eight tracks per pair
-in a common-centroid order, which would cancel what is below and above to first
-order (what remains is already well within the tolerance).
+lengths' level does that where it saves height
+(proposals/done/lowering_objective.md, step 7): Ledare's Stick crossings on
+sky130A differed by up to 3.4 times the symmetry test's tolerance, the latch
+below its resets beside the clock's via stack, the quads' outputs' crossing
+beside the inputs' pin vias. So a diagram states
+`above(lowest, via, layers = ["m2"])` for each via just below a crossing, and
+`above(via, highest, layers = ["m2"])` for each just above it, as the crossings'
+cases do: on `m2` alone, since on every layer it would hold the vias' `m3` pads
+apart too, which never face each other across x (the quad 210 nm taller). In the
+latch, whose clock via faces no wire in the crossing's columns, the order stated
+the other way round fails too, at 1.86 times the tolerance. In the rows engine's
+drawings, whose columns of nets that cross kept 0.89 µm (GF180MCU) and 0.675 µm
+(SKY130) from the axis, the StrongARM's outputs' capacitances differed by at
+most 0.50 (GF180MCU, to vss) and 0.36 (SKY130, to vdd) of the symmetry test's
+tolerance, and in the engine's drawings of rows_check_test's cases (a latch, a
+latch below its resets, so that the clock's track is just below the crossing, a
+cross-coupled quad, and two quads sharing their loads, with three pairs
+crossing), which Ledare's crossings cases now draw from diagrams
+(`ledare/layout/stick/cases`), by at most 0.51 (GF180MCU, between the clock and
+an output in the latch below its resets). In the preamplifier's rows-engine
+layout (`blocks/preamp`, drawn otherwise since), a cross-coupled quad whose
+inputs and outputs both crossed above its top tap row, they differed by at most
+0.58 (GF180MCU), in the inputs' capacitances to vdd: the inputs' crossing was
+the lower one, next to the tap row's rail. Several pairs cross one above the
+other, each on four tracks of its own, so that each net's two tracks are as near
+its image's as can be. That was rejected while the crossings passed under each
+other on `m1`, when the pairs' couplings to each other differed by up to 0.83 of
+the tolerance; on four `m2` tracks, each pair's lowest and highest tracks are
+mirror images, so pairs next to each other couple as mirror images (in the two
+quads, with three pairs, within the 0.51 above). The cost is the four tracks per
+pair: 1.0 fF (GF180MCU) and 0.7 fF (SKY130) more capacitance on each of the
+StrongARM's outputs, almost all of it between them, and decisions 7 to 10 %
+(GF180MCU) and 4 to 7 % (SKY130) slower post-layout, than with one crossing; in
+the preamplifier, with the sizes it first had, 1.5 % (GF180MCU) and 3 % (SKY130)
+of the post-layout bandwidth. *Rejected:* one crossing (above); a crossing on
+two tracks that twists at the axis, each net on the lower track on one side and
+on the upper one on the other, which leaves one net to pass under the other on
+`m1` between vias either side of the axis (`m1`, nearer the substrate, has twice
+the capacitance per area of `m2` on GF180MCU: the outputs differed by 0.11 fF to
+vss, 6.1 times the tolerance, whichever track the `m1` ran along, and by 0.09
+fF, 4.3 times, on SKY130); two such crossings joined in parallel, the second the
+first turned half a turn with the nets swapped, so that each net passes under
+the other once (how they crossed at first: the StrongARM passed, but the lowest
+and highest tracks each had one net's `m2` across the axis, so that a net just
+below the crossing coupled more to one than to the other, 1.2 times the
+tolerance on SKY130 for the clock in the latch below its resets and for the
+loads' gates in the quads; it cost 1.2 fF on SKY130's outputs, and decisions up
+to 14 % slower; and its variants were worse: the second crossing the first's
+mirror image rather than turned, 1.1 to 1.9 times the tolerance, or only near
+the axis, 0.65 of the resistance's tolerance for as much capacitance); `m3` for
+one net's crossing (ports' columns run through the channel, such as the
+StrongARM's clock on the axis on GF180MCU and its inputs' 0.58 µm from it on
+SKY130); a spare track between the crossing and the tracks below it instead (it
+only weakens the coupling to what is below the crossing, for a track too);
+several pairs' crossings nested, each pair's outer tracks as far below and above
+the middle of them all as its inner ones, so that turning them all half a turn
+turns each pair's crossing into itself (how they crossed while both columns of a
+port that crosses were pins; with one pin, an outer pair's nets join their
+columns six tracks apart, and in the quads their resistances differed by 2.35
+ohms on GF180MCU, more than the tolerance); three tracks (both nets would cross
+the axis on the middle one); eight tracks per pair in a common-centroid order,
+which would cancel what is below and above to first order (what remains is
+already well within the tolerance).
 
 **A group in several rows across a derived gap is declared symmetric top to
 bottom.** Where a matched group's rules place its members across y (common
@@ -8058,9 +8060,9 @@ sky130A's two-track variant 0.6 %, so an order is chosen against every variant.
 A search that the designer runs proposes such an order or merge for one channel
 at a time, lowering every declared variant on each PDK, and shows the text's
 diff with each variant's area and lowering time; the designer accepts it into
-the diagram's text, or doesn't (proposals/stick_blocks.md, step 6b). It is never
-part of a build, and no lockfile records its result: the diagram's text is the
-only record, which a reviewer reads. The user's decision (2026-11-15).
+the diagram's text, or doesn't (proposals/done/stick_blocks.md, step 6b). It is
+never part of a build, and no lockfile records its result: the diagram's text is
+the only record, which a reviewer reads. The user's decision (2026-11-15).
 
 *Rejected:* only the pairs whose wires pass each other, as before (above); only
 the pairs that the lowering couldn't prove apart (the binding would rest on the
@@ -8105,7 +8107,7 @@ so that a diagram gives the lowering by default what a picture's drawing gave
 it, as the strict order of a frame's tracks did, which emptied the harness's
 list ("A diagram's orders narrow the lowering's choices and never keep a layout
 legal, ..."). A diagram that fails stays in Stick's harness's list, with its
-reason, until its fix lands (proposals/stick_blocks.md, "The harness"). The
+reason, until its fix lands (proposals/done/stick_blocks.md, "The harness"). The
 user's decision (2026-11-15). *Rejected:* every failure fixed in the lowering, a
 diagram never stating more than its designer intends (some requests are beyond
 what any lowering can complete within reasonable work); every failure worked
@@ -8119,8 +8121,8 @@ statement still narrows the solve's search. The mirror bank's two contact
 orders, `left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its
 mirror, hold the crossing's columns beside their own contacts, which the
 lowering has done unstated since its lengths became one level
-(proposals/lowering_objective.md, step 7). Without them the cell is byte for
-byte the same on both PDKs, but the decide passes take 19.7 units of work
+(proposals/done/lowering_objective.md, step 7). Without them the cell is byte
+for byte the same on both PDKs, but the decide passes take 19.7 units of work
 against 10.6, and `mirror_bank_stick_test` takes 177 s alone against 88.6 (!974,
 closed). A solve can be too slow even where it completes, and a statement that
 hints is one way that a diagram gives the solver what it needs. Such a statement
@@ -8248,33 +8250,33 @@ now held all four within 515 nm of their contacts, the symmetry statements'
 correspondences carrying the bound to the other two, and orders on both sides of
 each column pushed them outward and failed gf180mcuD. Drawn with those two
 orders, the port passes the symmetry check on both PDKs
-(proposals/stick_blocks.md, step 4). *Rejected:* a `beside` or `near` statement
-(the IR stated no distance then; it holds one now, "Two items of the graph are
-held at most a distance apart across x by the IR's own relation, ...", which a
-diagram states between two columns by `most_gap`, "`most_gap(a, b, length)`
-holds two columns' centre lines at most a length apart, ...", and against a
-contact, proposals/stick_column_places.md's kin, when a block needs it);
-reordering the lowering's objective, wire length before the rows' span (it is
-global, and a preference rather than a statement of the diagram's, against "The
-lowering's objective is lexicographic: ..."); a column per contact, or brackets
-around one contact (the partner column, the mirror image, overlaps it, as both
-would stand on one contact's place); indexing from the left, `contact(set, 2)`
-(it breaks as a finger count changes, and a contact's mirror image is named by
-another index); naming a contact by its device and finger (fingers share
-diffusion, so one contact is two devices' or two fingers'); a part of a whole
-row's set (its contacts stand on both sides of the axis, so nearest and farthest
-are two contacts each); `layers` on a `left_of` against contacts (the support
-stands for every layer); `above` against contacts (the rows place them); a wire
-that takes a part alone, leaving the rest of its set to another wire or to none
-(a wire would no longer run from the first to the last contact of what its text
-names, and a set's contacts left unjoined would be found only on the placed
-rows); the complement judged on the placed rows, as `inner(S)` beside `outer(S)`
-where a half holds two (the text would hold in some variants and not others, and
-the diagnostic would wait for the expansion); `cuts` taking a part,
-`cuts = {inner(1): "one"}` (a second form of the same choice, beside a join's
-own `cuts`); an `over` whose contacts its brackets don't hold left to the
-lowering, or its middle taken of those the brackets hold (the column would stand
-elsewhere than the text says, silently).
+(proposals/done/stick_blocks.md, step 4). *Rejected:* a `beside` or `near`
+statement (the IR stated no distance then; it holds one now, "Two items of the
+graph are held at most a distance apart across x by the IR's own relation, ...",
+which a diagram states between two columns by `most_gap`,
+"`most_gap(a, b, length)` holds two columns' centre lines at most a length
+apart, ...", and against a contact, proposals/stick_column_places.md's kin, when
+a block needs it); reordering the lowering's objective, wire length before the
+rows' span (it is global, and a preference rather than a statement of the
+diagram's, against "The lowering's objective is lexicographic: ..."); a column
+per contact, or brackets around one contact (the partner column, the mirror
+image, overlaps it, as both would stand on one contact's place); indexing from
+the left, `contact(set, 2)` (it breaks as a finger count changes, and a
+contact's mirror image is named by another index); naming a contact by its
+device and finger (fingers share diffusion, so one contact is two devices' or
+two fingers'); a part of a whole row's set (its contacts stand on both sides of
+the axis, so nearest and farthest are two contacts each); `layers` on a
+`left_of` against contacts (the support stands for every layer); `above` against
+contacts (the rows place them); a wire that takes a part alone, leaving the rest
+of its set to another wire or to none (a wire would no longer run from the first
+to the last contact of what its text names, and a set's contacts left unjoined
+would be found only on the placed rows); the complement judged on the placed
+rows, as `inner(S)` beside `outer(S)` where a half holds two (the text would
+hold in some variants and not others, and the diagnostic would wait for the
+expansion); `cuts` taking a part, `cuts = {inner(1): "one"}` (a second form of
+the same choice, beside a join's own `cuts`); an `over` whose contacts its
+brackets don't hold left to the lowering, or its middle taken of those the
+brackets hold (the column would stand elsewhere than the text says, silently).
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written
@@ -8857,29 +8859,29 @@ alone. The graph lists its nodes and segments in the order of the text, as the
 solve breaks its ties in the graph's order ("The metric solve breaks its ties in
 the graph's order"). The provenance gives each name its entry's text range and
 what it is in the diagram's words, which the diagnostics at the diagram's places
-and the reports in its names read (proposals/stick_blocks.md, steps 3 and 6). It
-traces every object of the placed rows that the lowering may name, a band's
-bound, a tap's rail, a contact's support and a row's metal, whatever names it,
-at its band's definition, each found by its row and its role (`Object.row`,
-`Object.role`) and recorded with its row (`Origin.row`), so that a report places
-the objects that the lowering's order completion names, which no order of the
-expansion's does (the preamplifier's ground tap's rail, `native.vss.rail`), and
-`expanded_text::problems` tells a rows' object, which the graph need not name,
-from a stray. A procedural layout's script writes the same message
-(proposals/done/procedural_layouts.md, "The output's contract (3a)"), each place
-with its callers (`Origin.callers`), the text ranges of the calls of the
-script's own functions through which the word's call was made, the innermost
-first, which a diagram's places, having no functions, leave empty. *Rejected:* a
-picture's fall-back to a count (`N+3`, `.2`, a collector's `bus0`), which an
-edit elsewhere moves, so that a statement or a report can't name its thing for
-good; the provenance in graph.proto (the IR keeps no client's syntax,
-proposals/lowering.md, "A program on a general IR"); a contact's support by its
-row, net and rectangle (each of two pins of one port at one place on two metals
-would match both supports, and be refused); a rows' object traced only where an
-order or a within of the expansion's names it, as it was until
-proposals/stick_blocks.md's 6c (a conflict that the completion's orders made
-named the ground tap's rail with no place), or at the statement that names it, a
-support at its set's call (two places for one object, which what names it
+and the reports in its names read (proposals/done/stick_blocks.md, steps 3 and
+6). It traces every object of the placed rows that the lowering may name, a
+band's bound, a tap's rail, a contact's support and a row's metal, whatever
+names it, at its band's definition, each found by its row and its role
+(`Object.row`, `Object.role`) and recorded with its row (`Origin.row`), so that
+a report places the objects that the lowering's order completion names, which no
+order of the expansion's does (the preamplifier's ground tap's rail,
+`native.vss.rail`), and `expanded_text::problems` tells a rows' object, which
+the graph need not name, from a stray. A procedural layout's script writes the
+same message (proposals/done/procedural_layouts.md, "The output's contract
+(3a)"), each place with its callers (`Origin.callers`), the text ranges of the
+calls of the script's own functions through which the word's call was made, the
+innermost first, which a diagram's places, having no functions, leave empty.
+*Rejected:* a picture's fall-back to a count (`N+3`, `.2`, a collector's
+`bus0`), which an edit elsewhere moves, so that a statement or a report can't
+name its thing for good; the provenance in graph.proto (the IR keeps no client's
+syntax, proposals/lowering.md, "A program on a general IR"); a contact's support
+by its row, net and rectangle (each of two pins of one port at one place on two
+metals would match both supports, and be refused); a rows' object traced only
+where an order or a within of the expansion's names it, as it was until
+proposals/done/stick_blocks.md's 6c (a conflict that the completion's orders
+made named the ground tap's rail with no place), or at the statement that names
+it, a support at its set's call (two places for one object, which what names it
 chose); the rows' objects' provenance in a field of its own (a reader would read
 two lists for one lookup).
 
@@ -8889,25 +8891,25 @@ order binds, and judges again only what needs the placed rows.** `resolve`
 already pairs the points of a diagram and judges which orders its text binds,
 without distances ("`resolve` judges a diagram's symmetry, its orders and its
 shields on the text alone, ..."); the `Variant` carries what it finds
-(proposals/stick_blocks.md, step 2), and the expansion refines it on the placed
-rows: two sets of contacts that are images into their contacts' pairs, each
-contact with the one at its mirror place as the rows place them ("A contact's
-image under a symmetry statement is the partner net's contact at its mirror
-place, ..."), a statement's sets that may give its centre into the two contacts
-of its `about`, and an order between two things into the graph's orders between
-their nodes and segments. Of each symmetry statement it reads `Judged`: its
-points' images, its lines' images, from which it finds the gaps that it keeps
-each other's images, whether its centre is free across its lines, and the sets
-that may give its centre. What it judges itself needs the rows: which contact of
-a set stands at the mirror place of which of its image's, which two rows'
-contacts or gate straps face each other on a wire and share its via ("Two rows'
-contacts, or two rows' gate straps, that face each other on one wire share one
-via, ..."), a column between two bands' ends that the rows' widths order against
-its text, and a matched group whose centroids the derived gaps could move apart
-("A group in several rows across a derived gap is declared symmetric top to
-bottom"). Where the `Variant` lacks a judgement that the expansion needs, the
-front end gains it, which the expansion then reads, as the dependency runs that
-way alone ("Stick's expansion depends on its front end, never the reverse,
+(proposals/done/stick_blocks.md, step 2), and the expansion refines it on the
+placed rows: two sets of contacts that are images into their contacts' pairs,
+each contact with the one at its mirror place as the rows place them ("A
+contact's image under a symmetry statement is the partner net's contact at its
+mirror place, ..."), a statement's sets that may give its centre into the two
+contacts of its `about`, and an order between two things into the graph's orders
+between their nodes and segments. Of each symmetry statement it reads `Judged`:
+its points' images, its lines' images, from which it finds the gaps that it
+keeps each other's images, whether its centre is free across its lines, and the
+sets that may give its centre. What it judges itself needs the rows: which
+contact of a set stands at the mirror place of which of its image's, which two
+rows' contacts or gate straps face each other on a wire and share its via ("Two
+rows' contacts, or two rows' gate straps, that face each other on one wire share
+one via, ..."), a column between two bands' ends that the rows' widths order
+against its text, and a matched group whose centroids the derived gaps could
+move apart ("A group in several rows across a derived gap is declared symmetric
+top to bottom"). Where the `Variant` lacks a judgement that the expansion needs,
+the front end gains it, which the expansion then reads, as the dependency runs
+that way alone ("Stick's expansion depends on its front end, never the reverse,
 ..."). *Rejected:* the expansion judging the text again (two implementations of
 one rule, which could disagree on a diagram); the expansion reading the
 `Document` (it reads a `Variant` alone, "The front end's results are typed by
@@ -8918,7 +8920,7 @@ share one via, the upper one's, which the expansion finds on the placed rows; a
 contact and a gate strap never share one.** Two face each other where their
 windows overlap across and no column of the wire is written between their joins,
 the upper escaping down to the wire and the lower up. Contacts shared so since
-step 2a (proposals/stick_blocks.md); gate straps since the inverter's port,
+step 2a (proposals/done/stick_blocks.md); gate straps since the inverter's port,
 whose picture strapped both rows' gates on m1 to one via between the rows.
 Without it a diagram can't say that: a wire listing both rows' `gate` joins runs
 from one via to the other at one place across, which the lowering finds
@@ -9057,7 +9059,7 @@ front end's declarations, the rows placed, the expansion on them, and the
 drawing, the lowering with the finish; each is cached by what it reads, so Bazel
 solves each declared variant once and an edit reruns only the steps whose inputs
 it changes (the repo owner's direction: "layouts become actions that emit the
-layout as data"; proposals/stick_blocks.md, step 3).** `block_layout`
+layout as data"; proposals/done/stick_blocks.md, step 3).** `block_layout`
 (ledare/layout/layout.bzl) makes the four actions of a diagram's block on a
 process: the rows' step a run of `place_rows`
 (ledare/layout/rows/place_rows.rs), a program of Rust's that runs no Python
@@ -9421,7 +9423,7 @@ the build's error's, of a copy under a note or of noncanonical text too, at
 text range, line, column and what it is (`Outcome.places`), for a reader that
 points at the text; its kind and its limit it reads from the lowering's own
 failure. The room that a conflict needs is said by the diagram's gap statements
-(proposals/stick_blocks.md, 6d), in place of `Layout.place_rows`' and
+(proposals/done/stick_blocks.md, 6d), in place of `Layout.place_rows`' and
 `place_frames`' gaps: each gap that must widen that an `exact_gap` pins, at that
 statement's line with carets under it, which the rows' declarations carry
 (`StatedGap.source`), the call quoted whole on one line where it is wrapped,
@@ -9458,26 +9460,26 @@ visible only to the packages downstream of it, which its package group names one
 by one, its own, `//framework_tests` and `//scratch`, with the front end's
 negated; the step that adds a user of the expansion adds its package there, as
 the framework's actions
-([proposals/stick_blocks.md](../proposals/stick_blocks.md), step 3) added
-`//ledare/layout/stick`, that package alone, whose aliases give the expansion's
-program to Ledare's rules. No package that the front end depends on, as the
-rows', can see the expansion, so visibility, which checks direct dependencies
-only, refuses every path from the front end, direct or not. That keeps the
-expansion's code out of the front end. The front end does use the rows' crate
-(`//ledare/layout/rows:rows_rust`), for its patterns' parsers and `text::Value`,
-and names no type of graph.proto or statements.proto, which only the expansion
-writes. The `Expanded`'s text, with what an expansion must never give
-(`problems`), is a crate of its own beside the expansion, `expanded_text`, which
-reads the message alone: the expansion's program and tests link it, and the
-procedural layouts' host, which writes an `Expanded` too, sees that crate and
-the message's, each visible to its package by the target's own `visibility`, and
-none of the expansion's code. *Rejected:* one crate with modules (nothing would
-stop the checks from reaching the IR); visibility to Ledare's users but the
-front end (the rows' package, which the front end uses, would see the expansion,
-and a path through it would pass); a test of transitive dependencies (not needed
-while visibility refuses every path); the host linking `stick_expansion` for its
-text (it would carry the front end, Ruff's parser among it, into a layout
-script's program).
+([proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), step 3)
+added `//ledare/layout/stick`, that package alone, whose aliases give the
+expansion's program to Ledare's rules. No package that the front end depends on,
+as the rows', can see the expansion, so visibility, which checks direct
+dependencies only, refuses every path from the front end, direct or not. That
+keeps the expansion's code out of the front end. The front end does use the
+rows' crate (`//ledare/layout/rows:rows_rust`), for its patterns' parsers and
+`text::Value`, and names no type of graph.proto or statements.proto, which only
+the expansion writes. The `Expanded`'s text, with what an expansion must never
+give (`problems`), is a crate of its own beside the expansion, `expanded_text`,
+which reads the message alone: the expansion's program and tests link it, and
+the procedural layouts' host, which writes an `Expanded` too, sees that crate
+and the message's, each visible to its package by the target's own `visibility`,
+and none of the expansion's code. *Rejected:* one crate with modules (nothing
+would stop the checks from reaching the IR); visibility to Ledare's users but
+the front end (the rows' package, which the front end uses, would see the
+expansion, and a path through it would pass); a test of transitive dependencies
+(not needed while visibility refuses every path); the host linking
+`stick_expansion` for its text (it would carry the front end, Ruff's parser
+among it, into a layout script's program).
 
 **The front end reads each variant as the build writes it: its merged parameters
 in binary, decoded by the descriptors of the block's protos as the build
@@ -9532,22 +9534,22 @@ shares only the rule).
 and an edit of a track that has another as its image is refused: its caller
 makes it with its image's edit as one sequence, which is checked whole.** The
 edits, a move, a merge and a split (stick_format.md, "Editing tracks"), are what
-the search of proposals/stick_blocks.md, step 6b, proposes, and what an editor
-will offer where its user drags a track, so each is exact: it changes what its
-caller names and nothing else, refuses with a diagnostic at a place, and gives a
-document that prints as the canonical text. A track's list, a channel or a row's
-`above` or `below`, bounds it, as across a band, or between a row's own tracks
-and a channel, a track changes which rows its wires may reach or what may lie
-over a row, a technique's choice and not the order's. What the text alone shows,
-`apply` checks: the tracks, their list, and the references to them, each
-rewritten where it keeps its meaning and refused where it can't. What needs a
-variant, `edit` checks in each that the document passes in: a merge's wires, on
-the variant that `resolve` builds before its checks, and the result, which
-passes every check there and leaves no point without an image that the document
-gave one. The checks of the text see every alternative under `when` of each
-label that they read, and every frame, and refuse where any could change, as
-they don't know which a variant takes; and a point is known by what makes it in
-the given text, which each edit carries through its re-reading, never by its
+the search of proposals/done/stick_blocks.md, step 6b, proposes, and what an
+editor will offer where its user drags a track, so each is exact: it changes
+what its caller names and nothing else, refuses with a diagnostic at a place,
+and gives a document that prints as the canonical text. A track's list, a
+channel or a row's `above` or `below`, bounds it, as across a band, or between a
+row's own tracks and a channel, a track changes which rows its wires may reach
+or what may lie over a row, a technique's choice and not the order's. What the
+text alone shows, `apply` checks: the tracks, their list, and the references to
+them, each rewritten where it keeps its meaning and refused where it can't. What
+needs a variant, `edit` checks in each that the document passes in: a merge's
+wires, on the variant that `resolve` builds before its checks, and the result,
+which passes every check there and leaves no point without an image that the
+document gave one. The checks of the text see every alternative under `when` of
+each label that they read, and every frame, and refuse where any could change,
+as they don't know which a variant takes; and a point is known by what makes it
+in the given text, which each edit carries through its re-reading, never by its
 words alone, as a merge's points of the lower track read as the upper's. A false
 refusal costs a caller a proposal, where a false acceptance would leave a layout
 without what its text stated. A track's image is a variant's, by which tracks
@@ -9599,8 +9601,8 @@ graph. A frame's entry gives its name as the declarations declare it
 layout's one frame, beside its label, so that a frame in a gap or a variable
 (`$frame.first`) is placed at its definition (`FrameIndex.start`, `end`) and a
 frame's own label is told from its band's. The draw report
-(`//framework_tests:stick_draw_report`, proposals/stick_blocks.md, steps 6 and
-6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
+(`//framework_tests:stick_draw_report`, proposals/done/stick_blocks.md, steps 6
+and 6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
 (lowering.proto), and the objective's levels and the CP-SAT work, field for
 field, as the lowering reports them (proposals/lowering.md, step 6;
 `DrawnGraph.objective`, `DrawnGraph.work`): the work in all, and each discovery
@@ -9619,53 +9621,54 @@ statement, not the frame).
 names, beside its cell, and writes nothing back into the diagram: each of the
 lowering's records of its choices as it is, each name in it at its place, and,
 of a room and of a gap, the statement that would state it; a subcell's into its
-level's own directory, which no step reads.** (proposals/stick_blocks.md, 6e,
-and its "Decided", 9.) `diagram.chosen` gives it (`ledare.stick.DiagramChoices`,
-ledare/layout/stick/choices.proto): of the drawing's one lowering
-(`Layout.lowered_choices`), its rooms, orders, sides, gaps and frames' gaps,
-each the lowering's own record (lowering.proto's `RoomTaken`, ...), with its
-names placed by the expansion's provenance and index at the file that the
-drawing read, its derived source ("A step of a diagram's build names the
-diagram's file only at its own lines, ..."), a subcell's under its def's name. A
-room is named by its choice, its group's first via, which stands for the vias
-that choose with it, as a work limit's record names it, and gives each via at
-its join with the room's `cuts` written on it (`gate(m1, "g", cuts = "two_y")`,
-a column's label in a wire's list as `via(g_col, cuts = "two_x")`); a gap
-between bands gives the `exact_gap` of their labels at its nm, "" where a band
-has none; a gap between frames gives theirs, `<label>` in the stead of a frame's
-that has none, which is placed at its definition for the designer to label
-there; an order and a side give their items' places and no statement, as Stick
-states neither. The block's drawing writes its own, `name_<pdk>_choices.txtpb`,
-and each subcell's drawing its own in its level's template's `choices`
-directory, `<def>/choices.txtpb`, a name of each def's; `name_<pdk>_choices`
-gathers them. A tool's process gives the same of each drawing, level by level
-(`Drawn.choices`), and the draw report holds its draw's, by the same function
-(`DrawReport.choices`). *Rejected:* fields of the report's own for each value (a
-second vocabulary for what the lowering reports, which a test could compare only
-through a translation); the subcells' choices in their level's `cells` (the
-block's drawing reads that directory whole, so a record that changed where the
-cells didn't would rerun its solve), or beside their Drawings (the target would
-gather those too); writing the statements back into the diagram, or offering
-statements of orders and sides (the user's decision of 2026-11-22: a writer of
-pins, and Stick's statements of orders and sides, wait for a block that needs
-them); a frame's gap stated by its declared name, its top labelled band's label
-(a statement takes that label for the band, and `resolve` refuses it); a room
-stated by a statement of the layout's naming its vias (`two_cuts(at = ...)`,
-which a diagram doesn't write: its `cuts` is written on the join).
+level's own directory, which no step reads.** (proposals/done/stick_blocks.md,
+6e, and its "Decided", 9.) `diagram.chosen` gives it
+(`ledare.stick.DiagramChoices`, ledare/layout/stick/choices.proto): of the
+drawing's one lowering (`Layout.lowered_choices`), its rooms, orders, sides,
+gaps and frames' gaps, each the lowering's own record (lowering.proto's
+`RoomTaken`, ...), with its names placed by the expansion's provenance and index
+at the file that the drawing read, its derived source ("A step of a diagram's
+build names the diagram's file only at its own lines, ..."), a subcell's under
+its def's name. A room is named by its choice, its group's first via, which
+stands for the vias that choose with it, as a work limit's record names it, and
+gives each via at its join with the room's `cuts` written on it
+(`gate(m1, "g", cuts = "two_y")`, a column's label in a wire's list as
+`via(g_col, cuts = "two_x")`); a gap between bands gives the `exact_gap` of
+their labels at its nm, "" where a band has none; a gap between frames gives
+theirs, `<label>` in the stead of a frame's that has none, which is placed at
+its definition for the designer to label there; an order and a side give their
+items' places and no statement, as Stick states neither. The block's drawing
+writes its own, `name_<pdk>_choices.txtpb`, and each subcell's drawing its own
+in its level's template's `choices` directory, `<def>/choices.txtpb`, a name of
+each def's; `name_<pdk>_choices` gathers them. A tool's process gives the same
+of each drawing, level by level (`Drawn.choices`), and the draw report holds its
+draw's, by the same function (`DrawReport.choices`). *Rejected:* fields of the
+report's own for each value (a second vocabulary for what the lowering reports,
+which a test could compare only through a translation); the subcells' choices in
+their level's `cells` (the block's drawing reads that directory whole, so a
+record that changed where the cells didn't would rerun its solve), or beside
+their Drawings (the target would gather those too); writing the statements back
+into the diagram, or offering statements of orders and sides (the user's
+decision of 2026-11-22: a writer of pins, and Stick's statements of orders and
+sides, wait for a block that needs them); a frame's gap stated by its declared
+name, its top labelled band's label (a statement takes that label for the band,
+and `resolve` refuses it); a room stated by a statement of the layout's naming
+its vias (`two_cuts(at = ...)`, which a diagram doesn't write: its `cuts` is
+written on the join).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order
 binds, keeping every other; no build, nor the harness's draw, nor the
 framework's entry passes it; and a freed expansion and its draw report say what
 was freed, so that neither is taken for a build's.** The search for a better
-track order (proposals/stick_blocks.md, step 6b) has the lowering choose the
-order of a channel's tracks, or of all, and writes what it chose back as edits
-of the text, which it then lowers strictly, as a build does; the freed lowering
-proposes, never draws a block. The expansion knows which of the graph's orders
-state two tracks' written order (`Bound::Tracks`), so it leaves them out itself
-(`Free`, `expand_freeing`), and records it (`Expanded.freed`), which the draw
-report copies (`DrawReport.freed`); the tracks' orders against the bands, the
-straps and the columns, and the diagram's own `left_of` and `above`, stay. A
+track order (proposals/done/stick_blocks.md, step 6b) has the lowering choose
+the order of a channel's tracks, or of all, and writes what it chose back as
+edits of the text, which it then lowers strictly, as a build does; the freed
+lowering proposes, never draws a block. The expansion knows which of the graph's
+orders state two tracks' written order (`Bound::Tracks`), so it leaves them out
+itself (`Free`, `expand_freeing`), and records it (`Expanded.freed`), which the
+draw report copies (`DrawReport.freed`); the tracks' orders against the bands,
+the straps and the columns, and the diagram's own `left_of` and `above`, stay. A
 label that no track of the variant has is refused. *Rejected:* the caller
 dropping the graph's orders by their labels, as a scratch probe did (it would
 parse the names, and drop a diagram's own `above` between two tracks with them);
@@ -9773,7 +9776,7 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
   rows. ..."), so a substrate tap that a block's Python drew beside its rows
   after the routing (`Layout.substrate_tap`) is a rail of its diagram, as the
   power switch's `vss_tie`: the drawing step draws nothing that the expansion's
-  IR and statements don't hold (proposals/stick_blocks.md, Decided, 7).
+  IR and statements don't hold (proposals/done/stick_blocks.md, Decided, 7).
 
 For each diagram written from its block's picture, the declarations were its
 block's Python's but for what framework_tests' `stick_declarations_test` pinned

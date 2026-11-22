@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the current
 DAC (blocks/current_dac), which draws from its own diagram,
 current_dac.stk: the counterparts on Stick of what its picture's test held
-(proposals/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
+(proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
 test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory:
 
@@ -159,7 +159,7 @@ class DacSymmetryTest(unittest.TestCase):
         # sky130A the switches' last gap is 795 nm, where the rows' span's
         # strict order took 395: the lowering's lengths trade 400 nm of
         # height for 1 um of the cell's width and 1.8 um of wire
-        # (proposals/lowering_objective.md, step 7). On gf180mcuD the
+        # (proposals/done/lowering_objective.md, step 7). On gf180mcuD the
         # array's gaps came 370 to 460 nm narrower, 910, 1325 and 925 to
         # 465, 955 and 465, where ibias's gate accesses' via1s, two cuts
         # along y under the via2s of its column, stand along x with them

@@ -1,5 +1,5 @@
 //! Makes the track merges that are known to pack the StrongARM and the folded
-//! cascode better (proposals/stick_blocks.md, step 6b) on their diagrams in
+//! cascode better (proposals/done/stick_blocks.md, step 6b) on their diagrams in
 //! stick/, as `stick_frontend::edit` makes them, and holds that each is
 //! accepted: its text checks pass, its two tracks' wires don't pass each
 //! other and its order agrees with the written order in each declared

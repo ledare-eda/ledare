@@ -1,5 +1,5 @@
 """What a block with subcells chose, in its diagram's names, as its build
-writes it on gf180mcuD (proposals/stick_blocks.md, 6e): each drawing's own,
+writes it on gf180mcuD (proposals/done/stick_blocks.md, 6e): each drawing's own,
 the block's own layout's and each subcell's at every level, which
 `name_<pdk>_choices` gathers.
 

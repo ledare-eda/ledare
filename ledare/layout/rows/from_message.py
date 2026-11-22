@@ -9,7 +9,7 @@ Python's declarations don't hold, as their messages, which
 rows. A stick diagram's declarations are such a message, which
 Stick's expansion writes (`stick_declarations`), and which the rows'
 placement reads in place of a layout's Python
-(proposals/stick_blocks.md, step 1).
+(proposals/done/stick_blocks.md, step 1).
 
 Each declaration keeps its message's source, the diagram's place
 (`mirror_bank.stk:12`), which the rows' messages then name, or none where

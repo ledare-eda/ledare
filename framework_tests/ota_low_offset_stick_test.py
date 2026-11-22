@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the
 low-offset OTA (blocks/ota), which draws from its own diagram,
 ota_low_offset.stk: the counterparts on Stick of what its pictures' test
-held (proposals/stick_blocks.md, "A port, steps 4 and 5"), each drawn in
+held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in
 the test's process as a tool draws the block
 (ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or from
 a copy changed in memory, at the block's parameters on both PDKs:

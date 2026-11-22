@@ -37,18 +37,18 @@ and 6 are outlined, each with what it decided.
   of the PDK but to make a part. The five use loops, comprehensions, string
   formatting and `raise ValueError`.
 - **Layouts are becoming data that build actions draw**
-  ([stick_blocks.md](../stick_blocks.md)), and benches and specs data that a
-  Rust runner reads ([measurements.md](measurements.md)). A schematic in code is
-  what still puts a block's Python in the path from its parameters to its
-  circuit. [decisions/blocks.md](../../decisions/blocks.md#all-blocks), "Python
-  for block code", rejected "Starlark with a Rust host (purity by construction,
-  but we would have to build the numerics and the layout library ourselves)":
-  the numerics are the benches', which become data, and a schematic needs no
-  layout library. The entry's other reason, "Writing some block parts in a
-  second language would give every block two mental models", still holds of a
-  block with a script, and weighs less than it did: a block's BUILD file and the
-  dicts of its parameters and requirements are Starlark already, and a schematic
-  in code is the exception.
+  ([stick_blocks.md](stick_blocks.md)), and benches and specs data that a Rust
+  runner reads ([measurements.md](measurements.md)). A schematic in code is what
+  still puts a block's Python in the path from its parameters to its circuit.
+  [decisions/blocks.md](../../decisions/blocks.md#all-blocks), "Python for block
+  code", rejected "Starlark with a Rust host (purity by construction, but we
+  would have to build the numerics and the layout library ourselves)": the
+  numerics are the benches', which become data, and a schematic needs no layout
+  library. The entry's other reason, "Writing some block parts in a second
+  language would give every block two mental models", still holds of a block
+  with a script, and weighs less than it did: a block's BUILD file and the dicts
+  of its parameters and requirements are Starlark already, and a schematic in
+  code is the exception.
 
 ## The aim
 

@@ -349,9 +349,10 @@ The diagram was written from the picture, `ROUTING` with the inputs' columns
 drawn over it (`COLUMNS`), and held to it by `stick_pictures_test`
 (framework_tests), which compares what the two ask of the lowering: their
 statements, pins and routing's connectivity
-([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5). It
-states what the picture stated, its single cuts as its parameters stated them,
-and its refusal of other finger counts of the pair, and one statement more:
+([proposals/done/stick_blocks.md](../../docs/proposals/done/stick_blocks.md),
+step 5). It states what the picture stated, its single cuts as its parameters
+stated them, and its refusal of other finger counts of the pair, and one
+statement more:
 
 - `width(["vss"], 310, layers = ["m3"])`, for `vss`'s landings on the ground
   rail (see Electromigration).

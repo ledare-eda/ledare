@@ -1,7 +1,7 @@
 """Ledare's stick diagrams, their expansion and the lowering on the current
 mirror (blocks/current_mirror), which draws from its own diagram,
 current_mirror.stk: the counterparts on Stick of what its picture's test
-held (proposals/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
+held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
 test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory, at the
 block's and its variants' parameters or at others that no target declares:

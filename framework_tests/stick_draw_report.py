@@ -6,7 +6,7 @@ opened and the CP-SAT work of its passes, as the lowering reports them
 (`DrawnGraph.objective`, ``work``), where each track and column stands,
 in the diagram's names, and what the lowering chose, as the build's
 drawing writes it (`name_<pdk>_choices.txtpb`, `DrawReport.choices`). The search for a better track order runs it on each
-candidate in each variant (proposals/stick_blocks.md, step 6b).
+candidate in each variant (proposals/done/stick_blocks.md, step 6b).
 
 The diagram is any file: an edited copy outside the source tree too. Its
 rows' declarations and the statements that they draw by are made from it

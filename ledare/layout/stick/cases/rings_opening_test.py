@@ -6,7 +6,7 @@ lowering widens for the wire. The placement draws the column again from
 tap to tap, a piece beside each row reaching the next row's bottom
 (rows/native.rs's `placed_rings`), and the lowering's model holds each
 piece so, its top with the row above (`placing::moving`,
-proposals/lowering_objective.md's step 5): the decide pass keeps the
+proposals/done/lowering_objective.md's step 5): the decide pass keeps the
 via's m1 pad the layer's space right of the piece, and the drawing
 request draws it. Before, the model moved each piece rigidly with its own
 row and left open between a piece's top and the next row's bottom what

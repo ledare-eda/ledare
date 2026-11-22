@@ -448,7 +448,7 @@ class EndRoomsTest(unittest.TestCase):
 class CrossedStacksTest(unittest.TestCase):
     """A via's room of its end pads holds the via stacked on it to its
     own axis (`stacked`), released by `no_end_pads`
-    (docs/proposals/lowering_objective.md, step 8)."""
+    (docs/proposals/done/lowering_objective.md, step 8)."""
 
     def test_the_room_keeps_a_stack_from_crossing(self) -> None:
         # Released, as the lowering drew every stack before the room held

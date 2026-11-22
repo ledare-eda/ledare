@@ -231,10 +231,10 @@ gates' are within it too.
 ## The diagram against the picture
 
 The block drew from a routing picture until it was ported to its stick diagram
-([proposals/stick_blocks.md](../../docs/proposals/stick_blocks.md), step 5),
-which was written from the picture and held to it by `stick_pictures_test`
-before the port. It states what the picture stated, but for four differences
-that the test pinned:
+([proposals/done/stick_blocks.md](../../docs/proposals/done/stick_blocks.md),
+step 5), which was written from the picture and held to it by
+`stick_pictures_test` before the port. It states what the picture stated, but
+for four differences that the test pinned:
 
 - `iin`'s pin: the picture pinned the first of the diode's m1 straps. The
   diagram keeps the diode on m1 and pins `iin` by an m3 column on the gate

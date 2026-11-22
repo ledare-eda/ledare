@@ -24,12 +24,13 @@ of its own.
 ## Why
 
 - **Blocks that place blocks are the last of the layouts that stay Python's.**
-  [stick_blocks.md](stick_blocks.md) moves every picture's block onto a stick
-  diagram, and [procedural_layouts.md](done/procedural_layouts.md) every layout
-  in code onto a script. Both leave a block with children on `layout_py`, "until
-  Stick can say it" (stick_blocks.md, Decided, 7). Two blocks compose today, the
-  buffer and the DAC comparator, with `Layout.instance`, `side_by_side` and
-  `connect`, about 500 lines of `Layout` that no diagram's block uses.
+  [stick_blocks.md](done/stick_blocks.md) moves every picture's block onto a
+  stick diagram, and [procedural_layouts.md](done/procedural_layouts.md) every
+  layout in code onto a script. Both leave a block with children on `layout_py`,
+  "until Stick can say it" (stick_blocks.md, Decided, 7). Two blocks compose
+  today, the buffer and the DAC comparator, with `Layout.instance`,
+  `side_by_side` and `connect`, about 500 lines of `Layout` that no diagram's
+  block uses.
 - **A parent's wires are drawn outside the lowering.** `connect` searches for a
   height and draws a trunk and its vias itself. So the buffer tries each net at
   two cuts by drawing itself up to six times, and what the lowering proves of a

@@ -1,4 +1,4 @@
-//! The placed rows as the expansion reads them (proposals/stick_blocks.md,
+//! The placed rows as the expansion reads them (proposals/done/stick_blocks.md,
 //! "Contacts"): each row by its name, which is its band's label, as step 1's
 //! declarations name it, of a row its contacts of some kinds and a net, in
 //! a half or all of them, left to right, and of a half the part that

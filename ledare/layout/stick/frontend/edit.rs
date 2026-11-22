@@ -1,7 +1,7 @@
 //! The track edits: a track moved within its list, two neighbouring tracks
 //! merged into one, and a track split into two (stick_format.md, "Editing
 //! tracks"). They are what a designer's search for a better order of a
-//! frame's tracks proposes (proposals/stick_blocks.md, step 6b), and what an
+//! frame's tracks proposes (proposals/done/stick_blocks.md, step 6b), and what an
 //! editor offers where its user drags a track.
 //!
 //! An edit is one operation on the text. [`apply`] makes it on a

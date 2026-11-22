@@ -6,7 +6,7 @@
 //! the fill's exclusions, the cells' pins that no symmetry statement gives
 //! an image, and whether the drawing is its own image top to bottom as a
 //! whole, which the fixtures' golden file holds
-//! (proposals/stick_blocks.md, "Where the tests go"). Each field is
+//! (proposals/done/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
 //! layers and label among them, so that the golden pins them explicitly;
 //! and first, [`problems`], what an expansion must never give.

@@ -1,5 +1,5 @@
 //! The gaps between a frame's bands that its symmetry statements keep each
-//! other's images (proposals/stick_blocks.md, "Correspondences"): a statement that turns the
+//! other's images (proposals/done/stick_blocks.md, "Correspondences"): a statement that turns the
 //! rows top to bottom (`mirror_y`, `half_turn`) and whose correspondence
 //! pairs nodes keeps the gap between two bands the image of the gap between
 //! their images, turned over; one that pairs nothing keeps nothing, as a

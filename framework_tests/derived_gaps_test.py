@@ -205,7 +205,7 @@ UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
 # the landings' bounds in the current DAC on gf180mcuD and inverter_x3 and
 # the procedural double tail on sky130A, by 60, 75 and 150 nm, and the
 # rooms in the folded cascode, by 13,145 nm
-# (docs/proposals/lowering_objective.md, "What the passes disagree on",
+# (docs/proposals/done/lowering_objective.md, "What the passes disagree on",
 # step 2).
 LEVELS_UNLIKE: dict[tuple[str, str], tuple[tuple[int, int], ...]] = {}
 
@@ -261,7 +261,7 @@ def _drawer(target: Target) -> diagram.DiagramLayout | _Script:
     """What draws ``target``: its diagram or its procedural layout, drawn in
     the test's process as a tool draws it. No block's layout is Python's
     since the resistor-load preamplifier's port, the last picture's
-    (proposals/stick_blocks.md, step 5)."""
+    (proposals/done/stick_blocks.md, step 5)."""
     if target.script:
         package, file, descriptors = _Diagrams.scripts[target.script]
         processes = importlib.import_module(target.parameters).PROCESSES
@@ -326,7 +326,7 @@ class DerivedGapsTest(unittest.TestCase):
             "LEVELS_UNLIKE",
         )
         # And draws each node at its decide pass's point, with no exception
-        # (docs/proposals/lowering_objective.md, "The invariant").
+        # (docs/proposals/done/lowering_objective.md, "The invariant").
         self.assertGreater(points_decided(drawn), 0, target.name)
         self.assertEqual(
             points_unlike(drawn),
@@ -374,7 +374,7 @@ class DerivedGapsTest(unittest.TestCase):
         # as full auto chose it, which draws the same cell
         # (proposals/lowering.md, "The lockfile", the invariant), the sides
         # among them, which the decide pass decides once
-        # (docs/proposals/lowering_objective.md, step 3).
+        # (docs/proposals/done/lowering_objective.md, step 3).
         with stated(derived_gaps, pins.statements) as changed:
             fixed = generator.draw(params, pdk)
         self.assertEqual(len(changed), 1, changed)

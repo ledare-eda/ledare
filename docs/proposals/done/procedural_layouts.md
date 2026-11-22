@@ -26,8 +26,8 @@ that the proposal left open on 2026-11-19 and 2026-11-20, as
 
 - **A leaf block's layout has two levels over one IR, the second an escape hatch
   for the first.** A stick diagram states a leaf block's rows and routing as
-  data, which [stick_blocks.md](../stick_blocks.md) moves every block that draws
-  a picture onto. A procedural layout builds the layout IR, the rows'
+  data, which [stick_blocks.md](stick_blocks.md) moves every block that draws a
+  picture onto. A procedural layout builds the layout IR, the rows'
   declarations, the routing graph and the layout's statements, by a program,
   which the lowering then sizes and places: what a diagram can't state, as
   routes that a size chooses between. This proposal is the second level.

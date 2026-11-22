@@ -1,11 +1,11 @@
 # Routing pictures
 
 Status: done. Implemented and adopted, then replaced by stick diagrams
-([stick_blocks.md](../stick_blocks.md)): every block that drew a picture draws
-from its diagram since that proposal's step 5, and its step 7 deleted the
-pictures' package, `ledare/layout/routing/pictures/`, with its tools and tests,
-and their guide, pictures.md, which this page names as history. The decisions
-that outlive the pictures are in
+([stick_blocks.md](stick_blocks.md)): every block that drew a picture draws from
+its diagram since that proposal's step 5, and its step 7 deleted the pictures'
+package, `ledare/layout/routing/pictures/`, with its tools and tests, and their
+guide, pictures.md, which this page names as history. The decisions that outlive
+the pictures are in
 [decisions/routing.md](../../decisions/routing.md#stick-diagrams), under "The
 lowering", "Routing statements" and "Stick diagrams"; [What remains](#next)
 names the gaps below that still stand for a diagram, and where each is tracked
@@ -54,9 +54,9 @@ original numbers so references remain valid:
 | 11 | Supported limitation: a block may choose different picture text per PDK. No new notation is proposed. |
 
 Structural picture editing and fragment repetition for sweeps are superseded by
-[the move to Stick](../stick_blocks.md). A separate cold-reading test that
-predicts rendered layouts has no completion recorded here; the agent reading
-tests are complete. [Next](#next) lists only outstanding work.
+[the move to Stick](stick_blocks.md). A separate cold-reading test that predicts
+rendered layouts has no completion recorded here; the agent reading tests are
+complete. [Next](#next) lists only outstanding work.
 
 ## Why
 
@@ -410,7 +410,7 @@ Python supplies `half_turn(outa="outb")` and `mirror_x(outa="outb")` for the
 crossing, and `mirror_y()` for the middle pair's collectors.
 
 **Implemented:** `mirror_bank_picture.py` (later in `mirror_bank_layout.py`,
-which the bank's stick diagram replaced, proposals/stick_blocks.md, step 4)
+which the bank's stick diagram replaced, proposals/done/stick_blocks.md, step 4)
 declares four symmetries, each limited to the lines from `r3` to `r2`, including
 the local half turn of finding 1.
 
@@ -790,8 +790,8 @@ overlays to carry ports and to name rows. The OTA now draws the trunk alone, in
 its one picture, as the layout of `ota` and `ota_fast`. The mirror bank's
 picture became its layout too, in `mirror_bank_layout.py`, after its spec passed
 after layout on both PDKs, until its stick diagram replaced it
-(proposals/stick_blocks.md, step 4); its authored routing and its rows-engine
-layout are gone. The double tail's picture is its layout too, in
+(proposals/done/stick_blocks.md, step 4); its authored routing and its
+rows-engine layout are gone. The double tail's picture is its layout too, in
 `double_tail_layout.py`, with its crossing balanced against the clock (above);
 its rows-engine layout and the direct crossing are gone, and its authored
 construction stays beside the picture as the authored API's example of routes
