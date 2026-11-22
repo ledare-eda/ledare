@@ -722,8 +722,10 @@ fn tuple_repr(items: &[String]) -> String {
 /// outer end of its diffusion whose region is on the bulk, a source tied to its
 /// body, of the left end, and the right end unless it is half a symmetric row:
 /// as tall as the end region and abutting it, its column of contacts and the
-/// region's each the PDK's space from the butting edge, the region as long as
-/// the PDK's space from its gate to the edge, and their straps joined
+/// region's each the PDK's space from the butting edge, the region at least as
+/// long as the PDK's space from its gate to the edge, and its column at least
+/// as far from the gate as the group's own end would stand it, and their
+/// straps joined
 /// ([`butt`], `MosRules.butted`); and every contact on a run of diffusion that
 /// a tap butts within it by the PDK's figure ([`butted_dimensions`]), the row's
 /// other runs as they were. A row none of whose outer ends is on the bulk is a
@@ -873,6 +875,27 @@ pub fn mos_row(
             )));
         }
     }
+    // A butted end region holds its contacts' column at least as far from
+    // its gate as the group's own end would, a matched group's as far as its
+    // straps' pads need to keep their space across the gate from the next
+    // region's (`matched_dimensions`' `end`), as the tap's own figures don't.
+    let butt_matched: Option<Butt> = match butt_found {
+        Some(b) => Some(Butt {
+            region: b.region.max(tech.snap_up(b.space + m.end - m.diff_sides)?),
+            ..b
+        }),
+        None => None,
+    };
+    let butt_of = |matched: bool| -> Option<Butt> {
+        if matched {
+            butt_matched
+        } else {
+            butt_found.map(|b| Butt {
+                region: b.region.max(d.end - d.diff_sides + b.space),
+                ..b
+            })
+        }
+    };
     if butt_found.is_some() {
         let mut ends: Vec<(&Group, &str)> = vec![(&groups[0], groups[0].first()?)];
         if axis.is_none() {
@@ -985,7 +1008,7 @@ pub fn mos_row(
                 group.first()?,
                 group.matched,
             )?;
-            if let (true, Some(butt)) = (outer, butt_found) {
+            if let (true, Some(butt)) = (outer, butt_of(group.matched)) {
                 let region: Vec<Shape> = shapes[first..].to_vec();
                 let tap = butted_tap(
                     tech,
@@ -1004,7 +1027,7 @@ pub fn mos_row(
                 own_of(&mut own, end_of(index)).push(terminals[terminals.len() - 1].strap);
                 dropped.insert(terminals.len() - 1);
             }
-            x += match (outer, butt_found) {
+            x += match (outer, butt_of(group.matched)) {
                 (true, Some(butt)) => butt.region,
                 _ => ends_of(index).end,
             };
@@ -1107,7 +1130,7 @@ pub fn mos_row(
                     butt_found.is_some() && following.is_none() && axis.is_none() && net == bulk;
                 let end_dims = ends_of(index);
                 let mut column = x + end_dims.end - end_dims.diff_sides - floor(d.contact, 2)?;
-                if let (true, Some(butt)) = (outer, butt_found) {
+                if let (true, Some(butt)) = (outer, butt_of(group.matched)) {
                     column = x + butt.region - butt.space - floor(d.contact, 2)?;
                 }
                 let first = shapes.len();
@@ -1125,7 +1148,7 @@ pub fn mos_row(
                     own_of(&mut own, end_of(index)).push(terminals[terminals.len() - 1].strap);
                     dropped.insert(terminals.len() - 1);
                 }
-                match (outer, butt_found) {
+                match (outer, butt_of(group.matched)) {
                     (true, Some(butt)) => {
                         x += butt.region;
                         let region: Vec<Shape> = shapes[first..].to_vec();
