@@ -7,7 +7,8 @@
 //!
 //! The types are read from their descriptions, as `ledare_measurement`
 //! writes them: the library's AmplifierOffset, OperatingPoint,
-//! OpenLoopResponse and LoopGain, and this package's AmplifierSwing.
+//! OpenLoopResponse, LoopGain and OutputNoise, and this package's
+//! AmplifierSwing.
 
 use std::path::PathBuf;
 
@@ -51,13 +52,14 @@ fn descriptors() -> FileDescriptorSet {
     FileDescriptorSet::decode_from_slice(&bytes).expect("a descriptor set")
 }
 
-/// The five types that the bench instantiates, by their descriptions.
+/// The six types that the bench instantiates, by their descriptions.
 fn types() -> Vec<MeasurementType> {
     [
         ("amplifier_offset", "AMPLIFIER_OFFSET"),
         ("operating_point", "OPERATING_POINT"),
         ("open_loop_response", "OPEN_LOOP_RESPONSE"),
         ("loop_gain", "LOOP_GAIN"),
+        ("output_noise", "OUTPUT_NOISE"),
         ("amplifier_swing", "AMPLIFIER_SWING"),
     ]
     .into_iter()
@@ -313,7 +315,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "\"CL\": capacitor(r().load),",
             "\"CL\": capacitor(r().load_capacitance),",
             &[
-                "ota.bench:21:25: r() has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply and lifetime",
+                "ota.bench:21:25: r() has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply, lifetime and max_output_noise",
             ],
         ),
         (
@@ -367,7 +369,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "operating_point(\n",
             "dc_operating_point(\n",
             &[
-                "ota.bench:108:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, loop_gain, open_loop_response and operating_point",
+                "ota.bench:108:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, loop_gain, open_loop_response, operating_point and output_noise",
             ],
         ),
         (
@@ -404,7 +406,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "bench().dc_gain",
             "bench().dc_gains",
             &[
-                "spec:24:44: the bench has no measurement dc_gains: its measurements are dc_gain, fine_transfer_curve, loop, nominal_offset, offset, supply_current and transfer_curve",
+                "spec:24:44: the bench has no measurement dc_gains: its measurements are dc_gain, fine_transfer_curve, loop, noise, nominal_offset, offset, supply_current and transfer_curve",
             ],
         ),
         (

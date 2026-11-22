@@ -101,5 +101,11 @@ spec(
                 condition.
             """,
         ),
+        "noise": test(
+            conditions = pvt,
+            measures = {"noise": bench().noise},
+            expect = [at_most(noise.output_noise, r().max_output_noise, label = "output_noise")],
+            doc = "The rms noise that the follower in use leaves on its load.",
+        ),
     },
 )

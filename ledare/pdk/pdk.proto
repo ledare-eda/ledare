@@ -96,7 +96,7 @@ message SourceDrain {
 
 // Whether a PDK resistor class's models give its thermal noise, sqrt(4kTR).
 // Planning a Noise analysis of a circuit that holds a resistor of a class
-// whose models don't is refused until Ledare estimates it (proposals/noise.md).
+// whose models don't is refused until Ledare estimates it (proposals/done/noise.md).
 // Conformance tests hold each class to its statement: within tolerance of
 // sqrt(4kTR) where true, and below it where false.
 message ResistorNoise {

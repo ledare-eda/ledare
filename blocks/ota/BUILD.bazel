@@ -296,6 +296,7 @@ _TYPES = [
     "//ledare/spec/measurements:loop_gain",
     "//ledare/spec/measurements:open_loop_response",
     "//ledare/spec/measurements:operating_point",
+    "//ledare/spec/measurements:output_noise",
 ]
 
 ledare_block(
@@ -569,7 +570,7 @@ filegroup(
 # The OTA's bench and its two specs in the format of benches and specs
 # (docs/bench_format.md), which the runner checks the blocks against: each read and
 # checked against ota.proto's messages, the condition's, the descriptions of
-# the four measurement types that the bench instantiates and the ports of
+# the six measurement types that the bench instantiates and the ports of
 # each block's schematic, and wrong variants of them refused, each error at
 # its place.
 descriptor_set(
@@ -600,6 +601,7 @@ rust_test(
         "//ledare/spec/measurements:loop_gain_description",
         "//ledare/spec/measurements:open_loop_response_description",
         "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements:output_noise_description",
     ],
     env = {
         "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements:amplifier_offset_description)",
@@ -612,6 +614,7 @@ rust_test(
         "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements:open_loop_response_description)",
         "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
         "OTA_CIRCUIT": "$(rlocationpath :ota_sky130A_schematic_circuit.binpb)",
+        "OUTPUT_NOISE": "$(rlocationpath //ledare/spec/measurements:output_noise_description)",
         "SPEC": "$(rlocationpath ota.spec)",
     },
     deps = [

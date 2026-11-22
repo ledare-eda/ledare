@@ -51,3 +51,13 @@ max_supply_current { value: 33e-6 unit: "A" }
 # search pays for the area that it adds, and a change of the layout that
 # makes the cell a little larger passes.
 max_area { value: 230e-12 unit: "m^2" }
+
+# The rms output noise of the follower in use (1 Hz to 10 GHz), driving
+# the 100 fF sampling capacitor. The use states the capacitor's own kT/C
+# noise (0.2 mV rms), not how much the follower may add to it, so as with
+# the unity-gain frequency, the limit is what the sizes reach after layout
+# at the worst condition when set (473.03 uV at sf and 125 C; 477.79 uV
+# before layout), with 5 % of room (to the uV above), so that a change of
+# the sizes or the layout that costs more noise than that fails
+# (docs/proposals/done/noise.md).
+max_output_noise { value: 497e-6 unit: "V" }

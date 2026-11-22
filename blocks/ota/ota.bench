@@ -156,5 +156,19 @@ bench(
                 s with steps of 20 uV.
             """,
         ),
+        "noise": output_noise(
+            in_use,
+            output = "out",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
+            spot = [q("1 kHz")],
+            doc = """
+                The noise of the follower in use at its output, driving the load: its rms from 1 Hz
+                to 10 GHz, well past the loop's unity-gain frequency, which is what a sampling
+                capacitor keeps of it, and its density at 1 kHz, in the 1/f region.
+            """,
+        ),
     },
 )
