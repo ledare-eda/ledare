@@ -1,0 +1,29 @@
+"""
+    XK's pin of bias, 1200 nm across on m3, which XK leaves open: `up` stands on it alone, joined to
+    `b_left` by a strap, and `in_col`, right of it within the row, runs over the row from a track
+    above it, which joins it to `b_left` too. The order of the two holds `in_col`'s run clear of the
+    pin's whole terminal, not of its landing alone, which the strap pulls to the pin's left end.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                up := column("bias", over = contact_set(strips, "bias")),
+                in_col := column("bias", to = "bottom"),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells(
+                    "XK",
+                    above = [t := track(wire("bias", b_left, in_col, layer = "m4"))],
+                ),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up], layer = "m3"),
+            ],
+        ),
+    ],
+)

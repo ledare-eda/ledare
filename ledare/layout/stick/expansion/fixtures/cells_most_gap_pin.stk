@@ -1,21 +1,26 @@
+"""
+    cells_order_pin.stk, `up` held within a length of `b_left` by the point of X1's pin that it
+    stands on, as it has no run.
+"""
+
 layout(
     frames = [
         frame(
             columns = [
-                left_vss := column("vss", layer = "m4", to = ["top", "bottom"]),
+                b_left := column("bias", to = "top"),
                 left_end(strips),
-                up := column("vss", over = contact_set(strips, "vss")),
+                up := column("bias", over = contact_set(strips, "bias")),
                 right_end(strips),
             ],
             rows = [
-                strips := cells("XV"),
+                strips := cells("X1"),
             ],
             straps = [
-                strap("vss", [contacts(strips, "vss"), up], layer = "m3"),
+                strap("bias", b_left, [contacts(strips, "bias"), up], layer = "m3"),
             ],
         ),
     ],
     statements = [
-        most_gap(up, left_vss, 1000, why = "a column on a cell's pin alone"),
+        most_gap(up, b_left, 600, why = "a column on a cell's pin alone"),
     ],
 )

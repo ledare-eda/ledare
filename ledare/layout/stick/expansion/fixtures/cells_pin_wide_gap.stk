@@ -1,0 +1,27 @@
+"""
+    cells_pin_wide.stk with `up` held at most 1300 nm from `b_right`, which a free solve stands 1705
+    nm from it: the bound moves the pin's point along the pin.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                up := column("bias", over = contact_set(strips, "bias")),
+                right_end(strips),
+                b_right := column("bias", to = "top"),
+            ],
+            rows = [
+                strips := cells("X1", turned = {"X1": 90}),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up], b_right, layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(up, b_right, 1300),
+    ],
+)

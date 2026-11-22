@@ -1,0 +1,25 @@
+"""
+    X1 turned a quarter, its pin of bias lying 1000 nm across on m3: `up` stands on it alone, and a
+    strap through it joins `b_left` and `b_right`, beside the row on either side, which leaves the
+    pin's point free along the pin.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                up := column("bias", over = contact_set(strips, "bias")),
+                right_end(strips),
+                b_right := column("bias", to = "top"),
+            ],
+            rows = [
+                strips := cells("X1", turned = {"X1": 90}),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up], b_right, layer = "m3"),
+            ],
+        ),
+    ],
+)

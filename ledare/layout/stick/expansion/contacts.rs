@@ -77,6 +77,12 @@ impl<'a> Placed<'a> {
             .filter(|o| o.row == row)
     }
 
+    /// The support named `name`, `native.{contact}`, whatever its row: a
+    /// row of cells' pin's, whose rectangle is the pin's terminal.
+    pub fn support_named(&self, name: &str) -> Option<&'a Object> {
+        self.supports.get(name).copied()
+    }
+
     /// The object of `role` of the row named `row`: its bound, which stands
     /// for the row's own layers, or its tap's rail, as the rows name them,
     /// selected by row and role (`Object.row`, `Object.role`).

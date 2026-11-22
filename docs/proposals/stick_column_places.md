@@ -476,14 +476,14 @@ the steps are drawn at the same place. The OTA's columns are drawn at theirs
 with a bound of 1,030, 2,000 or 8,000 nm.
 
 **In the lowering's terms.** A relation of the IR's that it lacks: two items of
-the graph, a via, a junction or a vertical segment each, held at most a distance
-apart across x, by their points. In the solve it is two differences, each
-point's x at most the distance past the other's, the distance rounded down to
-the grid. It depends on no room for a via's cuts, so every pass states it alike,
-the discovery problem too, as a within by its points is stated. It keeps nothing
-apart, so the separation proof takes from it only what its differences prove.
-The expansion states one for each statement, of what stands for each column, its
-run's piece or its join, labelled by the statement's text.
+the graph, a via, a junction, a pin or a vertical segment each, held at most a
+distance apart across x, by their points. In the solve it is two differences,
+each point's x at most the distance past the other's, the distance rounded down
+to the grid. It depends on no room for a via's cuts, so every pass states it
+alike, the discovery problem too, as a within by its points is stated. It keeps
+nothing apart, so the separation proof takes from it only what its differences
+prove. The expansion states one for each statement, of what stands for each
+column, its run's piece or its join, labelled by the statement's text.
 
 **Determinism.** Rows of the model, no level and no tie. A bound that a drawn
 layout already meets, stated, draws the same cell: the best of a set is the best

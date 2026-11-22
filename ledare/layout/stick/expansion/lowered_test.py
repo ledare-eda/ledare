@@ -175,6 +175,28 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   columns paired by a mirror_x, over a wider input row, an output's step and
   its side's input's, at different heights, held at most 340 nm apart, whose
   images the correspondence holds so too, and free;
+- cells_order_pin.stk, cells_most_gap_pin.stk, cells_most_gap_pin_tight.stk:
+  a column on X1's pin of bias alone, with no run, and one on the same metal
+  beside the row, which a strap joins to it: the pin stands for the first in
+  their order, and for it in a `most_gap`, by its point, at 600 nm, which the
+  free cell meets, and at 500, nearer than the pin lets its point stand;
+- cells_order_pin_shared.stk: cells_order_pin.stk with a second column,
+  `down`, which leaves the same pin for the bottom edge: the two take no
+  order;
+- cells_order_pin_shared_reversed.stk: the same on XK, `down` written first,
+  each joined by a strap of its own on either side;
+- cells_order_pin_via.stk: cells_order_pin.stk with `b_left` on m4, which the
+  m3 strap lands on by a via: the strap's stops take no order;
+- cells_twin_columns.stk: X7's facing m3 pins `l` and `r`, each with a column
+  on it alone, written as the cell places them, which take no order;
+- cells_twin_columns_turned.stk: the same with X7 turned by 270 degrees, the
+  pins one above the other sharing an interval across x, no order either;
+- cells_pin_terminal.stk: a column on XK's pin alone, 1200 nm across, and a
+  run within the row beside it, joined from a track above, which the order
+  holds clear of the pin's whole terminal;
+- cells_pin_wide.stk, cells_pin_wide_gap.stk: a column on the pin of X1
+  turned a quarter, 1000 nm across, whose point a strap through it to
+  columns on both sides leaves free, and a `most_gap` that moves it;
 - cells_flush_unordered.stk: cells_flush.stk's column on its pin, unordered
   against the pin's row and written before its left end, which the pin
   holds as it holds the ordered one;
@@ -414,6 +436,17 @@ _CELLS = (
     "cells_over_terminal",
     "cells_outside_ends",
     "cells_unordered_open",
+    "cells_order_pin",
+    "cells_most_gap_pin",
+    "cells_most_gap_pin_tight",
+    "cells_order_pin_shared",
+    "cells_order_pin_shared_reversed",
+    "cells_order_pin_via",
+    "cells_twin_columns",
+    "cells_twin_columns_turned",
+    "cells_pin_terminal",
+    "cells_pin_wide",
+    "cells_pin_wide_gap",
 )
 
 
@@ -426,9 +459,9 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     as X3, X4 and X6; `big`, of a port p, placed as X5 on bias; `twin`, of
     ports l, r, p and q, placed as X7 on outp, outn, inp and inn; `strip`,
     of ports s, h, d and o, placed as XS, XU, XV and XW on vss, mid, tail
-    and bias, XS and XU a pair; and
-    `turn`, of ports u and w, and `tie`, of a port c, which the expansion's
-    fixtures alone place.
+    and bias, XS and XU a pair; `plank`, of a port p, placed as XK on
+    bias; and `turn`, of ports u and w, and `tie`, of a port c, which the
+    expansion's fixtures alone place.
     Each child's devices are its own business: the parent's rows place its
     cell."""
     core = pdk.device_class("core")
@@ -462,6 +495,9 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     tie = Netlist()
     tie.add("MN", nmos, d="c", g="c", s="c", b="c")
     blocks["tie"] = tie.build("tie", [inp("c")])
+    plank = Netlist()
+    plank.add("MN", nmos, d="p", g="p", s="p", b="p")
+    blocks["plank"] = plank.build("plank", [inp("p")])
     strip = Netlist()
     strip.add("MN", nmos, d="s", g="h", s="o", b="d")
     blocks["strip"] = strip.build("strip", [inp("d"), inp("h"), inp("o"), inp("s")])
@@ -473,6 +509,7 @@ def cells_block(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     netlist.add("X5", blocks["big"], p="bias")
     netlist.add("X6", blocks["tab"], vss="vss")
     netlist.add("X7", blocks["twin"], l="outp", r="outn", p="inp", q="inn")
+    netlist.add("XK", blocks["plank"], p="bias")
     netlist.add("XS", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
     netlist.add("XU", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
     netlist.add("XV", blocks["strip"], d="tail", h="mid", o="bias", s="vss")
@@ -2052,6 +2089,142 @@ class LoweredTest(unittest.TestCase):
                     self.assertGreater(abs(free[a][0] - free[b][0]), most)
                     self.assertLessEqual(abs(tight[a][0] - tight[b][0]), most)
 
+    def test_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal(
+        self,
+    ) -> None:
+        # `up` stands on X1's pin of bias alone, with no run, and `b_left`
+        # runs on the same metal, m3, beside the row: the pin's terminal, as
+        # the rows place it, stands for `up` in their order, which holds
+        # `b_left`'s run left of the pin's metal.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_order_pin", pdk)
+                [order] = [o for o in graph.orders if o.label == "left_of(b_left, up)"]
+                self.assertEqual(order.items[1], "native.strips.X1.a")
+                pin = self.rows.pins["strips.X1.a"].rect
+                _, _, x1, _ = self.box("b_left/strips-top", "m3")
+                self.assertLess(x1, pin.x0)
+
+    def test_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point(
+        self,
+    ) -> None:
+        # The free cell stands `b_left` as near the pin as the order lets
+        # it, 590 nm from the pin's point on gf180mcuD and 600 on sky130A: a
+        # bound of 600 nm draws the free cell, and one of 500 can't hold, as
+        # the pin's point stands within its terminal: the solve's conflict,
+        # whose rows name the statement.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, _, free = self.lowered("cells_order_pin", pdk)
+                free_shapes = sorted((o, s.layer, s.rect) for o, s in self.drawn.shapes)
+                graph, _, held = self.lowered("cells_most_gap_pin", pdk)
+                [distance] = graph.distances
+                self.assertEqual(distance.first, "up@strap.bias.b_left-up")
+                self.assertEqual(held, free)
+                self.assertEqual(
+                    sorted((o, s.layer, s.rect) for o, s in self.drawn.shapes),
+                    free_shapes,
+                )
+                up, left = held["up@strap.bias.b_left-up"], held["b_left.top"]
+                self.assertLessEqual(abs(up[0] - left[0]), 600)
+                with self.assertRaises(ConstraintError) as raised:
+                    self.lowered("cells_most_gap_pin_tight", pdk)
+                conflict = raised.exception.conflict
+                self.assertIsNotNone(conflict)
+                assert conflict is not None
+                self.assertTrue(
+                    any(
+                        row.reason.startswith("most_gap(up, b_left, 500")
+                        for row in conflict.rows
+                    ),
+                    [row.reason for row in conflict.rows],
+                )
+
+    def test_two_columns_on_one_pin_take_no_order(self) -> None:
+        # `up` on a pin of bias alone and `down`, which leaves the same pin
+        # for the bottom edge, written either way round (X1's, and XK's,
+        # whose pin leaves room for a strap on each side): the pin's metal
+        # joins the two, which take no order, an order of two footprints and
+        # a space between them within one terminal; `b_left` takes one
+        # against each.
+        for fixture in ("cells_order_pin_shared", "cells_order_pin_shared_reversed"):
+            for pdk in ("gf180mcuD", "sky130A"):
+                with self.subTest(fixture=fixture, pdk=pdk):
+                    graph, _, _ = self.lowered(fixture, pdk)
+                    labels = {o.label for o in graph.orders}
+                    self.assertNotIn("left_of(up, down)", labels)
+                    self.assertNotIn("left_of(down, up)", labels)
+                    self.assertTrue(
+                        {"left_of(b_left, up)", "left_of(b_left, down)"} <= labels,
+                        labels,
+                    )
+
+    def test_a_straps_stops_take_no_order_of_their_own(self) -> None:
+        # `b_left` on m4 and the strap on m3, which lands on it by a via:
+        # the strap's pieces order the via and `up`'s pin, its stops, so the
+        # two columns take no order on m3, where the terminal would stand
+        # for the pin and keep a space from the strap's own via.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_order_pin_via", pdk)
+                self.assertFalse(
+                    [o for o in graph.orders if o.label == "left_of(b_left, up)"]
+                )
+
+    def test_two_columns_on_two_pins_alone_take_the_cells_order(self) -> None:
+        # X7's `l` and `r`, of outp and outn, facing on m3, each with a
+        # column on it alone, written as the cell places them: no order,
+        # as the cell places their terminals (cells_twin_columns_reversed,
+        # which writes them the other way, is refused before it lowers).
+        # Turned by 270 degrees, `l` and `r` share an interval across x, one
+        # above the other: no order either, as their straps have room in y,
+        # where an order of their points would ask a space between landings
+        # that the cell keeps apart already.
+        for fixture in ("cells_twin_columns", "cells_twin_columns_turned"):
+            for pdk in ("gf180mcuD", "sky130A"):
+                with self.subTest(fixture=fixture, pdk=pdk):
+                    graph, _, _ = self.lowered(fixture, pdk)
+                    labels = {o.label for o in graph.orders}
+                    self.assertNotIn("left_of(col_l, col_r)", labels)
+
+    def test_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal(
+        self,
+    ) -> None:
+        # XK's pin of bias, 1200 nm across: the strap to `b_left` pulls
+        # `up`'s landing to the pin's left end, and `in_col`, on a track
+        # above, would stand nearer still. Its order against `up` names the
+        # pin's terminal, which it is drawn clear of whole, right of the pin,
+        # and not of the landing alone, which it could stand beside within
+        # the terminal.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("cells_pin_terminal", pdk)
+                [order] = [o for o in graph.orders if o.label == "left_of(up, in_col)"]
+                self.assertEqual(order.items[0], "native.strips.XK.p")
+                pin = self.rows.pins["strips.XK.p"].rect
+                landing = at["up@strap.bias.b_left-up"][0]
+                self.assertLess(landing, (pin.x0 + pin.x1) // 2)
+                x0, _, _, _ = self.box("in_col/bottom-t", "m3")
+                self.assertGreater(x0, pin.x1)
+
+    def test_a_most_gap_moves_a_pins_point_along_its_terminal(self) -> None:
+        # X1 turned a quarter, its pin of bias 1000 nm across: free, `up`'s
+        # point stands at the pin's left end, 1705 nm from `b_right`; held
+        # at most 1300 nm from it, the point moves along the pin, within it.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, _, free = self.lowered("cells_pin_wide", pdk)
+                graph, _, held = self.lowered("cells_pin_wide_gap", pdk)
+                [distance] = graph.distances
+                self.assertEqual(distance.first, "up@strap.bias.b_left-b_right")
+                pin = self.rows.pins["strips.X1.a"].rect
+                up = "up@strap.bias.b_left-b_right"
+                right = held["b_right.top"][0]
+                self.assertGreater(free["b_right.top"][0] - free[up][0], 1300)
+                self.assertNotEqual(held[up][0], free[up][0])
+                self.assertLessEqual(right - held[up][0], 1300)
+                self.assertTrue(pin.x0 <= held[up][0] <= pin.x1, (held[up], pin))
+
     def test_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it(
         self,
     ) -> None:
@@ -2597,6 +2770,17 @@ def main() -> None:
         "--most_gap_mirrored_free",
         "--most_gap_tight",
         "--cells_half_turn_unordered",
+        "--cells_most_gap_pin",
+        "--cells_most_gap_pin_tight",
+        "--cells_order_pin",
+        "--cells_order_pin_shared",
+        "--cells_order_pin_shared_reversed",
+        "--cells_order_pin_via",
+        "--cells_twin_columns",
+        "--cells_twin_columns_turned",
+        "--cells_pin_terminal",
+        "--cells_pin_wide",
+        "--cells_pin_wide_gap",
         "--unordered",
         "--library",
     ]

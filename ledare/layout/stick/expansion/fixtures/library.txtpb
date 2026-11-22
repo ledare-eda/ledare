@@ -41,6 +41,10 @@
 # tie, XT's, 2400 by 2400 nm: one pin c on m3, 400 nm square, on its
 # middle, its own mirror image across x.
 #
+# plank, XK's, 2400 by 2400 nm: one pin p on m3, 1200 nm across and 400
+# high, from near its left edge, and nothing else on m3, which it leaves
+# open, so a parent's m3 may stand over it beside the pin.
+#
 # strip, XS's and XU's, 2400 by 2400 nm, as the CDAC's columns: a pin s on
 # m3, 400 nm wide, from its bottom edge to its top, a pin h on m3, 400 nm
 # wide, short of both edges, a pin d on m3 above h, 400 nm square, at its
@@ -324,6 +328,30 @@ cells {
       net: "c"
       layer: "m3"
       rect { x0: 1000 y0: 1000 x1: 1400 y1: 1400 }
+    }
+    open_layers {
+      layers: [ "m3", "m4" ]
+      why: "a parent's tracks run over it"
+    }
+  }
+}
+cells {
+  name: "plank"
+  geometry {
+    shapes {
+      layer: "m3"
+      net: "p"
+      rect { x0: 200 y0: 1000 x1: 1400 y1: 1400 }
+    }
+    shapes {
+      layer: "m1"
+      net: "p"
+      rect { x0: 0 y0: 0 x1: 2400 y1: 2400 }
+    }
+    pins {
+      net: "p"
+      layer: "m3"
+      rect { x0: 200 y0: 1000 x1: 1400 y1: 1400 }
     }
     open_layers {
       layers: [ "m3", "m4" ]

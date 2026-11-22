@@ -130,12 +130,24 @@ struct Metal {
 
 /// A column's metal in its frame's lines: its layer; its run, a piece that
 /// stands for all of its pieces, from the highest place that it reaches to
-/// the lowest, an edge above or below every line; and each join of its
-/// frame at its line's place.
+/// the lowest, an edge above or below every line; each join of its frame
+/// at its line's place; and each pin of the graph that it stands on there,
+/// a row of cells' pin on the column's own metal.
 struct ColumnMetal {
     layer: String,
     run: Option<(String, isize, isize)>,
     joins: Vec<(Metal, isize)>,
+    pins: Vec<(String, isize)>,
+}
+
+/// What of two columns faces the other on a layer ([`Expander::facing_on`]):
+/// the pairs of items to order, the first's left of the second's; and the
+/// pairs of pins that the two stand on alone, whose terminals the cell
+/// places, against which the written order is held.
+#[derive(Default)]
+struct Facing {
+    pairs: Vec<(String, String)>,
+    terminals: Vec<(String, String)>,
 }
 
 /// A band's end as placed: the band, whether it is its left end, and its x.
@@ -388,6 +400,7 @@ impl<'a> Expander<'a> {
         let c = self.variant.column(column);
         let mut places: Vec<isize> = Vec::new();
         let mut joins = Vec::new();
+        let mut pins = Vec::new();
         for (node, line) in &made.chain {
             let Some(at) = line.and_then(|line| self.place_in(frame, line)) else {
                 continue;
@@ -395,6 +408,9 @@ impl<'a> Expander<'a> {
             places.push(at);
             if self.has_node(node) {
                 joins.push((self.node_metal(node), at));
+            }
+            if self.is_pin(node) {
+                pins.push((node.clone(), at));
             }
         }
         if c.to.contains(&Edge::Top) {
@@ -415,7 +431,33 @@ impl<'a> Expander<'a> {
             layer: c.layer.clone(),
             run,
             joins,
+            pins,
         })
+    }
+
+    /// What stands for the pin node `node` in an order: its terminal as the
+    /// rows place it, the support named after the pin that it stands on
+    /// (`native.{pin}`, [`crate::contacts::Placed::support_named`]), the
+    /// whole of which the order keeps the other's metal from; the node
+    /// itself where the rows place none.
+    fn pin_terminal(&self, node: &str) -> String {
+        self.graph
+            .nodes
+            .iter()
+            .find_map(|n| match &n.kind {
+                Some(node::Kind::Pin(p)) if p.name == node => Some(p.source.clone()),
+                _ => None,
+            })
+            .and_then(|source| self.placed.support_named(&format!("native.{source}")))
+            .map_or_else(|| node.to_string(), |o| o.name.clone())
+    }
+
+    /// Whether the graph holds a pin named `name`.
+    fn is_pin(&self, name: &str) -> bool {
+        self.graph
+            .nodes
+            .iter()
+            .any(|n| matches!(&n.kind, Some(node::Kind::Pin(p)) if p.name == name))
     }
 
     /// Whether nodes `a` and `b` stand on the metal of one run or rail on
@@ -466,13 +508,22 @@ impl<'a> Expander<'a> {
     /// join on it of one against the other's run, where the run reaches the
     /// join's height, or against its join at that height. Two joins on one
     /// run's or rail's metal of the layer are left out, which its pieces
-    /// order. `None` where nothing of either faces the other there.
-    fn facing_on(
-        &self,
-        a: &ColumnMetal,
-        b: &ColumnMetal,
-        layer: &str,
-    ) -> Option<Vec<(String, String)>> {
+    /// order. Where neither has a join that faces the other there, a pin
+    /// that a column stands on on its own metal, the layer, stands for it:
+    /// its support, the pin's terminal as the rows place it, which an order
+    /// keeps the other's metal from whole, rather than the pin's point and
+    /// its landing, which may stand anywhere within a long terminal
+    /// ([`Expander::pin_terminal`]). Two columns that stand on one pin take
+    /// no order, its metal joining them, whether one runs from it or
+    /// neither does; two that stand on two pins alone are given back as such
+    /// (`Facing::terminals`), whose terminals the cell places, for
+    /// [`Expander::columns_order`] to hold the written order against, which
+    /// it refuses where the terminals stand the other way across x and
+    /// otherwise orders nothing. A
+    /// strap's stops that its pieces order take none either, judged by the
+    /// pin nodes before the terminal stands for them. `None` where nothing of
+    /// either faces the other there.
+    fn facing_on(&self, a: &ColumnMetal, b: &ColumnMetal, layer: &str) -> Option<Facing> {
         let run = |c: &ColumnMetal| c.run.clone().filter(|_| c.layer == layer);
         let joins = |c: &ColumnMetal| -> Vec<(String, isize)> {
             c.joins
@@ -509,10 +560,13 @@ impl<'a> Expander<'a> {
                         .any(|y| self.piece_orders(x, y) || (pin(x).is_some() && pin(x) == pin(y)))
                 });
                 if joined {
-                    return Some(Vec::new());
+                    return Some(Facing::default());
                 }
             }
-            return Some(vec![(x.clone(), y.clone())]);
+            return Some(Facing {
+                pairs: vec![(x.clone(), y.clone())],
+                terminals: Vec::new(),
+            });
         }
         let mut candidates: Vec<(String, String)> = Vec::new();
         match (&ra, &rb) {
@@ -542,14 +596,110 @@ impl<'a> Expander<'a> {
             }
         }
         if candidates.is_empty() {
+            let pins = |c: &ColumnMetal| -> Vec<(String, isize)> {
+                if c.layer == layer {
+                    c.pins.clone()
+                } else {
+                    Vec::new()
+                }
+            };
+            let station = |node: &String| self.flush_stations.get(node);
+            let shares = |c: &ColumnMetal, pin: &String| {
+                pins(c)
+                    .iter()
+                    .any(|(own, _)| station(own).is_some() && station(own) == station(pin))
+            };
+            let mut paired = false;
+            let mut terminals: Vec<(String, String)> = Vec::new();
+            match (&ra, &rb) {
+                (Some((x, top, bottom)), None) => {
+                    for (y, at) in pins(b) {
+                        if *top <= at && at <= *bottom {
+                            if shares(a, &y) {
+                                return Some(Facing::default());
+                            }
+                            if !self.joined_on(x, &y, layer) {
+                                candidates.push((x.clone(), self.pin_terminal(&y)));
+                            }
+                            paired = true;
+                        }
+                    }
+                }
+                (None, Some((y, top, bottom))) => {
+                    for (x, at) in pins(a) {
+                        if *top <= at && at <= *bottom {
+                            if shares(b, &x) {
+                                return Some(Facing::default());
+                            }
+                            if !self.joined_on(&x, y, layer) {
+                                candidates.push((self.pin_terminal(&x), y.clone()));
+                            }
+                            paired = true;
+                        }
+                    }
+                }
+                _ => {
+                    let ours: Vec<(String, isize, bool)> = joins(a)
+                        .into_iter()
+                        .map(|(n, p)| (n, p, false))
+                        .chain(pins(a).into_iter().map(|(n, p)| (n, p, true)))
+                        .collect();
+                    let theirs: Vec<(String, isize, bool)> = joins(b)
+                        .into_iter()
+                        .map(|(n, p)| (n, p, false))
+                        .chain(pins(b).into_iter().map(|(n, p)| (n, p, true)))
+                        .collect();
+                    for (x, p, x_pin) in &ours {
+                        for (y, q, y_pin) in &theirs {
+                            if p != q {
+                                continue;
+                            }
+                            paired = true;
+                            if *x_pin && *y_pin {
+                                if station(x).is_some() && station(x) == station(y) {
+                                    return Some(Facing::default());
+                                }
+                                terminals.push((x.clone(), y.clone()));
+                                continue;
+                            }
+                            // Joined on the layer's metal by the original
+                            // nodes, a strap's stops, which its pieces order;
+                            // the terminal stands for the pin only after.
+                            if self.joined_on(x, y, layer) {
+                                continue;
+                            }
+                            let x = if *x_pin {
+                                self.pin_terminal(x)
+                            } else {
+                                x.clone()
+                            };
+                            let y = if *y_pin {
+                                self.pin_terminal(y)
+                            } else {
+                                y.clone()
+                            };
+                            candidates.push((x, y));
+                        }
+                    }
+                }
+            }
+            if candidates.is_empty() && paired {
+                return Some(Facing {
+                    pairs: Vec::new(),
+                    terminals,
+                });
+            }
+        }
+        if candidates.is_empty() {
             return None;
         }
-        Some(
-            candidates
+        Some(Facing {
+            pairs: candidates
                 .into_iter()
                 .filter(|(x, y)| !self.joined_on(x, y, layer))
                 .collect(),
-        )
+            terminals: Vec::new(),
+        })
     }
 
     /// Two columns that the text binds: on each of `layers`, what of each
@@ -574,7 +724,50 @@ impl<'a> Expander<'a> {
                 self.fail(variant.thing(right).range, message);
                 continue;
             };
-            for pair in found {
+            for (x, y) in &found.terminals {
+                let rect = |pin: &String| {
+                    self.placed
+                        .support_named(&self.pin_terminal(pin))
+                        .and_then(|o| o.rect.as_option())
+                        .map(|r| (r.x0, r.x1))
+                };
+                let (Some(rx), Some(ry)) = (rect(x), rect(y)) else {
+                    add(&mut pairs, (x.clone(), y.clone()), layer);
+                    continue;
+                };
+                if rx.0 >= ry.1 {
+                    let message = format!(
+                        "{} is written left of {} in `columns`, but each stands on a pin of a \
+                         cell alone, whose terminals the cell places the other way: {}'s right \
+                         of {}'s, across x; write the two in the order that the cell places them",
+                        variant.name(left),
+                        variant.name(right),
+                        variant.name(left),
+                        variant.name(right)
+                    );
+                    self.fail(variant.thing(right).range, message);
+                }
+                // Terminals in the written order, or overlapping across x,
+                // take no order: two pins on one layer that overlap across x
+                // stand one above the other in the cell, where their straps
+                // have room, or are one piece of metal, which joins them. An
+                // order of their points would ask a space between landings
+                // that the cell keeps apart in y already.
+            }
+            for pair in found.pairs {
+                for item in [&pair.0, &pair.1] {
+                    if self.placed.support_named(item).is_some()
+                        && !self.objects.iter().any(|o| o.name == *item)
+                    {
+                        let what = format!(
+                            "the terminal of the pin that {} or {} stands on, as the rows place it",
+                            variant.name(left),
+                            variant.name(right)
+                        );
+                        self.objects
+                            .push(origin(item, variant.thing(right).range, what));
+                    }
+                }
                 add(&mut pairs, pair, layer);
             }
         }
@@ -813,12 +1006,18 @@ impl<'a> Expander<'a> {
     /// rail is never taken on to a column within its ends, which lands at
     /// a pin of it (stick_format.md, "Rails"), so no within meets
     /// [`Expander::taken_on`]. Once for each item and object, as a row of
-    /// resistors and its body, two bands, are one row's bound.
+    /// resistors and its body, two bands, are one row's bound. A column
+    /// that stands on a row of cells' pin alone takes none: the pin's point
+    /// stands within its terminal, a cell's, which the row holds within its
+    /// ends, and a within holds no pin.
     fn within(&mut self, column: Id, band: Id) {
         let variant = self.variant;
         let Some(item) = self.end_item(column, band) else {
             return;
         };
+        if self.is_pin(&item.name) {
+            return;
+        }
         let range = variant.thing(column).range;
         let Some(object) = self.obstacle(band, &item, range, "a within") else {
             return;
@@ -1286,10 +1485,11 @@ impl<'a> Expander<'a> {
 
     /// Each `most_gap(a, b, length)` as the graph's distance (graph.proto's
     /// `Distance`): what stands for each column, its run's piece, whose x is
-    /// its centre line's, or where it has none its join, a via or a
-    /// junction, held at most `length` nm apart across x by their points,
-    /// named and labelled by the statement's text, which the lowering's
-    /// reasons quote (stick_format.md, "Stating a choice").
+    /// its centre line's, or where it has none its join, a via, a junction
+    /// or a row of cells' pin that it stands on, held at most `length` nm
+    /// apart across x by their points, named and labelled by the
+    /// statement's text, which the lowering's reasons quote (stick_format.md,
+    /// "Stating a choice").
     pub(super) fn distances(&mut self) {
         let variant = self.variant;
         for statement in &variant.statements {
@@ -1301,21 +1501,11 @@ impl<'a> Expander<'a> {
                 if item.is_some() {
                     continue;
                 }
-                let message = if self.stands_on_pin_alone(column) {
-                    format!(
-                        "{} stands on a row of cells' pin alone, with no run, and a distance holds a \
-                         run's piece, a via or a junction, not a pin, whose point stands on its \
-                         terminal: give the column a run, by `to` or a join at another line, so \
-                         that this `most_gap` holds its centre line",
-                        variant.name(column)
-                    )
-                } else {
-                    format!(
-                        "the expansion makes nothing of {} that a distance holds, a piece of its \
-                         run, a via or a junction: a fault of the expansion's",
-                        variant.name(column)
-                    )
-                };
+                let message = format!(
+                    "the expansion makes nothing of {} that a distance holds, a piece of its run, \
+                     a via, a junction or a pin: a fault of the expansion's",
+                    variant.name(column)
+                );
                 self.fail(statement.range, message);
             }
             let (Some(first), Some(second)) = (first, second) else {
@@ -1344,14 +1534,15 @@ impl<'a> Expander<'a> {
 
     /// What stands for `column` in a distance: its run's first piece, a
     /// vertical segment whose x is the column's, or where it has none, the
-    /// first of its joins that is a via or a junction, whose point the
-    /// distance holds; `None` where it has neither.
+    /// first of its joins that is a via or a junction, or else a pin that it
+    /// stands on, whose point the distance holds, within the pin's terminal
+    /// as the column's is; `None` where it has none of them.
     fn distance_item(&self, column: Id) -> Option<String> {
         let made = self.columns_made.get(&column)?;
         if let Some((piece, _)) = made.pieces.first() {
             return Some(piece.clone());
         }
-        made.chain.iter().find_map(|(node, _)| {
+        let joined = made.chain.iter().find_map(|(node, _)| {
             self.graph
                 .nodes
                 .iter()
@@ -1361,23 +1552,13 @@ impl<'a> Expander<'a> {
                     _ => false,
                 })
                 .then(|| node.clone())
+        });
+        joined.or_else(|| {
+            made.chain
+                .iter()
+                .find(|(node, _)| self.is_pin(node))
+                .map(|(node, _)| node.clone())
         })
-    }
-
-    /// Whether `column` has no run and stands only on pins of the graph,
-    /// a row of cells' pins that it stands on on its own layer.
-    fn stands_on_pin_alone(&self, column: Id) -> bool {
-        let Some(made) = self.columns_made.get(&column) else {
-            return false;
-        };
-        made.pieces.is_empty()
-            && !made.chain.is_empty()
-            && made.chain.iter().all(|(node, _)| {
-                self.graph
-                    .nodes
-                    .iter()
-                    .any(|n| matches!(&n.kind, Some(node::Kind::Pin(p)) if p.name == *node))
-            })
     }
 
     /// Refuses each column written between two bands' ends that the rows

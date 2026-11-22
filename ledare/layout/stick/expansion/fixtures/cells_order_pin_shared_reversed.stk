@@ -1,0 +1,27 @@
+"""
+    cells_order_pin_shared.stk on XK, whose pin of bias leaves m3 open on either side, with `down`
+    written before `up`, each joined by a strap of its own, to `b_left` and to `b_right`: the two
+    take no order, the pin's metal joining them.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                down := column("bias", over = contact_set(strips, "bias"), to = "bottom"),
+                up := column("bias", over = contact_set(strips, "bias")),
+                right_end(strips),
+                b_right := column("bias", to = "top"),
+            ],
+            rows = [
+                strips := cells("XK"),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up], layer = "m3"),
+                strap("bias", [contacts(strips, "bias"), down], b_right, layer = "m3"),
+            ],
+        ),
+    ],
+)

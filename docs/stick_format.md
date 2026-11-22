@@ -2248,10 +2248,10 @@ order that would keep two shapes apart, left, right, below or above, is left
 order. `most_gap(outp_step, outn_step, 340)` holds the resistor preamp's
 outputs' steps, whose m2 is 200 nm wide on sky130A, at the least that m2's 140
 nm space allows, as they land on staggered tracks. A column that stands on a row
-of cells' pin alone, with no run, can't be bounded yet, and is refused: give it
-a run. A `most_gap` whose length is `None` doesn't exist in that variant. A
-column against a contact, `most_gap(column, contacts)`, is to come when a block
-needs it.
+of cells' pin alone, with no run, is held by the pin's point, which stands
+within the pin's terminal. A `most_gap` whose length is `None` doesn't exist in
+that variant. A column against a contact, `most_gap(column, contacts)`, is to
+come when a block needs it.
 
 ## Intents, and where each statement is checked
 
@@ -2721,18 +2721,16 @@ schematic; a row of cells that calls a subcell places no instance, and its
   `over` to choose one, a column that stands on a pin of its own layer, which a
   cell of the row fills, that doesn't reach the row's edge where the column goes
   on from it, a second column over a contact below their layer, as a via at the
-  contact rises to one alone, a `most_gap` of a column that stands on a row of
-  cells' pin alone, with no run, which no distance holds yet, and a column
-  `over` a transistor's contacts that a strap takes where they are odd in number
-  as placed, as it would rise from a via on the middle one, which its window
-  can't hold; over an even number, it rises from a via of the strap between the
-  middle two. And of the parts of sets, a part that takes more contacts than its
-  set has as placed, or with `n` negative as many, and two columns that a
-  `half_turn` with `about` pairs, one of them over a part, whose `over`s don't
-  name contacts at each other's mirror places; a part's join that takes more
-  contacts or gate straps than its set has as placed, or with `n` negative as
-  many; and an `over` of a part that names contacts that the joins in the
-  column's brackets don't take as placed.
+  contact rises to one alone, and a column `over` a transistor's contacts that a
+  strap takes where they are odd in number as placed, as it would rise from a
+  via on the middle one, which its window can't hold; over an even number, it
+  rises from a via of the strap between the middle two. And of the parts of
+  sets, a part that takes more contacts than its set has as placed, or with `n`
+  negative as many, and two columns that a `half_turn` with `about` pairs, one
+  of them over a part, whose `over`s don't name contacts at each other's mirror
+  places; a part's join that takes more contacts or gate straps than its set has
+  as placed, or with `n` negative as many; and an `over` of a part that names
+  contacts that the joins in the column's brackets don't take as placed.
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

@@ -1,0 +1,26 @@
+"""
+    cells_most_gap_pin.stk at 500 nm, nearer than `up`'s pin lets its point stand to `b_left`, which
+    the order keeps beside it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                up := column("bias", over = contact_set(strips, "bias")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("X1"),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips, "bias"), up], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(up, b_left, 500, why = "a column on a cell's pin alone"),
+    ],
+)

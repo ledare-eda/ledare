@@ -1,0 +1,26 @@
+"""
+    cells_twin_columns.stk with the two columns written the other way round: the cell places `r`
+    right of `l`, which the written order contradicts, refused.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("outp", to = "top"),
+                left_end(strips),
+                col_r := column("outn", over = contact_set(strips, "outn")),
+                col_l := column("outp", over = contact_set(strips, "outp")),
+                right_end(strips),
+                b_right := column("outn", to = "top"),
+            ],
+            rows = [
+                strips := cells("X7"),
+            ],
+            straps = [
+                strap("outp", b_left, [contacts(strips, "outp"), col_l], layer = "m3"),
+                strap("outn", [contacts(strips, "outn"), col_r], b_right, layer = "m3"),
+            ],
+        ),
+    ],
+)
