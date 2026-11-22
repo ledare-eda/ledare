@@ -505,6 +505,7 @@ fn orders_opened<S: Solver + Clone>(
                 owner,
                 shape,
                 &held_rows.shape_rows,
+                &held_rows.shape_tops,
                 &held_rows.rows_at,
                 &held_rows.shape_frames,
             )
@@ -2110,7 +2111,15 @@ fn moved_with_rows(
             held_rows.shape_rows.get(s),
         );
         let what = format!("{} ({}) {}", s.layer, s.net, s.rect);
-        s.rect = moved_rect(&s.rect, by, &what)?;
+        let mut rect = moved_rect(&s.rect, by, &what)?;
+        // Its top with the row that it stands by, where another than its
+        // own (`placing::moving`): a guard ring's piece reaches the next
+        // row.
+        if let Some(top) = held_rows.shape_tops.get(s) {
+            let (_, up) = moves(&moved, None, Some(top));
+            rect.y1 = moved_rect(&s.rect, (by.0, up), &what)?.y1;
+        }
+        s.rect = rect;
     }
     let mut terminals = Ordered::new();
     for (n, t) in found.terminals.iter() {

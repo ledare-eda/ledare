@@ -5266,9 +5266,14 @@ sides whatever is stated, and a choice stated as it took it changes no side. The
 draw pass finds its pads near again, on the rows as placed and with every stated
 and decided side held, only to refuse, as a fault of the lowering's model, one
 that its chosen way brings near a shape that no side holds it apart from: the
-decide pass's discovery problem holds every row of the draw pass's model but
-what placing the rows again draws, as a guard ring's pieces, which no layout
-meets (proposals/lowering_objective.md, "The rows placed again").
+decide pass's discovery problem holds every row of the draw pass's model, a
+guard ring's pieces among them as placing the rows again draws them, each from
+its row's bottom to the next row's, its top moving with that row (`Rows.edges`,
+placing.rs's `moving`). A piece moved rigidly with its own row left open between
+its top and the next piece what the placement fills, where a via beside the
+ring's column, as the lowering spread the ring's rows, stood its pads, and the
+drawing request refused the decision (stick/cases/rings_opening_test.py;
+proposals/lowering_objective.md, step 5).
 
 The choice is a shape's, not an item's: an object, or the existing geometry, can
 hold several shapes on a layer, and a pad between two of them stands above one

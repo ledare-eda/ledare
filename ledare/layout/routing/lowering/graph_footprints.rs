@@ -394,6 +394,7 @@ impl<S: Solver + Clone> Assembled<'_, '_, S> {
             owner,
             shape,
             &held.shape_rows,
+            &held.shape_tops,
             &held.rows_at,
             &held.shape_frames,
         )
@@ -2913,6 +2914,7 @@ fn accesses_bounded<'a>(
         default_space,
         spaced: &read.spaced,
         shape_rows: &held_rows.shape_rows,
+        shape_tops: &held_rows.shape_tops,
         shape_frames: &held_rows.shape_frames,
         rows_at: &held_rows.rows_at,
     };

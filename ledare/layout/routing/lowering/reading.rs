@@ -144,8 +144,10 @@ impl Read<'_> {
 /// What moves with a lowering's native rows (`RowsHeld`): the rows as
 /// placed; each row's and frame's offset, by its variable; the variable of
 /// the row and of the frame of each pin, each object and each shape drawn
-/// before the routing; and the rows' offsets' variables, top to bottom,
-/// with those that the solve decides (`row_places::free_rows`).
+/// before the routing, and of the row that a shape's top stands by where
+/// `Rows.edges` gives another than the row that owns it (`shape_tops`); and
+/// the rows' offsets' variables, top to bottom, with those that the solve
+/// decides (`row_places::free_rows`).
 #[derive(Clone, Debug)]
 pub struct RowsHeld<'a> {
     pub placed: Option<&'a Rows>,
@@ -155,6 +157,7 @@ pub struct RowsHeld<'a> {
     pub pin_frames: Ordered<String, String>,
     pub object_frames: Ordered<String, String>,
     pub shape_rows: Ordered<Shape, String>,
+    pub shape_tops: Ordered<Shape, String>,
     pub shape_frames: Ordered<Shape, String>,
     pub row_names: Vec<String>,
     pub free_rows: Vec<String>,
@@ -562,6 +565,17 @@ pub fn rows_held<'a>(
     for (s, r) in placed.iter().flat_map(|p| p.owners.iter()) {
         shape_rows.insert(s.clone(), format!("$row.{r}"));
     }
+    // A shape that a row owns whose top another row's offset stands by, a
+    // guard ring's conductor piece, which reaches the next row's bottom as
+    // the placement draws it again (rows/native.rs's `placed_rings`).
+    let mut shape_tops = Ordered::new();
+    for p in placed.iter() {
+        for (s, (_, (top, _))) in p.edges.iter() {
+            if p.owners.get(s).is_some_and(|own| own != top) {
+                shape_tops.insert(s.clone(), format!("$row.{top}"));
+            }
+        }
+    }
     let shape_frames = row_places::shape_frames(placed);
     // The rows whose offsets the solve decides, in the single-cut and the
     // decide passes, whatever the layout pins: each but the bottom row, as
@@ -575,6 +589,7 @@ pub fn rows_held<'a>(
         pin_frames: anchored.pin_frames,
         object_frames: anchored.object_frames,
         shape_rows,
+        shape_tops,
         shape_frames,
         row_names,
         free_rows,

@@ -236,29 +236,47 @@ pub fn fixed(owner: &str, shape: &Shape) -> Footprint {
 /// `shape` where it is, but moving with its native row across the rows
 /// where `pinned` (the proofs' pinned variables, `Constraints::pinned`)
 /// doesn't hold the row, and with its frame across the frames where it
-/// doesn't hold the frame (`moving`).
+/// doesn't hold the frame (`moving`); its top with another row where
+/// `shape_tops` gives one, the row whose offset `Rows.edges` stands its
+/// top by, a guard ring's piece's the next row's of the ring, which the
+/// piece reaches wherever the rows stand, as the placement draws it again
+/// (decisions/routing.md, "A pad's side is stated by `side`, ...").
 pub fn moving(
     pinned: &BTreeMap<String, i64>,
     owner: &str,
     shape: &Shape,
     shape_rows: &Ordered<Shape, String>,
+    shape_tops: &Ordered<Shape, String>,
     rows_at: &Ordered<String, i64>,
     shape_frames: &Ordered<Shape, String>,
 ) -> Footprint {
-    let row = shape_rows.get(shape).filter(|r| !pinned.contains_key(*r));
-    let frame = shape_frames.get(shape).filter(|f| !pinned.contains_key(*f));
-    if row.is_none() && frame.is_none() {
+    fn free<'a>(
+        of: &'a Ordered<Shape, String>,
+        shape: &Shape,
+        pinned: &BTreeMap<String, i64>,
+    ) -> Option<&'a String> {
+        of.get(shape).filter(|v| !pinned.contains_key(*v))
+    }
+    let row = free(shape_rows, shape, pinned);
+    // A top by a pinned row stands where it is, as a pinned row's shape.
+    let top = if shape_tops.get(shape).is_some() {
+        free(shape_tops, shape, pinned)
+    } else {
+        row
+    };
+    let frame = free(shape_frames, shape, pinned);
+    if row.is_none() && top.is_none() && frame.is_none() {
         return fixed(owner, shape);
     }
     let r = shape.rect;
     // `rows_at` holds every row's and frame's offset
     // (`row_places::anchored`); a missing one is a bug.
-    let offset = |variable: &str| i128::from(*rows_at.get(variable).expect("an offset"));
-    let up = row.map_or(0, |row| offset(row));
-    let across = frame.map_or(0, |frame| offset(frame));
+    let offset = |variable: Option<&String>| {
+        variable.map_or(0, |v| i128::from(*rows_at.get(v).expect("an offset")))
+    };
+    let (up, high, across) = (offset(row), offset(top), offset(frame));
     let [x0, y0, x1, y1] = [r.x0, r.y0, r.x1, r.y1].map(i128::from);
-    let x = frame.map_or("$zero", String::as_str);
-    let y = row.map_or("$zero", String::as_str);
+    let [x, y, y_top] = [frame, row, top].map(|v| v.map_or("$zero", String::as_str));
     Footprint {
         owner: owner.into(),
         layer: shape.layer.clone(),
@@ -266,7 +284,7 @@ pub fn moving(
         x0: Expr::new(x, x0 - across),
         y0: Expr::new(y, y0 - up),
         x1: Expr::new(x, x1 - across),
-        y1: Expr::new(y, y1 - up),
+        y1: Expr::new(y_top, y1 - high),
         joins: BTreeSet::new(),
         of: Vec::new(),
     }

@@ -16,8 +16,11 @@ without the line ends the padless ends and DMF.5's findings double, so the line
 ends stay. Step 7 is built by !973: the decide pass's lengths are one level at K
 = 100, the line ends kept before it, which moves the 8 layouts that step 6
 measured, the buffer, which places the inverter's cell, and the procedural
-voltage divider on gf180mcuD, which step 6 didn't draw. Steps 5 and 8 remain.
-Written on 2026-11-20 from a study of the lowering's code at c5894ed1b and from
+voltage divider on gf180mcuD, which step 6 didn't draw. Step 5 is built by
+!1024: a ring's conductor pieces reach the next row in the decide pass's model,
+which holds clear of the column the via that on gf180mcuD it stood in the
+opening, and every golden draws byte for byte. Step 8 remains. Written on
+2026-11-20 from a study of the lowering's code at c5894ed1b and from
 measurements on the 45 block layouts that lower, which
 [the appendix](#appendix-the-measurements) gives with their commands, and
 revised after !914's review: the decide pass's one complete solve in place of a
@@ -382,18 +385,21 @@ meets every row of the draw pass's model. So their decided points are drawn and
 proved as their drawings are today, and the rings change nothing of the first
 four steps.
 
-What stays is an opening in the model, which no layout uses. A layout that
-decided a wire through it would be refused at the drawing request, which proves
-against the shapes as placed again, as today's draw pass does: no wrong drawing
-either way. Closing it needs:
+What stayed was an opening in the model, which no layout used. A layout that
+decided a wire through it was refused at the drawing request, which proves
+against the shapes as placed again: no wrong drawing either way. Step 5 closed
+it (!1024), as follows:
 
 - **In the lowering:** `placing::moving` to take a shape's top from another row
   than its bottom. `Rows.edges` says that already, a shape's bottom and top each
   by a row and a distance above it, and the lowering reads it today for the
-  rules between frames alone (row_places.rs).
+  rules between frames alone (row_places.rs). Built: `RowsHeld.shape_tops`, and
+  the single-cut pass moves such a top with its row too.
 - **In the rows' crate:** `placed_rings` to give each conductor piece its edges,
-  its top by the row above. Today it gives a piece its owner alone, and fills
-  `edges` for a ring's taps and the implants. No field is added to placed.proto.
+  its top by the row above. It gave a piece its owner alone, and filled `edges`
+  for a ring's taps and the implants. No field is added to placed.proto. Built:
+  the seams and the stacking read a shape's owner before its edges, so they read
+  the piece as before.
 - **For the contacts:** nothing, until a layout draws a cut on a ring's cut
   layer.
 
@@ -605,7 +611,13 @@ requalified once on a lowering that draws what it decides.
    `placed_rings` fills it for a ring's conductor pieces, the one change in the
    rows' crate, agreed with its thread first. *Acceptance:* a fixture whose wire
    the lowering decides through a ring's opening before the change is held clear
-   of the piece after it; every golden byte for byte.
+   of the piece after it; every golden byte for byte. Built by !1024:
+   rings_opening_test's via beyond a ringed NMOS's right column, which on
+   gf180mcuD the decide pass stood above the bottom tap's piece and below the
+   row's, so that the drawing request refused the two sides, now stands 255 nm
+   right of the column (m1's space 230 nm); on sky130A it stood 140 nm clear
+   before and does now. No golden moved, Ledare's nor the buck stage's and the
+   low-offset OTA's.
 6. **The objective, measured.** No code but the probe's: every layout's decide
    pass re-solved with the box, K and no line ends, each alone and together, and
    the padless ends and DMF.5 findings counted with and without the line ends.
@@ -924,8 +936,8 @@ of them whose cell grows at all, by more than 0.1 % in brackets:
   3.6, so a larger block meets it sooner, and then states gaps.
 - **Five layouts move at step 4 that the probe names;** a fixture may be a
   sixth. The step's acceptance is that each still draws.
-- **A layout may yet decide a wire through a ring's opening.** It is refused at
-  the drawing request, as it is today, until step 5.
+- **A layout may yet decide a wire through a ring's opening.** It was refused at
+  the drawing request until step 5, which closed the opening.
 - **Size variants.** A sweep's variants take their choices again, and a bounded
   trade may move more of them than strict order does. At K = 100 none of the 111
   that draw today is lost and 43 move

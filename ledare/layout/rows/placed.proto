@@ -36,7 +36,8 @@ message Rows {
   // The row of each of the rows' shapes that one owns.
   repeated Owner owners = 6;
   // The edges of the implants, wells and guard rings' taps that no row
-  // owns.
+  // owns, and of a guard ring's conductor pieces, which a row owns and whose
+  // tops stand by the row above.
   repeated Edges edges = 7;
   // The latch-up reaches that keep the rows within their tap distance.
   repeated Reach reaches = 8;

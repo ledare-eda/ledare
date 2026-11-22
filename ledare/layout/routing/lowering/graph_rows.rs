@@ -429,6 +429,7 @@ pub struct Lanes<'a> {
     pub default_space: i64,
     pub spaced: &'a Asked,
     pub shape_rows: &'a Ordered<Shape, String>,
+    pub shape_tops: &'a Ordered<Shape, String>,
     pub shape_frames: &'a Ordered<Shape, String>,
     pub rows_at: &'a Ordered<String, i64>,
 }
@@ -449,6 +450,7 @@ pub struct OwnedLanes {
     default_space: i64,
     spaced: Asked,
     shape_rows: Ordered<Shape, String>,
+    shape_tops: Ordered<Shape, String>,
     shape_frames: Ordered<Shape, String>,
     rows_at: Ordered<String, i64>,
 }
@@ -467,6 +469,7 @@ impl Lanes<'_> {
             default_space: self.default_space,
             spaced: self.spaced.clone(),
             shape_rows: self.shape_rows.clone(),
+            shape_tops: self.shape_tops.clone(),
             shape_frames: self.shape_frames.clone(),
             rows_at: self.rows_at.clone(),
         }
@@ -488,6 +491,7 @@ impl OwnedLanes {
             default_space: self.default_space,
             spaced: &self.spaced,
             shape_rows: &self.shape_rows,
+            shape_tops: &self.shape_tops,
             shape_frames: &self.shape_frames,
             rows_at: &self.rows_at,
         }
@@ -692,6 +696,7 @@ fn lane_metal<S: Solver + Clone>(
                     "native",
                     shape,
                     lanes.shape_rows,
+                    lanes.shape_tops,
                     lanes.rows_at,
                     lanes.shape_frames,
                 );
@@ -816,7 +821,15 @@ fn lane_bounds(
 
 /// The variable that `shape` moves with by `of`, a row's or a frame's
 /// offset, `$zero` where none, and its value among `offsets`, 0 of
-/// `$zero` (`moves_with`).
+/// `$zero` (`moves_with`). A guard ring's piece whose top stands by the row
+/// above (`Lanes::shape_tops`) is read by its own row alone, and no bound
+/// misses that top: the ring's column, from tap to tap, stands alongside
+/// the window of an access in a row that the ring surrounds, which is
+/// proven clear of it by `placing::moving`, which reads the top, or refused
+/// (`lane_metal`); and of an access of a row outside the ring whose lane
+/// meets the column, the bound is by the column's end piece, its top tap's
+/// below the access, whose top moves with its own row, or its bottom tap's
+/// above it, whose bottom does (lowering_objective.md's step 5).
 fn moves_with(
     of: &Ordered<Shape, String>,
     offsets: &Ordered<String, i64>,

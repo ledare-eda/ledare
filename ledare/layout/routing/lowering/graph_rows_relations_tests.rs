@@ -1550,6 +1550,7 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 default_space: 280,
                 spaced: &spaced,
                 shape_rows: &none,
+                shape_tops: &none,
                 shape_frames: &none,
                 rows_at: &Ordered::new(),
             };
@@ -2799,6 +2800,7 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             default_space: 280,
             spaced: &spaced,
             shape_rows: &none,
+            shape_tops: &none,
             shape_frames: &none,
             rows_at: &Ordered::new(),
         };
@@ -2881,6 +2883,7 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             default_space: 280,
             spaced: &spaced,
             shape_rows: &none,
+            shape_tops: &none,
             shape_frames: &none,
             rows_at: &Ordered::new(),
         };
@@ -3842,6 +3845,8 @@ fn held_lanes<'a>(
         default_space: 280,
         spaced,
         shape_rows,
+        // No shape whose top another row stands by.
+        shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
         rows_at,
     }

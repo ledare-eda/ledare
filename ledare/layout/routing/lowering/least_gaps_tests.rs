@@ -216,7 +216,8 @@ fn searched(placed: &Rows) -> Result<Option<Room>, Failed> {
     let constraints = chained(&pinned);
     let tech = Tech::new(descriptor("sky130A")).expect("the rules");
     let graph = request_testing::graph::Graph::default();
-    let (nodes, shape_rows, shape_frames, rows_at) = (
+    let (nodes, shape_rows, shape_tops, shape_frames, rows_at) = (
+        Ordered::new(),
         Ordered::new(),
         Ordered::new(),
         Ordered::new(),
@@ -238,6 +239,7 @@ fn searched(placed: &Rows) -> Result<Option<Room>, Failed> {
             default_space: 0,
             spaced: &spaced,
             shape_rows: &shape_rows,
+            shape_tops: &shape_tops,
             shape_frames: &shape_frames,
             rows_at: &rows_at,
         },
@@ -519,7 +521,8 @@ mod rooms {
         run: impl FnOnce(&Made<'_, Native>) -> T,
     ) -> T {
         let tech = Tech::new(descriptor("sky130A")).expect("rules");
-        let (nodes, shape_rows, shape_frames, rows_at) = (
+        let (nodes, shape_rows, shape_tops, shape_frames, rows_at) = (
+            Ordered::new(),
             Ordered::new(),
             Ordered::new(),
             Ordered::new(),
@@ -541,6 +544,7 @@ mod rooms {
                 default_space: 0,
                 spaced: &spaced,
                 shape_rows: &shape_rows,
+                shape_tops: &shape_tops,
                 shape_frames: &shape_frames,
                 rows_at: &rows_at,
             },
