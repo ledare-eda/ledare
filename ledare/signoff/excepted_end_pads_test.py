@@ -7,6 +7,7 @@ cell's round trip through its library as before it (`main.excepted_end_pads`).""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 
 from ledare.layout.cell import (
@@ -14,9 +15,10 @@ from ledare.layout.cell import (
     NamedCut,
     RelaxationStatement,
     Shape,
+    SubcellScope,
     from_library,
 )
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import main
@@ -62,6 +64,44 @@ class ExceptedEndPadsTest(unittest.TestCase):
             self.assertEqual(
                 excepted(tech, cell),
                 [(NAMED.rect, "m2", "every cut"), (UNNAMED.rect, "m2", "every cut")],
+            )
+
+    def test_each_drawing_excepts_its_own_cuts_alone(self) -> None:
+        # The cell's own cut, its via `va`'s, and a flattened subcell
+        # `first`'s, its own via also named `va`, each excepted by the
+        # statement of the drawing that drew it (`Shape.scope`), whatever
+        # the names: the cell's covers none of the subcell's, nor the
+        # subcell's the cell's.
+        tech = Tech(pdk_lib.load(PDK))
+        theirs = Shape("via1", Rect(1700, 1010, 1960, 1270), "link", scope="first")
+        cell = Cell("excepted")
+        for shape in (LINE, NAMED, theirs):
+            cell.add(shape.layer, shape.rect, shape.net, scope=shape.scope)
+        cell.named_cuts = [NamedCut("va", NAMED)]
+        cell.no_end_pads = [
+            RelaxationStatement(("link",), ("m2",), "the cell's via", ("va",))
+        ]
+        cell.subcells = [
+            SubcellScope(
+                "first",
+                Transform(),
+                Rect(1600, 900, 2100, 1400),
+                no_end_pads=(
+                    RelaxationStatement(
+                        ("link",), ("m2",), "the subcell's via", ("va",)
+                    ),
+                ),
+                named_cuts=(NamedCut("va", dataclasses.replace(theirs, scope="")),),
+            )
+        ]
+        cell.freeze()
+        for given in (cell, from_library(cell.library(PDK))):
+            self.assertEqual(
+                excepted(tech, given),
+                [
+                    (NAMED.rect, "m2", "the cell's via"),
+                    (theirs.rect, "m2", "the subcell's via"),
+                ],
             )
 
     def test_a_statement_at_a_via_that_drew_no_cut_excepts_none(self) -> None:

@@ -131,20 +131,6 @@ def write(layout: Layout, outputs: Outputs) -> None:
             "its placer flattens, so no file of the block's holds it alone "
             '(stick_format.md, "Subcells")'
         )
-    # A subcell stays placed through its placer's checks, and its placer's
-    # `finish` doesn't flatten it yet, so no file holds it.
-    placed = sorted(
-        f"{path}/{i.name}" if path else i.name
-        for path, c in cell.walk()
-        for i in c.instances
-        if i.cell.subcell
-    )
-    if placed:
-        raise LayoutError(
-            f"{block.name}: it places the subcell {', '.join(placed)}, which its "
-            "finished cell holds placed, as its flatten isn't built yet, so no "
-            'file can hold it (stick_format.md, "Subcells")'
-        )
     gds.write(cell, Tech(pdk), outputs.gds)
     library = cell.library(pdk.name)
     Path(outputs.cells).write_bytes(library.SerializeToString(deterministic=True))

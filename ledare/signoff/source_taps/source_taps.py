@@ -72,6 +72,7 @@ from ledare.layout.cell import (
     GuardRingStatement,
     RowGroupRecord,
     Shape,
+    SubcellScope,
     TapRowRecord,
     TransistorRowRecord,
 )
@@ -144,7 +145,7 @@ def sources(
     for tap in _taps(flat):
         by_region.setdefault(distances.region(tap), []).append(tap)
     rows = _Rows.of(tech, cell, package)
-    recorded, unrecorded = _partitioned([f for f in found if not f.path], cell)
+    recorded, unrecorded = rows.partitioned([f for f in found if not f.path])
     stray = sorted(
         {
             f.device
@@ -158,7 +159,7 @@ def sources(
             "that the cell records, so their rows can't be drawn again"
         )
     out: list[Source] = []
-    for record, row in recorded:
+    for part, record, row in recorded:
         leasts: dict[tuple[Rect, str], int] = {}
         for finger in row:
             mosfet = held.get(finger.device)
@@ -177,12 +178,12 @@ def sources(
             side = _side(finger, region, tap)
             if (tap, side) not in leasts:
                 leasts[tap, side] = rows.least(
-                    record, tap, side, finger.region is not None
+                    part, record, tap, side, finger.region is not None
                 )
             # The least from the row's edge facing the tap, and on from it
             # to the source, as far as the source stands within the row as
             # it is drawn again, whose diffusion is the cell's.
-            least = leasts[tap, side] + rows.within(record, region, side)
+            least = leasts[tap, side] + rows.within(part, record, region, side)
             out.append(
                 Source(
                     finger.device,
@@ -214,25 +215,6 @@ def scoped(tech: Tech, cell: Cell) -> Tech:
     out = Tech(tech.pdk)
     out.least_rows = set(tech.least_rows) | layers
     return out
-
-
-def _partitioned(
-    found: Sequence[fingers_lib.Finger], cell: Cell
-) -> tuple[
-    list[tuple[TransistorRowRecord, list[fingers_lib.Finger]]],
-    list[fingers_lib.Finger],
-]:
-    """The cell's own fingers `found` by the transistor rows that the cell
-    records whose diffusion holds their channels, along each, and those
-    that none holds."""
-    out: list[tuple[TransistorRowRecord, list[fingers_lib.Finger]]] = []
-    left = list(found)
-    for record in cell.transistor_rows:
-        held = [f for f in left if record.active.contains(f.channel)]
-        if held:
-            out.append((record, sorted(held, key=lambda f: f.channel.x0)))
-            left = [f for f in left if f not in held]
-    return out, left
 
 
 def _taps(shapes: Sequence[Shape]) -> list[Rect]:
@@ -593,65 +575,136 @@ class _Part:
 @dataclass(frozen=True)
 class _Rows:
     """What the check draws again of the drawing's rows and taps, by the
-    cells that draw them (`_Part`), the top's first, and where each tap of
-    the drawing stands in its own cell."""
+    cells that draw them (`_Part`), the top's first, then those of the
+    subcells that the top's drawing flattened (`Cell.subcells`), each in its
+    own frame, its records held to the top's drawing there, and the
+    blocks that it places; the top's and its subcells' parts (`own`), whose
+    rows hold the top's own fingers; and where each tap of the drawing
+    stands in the cell or the subcell whose records drew it."""
 
     parts: tuple[_Part, ...]
+    own: tuple[_Part, ...]
     taps: dict[Rect, tuple[_Part, Rect]]
 
     @staticmethod
     def of(tech: Tech, cell: Cell, package: circuit_pb2.Package) -> _Rows:
-        """Of `cell`, the top's, and of every block that it places, at any
-        depth, whose circuit is `package`."""
+        """Of `cell`, the top's, of the subcells that its drawing flattened,
+        and of every block that it places, at any depth, and theirs, whose
+        circuit is `package`. A tap is the part's whose drawing drew it, a
+        flattened subcell's or its cell's (`Shape.scope`)."""
         modules = {m.name: m for m in package.modules}
         parts: list[_Part] = []
+        taps: dict[Rect, tuple[_Part, Rect]] = {}
 
-        def walk(part: Cell, transform: Transform) -> None:
+        def walk(part: Cell, transform: Transform) -> list[_Part]:
             if part.external is not None or part.name not in modules:
-                return
-            parts.append(_Part.of(tech, part, modules[part.name], transform))
+                return []
+            module = modules[part.name]
+            own = _Part.of(tech, part, module, transform)
+            parts.append(own)
+            held: dict[str, tuple[_Part, Transform]] = {}
+            for scope in part.subcells:
+                scoped = _Part.of(
+                    tech,
+                    _scope_cell(part, scope),
+                    module,
+                    scope.transform.then(transform),
+                )
+                parts.append(scoped)
+                held[scope.path] = (scoped, scope.transform.inverse())
+            # A tap is the part's whose drawing drew it (`Shape.scope`).
+            for shape in part.shapes:
+                if shape.layer != "tap":
+                    continue
+                if shape.scope in held:
+                    scoped, back = held[shape.scope]
+                    taps[transform.rect(shape.rect)] = (scoped, back.rect(shape.rect))
+                else:
+                    taps[transform.rect(shape.rect)] = (own, shape.rect)
             for instance in part.instances:
                 walk(instance.cell, instance.transform.then(transform))
+            return [own, *(scoped for scoped, _ in held.values())]
 
-        walk(cell, Transform())
-        taps = {
-            p.transform.rect(s.rect): (p, s.rect)
-            for p in parts
-            for s in p.cell.shapes
-            if s.layer == "tap"
-        }
-        return _Rows(tuple(parts), taps)
+        own = walk(cell, Transform())
+        return _Rows(tuple(parts), tuple(own), taps)
+
+    def partitioned(
+        self, found: Sequence[fingers_lib.Finger]
+    ) -> tuple[
+        list[tuple[_Part, TransistorRowRecord, list[fingers_lib.Finger]]],
+        list[fingers_lib.Finger],
+    ]:
+        """The top's own fingers `found` by the transistor rows that the top
+        and the subcells that its drawing flattened record, whose diffusion
+        holds their channels where it stands in the top, each with the part
+        that records it, along each, and those that none holds."""
+        out: list[tuple[_Part, TransistorRowRecord, list[fingers_lib.Finger]]] = []
+        left = list(found)
+        for part in self.own:
+            for record in part.cell.transistor_rows:
+                active = part.transform.rect(record.active)
+                held = [f for f in left if active.contains(f.channel)]
+                if held:
+                    out.append((part, record, sorted(held, key=lambda f: f.channel.x0)))
+                    left = [f for f in left if f not in held]
+        return out, left
 
     def least(
-        self, record: TransistorRowRecord, tap: Rect, side: str, in_well: bool
+        self,
+        part: _Part,
+        record: TransistorRowRecord,
+        tap: Rect,
+        side: str,
+        in_well: bool,
     ) -> int:
         """The least distance at which the rows stack `tap`'s row beside the
-        row of the top's cell that it records, `record`, on `side`
-        (`redrawing.least_gap`): of the row and of the tap as the rows draw
-        them, the tap where its cell stands, turned so that the tap stands
-        above the row; on the grid. A butted tap of the row itself stands
-        where the rows butt it, against its diffusion: none."""
-        top = self.parts[0]
-        part, own = self.taps[tap]
-        again, butted = part.tap(own, in_well)
-        if part is top and butted == record:
+        row that `part`, the top's or a flattened subcell's, records,
+        `record`, on `side` (`redrawing.least_gap`): of the row and of the
+        tap as the rows draw them, each where its cell stands, turned so
+        that the tap stands above the row; on the grid. A butted tap of the
+        row itself stands where the rows butt it, against its diffusion:
+        none."""
+        holder, own = self.taps[tap]
+        again, butted = holder.tap(own, in_well)
+        if holder is part and butted == record:
             return 0
         turn = _TURNS[side]
-        lower = top.row(record).turned(turn)
-        placed = again.placed(part.transform)
+        lower = part.row(record).placed(part.transform).turned(turn)
+        placed = again.placed(holder.transform)
         upper = placed.turned(turn)
         # A butted tap's row stands where the rows stack it, and the tap on
         # from its diffusion's edge as far as the row draws it.
         on = turn(tap).y0 - turn(placed.active).y0 if butted is not None else 0
-        gap = redrawing.least_gap(top.tech, lower, upper)
-        return top.tech.snap_up(max(0, gap + on))
+        gap = redrawing.least_gap(part.tech, lower, upper)
+        return part.tech.snap_up(max(0, gap + on))
 
-    def within(self, record: TransistorRowRecord, region: Rect, side: str) -> int:
-        """How far `region`, a source's, stands within the row of the top's
-        cell that it records, `record`, as it is drawn again, from its
+    def within(
+        self, part: _Part, record: TransistorRowRecord, region: Rect, side: str
+    ) -> int:
+        """How far `region`, a source's, stands within the row that `part`
+        records, `record`, as it is drawn again where it stands, from its
         diffusion's edge on `side`, its edge facing the tap."""
         turn = _TURNS[side]
-        return max(0, turn(self.parts[0].row(record).active).y1 - turn(region).y1)
+        active = part.transform.rect(part.row(record).active)
+        return max(0, turn(active).y1 - turn(region).y1)
+
+
+def _scope_cell(cell: Cell, scope: SubcellScope) -> Cell:
+    """A cell of what the check draws again of `scope`, a subcell that
+    `cell`'s drawing flattened, in its frame: the shapes of `cell` that its
+    own drawing drew (`Shape.scope`), the cell's dummies, and the subcell's
+    records of rows, taps and rings, its rows' least figures and its
+    statements of single cuts."""
+    back = scope.transform.inverse()
+    view = Cell(f"{cell.name}/{scope.path}")
+    view.shapes = [s.transformed(back) for s in cell.shapes if s.scope == scope.path]
+    view.dummies = list(cell.dummies)
+    view.transistor_rows = list(scope.transistor_rows)
+    view.tap_rows = list(scope.tap_rows)
+    view.guard_rings = list(scope.guard_rings)
+    view.least_rows = list(scope.least_rows)
+    view.single_cuts = list(scope.single_cuts)
+    return view
 
 
 def _same(rect: Rect) -> Rect:

@@ -18,10 +18,10 @@ from typing import Literal
 from ledare import units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells
-from ledare.layout.cell import AllowUnrelatedStatement, Cell
+from ledare.layout import child_cells, subcells
+from ledare.layout.cell import AllowUnrelatedStatement, Cell, SubcellScope
 from ledare.layout.fingers import fingers
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import (
     Gap,
     Instance,
@@ -2533,6 +2533,63 @@ class ArgumentsTest(unittest.TestCase):
         with contextlib.redirect_stderr(printed), self.assertRaises(SystemExit):
             matching.main(["@"])
         self.assertIn("@ names no file of arguments", printed.getvalue())
+
+
+class AllowedTest(unittest.TestCase):
+    def test_a_subcells_allowance_is_its_own_drawings(self) -> None:
+        """A flattened subcell's statement that it allows other nets'
+        conductors over a group's gates is reported with its path, as it
+        covers what its own drawing drew alone; the cell's own, for its
+        whole drawing; none where neither states it."""
+        group = matching.Group("", circuit_pb2.Module(), ("M1", "M2"), "precise")
+        held = Cell("block")
+        held.subcells = [
+            SubcellScope(
+                "first",
+                Transform(),
+                Rect(0, 0, 100, 100),
+                allow_unrelated_conductors=(
+                    AllowUnrelatedStatement(("M2", "M1"), "its straps"),
+                ),
+            )
+        ]
+        self.assertEqual(matching._allowed(held, group), ("its straps", "first"))
+        held.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("M1", "M2"), "the block's")
+        ]
+        self.assertEqual(matching._allowed(held, group), ("the block's", ""))
+        self.assertEqual(matching._allowed(Cell("other"), group), ("", ""))
+
+    def test_a_parents_crossing_fails_whatever_a_subcells_allowance(self) -> None:
+        """MA and MB drawn by a subcell `first`, which allows other nets'
+        conductors over their gates, flattened into a cell whose own m3 of
+        another net crosses MA's gate: the group falls short of no
+        unrelated conductors by the cell's crossing, which the subcell's
+        allowance covers not, though the report names it with its drawing;
+        the subcell's drawing alone meets the rule."""
+        block = _shapes_pair(pdk_lib.load("gf180mcuD"))
+        for crossed in (False, True):
+            with self.subTest(crossed=crossed):
+                sub = _two(block)
+                sub.allow_unrelated_conductors = [
+                    AllowUnrelatedStatement(("MA", "MB"), "its straps")
+                ]
+                sub.subcell = True
+                sub.freeze()
+                top = Cell(block.name)
+                top.place("first", sub)
+                if crossed:
+                    # MA's channel is from x = 0.6 to 1.1 um.
+                    top.add("m3", Rect(700, -1000, 1000, 2000), "x")
+                subcells.flatten(top, block.module)
+                top.freeze()
+                (group,) = _report(top, block.package, "gf180mcuD").groups
+                self.assertEqual(
+                    _rules_of(group)["no unrelated conductors"].passed, not crossed
+                )
+                self.assertEqual(
+                    (group.allowed, group.allowed_in), ("its straps", "first")
+                )
 
 
 if __name__ == "__main__":

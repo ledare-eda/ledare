@@ -247,6 +247,16 @@ class TransformTest(unittest.TestCase):
                         both.point(*point), outer.point(*inner.point(*point))
                     )
 
+    def test_the_inverse_undoes_it(self) -> None:
+        for rotation, mirror in _ORIENTATIONS:
+            transform = Transform(17, -30, rotation, mirror)
+            inverse = transform.inverse()
+            with self.subTest(rotation=rotation, mirror=mirror):
+                self.assertEqual(transform.then(inverse), Transform())
+                self.assertEqual(inverse.then(transform), Transform())
+                for point in ((0, 0), (5, -2)):
+                    self.assertEqual(inverse.point(*transform.point(*point)), point)
+
     def test_identity(self) -> None:
         self.assertEqual(Transform().point(3, -4), (3, -4))
         self.assertEqual(

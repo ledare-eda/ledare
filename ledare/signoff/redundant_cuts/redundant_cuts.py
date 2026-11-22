@@ -74,8 +74,9 @@ class Single:
 def singles(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[Single]:
     """Each connection by one cut of a layer in `held`, of `cell`, read
     flat, on the PDK of `tech`, with the reason of the statement that its
-    net keeps single cuts, where the cell that holds the cut states one,
-    and, where the statement names the via that drew the cut, the via."""
+    net keeps single cuts, where the drawing that drew the cut states one,
+    the cell's that holds it or a flattened subcell's (`Shape.scope`), and,
+    where the statement names the via that drew the cut, the via."""
     stated, named = _stated(cell)
     by_layer: dict[str, list[tuple[str, Shape]]] = defaultdict(list)
     for path, shape in cell.flat():
@@ -95,8 +96,8 @@ def singles(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[Sin
                 continue
             path, shape = drawn[members[0]]
             via, why = named.get(
-                (path, shape.layer, shape.rect),
-                ("", stated.get(path, {}).get(shape.net, "")),
+                (path, shape.scope, shape.layer, shape.rect),
+                ("", stated.get((path, shape.scope), {}).get(shape.net, "")),
             )
             found.append(Single(shape.rect, name, nets.net(path, shape.net), why, via))
     return found
@@ -104,28 +105,44 @@ def singles(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[Sin
 
 def _stated(
     cell: Cell,
-) -> tuple[dict[str, dict[str, str]], dict[tuple[str, str, Rect], tuple[str, str]]]:
+) -> tuple[
+    dict[tuple[str, str], dict[str, str]],
+    dict[tuple[str, str, str, Rect], tuple[str, str]],
+]:
     """By the path of each cell placed in `cell`, as `Cell.flat` names it
-    ("" for its own), the nets that it states keep single cuts at every
-    connection, as it names them, each with the statement's reason; and the
-    cuts that the vias that its statements name drew (`Cell.named_cuts`),
-    each by its path, layer and rectangle where it is in `cell`, as
-    `Cell.flat` places it, with the via's name and the reason."""
-    whole: dict[str, dict[str, str]] = {}
-    named: dict[tuple[str, str, Rect], tuple[str, str]] = {}
+    ("" for its own), and the scope of each drawing whose shapes the cell
+    holds (`Shape.scope`: "" for its own, the path of a subcell of its
+    stick diagram that it flattened for that subcell's, whose statements its
+    scope keeps, `Cell.subcells`), the nets that the drawing states keep
+    single cuts at every connection, each with the statement's reason; and
+    the cuts that the vias that the drawing's statements name drew
+    (`Cell.named_cuts`, `SubcellScope.named_cuts`), each by its path, the
+    drawing's scope, its layer and its rectangle where it is in `cell`, as
+    `Cell.flat` places it, with the via's name, a subcell's after its path,
+    and the reason. A statement covers its own drawing's cuts alone."""
+    whole: dict[tuple[str, str], dict[str, str]] = {}
+    named: dict[tuple[str, str, str, Rect], tuple[str, str]] = {}
 
     def visit(c: Cell, path: str, place: Callable[[Shape], Shape]) -> None:
-        whole[path] = {
-            net: stated.why
-            for stated in c.single_cuts
-            if not stated.at
-            for net in stated.nets
-        }
-        why = {via: stated.why for stated in c.single_cuts for via in stated.at}
-        for cut in c.named_cuts:
-            if cut.via in why:
-                at = place(cut.cut)
-                named[path, at.layer, at.rect] = (cut.via, why[cut.via])
+        drawings = [
+            ("", c.single_cuts, c.named_cuts, Transform()),
+            *((s.path, s.single_cuts, s.named_cuts, s.transform) for s in c.subcells),
+        ]
+        for scope, statements, cuts, frame in drawings:
+            whole[path, scope] = {
+                net: stated.why
+                for stated in statements
+                if not stated.at
+                for net in stated.nets
+            }
+            why = {via: stated.why for stated in statements for via in stated.at}
+            for cut in cuts:
+                if cut.via in why:
+                    at = place(cut.cut.transformed(frame))
+                    shown = f"{scope}/{cut.via}" if scope else cut.via
+                    named.setdefault(
+                        (path, scope, at.layer, at.rect), (shown, why[cut.via])
+                    )
         for instance in c.instances:
             visit(
                 instance.cell,

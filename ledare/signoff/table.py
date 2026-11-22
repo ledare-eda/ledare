@@ -1003,8 +1003,15 @@ def matching_line(
     ]
     # The groups whose gates the block allows other nets' conductors over,
     # each with its reason, as the routing lowering kept nothing off them.
+    # A subcell's own drawing's covers what it drew alone.
     parts += [
-        f"Allows unrelated conductors over {_code(group.name)}'s gates: {group.allowed}"
+        f"Allows unrelated conductors over {_code(group.name)}'s gates"
+        + (
+            f" in {_code(group.allowed_in)}'s own drawing alone"
+            if group.allowed_in
+            else ""
+        )
+        + f": {group.allowed}"
         for group in report.groups
         if group.allowed
     ]

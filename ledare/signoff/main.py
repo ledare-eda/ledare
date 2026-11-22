@@ -51,7 +51,7 @@ from ledare.layout import cell_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.fingers import Finger, FingerError
-from ledare.layout.geometry import Transform
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.taps import taps
 from ledare.layout.tech import Tech
 from ledare.pdk import (
@@ -118,15 +118,35 @@ def measure(
     found = report.report(cell.name, pdk.name, signoff)
     tech = Tech(pdk)
     recorded_g13: set[tuple[str, str, str, int, int, int, int, str]] = set()
-    recorded_least: set[tuple[str, str, str, int, int, int, int]] = set()
+    recorded_least: set[tuple[str, str, str, int, int, int, int, str]] = set()
     recorded_pads: set[tuple[str, str, int, int, int, int, str]] = set()
     for path, part, to_top in _cells(cell):
-        for stated in part.least_rows:
-            found.stated_least_rows.add(path=path, layers=stated.layers, why=stated.why)
-        for held in part.gaps_alike:
-            recorded = found.stated_gaps_alike.add(path=path, why=held.why)
-            for upper, lower, width in held.gaps:
-                recorded.gaps.add(upper=upper, lower=lower, width=width)
+        # The statements of the subcells that the cell's drawing flattened
+        # are named by their paths after its own (stick_format.md,
+        # "Subcells").
+        scoped = [
+            (f"{path}/{scope.path}" if path else scope.path, scope)
+            for scope in part.subcells
+        ]
+        for where, least_rows, gaps_alike in [
+            (path, part.least_rows, part.gaps_alike),
+            *((at, scope.least_rows, scope.gaps_alike) for at, scope in scoped),
+        ]:
+            for stated in least_rows:
+                found.stated_least_rows.add(
+                    path=where, layers=stated.layers, why=stated.why
+                )
+            for held in gaps_alike:
+                recorded = found.stated_gaps_alike.add(path=where, why=held.why)
+                for upper, lower, width in held.gaps:
+                    recorded.gaps.add(upper=upper, lower=lower, width=width)
+        # A least-width line is explained by the statements of the drawing
+        # that drew it (`Shape.scope`), the cell's own or a flattened
+        # subcell's, whose scope keeps them.
+        drawn_by = {
+            "": part.least_widths,
+            **{scope.path: scope.least_widths for scope in part.subcells},
+        }
         for finding in part.g13_lines:
             r = finding.line.rect
             key = (
@@ -153,35 +173,40 @@ def measure(
                 why=finding.why,
                 kind=finding.kind,
             )
+        # A least-width line is explained where each drawing that drew it,
+        # the cell's own or a flattened subcell's (`Shape.scope`), states
+        # it, by its own statements, with each one's reason; a line that
+        # one of them doesn't state is no stated line.
+        lines: dict[tuple[str, str, Rect], list[str]] = {}
         for shape in part.shapes:
             if shape.layer in tech.metals and min(
                 shape.rect.width, shape.rect.height
             ) == tech.width(shape.layer):
-                for stated in part.least_widths:
-                    if (stated.nets and shape.net not in stated.nets) or (
-                        stated.layers and shape.layer not in stated.layers
-                    ):
-                        continue
-                    r = shape.rect
-                    key = (
-                        part.name,
-                        shape.net,
-                        shape.layer,
-                        r.x0,
-                        r.y0,
-                        r.x1,
-                        r.y1,
+                lines.setdefault((shape.net, shape.layer, shape.rect), []).append(
+                    shape.scope
+                )
+        for (net, layer, r), scopes in lines.items():
+            whys = [
+                next(
+                    (
+                        stated.why
+                        for stated in drawn_by.get(scope, ())
+                        if not (stated.nets and net not in stated.nets)
+                        and not (stated.layers and layer not in stated.layers)
+                    ),
+                    None,
+                )
+                for scope in dict.fromkeys(scopes)
+            ]
+            if None in whys:
+                continue
+            for why in dict.fromkeys(w for w in whys if w is not None):
+                key = (part.name, net, layer, r.x0, r.y0, r.x1, r.y1, why)
+                if key not in recorded_least:
+                    recorded_least.add(key)
+                    found.stated_least_widths.add(
+                        cell=part.name, net=net, layer=layer, line=r.proto(), why=why
                     )
-                    if key not in recorded_least:
-                        recorded_least.add(key)
-                        found.stated_least_widths.add(
-                            cell=part.name,
-                            net=shape.net,
-                            layer=shape.layer,
-                            line=r.proto(),
-                            why=stated.why,
-                        )
-                    break
         for shape, metal, why in excepted_end_pads(tech, part):
             owners = (
                 ((part.name, shape.rect),)
@@ -379,28 +404,41 @@ def measure(
 
 def excepted_end_pads(tech: Tech, part: Cell) -> Iterator[tuple[Shape, str, str]]:
     """The cuts of `part`'s own whose end pads on a metal a `no_end_pads`
-    statement of the cell's excepts, each with the metal and the
-    statement's reason, in the cell's order of its shapes and statements:
-    by the cut's net and the metal, and, where the statement names the
-    routing's vias (`at`), the cuts that those vias drew alone, as the cell
-    records them (`Cell.named_cuts`), as single cuts' are
-    (decisions/routing.md, "The lowering keeps the room of the
-    end pad ...")."""
-    named_vias = {
-        (named.cut.layer, named.cut.rect): named.via for named in part.named_cuts
+    statement excepts, each with the metal and the statement's reason, in
+    the cell's order of its shapes and statements: by the cut's net and the
+    metal, and, where the statement names the routing's vias (`at`), the
+    cuts that those vias drew alone, as the cell records them
+    (`Cell.named_cuts`), as single cuts' are (decisions/routing.md, "The
+    lowering keeps the room of the end pad ..."). A cut is excepted by the
+    statements of the drawing that drew it alone (`Shape.scope`): the
+    cell's own, or a flattened subcell's, whose scope keeps them and the
+    cuts that its vias drew (`Cell.subcells`, layout/subcells.py)."""
+    drawings = {
+        "": (part.no_end_pads, part.named_cuts, Transform()),
+        **{
+            scope.path: (scope.no_end_pads, scope.named_cuts, scope.transform)
+            for scope in part.subcells
+        },
     }
+    named_vias: dict[tuple[str, str, Rect], set[str]] = {}
+    for scope, (_, cuts, frame) in drawings.items():
+        for named in cuts:
+            placed = named.cut.transformed(frame)
+            named_vias.setdefault((scope, placed.layer, placed.rect), set()).add(
+                named.via
+            )
     for shape in part.shapes:
         if not tech.is_cut(shape.layer):
             continue
+        statements = drawings[shape.scope][0] if shape.scope in drawings else ()
+        vias = named_vias.get((shape.scope, shape.layer, shape.rect), set())
         for metal in tech.end_pad_layers(shape.layer):
-            for stated in part.no_end_pads:
+            for stated in statements:
                 if (stated.nets and shape.net not in stated.nets) or (
                     stated.layers and metal not in stated.layers
                 ):
                     continue
-                if stated.at and named_vias.get((shape.layer, shape.rect)) not in (
-                    stated.at
-                ):
+                if stated.at and not vias & set(stated.at):
                     continue
                 yield shape, metal, stated.why
 

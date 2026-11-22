@@ -10,9 +10,12 @@ from __future__ import annotations
 import unittest
 
 from ledare import units, units_pb2
-from ledare.layout import child_cells, inverter_case
+from ledare.layout import child_cells, inverter_case, subcells
+from ledare.layout.cell import Cell, RelaxationStatement
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, alike, layout
 from ledare.layout.routing import graph_texts
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
     Netlist,
@@ -133,6 +136,64 @@ class GapsAlikeTest(unittest.TestCase):
             ),
             line.result,
         )
+
+
+class SubcellTest(unittest.TestCase):
+    def test_a_flattened_subcells_statements_are_read_by_its_path(self) -> None:
+        """The inverter's cell, as a subcell `first` that a cell of its
+        block flattened, turned 180: its gaps held equal are read by its
+        path; a least-width line that it drew is explained by its own
+        statement of least widths, a line of the cell's own by the cell's,
+        one wholly within the subcell's box among them; and a line that
+        both drew, which the cell's statements don't explain, is no stated
+        line, by the subcell's reason or another."""
+        pdk = pdk_lib.load("gf180mcuD")
+        tech = Tech(pdk)
+        drawn = held_layout.draw(units.um(1), pdk)
+        cell = drawn.cell
+        cell.least_widths = [RelaxationStatement((), ("m1",), "the subcell's")]
+        cell.subcell = True
+        top = Cell(cell.name)
+        width = tech.width("m1")
+        line = Rect(-20000, 0, -20000 + width, 4000)
+        top.add("m1", line, "own")
+        turn = Transform(0, 0, 180, False)
+        box = turn.rect(cell.bbox)
+        x = tech.snap_down(box.cx)
+        strap = Rect(x, box.y0 + 200, x + width, box.y1 - 200)
+        top.add("m1", strap, "own")
+        top.least_widths = [RelaxationStatement(("own",), ("m1",), "the cell's")]
+        top.place("first", cell).transform = turn
+        subcells.flatten(top, drawn.schematic.module)
+        theirs = [
+            s
+            for s in top.shapes
+            if s.scope == "first"
+            and s.layer == "m1"
+            and min(s.rect.width, s.rect.height) == width
+        ]
+        self.assertTrue(theirs)
+        both = theirs[0]
+        top.add("m1", both.rect, both.net)
+        top.freeze()
+        found = main.measure(top.library(pdk.name), drawn.schematic.package, pdk)
+        gaps = [("vdd", "pmos"), ("nmos", "vss")]
+        self.assertEqual(
+            [
+                (s.path, [(g.upper, g.lower) for g in s.gaps], s.why)
+                for s in found.stated_gaps_alike
+            ],
+            [("first", gaps, WHY)],
+        )
+        widths = [(Rect.of(s.line), s.why) for s in found.stated_least_widths]
+        self.assertEqual(
+            {r for r, why in widths if why == "the subcell's"},
+            {s.rect for s in theirs[1:]} - {both.rect},
+        )
+        self.assertTrue(box.contains(strap))
+        for own in (line, strap):
+            self.assertEqual([why for r, why in widths if r == own], ["the cell's"])
+        self.assertNotIn(both.rect, [r for r, _ in widths])
 
 
 if __name__ == "__main__":

@@ -22,8 +22,9 @@ from pathlib import Path
 from unittest import mock
 
 from ledare.layout import layout as layout_module
+from ledare.layout import subcells
 from ledare.layout.cell import Cell, Shape
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, ring, row, tap
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -198,11 +199,54 @@ def _taken(cell: Cell, tech: Tech, package_net: str = "y") -> Cell:
     return taken
 
 
+# The orientations under which a subcell is flattened into its placer's
+# cell: turned 180, and mirrored, each moved.
+_TURNS = (Transform(40000, 30000, 180, False), Transform(40000, 30000, 0, True))
+
+
+def _flattened(block: Block, cell: Cell, turn: Transform) -> Cell:
+    """`cell`, of `block`, as a subcell `first` of a cell of `block` that
+    places it by `turn` and flattens it, as a placer's `finish` does last
+    (layout/subcells.py), finished."""
+    cell.subcell = True
+    top = Cell(cell.name)
+    top.place("first", cell).transform = turn
+    subcells.flatten(top, block.module)
+    top.freeze()
+    return top
+
+
 def _widths(found: list) -> list[str]:
     return [f.item for f in found if f.item.endswith(" width")]
 
 
 class FindingsTest(unittest.TestCase):
+    def test_a_flattened_subcells_rings_are_held_in_its_frame(self) -> None:
+        """The rings of a subcell that the cell's drawing flattened, turned
+        180 or mirrored, are held as in the subcell's own cell, in its
+        frame, by its tap rows, each named by its path; and a contact
+        missing from its ring's side falls short there too."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            tech = Tech(pdk)
+            for turn in _TURNS:
+                with self.subTest(name, turn=turn):
+                    block, cell = _drawn(pdk)
+                    own = guard_rings.findings(cell, block.package, tech, RULES)
+                    top = _flattened(block, cell, turn)
+                    found = guard_rings.findings(top, block.package, tech, RULES)
+                    self.assertEqual(
+                        [(f.item, f.context) for f in found],
+                        [(f"first/{f.item}", f.context) for f in own],
+                    )
+                    self.assertEqual(guard_rings.held(top), 2)
+                    block, cell = _drawn(pdk)
+                    short = _without(cell, "contact", "left")
+                    found = guard_rings.findings(
+                        _flattened(block, short, turn), block.package, tech, RULES
+                    )
+                    self.assertIn("first/nring: left contacts", [f.item for f in found])
+
     def test_rings_as_the_rows_draw_them_fall_short_of_their_widths(self) -> None:
         """Of nothing but their metal's width, which the rows draw at its
         least beside the room that the stacking leaves; with another net's

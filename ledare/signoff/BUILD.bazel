@@ -627,6 +627,7 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cells",
         "//ledare/layout:inverter_case",
         "//ledare/layout/routing:graph_texts",
         "//ledare/pdk",

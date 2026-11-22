@@ -272,6 +272,17 @@ class Transform:
         x, y = outer.point(self.x, self.y)
         return Transform(x, y, rotation, mirror)
 
+    def inverse(self) -> Transform:
+        """The transformation that undoes this one: it takes where this one
+        puts a point back to the point."""
+        # Mirroring then rotating by r is undone by rotating by -r, then
+        # mirroring, which is mirroring, then rotating by r.
+        linear = Transform(
+            0, 0, self.rotation if self.mirror else -self.rotation % 360, self.mirror
+        )
+        x, y = linear.point(-self.x, -self.y)
+        return Transform(x, y, linear.rotation, linear.mirror)
+
     def _linear(self, x: int, y: int) -> tuple[int, int]:
         px, py = self.point(x, y)
         return px - self.x, py - self.y

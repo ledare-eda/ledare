@@ -24,6 +24,7 @@ py_library(
     srcs = [
         "child_cells.py",
         "layout.py",
+        "subcells.py",
     ],
     deps = [
         ":abutment",
@@ -2445,6 +2446,7 @@ py_test(
         ":switch_case",
         "//ledare:units",
         "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/layout/rows:placement",

@@ -1137,10 +1137,12 @@ black box, so an error is reported in the block it is in, and a block used many
 times is drawn once. Magic's DRC (`drc listall`) lists the errors inside
 subcells too. Tests check on both PDKs that LVS of two instances of a cell
 matches, and fails for a wrong connection between them, and that DRC finds an
-error inside a cell that is used twice. *Rejected:* flattening everything (LVS
-errors would no longer say which block they are in, and an array's cell would be
-repeated); cells for primitives (they aren't modules, so their names wouldn't
-pair them with subcircuits).
+error inside a cell that is used twice. A subcell of the block's stick diagram
+is no module, and no cell of the GDS: its placer flattens it (see "A layout
+flattens each subcell of its stick diagram as `finish`'s last step, ...").
+*Rejected:* flattening everything (LVS errors would no longer say which block
+they are in, and an array's cell would be repeated); cells for primitives (they
+aren't modules, so their names wouldn't pair them with subcircuits).
 
 **A layout holds each subcell of its stick diagram placed through `finish`'s
 checks, transparent, and checks the block as one; a subcell's own drawing is
@@ -1168,31 +1170,86 @@ diffusion, butting, latch-up marks and rings, and the rows that the intervening
 rows' check names (`_row_of`). The subcell's own drawing checks its rows. G13's
 finishing widens and pads the cell's own metal, by the geometry assembled with
 the subcell, and pads the cut of a subcell or a block that it places where the
-cell's own metal lands on it, as it pads a placed block's. A subcell's own
-drawing, `Layout(..., part=...)`, is of the block's whole circuit, masked by its
-part, and its cell is named `<block>/<def>`. Its ports are the part's, the nets
-that cross its cut; it draws and places what the part owns alone, and refuses a
-device or an instance that it doesn't. It reads none of the block's edges
-(`Layout.edges` is empty: no pins checked at an edge, no abutment's exceptions
-or G13's at one, and no edges in its lowering's request, whose module's ports
-are the part's, its netlist and intents whole for the pairs' checks), places no
-pins (`pins_at`) and reads none of the block's stated pins, nor do the stick
-diagram's steps (`place`, `draw`). Of a port's net in pieces, it finds no open
-where each piece overlaps a pin of that net on its own layer
+cell's own metal lands on it, as it pads a placed block's, by none of its
+statements at a subcell's cut, which the subcell's own answer for. A subcell's
+own drawing, `Layout(..., part=...)`, is of the block's whole circuit, masked by
+its part, and its cell is named `<block>/<def>`. Its ports are the part's, the
+nets that cross its cut; it draws and places what the part owns alone, and
+refuses a device or an instance that it doesn't. It reads none of the block's
+edges (`Layout.edges` is empty: no pins checked at an edge, no abutment's
+exceptions or G13's at one, and no edges in its lowering's request, whose
+module's ports are the part's, its netlist and intents whole for the pairs'
+checks), places no pins (`pins_at`) and reads none of the block's stated pins,
+nor do the stick diagram's steps (`place`, `draw`). Of a port's net in pieces,
+it finds no open where each piece overlaps a pin of that net on its own layer
 (`connectivity.check`'s `exports`), as its placer joins them; shorts and
 floating pieces stay checked. No file holds a subcell's own drawing or its cell,
 which is marked a subcell as its drawing makes it: `generate.write` refuses
 either, `gds.write` a subcell's cell, alone or placed, and a golden drawing a
-cell that places one, until the subcell is flattened at `finish`'s end; its
-cells' Library, which its placer reads, is made as any cell's. *Rejected:* a
-subcell skipped by the fill's checks (the blocks that it places would hide from
-the checks that their own fill needs); its native rows checked again by the
-placer (its own drawing checked them, and the placer's rows don't hold its
-devices); a subcell's drawing held to the block's edges and its opens (its pins
-stand at no edge, and its placer joins its pieces); the block's ports as a
-subcell's lowering's exports (a net inside the block that crosses the cut is one
-that the subcell pins); the root's opens relaxed alike (nothing joins them after
-it).
+cell that places one, which no finished cell does, as `finish` flattens it last
+(next entry); its cells' Library, which its placer reads, is made as any cell's.
+*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
+would hide from the checks that their own fill needs); its native rows checked
+again by the placer (its own drawing checked them, and the placer's rows don't
+hold its devices); a subcell's drawing held to the block's edges and its opens
+(its pins stand at no edge, and its placer joins its pieces); the block's ports
+as a subcell's lowering's exports (a net inside the block that crosses the cut
+is one that the subcell pins); the root's opens relaxed alike (nothing joins
+them after it).
+
+**A layout flattens each subcell of its stick diagram as `finish`'s last step,
+after its checks and before `freeze`, so that its block is one cell; each record
+that the flatten moves carries the drawing that made it, its scope, and every
+reader of a statement or a record of a drawing takes it by that scope, never by
+where it stands or how it is named.** Once the checks pass with the subcell
+placed (the previous entry), the flatten (layout/subcells.py) moves its shapes
+into the cell where it stood them, each marked with its scope (`Shape.scope`:
+the subcell's path, or its path and that of a subcell that it flattened in turn;
+"" for the cell's own), and the blocks that it places; their nets and paths are
+already the block's. Its pins, open layers, image top to bottom and abutting
+edges, claims on its placer, are dropped. Its dummies are the cell's, renamed
+after the cell's own against the whole module. Its records of geometry, G13's
+findings and outcomes and the end pads' outcomes, move where it stood them, an
+outcome marked with its scope and with its line's direction, one outcome an end,
+a cut's on a metal along a direction: the cell's, where its finishing judged the
+end again where its metal lands on the subcell's cut. Its statements of matched
+enclosures, the block's parameters', which each drawing states, are the cell's
+once. The rest of what it recorded and stated stays in its frame, a scope
+(`Geometry.subcells`: its path, where it stood, its box): its transistor rows,
+tap rows and guard rings, its statements of the rows' least figures and gaps
+alike, and its statements of single cuts, end pads, least widths and unrelated
+conductors, with the cuts that its statements' vias drew, under their own names;
+and the scopes that it holds compose with it, so that each level flattens the
+one below. A statement covers what its own drawing drew alone: the cell's covers
+the cell's shapes of the scope "", a subcell's its own, so that a via's name
+means nothing across scopes and no name is made up. The cell's finishing, which
+pads a subcell's cut where its metal lands on it, covers none of the subcell's
+cuts by its statements, in its end pads, its fills and its findings alike
+(`relaxed_rules.covers`' `foreign`), and says apart a subcell's pad that its
+mirror image or its fill's partner, the cell's own, keeps out. The checks read
+each scope as a cell of its own: the guard rings and the well bias its rings,
+named `<path>/<ring>`; the source taps its rows drawn again in its frame from
+its own shapes, and the taps of its scope, the nearest tap the whole cell's; the
+redundant cuts and the end pads each cut by its scope's statements and named
+cuts; the stated tables its statements by its path, and a least-width line by
+the statements of each drawing that drew it, stated only where each states it;
+and matching its allowance, reported with its path, as covering what it drew
+alone. The cell's lowering reads the cell's own statements alone, and keeps its
+routing off a subcell's matched gates whatever the subcell allows. A subcell
+turned 180 or mirrored that turns a device a quarter is refused until the record
+of the turn composes with the subcell's. What the subcells drew of each device
+is the cell's (`Layout.drawn`), which the golden tests hash with the cells.
+*Rejected:* the placement kept to the GDS writer (some fifteen readers of the
+cells, each silent where it missed one); the subcell inlined at `finish`'s start
+(an ownership filter in each check, G13 finishing the subcell's metal, cuts and
+gates again, and its records overwritten by the cell's); its statements merged
+into the cell's (each would cover the other's cuts on its nets, its allowance
+would be reported for the cell's routing, and a via's name would mean two vias);
+ownership inferred from geometry or names, a scope's box or a name made up for a
+cut (a parent's strap or tap within the box, a name spelled like a made-up one,
+or a line both drew, would take the other drawing's statement); its rows'
+records merged into the cell's (they would be drawn again in the wrong frame,
+and the source taps would find its fingers in the cell's rows).
 
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
