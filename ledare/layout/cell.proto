@@ -143,7 +143,9 @@ message Geometry {
   // The devices of the cell's module whose drawing the cell turns a
   // quarter, each once, in the cell's own frame (`Devices.orient`, a
   // passive row's `turned`): a MIM capacitor or a resistor, by its name,
-  // with its drawing's turn and mirror. Magic reads a MIM capacitor's
+  // with its drawing's turn and mirror. A subcell's own drawing's cell
+  // records each that it draws, whatever its turn, which the flatten
+  // composes with its placement (layout/subcells.py). Magic reads a MIM capacitor's
   // width along x, so LVS, which compares the cell in this frame, takes
   // the device's width and length swapped (dummies.py's `drawn`); and the
   // flat extraction composes the turn with the placements above the cell,

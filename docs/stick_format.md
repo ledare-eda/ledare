@@ -312,15 +312,16 @@ layout(
     axis, if it has one, lies across, so it stands by its box's middle, and a
     `mirror_x` of its placer lists those of its pins that have no image, which
     may be some or none, as pins that stand at each other's mirror places still
-    pair. Its rows, taps and rings are checked where the turn puts them. Two are
-    refused a quarter turn, by what they draw themselves or through their
-    callees: one that draws a pair of the schematic's, for good, as the turn
-    would lay the axis that it mirrors the pair about across the row's, where it
-    stands with that axis on the row's (one with an axis and no pair,
-    `"M0 | M0"`, isn't refused so); and one that draws a MIM capacitor or a
-    resistor, as the cell records each such device's quarter turn for LVS and
-    the extraction, a record that a subcell's placer doesn't compose with the
-    subcell's turn yet;
+    pair. Its rows, taps and rings are checked where the turn puts them, and its
+    MIM capacitors and resistors stand turned as its turn and theirs compose,
+    level by level: one turned 90 in a subcell turned 90 stands turned 180, so
+    that LVS's reference states a MIM capacitor's width and length swapped where
+    it stands turned a quarter in the block, as Magic reads it, and the
+    extraction gives it its own back. One is refused a quarter turn, by what it
+    draws itself or through its callees: one that draws a pair of the
+    schematic's, for good, as the turn would lay the axis that it mirrors the
+    pair about across the row's, where it stands with that axis on the row's
+    (one with an axis and no pair, `"M0 | M0"`, isn't refused so);
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
     draws whole itself. A group that several diagrams draw, a subcell and one
     that it calls among them, is the block's own layout's to waive, as matching

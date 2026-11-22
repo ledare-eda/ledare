@@ -25,6 +25,12 @@ record of a drawing takes it, never by where it stands or how it is named:
   (`relaxed_rules.covers`, by the cut's `Shape.scope`);
 - its statements of matched enclosures, the block's parameters', which name
   devices of the block's whole circuit, once in the placer's cell;
+- its records of its MIM capacitors' and resistors' turns, which its own
+  drawing records whatever their turn (`Cell.turned`), each composed with
+  its placement, its plates where it stood: kept in a placer that is a
+  subcell itself, whose own placer composes them again, and else where the
+  composed turn is a quarter, as a cell records the devices that it turns
+  a quarter, which LVS's reference and the extraction read (layout/turned.py);
 - in its scope (`SubcellScope`), in its frame: its records of rows, taps and
   rings, its statements of the rows' least figures and gaps alike, and its
   statements of single cuts, end pads, least widths and unrelated
@@ -41,7 +47,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import (
@@ -51,57 +57,22 @@ from ledare.layout.cell import (
     G13Outcome,
     Instance,
     SubcellScope,
+    TurnedDeviceRecord,
 )
-from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Transform
 
 
-def flatten(
-    cell: Cell,
-    module: circuit_pb2.Module,
-    owned: Mapping[str, Collection[str]] | None = None,
-) -> list[str]:
+def flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
     """Flattens each subcell that `cell`, a placer's unfinished cell, whose
     module is `module`, places (`Cell.subcell`), in the order of their
     paths, as this module says; the subcells' paths, none where it places
-    none, which leaves the cell as it was. A subcell turned a quarter stands
-    so, its shapes, its records' places and its scope's frame turned with
-    it, as a child block's cell does. A LayoutError for a subcell whose
-    passives' turns the cell records per device (`Cell.turned`), a record
-    that the flatten doesn't compose with the subcell's placement: one that
-    turns a MIM capacitor or a resistor a quarter and stands turned or
-    mirrored, and one turned a quarter that draws one, of the devices that
-    its part owns, by its path (`owned`), and one turned a quarter whose
-    part's devices `owned` doesn't give, as its cell records no device that
-    it draws upright."""
+    none, which leaves the cell as it was. A subcell mirrored or turned,
+    a quarter among it, stands so: its shapes, its records' places, its
+    passives' turns and its scope's frame composed with its placement, as a
+    child block's cell does."""
     placed = sorted((i for i in cell.instances if i.cell.subcell), key=_name)
     if not placed:
         return []
-    kinds = {d.name: d.WhichOneof("kind") for d in module.netlist.devices}
-    for instance in placed:
-        if instance.transform.rotation % 180 == 0:
-            continue
-        if owned is None or instance.name not in owned:
-            raise LayoutError(
-                f"{cell.name}: the subcell {instance.name} is turned "
-                f"{instance.transform.rotation}, but the flatten isn't given "
-                "the devices that its part owns, which say whether it draws a "
-                "MIM capacitor or a resistor that the turn would turn a "
-                "quarter, which its cell records nowhere"
-            )
-        passives = sorted(
-            d
-            for d in owned[instance.name]
-            if kinds.get(d) in ("pdk_capacitor", "pdk_resistor")
-        )
-        if passives:
-            raise LayoutError(
-                f"{cell.name}: the subcell {instance.name} is turned "
-                f"{instance.transform.rotation}, but draws {', '.join(passives)}, "
-                "whose quarter turn the cell records per device for LVS and the "
-                "extraction (`Cell.turned`), a record that its placer doesn't "
-                "compose with a subcell's turn: turn it 180, or not at all"
-            )
     taken = {d.name for d in module.netlist.devices}
     taken |= {i.name for i in module.netlist.instances}
     taken |= {d.name for d in cell.dummies}
@@ -127,14 +98,6 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
     sub = instance.cell
     t = instance.transform
     path = instance.name
-    if sub.turned and (t.rotation or t.mirror):
-        raise LayoutError(
-            f"{cell.name}: the subcell {path} turns "
-            f"{', '.join(r.device for r in sub.turned)} a quarter and stands "
-            "turned or mirrored, but the cell records each such turn per device "
-            "for LVS and the extraction (`Cell.turned`), a record that its placer "
-            "doesn't compose with a subcell's placement: place it upright"
-        )
     cell.instances.remove(instance)
     cell.shapes.extend(
         dataclasses.replace(s.transformed(t), scope=within(path, s.scope))
@@ -151,16 +114,9 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
     cell.turned = [
         *cell.turned,
         *(
-            dataclasses.replace(
-                r,
-                plates=tuple(
-                    sorted(
-                        (t.rect(p) for p in r.plates),
-                        key=lambda p: (p.x0, p.y0, p.x1, p.y1),
-                    )
-                ),
-            )
-            for r in sub.turned
+            turned
+            for turned in (_turned(r, t) for r in sub.turned)
+            if cell.subcell or turned.rotation % 180
         ),
     ]
     cell.g13_lines = [
@@ -216,6 +172,27 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
             for scope in sub.subcells
         ),
     ]
+
+
+def _turned(record: TurnedDeviceRecord, t: Transform) -> TurnedDeviceRecord:
+    """`record`, a subcell's of a passive's turn, where the subcell placed
+    by `t` stands it: its drawing's turn followed by `t`'s, a device turned
+    90 in a subcell turned 90 standing turned 180, and its plates where `t`
+    puts them, sorted."""
+    turn = Transform(0, 0, record.rotation, record.mirror).then(
+        Transform(0, 0, t.rotation, t.mirror)
+    )
+    return TurnedDeviceRecord(
+        record.device,
+        turn.rotation,
+        turn.mirror,
+        tuple(
+            sorted(
+                (t.rect(p) for p in record.plates),
+                key=lambda p: (p.x0, p.y0, p.x1, p.y1),
+            )
+        ),
+    )
 
 
 def _g13_line(finding: G13Line, t: Transform) -> G13Line:

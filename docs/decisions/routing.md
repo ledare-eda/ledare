@@ -2050,20 +2050,21 @@ with it (layout_library.md, "A layout flattens each subcell ..."). But one that
 owns both members of a pair that the schematic declares, symmetric or mirrored
 (`Subcell::paired`), is refused a quarter turn for good, by its own reason
 (`PAIRED_TURN`), as the turn would lay the axis that it mirrors the pair about
-across its row's (proposals/stick_hierarchy.md, "Symmetry across a cut"); and
-the front end and the flatten refuse one that draws a MIM capacitor or a
-resistor, whose turn the cell records per device, until that record composes
-with a subcell's turn. A name that would mean two things is refused: a subcell
-named as an instance or another subcell, its cell named as a module or a block's
-cells, and a part that owns an instance that the circuit lacks. The pairs' check
-reads it as transparent too (`rows_inputs::check_pairs_among`): its row draws
-what its part owns, each pair of it mirrored where its part has an axis, and a
-part without one that owns a device of a pair is refused, whatever its own rows'
-check found of rows without an axis, which checks no common centroid row. A
-subcell's own rows are placed of the block's whole circuit and checked against
-its whole symmetry, its part being a cut of it, not a circuit, but not of the
-block's stated pins (`place_rows --part`). Its drawing holds the subcell's cell
-where the rows put it through `finish`'s checks, and flattens it last
+across its row's (proposals/stick_hierarchy.md, "Symmetry across a cut"). One
+that draws a MIM capacitor or a resistor stands turned too, the flatten
+composing each one's own turn with the subcell's, which LVS's reference and the
+extraction read (layout_library.md, "A layout flattens each subcell ..."). A
+name that would mean two things is refused: a subcell named as an instance or
+another subcell, its cell named as a module or a block's cells, and a part that
+owns an instance that the circuit lacks. The pairs' check reads it as
+transparent too (`rows_inputs::check_pairs_among`): its row draws what its part
+owns, each pair of it mirrored where its part has an axis, and a part without
+one that owns a device of a pair is refused, whatever its own rows' check found
+of rows without an axis, which checks no common centroid row. A subcell's own
+rows are placed of the block's whole circuit and checked against its whole
+symmetry, its part being a cut of it, not a circuit, but not of the block's
+stated pins (`place_rows --part`). Its drawing holds the subcell's cell where
+the rows put it through `finish`'s checks, and flattens it last
 (layout_library.md, "A layout holds each subcell of its stick diagram placed
 through `finish`'s checks, ...", and "A layout flattens each subcell of its
 stick diagram as `finish`'s last step, ..."). *Rejected:* the placements in
@@ -7082,12 +7083,9 @@ subcell is drawn and checked against"); the rules are
   its row's, about which the block's pairs and its fill are mirrored
   (proposals/stick_hierarchy.md, "Symmetry across a cut"; the rows refuse it
   too, `PAIRED_TURN`), keyed to the pair, not to the axis, which a subcell of
-  `"M0 | M0"` has with no pair; nor of one that draws a MIM capacitor or a
-  resistor, itself or through its callees, whose turn the cell records per
-  device, a record that the flatten doesn't compose with a subcell's turn (the
-  flatten refuses it too); no subcell named after a device or an instance of the
-  block's circuit, as the row that calls it places it as an instance of its
-  name, which the placement, the drawing and the flatten would take for the
+  `"M0 | M0"` has with no pair; no subcell named after a device or an instance
+  of the block's circuit, as the row that calls it places it as an instance of
+  its name, which the placement, the drawing and the flatten would take for the
   circuit's; no name of a subcell's own that its globals read, which its derived
   source would bind twice. **A subcell whose call a `when` drops is neither
   evaluated nor checked in that variant**, nor are the subcells that it calls,

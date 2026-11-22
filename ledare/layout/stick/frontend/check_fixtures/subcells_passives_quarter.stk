@@ -1,7 +1,6 @@
 """
-    strap_pins.stk's subcell turned a quarter: refused, as the turn would turn its passives, C1 and
-    R1, a quarter, whose turns the flat cell records per device, a record that its placer doesn't
-    compose with a subcell's turn.
+    strap_pins.stk's subcell turned a quarter: it stands turned as a child block does, its passives,
+    C1 and R1, turned a quarter with it, as its placer composes their turns with its own.
 """
 
 

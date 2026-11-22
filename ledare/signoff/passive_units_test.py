@@ -8,8 +8,9 @@ from __future__ import annotations
 import unittest
 
 from ledare import units
-from ledare.layout.cell import Cell
-from ledare.layout.geometry import Rect
+from ledare.layout import subcells
+from ledare.layout.cell import Cell, TurnedDeviceRecord
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Devices, Layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -221,6 +222,95 @@ class ShapesTest(unittest.TestCase):
                 "the cell"
             ],
         )
+
+    def test_dummy_plates_turned_by_a_subcell_pool_by_their_own_size(
+        self,
+    ) -> None:
+        """CD1 and CD2, dummies on vss each 5 um wide and 8 um long, pooled
+        by their size, drawn upright by a subcell of the block's stick
+        diagram, which records them (`Cell.turned`), and flattened into the
+        block's cell turned a quarter, mirrored or not: each plate, 8 by 5
+        as drawn, is read in its device's own frame, 5 by 8, and found in
+        the pool, its drawn size kept for the unit. Without the record, a
+        plate drawn 8 by 5 is of no dummy's size."""
+        netlist = Netlist()
+        unit = self.pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(8))
+        for name in ("CD1", "CD2"):
+            netlist.add(name, unit, a="vss", b="vss")
+        block = netlist.build("dummies", [ground("vss")])
+        plates = (Rect(0, 0, 5000, 8000), Rect(7000, 0, 12000, 8000))
+        for turn in (Transform(0, 0, 90), Transform(0, 0, 270, True)):
+            with self.subTest(turn=turn):
+                sub = Cell("dummies/first")
+                for rect in plates:
+                    sub.add("capm", rect, "vss")
+                    sub.add(
+                        "m4",
+                        Rect(
+                            rect.x0 - 600, rect.y0 - 600, rect.x1 + 600, rect.y1 + 600
+                        ),
+                        "vss",
+                    )
+                sub.turned = [
+                    TurnedDeviceRecord(name, 0, False, (rect,))
+                    for name, rect in zip(("CD1", "CD2"), plates)
+                ]
+                sub.subcell = True
+                sub.freeze()
+                cell = Cell(block.name)
+                cell.place("first", sub).transform = turn
+                subcells.flatten(cell, block.module)
+                found = _units(block, cell, self.pdk)
+                self.assertEqual([u.device for u in found], ["CD1", "CD1"])
+                self.assertTrue(all(u.dummy for u in found))
+                self.assertEqual(
+                    {(u.body.width, u.body.height) for u in found}, {(8000, 5000)}
+                )
+        bare = Cell(block.name)
+        for x in (0, 10000):
+            bare.add("capm", Rect(x, 0, x + 8000, 5000), "vss")
+            bare.add("m4", Rect(x - 600, -600, x + 8600, 5600), "vss")
+        with self.assertRaisesRegex(UnitError, "none of them of its size"):
+            _units(block, bare, self.pdk)
+
+    def test_a_plate_recorded_as_another_pools_is_refused(self) -> None:
+        """Dummies of two sizes on vss, two pools: CD1, 5 um wide and 8 um
+        long, and CE1, 8 by 5. Drawn 8 by 5 each, CD1's turned a quarter and
+        CE1's upright: with CD1's plate recorded turned, each is read in its
+        own pool; with the record on CE1's plate instead, which would read
+        each in the other's pool, the counts alike, the plate that CE1's
+        record names is read as CD1's, and refused, naming both."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        netlist.add(
+            "CD1", mim.capacitor(w=units.um(5), l=units.um(8)), a="vss", b="vss"
+        )
+        netlist.add(
+            "CE1", mim.capacitor(w=units.um(8), l=units.um(5)), a="vss", b="vss"
+        )
+        block = netlist.build("dummies", [ground("vss")])
+        plates = (Rect(0, 0, 8000, 5000), Rect(10000, 0, 18000, 5000))
+
+        def drawn(device: str, plate: Rect) -> Cell:
+            cell = Cell(block.name)
+            for rect in plates:
+                cell.add("capm", rect, "vss")
+                cell.add(
+                    "m4",
+                    Rect(rect.x0 - 600, rect.y0 - 600, rect.x1 + 600, rect.y1 + 600),
+                    "vss",
+                )
+            cell.turned = [TurnedDeviceRecord(device, 90, False, (plate,))]
+            return cell
+
+        found = _units(block, drawn("CD1", plates[0]), self.pdk)
+        self.assertEqual([u.device for u in found], ["CD1", "CE1"])
+        with self.assertRaisesRegex(
+            UnitError,
+            r"top plate at .* is CE1's, as the cell records its turn, but is read as "
+            "CD1's",
+        ):
+            _units(block, drawn("CE1", plates[1]), self.pdk)
 
     def test_a_strip_across_an_n_well_edge(self) -> None:
         """A strip that an n-well's edge crosses is across it, neither in

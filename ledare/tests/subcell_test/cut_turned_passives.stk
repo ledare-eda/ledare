@@ -1,0 +1,102 @@
+"""
+    Ledare's fixture of passives in subcells turned a quarter: `upper`, mirrored and turned 90,
+    draws C1 upright in its own frame and R1 turned 180 in its row; `wrap`, turned 270, places
+    `capped`, which turns C2 90 in its own row, so that C2 stands upright in the block. The block
+    passes the subcells' pins through.
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+
+def upper():
+    """
+        C1, upright, and R1, turned 180, as turned_rc_drawn.stk draws its passives, pinning each
+        net.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vss_pin := column("vss", layer = top, to = ["top", "bottom"], pin = True),
+                    in_pin := column("in1", to = ["top", "bottom"], pin = True),
+                    left_end(cap, load, body),
+                    right_end(cap, load, body),
+                    out_pin := column("out1", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    cap := capacitors("C1", contacts = "left"),
+                    load := resistors("R1", body := rail("vss"), turned = {"R1": 180}),
+                ],
+                straps = [
+                    strap("out1", contacts(cap, "out1"), out_pin, layer = top),
+                    strap("vss", vss_pin, contacts(cap, "vss"), layer = top),
+                    strap("in1", in_pin, contacts(load, "in1")),
+                    strap("out1", contacts(load, "out1"), out_pin),
+                    strap("vss", vss_pin, body, layer = "m2"),
+                ],
+            ),
+        ],
+    )
+
+
+def wrap():
+    """`capped` alone, its pins passed through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(x),
+                    right_end(x),
+                ],
+                rows = [
+                    x := cells(capped()),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(x),
+        ],
+    )
+
+
+def capped():
+    """C2, turned 90 in its row, pinning in2 and out2."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    in_pin := column("in2", layer = top, to = ["top", "bottom"], pin = True),
+                    left_end(cap),
+                    right_end(cap),
+                    out_pin := column("out2", layer = top, to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    cap := capacitors("C2", contacts = "left", turned = {"C2": 90}),
+                ],
+                straps = [
+                    strap("in2", in_pin, contacts(cap, "in2"), layer = top),
+                    strap("out2", contacts(cap, "out2"), out_pin, layer = top),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(a, b),
+                right_end(a, b),
+            ],
+            rows = [
+                a := cells(upper(), mirrored = ["upper"], turned = {"upper": 90}),
+                b := cells(wrap(), turned = {"wrap": 270}),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(a),
+        pass_through(b),
+    ],
+)

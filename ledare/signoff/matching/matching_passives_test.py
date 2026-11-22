@@ -10,8 +10,9 @@ import unittest
 from collections.abc import Collection, Mapping, Sequence
 
 from ledare import units
+from ledare.layout import subcells
 from ledare.layout.cell import Cell
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Devices, Layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -723,6 +724,48 @@ class CapacitorsTest(unittest.TestCase):
             rule.detail,
             "plates of 2 sizes, W x L: 12 x 10 um (1 of C2); 10 x 12 um (1 of C1)",
         )
+
+    def test_unit_devices_read_plates_where_a_turned_subcell_stands_them(
+        self,
+    ) -> None:
+        """C1 and C2, each 10 um wide and 12 um long, drawn upright by
+        subcells of the block's stick diagram and flattened into its cell
+        (layout/subcells.py): turned a quarter alike, each plate reads 12
+        by 10 where the turn stands it, one size; one subcell turned a
+        quarter and the other upright, the plates are two sizes, the turned
+        one C1's, as unit devices reads each where its placement puts it."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        netlist.add("C1", mim.capacitor(w=10000, l=12000), a="top", b="b1")
+        netlist.add("C2", mim.capacitor(w=10000, l=12000), a="top", b="b2")
+        netlist.add_intents(*moderate_match(("C1", "C2")))
+        block = netlist.build("pair", [inout("top"), inout("b1"), inout("b2")])
+
+        def drawn(bottom: str) -> Cell:
+            sub = Cell(f"pair/{bottom}")
+            sub.add("capm", Rect(0, 0, 10000, 12000), "top")
+            sub.add("m4", Rect(-600, -600, 10600, 12600), bottom)
+            sub.subcell = True
+            sub.freeze()
+            return sub
+
+        for turns, passed, sizes in (
+            ((90, 270), True, "every plate 12 x 10 um"),
+            (
+                (90, 0),
+                False,
+                "plates of 2 sizes, W x L: 12 x 10 um (1 of C1); 10 x 12 um (1 of C2)",
+            ),
+        ):
+            with self.subTest(turns=turns):
+                cell = Cell(block.name)
+                for k, (bottom, turn) in enumerate(zip(("b1", "b2"), turns)):
+                    cell.place(f"s{k}", drawn(bottom)).transform = Transform(
+                        k * 20000, 0, turn
+                    )
+                subcells.flatten(cell, block.module)
+                rule = _rules(block, cell, self.pdk)["unit devices"]
+                self.assertEqual((rule.passed, rule.detail), (passed, sizes))
 
     def test_metal_over_and_under_the_plates(self) -> None:
         """Metal above the top plates counts, as over a strip; metal under
