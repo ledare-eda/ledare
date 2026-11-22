@@ -499,8 +499,10 @@ edits a block's Python layout file (it would rewrite source, find the call of
 the lowering that made each value among a layout's several, and keep up with
 pictures that are being removed), and a writer of Stick's text in the lowering
 (each of a join's cuts, `left_of`, `above` and `exact_gap` new edits of the
-text, agreed across a diagram's variants: Stick's own step 6, which reads the
-same report through the expansion's provenance); the draw pass reading again
+text, agreed across a diagram's variants: Stick's, which reads the same report
+through the expansion's provenance, and which proposals/stick_blocks.md defers
+until a block needs a pin, its step 6 reporting each choice and writing none,
+the user's decision of 2026-11-22, its Decided, 9); the draw pass reading again
 what the decide pass read before its solve (on the rows as placed, its proofs,
 with the decided orders stated, proved more native metal clear of a landing, and
 its choices, one option each, read a via's rooms with the routing that its wires
