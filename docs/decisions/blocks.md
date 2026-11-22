@@ -1960,13 +1960,15 @@ which leaves the diode, `x`'s run on to it and the output's pin without an
 image, as the picture's `Expansion.asymmetric` listed them, and
 `stick_pictures_test` held it to the picture before the port with three
 differences pinned: `ibias`'s pin, on an m2 stub over the bias row's gate strap,
-as a diagram's strap takes no pin; the supplies' pins, their rails' metal rather
-than a strap's; and no single cut of the tail in `ota_fast` on gf180mcuD, where
-the lowering lands two. `x`'s and `out`'s vias keep one cut, partners under the
-`mirror_x`, as the picture's parameters kept them, for another reason: two made
-the cells on gf180mcuD 520 nm taller (4.6 %) at the port and the fast OTA's on
-sky130A 320 nm (3.5 %), where the load's same metal, the reason that the
-picture's parameters gave, holds either way. It was ported from its picture in
+as a diagram's strap took no pin then, and since a strap takes one, the diode's
+strap, as the picture's was, the stub gone and the cell on gf180mcuD 225 nm
+lower; the supplies' pins, their rails' metal rather than a strap's; and no
+single cut of the tail in `ota_fast` on gf180mcuD, where the lowering lands two.
+`x`'s and `out`'s vias keep one cut, partners under the `mirror_x`, as the
+picture's parameters kept them, for another reason: two made the cells on
+gf180mcuD 520 nm taller (4.6 %) at the port and the fast OTA's on sky130A 320 nm
+(3.5 %), where the load's same metal, the reason that the picture's parameters
+gave, holds either way. It was ported from its picture in
 proposals/stick_blocks.md's step 5: its cells were 2.0 % larger on gf180mcuD
 (225 nm of it `ibias`'s stub's via on the gate strap) and 0.8 % for the fast
 OTA, 3.4 and 2.1 % since the lowering keeps the room of DMF.5's end pads, and
@@ -1985,34 +1987,39 @@ the pair and the load).
 **The OTA's pins are where its picture exports them, for now.** Its pins are
 pieces of its routing, which its stick diagram exports where its picture did, as
 near as a diagram can: `out`'s m3 trunk between the load and the pair, the
-inputs' m2 stubs, `ibias`'s m2 stub over the diode's gate strap, and the
+inputs' m2 stubs, `ibias`'s m1 diode strap, as the picture's was, and the
 supplies' rails. The ports declare no edge, so they promise a parent none, and
 these pins serve few (layout_library.md, "Where a parent joins a port is the
-schematic's"): placed in a parent, `connect` finds no room for `ibias`'s wire on
-either PDK, can't run one wire across the inputs' stubs, 0.14 µm tall, on
-SKY130, and in a follower can't join `inn` to `out` on either, as their pins
-don't overlap in height. `vdd`'s pin, the strap on M3's side as the picture
-exported it, also moved the load's drops apart, 24.1 and 30.9 µV on GF180MCU and
-SKY130 rather than 0.06 and 1.55 µV, against limits of 170 and 215 µV; the
-diagram's pin is the rail. The low-offset OTA's diagram exports its pins so too
-(`inp`'s and `inn`'s on their outer columns beside the pair), which keeps the
-bias's and the supplies' columns off its quads, so that both are kept clear, but
-for the supplies', which are its rails, the top one `vdd`'s and the bottom one
-`vss`'s, each its own mirror image: on the load's first strap, `vdd`'s pin gave
-M3's sources 2.7 ohms less between them on SKY130 than M4's with the metals'
-width bias, past what the symmetry test allows, and they are equal without it.
-The symmetry holds for that interface, each rail one ideal connection, not for a
-supply joined at one point of a rail. No block places the OTA. When one does,
-the OTA's signal ports declare the edges where it joins them in `PortSpec.edge`,
-the picture runs their pins there with arrows, short, which `finish` checks, and
-its supplies stay rails and straps. *Rejected:* full-height m3 columns drawn
-after the picture for every port (they served a follower that only a test built,
-were drawn by coordinate arithmetic outside the picture, and crossed the load
-and the pair, so that the layout couldn't state those rows kept clear; the fast
-OTA, whose rows-engine layout had such columns, has half the wiring on `out` and
-`inn` with the picture's pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more
-worst-case bandwidth after layout); edges and arrows now (deciding the interface
-for a parent that does not exist yet).
+schematic's"): `ibias`'s pin is the strap's m1 between the diode's contacts and
+its gate strap, too narrow to hold a via1's pad on sky130A (the window 140 nm
+across against the pad's 260), so a parent continues it on m1 out of the pin
+before it changes layers, as an enclosed via1 can't land inside the pin's
+rectangle; placed in a parent, `connect` found no room for `ibias`'s wire on
+either PDK when the pin was an m2 stub over the gate strap, and can't run one
+wire across the inputs' stubs, 0.14 µm tall, on SKY130, and in a follower can't
+join `inn` to `out` on either, as their pins don't overlap in height. `vdd`'s
+pin, the strap on M3's side as the picture exported it, also moved the load's
+drops apart, 24.1 and 30.9 µV on GF180MCU and SKY130 rather than 0.06 and 1.55
+µV, against limits of 170 and 215 µV; the diagram's pin is the rail. The
+low-offset OTA's diagram exports its pins so too (`inp`'s and `inn`'s on their
+outer columns beside the pair), which keeps the bias's and the supplies' columns
+off its quads, so that both are kept clear, but for the supplies', which are its
+rails, the top one `vdd`'s and the bottom one `vss`'s, each its own mirror
+image: on the load's first strap, `vdd`'s pin gave M3's sources 2.7 ohms less
+between them on SKY130 than M4's with the metals' width bias, past what the
+symmetry test allows, and they are equal without it. The symmetry holds for that
+interface, each rail one ideal connection, not for a supply joined at one point
+of a rail. No block places the OTA. When one does, the OTA's signal ports
+declare the edges where it joins them in `PortSpec.edge`, the picture runs their
+pins there with arrows, short, which `finish` checks, and its supplies stay
+rails and straps. *Rejected:* full-height m3 columns drawn after the picture for
+every port (they served a follower that only a test built, were drawn by
+coordinate arithmetic outside the picture, and crossed the load and the pair, so
+that the layout couldn't state those rows kept clear; the fast OTA, whose
+rows-engine layout had such columns, has half the wiring on `out` and `inn` with
+the picture's pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more worst-case
+bandwidth after layout); edges and arrows now (deciding the interface for a
+parent that does not exist yet).
 
 **The low-offset OTA's layout crosses its inputs above its pair, with an `m2`
 strip of `vss` between the crossing and the well.** Each input has a gate on
