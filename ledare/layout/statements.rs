@@ -56,7 +56,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use circuit_rust_proto::ledare::{
-    Module, Mosfet, Netlist, device, intent, match_group, module, port,
+    MatchGroup, Module, Mosfet, Netlist, device, intent, match_group, module, port,
 };
 use devices::Error as DrawError;
 use devices::primitives::{Stack, via};
@@ -80,6 +80,210 @@ pub use state::{
 /// The conductors over a gate that the matching test's same metal reads,
 /// each a layer of its own (`COVERING`).
 pub const COVERING: [&str; 7] = ["li", "m1", "m2", "m3", "m4", "m5", "capm"];
+
+/// The conductors below the metals that GF180MCU's MP.10, "no unrelated
+/// conductors", counts over or under a matched device's gates where they
+/// are a net's, as the matching test reads them (its `UNDER_METALS`):
+/// diffusion, taps and poly (`UNDER_COVERING`). A channel's own diffusion
+/// has no net, nor has a resistor's body, so neither counts.
+pub const UNDER_COVERING: [&str; 3] = ["diff", "tap", "poly"];
+
+/// Whether a shape on `layer` of `net` counts over a matched member's
+/// gates (`counts_over_gate`): one predicate for the routing lowering's
+/// keep-off before its solve and at its drawing, and for `finish`'s check
+/// of the same metal (techniques.py's `covered_gates`). Under the same
+/// metal, `own` None, every shape on a conductor of [`COVERING`], of any
+/// net, the members' own included, as the matching test's same metal reads
+/// them. Under no unrelated conductors, a shape of a net other than the
+/// member's own nets, `own`, on a conductor of `COVERING`, or of
+/// [`UNDER_COVERING`] where it has a net, as the matching test's MP.10
+/// reads them: metal of no net, as a fill's, is another net's.
+pub fn counts_over_gate(layer: &str, net: &str, own: Option<&BTreeSet<String>>) -> bool {
+    match own {
+        None => COVERING.contains(&layer),
+        Some(own) => {
+            (COVERING.contains(&layer) || (UNDER_COVERING.contains(&layer) && !net.is_empty()))
+                && !own.contains(net)
+        }
+    }
+}
+
+/// A matched group of a block that the layout's rows of cells place, as a
+/// statement names it by its members' paths (`PlacedGroup`), from the
+/// rows' record of it (placed.proto's `MatchedGroup`): its name as the
+/// matching test names it, "XC:M1/M2"; every member by its path, MOSFET or
+/// not; its MOSFET members; and whether it asks for no unrelated conductors
+/// and for the same metal over their gates.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedGroup {
+    pub group: String,
+    pub members: Vec<String>,
+    pub mosfets: Vec<String>,
+    pub no_unrelated_conductors: bool,
+    pub equal_metal_coverage: bool,
+}
+
+/// Whether `member` names a device by its path, the instances from the
+/// stating layout's own cell joined by "/" and ending in the device, of a
+/// block that the layout's rows of cells place ("XC/M1", "X1/X3/M3"), as a
+/// statement of the same metal or a waiver of a group's keep-off names a
+/// placed block's group (`by_path`): a name that holds a "/", which no
+/// device's name of a module's does. A layout's own devices, its subcells'
+/// among them, are named by their bare names.
+pub fn by_path(member: &str) -> bool {
+    member.contains('/')
+}
+
+/// Why `statement`, a statement of the same metal or a waiver of a matched
+/// group's keep-off, can't be stated of block `name`, whose schematic's
+/// module is `module`, finished where `frozen`, whose rows of cells place
+/// the blocks whose matched groups are `groups` (`Rows.matched_groups`);
+/// None if it can be, and for a statement of another kind
+/// (`matched_statement_problem`). The one check of a statement's members
+/// for the routing lowering and for `Layout.state`, so that the two never
+/// disagree. A statement names one group whole, its members in any order:
+///
+/// - **By bare names**, the layout's own devices, a subcell's among them:
+///   of the same metal, [`block_same_metal_problem`]'s; of a waiver, that
+///   they aren't all the members of one of `module`'s matched groups that
+///   asks for no unrelated conductors.
+/// - **By paths** ([`by_path`]), a placed block's group, its members
+///   compared with each group's by their whole set, as written in its
+///   record (`MatchedGroup.members`): of the same metal, `name` finished, a
+///   member that is no MOSFET of a placed block's group, members that
+///   aren't all of one, or one that doesn't ask for the same metal; of a
+///   waiver, members that aren't all of one that asks for no unrelated
+///   conductors.
+/// - **Both**, refused: a group is one module's, the layout's own or one
+///   placed block's, as groups are module-local.
+pub fn matched_statement_problem(
+    module: &Module,
+    name: &str,
+    frozen: bool,
+    statement: &Stated,
+    groups: &[PlacedGroup],
+) -> Option<String> {
+    let members = match statement {
+        Stated::SameMetal(same) => &same.members,
+        Stated::AllowUnrelatedConductors(waiver) => &waiver.members,
+        _ => return None,
+    };
+    let paths: Vec<&str> = members
+        .iter()
+        .filter(|m| by_path(m))
+        .map(String::as_str)
+        .collect();
+    let bare: Vec<&str> = members
+        .iter()
+        .filter(|m| !by_path(m))
+        .map(String::as_str)
+        .collect();
+    if !paths.is_empty() && !bare.is_empty() {
+        return Some(format!(
+            "{statement}: names {} by their names and {} by their paths, where a matched group \
+             is one block's, the layout's own devices by their names or one placed block's by \
+             their paths",
+            bare.join(" and "),
+            paths.join(" and ")
+        ));
+    }
+    let listed = |asking: Vec<&str>| {
+        if asking.is_empty() {
+            "none".to_string()
+        } else {
+            asking.join(", ")
+        }
+    };
+    let set: BTreeSet<&str> = members.iter().map(String::as_str).collect();
+    let whole = |of: &[String]| of.iter().map(String::as_str).collect::<BTreeSet<_>>() == set;
+    match statement {
+        Stated::SameMetal(same) if paths.is_empty() => {
+            block_same_metal_problem(module, name, frozen, same)
+        }
+        Stated::AllowUnrelatedConductors(_) if paths.is_empty() => {
+            let asks = match_group::Geometry::NO_UNRELATED_CONDUCTORS as i32;
+            let asking: Vec<&MatchGroup> = netlist(module)
+                .intents
+                .iter()
+                .filter_map(|i| match &i.kind {
+                    Some(intent::Kind::Match(group)) => Some(&**group),
+                    _ => None,
+                })
+                .filter(|g| g.geometry.iter().any(|k| k.to_i32() == asks))
+                .collect();
+            if asking.iter().any(|g| whole(&g.members)) {
+                return None;
+            }
+            let named: Vec<String> = asking.iter().map(|g| g.members.join("/")).collect();
+            Some(format!(
+                "{statement}: its devices aren't all the members of one matched group of \
+                 {name}'s that asks for no unrelated conductors (those that do: {})",
+                listed(named.iter().map(String::as_str).collect())
+            ))
+        }
+        Stated::AllowUnrelatedConductors(_) => {
+            let asking: Vec<&PlacedGroup> = groups
+                .iter()
+                .filter(|g| g.no_unrelated_conductors)
+                .collect();
+            if asking.iter().any(|g| whole(&g.members)) {
+                return None;
+            }
+            Some(format!(
+                "{statement}: its devices aren't all the members of one matched group of a block \
+                 that the rows of cells place that asks for no unrelated conductors (those that \
+                 do: {})",
+                listed(asking.iter().map(|g| g.group.as_str()).collect())
+            ))
+        }
+        Stated::SameMetal(same) => {
+            if frozen {
+                return Some(format!("{statement}: {name} is finished"));
+            }
+            let unknown: Vec<&str> = same
+                .members
+                .iter()
+                .filter(|m| !groups.iter().any(|g| g.mosfets.contains(m)))
+                .map(String::as_str)
+                .collect();
+            if !unknown.is_empty() {
+                let are = if unknown.len() == 1 {
+                    "is not a MOSFET"
+                } else {
+                    "are not MOSFETs"
+                };
+                return Some(format!(
+                    "{statement}: {} {are} of a block that the rows of cells place",
+                    unknown.join(" and ")
+                ));
+            }
+            let found: Vec<&PlacedGroup> = groups.iter().filter(|g| whole(&g.members)).collect();
+            if found.is_empty() {
+                let asking = groups
+                    .iter()
+                    .filter(|g| g.equal_metal_coverage)
+                    .map(|g| g.group.as_str())
+                    .collect();
+                return Some(format!(
+                    "{statement}: {} aren't a matched group of a block that the rows of cells \
+                     place, whose intent it serves (those that ask for the same metal: {})",
+                    same.members.join(" and "),
+                    listed(asking)
+                ));
+            }
+            if !found.iter().any(|g| g.equal_metal_coverage) {
+                return Some(format!(
+                    "{statement}: the group {} doesn't ask for the same metal \
+                     (EqualMetalCoverage, which the moderate and precise presets include), the \
+                     intent that it serves",
+                    found[0].group
+                ));
+            }
+            None
+        }
+        _ => None,
+    }
+}
 
 /// The matching test's tolerance of the same metal, in parts of 10,000
 /// (`EQUAL_METAL_PARTS`), which the routing lowering's rows compute in whole

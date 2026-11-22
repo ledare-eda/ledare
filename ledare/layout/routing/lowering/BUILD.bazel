@@ -1887,6 +1887,7 @@ rust_library(
     srcs = [
         "keep_off.rs",
         "keep_off_coverage_tests.rs",
+        "keep_off_placed_tests.rs",
         "keep_off_tests.rs",
         "request_testing.rs",
     ],
@@ -1899,8 +1900,10 @@ rust_library(
         ":differences_rust",
         ":exact_rust",
         ":least_gaps_rust",
+        ":lowered_rows_rust",
         ":metric_rust",
         ":placing_rust",
+        ":proofs_rust",
         ":request_rust",
         ":results_rust",
         ":shapes_rust",
@@ -1911,6 +1914,7 @@ rust_library(
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust",
         "@crates//:buffa",
         "@crates//:num-bigint",
         "@crates//:num-integer",
@@ -3355,20 +3359,27 @@ py_test(
 # What the lowering keeps off a matched group's gates (matched_gates_test.py):
 # the same metal, none or equal, and the keep-off of unrelated conductors and
 # its waiver, on ledare/layout's matched pair, its graphs kept as text or
-# written by hand. Small: it took 5.4 s in a run of //ledare/... and
-# //framework_tests/... that started at a 1-minute load near 54 on 32 cores
-# (2026-11-21), above the decision's 12, which slows a test; four times that,
-# 22 s, is within small's 60 s.
+# written by hand; the layers that it counts, held to the matching test's, by
+# one predicate with `finish`; and a waiver by paths of a placed block's
+# group, on the hand-written first request. Small: it took 5.4 s in a run of
+# //ledare/... and //framework_tests/... that started at a 1-minute load near
+# 54 on 32 cores (2026-11-21), above the decision's 12, which slows a test;
+# four times that, 22 s, is within small's 60 s.
 py_test(
     name = "matched_gates_test",
     size = "small",
     srcs = ["matched_gates_test.py"],
-    data = ["//ledare/layout:kept_graphs"],
+    data = [
+        "testdata/drawing.txtpb",
+        "//ledare/layout:kept_graphs",
+    ],
     deps = [
         ":lowering",
+        ":lowering_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:matched_pair_case",
+        "//ledare/layout:statements",
         "//ledare/layout:techniques",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_texts",
@@ -3381,6 +3392,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff/matching",
         "//ledare/signoff/matching:matching_measures",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

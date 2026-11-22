@@ -144,6 +144,25 @@ class Widened:
 # SKY130's local interconnect, the metals and a MIM capacitor's top plate.
 COVERING: tuple[str, ...] = tuple(_core.covering())
 
+# The conductors below the metals that GF180MCU's MP.10, no unrelated
+# conductors, counts over or under a matched device's gates where they are a
+# net's (matching_measures.UNDER_METALS, which a test holds this to):
+# diffusion, taps and poly; a channel's own diffusion has no net.
+UNDER_COVERING: tuple[str, ...] = tuple(_core.under_covering())
+
+
+def counts_over_gate(layer: str, net: str, own: Collection[str] | None = None) -> bool:
+    """Whether a shape on `layer` of `net` counts over a matched member's
+    gates: with `own` None, under the same metal, every conductor of
+    `COVERING` of any net, the members' own included; with the member's own
+    nets `own`, under no unrelated conductors, a conductor of `COVERING`, or
+    of `UNDER_COVERING` of a net, of a net other than `own`'s. The one
+    predicate of the routing lowering's keep-off, before its solve and at
+    its drawing, and of `finish`'s check of the same metal
+    (`techniques.covered_gates`; statements.rs's `counts_over_gate`)."""
+    return _core.counts_over_gate(layer, net, None if own is None else set(own))
+
+
 # How a statement of the same metal over matched devices holds it: "none",
 # no metal over any member's gate; "equal", the same share of each member's
 # gate area under each conductor, within the matching test's tolerance.

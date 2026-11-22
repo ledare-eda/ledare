@@ -35,7 +35,7 @@ fn placed_with_shares(
             &["M1".into(), "M2".into()],
             &gates,
             &[crossing],
-            std::slice::from_ref(&old),
+            &fixed_before(std::slice::from_ref(&old)),
             100_000,
         )
         .unwrap();
@@ -143,7 +143,7 @@ fn an_unbounded_crossing_rounds_its_off_grid_reach_outward() {
             &["M1".into(), "M2".into()],
             &gates,
             &[crossed],
-            &[],
+            &fixed_before(&[]),
             100_001,
         )
         .unwrap();
@@ -233,9 +233,8 @@ fn supplied_crossings_allow_equal_coverage_only_for_the_named_shape() {
         let mut c = Constraints::new(5, &[], metric::Native);
         between(&mut c, "p.x", 0, 2000);
         between(&mut c, "q.y", 0, 2000);
-        let kept = kept_off(
+        let kept = kept_with(
             &req,
-            &req.graph,
             &mut c,
             &[column.clone(), track.clone()],
             &shapes,
@@ -243,7 +242,6 @@ fn supplied_crossings_allow_equal_coverage_only_for_the_named_shape() {
             &Ordered::new(),
             &Ordered::new(),
             Some(&listed),
-            &Tech::new(req.rules.clone()).unwrap(),
         )
         .unwrap();
         assert_eq!(kept.crossed, listed);
@@ -1156,7 +1154,7 @@ fn measured_coverage_accepts_the_last_signed_128_bit_area_and_refuses_the_next()
         let expected = (BigInt::one() << 127usize) + BigInt::from(top);
         let shapes = [left.clone(), right];
         let on: Vec<&Shape> = shapes.iter().collect();
-        let measured = covered_area("e", "M1", "m1", &[channel], &on);
+        let measured = covered_area("e", "M1", "m1", &[&gates[0]], &on, &fixed_before(&[]).moves);
         let checked = check_kept_off(&gates, &[], &shapes);
         let mut c = Constraints::new(5, &[], metric::Native);
         let constructed = covered_equally(
@@ -1166,7 +1164,7 @@ fn measured_coverage_accepts_the_last_signed_128_bit_area_and_refuses_the_next()
             &["M1".into(), "M2".into()],
             &gates,
             &[],
-            &shapes,
+            &fixed_before(&shapes),
             100_000,
         );
         if top == -1 {
@@ -1209,7 +1207,17 @@ fn fixed_coverage_conflicts_and_large_half_areas_are_not_lost() {
     let mut c = Constraints::new(5, &[], metric::Native);
     let members = ["M1".into(), "M2".into()];
     let old = Shape::new("m2", gates[0].channel, "x");
-    covered_equally(&mut c, 0, "e", &members, &gates, &[], &[old], 100_000).unwrap();
+    covered_equally(
+        &mut c,
+        0,
+        "e",
+        &members,
+        &gates,
+        &[],
+        &fixed_before(&[old]),
+        100_000,
+    )
+    .unwrap();
     // No moving conductor can repair the fixed 100%-versus-0% spread.
     assert!(matches!(c.solve(), Err(Error::Constraint { .. })));
     let big = i64::MAX - 1000;
@@ -1223,16 +1231,7 @@ fn fixed_coverage_conflicts_and_large_half_areas_are_not_lost() {
         .into_iter()
         .chain([half.clone()])
         .collect();
-    let (groups, own) = intent_groups(&req);
-    let (area, fixed_area) = intent_gates(
-        &groups,
-        &own,
-        &shapes,
-        &statements::mosfets(&req.circuit.module),
-        &mut Vec::new(),
-        &|m, r| gate(m, *r).at,
-    )
-    .unwrap();
+    let (area, fixed_area) = own_intent(&req, &shapes).unwrap();
     // Whole gate 4*b² exceeds i128; its half 2*b² still fits exactly.
     let square = BigInt::from(big).pow(2);
     assert_eq!(*area.get("M1").unwrap(), 4 * &square);
@@ -1245,19 +1244,12 @@ fn fixed_coverage_conflicts_and_large_half_areas_are_not_lost() {
         &members,
         &gates[..1],
         &[],
-        std::slice::from_ref(&half),
+        &fixed_before(std::slice::from_ref(&half)),
         100_001,
     )
     .unwrap();
     shapes.push(Shape::new("m1", Rect::new(-big, 0, big, big), "x"));
-    let text = refused_text(intent_gates(
-        &groups,
-        &own,
-        &shapes,
-        &statements::mosfets(&req.circuit.module),
-        &mut Vec::new(),
-        &|m, r| gate(m, *r).at,
-    ));
+    let text = refused_text(own_intent(&req, &shapes));
     assert!(
         text.contains("its area under other nets' conductors, past the 128 bits"),
         "{text}"
@@ -1299,12 +1291,19 @@ fn clamping_preserves_a_free_bottom_and_a_band_offset_past_64_bits() {
     );
     for row in [-9_223_372_036_854_775_000, -9_223_372_036_854_770_000] {
         let shape = Shape::new("diff", gates[0].channel, "");
+        let shape_of = |g: &Gate| Shape::new("diff", g.channel, "");
         let mut rows = Ordered::new();
         rows.insert(shape, "$row.r".into());
         let mut at = Ordered::new();
         at.insert("$row.r".into(), row);
         let mut g = gates[0].clone();
-        g.at = gate_at(&g.member, &g.channel, &rows, &Ordered::new(), &at);
+        g.at = moving_gate(
+            &g.member,
+            &g.channel,
+            rows.get(&shape_of(&g)).map(String::as_str),
+            None,
+            &at,
+        );
         let held_bands = bands(&[g]);
         let band = held_bands.iter().next().unwrap().0;
         // Absolute 0..1000 becomes -row..1000-row, past i64::MAX.

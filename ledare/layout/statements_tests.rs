@@ -2094,6 +2094,155 @@ fn a_neighbouring_layers_space_is_refused_even_when_its_net_has_none() {
     }
 }
 
+/// The placed blocks' groups that the rows of `block`'s rows of cells place:
+/// XC's XC:M1/M2, which asks for no unrelated conductors and the same metal,
+/// with a resistor member; and XD's XD:M1/M2, which asks for no unrelated
+/// conductors alone.
+fn placed_groups() -> Vec<PlacedGroup> {
+    vec![
+        PlacedGroup {
+            group: "XC:M1/M2/R1".into(),
+            members: v(&["XC/M1", "XC/M2", "XC/R1"]),
+            mosfets: v(&["XC/M1", "XC/M2"]),
+            no_unrelated_conductors: true,
+            equal_metal_coverage: true,
+        },
+        PlacedGroup {
+            group: "XD:M1/M2".into(),
+            members: v(&["XD/M1", "XD/M2"]),
+            mosfets: v(&["XD/M1", "XD/M2"]),
+            no_unrelated_conductors: true,
+            equal_metal_coverage: false,
+        },
+    ]
+}
+
+#[test]
+fn a_statement_by_paths_names_one_placed_group_whole() {
+    let module = block();
+    let groups = placed_groups();
+    let check = |frozen: bool, statement: Stated| {
+        matched_statement_problem(&module, "blk", frozen, &statement, &groups).unwrap_or_default()
+    };
+    let waiver = |members: &[&str]| {
+        Stated::AllowUnrelatedConductors(AllowUnrelatedConductors {
+            members: v(members),
+            why: "the strap crosses".into(),
+        })
+    };
+    let metal = |members: &[&str]| Stated::SameMetal(same(members, Coverage::Nothing));
+    for (frozen, statement, expected) in [
+        // A waiver names a group whole, its passive member too, in any order.
+        (false, waiver(&["XC/R1", "XC/M2", "XC/M1"]), ""),
+        (false, waiver(&["XD/M2", "XD/M1"]), ""),
+        (
+            false,
+            waiver(&["XC/M1", "XC/M2"]),
+            "allow_unrelated_conductors('XC/M1', 'XC/M2', why='the strap crosses'): its \
+             devices aren't all the members of one matched group of a block that the rows of \
+             cells place that asks for no unrelated conductors (those that do: XC:M1/M2/R1, \
+             XD:M1/M2)",
+        ),
+        // The layout's own, by their names: a group of its module's that
+        // asks for no unrelated conductors, of which `block` has none.
+        (
+            false,
+            waiver(&["M2", "M1"]),
+            "allow_unrelated_conductors('M2', 'M1', why='the strap crosses'): its devices \
+             aren't all the members of one matched group of blk's that asks for no unrelated \
+             conductors (those that do: none)",
+        ),
+        (
+            false,
+            waiver(&["XC/M1", "M2"]),
+            "allow_unrelated_conductors('XC/M1', 'M2', why='the strap crosses'): names M2 \
+             by their names and XC/M1 by their paths, where a matched group is one block's, the \
+             layout's own devices by their names or one placed block's by their paths",
+        ),
+        // The same metal by paths: MOSFETs of a placed group, all of it, which
+        // asks for the same metal, of an unfinished block.
+        (
+            false,
+            metal(&["XC/M1", "XC/M2", "XC/R1"]),
+            "same_metal(\"XC/M1\", \"XC/M2\", \"XC/R1\", coverage=\"none\"): XC/R1 is not a \
+             MOSFET of a block that the rows of cells place",
+        ),
+        (
+            false,
+            metal(&["XC/M1", "XC/M2"]),
+            "same_metal(\"XC/M1\", \"XC/M2\", coverage=\"none\"): XC/M1 and XC/M2 aren't a \
+             matched group of a block that the rows of cells place, whose intent it serves \
+             (those that ask for the same metal: XC:M1/M2/R1)",
+        ),
+        (
+            false,
+            metal(&["XD/M1", "XD/M2"]),
+            "same_metal(\"XD/M1\", \"XD/M2\", coverage=\"none\"): the group XD:M1/M2 doesn't \
+             ask for the same metal (EqualMetalCoverage, which the moderate and precise presets \
+             include), the intent that it serves",
+        ),
+        (
+            true,
+            metal(&["XD/M1", "XD/M2"]),
+            "same_metal(\"XD/M1\", \"XD/M2\", coverage=\"none\"): blk is finished",
+        ),
+        // By their names, the block's own check.
+        (false, metal(&["M1", "M2"]), ""),
+        (
+            true,
+            metal(&["M1", "M2"]),
+            "same_metal(\"M1\", \"M2\", coverage=\"none\"): blk is finished",
+        ),
+        (
+            false,
+            metal(&["M1", "XD/M2"]),
+            "same_metal(\"M1\", \"XD/M2\", coverage=\"none\"): names M1 by their names and \
+             XD/M2 by their paths, where a matched group is one block's, the layout's own \
+             devices by their names or one placed block's by their paths",
+        ),
+        // Of no other kind.
+        (false, cleared(&["XC/M1"]), ""),
+    ] {
+        assert_eq!(check(frozen, statement.clone()), expected, "{statement}");
+    }
+    assert!(by_path("XC/M1") && by_path("X1/X3/M3") && !by_path("M1"));
+}
+
+#[test]
+fn one_predicate_counts_what_the_matching_tests_rules_read_over_a_gate() {
+    let own: BTreeSet<String> = ["a", "g"].map(String::from).into();
+    // The same metal: every net's metal, the members' own included.
+    for layer in COVERING {
+        assert!(counts_over_gate(layer, "a", None) && counts_over_gate(layer, "", None));
+    }
+    for layer in UNDER_COVERING.iter().chain(&["contact", "nwell"]) {
+        assert!(!counts_over_gate(layer, "x", None), "{layer}");
+    }
+    // No unrelated conductors: metal of another net, or of none, and
+    // diffusion, taps and poly of another net, never of none.
+    for (layer, net, counted) in [
+        ("m1", "x", true),
+        ("m1", "", true),
+        ("m1", "a", false),
+        ("li", "x", true),
+        ("capm", "x", true),
+        ("diff", "x", true),
+        ("diff", "", false),
+        ("diff", "g", false),
+        ("tap", "vdd", true),
+        ("poly", "x", true),
+        ("poly", "g", false),
+        ("contact", "x", false),
+        ("nwell", "x", false),
+    ] {
+        assert_eq!(
+            counts_over_gate(layer, net, Some(&own)),
+            counted,
+            "{layer} {net}"
+        );
+    }
+}
+
 /// Statements as Python holds them, of any values, each with the words of
 /// statements.py's `stated_problem` and `__str__`, or of the TypeError
 /// that they raise; but of what the Python passes and no record holds,

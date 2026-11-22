@@ -11926,6 +11926,165 @@ mod reserved_cells {
         format!("{failure:?}")
     }
 
+    /// `m` with a placed block's matched group in X1, X1:M1/M2, which asks
+    /// for no unrelated conductors: M1's gate under X1's pin a, within what
+    /// of X1 its fill reaches on m2, which it fills; M2's elsewhere in X1;
+    /// their nets in the layout's names, of which a is none.
+    fn with_x1_group(m: &mut lowering::Request) {
+        let member = |name: &str, at: cell_rust_proto::ledare::Rect| placed::MatchedMember {
+            member: name.into(),
+            nets: vec!["X1/d".into(), "X1/g".into(), "vss".into()],
+            instance: "X1".into(),
+            row: "cells".into(),
+            channels: vec![at],
+            ..Default::default()
+        };
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        rows.matched_groups.push(placed::MatchedGroup {
+            group: "X1:M1/M2".into(),
+            members: vec!["X1/M1".into(), "X1/M2".into()],
+            no_unrelated_conductors: true,
+            equal_metal_coverage: false,
+            held: vec![
+                member("X1/M1", rect(-3100, 2100, -2900, 2300)),
+                member("X1/M2", rect(-4500, 1000, -4300, 1200)),
+            ],
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn a_path_same_metal_none_over_the_childs_own_metal_is_a_conflict_that_names_its_places() {
+        // X1's own m1 over X1/M1's gate, which moves with it in the row of
+        // cells, and the layout's statement of the same metal over X1's
+        // group by its members' paths, at "none": no routing can keep that
+        // metal off, so the lowering's solve can't hold, its conflict's row
+        // naming the row of cells' bound and the statement, which the
+        // diagram places, as a refusal can't be.
+        let mut m = column("m2", -900, 900);
+        with_x1_group(&mut m);
+        let over = shape("m1", "X1/d", rect(-3050, 2150, -2950, 2250));
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        rows.matched_groups[0].equal_metal_coverage = true;
+        let index = i32::try_from(rows.shapes.len()).expect("an index");
+        rows.shapes.push(over.clone());
+        rows.owners.push(placed::Owner {
+            shape: index,
+            row: "cells".into(),
+            ..Default::default()
+        });
+        m.placed.get_or_insert_default().shapes.push(over);
+        graph(&mut m)
+            .same_metals
+            .push(request_testing::graph::SameMetal {
+                name: "same_metal(X1/M1, X1/M2)".into(),
+                members: vec!["X1/M1".into(), "X1/M2".into()],
+                coverage: request_testing::graph::same_metal::Coverage::NONE.into(),
+                ..Default::default()
+            });
+        let text = refusal(first_of(&m));
+        assert!(
+            text.contains("Constraint")
+                && text.contains("a shape (m1, X1/d) at")
+                && text.contains("X1/M1's gate at x = -3.1 to -2.9 um, in X1 of row.cells")
+                && text.contains("names: [\"row.cells\", \"same_metal(X1/M1, X1/M2)\"]"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn another_nets_wire_on_a_pin_over_a_filled_gate_is_still_refused_as_a_short() {
+        // A wire of n on m2 between two pins of n within X1's pin a, over
+        // X1/M1's gate, 0.2 um square under the pin's middle: the keep-off needs no choice of it, as X1 fills m2
+        // and the gate lies within what its fill reaches, and the
+        // reservation takes it on the pin, as `on_pin` reads the geometry
+        // alone; the separation proof still holds it apart from a's pin,
+        // another net's, and refuses it, naming both, as the drawing's
+        // check of the group would.
+        let mut m = bare(&["n", "vss", "a"]);
+        with_cells(&mut m);
+        with_x1_group(&mut m);
+        // X1's pin a widened to 1.2 um square, so that the wire's run meets
+        // m2's minimum area within it.
+        let wide = rect(-3600, 1600, -2400, 2800);
+        for p in &mut m.pins {
+            if p.name == "cells.X1.a" {
+                p.shape.get_or_insert_default().rect = buffa::MessageField::some(wide.clone());
+            }
+        }
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        for p in &mut rows.pins {
+            if p.name == "cells.X1.a" {
+                p.shape.get_or_insert_default().rect = buffa::MessageField::some(wide.clone());
+            }
+        }
+        for o in &mut rows.objects {
+            if o.name == "native.cells.X1.a" {
+                o.rect = buffa::MessageField::some(wide.clone());
+            }
+        }
+        for row in &mut rows.rows {
+            for c in &mut row.contacts {
+                if c.name == "cells.X1.a" {
+                    c.shape.get_or_insert_default().rect = buffa::MessageField::some(wide.clone());
+                    c.region = buffa::MessageField::some(wide.clone());
+                }
+            }
+        }
+        for o in &mut m.objects.get_or_insert_default().objects {
+            if o.name == "native.cells.X1.a" {
+                o.rect = buffa::MessageField::some(wide.clone());
+            }
+        }
+        for (name, x0) in [("p", -3500), ("q", -2650)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m2", "n", rect(x0, 2100, x0 + 150, 2300)),
+            ));
+        }
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+        ]);
+        g.segments
+            .push(segment("s", "m2", "p", "q", RIGHT, 0, false));
+        // Without the pin's metal among the shapes drawn before the
+        // routing, the drawing's check of the held group measures the wire
+        // over the gate, another net's.
+        let text = refusal(first_of(&m));
+        assert!(
+            text.contains("no unrelated conductors over X1:M1/M2: other nets' conductors cover")
+                && text.contains("X1/M1's"),
+            "{text}"
+        );
+        // With it, as the cell draws it, the proof refuses the wire first.
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m2", "a", wide));
+        let text = refusal(first_of(&m));
+        assert!(
+            text.contains("first: \"s\", first_layer: \"m2\"")
+                && text.contains("native.cells.X1.a")
+                && !text.contains("by: Reserved")
+                && !text.contains("no unrelated conductors"),
+            "{text}"
+        );
+    }
+
     #[test]
     fn a_column_that_its_pins_hold_across_a_cell_is_refused_naming_it_and_the_row() {
         // The column of n on m2, its pins' windows from -4200 to -3800,

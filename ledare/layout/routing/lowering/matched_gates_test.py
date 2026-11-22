@@ -25,21 +25,24 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
+from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.layout import layout as layout_lib
-from ledare.layout import matched_pair_case, techniques
+from ledare.layout import matched_pair_case, statements, techniques
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, NativeRows, frame, row, tap
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts, lowered
 from ledare.layout.routing.lowered import Run, apply_lowering, objects_of
+from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ledare.layout.routing.lowering.request import Request, RoomRequest
 from ledare.layout.routing.lowering.results import Decision, Drawn
 from ledare.layout.routing.orders import SpatialOrder, left_to_right
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
+from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import (
     minimal_match,
     moderate_match,
@@ -639,6 +642,113 @@ class KeepOffTest(unittest.TestCase):
                     r for r in group.rules if r.rule == "no unrelated conductors"
                 )
                 self.assertFalse(rule.passed)
+
+
+def _toy_first() -> lowering_pb2.Request:
+    """The hand-written drawing request's first request
+    (testdata/drawing.txtpb), on sky130A, unfinished."""
+    drawing = text_format.Parse(
+        (Path(__file__).parent / "testdata" / "drawing.txtpb").read_text(),
+        lowering_pb2.Drawing(),
+    )
+    first = drawing.first
+    first.rules.CopyFrom(pdks.load("sky130A").descriptor)
+    first.placed.frozen = False
+    return first
+
+
+class PlacedGatesTest(unittest.TestCase):
+    """The keep-off of a placed block's matched gates and the layers that it
+    counts (decisions/routing.md, "The lowering keeps other nets' routing
+    off a placed block's matched gates, ..."), apart from the tests above,
+    which read the matching test's report."""
+
+    def test_the_lowering_counts_the_conductors_that_the_matching_test_counts(
+        self,
+    ) -> None:
+        self.assertEqual(statements.COVERING, matching_measures.METALS)
+        self.assertEqual(statements.UNDER_COVERING, matching_measures.UNDER_METALS)
+
+    def test_one_predicate_selects_what_the_matching_tests_rules_read(self) -> None:
+        # The same metal reads its metals of every net; no unrelated
+        # conductors its metals, and its conductors below them of a net, of
+        # other nets than the member's own (Measured's `metal` and `under`,
+        # `unrelated_conductors`).
+        own = {"a", "g"}
+        layers = (*matching_measures.METALS, *matching_measures.UNDER_METALS, "nwell")
+        for layer in (*layers, "contact"):
+            for net in ("", "x", "a"):
+                with self.subTest(layer=layer, net=net):
+                    self.assertEqual(
+                        statements.counts_over_gate(layer, net),
+                        layer in matching_measures.METALS,
+                    )
+                    read = layer in matching_measures.METALS or (
+                        layer in matching_measures.UNDER_METALS and bool(net)
+                    )
+                    self.assertEqual(
+                        statements.counts_over_gate(layer, net, own),
+                        read and net not in own,
+                    )
+
+    def test_the_lowering_and_finish_refuse_one_fixture(self) -> None:
+        # Another net's m1, drawn before the routing in the middle of M1's
+        # first gate, which no routing moves: under coverage "none", the
+        # lowering refuses it where the drawing stands it, and `finish`'s
+        # check of the same metal refuses it too, by one predicate.
+        for pdk_name in _PDKS:
+            with self.subTest(pdk=pdk_name):
+                layout, native = _placed(pdk_name)
+                gate = min(_gates(layout)["M1"], key=lambda r: (r.x0, r.y0))
+                cx, cy = (gate.x0 + gate.x1) // 2, (gate.y0 + gate.y1) // 2
+                layout.add("m1", Rect(cx - 50, cy - 50, cx + 50, cy + 50), "x")
+                found = techniques.covered_gates(
+                    [layout.cell.shapes], layout.cell.shapes, [KEPT], layout._mosfets()
+                )
+                self.assertEqual(len(found), 1)
+                self.assertIn("m1 of x over", found[0])
+                self.assertIn("of M1's gate area", found[0])
+                with self.assertRaises(layout_lib.LayoutError) as raised:
+                    _column(pdk_name, "matched_free", KEPT, placed=(layout, native))
+                text = str(raised.exception)
+                self.assertIn("a shape (m1, x) at", text)
+                self.assertIn("drawn before the routing, stands over M1's gate", text)
+
+    def test_the_program_refuses_a_waiver_by_paths_of_no_recorded_group(self) -> None:
+        # The rows record XC's group XC:M1/M2; a waiver by its members'
+        # paths that names part of it, or names devices both ways, is
+        # refused by the shared check (statements.rs's
+        # `matched_statement_problem`), in the program's result.
+        for members, words in (
+            (
+                ("XC/M1", "XC/M3"),
+                "its devices aren't all the members of one matched group of a "
+                "block that the rows of cells place that asks for no unrelated "
+                "conductors (those that do: XC:M1/M2)",
+            ),
+            (("XC/M1", "M2"), "names M2 by their names and XC/M1 by their paths"),
+        ):
+            with self.subTest(members=members):
+                first = _toy_first()
+                del first.graph.orders[:]
+                group = first.placed.native_rows.matched_groups.add(
+                    group="XC:M1/M2",
+                    members=["XC/M1", "XC/M2"],
+                    no_unrelated_conductors=True,
+                )
+                for member, x in (("XC/M1", 0), ("XC/M2", 1000)):
+                    held = group.held.add(
+                        member=member,
+                        nets=["g", "s", "vss"],
+                        instance="XC",
+                        row="upper",
+                    )
+                    held.channels.add(x0=x, y0=200, x1=x + 500, y1=700)
+                waiver = first.stated.add().allow_unrelated_conductors
+                waiver.members[:] = members
+                waiver.why = "the parent's strap crosses"
+                result = lowered.result_of(lowering_pb2.LoweringRequest(first=first))
+                self.assertIn(words, result.failure.refused.text)
 
 
 if __name__ == "__main__":

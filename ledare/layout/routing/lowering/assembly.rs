@@ -35,7 +35,7 @@ use graph_footprints::{Assembled, assembled};
 use graph_order::{Key, Places, UNHELD, holder};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node, Segment, SpatialOrder};
-use keep_off::{KeptOff, classifying, kept_off};
+use keep_off::{Before, KeptOff, Moves, classifying, kept_off};
 use lowered_rows::{Object, Role, Rows};
 use metric::Solver;
 use open_orders::{Opened, Opening, opened_orders, state_held};
@@ -411,15 +411,22 @@ fn discovery<S: Solver + Clone>(
     // lowering keeps the room of the end pad ...").
     let mut routing = assembled.footprints.clone();
     routing.extend(assembled.pad_sets.rooms());
+    let before = Before {
+        shapes: &read.base_shapes,
+        moves: Moves {
+            rows: &held_rows.shape_rows,
+            tops: &held_rows.shape_tops,
+            frames: &held_rows.shape_frames,
+        },
+        rows_at: &held_rows.rows_at,
+        objects: &read.objects,
+    };
     let kept = kept_off(
         read.request,
         &read.graph,
         &mut assembled.constraints,
         &routing,
-        &read.base_shapes,
-        &held_rows.shape_rows,
-        &held_rows.shape_frames,
-        &held_rows.rows_at,
+        &before,
         crossings,
         read.tech,
     )?;
@@ -2384,6 +2391,7 @@ fn realized<S: Solver + Clone>(
         coordinates: &coordinates,
         rows_at: &held_rows.rows_at,
         gates: &discovery.kept.gates,
+        held: &discovery.kept.held,
         constraints: constraints.edges.len() + constraints.sums().len(),
         access_bounds: &solved.access_bounds,
         opened: &orders.opened.stated,

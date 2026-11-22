@@ -6099,10 +6099,14 @@ and hydrogen passivation.
   option that the point stands in, as differences (`Constraints::settle`), so
   that the clearance proofs ask about the point's sides, as before; the solve
   keeps its budget. A fill that the lowering draws after the solve, at the
-  chosen coordinates, over a gate is refused, and `finish` checks the drawn
-  cell, the placed blocks' metal included (`techniques.covered_gates`). This is
-  the one side of an obstacle that the lowering chooses, as it chooses a
-  coordinate: no run crosses another row or changes its layer or its order.
+  chosen coordinates, over a gate is refused, as is a shape drawn before the
+  routing that stands over one: where it moves with the gate, a conflict of the
+  solve's at once, a row that none holds, naming the shape, the gate and the
+  statement; else where the drawing stands the rows. `finish` checks the drawn
+  cell, the placed blocks' metal included (`techniques.covered_gates`), by the
+  same predicate (`statements::counts_over_gate`). This is the one side of an
+  obstacle that the lowering chooses, as it chooses a coordinate: no run crosses
+  another row or changes its layer or its order.
 - **Its conflicts.** Before the solve, an option that the differences rule out
   is left out, and a choice left one option takes it, whose differences rule out
   others', in rounds, as a unit propagates in a satisfiability solver. A choice
@@ -6180,7 +6184,10 @@ the union over each gate.
   each pair of members and conductor holds their shares within 1 % of each
   other, each member's area times the other's gate area, over the gate areas'
   greatest common divisor: integers, so the solve holds it exactly. What stands
-  over the gates before the routing is a constant of the row; any other shape is
+  over the gates before the routing is a constant of the row, as the pass places
+  the rows, and over a placed block's gates only what moves with them, the
+  drawing measuring the rest where the rows stand ("The lowering keeps other
+  nets' routing off a placed block's matched gates, ..."); any other shape is
   kept off them, as for `"none"`. A place stands on the grid, between the points
   where the shape's edges meet the gates', so the lowering refuses a gate's edge
   off the grid that one of the shape's places on the grid stands it across,
@@ -6238,43 +6245,181 @@ statement with its reason.** A precise group asks for no unrelated conductors,
 GF180MCU's MP.10 (verification.md, "A precise group asks for no unrelated
 conductors, ..."), an intent that the schematic states and the lowering honours
 as its input ("The lowering's input, the IR and the statements, ..."). Each
-routed shape on a conductor that the matching test reads
-(`techniques.COVERING`), of a net that isn't one of a member's terminals, is
-kept off the member's gates as a statement of the same metal keeps its metal ("A
+routed shape on a conductor that MP.10 counts as the matching test reads it, a
+metal (`statements::COVERING`, which a test holds to `matching.METALS`), or
+diffusion, a tap or poly of a net (`UNDER_COVERING`, held to its
+`UNDER_METALS`), of a net that isn't one of a member's terminals, is kept off
+the member's gates as a statement of the same metal keeps its metal ("A
 statement of the same metal over a matched group's gates, ..."): one that the
 differences hold across a band of gates, a column over its row or a track along
 it, stands beside them, between two where it fits, or across a gate's edge by a
 depth that the solve places (`$crossing.N`); any other on one side of each gate.
 All of a member's crossings together cover at most 1 % of its gate area, less
-what other nets' metal drawn before the routing covers already, in one row of
-the solve a member, as MP.10 counts a member's whole area under every intruder
-(`kept_off`), and the drawn cell is checked against it after the solve
-(`check_kept_off`). A crossing's depth stands on the grid, from the edge, so the
-lowering refuses an edge off the grid that the routing may cross, a restriction
-of the request ("The lowering's requests and its results, ..."). Where no place
-fits, the lowering's conflict names the group and the shape. A block whose group
-can't be kept so states `allow_unrelated_conductors(*members, why=...)`, a
-statement of the layout's (lowering.md, "The lowering's choices and their
-statements") and of a stick diagram's (stick_format.md, "Other statements"): it
-names one matched group by all its members, is refused unless they are a group
-whose intent asks for no unrelated conductors, and needs its reason. Its only
-effect is on the keep-off: the matching test still measures the group, the
-sign-off table lists the waiver's reason with the group, as it lists
-`single_cuts`' reasons, and the block's known violation records the shortfall.
-The folded cascode states it for M1/M2, M3/M4 and M9/M10, whose quad's vss trunk
-crosses the input pair's band and fits between none of its gates (its
-BUILD.bazel's `_QUAD_METAL`); the StrongARM's matched gates on sky130A meet the
-rule with the keep-off, and their known violation is gone. When the keep-off
-came, ten of the double tail's size variants drawn from its picture, and twelve
-of its authored construction's, recorded its error, a clock column whose x its
-gate fixes crossing the input pair by more than the rule: they broke MP.10
-unseen before, as size variants get no sign-off (framework_tests/BUILD.bazel).
-*Rejected:* each crossing its own 1 % (a member's crossings could add up past
-the rule); a statement per block that keeps the metal off (the intent states it
-already); the waiver per shape or per variant (the reason is the group's, and a
-variant's sizes state nothing); the keep-off as a check after the solve alone
-(the solve places the shapes, so only it can keep them off); a spec-aware term
-(the lowering models no spec).
+what other nets' conductors drawn before the routing cover already where the
+pass places the rows (of a placed block's gates, only what moves with them), in
+one row of the solve a member, as MP.10 counts a member's whole area under every
+intruder (`kept_off`), and the drawn cell is checked against it where the
+drawing stands it, the union of every shape over the gates (`check_held`). One
+predicate selects what counts, here, at the drawing and in `finish`'s check of
+the same metal (`statements::counts_over_gate`). The members' gates are the
+layout's own and, of the blocks that its rows of cells place, the rows' records
+("The lowering keeps other nets' routing off a placed block's matched gates,
+..."). A crossing's depth stands on the grid, from the edge, so the lowering
+refuses an edge off the grid that the routing may cross, a restriction of the
+request ("The lowering's requests and its results, ..."). Where no place fits,
+the lowering's conflict names the group and the shape. A block whose group can't
+be kept so states `allow_unrelated_conductors(*members, why=...)`, a statement
+of the layout's (lowering.md, "The lowering's choices and their statements") and
+of a stick diagram's (stick_format.md, "Other statements"): it names one matched
+group by all its members, is refused unless they are a group whose intent asks
+for no unrelated conductors, and needs its reason. Its only effect is on the
+keep-off: the matching test still measures the group, the sign-off table lists
+the waiver's reason with the group, as it lists `single_cuts`' reasons, and the
+block's known violation records the shortfall. The folded cascode states it for
+M1/M2, M3/M4 and M9/M10, whose quad's vss trunk crosses the input pair's band
+and fits between none of its gates (its BUILD.bazel's `_QUAD_METAL`); the
+StrongARM's matched gates on sky130A meet the rule with the keep-off, and their
+known violation is gone. When the keep-off came, ten of the double tail's size
+variants drawn from its picture, and twelve of its authored construction's,
+recorded its error, a clock column whose x its gate fixes crossing the input
+pair by more than the rule: they broke MP.10 unseen before, as size variants get
+no sign-off (framework_tests/BUILD.bazel). *Rejected:* each crossing its own 1 %
+(a member's crossings could add up past the rule); a statement per block that
+keeps the metal off (the intent states it already); the waiver per shape or per
+variant (the reason is the group's, and a variant's sizes state nothing); the
+keep-off as a check after the solve alone (the solve places the shapes, so only
+it can keep them off); a spec-aware term (the lowering models no spec).
+
+**The lowering keeps other nets' routing off a placed block's matched gates, as
+it keeps it off a leaf's: from the rows' records of the block's groups, held by
+default within what of MP.10's 1 % the block's own drawing leaves, none where
+that drawing already falls short, and waived, or stated the same metal of, by a
+statement that names the group whole by its members' paths.** A parent's
+lowering saw only its own module's groups, so a child's precise pair under the
+parent's straps surfaced only in the matching test, and it took a child's finger
+whose three nets the parent joins to one of its own MOSFET's terminals for that
+MOSFET. The rows record each placed block's groups and the channels that its
+cells draw ("A row of cells records the matched groups of the blocks that it
+places, ..."), which the lowering reads (keep_off.rs; matched gates design, MR
+C):
+
+- **Its own and the records.** The layout's own gates are recognised among the
+  shapes drawn before the routing less the placed channels
+  (`Rows.placed_channels`), each a diffusion shape of no net at a recorded
+  rectangle, by the identity that the placing step recorded; a layout that
+  places no block has none, so no leaf changes. A placed block's gates are its
+  record's, where the rows put them, moving with the record's row and that row's
+  frame; its group is named as the matching test names it, "no unrelated
+  conductors over XC:M1/M2".
+- **The share before the routing** of a record's member is measured as the
+  matching test measures it: the union, over its channels, of the conductors of
+  the predicate above, metal and a net's diffusion, taps and poly, of nets other
+  than its own in the layout's names (`MatchedMember.nets`), the channel's own
+  diffusion, of no net, aside, counted only where it moves with the gates
+  (below). A parent only joins a child's nets, so it is at most the child's own.
+- **The budget is the group's.** Where every member is at 1 % or under before
+  the routing, each member's crossings may cover 1 % less its own share, as a
+  leaf's; where any member is over, no member's may cover anything (`zero`). So
+  the parent never makes a child's shortfall its own (verification.md, "A placed
+  block's groups are measured in the parent, ..."): a child at 2 % on M1 and 0 %
+  on M2 is left so, where a budget per member would let M2 take 0.5 % and charge
+  the group's shortfall to the parent. The drawing holds each member so where
+  the rows stand (`check_held`): within 1 %, or within what shapes that move
+  with its gates covered before the routing where that is more, of a group that
+  passed; and within its inherited union, the child's own metal, of one that
+  fell short, so that an unchanged shortfall passes and a worsened one is
+  refused, where an absolute 1 % would refuse the child left as it was. A
+  layout's own groups keep their budget per member. Crossings are summed per
+  member, at least their union.
+- **Layers that the child fills.** On a layer that the PDK fills
+  (`proofs::fill_ring`) and the record's cell doesn't leave open, a gate within
+  what of the cell its fill reaches (`Reserving::regions`, the region, not the
+  cell's box) needs no keep-off for a footprint on that layer, on the cell's
+  pins too (`Gate.filled`): the reservation holds the footprint off the region
+  or within one of the row's pins ("A row of cells' cells hold the routing's
+  metal off the layers that they fill, ..."), where it is on the pin's net, as
+  the check of shorts holds apart, which `on_pin`'s geometry doesn't, and covers
+  nothing that the pin doesn't. It is decided per footprint and layer: a gate in
+  the margin that the fill doesn't reach stays held, and a via's pad on an open
+  or unfilled layer stays held, where its lower pad sits on a pin. A cell no
+  wider or no taller than twice the ring has no region on the layer, so a child
+  that leaves nothing open can still add choices, as on gf180mcuD, whose metals'
+  fill keeps 6 um at a block's edge.
+- **Layers that the child leaves open.** The record's gates are held as a
+  leaf's. A parent's pad on a child's pin there, over a held gate, of a net
+  unrelated to the member, is counted twice, in the share before the routing, as
+  the pin's metal, and as a crossing, though it covers no more than the pin:
+  conservative, as the solve counts each shape alone, and the drawing measures
+  the union.
+- **Each drawing's waiver covers its own routing.** A waiver names the group
+  whole by its members' paths, `allow_unrelated_conductors(["XC/M1", "XC/M2"])`,
+  as a leaf's names its members, and lifts only this drawing's keep-off; a
+  child's own waiver lifts only the child's ("Waivers of a matched group across
+  a cut"). `same_metal` by paths takes the record's gates; it measures the
+  finished group's whole coverage, every drawing's metal, the child's among it,
+  so the child's own metal over a gate is a conflict under `"none"` at once and
+  counts in `"equal"`'s shares. A statement's members are one group, the
+  layout's own by their names or one placed block's by their paths, never both,
+  which one function checks for the lowering and `Layout.state`
+  (`statements::matched_statement_problem`).
+- **Metal drawn before the routing, invariant and movable.** A shape drawn
+  before the routing moves with its row and frame, and a guard ring's piece's
+  top with the next row (`shape_tops`). Its overlap with a gate is invariant
+  where both move with the same row and the same frame and its top stands by its
+  own row, or both are fixed (`Moves::invariant`, by the variables, as every
+  pass names them, so that the decide and the draw passes hold the same rows); a
+  record's gate and its child's metal always are. Over a record's gates only
+  invariant overlaps count in the share before the routing and in equal
+  coverage's fixed area (`Gate::counts_before`): a parent's shape that the solve
+  may move off them doesn't count, and one that a move brings over them the
+  drawing checks where the rows stand, under `"none"` (`check_kept_off`), under
+  equal coverage by the union, and for no unrelated conductors by `check_held`.
+  Over the layout's own gates everything that stands there where the pass places
+  the rows counts, as it did before the records reached the keep-off, so that no
+  leaf's solve changes: counted only where it moves with the gate, a fixed shape
+  over 0.5 % of a gate in a row let a crossing take a whole 1 % more, which the
+  drawing's check then refused (!1058's review). Under `"none"` an invariant
+  overlap is a conflict at once, a row of the solve's that none holds, naming
+  the shape, the gate, the statement and, over a record's gate, the row of
+  cells' bound, which a client places, as equal coverage's shares that nothing
+  can bring together are; a refusal carries no places.
+- **Places.** A conflict over a placed block's gates says where it stands, "in
+  XC of row.cells", and names the row of cells' bound, and of a statement by
+  paths the statement, every row of its, its choices', its budget's and equal
+  coverage's shares' and places' among them, which the expansion's provenance
+  places (`Expanded.provenance`), so that a diagram's error gives their lines.
+  The drawing's refusals, of a movable overlap and of `check_held`, are
+  `LayoutError`s, which carry no places.
+
+Measured: the DAC comparator, the buffer and the parent fixtures of the resistor
+preamplifier and the voltage divider draw byte for byte, their goldens unmoved
+and none refused: no parent's routing stands over its records' gates, of XC's
+three groups and the preamplifier's pair, and the buffer and the divider record
+none; each lowering took as long within a few tenths of a second (matched gates,
+MR C's description). *Rejected:*
+
+- a remaining budget per member for a placed group that already falls short (it
+  lets the parent's routing worsen a child's failure, which the matching test
+  then charges to the parent);
+- an absolute 1 % at the drawing for every placed group (it refuses a child at 2
+  % and 0 % that the parent left as it was), or the invariant union alone (it
+  misses what moved over the gates);
+- the keep-off on a filled layer's pins (it charges the pin twice, and refuses a
+  pad on a pin over a group with no budget);
+- recognising the layout's own gates outside every placed block's box (it infers
+  provenance where the placing step records it);
+- refusing every overlap with metal drawn before the routing in the first
+  request (an overlap between shapes of different rows or frames can vanish
+  where a gap widens, and one can appear);
+- the overlaps' invariance by the rows that a pass pins (the decide pass frees
+  rows that the draw pass pins, so their solves would differ);
+- the invariant-only share over the layout's own gates too (a shape that no row
+  owns over a gate in a row would leave the solve a budget that the drawing's
+  check refuses, and leaves' solves would change);
+- a child's waiver or `same_metal` binding its placer (the child's reason
+  explains its own drawing, not the parent's wire; the parent states its own);
+- landing the default hold before a parent can waive it by path (a hold that no
+  parent can lift; B, C and D land in one train).
 
 ## Stick diagrams
 
