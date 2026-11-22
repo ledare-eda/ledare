@@ -19,7 +19,7 @@ from ledare import units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells
-from ledare.layout.cell import Cell
+from ledare.layout.cell import AllowUnrelatedStatement, Cell
 from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -687,6 +687,30 @@ def _contacted_bar(block: Block, contact: int) -> Cell:
 def _shapes_rules(block: Block, cell: Cell) -> dict[str, verification_pb2.MatchingRule]:
     cell.freeze()
     return _measured(block, cell, "gf180mcuD")
+
+
+class WaiverTest(unittest.TestCase):
+    def test_the_report_names_a_groups_waiver(self) -> None:
+        """A precise pair asks for no unrelated conductors. The cell's
+        waiver of that keep-off for the pair, as `Layout.finish` records a
+        statement of `allow_unrelated_conductors` (`Cell.
+        allow_unrelated_conductors`), its members in any order, is named
+        with the group, by its reason, which the sign-off table shows; one
+        of other members, or none, names nothing."""
+        why = "the column of x stands where its contact does"
+        pdk = pdk_lib.load("gf180mcuD")
+        block = _pair(pdk, 4)
+        for waived, allowed in ((("M2", "M1"), why), (("M1", "M0"), ""), ((), "")):
+            with self.subTest(waived=waived):
+                layout_ = Layout(block, pdk)
+                layout_.place_rows(*PLAIN)
+                if waived:
+                    layout_.cell.allow_unrelated_conductors = [
+                        AllowUnrelatedStatement(waived, why)
+                    ]
+                layout_.cell.freeze()
+                (group,) = _report(layout_.cell, block.package, pdk.name).groups
+                self.assertEqual(group.allowed, allowed)
 
 
 class ShapesTest(unittest.TestCase):

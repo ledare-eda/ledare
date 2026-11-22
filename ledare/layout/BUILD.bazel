@@ -2204,6 +2204,45 @@ py_test(
     ],
 )
 
+# A matched pair and a row below it, for the tests of what keeps metal off
+# the pair's gates (matched_pair_case.py): routing/lowering's
+# matched_gates_test and same_metal_test.
+py_library(
+    name = "matched_pair_case",
+    testonly = True,
+    srcs = ["matched_pair_case.py"],
+    deps = [
+        ":layout",
+        "//ledare:units",
+        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+    ],
+)
+
+# finish's check of the same metal over a matched group's gates against the
+# drawn cell (same_metal_test.py), on the matched pair's graph kept as text.
+# Small: it took 1.5 s in a run of //ledare/... and //framework_tests/... that
+# started at a 1-minute load near 54 on 32 cores (2026-11-21); four times that,
+# 6 s, is within small's 60 s.
+py_test(
+    name = "same_metal_test",
+    size = "small",
+    srcs = ["same_metal_test.py"],
+    data = [":kept_graphs"],
+    deps = [
+        ":layout",
+        ":matched_pair_case",
+        ":techniques",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_texts",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+    ],
+)
+
 # Parameters that state single cuts, for layout_test.
 proto_library(
     name = "layout_test_proto",
@@ -2311,14 +2350,16 @@ py_test(
     ],
 )
 
-# The graphs that stated_techniques_test and abutting_pins_test keep as text,
-# which the pictures' kept_graphs writes and kept_graphs_test holds to their
-# pictures until 7h.
+# The graphs that stated_techniques_test, abutting_pins_test, same_metal_test
+# and routing/lowering's matched_gates_test keep as text, which the pictures'
+# kept_graphs writes and kept_graphs_test holds to their pictures until 7h.
 filegroup(
     name = "kept_graphs",
     testonly = True,
     srcs = [
         "testdata/edges_sides.txtpb",
+        "testdata/matched_fixed.txtpb",
+        "testdata/matched_free.txtpb",
         "testdata/shielded.txtpb",
         "testdata/shielded_strapped.txtpb",
         "testdata/supplies_jogged.txtpb",

@@ -8905,6 +8905,69 @@ provenance:
   same_metal(["M3", "M4"], coverage = "none"): same_metal.stk:17:9: the statement same_metal(["M3", "M4"], coverage = "none")
   row.load: same_metal.stk:10:17: the bound of `load`, as the rows place it
 
+== same_metal_equal.stk
+nodes:
+  pin load.vdd.sd.3 source load.vdd.sd.3 native_area auto
+  pin top/load.vdd.sd.3 source top.rail native_area off
+  pin load.vdd.sd.4 source load.vdd.sd.4 native_area auto
+  pin top/load.vdd.sd.4 source top.rail native_area off
+  pin load.vdd.sd.5 source load.vdd.sd.5 native_area auto
+  pin top/load.vdd.sd.5 source top.rail native_area off
+  pin load.outn.sd.1 source load.outn.sd.1 native_area auto
+  via t_outn.outn/load.outn.sd.1.via m1 to m2
+  pin load.outn.gate.0 source load.outn.gate.0 native_area auto
+  via t_outn.outn/load.outn.gate.0.via m1 to m2
+  pin load.outp.sd.2 source load.outp.sd.2 native_area auto
+  via t_outp.outp/load.outp.sd.2.via m1 to m2
+segments:
+  top/load.vdd.sd.3.strap on m1: load.vdd.sd.3 up to top/load.vdd.sd.3
+  top/load.vdd.sd.4.strap on m1: load.vdd.sd.4 up to top/load.vdd.sd.4
+  top/load.vdd.sd.5.strap on m1: load.vdd.sd.5 up to top/load.vdd.sd.5
+  t_outn.outn/load.outn.sd.1.escape on m1: load.outn.sd.1 down to t_outn.outn/load.outn.sd.1.via
+  t_outn.outn/load.outn.gate.0.escape on m1: load.outn.gate.0 down to t_outn.outn/load.outn.gate.0.via
+  t_outn.outn/load.outn.sd.1-load.outn.gate.0 on m2: t_outn.outn/load.outn.sd.1.via right to t_outn.outn/load.outn.gate.0.via
+  t_outp.outp/load.outp.sd.2.escape on m1: load.outp.sd.2 down to t_outp.outp/load.outp.sd.2.via
+accesses:
+  t_outn.outn/load.outn.sd.1 of load.outn.sd.1 at t_outn.outn/load.outn.sd.1.via down, envelope [t_outn.outn/load.outn.sd.1.via]
+  t_outn.outn/load.outn.gate.0 of load.outn.gate.0 at t_outn.outn/load.outn.gate.0.via down, envelope []
+  t_outp.outp/load.outp.sd.2 of load.outp.sd.2 at t_outp.outp/load.outp.sd.2.via down, envelope [t_outp.outp/load.outp.sd.2.via]
+orders:
+  above(t_outn, t_outp)/t_outn.outn/load.outn.sd.1-load.outn.gate.0/t_outp.outp/load.outp.sd.2.via: t_outn.outn/load.outn.sd.1-load.outn.gate.0 above t_outp.outp/load.outp.sd.2.via on m2, own, labelled above(t_outn, t_outp)
+  above(load, t_outn)/row.load/t_outn.outn/load.outn.sd.1-load.outn.gate.0: row.load above t_outn.outn/load.outn.sd.1-load.outn.gate.0, own, labelled above(load, t_outn)
+  above(load, t_outp)/row.load/t_outp.outp/load.outp.sd.2.via: row.load above t_outp.outp/load.outp.sd.2.via, own, labelled above(load, t_outp)
+same metals:
+  same_metal(["M3", "M4"], coverage = "equal"): [M3, M4] coverage equal
+statements:
+  same metal [M3, M4] coverage equal
+provenance:
+  load.vdd.sd.3: same_metal_equal.stk:9:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.3: same_metal_equal.stk:9:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.vdd.sd.4: same_metal_equal.stk:9:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.4: same_metal_equal.stk:9:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.vdd.sd.5: same_metal_equal.stk:9:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.5: same_metal_equal.stk:9:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.outn.sd.1: same_metal_equal.stk:11:46: one of `load`'s contacts of "outn"
+  t_outn.outn/load.outn.sd.1.via: same_metal_equal.stk:11:46: the via of the wire of "outn" on `t_outn` over one of `load`'s contacts of "outn"
+  load.outn.gate.0: same_metal_equal.stk:11:70: one of `load`'s gate straps of "outn"
+  t_outn.outn/load.outn.gate.0.via: same_metal_equal.stk:11:70: the via of the wire of "outn" on `t_outn` over one of `load`'s gate straps of "outn"
+  load.outp.sd.2: same_metal_equal.stk:12:46: one of `load`'s contacts of "outp"
+  t_outp.outp/load.outp.sd.2.via: same_metal_equal.stk:12:46: the via of the wire of "outp" on `t_outp` over one of `load`'s contacts of "outp"
+  top/load.vdd.sd.3.strap: same_metal_equal.stk:9:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/load.vdd.sd.4.strap: same_metal_equal.stk:9:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/load.vdd.sd.5.strap: same_metal_equal.stk:9:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  t_outn.outn/load.outn.sd.1.escape: same_metal_equal.stk:11:46: the escape from one of `load`'s contacts of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/load.outn.gate.0.escape: same_metal_equal.stk:11:70: the escape from one of `load`'s gate straps of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/load.outn.sd.1-load.outn.gate.0: same_metal_equal.stk:11:33: a piece of the wire of "outn" on `t_outn`
+  t_outp.outp/load.outp.sd.2.escape: same_metal_equal.stk:12:46: the escape from one of `load`'s contacts of "outp" to the wire of "outp" on `t_outp`
+  t_outn.outn/load.outn.sd.1: same_metal_equal.stk:11:46: the access from the wire of "outn" on `t_outn` to one of `load`'s contacts of "outn"
+  t_outn.outn/load.outn.gate.0: same_metal_equal.stk:11:70: the access from the wire of "outn" on `t_outn` to one of `load`'s gate straps of "outn"
+  t_outp.outp/load.outp.sd.2: same_metal_equal.stk:12:46: the access from the wire of "outp" on `t_outp` to one of `load`'s contacts of "outp"
+  above(t_outn, t_outp)/t_outn.outn/load.outn.sd.1-load.outn.gate.0/t_outp.outp/load.outp.sd.2.via: same_metal_equal.stk:12:17: the order of `t_outn` above `t_outp`, as the frame's lines write them and both have wires on m2
+  above(load, t_outn)/row.load/t_outn.outn/load.outn.sd.1-load.outn.gate.0: same_metal_equal.stk:11:17: the order of `t_outn` below `load`, the nearest band above it in `rows`
+  above(load, t_outp)/row.load/t_outp.outp/load.outp.sd.2.via: same_metal_equal.stk:12:17: the order of `t_outp` below `load`, the nearest band above it in `rows`
+  same_metal(["M3", "M4"], coverage = "equal"): same_metal_equal.stk:17:9: the statement same_metal(["M3", "M4"], coverage = "equal")
+  row.load: same_metal_equal.stk:10:17: the bound of `load`, as the rows place it
+
 == shared_too_near.stk
 nodes:
   pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
