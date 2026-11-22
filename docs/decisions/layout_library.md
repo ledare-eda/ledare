@@ -702,27 +702,30 @@ MetalTop all of them (MT.2b, as the package's own deck codes it,
 drc/gf180mcuD/sections/metal.drc). spacing_tests.rs holds the cases to what DRC
 found of each: a plate drawn whole, in two and in five pieces, a stub's tip past
 the halo, a side held within it, and an island at the halo's corner, clean with
-its bottom edge inside the PDK's halo and found 10 nm past it. The lowering's
-orders and proof read each rectangle by its own width, and the stub is what they
-miss. The wide metal's space otherwise, of a wide shape itself and where the
-decks space the opened wide region alone (gf180mcuD's M1.2b to M4.2b, where a
-stub keeps the layer's space), stays DRC's. *Rejected:* only LVS; KLayout's
-LayoutToNetlist (it reports clusters of shapes rather than which nets meet, and
-needs a KLayout layout); every wide metal's space (a DRC of Ledare's own, where
-the decks' measures differ by PDK; the stub is the lowering's hole, and the
-descriptor says how the decks hold a stub); a stub held whole on every layer
-that holds wide metal (on gf180mcuD's lower metals it would refuse what DRC
-passes, and on sky130A a stub's metal past its halo, as a 1 um stub's end 0.395
-um from an island, which m3.3c doesn't find); the halo grown from a shape wide
-both ways (a plate drawn in pieces, a 4 um m3 plate and a flush 0.5 um strip, is
-wide whole, and the stub beyond the strip, 0.395 um from an island, fails m3.3c,
-which it missed); a stub's rectangle clipped at the halo (it measures from a
-face that no metal has: a 1 um stub reaching 0.45 um past a 4 um plate, 0.31 um
-from an island beyond its tip, which DRC passes, stood 0.36 um from the clip);
-other metal's whole rectangle (an island at the halo's corner, its bottom edge
-within the PDK's halo, which the deck leaves to the wide region's own rule,
-stood 0.39 um from a stub's held edge, where DRC finds nothing); corner gaps and
-necks judged by pairs of shapes (a third shape can move a concave corner of two
+its bottom edge inside the PDK's halo and found 10 nm past it.
+`spacing::wide_pieces` is the reading that the lowering's proof shares: what the
+routing's lowering draws keeps it on gf180mcuD's m5 and refuses it on sky130A
+(routing.md, "An order keeps a shape's wide-metal space ..."), so the check
+names a stub that other metal makes, of a cell or of direct drawing. The wide
+metal's space otherwise, of a wide shape itself and where the decks space the
+opened wide region alone (gf180mcuD's M1.2b to M4.2b, where a stub keeps the
+layer's space), stays DRC's. *Rejected:* only LVS; KLayout's LayoutToNetlist (it
+reports clusters of shapes rather than which nets meet, and needs a KLayout
+layout); every wide metal's space (a DRC of Ledare's own, where the decks'
+measures differ by PDK; the stub is the lowering's hole, and the descriptor says
+how the decks hold a stub); a stub held whole on every layer that holds wide
+metal (on gf180mcuD's lower metals it would refuse what DRC passes, and on
+sky130A a stub's metal past its halo, as a 1 um stub's end 0.395 um from an
+island, which m3.3c doesn't find); the halo grown from a shape wide both ways (a
+plate drawn in pieces, a 4 um m3 plate and a flush 0.5 um strip, is wide whole,
+and the stub beyond the strip, 0.395 um from an island, fails m3.3c, which it
+missed); a stub's rectangle clipped at the halo (it measures from a face that no
+metal has: a 1 um stub reaching 0.45 um past a 4 um plate, 0.31 um from an
+island beyond its tip, which DRC passes, stood 0.36 um from the clip); other
+metal's whole rectangle (an island at the halo's corner, its bottom edge within
+the PDK's halo, which the deck leaves to the wide region's own rule, stood 0.39
+um from a stub's held edge, where DRC finds nothing); corner gaps and necks
+judged by pairs of shapes (a third shape can move a concave corner of two
 without widening their junction, which no pair shows, routing.md, "The lowering
 fills the gap between two shapes of one net ..."); the merged metal's edge pairs
 in Ledare's own geometry, not KLayout's checks copied and held to its answers

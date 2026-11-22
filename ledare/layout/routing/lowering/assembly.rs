@@ -1556,6 +1556,7 @@ fn near_pairs<S: Solver + Clone>(
         &read.continued,
     );
     let pieces = proofs::pin_pieces(&read.terminals, &read.base_shapes, &[]).0;
+    let widths = assembled.order_spaces.widths.clone();
     let given = sides::Near {
         tech: read.tech,
         ways: &assembled.pad_sets.kind_pads,
@@ -1565,6 +1566,7 @@ fn near_pairs<S: Solver + Clone>(
         sources: &sources,
         holding: &holding,
         pieces: &pieces,
+        widths: &widths,
     };
     let mut found = sides::near_sides(
         &mut assembled.constraints,
@@ -1768,10 +1770,12 @@ fn held_sides<S: Solver + Clone>(
     }
     let tech = read.tech;
     let rows = read.request.placed.native_rows.as_ref();
+    let widths = assembled.order_spaces.widths.clone();
     let spaces = sides::Spaces {
         tech,
         spaced: &read.spaced,
         clustered,
+        widths: &widths,
     };
     // Each side by its key, with the words of the first that held it.
     let mut seen: HashMap<SideKey, (statements::Relation, &str)> = HashMap::new();
@@ -1963,6 +1967,7 @@ fn sides_decided<S: Solver + Clone>(
         tech: read.tech,
         spaced: &read.spaced,
         clustered,
+        widths: &assembled.order_spaces.widths,
     };
     let mut keys: HashMap<SideKey, usize> = HashMap::new();
     let mut found: Vec<SideDecided> = Vec::new();

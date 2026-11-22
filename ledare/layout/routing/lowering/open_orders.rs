@@ -30,7 +30,7 @@ use graph_rust_proto::ledare::routing::{Graph, Segment, SpatialOrder};
 use lowered_rows::Object;
 use metric::{Conflict, Row, Solver};
 use num_bigint::BigInt;
-use placing::{Footprint, Wide, at, static_width};
+use placing::{Footprint, PieceWidths, Wide, at};
 use proofs::{Failed, Reserving, facing, one_conductor, proven};
 use request::{Request, Rule};
 use results::{Candidates, Clusters, Ruled, RuledOut, Way};
@@ -998,6 +998,9 @@ pub struct Candidating<'a> {
     pub extents: &'a Ordered<String, Vec<Footprint>>,
     pub object_joints: &'a Ordered<String, BTreeSet<String>>,
     pub reserving: &'a [Reserving],
+    /// The width at which a candidate reads each routed shape for its wide
+    /// metal's space (`placing::PieceWidths`).
+    pub widths: &'a PieceWidths,
 }
 
 /// The proof's failure as the completion's error (`failed`): its
@@ -1021,12 +1024,18 @@ pub struct Lack {
     pub second_layer: String,
 }
 
-/// The space that `f`'s layer's metal of its static width keeps
-/// (`Tech.wide_space`), `pair` the two shapes that it keeps apart: refused
-/// where the width passes the 64 bits in which the rules take it, before
-/// they take it.
-fn candidate_wide_space(tech: &Tech, f: &Footprint, pair: (&str, &str)) -> Result<i64, Error> {
-    let width = static_width(f);
+/// The space that `f`'s layer's metal keeps (`Tech.wide_space`) at the
+/// width at which the orders read it, its static width, or its piece's
+/// where its layer reads pieces (`widths`), `pair` the two shapes that it
+/// keeps apart: refused where the width passes the 64 bits in which the
+/// rules take it, before they take it.
+fn candidate_wide_space(
+    tech: &Tech,
+    widths: &PieceWidths,
+    f: &Footprint,
+    pair: (&str, &str),
+) -> Result<i64, Error> {
+    let width = widths.width(f);
     let Ok(taken) = i64::try_from(width) else {
         return Err(Error::Layout(format!(
             "the orders that a picture leaves open, of {} and {}: {}'s {}: {width} nm wide, \
@@ -1140,8 +1149,8 @@ fn order_candidates<S: Solver + Clone>(
         if a.layer == b.layer && tech.is_conductor(&a.layer) {
             let pair = (a.owner.as_str(), b.owner.as_str());
             gap = gap
-                .max(candidate_wide_space(tech, a, pair)?)
-                .max(candidate_wide_space(tech, b, pair)?);
+                .max(candidate_wide_space(tech, given.widths, a, pair)?)
+                .max(candidate_wide_space(tech, given.widths, b, pair)?);
         }
         if let Some(least) = spacings::least(given.spaced, a, b)
             && least.distance > gap
@@ -1564,6 +1573,7 @@ pub fn opened_orders<S: Solver + Clone>(
             extents: &given.order_spaces.extents,
             object_joints: given.object_joints,
             reserving: &reserving,
+            widths: &given.order_spaces.widths,
         },
     )?;
     let (found_forced, found_pairs) = (forced.clone(), pairs.clone());

@@ -416,3 +416,45 @@ fn facing_rectangles_report_space_and_common_extent_on_either_axis() {
         );
     }
 }
+
+#[test]
+fn a_piece_reads_its_widest_metal_where_the_decks_read_pieces() {
+    // On gf180mcuD's m5, whose decks hold a stub whole (`Layer.wide_stubs`): a plate
+    // segment 12 um wide from p to q, and a stub 1 um wide from q to a via
+    // v, whose pad is narrow; and apart, a wire of the same net, 1 um wide,
+    // from v2 to w, which no segment joins to them. The stub and v's pad at
+    // the plate's width, the wire at its own; on m4, which doesn't read
+    // pieces, the same segments at their own widths.
+    let gf180 = tech("gf180mcuD");
+    let fixed = |owner: &str, layer: &str, width: i64| {
+        at(
+            owner,
+            "$zero",
+            &shape(layer, (0, -width / 2, 50_000, width / 2), "x"),
+            BTreeSet::new(),
+        )
+    };
+    // And on sky130A's m3, whose decks hold a stub within a halo
+    // (`wide_stubs: HALO`), which a footprint doesn't tell: each at its own.
+    let sky = tech("sky130A");
+    for (tech, layer, expected) in [
+        (&gf180, "m5", [12_000, 12_000, 12_000, 1000]),
+        (&gf180, "m4", [12_000, 1000, 500, 1000]),
+        (&sky, "m3", [12_000, 1000, 500, 1000]),
+    ] {
+        let footprints = [
+            fixed("plate", layer, 12_000),
+            fixed("stub", layer, 1000),
+            fixed("v", layer, 500),
+            fixed("wire", layer, 1000),
+        ];
+        let joins = [
+            ("plate", "p", "q", layer),
+            ("stub", "q", "v", layer),
+            ("wire", "v2", "w", layer),
+        ];
+        let widths = PieceWidths::new(tech, joins, &footprints).expect("the rules");
+        let read: Vec<i128> = footprints.iter().map(|f| widths.width(f)).collect();
+        assert_eq!(read, expected, "{layer}");
+    }
+}

@@ -42,7 +42,7 @@ use graph_rust_proto::ledare::routing::{
 };
 use lowered_rows::{Frame, Object, Rows};
 use metric::{Held, Solver};
-use placing::{Expr, Footprint, Region, Wide, at, moving, static_width};
+use placing::{Expr, Footprint, PieceWidths, Region, Wide, at, moving};
 use proofs::{direction, separated, um};
 use request::Request;
 use results::{AccessBound, BoundSide, Clusters, CutChoice, LandingBound};
@@ -1178,6 +1178,10 @@ pub struct OrderSpaces<'a> {
     pub clustered: Clusters,
     pub gaps: RefCell<HashMap<GapKey, Option<i64>>>,
     pub wide: RefCell<HashMap<(String, i128), i64>>,
+    /// The width at which an order reads each routed shape for its wide
+    /// metal's space, its piece's where its layer reads pieces
+    /// (`placing::PieceWidths`).
+    pub widths: PieceWidths,
 }
 
 /// A shape's layer; an object's own, none of an object that stands for no
@@ -1223,8 +1227,9 @@ pub fn order_differences(
             return Ok(0);
         }
         // The rules take the width in 64 bits: refused past them, before
-        // they take it (`wide_space`).
-        let width = static_width(f);
+        // they take it (`wide_space`). A stub of a wide plate, where the
+        // decks hold the plate's merged metal wide whole, at the plate's.
+        let width = spaces.widths.width(f);
         let key = (f.layer.clone(), width);
         if let Some(&found) = spaces.wide.borrow().get(&key) {
             return Ok(found);

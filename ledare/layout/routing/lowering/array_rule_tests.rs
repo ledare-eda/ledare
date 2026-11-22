@@ -967,6 +967,7 @@ fn a_geometric_array_order_reaches_the_grid_boundary_before_the_gap_message() {
                 clustered: Clusters::default(),
                 gaps: Default::default(),
                 wide: Default::default(),
+                widths: Default::default(),
             };
             let graph = Graph {
                 orders: vec![SpatialOrder {

@@ -22,7 +22,7 @@ use constraints::Constraints;
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use metric::Solver;
-use placing::{Expr, Footprint, Wide};
+use placing::{Expr, Footprint, PieceWidths, Wide};
 use results::{Clusters, Way};
 use shapes::Shape;
 use spacings::Asked;
@@ -253,6 +253,9 @@ pub struct Near<'a> {
     pub sources: &'a Ordered<String, String>,
     pub holding: &'a Holding,
     pub pieces: &'a Ordered<String, usize>,
+    /// The width at which a pad's side reads each routed shape for its wide
+    /// metal's space (`placing::PieceWidths`).
+    pub widths: &'a PieceWidths,
 }
 
 /// The pads of the vias whose cuts the solve chooses, each with the ways of
@@ -376,7 +379,15 @@ fn near_pair<S: Solver + Clone>(
             return Ok(None);
         }
     }
-    let gap = gap(tech, given.spaced, given.clustered, p, q, drawn.is_some())?;
+    let gap = gap(
+        tech,
+        given.spaced,
+        given.clustered,
+        given.widths,
+        p,
+        q,
+        drawn.is_some(),
+    )?;
     if gap == 0 {
         return Ok(None);
     }
@@ -494,6 +505,7 @@ pub fn gap(
     tech: &Tech,
     spaced: &Asked,
     clustered: &Clusters,
+    widths: &PieceWidths,
     p: &Footprint,
     q: &Footprint,
     drawn: bool,
@@ -504,12 +516,12 @@ pub fn gap(
             "{}'s pads near {} ({}, {})",
             p.owner, q.owner, q.layer, q.net
         );
-        gap = gap.max(placing::wide_space(
-            tech,
-            &q.layer,
-            placing::static_width(q),
-            &what,
-        )?);
+        // `q` at its width, its piece's where its layer reads pieces, and
+        // the pad at its piece's there, as a stub of a wide plate keeps the
+        // plate's space; a pad's own width, its one cut's, is narrow.
+        gap = gap
+            .max(placing::wide_space(tech, &q.layer, widths.width(q), &what)?)
+            .max(placing::wide_space(tech, &p.layer, widths.width(p), &what)?);
     }
     if let Some(least) = spacings::least(spaced, p, q)
         && least.distance > gap
@@ -555,6 +567,7 @@ pub struct Spaces<'a> {
     pub tech: &'a Tech,
     pub spaced: &'a Asked,
     pub clustered: &'a Clusters,
+    pub widths: &'a PieceWidths,
 }
 
 /// Whether a pad on `layer` keeps a space from a shape on `other`, the
@@ -585,7 +598,15 @@ pub fn stated(
     let mut held = Vec::new();
     for p in pads {
         for &(q, drawn) in shapes {
-            let gap = gap(spaces.tech, spaces.spaced, spaces.clustered, p, q, drawn)?;
+            let gap = gap(
+                spaces.tech,
+                spaces.spaced,
+                spaces.clustered,
+                spaces.widths,
+                p,
+                q,
+                drawn,
+            )?;
             held.push(sides_of(p, q, gap, why).swap_remove(k));
         }
     }
@@ -632,7 +653,15 @@ pub fn key_relation(
     let mut every: Vec<Vec<Wide>> = Vec::new();
     for p in pads {
         for &(q, drawn) in shapes {
-            let gap = gap(spaces.tech, spaces.spaced, spaces.clustered, p, q, drawn)?;
+            let gap = gap(
+                spaces.tech,
+                spaces.spaced,
+                spaces.clustered,
+                spaces.widths,
+                p,
+                q,
+                drawn,
+            )?;
             every.push(sides_of(p, q, gap, ""));
         }
     }
