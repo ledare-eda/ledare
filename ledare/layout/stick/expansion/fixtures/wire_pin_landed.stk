@@ -1,0 +1,31 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(
+                    "M1 M2",
+                    above = [t := track(wire("mid", [contacts(chain, "mid"), a, b], pin = [a, b]))],
+                    sd = "up",
+                ),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(chain, body),
+                a := column("mid", to = "top"),
+                b := column("mid", to = "top"),
+                right_end(chain, body),
+            ],
+            rows = [
+                chain := resistors("R1 R2", body := rail("vss"), turned = ["R1"]),
+            ],
+        ),
+    ],
+    align = "top",
+)

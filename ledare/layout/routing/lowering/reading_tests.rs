@@ -263,6 +263,22 @@ fn cases() -> Vec<(&'static str, &'static str, Edit)> {
         ("an export of a rail's pieces and its pin", "sky130A", |m| {
             export_parts(m, "vss", "c", &["r"])
         }),
+        (
+            "an export of a straight run's segments in turn",
+            "sky130A",
+            |m| export_parts(m, "x", "w", &["z"]),
+        ),
+        ("an export of two straight runs' segments", "sky130A", |m| {
+            export_parts(m, "x", "w", &["t"])
+        }),
+        (
+            "an export of a straight run's segments with one between",
+            "sky130A",
+            |m| {
+                split_wire(m);
+                export_parts(m, "x", "w", &["z2"])
+            },
+        ),
         ("an export's part that is no rail's", "sky130A", |m| {
             export_parts(m, "vss", "c", &["r", "pa"])
         }),
@@ -355,6 +371,17 @@ fn export_parts(m: &mut lowering::Request, net: &str, segment: &str, parts: &[&s
 
 /// `m`'s continuation of the rail, c, from r to the edge, in two: c from r
 /// to a junction, m, and c2 on from there to the edge, both continuing it.
+/// z split at a junction n of its own into z, from u to n, and z2, from n
+/// to k: x's straight run w, z, z2, three segments in turn.
+fn split_wire(m: &mut lowering::Request) {
+    let g = graph(m);
+    g.nodes.push(junction("n", "m2", false));
+    let z = g.segments.iter_mut().find(|s| s.name == "z").expect("z");
+    z.end = "n".into();
+    g.segments
+        .push(segment("z2", "m2", "n", "k", RIGHT, 0, false));
+}
+
 fn split_continuation(m: &mut lowering::Request) {
     let g = graph(m);
     g.nodes.push(junction("m", "m1", false));
@@ -470,58 +497,75 @@ const EXPECTED: &[(&str, &str)] = &[
         "an export of a rail's pieces and its pin",
         "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
     ),
+    // Two segments of x's one straight run, w and z, in turn: one pin, read
+    // as before, the export no field of the reading's.
+    (
+        "an export of a straight run's segments in turn",
+        "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
+    ),
+    // t is a straight run of its own: w's and t's would be two rectangles.
+    (
+        "an export of two straight runs' segments",
+        "refused LayoutError: the export of x at w with t: t isn't of w's straight run; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
+    ),
+    // w and z2 of x's straight run w, z, z2, without z between them: two
+    // rectangles, with a gap where z would stand.
+    (
+        "an export of a straight run's segments with one between",
+        "refused LayoutError: the export of x at w with z2: they aren't segments of their straight run in turn, with none between; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
+    ),
     // pa is a pin of x's window, no rail's.
     (
         "an export's part that is no rail's",
-        "refused LayoutError: the export of vss at c with r, pa: pa is a pin of pa, which is no rail; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with r, pa: pa is a pin of pa, which is no rail; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // z is a plain wire.
     (
         "an export's part that continues no rail",
-        "refused LayoutError: the export of vss at c with r, z: z continues no rail; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with r, z: z continues no rail; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // nothing is no node or segment.
     (
         "an export's part that the graph lacks",
-        "refused LayoutError: the export of vss at c with r, nothing: nothing is no pin or segment of the graph; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with r, nothing: nothing is no pin or segment of the graph; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // The rail's metal is vss's, the export x's.
     (
         "an export's parts on another net",
-        "refused LayoutError: the export of x at c with r: c is on vss; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of x at c with r: c is on vss; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // c is the export's segment and among its parts.
     (
         "an export's part twice",
-        "refused LayoutError: the export of vss at c with r, c: c comes twice; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with r, c: c comes twice; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // c2 continues the rail from c's end, but c isn't among the members: a
     // gap would stand between the rail and c2.
     (
         "an export's parts with a member missing",
-        "refused LayoutError: the export of vss at c2 with r: c2 runs on from m, the end of no other member; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c2 with r: c2 runs on from m, the end of no other member; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // c and c2 run on from the rail, which no member stands for.
     (
         "an export's parts with no pin of the rail",
-        "refused LayoutError: the export of vss at c with c2: no pin of its rail is among them; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with c2: no pin of its rail is among them; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // r2 is a pin of the upper row's rail, also vss's: two rails, two
     // rectangles.
     (
         "an export's parts of two rails of its net",
-        "refused LayoutError: the export of vss at c with r, r2: r2 is of upper.rail, but c of tap.rail; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with r, r2: r2 is of upper.rail, but c of tap.rail; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // `run` would take in c's straight run, which the parts don't list.
     (
         "an export's parts with its run",
-        "refused LayoutError: the export of vss at c with r: it takes c's whole straight run too, which its parts don't name; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at c with r: it takes c's whole straight run too, which its parts don't name; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
     // A pin first has no run to take, which the drawing would refuse after
     // the solve.
     (
         "an export's parts with its run, a pin first",
-        "refused LayoutError: the export of vss at r with c: it takes r's whole straight run too, which its parts don't name; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, which make one rectangle",
+        "refused LayoutError: the export of vss at r with c: it takes r's whole straight run too, which its parts don't name; an export's parts are pins of one rail and segments that continue it, each from a pin of the rail or from the end of another member, or segments of one straight run in turn, which make one rectangle",
     ),
 ];
 

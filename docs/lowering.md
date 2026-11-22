@@ -142,16 +142,21 @@ wire is in, as the lowering draws it: a strap from the bottom edge to the top
 through vias is one pin, not one per wire (the inverter's supplies are straps).
 An export's `parts` make one pin with its segment, the rectangle that their
 shapes cover: pins of one rail and segments that continue it, each from a pin of
-the rail or from the end of another member, which the reading holds before any
-solve and the drawing checks again on the drawn shapes; a stick diagram's tap
-rail exported to both edges is one pin from edge to edge so, its pieces beyond
-its ends and its pin on the rail, which is all of the rail's metal. Each member
-is the export's: a pin among them needs no wire, and a member's boundary at the
-port's edge stands where `layout.pins_at` states the pin. An exported wire that
-a boundary ends at the edge where the schematic joins its port stands where the
-block's parameters state the port's pin (`layout.pins_at`): the lowering puts
-the boundary there, in its own solve, and a place that the other relations can't
-meet makes it infeasible. No other coordinate is stated rather than solved.
+the rail or from the end of another member; or segments of the segment's
+straight run in turn, none between and none a rail's, a contiguous stretch of
+it; which the reading holds before any solve and the drawing checks again on the
+drawn shapes. A stick diagram's tap rail exported to both edges is one pin from
+edge to edge so, its pieces beyond its ends and its pin on the rail, which is
+all of the rail's metal; and a wire's or a strap's pin between two columns
+landed among a set is the run from the set's first via to its last so, held a
+pad long as a whole, from the first member's start to the last's end, as a `run`
+export is, not each piece. Each member is the export's: a pin among them needs
+no wire, and a member's boundary at the port's edge stands where
+`layout.pins_at` states the pin. An exported wire that a boundary ends at the
+edge where the schematic joins its port stands where the block's parameters
+state the port's pin (`layout.pins_at`): the lowering puts the boundary there,
+in its own solve, and a place that the other relations can't meet makes it
+infeasible. No other coordinate is stated rather than solved.
 
 An exported pin is long enough for a parent to land on, wherever it is wide
 enough. The lowering holds each export's piece, its segment or with `run` its

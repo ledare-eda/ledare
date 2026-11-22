@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("vss", layer = "m2", to = "bottom"),
+                c := column("vss", layer = "m2", to = "bottom"),
+                b := column("vss", layer = "m2", to = "bottom"),
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    below = [
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                a,
+                                c,
+                                b,
+                                contacts(stages, "vss"),
+                                layer = "m1",
+                                to = ["right"],
+                                pin = [a, b],
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

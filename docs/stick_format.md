@@ -1808,7 +1808,7 @@ column; `"left"`, `"right"` or both on a rail or a wire.
 | -- | -- |
 | `pin = True` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
 | `pin = "top"` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
-| `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. |
+| `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
 
 A rail's `pin = True` with both edges in its `to` is one pin from the cell's
 left edge to its right, at the rail's height and as wide as it is across: its

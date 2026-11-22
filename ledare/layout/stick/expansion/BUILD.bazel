@@ -296,6 +296,8 @@ _FIXTURES = [
             "fixtures/strap_span_drawn.stk",
             "fixtures/strap_span_parent.stk",
             "fixtures/strap_width_rows.stk",
+            "fixtures/wire_pin_drawn.stk",
+            "fixtures/wire_pin_parent.stk",
         ],
     )
 ]
@@ -524,6 +526,7 @@ _LOWERED = [
     "cells_layers",
     "cells_lowered",
     "cells_outside_ends",
+    "cells_rail_pin_columns",
     "cells_over_terminal",
     "cells_reserved",
     "cells_through",
@@ -618,6 +621,7 @@ _LOWERED = [
     "unordered",
     "via_cuts",
     "width",
+    "wire_pin_landed",
 ]
 
 # A row of cells' statements drawn by the drawing step, `diagram.draw`, on
@@ -867,10 +871,14 @@ py_test(
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--child=$(rlocationpath fixtures/strap_span_drawn.stk)",
         "--parent=$(rlocationpath fixtures/strap_span_parent.stk)",
+        "--wire-child=$(rlocationpath fixtures/wire_pin_drawn.stk)",
+        "--wire-parent=$(rlocationpath fixtures/wire_pin_parent.stk)",
     ],
     data = [
         "fixtures/strap_span_drawn.stk",
         "fixtures/strap_span_parent.stk",
+        "fixtures/wire_pin_drawn.stk",
+        "fixtures/wire_pin_parent.stk",
         ":expansion_test_descriptors",
         ":stick_declarations",
         ":stick_expand",
