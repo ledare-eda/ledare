@@ -7619,10 +7619,18 @@ and most often a subcell's, is a device's terminal, which Stick couldn't state
 (the current mirror's `iin` and the OTA's `ibias` drew a column and a wire to
 it). `pin = True` exports each straight run of a strap side by side, as a
 wire's, and each piece of a strap one above the other or of a diode;
-`pin = [a, b]` the piece between two of its columns, two that differ. Its ends
-are the symmetry statements' pin ends, as a wire's are, a whole row's set at an
-end being the half's at that end. A strap's pin reaches no edge: on a port that
-a parent joins at an edge, another pin must reach it.
+`pin = [a, b]` the piece between two of its columns, two that differ. Where the
+columns land among the sets in its brackets (`Via.on`), the pin is the run's own
+pieces between the stops that they land between, which hold both landings
+wherever the lowering stands them, not a segment of its own over the run: the
+separation proof would hold such a segment apart from the pads at the run's
+stops, as shapes of one net that the routing doesn't join on that layer, which
+two resistor terminals one unit apart leave no room for on sky130A. That refusal
+of same-net shapes that overlap but that the routing doesn't join is the proof's
+known, conservative limit, which this leaves as it is. Its ends are the symmetry
+statements' pin ends, as a wire's are, a whole row's set at an end being the
+half's at that end. A strap's pin reaches no edge: on a port that a parent joins
+at an edge, another pin must reach it.
 
 - **The lone terminal's own metal is a parent's landing only where it holds a
   via's pad,** as the pin columns above are drawn a pad wide, checked by
@@ -7655,7 +7663,14 @@ form on every terminal (a transistor's window holds no pad, and a cell's pin no
 parent metal); the rule by the kind of device (sky130A's MIM bottom terminal is
 a passive's that holds no pad: the numbers are the PDK's); `pin` on a wire on
 one terminal alone (a wire is a track's, which the terminal alone doesn't need);
-a pin at an edge on a strap (a strap runs on to none).
+a pin at an edge on a strap (a strap runs on to none); a span of its own over
+the run between landed columns (refused, as above); splitting the run at the
+landings (it would fix their places among the sets' contacts, which brackets
+leave to the lowering); the separation proof taking what meets a run, or every
+chain of shapes of one net on a layer, as one conductor (the lowering's fix of
+the span: on `t3/lowering-joined-run-conductor`, it moved 16 drawings that drew
+already, a latch's capacitances out of their mirror images among them, and the
+chain the double tail's into two holes of m4 under m4.7's least area).
 
 **A stick diagram states cuts in the forms of today's statements, and its single
 cuts with no reason of their own: the block's BUILD gives the reason.**

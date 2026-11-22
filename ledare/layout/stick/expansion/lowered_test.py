@@ -68,6 +68,9 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 - strap_pins.stk: straps that are pins: a diode's and a strap between two
   rows' pieces, a strap beside a rail's piece between two columns, and a
   strap on one terminal alone, whose pin is the terminal's own metal;
+- strap_span_joined.stk: a strap's pin between two columns that land
+  among two resistors' bracketed terminals, the run's own piece between
+  their vias;
 - rail_landings.stk: a strap landing on each end of a rail, and one
   landing on a rail's end where its metal is taken on to a column beyond
   it, each held at its end;
@@ -2324,6 +2327,36 @@ class LoweredTest(unittest.TestCase):
                     {"mid", "outn", "outp", "vdd", "vss"},
                 )
 
+    def test_a_straps_pin_between_landings_is_its_runs_own_piece(self) -> None:
+        # `a` and `b` land on the strap's run among R1's and R2's `mid`
+        # terminals: the pin between them is the run's own piece between
+        # the two terminals' vias, which holds both landings, with no metal
+        # of its own over the run, which the separation proof would hold
+        # apart from the vias' pads, on sky130A too, where two resistor
+        # terminals one unit apart leave no room for it.
+        piece = "strap.mid.chain-b/chain.R1.b-chain.R2.a"
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, points = self.lowered("strap_span_joined", pdk)
+                self.assertEqual(
+                    [(e.net, e.segment) for e in graph.exports], [("mid", piece)]
+                )
+                (pin,) = [p for net, p in self.drawn.routed.pins if net == "mid"]
+                # The pin is the piece as drawn, on m2, from `a`'s landing
+                # to `b`'s and beyond.
+                drawn = [s for owner, s in self.drawn.shapes if owner == piece]
+                self.assertEqual(
+                    [(s.layer, s.rect) for s in drawn], [(pin.layer, pin.rect)]
+                )
+                self.assertEqual(pin.layer, "m2")
+                a, b = (
+                    points[next(n for n in points if n.startswith(f"{c}@"))][0]
+                    for c in ("a", "b")
+                )
+                self.assertLess(a, b)
+                self.assertLessEqual(pin.rect.x0, a)
+                self.assertGreaterEqual(pin.rect.x1, b)
+
     def test_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad(
         self,
     ) -> None:
@@ -2486,6 +2519,7 @@ def main() -> None:
         "--strap_width_rows",
         "--strap_pins",
         "--strap_pin_mim",
+        "--strap_span_joined",
         "--rail_landings",
         "--rail_landing_brackets",
         "--rail_landing_cuts",

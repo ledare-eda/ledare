@@ -152,18 +152,39 @@ impl<'a> Expander<'a> {
                     .collect()
             }
             Pin::Between(a, b) => {
-                let at = |this: &mut Self, column: Id| {
-                    let station = this.stations.get(&(column, run.line))?;
-                    made.stops.iter().position(|s| *s == station.name)
+                // Each column's stops on the run: its own, or of one landed
+                // among the sets in its brackets, the two that it lands
+                // between, as the lowering may stand it anywhere between
+                // them.
+                let at = |this: &mut Self, column: Id| -> Option<(usize, usize)> {
+                    let stop = |node: &str| made.stops.iter().position(|s| s == node);
+                    if let Some(station) = this.stations.get(&(column, run.line))
+                        && let Some(i) = stop(&station.name)
+                    {
+                        return Some((i, i));
+                    }
+                    let (_, first, last) = made.landed.iter().find(|(c, ..)| *c == column)?;
+                    let (i, j) = (stop(first)?, stop(last)?);
+                    Some((i.min(j), i.max(j)))
                 };
                 match (at(self, *a), at(self, *b)) {
-                    (Some(i), Some(j)) => {
-                        let (i, j) = (i.min(j), i.max(j));
+                    // A strap's pin between columns landed among the sets
+                    // in its brackets is the run's own pieces between the
+                    // stops that they land between, which hold both
+                    // landings wherever they stand: no metal of its own
+                    // over the run, which the separation proof would hold
+                    // apart from the run's end pads, as shapes of one net
+                    // that the routing doesn't join on that layer.
+                    (Some((i0, i1)), Some((j0, j1)))
+                        if run.wire.is_none() || (i0 == i1 && j0 == j1) =>
+                    {
+                        let (i, j) = (i0.min(j0), i1.max(j1));
                         made.pieces[i..j].iter().map(|(p, ..)| p.clone()).collect()
                     }
-                    // A column that lands among the sets in its brackets is
-                    // no stop of the run: the pin is a span of its own on
-                    // the run's layer, from the one left to the other.
+                    // A wire's column that lands among the sets in its
+                    // brackets is no stop of the run: the pin is a span of
+                    // its own on the run's layer, from the one left to the
+                    // other.
                     _ => self.span(range, run, *a, *b).into_iter().collect(),
                 }
             }
@@ -179,10 +200,11 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The span of a wire's or a strap's run, `run`, written at `range`,
-    /// between the joins of columns `a` and `b`, left to right as `columns`
-    /// places them, which a pin between them asks for where either lands
-    /// among the sets in its brackets: its name.
+    /// The span of a wire's run, `run`, written at `range`, between the
+    /// joins of columns `a` and `b`, left to right as `columns` places them,
+    /// which a pin between them asks for where either lands among the sets
+    /// in its brackets: its name. A strap's pin there is its run's own
+    /// pieces instead (`run_pin`).
     fn span(&mut self, range: Span, run: &Run, a: Id, b: Id) -> Option<String> {
         let place = |column: Id| self.lines.column.get(&column).copied();
         let (left, right) = if place(a) <= place(b) { (a, b) } else { (b, a) };
@@ -207,10 +229,6 @@ impl<'a> Expander<'a> {
                 self.variant.name(right)
             ),
         );
-        // A strap's own width sizes its pin's span as its pieces.
-        if let Some(width) = run.width {
-            self.size_last(width);
-        }
         Some(piece)
     }
 

@@ -1,0 +1,21 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                c_mid := column("mid", layer = "m5", to = "top", pin = "top"),
+                c_outp := column("outp", to = "top", pin = "top"),
+                left_end(x1),
+                right_end(x1),
+                c_vss := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                x1 := cells("X1"),
+            ],
+            straps = [
+                strap("mid", c_mid, contacts(x1, "mid"), layer = "m4"),
+                strap("outp", c_outp, contacts(x1, "outp"), layer = "m2"),
+                strap("vss", contacts(x1, "vss"), c_vss, layer = "m3"),
+            ],
+        ),
+    ],
+)
