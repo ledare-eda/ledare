@@ -57,7 +57,9 @@ steps in its process, Stick's programs as processes of their own, through
 `DiagramLayout`, which the build names to it by a reference
 (`DiagramLayout.of`, ledare/layout/references.py); a parent's diagram
 given its children's cells, which the tool draws first, as the build's
-draw step is given those that its children's layout actions drew.
+draw step is given those that its children's layout actions drew; and a
+diagram's subcells drawn first, level by level, then the block, at the
+depth that the reference gives (`drawn_with_subcells`).
 """
 
 from __future__ import annotations
@@ -908,6 +910,128 @@ def drawn(
     return Drawn(layout, draw(layout, parameters, native, expanded, diagram))
 
 
+def drawn_with_subcells(
+    programs: Programs,
+    diagram: Diagram,
+    variant: Variant,
+    block: Block,
+    pdk: Pdk,
+    children: ChildCells | None,
+    parameters: Message,
+    work: Path,
+    subcell_depth: int = 1,
+) -> Drawn:
+    """The layout of `block` on `pdk` drawn from `diagram` in `variant`,
+    given `children`, in `work`, as the build's actions draw it, its
+    subcells among it (stick_format.md, "Subcells"): the front end given
+    the subcells' directories (`declarations`, `Subcells`), at the block's
+    `subcell_depth`; each subcell of level 1 drawn on its own files, its
+    rows placed of its part, its derived source expanded and drawn, a
+    `Layout` of the block's whole circuit masked by its part
+    (`Layout.part`), whose cells' Library is all that the block reads of
+    it, as the build's chain of each subcell draws it (ledare/layout/
+    layout.bzl, `_subcells_level`); then the block's own layout, its
+    `Layout` given those subcells, their parts and cells
+    (`subcells`), drawn from its own layout's derived source. Each step
+    places the rows once, here, for its expansion and its lowering both,
+    as `drawn` does. A diagram without subcells draws as `drawn` draws it,
+    its derived source being the diagram itself, byte for byte, where it
+    has no note; the drawing is the same either way."""
+    given = Subcells(work / "subcells", work / "parts", work / "source")
+    declared, statements = work / "declarations.binpb", work / "statements.binpb"
+    declarations(programs, diagram, variant, declared, statements, subcell_depth, given)
+    # Each subcell's own drawing, as its chain's actions draw it.
+    cells = work / "level_1_cells"
+    for at in _level_one(given.directory):
+        drawn_cells = cells / at.name / "cells.binpb"
+        drawn_cells.parent.mkdir(parents=True)
+        library = _subcell_drawn(
+            programs, diagram, variant, block, pdk, children, parameters, at, work
+        )
+        drawn_cells.write_bytes(library.SerializeToString(deterministic=True))
+    layout = Layout(block, pdk, children, subcells(given.parts, cells))
+    own = Diagram(
+        derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
+    )
+    native = place(
+        layout,
+        parameters,
+        Declarations.FromString(declared.read_bytes()),
+        Statements.FromString(statements.read_bytes()),
+        diagram.block,
+    )
+    rows = work / "rows.binpb"
+    rows.write_bytes(rows_of(native))
+    output = work / "expanded.binpb"
+    expand(programs, own, variant, rows, output, subcells=given.parts)
+    expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
+    return Drawn(layout, draw(layout, parameters, native, expanded, own))
+
+
+def _level_one(directory: Path) -> list[Path]:
+    """The directories of level 1's subcells that the front end wrote in
+    `directory`, `level_1/<def>/`, none where it has no `level_1`: a
+    RuntimeError, before any is drawn, where one calls another
+    (`call.<callee>`), which the front end refuses at the depth of 1 that
+    is built, so that a callee there is a fault of Ledare's, as the build's
+    level refuses it (ledare/layout/layout.bzl, `_subcells_level`)."""
+    level = directory / "level_1"
+    found = sorted(level.iterdir()) if level.is_dir() else []
+    for at in found:
+        callees = sorted(
+            f.name.removeprefix("call.")
+            for f in at.iterdir()
+            if f.name.startswith("call.")
+        )
+        if callees:
+            raise RuntimeError(
+                f"the subcell {at.name} of level 1 calls {', '.join(callees)}, but "
+                "no level of the drawing is below it"
+            )
+    return found
+
+
+def _subcell_drawn(
+    programs: Programs,
+    diagram: Diagram,
+    variant: Variant,
+    block: Block,
+    pdk: Pdk,
+    children: ChildCells | None,
+    parameters: Message,
+    at: Path,
+    work: Path,
+) -> cell_pb2.Library:
+    """The cells' Library of the subcell whose files the front end wrote in
+    `at` (`level_1/<def>/`), drawn and finished as its chain's actions draw
+    it: of the block's whole circuit, masked by its part, its rows placed of
+    its declarations, its derived source expanded on them and drawn, its
+    diagnostics naming the subcell."""
+    part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
+    layout = Layout(block, pdk, children, part=part)
+    own = Diagram(
+        at / "source.stk",
+        diagram.descriptors,
+        diagram.pdks,
+        diagram.block,
+        subcell=part.name,
+    )
+    native = place(
+        layout,
+        parameters,
+        Declarations.FromString((at / "declarations.binpb").read_bytes()),
+        Statements.FromString((at / "rows_statements.binpb").read_bytes()),
+        diagram.block,
+    )
+    rows = work / f"{part.name}_rows.binpb"
+    rows.write_bytes(rows_of(native))
+    output = work / f"{part.name}_expanded.binpb"
+    expand(programs, own, variant, rows, output, part=at / "part.binpb")
+    expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
+    draw(layout, parameters, native, expanded, own)
+    return layout.cell.library(pdk.name)
+
+
 def schematic_generator(reference: str) -> Generator[Any]:
     """The schematic generator that `reference`, "module:function",
     names."""
@@ -933,6 +1057,7 @@ _FIELDS = (
     "declarations",
     "expand",
     "pdk_descriptors",
+    "subcell_depth",
 )
 
 
@@ -941,9 +1066,10 @@ class DiagramLayout:
     """A block's layout drawn from its stick diagram in a tool's or a
     test's process, as a layout generator of Python's draws one
     (`child_cells.Drawer`): `schematic`, the block's schematic generator,
-    `diagram` and `programs`. It draws the variant's files from the
-    schematic and the parameters, runs the build's four steps on them
-    (`drawn`), and finishes. A diagram that places blocks, in its rows of
+    `diagram`, `programs` and the block's `subcell_depth`. It draws the
+    variant's files from the schematic and the parameters, runs the build's
+    steps on them, each subcell's chain and then the block's
+    (`drawn_with_subcells`), and finishes. A diagram that places blocks, in its rows of
     cells, is given their cells, as a layout generator is
     (`child_cells.drawn`, which draws them first in the process): its
     `Layout` is made with them, and its rows of cells find each by its
@@ -955,6 +1081,9 @@ class DiagramLayout:
     schematic: Generator[Any]
     diagram: Diagram
     programs: Programs
+    # The block's `subcell_depth`, the levels of its diagram's subcells,
+    # which the front end reads (`ledare_block`).
+    subcell_depth: int = 1
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -971,9 +1100,10 @@ class DiagramLayout:
         (ledare/ledare.bzl, `_drawer_reference`): `stick:` and then
         `field=value` pairs joined by `;`, the block's schematic generator,
         "module:function", its label, its diagram's and its descriptor
-        set's paths, its PDKs, joined by commas, and Stick's programs' and
+        set's paths, its PDKs, joined by commas, Stick's programs' and
         pdk.proto's descriptor set's paths, each path found by `locate`, as
-        a test's runfiles find their rlocation paths. A ValueError where it
+        a test's runfiles find their rlocation paths, and its
+        `subcell_depth`, the levels of its subcells. A ValueError where it
         isn't one."""
         if not reference.startswith(PREFIX):
             raise ValueError(f"{reference} is no stick diagram's layout")
@@ -986,6 +1116,11 @@ class DiagramLayout:
         if set(given) != set(_FIELDS):
             missing = ", ".join(f for f in _FIELDS if f not in given)
             raise ValueError(f"{reference} lacks {missing}")
+        if not given["subcell_depth"].isdigit():
+            raise ValueError(
+                f"{reference}: subcell_depth={given['subcell_depth']} is no number "
+                "of levels"
+            )
         return DiagramLayout(
             schematic_generator(given["generator"]),
             Diagram(
@@ -999,6 +1134,7 @@ class DiagramLayout:
                 locate(given["expand"]),
                 locate(given["pdk_descriptors"]),
             ),
+            int(given["subcell_depth"]),
         )
 
     def __call__(
@@ -1034,16 +1170,27 @@ class DiagramLayout:
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Drawn:
         """The layout drawn afresh as `draw` draws it, with what the
-        lowering drew, for a tool or a test that inspects the routes."""
-        block = self.schematic(parameters, pdk)
-        self._check(block, children)
+        lowering drew, for a tool or a test that inspects the routes: its
+        subcells first, level by level, then the block, as the build's
+        actions draw them (`drawn_with_subcells`)."""
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
-        layout = Layout(block, pdk, children)
+        block = self.schematic(parameters, pdk)
+        self._check(block, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = variant_files(block, pdk, parameters, work, self.schematic.name)
-            return drawn(self.programs, self.diagram, variant, layout, parameters, work)
+            return drawn_with_subcells(
+                self.programs,
+                self.diagram,
+                variant,
+                block,
+                pdk,
+                children,
+                parameters,
+                work,
+                self.subcell_depth,
+            )
 
     def _check(self, block: Block, children: ChildCells | None) -> None:
         """A LayoutError, naming what to pass, where `children` lack the

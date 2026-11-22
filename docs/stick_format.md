@@ -313,10 +313,10 @@ layout(
   subcell by a chain of its own, and the block's layout places its cells
   ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A subcell's
   part is a cut of its block's circuit, ..." and "A diagram's subcells are drawn
-  by chains of their own, ..."). Without `--subcells`, as a tool that draws a
-  diagram in its process runs it, it refuses a diagram with a subcell at each
-  `def`; `stick_check`, the formatter and the track edits read and check such a
-  diagram whole.
+  by chains of their own, ..."), as a tool that draws a diagram in its process
+  draws them too, its steps run in the process. Without `--subcells`, it refuses
+  a diagram with a subcell at each `def`; `stick_check`, the formatter and the
+  track edits read and check such a diagram whole.
 
 ## Notes
 

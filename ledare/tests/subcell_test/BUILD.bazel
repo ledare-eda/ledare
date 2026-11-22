@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_block", "rules_for_tests", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
@@ -151,6 +151,42 @@ ledare_block(
     ),
     unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
+)
+
+# `cut` drawn in the test's process, as a sweep draws it, its child drawn
+# first by the framework's steps (`--child-layout`), each subcell drawn
+# then, level by level, and the block last (ledare/layout/stick/diagram.py,
+# `DiagramLayout`, `drawn_with_subcells`), at the depth that its reference
+# gives: its entries are its build's, which cut_goldens_alike_test holds.
+layout_golden_test(
+    name = "cut_drawn_golden",
+    block = ":cut",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# cut's two golden files hold the same entries, its build's and its drawing
+# in process's: each golden test holds its own drawing to its own file, so
+# a change that moves one path alone fails here, even once both files are
+# updated.
+py_test(
+    name = "cut_goldens_alike_test",
+    size = "small",
+    srcs = ["cut_goldens_alike_test.py"],
+    args = [
+        "--build=$(rlocationpath cut_layout_golden.txtpb)",
+        "--drawn=$(rlocationpath cut_drawn_golden.txtpb)",
+    ],
+    data = [
+        "cut_drawn_golden.txtpb",
+        "cut_layout_golden.txtpb",
+    ],
+    deps = [
+        "//ledare/layout:golden",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The front end's action writes what each subcell's chain reads, the parts

@@ -6667,14 +6667,16 @@ Python's own way to write a scope, which every reader knows.
   are the subcell's pins by net, those that it makes and the ports that its
   `pass_through` passes, in `resolve` and in the build that judges a merge
   alike.
-- **Drawn by the build alone:** `stick_declarations`, a block's first Stick
-  action, refuses a diagram with a subcell at each `def` where it is given no
-  directory for its subcells, as a tool that draws in its process gives none
-  until it draws subcells, while the build gives it one and draws each subcell
+- **Drawn where a directory is given:** `stick_declarations`, a block's first
+  Stick action, refuses a diagram with a subcell at each `def` where it is given
+  no directory for its subcells; the build gives it one and draws each subcell
   by a chain of its own ("A diagram's subcells are drawn by chains of their own,
-  ..."). The refusal stands there, and not in the front end, so that
-  `stick_check`, the formatter, the track edits and the front end's own fixtures
-  read and check a diagram with subcells whole.
+  ..."), and a tool that draws in its process gives it one too and draws them
+  alike ("A tool that draws a diagram block at parameters that no target
+  declares runs the same steps in its process, ..."). The refusal stands there,
+  and not in the front end, so that `stick_check`, the formatter, the track
+  edits and the front end's own fixtures read and check a diagram with subcells
+  whole.
 - **The printer** prints the file's note, the formulas, the subcells, each with
   two blank lines around it, then the layout; a note as `"""..."""` where that
   reads back as itself, else by the prose rule of a `why` ("A long `why` is
@@ -8515,52 +8517,56 @@ runner, a standalone golden test, framework_tests' size variants and the layouts
 of a parent's children that a tool draws first (layout_library.md, "A placed
 block's cell is the one that its own layout drew, ...") get a block's layout as
 a reference: a layout generator's, "module:attribute", a diagram's, `stick:` and
-its schematic generator, label, diagram, descriptor set, PDKs and Stick's
-programs, or a procedural layout's, `script:` and its schematic generator,
-label, script, descriptor set, PDKs and the host's program, each file by its
-path as the tool finds it (`_drawer_reference`, ledare/ledare.bzl), with the
-files in its inputs or runfiles. ledare/layout/references.py gives each as what
-draws (`child_cells.Drawer`): for a diagram, `DiagramLayout`, which writes the
-variant's files from the schematic and the parameters, as the block's targets
-write them, and runs the four steps, Stick's programs as processes, as the
-actions run them; for a script, `ScriptLayout`
-(ledare/layout/procedural/script_layout.py), which writes them alike and runs
-the two steps, the host as a process ("A block's procedural layout is drawn by
-two build actions, ..."). A child that is a diagram or a script is drawn so too
-(`--child-layout`), and a diagram that places blocks is given their cells, drawn
-first so (`child_cells.drawn`), which its `Layout` takes and its rows of cells
-find by their modules, as the build's draw step is given those that its
-children's layout actions drew (`--child-cells`), so that the two draw one cell;
-`DiagramLayout` refuses a parent without them, naming `children`, on every call,
-its cache keyed by them too. A declared child that no instance is drawn from,
-but whose generator made a placed block, is drawn at its field's parameters and
-given by its module, as the build gives every declared child's cells, so that a
-row of cells refuses a module's two different cells in a tool's process as the
-build's does. The draw step makes the schematic's block from the circuit
-(`Block.of_package`), the tool's process has it from the generator; either
-places the instances' blocks, which a row of cells flattens. No check draws one:
-a parent's matching action reads the cells that its children's actions drew
-(layout_library.md, "A placed block's cell is the one that its own layout drew,
-..."), so a diagram's or a script's lowering solves once per declared variant,
-in its own drawing action, never once per ancestor. The checks' programs, which
-draw nothing, carry none of it (blocks.md, "A block's layout code is apart from
-its other code, ..."). `//framework_tests:stick_chain_test` holds the actions'
-steps to the harness's declarations and `golden/stick_expansions/` on the seven
-example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
-process, Stick's and the procedural layouts'
-(`//ledare/tests/script_layout_test`), hold its cells to those that its actions
-drew. A tool or a test that reads what a script's host writes at parameters that
-no target declares, or what its lowering drew, takes it from `ScriptLayout`:
-`written`, the host's run alone, its outputs read as their messages, and
-`drawn`, the layout drawn with the host's `Expanded` and the lowering's
-`DrawnGraph`, as the double tail's layout test and its inspection read them
-(blocks.md, "The double tail's procedural layout is a block of its own, ...").
-*Rejected:* a file of the diagram's arguments found by the layout's generator in
-the runfiles (!685: a name built from a module, and a repository's name written
-into Ledare's Python); the tools refusing a diagram block (a sweep is how a
-block's sizes are explored); each tool writing the variant's files and running
-the host itself (three copies of `ScriptLayout`'s steps, as the parity, renaming
-and derived gaps tests had them); a tool wrapping the drawing step's
+its schematic generator, label, diagram, descriptor set, PDKs, Stick's programs
+and the block's `subcell_depth`, or a procedural layout's, `script:` and its
+schematic generator, label, script, descriptor set, PDKs and the host's program,
+each file by its path as the tool finds it (`_drawer_reference`,
+ledare/ledare.bzl), with the files in its inputs or runfiles.
+ledare/layout/references.py gives each as what draws (`child_cells.Drawer`): for
+a diagram, `DiagramLayout`, which writes the variant's files from the schematic
+and the parameters, as the block's targets write them, and runs the steps,
+Stick's programs as processes, as the actions run them, its subcells' first,
+each subcell of level 1 drawn on its own files, then the block's own, its
+`Layout` given their parts and cells, from its own layout's derived source, at
+the depth that the reference gives (`drawn_with_subcells`), refusing a call
+inside a subcell at a depth of 1, a fault of Ledare's, as the build's level
+does; for a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py),
+which writes them alike and runs the two steps, the host as a process ("A
+block's procedural layout is drawn by two build actions, ..."). A child that is
+a diagram or a script is drawn so too (`--child-layout`), and a diagram that
+places blocks is given their cells, drawn first so (`child_cells.drawn`), which
+its `Layout` takes and its rows of cells find by their modules, as the build's
+draw step is given those that its children's layout actions drew
+(`--child-cells`), so that the two draw one cell; `DiagramLayout` refuses a
+parent without them, naming `children`, on every call, its cache keyed by them
+too. A declared child that no instance is drawn from, but whose generator made a
+placed block, is drawn at its field's parameters and given by its module, as the
+build gives every declared child's cells, so that a row of cells refuses a
+module's two different cells in a tool's process as the build's does. The draw
+step makes the schematic's block from the circuit (`Block.of_package`), the
+tool's process has it from the generator; either places the instances' blocks,
+which a row of cells flattens. No check draws one: a parent's matching action
+reads the cells that its children's actions drew (layout_library.md, "A placed
+block's cell is the one that its own layout drew, ..."), so a diagram's or a
+script's lowering solves once per declared variant, in its own drawing action,
+never once per ancestor. The checks' programs, which draw nothing, carry none of
+it (blocks.md, "A block's layout code is apart from its other code, ...").
+`//framework_tests:stick_chain_test` holds the actions' steps to the harness's
+declarations and `golden/stick_expansions/` on the seven example diagrams' 20
+variants, and each fixture's golden tests drawn in a test's process, Stick's and
+the procedural layouts' (`//ledare/tests/script_layout_test`), hold its cells to
+those that its actions drew. A tool or a test that reads what a script's host
+writes at parameters that no target declares, or what its lowering drew, takes
+it from `ScriptLayout`: `written`, the host's run alone, its outputs read as
+their messages, and `drawn`, the layout drawn with the host's `Expanded` and the
+lowering's `DrawnGraph`, as the double tail's layout test and its inspection
+read them (blocks.md, "The double tail's procedural layout is a block of its
+own, ..."). *Rejected:* a file of the diagram's arguments found by the layout's
+generator in the runfiles (!685: a name built from a module, and a repository's
+name written into Ledare's Python); the tools refusing a diagram block (a sweep
+is how a block's sizes are explored); each tool writing the variant's files and
+running the host itself (three copies of `ScriptLayout`'s steps, as the parity,
+renaming and derived gaps tests had them); a tool wrapping the drawing step's
 `apply_lowering` to keep what it drew (a private name of diagram.py's that each
 such tool would patch alike); a tool's process drawing a diagram parent on
 `Block.of_package` of the variant's circuit, as the draw step does (the
