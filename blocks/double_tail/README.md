@@ -721,8 +721,8 @@ from the placed rows and the PDK's figures:
 
 Only the first was beyond the pictures, which stated one landing for every size,
 beside the outer strap, the via drawn at the rail's end
-(proposals/routing_pictures.md, gap 17), for which the rail left no room where
-the PMOS latch's or its tail's fingers double; with the dummy switches the
+(proposals/done/routing_pictures.md, gap 17), for which the rail left no room
+where the PMOS latch's or its tail's fingers double; with the dummy switches the
 pictures drew those too. Of the 42 size variants of each that Ledare's tests pin
 (`//framework_tests`, each size field with one more finger, twice the fingers,
 each half as wide, or twice the length, on both PDKs), the pictures drew 21 and

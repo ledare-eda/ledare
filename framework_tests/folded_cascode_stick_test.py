@@ -10,7 +10,7 @@ from a copy changed in memory, on gf180mcuD:
   quad and the tail between their tap rows, placed natively, which draw
   none of the routing's layers;
 - the rows' gaps that the lowering derives, in one lowering of the
-  diagram's graph, as the picture's draw derived its own;
+  diagram's graph;
 - its three crossings, of p1 and p2, f1 and f2, and the inputs: on each
   one's outer tracks, each net's step and the other's free end stand
   mirror images about the axis, which the diagram's `mirror_x` over each

@@ -1078,19 +1078,6 @@ _variant_requirements = rule(
     },
 )
 
-_ParametersInfo = provider(
-    doc = """A parameters library's built files, which the rule that writes
-the arguments of an explain binary or test reads (`picture_explain`).""",
-    fields = {
-        "children": """The block's children, as LedareBlockInfo's
-`children` has them, with the cells that their layout actions drew, which
-the explained layout places.""",
-        "files": "Dict from process to the File of the parameters there.",
-        "processes": "The processes, in the order of `files`.",
-        "source": "What the files are of, e.g. \"//blocks/ota:ota\".",
-    },
-)
-
 def _parameters_text(source, library, generator, spec, parameters, requirements):
     """The module of a parameters library, `library`, of `source`.
 
@@ -1163,15 +1150,13 @@ def _parameters_module_impl(ctx):
             files = depset([out]),
             runfiles = ctx.runfiles(files = list(parameters.values()) + list(requirements.values()) + spec_files),
         ),
-        _ParametersInfo(children = info.children, files = parameters, processes = list(parameters), source = ctx.attr.source),
     ]
 
 # The module of a parameters library, `<module>.py`, written from the
 # LedareBlockInfo of a block or a variant: it imports the block's generator
 # and spec, by which ty types what it reads, the block's built parameters
 # and requirements on each process (ledare/parameters_library.py). With
-# the files in its runfiles, for the library's `data`, and in
-# _ParametersInfo.
+# the files in its runfiles, for the library's `data`.
 _parameters_module = rule(
     implementation = _parameters_module_impl,
     attrs = {
@@ -1182,23 +1167,6 @@ _parameters_module = rule(
         "module": attr.string(mandatory = True),
         # What the module's docstring and errors name the files of.
         "source": attr.string(mandatory = True),
-    },
-)
-
-def _parameters_library_impl(ctx):
-    return _forwarded(ctx.attr.deps[0]) + [ctx.attr.module[_ParametersInfo]]
-
-# A parameters library, `name`: its module's py_library, which it forwards,
-# so that what depends on it imports the module, and the module's
-# _ParametersInfo, so that an explain binary or test can take the
-# library's label.
-_parameters_library_rule = rule(
-    implementation = _parameters_library_impl,
-    attrs = {
-        # The module's py_library, a list of one, under the name that ty's
-        # aspect follows.
-        "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
-        "module": attr.label(mandatory = True, providers = [_ParametersInfo]),
     },
 )
 
@@ -1272,7 +1240,7 @@ def _parameters_library(name, block, source, visibility, spec_libraries = []):
         visibility = ["//visibility:private"],
     )
     py_library(
-        name = name + "_code",
+        name = name,
         testonly = True,
         srcs = [":" + name + "_module"],
         data = [":" + name + "_module"],
@@ -1280,13 +1248,6 @@ def _parameters_library(name, block, source, visibility, spec_libraries = []):
             block,
             "//ledare:parameters_library",
         ] + spec_libraries,
-        visibility = ["//visibility:private"],
-    )
-    _parameters_library_rule(
-        name = name,
-        testonly = True,
-        deps = [":" + name + "_code"],
-        module = ":" + name + "_module",
         visibility = visibility,
     )
 
@@ -2079,8 +2040,7 @@ def ledare_block(
       requirements message, `NoRequirements` for a spec that declares
       none; a block without a spec has no `requirements`); and
       `parameters_file(process)` and `requirements_file(process)`, the
-      files in the runfiles, for a tool that reads a file. Its label also
-      gives `picture_explain` the files. It is testonly, as no block's code
+      files in the runfiles, for a tool that reads a file. It is testonly, as no block's code
       may read files (the purity test refuses its import too), and its
       visibility is `name`'s, or for a block that isn't finished,
       `name_library`'s.

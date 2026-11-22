@@ -249,9 +249,7 @@ class Fixture:
         layout = self.drawn(pdk_name)
         return golden.drawn(
             f"{pdk_name} {self.name}",
-            golden.cell_drawing(
-                layout.cell, layout.drawn, layout.describe(), layout.completed
-            ),
+            golden.cell_drawing(layout.cell, layout.drawn, layout.describe()),
         )
 
     def drawn(self, pdk_name: str) -> Layout:

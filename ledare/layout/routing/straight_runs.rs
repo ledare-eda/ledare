@@ -2,8 +2,7 @@
 //! segments, never inferred connectivity
 //! (proposals/done/lowering_in_rust.md, "Helpers outside the package").
 //! Canonical Rust, beside the graph's messages: the lowering reads the runs
-//! (its crate `graph_rows`), and the pictures' expansion through `_core`,
-//! by routing/runs.py's `straight_runs`.
+//! (its crate `graph_rows`).
 //!
 //! A run chains segments of one width, so a segment's width bears on its
 //! runs: a net's `width` statement sizes its segments before their runs
@@ -27,12 +26,11 @@ use graph_rust_proto::ledare::routing::{Segment, Width};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// Some segments chain only in a cycle, which no run starts: the
-    /// lowering and routing/runs.py raise it as a ConstraintError of its
-    /// kind `run_cycle`.
+    /// lowering raises it as a ConstraintError of its kind `run_cycle`.
     Cycle,
-    /// An end of a segment that the aliases don't name, which
-    /// routing/runs.py raises as a KeyError: the first in the order that the
-    /// ends are read, each segment's start and then each one's end.
+    /// An end of a segment that the aliases don't name: the first in the
+    /// order that the ends are read, each segment's start and then each
+    /// one's end.
     Unaliased(String),
 }
 

@@ -91,34 +91,33 @@ or leaves the error to its matching test (the cell would be one that no test of
 the child's draws, and the matching test's "place it as a child's target draws
 it" points at another fix).
 
-**A block's default layout is a routing picture wherever pictures can draw it,
+**A block's default layout is a stick diagram wherever a diagram can state it,
 and a procedural layout the complement where a diagram can't state a
-construction.** Each block's default layout is drawn from routing pictures in
-its `<block>_layout.py` wherever the picture language can state it, so that the
-blocks prove, through DRC, LVS and their specs, that the language is expressive
-enough to draw real layouts, and show where it isn't, as gaps for it to close
-(proposals/routing_pictures.md). A picture is also a layout that its reader can
-see, and the edit tools and explain read it. A construction in code, a
-procedural layout, a script that writes the IR that pictures expand into (its
-Python API, `Design`, deleted at proposals/done/procedural_layouts.md's step 8),
-is a complement for what pictures can't state, and two blocks' constructions are
-its examples, each a block of its own since its port, beside the block that its
-pictures draw (proposals/done/procedural_layouts.md, steps 5 and 6): the double
-tail's, for complex routes that depend on the parameters,
-`double_tail_procedural` (step 6b), and the voltage divider's, small, on the
-terminals of a row of resistors, `voltage_divider_procedural` (step 5b). A block
-that pictures can't draw yet keeps the layout that it has; once they can, a
-picture becomes its default. As diagrams replace the pictures, the complement
-where a diagram can't state a construction is a procedural layout, a script that
-builds the same IR by a program (routing.md, "Procedural layouts"), a block of
-its own beside the block that its diagram or pictures draw, as a block's layout
-is one kind. *Rejected:* constructions in code as the defaults wherever they
-already pass (the language would be proven only on the blocks that happened to
-be ported, and the same routing takes many more lines that neither the edit
-tools nor explain read: the double tail's some 450 against the three pictures of
+construction.** Each block draws from its stick diagram wherever the language
+can state its layout, so that the blocks prove, through DRC, LVS and their
+specs, that the language is expressive enough to draw real layouts, and show
+where it isn't, as gaps for it to close (proposals/stick_blocks.md; Stick's open
+questions in proposals/done/stick.md). Routing pictures in a block's
+`<block>_layout.py` were the default until the diagrams replaced them, and went
+(proposals/done/routing_pictures.md; stick_blocks.md, steps 5 and 7). A diagram
+is also a layout that its reader can see, which people and agents read and
+write. A construction in code, a procedural layout, a script that builds the
+same IR by a program (routing.md, "Procedural layouts"; its Python API,
+`Design`, deleted at proposals/done/procedural_layouts.md's step 8), is a
+complement for what a diagram can't state, and two blocks' constructions are its
+examples, each a block of its own beside the block that its diagram draws
+(proposals/done/procedural_layouts.md, steps 5 and 6): the double tail's, for
+complex routes that depend on the parameters, `double_tail_procedural` (step
+6b), and the voltage divider's, small, on the terminals of a row of resistors,
+`voltage_divider_procedural` (step 5b). A block's layout is one kind. A block
+that a diagram can't draw yet keeps the layout that it has; once one can, the
+diagram becomes its default. *Rejected:* constructions in code as the defaults
+wherever they already pass (the language would be proven only on the blocks that
+happened to be ported, and the same routing takes many more lines that no reader
+takes in at a glance: the double tail's some 450 against the three pictures of
 26 lines that its diagram replaced, the mirror bank's some 300 against a picture
 of 37); more examples in code than these two (another would be a second
-construction of what a picture draws, kept and checked beside it, showing
+construction of what a diagram draws, kept and checked beside it, showing
 nothing of the API that these two don't).
 
 **Every use of a block depends on a declared target, whose whole suite runs at
@@ -1741,8 +1740,8 @@ corresponding extreme contacts, so that collected drains may have several; and,
 where the parameters choose the dummy switches, their clocks' routes ("The
 double tail's dummy switches are half its precharge switches and half its
 latch's tail, ..."). Only the first was beyond a picture, which can draw either
-landing but states one for every size (proposals/routing_pictures.md, gap 17):
-the pictures, which land beside the outer strap, failed at the supply's via
+landing but states one for every size (proposals/done/routing_pictures.md, gap
+17): the pictures, which land beside the outer strap, failed at the supply's via
 where the PMOS latch's or its tail's fingers double, which the rail left no room
 for beyond the PMOS row's outer strap, and with the dummy switches at that row's
 ends they draw them. Of the 42 size variants of each that Ledare's tests pin
@@ -3090,12 +3089,12 @@ each other (3.51 fF between the outputs, against the rows engine's 2.36 fF and
 `ibias`'s each side, as composition.md drew them (a column more each side); the
 reference's drain joined to the replica's source by a join (`ref.sd↕`), which
 the lowering's proof can't keep apart from the via of the collector that takes
-that source (proposals/routing_pictures.md, gap 18); the lower tail row's gate
-below it, which left `ibias`'s pin 0.99 µm tall, too short for `Layout.connect`
-to find a height for a parent's wire on it; the inputs and `ibias` drawn to the
-bottom edge with no edge in the schematic, as this picture first had them, which
-promised a parent none (layout_library.md, "Where a parent joins a port is the
-schematic's, on the port, ...").
+that source (proposals/done/routing_pictures.md, gap 18); the lower tail row's
+gate below it, which left `ibias`'s pin 0.99 µm tall, too short for
+`Layout.connect` to find a height for a parent's wire on it; the inputs and
+`ibias` drawn to the bottom edge with no edge in the schematic, as this picture
+first had them, which promised a parent none (layout_library.md, "Where a parent
+joins a port is the schematic's, on the port, ...").
 
 **The resistor-load preamplifier's loads are left on `m2` by one landing of two
 cuts on each terminal, each output's `m2` strap to its load is 170 nm wide by

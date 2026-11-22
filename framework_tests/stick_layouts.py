@@ -17,9 +17,9 @@ diagram (step 3):
 - the graph read through graph_messages.py; the cell's abutting edges and
   its pins' places that the expansion gives, stated as `Layout.abut` and
   `Layout.pins_at`; its statements, read through statements_messages.py,
-  stated on the layout as `draw` states a picture's; and the graph lowered
+  stated on the layout as the drawing step states them; and the graph lowered
   once through routing/lowered.py's `apply_lowering`, with the rows' pins
-  and objects (`objects_of`), as a picture's `draw` lowers, and what the
+  and objects (`objects_of`), as the drawing step lowers, and what the
   expansion says of the drawn cell set on it as the build's actions set it
   (ledare/layout/stick/diagram.py, `mark`), at the stage `lowering`,
   stopped where it takes more than `LOWERING_CPU` of CPU time;

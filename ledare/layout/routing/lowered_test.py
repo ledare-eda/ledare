@@ -585,8 +585,8 @@ class LimitsTest(unittest.TestCase):
         self.assertIn("apply_lowering", vars(lowered))
 
     def test_a_builds_path_gives_the_program_no_limits(self) -> None:
-        # The routing package's `lower`, which block code reaches, as a
-        # picture's `draw` and a diagram's or a script's drawing lower: it
+        # The routing package's `lower`, through which a diagram's or a
+        # script's drawing lowers: it
         # gives the program no flag for the transition's one request (it has
         # no native rows, so its first request draws), so that the program
         # solves at a build's, which the drawing names. A path that gave a build's

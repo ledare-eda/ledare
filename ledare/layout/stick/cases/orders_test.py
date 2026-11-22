@@ -1,7 +1,6 @@
 """What the drawing step does with the orders that the lowering's solve may
 take where the proof lacks separations, on the crossings' latch on Stick
-(crossings_latch.stk), as the pictures' expansion_test and contacts_test
-hold their pictures (stick_blocks.md, 7e5): it lowers once, raising a lack
+(crossings_latch.stk; stick_blocks.md, 7e5): it lowers once, raising a lack
 that the lowering leaves and a conflict located at the diagram's places,
 its lead kept where no gaps would do; a stated order takes the place of
 the solve's, and one of another scope stands beside it; the orders that

@@ -79,10 +79,10 @@ scale, in the **layout view** ([routing_view.md](../routing_view.md)).
 ## Why
 
 - **A picture is a poor thing to read and write by hand.** A routing picture
-  ([pictures.md](../../pictures.md)) is a good abstraction, and agents edit it
-  well, but an analog designer who isn't its author can hardly review one.
-  Swapping two columns and their mirror images in the folded cascode is 60 to 80
-  lines of its picture and 4 of its stick diagram.
+  (pictures.md, deleted since) is a good abstraction, and agents edit it well,
+  but an analog designer who isn't its author can hardly review one. Swapping
+  two columns and their mirror images in the folded cascode is 60 to 80 lines of
+  its picture and 4 of its stick diagram.
 - **A stored form that tools read and write.** A viewer, and later an editor,
   need a document that they can read and write without parsing a drawing. A
   stick diagram is one, and it lowers to the general IR that the lowering takes
@@ -499,8 +499,8 @@ Still open:
   uses today.
 - **Today's statements that the format lacks.** `least_widths`, `no_end_pads`,
   `no_notch_fill`, `least_enclosures` and `least_end_caps`, which keep G13's
-  minima for a reason ([pictures.md](../../pictures.md#techniques)), and which
-  no block states today; and `no_matched_enclosures`, which the double tail's
+  minima for a reason (pictures.md, "Techniques", deleted since), and which no
+  block states today; and `no_matched_enclosures`, which the double tail's
   sky130A parameters and the StrongARM's variant state, before anything is
   drawn, as the rows draw by it. Whether a diagram states them, or the
   parameters keep them, waits for the port of a block that states one: the

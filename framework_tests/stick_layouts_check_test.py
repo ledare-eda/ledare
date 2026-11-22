@@ -173,9 +173,7 @@ def main(argv: Sequence[str]) -> int:
             entries.append(
                 golden.drawn(
                     name,
-                    golden.cell_drawing(
-                        layout.cell, layout.drawn, layout.describe(), layout.completed
-                    ),
+                    golden.cell_drawing(layout.cell, layout.drawn, layout.describe()),
                 )
             )
         if args.update:

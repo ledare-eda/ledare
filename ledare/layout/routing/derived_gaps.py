@@ -27,9 +27,7 @@ cases on Stick to it, and framework_tests/derived_gaps_test.py the blocks'
 layouts, which `//ledare/...` doesn't run. They complement each other: an
 order that the lowering kept from nearer rows moved a frames case's cells
 where no block's moved, and one kept differently moved a block's where no
-case's did. The pictures' tests use it with their lowering,
-`expansion.lower`, too (pictures/derived_gaps.py), until 7h deletes them
-(proposals/stick_blocks.md).
+case's did.
 """
 
 from __future__ import annotations
@@ -59,6 +57,7 @@ from ledare.layout.rows.native import (
     at_least,
     auto,
 )
+from ledare.layout.statements import Ordered
 
 
 @dataclass(frozen=True)
@@ -380,10 +379,12 @@ def _pinned(
 class Compared:
     """Two drawings of a layout, at its derived gaps and at them stated:
     whether their cells are the same, and whether the stated drawing took
-    no order that the derived one didn't (``same_orders``: rows held where
+    no order that the derived one didn't, by its lowerings' choices
+    (``same_orders``, `Layout.lowered_choices`: an order of the same pair
+    and relation, on the same layers or some of them, as rows held where
     the solve put them prove some pairs apart that rows free to move
-    don't, which then need no order); the gaps where each placed its rows,
-    and, where the cells differ, how (`unlike`)."""
+    don't, which then need no order or fewer layers); the gaps where each
+    placed its rows, and, where the cells differ, how (`unlike`)."""
 
     same_cells: bool
     same_orders: bool
@@ -405,10 +406,37 @@ def compared(derived: Layout, pinned: Layout, pdk: str) -> Compared:
     )
     return Compared(
         same,
-        set(pinned.completed) <= set(derived.completed),
+        orders_within(_orders_taken(pinned), _orders_taken(derived)),
         placed(a),
         placed(b),
         "" if same else unlike(cells_a, cells_b),
+    )
+
+
+def _orders_taken(layout: Layout) -> list[Ordered]:
+    """The orders that ``layout``'s lowerings took (`OrderTaken`), each as
+    `order` states it, in the order reported: one pair and relation may be
+    taken more than once, on different layers."""
+    return [
+        taken.order for choices in layout.lowered_choices for taken in choices.orders
+    ]
+
+
+def orders_within(taken: Sequence[Ordered], among: Sequence[Ordered]) -> bool:
+    """Whether each order of ``taken`` is one of ``among``'s: of its pair and
+    relation, on a scope that holds its layers, an empty scope holding every
+    layer. Every scope of a pair counts, whatever the order of the records."""
+    scopes: dict[tuple[str, str, str], list[frozenset[str]]] = {}
+    for o in among:
+        scopes.setdefault((o.first, o.second, o.relation), []).append(
+            frozenset(o.layers)
+        )
+    return all(
+        any(
+            not scope or bool(o.layers) and frozenset(o.layers) <= scope
+            for scope in scopes.get((o.first, o.second, o.relation), ())
+        )
+        for o in taken
     )
 
 

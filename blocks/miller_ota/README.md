@@ -940,21 +940,22 @@ dealt by its identity, and their 95 % bounds in brackets.
 | The pair's drains to `tail`, per finger | 0.357, 0.295 fF | 0.316, 0.279 fF | 0.315, 0.252 fF | 0.242, 0.215 fF | 0.013 fF apart (known) |
 
 The cells are 11.2 % and 14.1 % smaller, narrower and shorter: the pictures'
-columns pack at the `m3` pitch, as elsewhere (proposals/routing_pictures.md,
-"What the rows engine draws that a picture can't"), and on gf180mcuD the gaps
-between the frames hold three lanes each, the least that the lowering needs, but
-for `stage_gap`'s 5.86 µm (the rows engine's corridors stood 5 and 2.26 µm
-wide); on sky130A the compensation stands 5 µm from the core, where the rows
-engine's lane and extra gap put CC about 8 µm from the rows' columns. After
-layout every figure is within 0.8 % of the rows engine's, most a little better:
-the phase margins 0.3° and 0.2° higher, the rising slew rates 0.8 % and 0.6 %
-faster. Where the pictures are worse: the gain at sky130A's output's low end,
-the tightest margin, is 0.06 dB lower (0.63 dB to spare rather than 0.69); the
-supply current is 0.4 % and 0.2 % higher; gf180mcuD's falling step settles 0.1
-ns later; sky130A's `inp` and `inn` couple to `out` 0.0075 fF apart, 0.56 of the
-symmetry test's tolerance, where the rows engine's were 0.0025 fF apart (0.18),
-though each couples less; and the pair's well-edge sums on gf180mcuD are 0.81 of
-the matching test's tolerance apart, against 0.75 (Matching).
+columns pack at the `m3` pitch, as elsewhere
+(proposals/done/routing_pictures.md, "What the rows engine draws that a picture
+can't"), and on gf180mcuD the gaps between the frames hold three lanes each, the
+least that the lowering needs, but for `stage_gap`'s 5.86 µm (the rows engine's
+corridors stood 5 and 2.26 µm wide); on sky130A the compensation stands 5 µm
+from the core, where the rows engine's lane and extra gap put CC about 8 µm from
+the rows' columns. After layout every figure is within 0.8 % of the rows
+engine's, most a little better: the phase margins 0.3° and 0.2° higher, the
+rising slew rates 0.8 % and 0.6 % faster. Where the pictures are worse: the gain
+at sky130A's output's low end, the tightest margin, is 0.06 dB lower (0.63 dB to
+spare rather than 0.69); the supply current is 0.4 % and 0.2 % higher;
+gf180mcuD's falling step settles 0.1 ns later; sky130A's `inp` and `inn` couple
+to `out` 0.0075 fF apart, 0.56 of the symmetry test's tolerance, where the rows
+engine's were 0.0025 fF apart (0.18), though each couples less; and the pair's
+well-edge sums on gf180mcuD are 0.81 of the matching test's tolerance apart,
+against 0.75 (Matching).
 
 On gf180mcuD the picture's `out` column, which it draws between the second stage
 and the compensation, first stood over the second stage's rows, 4.4 µm in from

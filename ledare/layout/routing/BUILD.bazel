@@ -91,9 +91,7 @@ rust_test(
 
 # The graph's straight runs (proposals/done/lowering_in_rust.md, "Helpers
 # outside the package"): the crate `straight_runs`, canonical, on the
-# graph's messages, which the lowering's crate `graph_rows` reads and
-# runs.py's `straight_runs` calls through `_core` for the pictures'
-# expansion.
+# graph's messages, which the lowering's crate `graph_rows` reads.
 rust_library(
     name = "straight_runs_rust",
     srcs = [
@@ -141,15 +139,13 @@ py_test(
 # lowering's caller's side (lowered.py), which builds the lowering's
 # requests from a snapshot of a layout, runs the lowering's program on each
 # as a process of its own, and applies what they drew, apart from the
-# lowering's records and messages; and the graph's straight runs (runs.py),
-# which the pictures' expansion reads.
+# lowering's records and messages.
 py_library(
     name = "routing",
     srcs = [
         "__init__.py",
         "assistance.py",
         "lowered.py",
-        "runs.py",
     ],
     data = ["//ledare/layout/routing/lowering:lower"],
     deps = [
@@ -182,8 +178,22 @@ py_library(
         ":routing",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement",
+    ],
+)
+
+# derived_gaps.py's comparison of the orders that two drawings took, on
+# records written by hand: every scope of a pair counts, in any order. Small:
+# it builds no layout and lowers nothing.
+py_test(
+    name = "derived_gaps_test",
+    size = "small",
+    srcs = ["derived_gaps_test.py"],
+    deps = [
+        ":derived_gaps",
+        "//ledare/layout:statements",
     ],
 )
 

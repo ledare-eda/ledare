@@ -23,12 +23,11 @@ class PurityTest(unittest.TestCase):
 
     def test_the_routing_package_is_refused(self) -> None:
         # Its Python is no block's: a procedural layout is a script, and a
-        # diagram is data. The pictures' package with it.
+        # diagram is data.
         for source in (
             "from ledare.layout.routing import lower\n",
             "import ledare.layout.routing\n",
             "from ledare.layout.routing.lowering import os\n",
-            "from ledare.layout.routing.pictures import expand, parse\n",
         ):
             with self.subTest(source=source):
                 self.assertTrue(check_source(source, "layout.py"))

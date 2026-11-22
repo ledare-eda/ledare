@@ -1236,7 +1236,7 @@ impl<'a> Checker<'a> {
     /// Checks that each port which the schematic says a parent joins at an
     /// edge, and which the diagram makes a pin of, has a pin that reaches
     /// that edge: `pin = edge`, or `pin = True` on a thing whose `to` runs
-    /// it on to the edge, as a picture's `draw` checked (`_check_edges`); a
+    /// it on to the edge; a
     /// strap's pin, which reaches none, is refused unless another does. A
     /// port of which the diagram makes no pin is `Layout.finish`'s, which
     /// checks the pins whoever draws them.

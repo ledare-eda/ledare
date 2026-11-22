@@ -13,7 +13,7 @@ and "Recording decisions" there what goes where.
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current, poly, high-voltage wells', hot carrier and diode bias checks, floating conductors, the sign-off report and table, the tap distance, the well bias, the device sizes, the tap contacts, the contact coverage, the redundant cuts, the matched cuts, the butted taps, the source's distance to its taps, the guard rings, the U-shaped diffusion, the MOS capacitors' gate area, the speed-critical fanout and the routing over resistors |
-| [routing.md](decisions/routing.md) | The routing IR and its clients: routing on placed terminals, native row and frame placement, the lowering, routing statements, routing pictures, stick diagrams and procedural layouts |
+| [routing.md](decisions/routing.md) | The routing IR and its clients: routing on placed terminals, native row and frame placement, the lowering, routing statements, stick diagrams and procedural layouts |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, butted taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
 
@@ -350,17 +350,17 @@ fails `finish`, which names both.
 [Details](decisions/layout_library.md#composition).
 
 **Routing is authored on placed terminals, and automatic routing is to be
-rebuilt on top of it.** Pictures are the default where they can state the
-construction. Stick diagrams, texts of a block's rows and routing, a parent's
-children placed as cells in its rows, which its BUILD names as its layout and
-the framework's build actions draw, are to replace the pictures as the blocks
-are ported; a procedural layout, a script that builds the same IR by a program,
-which the same actions draw, complements them where a diagram can't state a
-construction; a block's layout is a diagram, a script or Python, one of them.
-The lowering sizes and places it by the PDK's rules without choosing a topology,
-layer or detour. It preserves stated orders and moves only within the placement
-freedoms that the layout declares. A block adopts it once qualified against its
-unchanged spec. [Details](decisions/routing.md#routing-on-placed-terminals);
+rebuilt on top of it.** Stick diagrams, texts of a block's rows and routing, a
+parent's children placed as cells in its rows, which its BUILD names as its
+layout and the framework's build actions draw, are the default where they can
+state the construction; a procedural layout, a script that builds the same IR by
+a program, which the same actions draw, complements them where a diagram can't
+state a construction; a block's layout is a diagram, a script or Python, one of
+them. The lowering sizes and places it by the PDK's rules without choosing a
+topology, layer or detour. It preserves stated orders and moves only within the
+placement freedoms that the layout declares. A block adopts it once qualified
+against its unchanged spec.
+[Details](decisions/routing.md#routing-on-placed-terminals);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).
 

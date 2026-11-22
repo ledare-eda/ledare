@@ -1180,8 +1180,8 @@ def gaps_alike_line(report: report_pb2.SignoffReport) -> Line:
     finally stand in the cell (`layout._gaps_alike`), not the statement's
     or the solve's. Each statement is listed with its gaps, their width and
     its reason, the cell's path before them, those of one cell and reason
-    together; a routing picture's `draw` states one for each set of gaps
-    that the picture's declarations keep each other's images, which what
+    together; the drawing step states one for each set of gaps that a stick
+    diagram's symmetry statements keep each other's images, which what
     checked it says."""
     if not report.stated_gaps_alike:
         return Line("Gaps held equal", "", "", UNLISTED)
@@ -1208,8 +1208,8 @@ def gaps_alike_line(report: report_pb2.SignoffReport) -> Line:
     by = (
         "The rows' gaps as drawn, between the rows' envelopes in the cell, "
         "which the routing's lowering holds equal where the layout states so "
-        "(`alike`), as a routing picture's draw states for the gaps that the "
-        "picture's declarations keep each other's images"
+        "(`alike`), as the drawing step states for the gaps that a stick "
+        "diagram's symmetry statements keep each other's images"
     )
     if apart:
         return Line(

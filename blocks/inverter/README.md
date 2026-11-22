@@ -91,16 +91,16 @@ straps are the supplies' pins, not the rails: `connect` joins every pin of a net
 at one height, and the rails of two inverters of different sizes, as the
 buffer's are, stand at different heights.
 
-Until pictures could land a strap there (proposals/routing_pictures.md, gap 2),
-each strap was fed on m2 from its transistor's source, and on sky130A the NMOS
-stood 200 nm above its tap, to give its drain's via room below its source's: the
-cell was 0.135 µm taller there. The rows' gaps are `auto`, which the routing
-fits as near as the rules let the rows be. Until the gates' heads held two
-contacts, the PMOS stood 20 nm further below its tap on gf180mcuD than the rules
-ask, which kept the buffer's stages joining up to a second stage 4.95 times as
-wide as the first, rather than 4.9: in a wide NMOS, the drain's via, which y's
-column pulls up, pushed the gates' via up. With two contacts the stages join up
-to 5.5 times without it, until the input's pin spanned its column
+Until pictures could land a strap there (proposals/done/routing_pictures.md, gap
+2), each strap was fed on m2 from its transistor's source, and on sky130A the
+NMOS stood 200 nm above its tap, to give its drain's via room below its
+source's: the cell was 0.135 µm taller there. The rows' gaps are `auto`, which
+the routing fits as near as the rules let the rows be. Until the gates' heads
+held two contacts, the PMOS stood 20 nm further below its tap on gf180mcuD than
+the rules ask, which kept the buffer's stages joining up to a second stage 4.95
+times as wide as the first, rather than 4.9: in a wide NMOS, the drain's via,
+which y's column pulls up, pushed the gates' via up. With two contacts the
+stages join up to 5.5 times without it, until the input's pin spanned its column
 ([buffer](../buffer)).
 
 Each point of each row's diffusion is within the PDK's latch-up distance of a

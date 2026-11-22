@@ -2,7 +2,7 @@
 around a row, NMOS and PMOS, butted or not, whose pins' columns cross the
 ring's top tap, or whose drain's feed leaves it at its side across its
 right column, and a marked row's ring in a second ring of the other
-region's taps, on the PDKs that their pictures' draw on: each read and
+region's taps, on the PDKs that they draw on: each read and
 drawn from its diagram, `finish` holding each ring closed, each ring around
 what it rings, the outermost at the cell's left edge with nothing of
 another net beyond it, a stated junction's run of diffusion marked where
@@ -62,8 +62,7 @@ def case(name: str) -> fixture_goldens.Fixture:
 
 class RingsCheckTest(unittest.TestCase):
     def on_pdk(self, name: str) -> fixture_goldens.Fixture:
-        """The case ``name``, skipped where its picture's draws on no such
-        PDK."""
+        """The case ``name``, skipped where it draws on no such PDK."""
         found = case(name)
         if PDK not in found.pdks:
             self.skipTest(f"{name} draws on {', '.join(found.pdks)} alone")

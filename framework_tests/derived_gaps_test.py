@@ -26,15 +26,15 @@ that the block states itself, `order`, and `side`), and with those rooms
 alone stated, the gaps and the orders left to the
 lowering, and compares the cells,
 byte for byte as the action writes them, the gaps where each placed the
-rows, and the orders that `draw` completed. And it holds each lowering of
+rows, and the orders that the lowerings took. And it holds each lowering of
 the first draw to the wire length and the bounded edges' reach that its
 decide pass reached at its own point, but for the layouts that
 `LEVELS_UNLIKE` lists, which it holds to the list both ways, and each
 node to that pass's point, with no exception.
 
-It and that package's derived_gaps_test, on Ledare's picture fixtures,
+It and the cases' derived_gaps_test, on Ledare's cases on Stick,
 complement each other, and `//ledare/...` doesn't run this one: an
-order that `draw` kept from nearer rows moved a frames fixture's cells
+order that the lowering kept from nearer rows moved a frames case's cells
 where no block's cells moved, though it added orders to the low-offset
 OTA's on sky130A, which this test compares; and one kept differently moved
 the current DAC's cells on sky130A where no fixture's moved.

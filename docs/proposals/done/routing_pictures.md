@@ -1,16 +1,17 @@
 # Routing pictures
 
-Status: implemented and adopted. Pictures are a block's default layout wherever
-they can state its routing; authored routing in Python complements what they
-cannot state. The parser, initial block migrations, tooling and composition work
-are complete. This proposal stays open for the remaining language, lowering and
-tooling gaps below.
-
-[pictures.md](../pictures.md) is the current notation and tool reference;
-[decisions/routing.md](../decisions/routing.md#routing-pictures) records the
-decisions. The paper drawings and prototype comparisons kept here explain the
-design's development. Their measurements describe the implementations at the
-time, rather than the blocks' current geometry, qualification or solve time.
+Status: done. Implemented and adopted, then replaced by stick diagrams
+([stick_blocks.md](../stick_blocks.md)): every block that drew a picture draws
+from its diagram since that proposal's step 5, and its step 7 deleted the
+pictures' package, `ledare/layout/routing/pictures/`, with its tools and tests,
+and their guide, pictures.md, which this page names as history. The decisions
+that outlive the pictures are in
+[decisions/routing.md](../../decisions/routing.md#stick-diagrams), under "The
+lowering", "Routing statements" and "Stick diagrams"; [What remains](#next)
+names the gaps below that still stand for a diagram, and where each is tracked
+now. The paper drawings and prototype comparisons kept here explain the design's
+development. Their measurements describe the implementations at the time, rather
+than the blocks' current geometry, qualification or solve time.
 
 ## Current status
 
@@ -31,7 +32,7 @@ Completed:
   comparisons and overlays, and agent read/edit/write tests. Framework tests
   check the edits on the blocks' composed pictures and symmetry declarations.
 - **Composition and migration:** passive rows and frames side by side are
-  [agreed and built](done/composition.md), including the Miller OTA's pictures
+  [agreed and built](composition.md), including the Miller OTA's pictures
   (!229). The rows engine's routing was deleted in !230; native row placement
   remains in `//ledare/layout/rows:placement`.
 
@@ -53,9 +54,9 @@ original numbers so references remain valid:
 | 11 | Supported limitation: a block may choose different picture text per PDK. No new notation is proposed. |
 
 Structural picture editing and fragment repetition for sweeps are superseded by
-[the move to Stick](stick_blocks.md). A separate cold-reading test that predicts
-rendered layouts has no completion recorded here; the agent reading tests are
-complete. [Next](#next) lists only outstanding work.
+[the move to Stick](../stick_blocks.md). A separate cold-reading test that
+predicts rendered layouts has no completion recorded here; the agent reading
+tests are complete. [Next](#next) lists only outstanding work.
 
 ## Why
 
@@ -86,8 +87,8 @@ The prototype investigated these questions:
 
 This and the sections through "Findings from the paper prototype" keep the
 original paper design. They include superseded notation; notes marked
-**Implemented** explain departures, and [pictures.md](../pictures.md) specifies
-the current language.
+**Implemented** explain departures, and pictures.md specifies the current
+language.
 
 The picture shows the vertical order of rows and tracks, and the left-to-right
 order of things that face each other on a line. Positions mean nothing else:
@@ -975,7 +976,7 @@ reported.
 These are the prototype's findings and measurements. Later work changed the
 blocks and the lowering; gap 21 records further performance work, and the
 current solver is described in
-[decisions/routing.md](../decisions/routing.md#the-lowering).
+[decisions/routing.md](../../decisions/routing.md#the-lowering).
 
 1. **A picture can reproduce an authored layout exactly.** Three of the four
    blocks do, the bank on one PDK. Where the results differ, the difference
@@ -1018,7 +1019,7 @@ current solver is described in
      that met every row, and without presolve the solver finds the optimum. Only
      the solver without presolve may now call a metric solve infeasible ("The
      metric solve runs HiGHS 1.11.0, ..." in
-     [decisions/routing.md](../decisions/routing.md)).
+     [decisions/routing.md](../../decisions/routing.md)).
 
    Exact reproduction isn't on offer this way, and the compaction is small, but
    orders on every layer gain nothing in return, so pictures generate only
@@ -1074,9 +1075,9 @@ current solver is described in
 
 ### Agent tests
 
-Five fresh agents each did one task with only the reference
-([pictures.md](../pictures.md)) and the tools. They didn't read the
-implementation, this proposal or the git history.
+Five fresh agents each did one task with only the reference (pictures.md) and
+the tools. They didn't read the implementation, this proposal or the git
+history.
 
 | Task | Result |
 | -- | -- |
@@ -1107,7 +1108,7 @@ The tooling findings have since been addressed:
   print an overlay's lines under the base lines they draw on, and explain notes
   where an overlay covers text or metal without joining. It preserves both
   readings rather than merging them into one line or refusing the overlap
-  ([Composing pictures](../pictures.md#composing-pictures)).
+  (Composing pictures).
 - **Column moves and swaps are built.** The test's swap had to redraw two
   channels by hand; `move-column` and `swap-columns` now perform these edits,
   and the ruler can print a window of columns. `swap-columns` makes the bank's
@@ -1182,17 +1183,16 @@ default layout. What it found missing:
 ### Decisions
 
 The implementation follows the decisions in
-[decisions/routing.md](../decisions/routing.md): block code imports the public
-pictures package, picture orders name the layers where their items face, and
-`draw` completes and turns orders from the lowering's proof. The reasons and
+[decisions/routing.md](../../decisions/routing.md): block code imports the
+public pictures package, picture orders name the layers where their items face,
+and `draw` completes and turns orders from the lowering's proof. The reasons and
 rejected alternatives live there rather than in a second decision list here.
 Pictures are the default wherever they can draw a block's routing
-([All blocks](../decisions/blocks.md#all-blocks)).
+([All blocks](../../decisions/blocks.md#all-blocks)).
 
 The notation added during the prototype belongs to the implemented language
-documented in [pictures.md](../pictures.md). The current reference and area
-decisions include the later extensions too; the open proposals are identified in
-the gap audit below.
+documented in pictures.md. The current reference and area decisions include the
+later extensions too; the open proposals are identified in the gap audit below.
 
 ## What the rows engine draws that a picture can't
 
@@ -1366,9 +1366,9 @@ proposal is built.
   ground joints of straps at one x, which join. *Proposal:* not designed yet.
   The authored construction stays beside the double tail's picture, a procedural
   layout since its port, the block `double_tail_procedural`
-  ([done/procedural_layouts.md](done/procedural_layouts.md), step 6b), as the
-  example of such routes, and Ledare's tests pin them: the golden of its size
-  variants, and DRC and LVS at the variants that take their other sides.
+  ([done/procedural_layouts.md](procedural_layouts.md), step 6b), as the example
+  of such routes, and Ledare's tests pin them: the golden of its size variants,
+  and DRC and LVS at the variants that take their other sides.
 
 - **Gap 18: Two shapes of one net in one row that the proof needs apart.** The
   lowering's proof asks for every two shapes on a layer that the routing graph
@@ -1563,7 +1563,7 @@ proposal is built.
   are historical comparisons. The current metric solve uses CP-SAT behind a
   native boundary, starts each solve after the first from the point before it,
   and skips tie-breaks fixed by paths of differences as well as equalities
-  (!327; [The lowering](../decisions/routing.md#the-lowering)). Repeated
+  (!327; [The lowering](../../decisions/routing.md#the-lowering)). Repeated
   whole-graph lowering and individual clearance/tie-break solves remain costs.
 
   The folded cascode's picture, 82 lines by 309 columns over fifteen rows, drew
@@ -1956,9 +1956,9 @@ proposal is built.
 - **Gap 15: Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`). A picture draws one stack of native rows, and routed no
   resistor's or capacitor's terminal. *Design, agreed:*
-  [composition.md](done/composition.md): stacks of rows and passive rows side by
-  side in one picture, the gaps between them derived as gap 19 derives the
-  rows'. **Step 1 built** (!209): rows of resistors among a stack's rows, whose
+  [composition.md](composition.md): stacks of rows and passive rows side by side
+  in one picture, the gaps between them derived as gap 19 derives the rows'.
+  **Step 1 built** (!209): rows of resistors among a stack's rows, whose
   terminals a picture's labels route (pictures.md, "Passive terminals"); **step
   2** (!210), the resistor-load preamplifier's picture, its loads such a row
   above its quad; **step 3** (!213), the voltage divider's pictures, a row of
@@ -2008,9 +2008,9 @@ with a glyph of its own, `◆` (ASCII `%`), so that `•` keeps its meaning on a
 collector (a contact's via or a spine, which the labels choose) and existing
 pictures say what they said. A rail keeps `•`: it draws no contact, so a via on
 it can only be a landing. The notation, what is refused and the names are in
-[pictures.md](../pictures.md) ("Landings on a track"), and the decision, with
-the rejected alternatives, in [decisions/routing.md](../decisions/routing.md)
-("A column lands on a collector's track where it stands").
+pictures.md ("Landings on a track"), and the decision, with the rejected
+alternatives, in [decisions/routing.md](../../decisions/routing.md) ("A column
+lands on a collector's track where it stands").
 
 - **The glyph.** `◆` (U+25C6) has East Asian width A, as `•`, the box-drawing
   lines and the arrows have, so it is one column wherever the rest of a picture
@@ -2056,8 +2056,8 @@ vias' add to the drop, which the post-layout spec measures pin to pin.
 
 **Current status:** net widths, optional `layers=`, arrays and rail heights are
 built. The folded cascode now draws from pictures and states its supply widths.
-[Electromigration checking](done/electromigration.md) is also built; it judges
-the drawn wiring independently of the post-layout spec.
+[Electromigration checking](electromigration.md) is also built; it judges the
+drawn wiring independently of the post-layout spec.
 
 **The notation.** A designer sizes a path, a supply or a high-current branch, so
 a width is a statement on nets, beside the techniques:
@@ -2115,7 +2115,7 @@ bottom                                              ↓
   also take their required enclosures. A landing on a rail fills the rail's
   height, and a landing on a track (`◆`) the track's width, along its column's.
   The current rules are in
-  [Routing statements](../decisions/routing.md#routing-statements).
+  [Routing statements](../../decisions/routing.md#routing-statements).
 - **The metric solve** takes the stated widths as fixed sizes. Where the wider
   wires need more room, `auto` gaps widen to it (gap 19); where a gap is pinned,
   the constraints contradict, and the conflict's lines name the widths and the
@@ -2123,7 +2123,7 @@ bottom                                              ↓
 - **Redundant cuts** are now attempted even without a stated width: the lowering
   makes room for two cuts unless a statement keeps single cuts, and keeps one
   where recovery finds no room. The independent check reports any remaining
-  single-cut connections ([Single cuts](../lowering.md#single-cuts)).
+  single-cut connections ([Single cuts](../../lowering.md#single-cuts)).
 
 **The original evidence.** After layout, at `auto` gaps, the power switch's
 worst drop at the domain's current is 26.4 mV at least width and 13.1 mV with
@@ -2153,40 +2153,56 @@ only its vias' pads; ...").
 
 ## Composition
 
-[composition.md](done/composition.md), gap 15's design, is agreed and built:
-passive rows and stacks of rows side by side in one picture, derived gaps,
-symmetry within a frame, the resistor-load preamplifier's and Miller OTA's
-pictures, and deletion of the rows engine's routing. Blocks of blocks compose by
-placement instead (layout.md, "Cells that abut their neighbours"); boxes for
-instances in a picture remain a sketch there.
+[composition.md](composition.md), gap 15's design, is agreed and built: passive
+rows and stacks of rows side by side in one picture, derived gaps, symmetry
+within a frame, the resistor-load preamplifier's and Miller OTA's pictures, and
+deletion of the rows engine's routing. Blocks of blocks compose by placement
+instead (layout.md, "Cells that abut their neighbours"); boxes for instances in
+a picture remain a sketch there.
 
 ## Next
 
-The completed milestones are in [Current status](#current-status). Outstanding
-work, without a priority order:
+The pictures' own work ended with their package: their language, tools and edits
+went with it, and their structural editing for sweeps was superseded by Stick,
+whose diagrams vary counts and constructions by formulas and `when`. Of the gaps
+above, what each means for a stick diagram, and where what still stands is
+tracked now:
 
-- **Routing expressiveness:** shared vias for close, offset contacts (gap 8),
-  parameter-dependent routes (17) and collectors of one side of a mirrored
-  bundle (20); the remaining port and direct m1 rail-join limits (1 and 2), and
-  spacing confined to part of a picture (12).
-- **Proofs and orders:** same-net shapes that `draw` cannot relate (18);
-  evaluate orders against a row's own accesses first, then an explicit technique
-  for tracks over their own rows (22), with the blocks' physical, symmetry,
-  matching and post-layout spec checks. The probes quoted in gap 22 have not had
-  those checks.
-- **Derived gaps and performance:** explain what sets gaps between frames and
-  when their pinned values are rule-limited (19); reduce repeated lowering
-  without changing what the same gaps stated draw, and the remaining metric
-  solve cost (21).
-- **Reading evaluation:** the agent read/edit/write tests are complete. The
-  separate proposal to read pictures cold and predict their renders has no
-  completion recorded here.
-- **Superseded tooling:** structural picture edits, including fragment
-  repetition, to vary counts and alternatives in sweeps. The pictures are to be
-  replaced by [Stick](stick_blocks.md). The divider-specific chain notation
-  (!215) was declined; it is not planned language work.
+- **Addressed in a diagram:**
+  - **Gaps 1 and 2:** a column's `pin` exports its metal, and a tap row's rail
+    taken on beyond its row continues it (decisions/routing.md, "A column's
+    `pin` says which of its metal is the pin: ..." and "A tap row's rail taken
+    on beyond its row is a wire that continues it, ...").
+  - **Gap 11:** a diagram names contacts by their row, net and half, not by
+    their place, and states what differs between PDKs with `when`, the row ends'
+    too.
+  - **Gap 17:** a diagram chooses between constructions with `when`, and a
+    procedural layout between routes by the sizes, as the double tail's does
+    ([procedural_layouts.md](procedural_layouts.md), step 6b).
+  - **Gap 20:** a wire joins the contacts of one half of a mirrored row
+    (stick_format.md, "Halves"), at any finger count.
+- **The lowering's, which a diagram shares:**
+  - **Gap 18:** the lowering completes the orders that its proof lacks in its
+    own solve, every layout's alike (decisions/routing.md, "Every layout
+    completes its orders in the lowering's solve, ..."), where a picture's
+    `draw` completed only orders between items that it could relate. Not
+    re-measured on the constructions above.
+  - **Gaps 19 and 21:** the derived gaps and the lowering's time are the
+    lowering's ([lowering.md](../../lowering.md)).
+  - **Gap 22:** a row's orders against its own contacts' tracks and landings are
+    the expansion's `columns` and the lowering's, as for a picture; the probes
+    quoted there had no checks, and nothing tracks the evaluation.
+- **Still open for a diagram, tracked nowhere else:**
+  - **Gap 8:** a via that two rows' contacts share where they don't face each
+    other, nearer than a via's pitch. A diagram's wire shares one between facing
+    contacts alone (decisions/routing.md, "Two rows' contacts, or two rows' gate
+    straps, that face each other on one wire share one via, ..."), and a
+    script's collector makes one at each terminal ("A script's `collect` makes a
+    via of its own at each terminal, ...").
+  - **Gap 12:** a spacing confined to some lines or columns. A diagram's
+    `spacing` holds on every shape of its nets, as a picture's did
+    (stick_format.md, "Other statements").
 
-The original questions about glyphs, brackets, channel-label row selection and
-annotations are embodied in the current language and documented in
-[pictures.md](../pictures.md). Alternatives use composed pictures or separate
-pictures selected by parameters; Stick supersedes their structural editing.
+Stick's own open questions are in [stick.md](stick.md), "Open questions", and
+those of placing a column in
+[stick_column_places.md](../stick_column_places.md).

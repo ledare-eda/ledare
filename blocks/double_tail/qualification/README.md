@@ -194,8 +194,8 @@ rather than eleven). Doubling the input tail instead loses a decision at the
 slow cold low-supply corner and high common mode (the authored construction's
 first screen, `timing_sky130A.txtpb`). The authored construction's sweep was
 before the rows' bounds stood for their own layers
-(proposals/routing_pictures.md, gap 5) and a run met its minimum area with the
-pads at its ends (gap 9), which moved its routing within the same cell.
+(proposals/done/routing_pictures.md, gap 5) and a run met its minimum area with
+the pads at its ends (gap 9), which moved its routing within the same cell.
 
 The whole spec, through layout, with the 7/28 µm latch and the pictures' layout,
 of the switches in one 3 µm finger and in two fingers of 1.5, 1.25 and 1.75 µm

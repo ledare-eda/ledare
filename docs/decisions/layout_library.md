@@ -1866,42 +1866,36 @@ render is not a check, and tests are for checks).
 same, such as a refactoring, a deletion of code that no layout uses, or a port,
 can show that it does, golden tests draw their entries (every block's layout
 from its parameters, which its layout action draws and its golden test reads,
-and the picture layouts' size variants: see the next three decisions for what
-they pin, and what they don't) and put each in a canonical form (`Drawing` in
-`golden.proto`: the cells, sorted by name, each whole, with every field of its
-geometry, so that a field added to `Geometry` later is hashed with no change to
-`golden.py`, its shapes sorted by layer, net, rectangle and whether G13 added
-them (`relaxed_strip`, which GDS reads: it writes a net's metal on a layer
-merged into polygons where G13 added some) and without what drew them (`source`,
-checking metadata, which the checks read to attribute what they find and GDS
-hasn't), its placements by name, its pins, also those of a cell drawn elsewhere,
-by net, layer and rectangle, and the other repeated fields whose order means
-nothing, which `golden.py` names (the records and statements that the fill, the
-checks and the sign-off read, such as its tap rows and G13 outcomes), by their
-bytes; what was drawn of each device; the bounding box; `describe()`; and the
-orders that the layout's own routing pictures' `draw` completed from the
-lowering's proof, `Layout.completed`, sorted, not those of the blocks that it
-places, which their own entries count). A textproto golden file in the test's
-package has an entry per line: the SHA-256 of the Drawing without its
-description and those orders, the numbers of shapes, pins and cells, the
-bounding box in um, the SHA-256 of the description, and the number of the orders
-with their SHA-256; or the error of an entry that can't be drawn. Supplementary
-hashes separate the pins, shapes and other drawing data, preserving the complete
-hash: each keeps cell names and hierarchy, placement transforms affect both pins
-and shapes, external GDS bytes affect shapes and its declared pins affect pins.
-The other hash retains bounding boxes, device counts, dummies and the geometry's
-other fields, so a pin-only change can be identified without overlooking other
-changes. Adding these hashes to an older baseline reports added metadata
-separately from a changed complete drawing hash. The description is hashed apart
-so that a change that rewords it changes only the description's hashes, and the
-others still show that nothing drawn changed; the orders, so that a changed
-entry says whether `draw` completed others, as a change of the rows' gaps, or of
-what stands beside a column that no contact fixes, may make it (routing.md,
-"Explain lists each column or point whose x no contact fixes, ..."); only an
-entry that `Layout.finish` fails would show another error, as `finish` puts the
-description below what is wrong, and none of the pinned errors is one of those.
-A cell's name is part of its Drawing, as it is of the GDS, and placements name
-the cells they place; a block's cells are named after the hash of their
+the size variants of some blocks' layouts (framework_tests/golden) and the stick
+cases' layouts: see the next three decisions for what they pin, and what they
+don't) and put each in a canonical form (`Drawing` in `golden.proto`: the cells,
+sorted by name, each whole, with every field of its geometry, so that a field
+added to `Geometry` later is hashed with no change to `golden.py`, its shapes
+sorted by layer, net, rectangle and whether G13 added them (`relaxed_strip`,
+which GDS reads: it writes a net's metal on a layer merged into polygons where
+G13 added some) and without what drew them (`source`, checking metadata, which
+the checks read to attribute what they find and GDS hasn't), its placements by
+name, its pins, also those of a cell drawn elsewhere, by net, layer and
+rectangle, and the other repeated fields whose order means nothing, which
+`golden.py` names (the records and statements that the fill, the checks and the
+sign-off read, such as its tap rows and G13 outcomes), by their bytes; what was
+drawn of each device; the bounding box; and `describe()`). A textproto golden
+file in the test's package has an entry per line: the SHA-256 of the Drawing
+without its description, the numbers of shapes, pins and cells, the bounding box
+in um, and the SHA-256 of the description; or the error of an entry that can't
+be drawn. Supplementary hashes separate the pins, shapes and other drawing data,
+preserving the complete hash: each keeps cell names and hierarchy, placement
+transforms affect both pins and shapes, external GDS bytes affect shapes and its
+declared pins affect pins. The other hash retains bounding boxes, device counts,
+dummies and the geometry's other fields, so a pin-only change can be identified
+without overlooking other changes. Adding these hashes to an older baseline
+reports added metadata separately from a changed complete drawing hash. The
+description is hashed apart so that a change that rewords it changes only the
+description's hashes, and the others still show that nothing drawn changed; only
+an entry that `Layout.finish` fails would show another error, as `finish` puts
+the description below what is wrong, and none of the pinned errors is one of
+those. A cell's name is part of its Drawing, as it is of the GDS, and placements
+name the cells they place; a block's cells are named after the hash of their
 schematic's circuit (`ota_7694ef19bb9d`, as `Layout`'s errors name them too), so
 a change to a block's schematic, or to the circuit format, that draws the same
 shapes changes every entry of the block and of the blocks that place it, each as
@@ -1927,43 +1921,48 @@ variant's `require` stays one entry however its `.schi` file's lines move
 (golden.py, `failed`); the front ends' own fixtures pin the rendering with its
 places. *Rejected:* the places pinned too (an edit of a `.schi` file that moved
 its lines changed the golden of a block's size variants). A failing test names
-each entry that changed and how (which facts did, or that the drawing, or only
-the description or the orders that `draw` completed, differ, or how the error
-changed, on one line with its line breaks as `\n`, from where the errors first
-differ if that is past the 160 characters shown), and writes the golden file it
-would write into its outputs, with every error in full. The summary, also when
-updating, names the entries that drew before and now fail, so accepting new
-errors doesn't hide lost coverage; `--dump` writes each entry's Drawing with a
-shape, pin or placement per line, and an order that `draw` completed per line,
-so that a diff of two runs shows each one that changed whole, with its layer and
-net. `layout:golden_test`, `block_golden_test` and `golden_update_test` test the
-machinery itself, so that a mistake in it doesn't first show when the golden
-files are needed. *Rejected:* hashing GDS bytes (they follow the order in which
-shapes were added, which a refactor may change without changing the layout, and
-say nothing of the fingers drawn or the rows' description); a cell's shapes,
-placements, pins and dummies alone, as the Drawing had them (a change to what
-the fill, the checks or the sign-off read of a cell, such as whether a stick
-diagram's cell is drawn top to bottom, passed every golden, and so would one to
-a field added later); sorting every repeated field of `Geometry`, also one added
-later (a field whose order means something would hide a change of its order,
-where one kept in its order at worst shows a refactor's reordering); checking in
-GDS files (binary diffs that say nothing, of megabytes); the drawings themselves
-as golden files (hundreds of thousands of lines to review, where a hash with
-facts says which layouts changed and `--dump` how); hashing only the shapes (a
-change to the fingers drawn or to the rows' description would pass); one hash of
-the drawing and its description (rewording the description would change the hash
-of every entry with rows, and the update would accept any shape that the same
-change moved); pinning only an error's type (a picture that fails for another
-reason, another net shorted or another rule broken, would pass); hashing an
-error's message apart, as the description is (the diff would show that an error
-changed, not what it says now; the description is hashed as every entry with
-rows has one, of many lines, where errors are few); the orders that `draw`
-completed listed in the golden file (the StrongARM's draw completes 85 on
-gf180mcuD, and about as many at each of its size variants, so their golden file,
-of 30 entries, would grow by thousands of lines); leaving them to the framework
-tests' digests of them (those pin each picture block's own parameters, not its
-size variants); showing only an error's first line (`Layout.finish` puts only
-the cell's name there); leaving cells' names out of the Drawing, so that a
+each entry that changed and how (which facts did, or that the drawing or only
+the description differs, or how the error changed, on one line with its line
+breaks as `\n`, from where the errors first differ if that is past the 160
+characters shown), and writes the golden file it would write into its outputs,
+with every error in full. The summary, also when updating, names the entries
+that drew before and now fail, so accepting new errors doesn't hide lost
+coverage; `--dump` writes each entry's Drawing with a shape, pin or placement
+per line, so that a diff of two runs shows each one that changed whole, with its
+layer and net. `layout:golden_test`, `block_golden_test` and
+`golden_update_test` test the machinery itself, so that a mistake in it doesn't
+first show when the golden files are needed. *Rejected:* hashing GDS bytes (they
+follow the order in which shapes were added, which a refactor may change without
+changing the layout, and say nothing of the fingers drawn or the rows'
+description); a cell's shapes, placements, pins and dummies alone, as the
+Drawing had them (a change to what the fill, the checks or the sign-off read of
+a cell, such as whether a stick diagram's cell is drawn top to bottom, passed
+every golden, and so would one to a field added later); sorting every repeated
+field of `Geometry`, also one added later (a field whose order means something
+would hide a change of its order, where one kept in its order at worst shows a
+refactor's reordering); checking in GDS files (binary diffs that say nothing, of
+megabytes); the drawings themselves as golden files (hundreds of thousands of
+lines to review, where a hash with facts says which layouts changed and `--dump`
+how); hashing only the shapes (a change to the fingers drawn or to the rows'
+description would pass); one hash of the drawing and its description (rewording
+the description would change the hash of every entry with rows, and the update
+would accept any shape that the same change moved); pinning only an error's type
+(a picture that fails for another reason, another net shorted or another rule
+broken, would pass); hashing an error's message apart, as the description is
+(the diff would show that an error changed, not what it says now; the
+description is hashed as every entry with rows has one, of many lines, where
+errors are few); the orders that a layout's lowerings took
+(`Layout.lowered_choices`), hashed apart as the routing pictures' completed
+orders were until they went with the pictures
+(proposals/done/routing_pictures.md): the cell's geometry, which the drawing's
+hash pins, holds what the orders produce, so a hash of them would change every
+golden that a refactor of the solve's ties churns for no geometry that the hash
+doesn't pin already, and the stick cases' `orders_test` holds the orders that
+the lowering takes, through `lowered_choices`; listing those orders in the
+golden file (the StrongARM took 85 on gf180mcuD, and about as many at each of
+its size variants, so their golden file, of 30 entries, would grow by thousands
+of lines); showing only an error's first line (`Layout.finish` puts only the
+cell's name there); leaving cells' names out of the Drawing, so that a
 schematic's change that draws the same shapes changes no hash (the placements
 would have to name their cells otherwise, and the GDS, which has the names,
 would differ all the same); dumping a Drawing as `text_format` prints it, a
@@ -2094,18 +2093,18 @@ variants of parameters without `MosfetSize` fields fails, as it would pin
 nothing; the mirror's declared variants pin its other sizes. The voltage
 divider's diagram, and its procedural layout, are of resistors only, sized by a
 `Length` and numbers too. The folded cascode's picture has none: it refuses
-other finger counts than its parameter file's (proposals/routing_pictures.md,
-gap 20), which leaves twice the length, and of that, a probe found the input
-pair's, the sinks' and the mirror's contacts moved past the picture's orders,
-and the tail's bias devices' drawn, in about 10 s, as each draw of it takes (gap
-21). *Rejected:* all six changes (twice the entries, for nothing more that the
-goldens showed); two changes, one more finger and twice the fingers (eight of
-the nine, every variant at the gates' pitch) or one more finger and widths 2/3
-as wide (six); varying `Length` and number fields too (a width, a spacing, a
-resistor's length and a ratio look alike to a test that doesn't know the block);
-combinations of changes (their number grows as a power of the changes', and each
-does what its parts do); random sizes (an entry's name wouldn't say what was
-changed).
+other finger counts than its parameter file's
+(proposals/done/routing_pictures.md, gap 20), which leaves twice the length, and
+of that, a probe found the input pair's, the sinks' and the mirror's contacts
+moved past the picture's orders, and the tail's bias devices' drawn, in about 10
+s, as each draw of it takes (gap 21). *Rejected:* all six changes (twice the
+entries, for nothing more that the goldens showed); two changes, one more finger
+and twice the fingers (eight of the nine, every variant at the gates' pitch) or
+one more finger and widths 2/3 as wide (six); varying `Length` and number fields
+too (a width, a spacing, a resistor's length and a ratio look alike to a test
+that doesn't know the block); combinations of changes (their number grows as a
+power of the changes', and each does what its parts do); random sizes (an
+entry's name wouldn't say what was changed).
 
 **Picture fixtures pin their finished drawings through the shared golden
 format.** The capacitor, crossing, dummy, frame, landing, resistor and width

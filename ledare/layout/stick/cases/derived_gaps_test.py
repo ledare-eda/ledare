@@ -1,14 +1,13 @@
 """Rows with derived gaps draw the cells that they draw stated, on Ledare's
 cases on Stick (fixture_goldens.py's families, as their goldens draw
-them), as the pictures' derived_gaps_test.py holds the pictures' fixtures,
-each case on the PDKs that its picture's draws on: each whose rows leave a
+them), each case on the PDKs that it draws on: each whose rows leave a
 gap to the lowering (`FAMILIES`) drawn, then again with the gaps between
 its rows, and between its frames, pinned where its lowerings reported that
 they stood them (derived_gaps.py's `chosen`, routing/pins.py's `pinning`),
 and again with the rooms of its vias' cuts and the open orders that the
 solve took, as reported, stated too (`two_cuts`, `single_cuts`, `order`),
 each compared with the first: their cells, byte for byte, the orders that
-`draw` completed and the gaps where each placed the rows; the orders'
+the lowerings took and the gaps where each placed the rows; the orders'
 candidates and the arrays' rule's vias that the lowerings find, the same
 with the gaps pinned and with each stated at least its value (`at_least`),
 not empty in each family, so that a recording that lists nothing fails;

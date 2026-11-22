@@ -1,5 +1,5 @@
 // The layout's statements as data (statements.py's `Stated`): what a block,
-// a picture's draw, a diagram or a script states with `Layout.state`, which the
+// a diagram or a script states with `Layout.state`, which the
 // routing lowering reads by the graph's names (docs/proposals/
 // lowering.md, "The messages and the program").
 //

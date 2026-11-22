@@ -939,8 +939,6 @@ pyo3_module(
         ":tech_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:devices_rust",
-        "//ledare/layout/routing:graph_rust_proto",
-        "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:figures_rust",
@@ -2352,8 +2350,8 @@ py_test(
 )
 
 # The graphs that stated_techniques_test, abutting_pins_test, same_metal_test
-# and routing/lowering's matched_gates_test keep as text, which the pictures'
-# kept_graphs writes and kept_graphs_test holds to their pictures until 7h.
+# and routing/lowering's matched_gates_test keep as text: IR fixtures, edited by
+# hand, which each file's header says how to update.
 filegroup(
     name = "kept_graphs",
     testonly = True,
@@ -2375,7 +2373,7 @@ filegroup(
 
 # The statements of techniques as Layout's constructors make them and
 # Layout.state and finish hold them (stated_techniques_test.py), on cells routed
-# from graphs kept as text, which the pictures' kept_graphs writes until 7h.
+# from graphs kept as text (:kept_graphs).
 # Small: with the widths' cases, it took 11.7 s in a run of //ledare/... and
 # //framework_tests/... that started at a 1-minute load of 40 on 32 cores
 # (2026-11-21), above the decision's 12, which only slows it; four times which,
@@ -2619,14 +2617,18 @@ _EXTRACTION_RULE_SOURCES = {
 # fixture a rule, and the rules index's answers to them
 # (decisions/verification.md, "Ledare's extraction is tested against a
 # PDK's extraction rules, ..."). It extracts 45 small layouts with Magic.
-# Small: on sky130A it took 10.0 s in a run of //ledare/... that started
-# at a load of 17 (2026-11-05), and four times that is within small's 60 s
+# Medium: in runs of //ledare/... and //framework_tests/... on 32 cores
+# (2026-11-22), sky130A's took 57 s in one, 46.0 s in one that started at a
+# 1-minute load of 33 (gf180mcuD's 18.9 s), and timed out at small's 60 s in
+# one near a load of 35; no run started at a load below 12. Four times the
+# longest that finished, 228 s, is within medium's 300 s, which holds four
+# times up to 75 s. Small held its 10.0 s at a load of 17 (2026-11-05)
 # (decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...").
 [
     py_test(
         name = "extraction_rules_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["extraction_rules_test.py"],
         args = [
             pdk,
