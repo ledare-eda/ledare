@@ -228,7 +228,9 @@ descriptor_set(
         cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :fixture_block_descriptors) " +
               "--encode=%s %s < $(execpath fixtures/%s.txtpb) > $@" % (message, proto, name),
         tools = ["@protobuf//:protoc"],
-        visibility = ["//visibility:private"],
+        # The circuit, which procedural_comparisons_test compares a script
+        # of image_gaps.stk's rows on too.
+        visibility = ["//ledare/layout/stick:__pkg__"] if name == "circuit" else ["//visibility:private"],
     )
     for name, message, proto in [
         ("circuit", "ledare.Package", "ledare/circuit/circuit.proto"),

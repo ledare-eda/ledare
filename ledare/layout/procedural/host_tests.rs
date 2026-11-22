@@ -40,10 +40,21 @@ fn the_rows_statements_are_the_parameters_stated_first() {
     assert!(frame[0].gaps.is_empty());
     let names: Vec<&str> = outputs.rows.rows.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["top", "loads", "pair", "tail", "ground"]);
-    // An `Expanded` of no routing, its graph set and empty.
+    // An `Expanded` of no routing, its graph set and empty, its provenance
+    // the placed rows' objects alone, each with its row, a bound of each
+    // row among them, which places each row's offset.
     let graph = outputs.expanded.graph.as_option().expect("a graph");
     assert!(graph.nodes.is_empty() && graph.segments.is_empty());
-    assert!(outputs.expanded.provenance.is_empty());
+    let provenance = &outputs.expanded.provenance;
+    assert!(provenance.iter().all(|o| !o.row.is_empty()));
+    for row in names {
+        assert!(
+            provenance
+                .iter()
+                .any(|o| o.name == format!("row.{row}") && o.row == row),
+            "{row}"
+        );
+    }
 }
 
 #[test]

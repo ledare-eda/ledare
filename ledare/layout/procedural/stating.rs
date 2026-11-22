@@ -265,14 +265,13 @@ fn named_item(
 }
 
 /// The name of the thing of the argument `argument`, a node, a segment or a
-/// row's bound, which a statement of a choice names.
+/// rows' object, which a statement of a choice names, as an order names
+/// them (`routing::ORDERED`).
 fn item_of(call: &Call, argument: &str, value: Value) -> starlark::Result<String> {
-    let wanted = "a node, a segment or a row's bound, of the routing";
-    let kinds = [
-        "terminal", "junction", "via", "boundary", "segment", "bound",
-    ];
+    let wanted = "a node, a segment or a rows' object, a row's bound, a tap row's rail or a \
+                  pin's support, of the routing";
     match thing_of(value) {
-        Some(thing) if kinds.contains(&thing.word()) => Ok(thing.name.clone()),
+        Some(thing) if crate::routing::ORDERED.contains(&thing.word()) => Ok(thing.name.clone()),
         Some(thing) => Err(call.fail(format!(
             "`{argument}` is the {} `{}`: {wanted}",
             thing.word(),
@@ -1223,7 +1222,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     }
 
     /// The value of an order that the graph leaves open: the things
-    /// `first` and `second`, nodes, segments or rows' bounds, `first`
+    /// `first` and `second`, nodes, segments or rows' objects, `first`
     /// `relation` `second` on `layers`, or on every layer.
     fn order<'v>(
         #[starlark(require = pos)] first: Value<'v>,
@@ -1252,7 +1251,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         Ok(Value::new_none())
     }
 
-    /// The side of a shape of `other`, a node, a segment, a row's bound or
+    /// The side of a shape of `other`, a node, a segment, a rows' object or
     /// "existing geometry", that the pads of the via `via` on `layer` stand
     /// on, `via` `relation` `other`: of its shape at place `shape` among
     /// them, where it holds several there.
@@ -1286,7 +1285,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             Some("existing geometry") => "existing geometry".to_string(),
             Some(word) => {
                 return Err(call.fail(format!(
-                    "`other` is {word:?}: a node, a segment or a row's bound, or \"existing \
+                    "`other` is {word:?}: a node, a segment or a rows' object, or \"existing \
                      geometry\", the shapes that no object holds"
                 )));
             }

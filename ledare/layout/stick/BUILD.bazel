@@ -235,9 +235,13 @@ py_test(
 # procedural_comparisons/, `<case>.stk.star` and `<case>.stk`, on the procedural
 # layouts host's fixtures' circuit and parameters on each PDK, their
 # declarations byte for byte but for the rows' sources, their rows placed,
-# and the statements that both state; and each of rows of cells, `cells_*`,
+# the statements that both state, the graph's distances, withins and orders
+# against pins' supports, and whether the drawing is its own image top to
+# bottom; and each of rows of cells, `cells_*`,
 # on the rows' fixtures' DAC and its children's cells on sky130A, their
-# `Expanded`s' pins passed through, meets, fill's exclusions and graph too. Here, as this package may see Stick's
+# `Expanded`s' pins passed through, meets, fill's exclusions and graph too;
+# and each of Stick's expansion's fixtures' circuit, `image_*`, on each PDK,
+# as the others. Here, as this package may see Stick's
 # expansion and the host's may not (decisions/routing.md, "Stick's
 # expansion depends on its front end, never the reverse, ...").
 _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_comparisons/*.stk.star"])]
@@ -261,6 +265,10 @@ rust_test(
         "$(rlocationpath //ledare/layout/procedural:circuits/latch.binpb)," +
         "$(rlocationpath //ledare/layout/procedural:circuits/half.binpb):" +
         "$(rlocationpath //ledare/layout/procedural:fixtures/cells.binpb)",
+        # The cases of Stick's expansion's fixtures' circuit, `image_*`, on
+        # each PDK, with the parameters' defaults: rows of one device in
+        # two rows, about which a diagram's mirror_y pairs points.
+        "--images=image_:$(rlocationpath //ledare/layout/stick/expansion:fixtures/circuit.binpb)",
     ] + [
         "$(rlocationpath %s.stk.star):$(rlocationpath %s.stk)" % (case, case)
         for case in _COMPARISONS
@@ -272,6 +280,7 @@ rust_test(
         "//ledare/layout/procedural:fixtures/cells.binpb",
         "//ledare/layout/procedural:fixtures/parameters.binpb",
         "//ledare/layout/procedural:procedural_layout_test_descriptors",
+        "//ledare/layout/stick/expansion:fixtures/circuit.binpb",
     ] + [
         "//ledare/layout/procedural:circuits/%s.binpb" % pdk
         for pdk in PDKS
@@ -288,6 +297,7 @@ rust_test(
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/procedural:procedural_layout",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",

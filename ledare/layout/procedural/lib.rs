@@ -20,7 +20,8 @@
 //!   a cell's pins among their pins; the routing's words make the
 //!   things of the routing IR on them, each written into the graph at its
 //!   call with its provenance, and give their handles (routing.rs,
-//!   images.rs, things.rs, handles.rs); the statements' words state each
+//!   images.rs, things.rs, handles.rs), and hold it to the rows' objects
+//!   (holds.rs); the statements' words state each
 //!   statement, checked at its call as `Layout.state` checks it
 //!   (stating.rs); then the checks after the run hold that the rows were
 //!   placed, that
@@ -53,6 +54,7 @@ mod cells;
 mod checks;
 mod describe;
 mod handles;
+mod holds;
 mod host;
 mod images;
 mod matched;

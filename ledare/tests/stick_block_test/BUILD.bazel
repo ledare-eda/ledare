@@ -1986,13 +1986,14 @@ ledare_block(
 # The block drawn from its procedural layout, over_precise.stk.star, in
 # place of its stick diagram: X1 in a row of cells, its pins passed through,
 # and a and n crossing it on m4 from the cell's bottom edge to its top, as
-# over_precise.stk draws them, but a held at the cell's left edge by a stub
-# to it, where the diagram holds each column within X1's width, a hold that
-# no word of a script's states. Its variants state X1's group by its members' paths as
-# the diagram's do, with the script's words (docs/procedural_layouts.md,
-# "Statements"), each held as the diagram's variant is; and
-# over_precise_script_test.py holds the statements that the host writes to
-# those that Stick's expansion writes of the diagram, byte for byte.
+# over_precise.stk draws them, each held within X1's row by its points
+# (`within`), as the diagram writes each column between the row's ends. Its
+# variants state X1's group by its members' paths as the diagram's do, with
+# the script's words (docs/procedural_layouts.md, "Statements"), each held
+# as the diagram's variant is; and over_precise_script_test.py holds the
+# statements that the host writes to those that Stick's expansion writes of
+# the diagram, byte for byte, and the drawings of the variants whose columns
+# cross X1 to the diagram's.
 ledare_block(
     name = "over_precise_script",
     srcs = [
@@ -2189,13 +2190,27 @@ _OVER_PRECISE_TWINS = {
     "over_precise_script_waived": "over_precise_waived",
 }
 
+# The twins whose columns of a and n cross X1, held within its row, which
+# draw what the diagram's draw, golden entry for golden entry. Where g's
+# wide column crosses X1, the script's g lands on X1's pin from a junction
+# beside it, where the diagram's wire runs on a track below X1, and its a
+# and n stand right of X1 by orders against its bound: a construction of its
+# own, which draws otherwise.
+_OVER_PRECISE_DRAWN_ALIKE = [
+    "over_precise_script",
+    "over_precise_script_none",
+    "over_precise_script_waived",
+]
+
 # The statements that the script's block states of X1's group by its
 # members' paths, the same as those that its diagram's twin states, in each
 # variant on both PDKs (over_precise_script_test.py): the host writes what
 # Stick's expansion writes, message for message. Each reads its layout's
 # `Expanded`, of the target that gives what the host wrote
 # (`<name>_<pdk>_layout_script`) and of the one that gives what Stick's steps
-# wrote (`<name>_<pdk>_stick`).
+# wrote (`<name>_<pdk>_stick`). And the twins of `_OVER_PRECISE_DRAWN_ALIKE`
+# draw what the diagram's draw, their golden files' entries the same
+# (`--drawn`), each held to its drawing by its own golden test.
 py_test(
     name = "over_precise_script_test",
     size = "small",
@@ -2209,6 +2224,10 @@ py_test(
         ])
         for script, diagram in _OVER_PRECISE_TWINS.items()
         for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--drawn=_main/ledare/tests/stick_block_test/%s_layout_golden.txtpb|" % script +
+        "_main/ledare/tests/stick_block_test/%s_layout_golden.txtpb" % _OVER_PRECISE_TWINS[script]
+        for script in _OVER_PRECISE_DRAWN_ALIKE
     ],
     data = [
         target
@@ -2218,10 +2237,19 @@ py_test(
             ":%s_%s_layout_script" % (script, pdk),
             ":%s_%s_stick" % (diagram, pdk),
         )
+    ] + [
+        "%s_layout_golden.txtpb" % name
+        for script in _OVER_PRECISE_DRAWN_ALIKE
+        for name in (
+            script,
+            _OVER_PRECISE_TWINS[script],
+        )
     ],
     deps = [
+        "//ledare/layout:golden_py_pb2",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

@@ -15,7 +15,22 @@
 //! spacings, widths and same metals but for their names and labels, each
 //! format's text of its statement (procedural_comparisons/statements.stk.star,
 //! a width's layers as written among them), and the layers left open, each
-//! statement's with its reason.
+//! statement's with its reason. So are the graph's distances, withins and
+//! orders against a pin's support, field by field, but for their names and
+//! labels, each item named as the diagram names it (`SAME`): a column held
+//! within the rows that it crosses, a strap's landing at its rail's end and a
+//! column ordered against a row's contacts (procedural_comparisons/
+//! holds.stk.star); and whether the drawing is its own image top to bottom
+//! (procedural_comparisons/mirrored.stk.star).
+//!
+//! A case named after `--images`' prefix, `image_*`, is on that flag's
+//! circuit, Stick's expansion's fixtures', on each PDK, with the parameters'
+//! defaults, as its diagram reads none: image_gaps.stk is the expansion's
+//! own fixture, a `mirror_y` over rows of one device in two rows, whose
+//! script states the gaps that the statement keeps each other's images by
+//! `alike`, and the drawing's mark by `top_to_bottom`. No case is lowered,
+//! so the gaps as solved aren't compared: the expansion's lowered_test draws
+//! the diagram's.
 //!
 //! A case named after `--cells`' prefix, `cells_*`, is of rows of cells, on
 //! that flag's PDK, circuit, children's cells and parameters, the rows'
@@ -40,9 +55,13 @@ use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Meeting;
-use graph_rust_proto::ledare::routing::{Distance, Graph, SameMetal, Spacing, Width};
+use graph_rust_proto::ledare::routing::{
+    Distance, Graph, SameMetal, Spacing, SpatialOrder, Width, Within,
+};
 use net_images_rust_proto::ledare::NetImages;
 use pdk_rust_proto::ledare::Pdk;
+use placed_rust_proto::ledare::rows::Rows;
+use placed_rust_proto::ledare::rows::object::Role;
 use placement_rust_proto::ledare::rows::Declarations;
 use placement_rust_proto::ledare::rows::declared_row::Row;
 use placement_rust_proto::ledare::rows::place_result;
@@ -61,16 +80,32 @@ fn runfile(runfiles: &runfiles::Runfiles, path: &str) -> PathBuf {
 
 /// Of each case that names things of the graph, each of the script's names
 /// and the diagram's name of the same thing.
-const SAME: &[(&str, &[(&str, &str)])] = &[(
-    "gaps_and_pads.stk.star",
-    &[
-        ("outn_column", "outn_col/t_out-top"),
-        ("outp_column", "outp_col/t_out-top"),
-        ("bend", "bend@t_out"),
-        ("outn_end", "outn_end"),
-        ("outp_end", "outp_end"),
-    ],
-)];
+const SAME: &[(&str, &[(&str, &str)])] = &[
+    (
+        "gaps_and_pads.stk.star",
+        &[
+            ("outn_column", "outn_col/t_out-top"),
+            ("outp_column", "outp_col/t_out-top"),
+            ("bend", "bend@t_out"),
+            ("outn_end", "outn_end"),
+            ("outp_end", "outp_end"),
+        ],
+    ),
+    (
+        "image_gaps.stk.star",
+        &[
+            ("vss_column", "vss_col/bottom-t_vss_a"),
+            ("out_column", "out_col/t_out_d-t_out_a"),
+        ],
+    ),
+    (
+        "holds.stk.star",
+        &[
+            ("outn_column", "outn_col/t_out-top"),
+            ("vss_strap/ground", "strap.vss.ground-vss_col/ground"),
+        ],
+    ),
+];
 
 /// `name`, of the script of the case `case`, as the diagram names it.
 fn same(case: &str, name: &str) -> String {
@@ -96,6 +131,49 @@ fn renamed(label: &str, statements: &[Statement], rename: impl Fn(&str) -> Strin
                 r.at = at;
             }
             s.encode_to_vec()
+        })
+        .collect()
+}
+
+/// `graph`'s withins without their names and labels, each format's text of
+/// its statement, each item named as `rename` names it.
+fn withins(graph: Option<&Graph>, rename: impl Fn(&str) -> String) -> Vec<Within> {
+    let graph = graph.cloned().unwrap_or_default();
+    graph
+        .withins
+        .into_iter()
+        .map(|w| Within {
+            name: String::new(),
+            label: String::new(),
+            item: rename(&w.item),
+            ..w
+        })
+        .collect()
+}
+
+/// `graph`'s orders that name a pin's support, one of `rows`' objects of
+/// that role, as Stick's expansion orders a column against the contacts
+/// that it passes, without their names and labels, each item named as
+/// `rename` names it.
+fn support_orders(
+    graph: Option<&Graph>,
+    rows: &Rows,
+    rename: impl Fn(&str) -> String,
+) -> Vec<SpatialOrder> {
+    let supports: Vec<&str> = (rows.objects.iter())
+        .filter(|o| o.role.as_known() == Some(Role::SUPPORT))
+        .map(|o| o.name.as_str())
+        .collect();
+    let graph = graph.cloned().unwrap_or_default();
+    graph
+        .orders
+        .into_iter()
+        .filter(|o| o.items.iter().any(|i| supports.contains(&i.as_str())))
+        .map(|o| SpatialOrder {
+            name: String::new(),
+            label: String::new(),
+            items: o.items.iter().map(|i| rename(i)).collect(),
+            ..o
         })
         .collect()
 }
@@ -225,12 +303,16 @@ fn main() {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let read = |path: &str| std::fs::read(runfile(&runfiles, path)).expect("a file");
     let pool = Arc::new(DescriptorPool::decode(&read(&descriptors)).expect("a descriptor set"));
+    // The parameters of the file at `path`, or where it is "", the
+    // message's defaults.
     let parameters_of = |path: &str| {
         let mut parameters =
             DynamicMessage::new_by_name(pool.clone(), PARAMETERS).expect("the fixtures' message");
-        parameters
-            .merge(&read(path))
-            .expect("the fixtures' parameters");
+        if !path.is_empty() {
+            parameters
+                .merge(&read(path))
+                .expect("the fixtures' parameters");
+        }
         parameters
     };
     let process =
@@ -270,15 +352,36 @@ fn main() {
             process(name, descriptor, circuit, parameters, &libraries),
         )
     });
+    // The cases of the expansion's fixtures' circuit, by their prefix, and
+    // the processes that they are compared on: each PDK's, with that
+    // circuit and the parameters' defaults, as the diagrams read none.
+    let images_processes = flag("--images").map(|given| {
+        let Some((prefix, circuit)) = given.split_once(':') else {
+            panic!("--images={given}: not --images=<prefix>:<circuit>");
+        };
+        let processes: Vec<Process> = pdks
+            .iter()
+            .map(|pdk_flag| {
+                let parts: Vec<&str> = pdk_flag.split(':').collect();
+                process(parts[0], parts[1], circuit, "", &[])
+            })
+            .collect();
+        (prefix.to_string(), processes)
+    });
     for case in &cases {
         let (script_path, _) = case.split_once(':').expect("a script and a diagram");
         let script_name = Path::new(script_path)
             .file_name()
             .and_then(|n| n.to_str())
             .expect("a file's name");
-        match &cells_process {
-            Some((prefix, process)) if script_name.starts_with(prefix.as_str()) => {
+        match (&cells_process, &images_processes) {
+            (Some((prefix, process)), _) if script_name.starts_with(prefix.as_str()) => {
                 compare(case, process, &pool, &read, true);
+            }
+            (_, Some((prefix, processes))) if script_name.starts_with(prefix.as_str()) => {
+                for process in processes {
+                    compare(case, process, &pool, &read, false);
+                }
             }
             _ => {
                 for process in &processes {
@@ -433,6 +536,20 @@ fn compare(
         "{label}: the graph's distances differ from the diagram's"
     );
     assert_eq!(
+        withins(outputs.expanded.graph.as_option(), ours),
+        withins(expanded.graph.as_option(), theirs),
+        "{label}: the graph's withins differ from the diagram's"
+    );
+    assert_eq!(
+        support_orders(outputs.expanded.graph.as_option(), &outputs.rows, ours),
+        support_orders(expanded.graph.as_option(), &outputs.rows, theirs),
+        "{label}: the graph's orders against pins' supports differ from the diagram's"
+    );
+    assert_eq!(
+        outputs.expanded.top_to_bottom, expanded.top_to_bottom,
+        "{label}: whether the drawing is its own image top to bottom differs from the diagram's"
+    );
+    assert_eq!(
         messages_of(&outputs.expanded.open_layers),
         messages_of(&expanded.open_layers),
         "{label}: the layers left open differ from the diagram's"
@@ -445,6 +562,33 @@ fn compare(
         host, stick,
         "{label}: the graph's statements differ from the diagram's"
     );
+    if script_name == "holds.stk.star" {
+        // A within of each kind, and an order against each support.
+        let found = withins(outputs.expanded.graph.as_option(), ours);
+        assert!(
+            found.iter().any(|w| w.points) && found.iter().any(|w| !w.layers.is_empty()),
+            "{label}: {found:?}"
+        );
+        let orders = support_orders(outputs.expanded.graph.as_option(), &outputs.rows, ours);
+        assert!(
+            !orders.is_empty() && orders.iter().all(|o| o.own),
+            "{label}: {orders:?}"
+        );
+    }
+    if script_name == "mirrored.stk.star" || script_name == "image_gaps.stk.star" {
+        assert!(
+            outputs.expanded.top_to_bottom,
+            "{label}: marked top to bottom"
+        );
+    }
+    if script_name == "image_gaps.stk.star" {
+        // Two sets of gaps held alike, as the diagram's mirror_y keeps them
+        // each other's images.
+        let alike = (outputs.expanded.statements.iter())
+            .filter(|s| matches!(s.kind, Some(statement::Kind::Alike(_))))
+            .count();
+        assert_eq!(alike, 2, "{label}");
+    }
     if script_name == "statements.stk.star" {
         // A width's layers as written, one repeated and out of order,
         // where `Design.width` writes them sorted, each once.

@@ -102,7 +102,8 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "order(\"a\", \"b\", \"left of\")",
-            "`first` is a str: a node, a segment or a row's bound, of the routing",
+            "`first` is a str: a node, a segment or a rows' object, a row's bound, a tap row's \
+             rail or a pin's support, of the routing",
         ),
         (
             "j = junction(\"j\", layer = \"m1\")\nside(j, j, \"left of\", layer = \"m1\")",

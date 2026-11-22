@@ -20,7 +20,9 @@
 //!   under a transform, each of their terminals attached to its image.
 //! - `export`, `left_of` and `above`: a port's pin, a cell's pin passed
 //!   through as Stick's `pass_through` passes one, and Stick's orders of
-//!   two things or more.
+//!   two things or more, the graph's nodes and segments and the rows'
+//!   objects (holds.rs), of their own shapes alone where `own`, as Stick's
+//!   expansion orders a column's run.
 //! - `most_gap`: Stick's bound of two things at most a distance apart
 //!   across x, the graph's distance.
 //!
@@ -128,7 +130,11 @@ fn metals<'a>(call: &Call<'a, '_>) -> &'a [String] {
 
 /// The metal of the argument `argument`, one of the PDK's, and its place
 /// among them, bottom up.
-fn metal(call: &Call, argument: &str, value: Value) -> starlark::Result<(String, usize)> {
+pub(crate) fn metal(
+    call: &Call,
+    argument: &str,
+    value: Value,
+) -> starlark::Result<(String, usize)> {
     let all = metals(call);
     let pdk = Layout::of(call.host).inputs.tech().name();
     let wanted = format!("a metal of {pdk}'s, {}", listed(all));
@@ -140,7 +146,7 @@ fn metal(call: &Call, argument: &str, value: Value) -> starlark::Result<(String,
 }
 
 /// The place of `layer` among the PDK's metals, where it is one.
-fn rank(call: &Call, layer: &str) -> Option<usize> {
+pub(crate) fn rank(call: &Call, layer: &str) -> Option<usize> {
     metals(call).iter().position(|m| m == layer)
 }
 
@@ -158,7 +164,7 @@ pub(crate) fn required<'v>(
 
 /// The thing of the argument `argument`, a handle of one of `kinds`, which
 /// `wanted` says.
-fn thing_among(
+pub(crate) fn thing_among(
     call: &Call,
     argument: &str,
     value: Value,
@@ -260,7 +266,7 @@ fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(Strin
 
 /// The placed row named `row`, the argument `row`, of `placed`, with its
 /// declaration among `declared`; or the call's failure, naming the nearest.
-fn placed_row<'r>(
+pub(crate) fn placed_row<'r>(
     call: &Call,
     placed: &'r Placed,
     declared: &'r [Declared],
@@ -459,8 +465,24 @@ fn contact_terminals<'v>(
     Ok(heap.alloc(AllocList(made.iter().map(|t| handle(t, heap)))))
 }
 
+/// The kinds of things that an order places, and what they are, as a
+/// refusal says it: the graph's nodes and segments, and the rows' objects,
+/// a row's bound, a tap row's rail as placed and a pin's support.
+pub(crate) const ORDERED: [&str; 8] = [
+    "terminal",
+    "junction",
+    "via",
+    "boundary",
+    "segment",
+    "bound",
+    "rail_bound",
+    "support",
+];
+
 /// Records an order of `items` in `direction`, which `word` states, on
-/// `layers`, named `name` or else by its text.
+/// `layers`, of their own shapes alone where `own`, named `name` or else by
+/// its text, and labelled `label`, which the lowering's reasons give it,
+/// or else unlabelled, which the lowering names by its name.
 fn order<'v>(
     word: &str,
     direction: spatial_order::Direction,
@@ -470,21 +492,19 @@ fn order<'v>(
 ) -> starlark::Result<Value<'v>> {
     let call = layout_call(eval, word)?;
     let keywords = Keywords::new(kwargs);
-    known_keywords(&call, word, &keywords, &["layers", "name"])?;
+    known_keywords(&call, word, &keywords, &["layers", "name", "own", "label"])?;
     if args.items.len() < 2 {
         return Err(call.fail(format!(
             "`{word}` orders two things or more, and is given {}",
             args.items.len()
         )));
     }
-    let wanted = "a node, a segment or a row's bound, which an order places";
+    let wanted = "a node, a segment or a rows' object, a row's bound, a tap row's rail or a \
+                  pin's support, which an order places";
     let mut items: Vec<Arc<Thing>> = Vec::new();
     for (i, value) in args.items.iter().enumerate() {
         let argument = format!("thing {}", i + 1);
-        let kinds = [
-            "terminal", "junction", "via", "boundary", "segment", "bound",
-        ];
-        let item = thing_among(&call, &argument, *value, &kinds, wanted)?;
+        let item = thing_among(&call, &argument, *value, &ORDERED, wanted)?;
         // Each once, as Stick's `left_of` and `above` name two things and
         // the lowering refuses an order of repeated objects.
         if let Some(first) = items.iter().position(|t| t.index == item.index) {
@@ -508,6 +528,27 @@ fn order<'v>(
             "a list of layers' names, each a str",
         )?,
     };
+    // Of its items' own shapes alone, their pads apart, as Stick's
+    // expansion orders a column's run against what it passes.
+    let own = match keywords.given("own") {
+        None => false,
+        Some(value) => bool_of(&call, "own", value)?,
+    };
+    // How the lowering names it in its reasons: as the script labels it,
+    // as a diagram's order carries its statement's text, or else, empty,
+    // by its name.
+    let label = match keywords.given("label") {
+        None => String::new(),
+        Some(value) => {
+            let wanted = "how the lowering's reasons name the order, a str of one character or \
+                          more, or None for its name";
+            let label = str_of(&call, "label", value, wanted)?;
+            if label.is_empty() {
+                return Err(call.fail(format!("`label` is \"\": {wanted}")));
+            }
+            label.to_string()
+        }
+    };
     let names: Vec<&str> = items.iter().map(|t| t.name.as_str()).collect();
     let layout = Layout::of(call.host);
     let mut recorder = layout.recorder.borrow_mut();
@@ -519,17 +560,13 @@ fn order<'v>(
             } else {
                 format!(", layers = [{}]", layers.join(", "))
             };
+            let on = if own { format!("{on}, own = True") } else { on };
             let text = format!("{word}({}{on})", names.join(", "));
             free(&call, &recorder.routing, &text, ", an order's by its text,")?;
             text
         }
     };
     let routing = &mut recorder.routing;
-    for item in &items {
-        if matches!(item.kind, Kind::Bound { .. }) {
-            routing.name_object(item);
-        }
-    }
     let way = if direction == spatial_order::Direction::LEFT_TO_RIGHT {
         "left to right"
     } else {
@@ -540,9 +577,12 @@ fn order<'v>(
         items: names.iter().map(|n| n.to_string()).collect(),
         name: name.clone(),
         layers,
+        own,
+        label,
         ..Default::default()
     });
-    let what = format!("the order `{name}` of {}, {way}", listed(&names));
+    let own = if own { ", of their own shapes" } else { "" };
+    let what = format!("the order `{name}` of {}, {way}{own}", listed(&names));
     routing.orders.push(origin(&name, &call.place, &what));
     routing.names.insert(name, call.place.clone());
     Ok(Value::new_none())
@@ -701,7 +741,10 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     name,
                     &declared.place,
                     what,
-                    Kind::Bound { row: row.clone() },
+                    Kind::Bound {
+                        row: row.clone(),
+                        role: Role::BOUND,
+                    },
                 );
                 routing.bounds.insert(row, thing.clone());
                 thing
@@ -1584,7 +1627,8 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     }
 
     /// Orders `things`, two or more, left to right, on `layers` where it
-    /// names any; named `name`, or else by its text.
+    /// names any, of their own shapes alone, their pads apart, where `own`;
+    /// named `name`, or else by its text, and labelled `label` where given.
     fn left_of<'v>(
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1600,7 +1644,9 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     }
 
     /// Orders `things`, two or more, from the top down, on `layers` where
-    /// it names any; named `name`, or else by its text.
+    /// it names any, of their own shapes alone, their pads apart, where
+    /// `own`; named `name`, or else by its text, and labelled `label` where
+    /// given.
     fn above<'v>(
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,

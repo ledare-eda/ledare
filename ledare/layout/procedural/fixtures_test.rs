@@ -7,7 +7,11 @@
 //! cells of the blocks that the circuit places, which its rows of cells
 //! place, and its parameters; and compares what comes of each with fixtures_golden.txt:
 //! its outputs as `describe` writes them, or each error rendered at its
-//! place.
+//! place. Of the provenance of the placed rows' objects, which the host
+//! writes of every one, the file holds each row's bound and the objects
+//! that the graph or a statement names alone (`snapshot`), so that a
+//! change of a row's contacts moves no line of a fixture that names none
+//! of them; the host's own tests hold the rest.
 //!
 //! `bazel run //ledare/layout/procedural:fixtures_test -- --update` writes
 //! the golden file into the source tree.
@@ -23,8 +27,11 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
+use expansion_rust_proto::ledare::stick::Expanded;
 use pdk_rust_proto::ledare::Pdk;
-use procedural_layout::{Inputs, describe, run};
+use placed_rust_proto::ledare::rows::object::Role;
+use procedural_layout::{Inputs, Outputs, describe, run};
+use statements_rust_proto::ledare::statement;
 
 const PARAMETERS: &str = "ledare.procedural_layout_test.LayoutTestParameters";
 
@@ -52,12 +59,53 @@ fn outcome(
         .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"))
         .with_cells(cells);
     match run(&inputs) {
-        Ok(outputs) => describe(&outputs, name, text),
+        Ok(outputs) => describe(&snapshot(outputs), name, text),
         Err(diagnostics) => diagnostics
             .iter()
             .map(|diagnostic| diagnostic.render(name, text))
             .collect(),
     }
+}
+
+/// The names of the rows' objects that `expanded` names: its orders'
+/// items, its withins' objects and its statements' of a choice.
+fn named(expanded: &Expanded) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    if let Some(graph) = expanded.graph.as_option() {
+        for order in &graph.orders {
+            found.extend(order.items.iter().cloned());
+        }
+        found.extend(graph.withins.iter().map(|w| w.object.clone()));
+    }
+    for st in &expanded.statements {
+        match &st.kind {
+            Some(statement::Kind::Ordered(o)) => {
+                found.extend([o.first.clone(), o.second.clone()]);
+            }
+            Some(statement::Kind::Sided(s)) => found.push(s.other.clone()),
+            _ => {}
+        }
+    }
+    found
+}
+
+/// `outputs` as the golden file holds them: the provenance of the placed
+/// rows' objects, each with its row (`Origin.row`), trimmed to each row's
+/// bound, which places its offset, and the objects that the graph or a
+/// statement names ([`named`]), in their order.
+fn snapshot(mut outputs: Outputs) -> Outputs {
+    let bounds: Vec<String> = (outputs.rows.objects.iter())
+        .filter(|o| o.role.as_known() == Some(Role::BOUND))
+        .map(|o| o.name.clone())
+        .collect();
+    let named = named(&outputs.expanded);
+    let kept = |name: &str| bounds.iter().chain(&named).any(|n| n == name);
+    let provenance = std::mem::take(&mut outputs.expanded.provenance);
+    outputs.expanded.provenance = provenance
+        .into_iter()
+        .filter(|o| o.row.is_empty() || kept(&o.name))
+        .collect();
+    outputs
 }
 
 fn main() -> ExitCode {

@@ -5,21 +5,68 @@
 //! of the graph, a segment's end, an access, a via that stands at it or an
 //! export, as the lowering refuses one that nothing meets, but at no place
 //! of the script's; the blocks whose groups the statements stated before
-//! the rows name by their members' paths, placed by the rows of cells; and
-//! the statements' checks against all of them, of the images of a net's
-//! single cuts and relaxations under the schematic's symmetry, which a
-//! script may state after the net. Each failure is reported at the place of
-//! what fails, in the order of the text.
+//! the rows name by their members' paths, placed by the rows of cells; no
+//! order, distance or statement of a choice of a terminal at a cell's pin
+//! that the graph doesn't hold, which no node is; and the statements' checks against
+//! all of them, of the images of a net's single cuts and relaxations under
+//! the schematic's symmetry, which a script may state after the net. Each
+//! failure is reported at the place of what fails, in the order of the
+//! text.
 
 use std::collections::BTreeSet;
 
 use graph_rust_proto::ledare::routing::node;
 use procedural_host::{Diagnostic, Place};
 
+use statements::Stated;
+
 use crate::host::{Inputs, images_problem};
 use crate::recorder::Recorder;
 use crate::stating::unplaced;
 use crate::things::Kind;
+
+/// The cell's pin of `item`, where it is a terminal at a cell's pin that
+/// the graph doesn't hold: no node of the graph, as the graph holds a cell's
+/// pin with the first thing that meets it, so that the lowering would find
+/// nothing of that name.
+fn unheld<'r>(recorder: &'r Recorder, item: &str) -> Option<&'r str> {
+    let thing = recorder.routing.thing(item)?;
+    let Kind::Terminal(terminal) = &thing.kind else {
+        return None;
+    };
+    (terminal.cell && !recorder.routing.holds(thing)).then_some(terminal.source.as_str())
+}
+
+/// Why `of`, an order or a statement of a choice, can't name `item`, a
+/// terminal at a cell's pin that the graph doesn't hold ([`unheld`]): its
+/// support stands for it (`support`), as Stick's expansion orders a column
+/// against a cell's pin.
+fn unheld_ordered(recorder: &Recorder, item: &str, of: &str) -> Option<String> {
+    unheld(recorder, item).map(|source| {
+        format!(
+            "{of} names the terminal `{item}`, at the cell's pin `{source}`, which nothing of \
+             the graph meets, so that it is no node of the graph: name the pin's support, \
+             `support({source:?})`, which stands for its terminal as the rows place it"
+        )
+    })
+}
+
+/// Why the distance `of` can't hold `item`, a terminal at a cell's pin that
+/// the graph doesn't hold ([`unheld`]): a distance holds a pin by the point
+/// where the graph's segments meet it, and a support is a rows' object, no
+/// point, so the pin is routed to, as Stick's expansion bounds a column
+/// that stands on a cell's pin by the pin's node that the column's join
+/// makes.
+fn unheld_distance(recorder: &Recorder, item: &str, of: &str) -> Option<String> {
+    unheld(recorder, item).map(|source| {
+        format!(
+            "the distance `{of}` holds the terminal `{item}`, at the cell's pin `{source}`, \
+             which nothing of the graph meets, so that it is no node of the graph, and has no \
+             point that a distance holds: route to the pin, a segment that ends at it or a via \
+             that stands at it, and bound that or the pin"
+        )
+    })
+}
 
 /// Every failure of the checks after a run of the script of `inputs` that
 /// recorded `recorder`, in the order of the text; one at no place after
@@ -109,6 +156,44 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
                     thing.name
                 ),
             );
+        }
+    }
+    // Each order, each distance and each statement of a choice that names
+    // a terminal at a cell's pin that the graph doesn't hold, which no node
+    // is.
+    for order in &graph.orders {
+        for item in &order.items {
+            if let (Some(words), Some(place)) = (
+                unheld_ordered(recorder, item, &format!("the order `{}`", order.name)),
+                recorder.routing.named(&order.name),
+            ) {
+                fail(place, words);
+            }
+        }
+    }
+    for distance in &graph.distances {
+        for item in [&distance.first, &distance.second] {
+            if let (Some(words), Some(place)) = (
+                unheld_distance(recorder, item, &distance.name),
+                recorder.routing.named(&distance.name),
+            ) {
+                fail(place, words);
+            }
+        }
+    }
+    for (statement, stating) in recorder.statements.iter().zip(&recorder.origins) {
+        let items = match statement {
+            Stated::Ordered(o) => vec![&o.first, &o.second],
+            Stated::Sided(s) => vec![&s.other],
+            _ => continue,
+        };
+        for item in items {
+            let of = format!("the statement {statement}");
+            if let (Some(words), Some(place)) =
+                (unheld_ordered(recorder, item, &of), &stating.place)
+            {
+                fail(place, words);
+            }
         }
     }
     // The statements' images, once every statement is stated.
