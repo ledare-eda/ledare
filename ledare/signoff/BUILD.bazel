@@ -707,13 +707,14 @@ py_library(
 # fixture checked as the descriptor answers its hazard, by the deck that it
 # names, which must check every rule that the answer names and report one
 # of them, by Ledare's check, or as unchecked. One target for each PDK of
-# pdks.bzl, with the tools that the layout tests get. Small: one DRC of
-# each fixture that a deck's answer claims, and the sign-off checks of each,
-# a few seconds.
+# pdks.bzl, with the tools that the layout tests get: one DRC of each
+# fixture that a deck's answer claims, and the sign-off checks of each.
+# Medium: they took 38.9 s on gf180mcuD and 21.2 s on sky130A in a run of
+# 4,224 tests at 16 jobs, other builds alongside (2026-11-22).
 [
     py_test(
         name = "conformance_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["conformance_test.py"],
         args = [pdk],
         main = "conformance_test.py",

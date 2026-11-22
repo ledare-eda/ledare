@@ -111,13 +111,12 @@ py_library(
 # transition with a finite receiver (FiniteReceiverTest) the last, the
 # longest, BenchTest's, mostly the runner planning each of its tests'
 # calls, took 48 s in a run of `bazel test //...` (2026-11-20), and the
-# others 19 s, 9 s and under a second alone. Medium: a full run under a
-# heavy load has made a test take four times as long as alone
-# (strongarm_bench_test), which would take the longest near 190 s, within
-# medium's 300 s.
+# others 19 s, 9 s and under a second alone. Its longest shard took 106.5 s
+# in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
+# so large.
 py_test(
     name = "current_dac_bench_test",
-    size = "medium",
+    size = "large",
     srcs = ["current_dac_bench_test.py"],
     shard_count = 4,
     deps = [

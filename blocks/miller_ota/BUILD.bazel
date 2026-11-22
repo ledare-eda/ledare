@@ -321,11 +321,11 @@ filegroup(
 # //framework_tests:miller_ota_stick_test.
 py_test(
     name = "miller_ota_layout_test",
-    # Medium: its eleven draws in its process took 60 s at a low load
-    # (2026-11-20), which a loaded machine's slower draws could take past
-    # small's 60 s. See decisions/netlists_and_simulation.md, "A test's size
-    # is the least whose timeout ...".
-    size = "medium",
+    # Its eleven draws in its process took 60 s at a low load (2026-11-20),
+    # and 107.3 s in a run of 4,224 tests at 16 jobs, other builds alongside
+    # (2026-11-22), so large. See decisions/netlists_and_simulation.md, "A
+    # test's size is the least whose timeout ...".
+    size = "large",
     srcs = ["miller_ota_layout_test.py"],
     args = [
         "--cells=%s=$(rlocationpath :miller_ota_%s_cells.binpb)" % (pdk, pdk)

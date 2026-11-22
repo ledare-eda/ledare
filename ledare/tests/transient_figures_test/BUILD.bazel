@@ -143,9 +143,11 @@ check_arguments_test(
 # Its sweep, from the file of arguments that its target writes: a
 # schematic_only sweep of its one variant, which simulates its activity's
 # pool, counts `volts` against the block's own figure (kicked_sweep_test.py).
+# Large: it took 95.0 s in a run of 4,224 tests at 16 jobs, other builds
+# alongside (2026-11-22).
 py_test(
     name = "kicked_sweep_test",
-    size = "medium",
+    size = "large",
     srcs = ["kicked_sweep_test.py"],
     data = [":kicked_sweep"],
     deps = [

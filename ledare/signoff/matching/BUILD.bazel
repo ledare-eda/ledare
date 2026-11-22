@@ -140,9 +140,11 @@ py_library(
 )
 
 # Each rule of matching, on a layout that passes it and one that fails it.
+# Medium: it took 15.7 s in a run of 4,224 tests at 16 jobs, other builds
+# alongside (2026-11-22).
 py_test(
     name = "matching_test",
-    size = "small",
+    size = "medium",
     srcs = ["matching_test.py"],
     data = ["testdata/routed.txtpb"],
     deps = [

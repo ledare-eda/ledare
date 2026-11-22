@@ -941,14 +941,13 @@ py_library(
 
 # What the lowering does with the frames' cases (frames_test.py), as the
 # pictures' frames_test's LowerTest and FreeGapsTest hold its pictures.
-# Medium, in four shards: in a run of //ledare/... and //framework_tests/...
-# that started at a 1-minute load near 27 on 32 cores (2026-11-21), its longest
-# shard took 38.3 s; four times that, 153 s, is past small's 60 s and within
-# medium's 300 s. The load, above the decision's 12, slows a test, so the
-# figure is conservative.
+# In four shards: in a run of //ledare/... and //framework_tests/... that
+# started at a 1-minute load near 27 on 32 cores (2026-11-21), its longest
+# shard took 38.3 s, and 95.0 s in a run of 4,224 tests at 16 jobs, other
+# builds alongside (2026-11-22), so large.
 py_test(
     name = "frames_test",
-    size = "medium",
+    size = "large",
     srcs = ["frames_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
@@ -973,12 +972,12 @@ py_test(
 # The room that a failed lowering needs between the rows, and the rows placed
 # again there (room_test.py), on the landings' track case, a variant of it
 # between two tap rows and the crossings' quad, as the pictures' room_test
-# holds its pictures. Small, in four shards: in the run above, its longest
-# shard took 14.5 s; four times that, 58 s, is within small's 60 s, at a load
-# above the decision's 12, so the figure is conservative.
+# holds its pictures. In four shards: in the first run above, its longest
+# shard took 14.5 s, and 25.3 s in a run of 4,224 tests at 16 jobs, other
+# builds alongside (2026-11-22), so medium.
 py_test(
     name = "room_test",
-    size = "small",
+    size = "medium",
     srcs = ["room_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
@@ -1005,11 +1004,12 @@ py_test(
 )
 
 # The orders that the drawing step lowers with, states and reports, on the
-# crossings' latch (orders_test.py). Small, in four shards: in the run above, its
-# longest shard took 10.2 s; four times that, 41 s, is within small's 60 s.
+# crossings' latch (orders_test.py). In four shards: in the first run above,
+# its longest shard took 10.2 s, and 17.8 s in a run of 4,224 tests at 16
+# jobs, other builds alongside (2026-11-22), so medium.
 py_test(
     name = "orders_test",
-    size = "small",
+    size = "medium",
     srcs = ["orders_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
