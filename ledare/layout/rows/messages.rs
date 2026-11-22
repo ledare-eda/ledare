@@ -924,6 +924,21 @@ fn placed_message(p: &Placement) -> message::Placed {
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    cells: p
+                        .object_cells
+                        .get(name)
+                        .map(|cells| {
+                            cells
+                                .iter()
+                                .map(|(instance, r, layers)| view::RowCell {
+                                    instance: instance.clone(),
+                                    rect: rect_message(r),
+                                    layers: layers.clone(),
+                                    ..Default::default()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                     row: p.anchors.get(name).cloned().unwrap_or_default(),
                     role: EnumValue::from(role),
                     net,

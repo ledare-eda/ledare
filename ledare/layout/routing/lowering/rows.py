@@ -53,9 +53,13 @@ class Object:
     row of cells' bound, are the seam's spaces between a layer that its cells
     draw and a layer of the routing, (layer, other, nm), where they are more
     than the rules' between the two, by which the separation proof measures
-    the routing against the cells' shapes inside the bound. Its layers and
-    crosses are tuples and its spaces a read-only copy, whatever it is
-    given."""
+    the routing against the cells' shapes inside the bound; and ``cells``,
+    of a row of cells' bound too, its cells, left to right, each (instance,
+    box, the layers that it doesn't leave open), over which the lowering
+    holds the routing's metal off those layers where the PDK fills them, but
+    on the row's pins ("A row of cells' cells hold the routing's metal off
+    the layers that they fill, ..."). Its layers, crosses and cells are
+    tuples and its spaces a read-only copy, whatever it is given."""
 
     rect: Rect
     layers: tuple[str, ...] = ()
@@ -65,12 +69,16 @@ class Object:
     net: str = ""
     no_layers: bool = False
     crosses: tuple[tuple[str, str, int], ...] = ()
+    cells: tuple[tuple[str, Rect, tuple[str, ...]], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "layers", tuple(self.layers))
         object.__setattr__(self, "spaces", MappingProxyType(dict(self.spaces)))
         object.__setattr__(
             self, "crosses", tuple((a, b, nm) for a, b, nm in self.crosses)
+        )
+        object.__setattr__(
+            self, "cells", tuple((i, r, tuple(ls)) for i, r, ls in self.cells)
         )
 
 

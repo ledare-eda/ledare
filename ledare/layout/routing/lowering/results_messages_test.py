@@ -791,9 +791,11 @@ class FailureMessagesTest(unittest.TestCase):
                     ("bottom_plate", ""),
                     ("spacing", "spaced(['h'], ['g'])"),
                     ("array", ""),
+                    ("reserved", ""),
                 )
             ),
             Unseparated("h", "m1", "n", "g", "m2", "n", one_net=True),
+            Unseparated("h", "m1", "n", "g", "m1", "", "reserved", cell="X5"),
         ):
             for others in (0, 1, 3):
                 with self.subTest(lacking=lacking, others=others):

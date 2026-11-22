@@ -39,7 +39,7 @@ use keep_off::{KeptOff, classifying, kept_off};
 use lowered_rows::{Object, Role, Rows};
 use metric::Solver;
 use open_orders::{Opened, Opening, opened_orders, state_held};
-use placing::{Coordinates, Footprint, Wide};
+use placing::{Coordinates, Expr, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
@@ -2142,6 +2142,10 @@ fn moved_with_rows(
         );
         let mut o = o.clone();
         o.rect = moved_rect(&o.rect, by, &format!("object {n}"))?;
+        for cell in &mut o.cells {
+            let what = format!("object {n}'s cell {}", cell.instance);
+            cell.rect = moved_rect(&cell.rect, by, &what)?;
+        }
         objects.insert(n.clone(), o);
     }
     found.objects = objects;
@@ -2210,6 +2214,7 @@ fn filled_and_proven<S: Solver + Clone>(
         &proofs::owned_rows(read.request, &read.base_shapes),
         &moved.objects,
         &assembled.object_joints,
+        &proofs::reserving(read.request, &moved.objects),
         &read.places,
         &read.spaced,
         clustered,
@@ -2413,7 +2418,10 @@ fn realized<S: Solver + Clone>(
 /// (`proofs::apart_drawn`), what the proof took as one conductor (`one`),
 /// with the fills; refused as the proof refuses, an Unproven naming the
 /// first pair, where a cut that the drawing fills stands too near a cell's
-/// shape that an object declares a space from, or on its GDS layer.
+/// shape that an object declares a space from, or on its GDS layer; and
+/// the drawing's check of a row of cells' reserved metal on the same
+/// geometry (`proofs::reserved`), where a cut that it fills stands over a
+/// cell off the row's pins.
 fn declared_checked<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &Assembled<'_, '_, S>,
@@ -2433,7 +2441,7 @@ fn declared_checked<S: Solver + Clone>(
     let mut apart = |_: &Footprint, _: &Footprint, gap: i64, r: &Rect, s: &Rect| {
         Ok(proofs::apart_drawn(r, s, gap))
     };
-    let lacks = proofs::declared(
+    let mut lacks = proofs::declared(
         read.tech,
         footprints,
         &base,
@@ -2444,6 +2452,17 @@ fn declared_checked<S: Solver + Clone>(
         &is_one,
         &mut apart,
     )?;
+    // A row of cells' reserved metal, measured as drawn too.
+    let mut holds = |far: &Expr, near: &Expr, gap: i128, _: bool| {
+        Ok(far.value(coordinates) - near.value(coordinates) >= gap)
+    };
+    lacks.extend(proofs::reserved(
+        read.tech,
+        footprints,
+        &proofs::reserving(read.request, &moved.objects),
+        &at,
+        &mut holds,
+    )?);
     if let Some((_, lacking)) = lacks.first() {
         return Err(Error::Unproven(Box::new(failures::Unproven {
             lacking: lacking.clone(),

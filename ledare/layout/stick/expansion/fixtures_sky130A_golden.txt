@@ -1,0 +1,124 @@
+# What each fixture of fixtures/ that it names expands to on sky130A, as fixtures_test writes it.
+
+== cells_mixed_layers.stk
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  pin mixed.XK.p source mixed.XK.p native_area off
+  via t.bias/mixed.XK.p.via m3 to m4 at mixed.XK.p
+  via c@t m3 to m4
+segments:
+  c/bottom-t on m3: c.bottom up to c@t
+  t.bias/mixed.XK.p-c on m4: t.bias/mixed.XK.p.via right to c@t
+accesses:
+withins:
+  left_end(mixed), c, right_end(mixed)/c/bottom-t: c/bottom-t within row.mixed, by its points, labelled left_end(mixed), c, right_end(mixed)
+provenance:
+  c.bottom: cells_mixed_layers.stk:13:17: the end of `c` at the cell's bottom edge
+  mixed.XK.p: cells_mixed_layers.stk:19:54: one of `mixed`'s pins of "bias"
+  t.bias/mixed.XK.p.via: cells_mixed_layers.stk:19:54: the via of the wire of "bias" on `t` on one of `mixed`'s pins of "bias"
+  c@t: cells_mixed_layers.stk:19:79: the via where `c` joins the wire of "bias" on `t`
+  c/bottom-t: cells_mixed_layers.stk:13:17: a piece of `c`
+  t.bias/mixed.XK.p-c: cells_mixed_layers.stk:19:41: a piece of the wire of "bias" on `t`
+  left_end(mixed), c, right_end(mixed)/c/bottom-t: cells_mixed_layers.stk:13:17: the hold of `c` within the width of `mixed`, as `columns` writes it between the band's ends
+  row.mixed: cells_mixed_layers.stk:17:17: the bound of `mixed`, as the rows place it
+
+== cells_unordered_across.stk
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  pin c@strap.bias.planks-c source planks.XK.p native_area off
+segments:
+  c/bottom-planks on m3: c.bottom up to c@strap.bias.planks-c
+accesses:
+withins:
+  left_end(planks), c, right_end(planks)/c/bottom-planks: c/bottom-planks within row.planks, by its points, labelled left_end(planks), c, right_end(planks)
+provenance:
+  c.bottom: cells_unordered_across.stk:13:17: the end of `c` at the cell's bottom edge
+  c@strap.bias.planks-c: cells_unordered_across.stk:26:32: the pin of `c` on one of `planks`'s pins of "bias", which it stands on on its own metal, m3
+  c/bottom-planks: cells_unordered_across.stk:13:17: a piece of `c`
+  left_end(planks), c, right_end(planks)/c/bottom-planks: cells_unordered_across.stk:13:17: the hold of `c` within the width of `planks`, as `columns` writes it between the band's ends
+  row.planks: cells_unordered_across.stk:22:17: the bound of `planks`, as the rows place it
+
+== cells_unordered_beside.stk
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  pin planks.XK.p source planks.XK.p native_area off
+  via t.bias/planks.XK.p.via m3 to m4 at planks.XK.p
+  via c@t m3 to m4
+segments:
+  c/bottom-t on m3: c.bottom up to c@t
+  t.bias/c-planks.XK.p on m4: c@t right to t.bias/planks.XK.p.via
+accesses:
+orders:
+  left_of(c, planks)/c/bottom-t/row.planks: c/bottom-t left of row.planks, own, labelled left_of(c, planks)
+  above(t, wide)/t.bias/c-planks.XK.p/row.wide: t.bias/c-planks.XK.p above row.wide, own, labelled above(t, wide)
+provenance:
+  c.bottom: cells_unordered_beside.stk:12:17: the end of `c` at the cell's bottom edge
+  planks.XK.p: cells_unordered_beside.stk:19:57: one of `planks`'s pins of "bias"
+  t.bias/planks.XK.p.via: cells_unordered_beside.stk:19:57: the via of the wire of "bias" on `t` on one of `planks`'s pins of "bias"
+  c@t: cells_unordered_beside.stk:19:54: the via where `c` joins the wire of "bias" on `t`
+  c/bottom-t: cells_unordered_beside.stk:12:17: a piece of `c`
+  t.bias/c-planks.XK.p: cells_unordered_beside.stk:19:41: a piece of the wire of "bias" on `t`
+  left_of(c, planks)/c/bottom-t/row.planks: cells_unordered_beside.stk:12:17: the order of `c` left of the left end of `planks`, as `columns` writes them
+  above(t, wide)/t.bias/c-planks.XK.p/row.wide: cells_unordered_beside.stk:19:30: the order of `t` above `wide`, the nearest band below its row `planks`
+  row.planks: cells_unordered_beside.stk:17:17: the bound of `planks`, as the rows place it
+  row.wide: cells_unordered_beside.stk:21:17: the bound of `wide`, as the rows place it
+
+== cells_unordered_filled.stk
+nodes:
+  boundary c.top on m3 side TOP
+  boundary c.bottom on m3 side BOTTOM
+segments:
+  c/bottom-top on m3: c.bottom up to c.top
+accesses:
+provenance:
+  c.top: cells_unordered_filled.stk:5:17: the end of `c` at the cell's top edge
+  c.bottom: cells_unordered_filled.stk:5:17: the end of `c` at the cell's bottom edge
+  c/bottom-top: cells_unordered_filled.stk:5:17: a piece of `c`
+
+== cells_unordered_over.stk
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t_tail.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via c@t_tail m1 to m3
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t_tail.tail/pair.tail.sd.6.via m1 to m2
+segments:
+  c/bottom-t_tail on m3: c.bottom up to c@t_tail
+  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
+  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to c@t_tail
+  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to c@t_tail
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: c@t_tail right to t_tail.tail/pair.tail.sd.6.via
+accesses:
+  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at c@t_tail down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+orders:
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
+  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
+withins:
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
+provenance:
+  c.bottom: cells_unordered_over.stk:6:17: the end of `c` at the cell's bottom edge
+  pair.tail.sd.4: cells_unordered_over.stk:16:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.4.via: cells_unordered_over.stk:16:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: cells_unordered_over.stk:16:47: one of `pair`'s contacts of "tail"
+  c@t_tail: cells_unordered_over.stk:16:47: the via of the wire of "tail" on `t_tail` over the middle one of `pair`'s contacts of "tail", which `c` rises from
+  pair.tail.sd.6: cells_unordered_over.stk:16:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: cells_unordered_over.stk:16:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  c/bottom-t_tail: cells_unordered_over.stk:6:17: a piece of `c`
+  t_tail.tail/pair.tail.sd.4.escape: cells_unordered_over.stk:16:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5.escape: cells_unordered_over.stk:16:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6.escape: cells_unordered_over.stk:16:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cells_unordered_over.stk:16:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: cells_unordered_over.stk:16:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4: cells_unordered_over.stk:16:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5: cells_unordered_over.stk:16:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6: cells_unordered_over.stk:16:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cells_unordered_over.stk:16:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
+  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: cells_unordered_over.stk:16:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
+  left_end(ground), c, right_end(ground)/c/bottom-t_tail: cells_unordered_over.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
+  row.ground: cells_unordered_over.stk:17:17: the bound of `ground`, as the rows place it
+  row.pair: cells_unordered_over.stk:15:17: the bound of `pair`, as the rows place it

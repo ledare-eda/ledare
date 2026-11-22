@@ -96,7 +96,10 @@ pub struct Unfilled {
 }
 
 /// What keeps two shapes apart that the proof lacks (`Unseparated.by`):
-/// nothing, a capacitor's top or bottom plate, a spacing, an array.
+/// nothing, a capacitor's top or bottom plate, a spacing, an array, or a
+/// row of cells' reserved metal, which keeps the routing off its cells on
+/// the layers that its bound stands for, but on its pins
+/// (`proofs::reserved`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum By {
     None,
@@ -104,6 +107,7 @@ pub enum By {
     BottomPlate,
     Spacing,
     Array,
+    Reserved,
 }
 
 /// Two shapes that the separation proof doesn't hold apart
@@ -120,6 +124,9 @@ pub struct Unseparated {
     pub gap: i64,
     pub statement: String,
     pub one_net: bool,
+    /// Of `By::Reserved`, the instance of the row of cells whose cell the
+    /// first stands over, "" of every other.
+    pub cell: String,
 }
 
 /// What a proof lacks of the first pair of shapes (failures.py's

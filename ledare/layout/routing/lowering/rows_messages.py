@@ -345,14 +345,18 @@ def object_message(name: str, o: Object) -> placed_pb2.Object:
         net=o.net,
         no_layers=o.no_layers,
         crosses=[placed_pb2.Cross(layer=a, other=b, nm=nm) for a, b, nm in o.crosses],
+        cells=[
+            placed_pb2.RowCell(instance=i, rect=r.proto(), layers=ls)
+            for i, r, ls in o.cells
+        ],
     )
 
 
 def object_of_message(m: placed_pb2.Object, field: str = "object") -> Object:
     """The object that ``m`` holds, `object_message`'s inverse; a
     ValueError where its role is none of an object's, its rectangle,
-    ``field``'s, is empty, a space's layer comes twice, or it stands for no
-    layer but lists layers or spaces."""
+    ``field``'s, or one of its cells' is empty, a space's layer comes twice,
+    or it stands for no layer but lists layers or spaces."""
     if m.role not in _ROLES.values():
         raise ValueError(f"object {m.name!r}: role {m.role} is none of an object's")
     if m.no_layers and (m.layers or m.spaces):
@@ -370,6 +374,10 @@ def object_of_message(m: placed_pb2.Object, field: str = "object") -> Object:
         m.net,
         m.no_layers,
         tuple((c.layer, c.other, c.nm) for c in m.crosses),
+        tuple(
+            (c.instance, _rect_of(c.rect, f"{field}.cells[{i}].rect"), tuple(c.layers))
+            for i, c in enumerate(m.cells)
+        ),
     )
 
 

@@ -11,8 +11,12 @@
 # and has a shape there, an object of its layer with its own space: X1's
 # 0.3 um wide at m3's space, X2's 3.2 um wide, past m3's wide width on
 # sky130A, at the wide metal's. The row's bound stands for the layers that
-# the cells fill. The lowering's tests continue the rails to the cell's
-# edges (proofs_tests.rs, graph_rows_relations_tests.rs, passes_tests.rs).
+# the cells fill, and gives its cells, X1's box -5000 to -1000 and X2's 1000
+# to 5000 across, both 0 to 4000 up, each with the layers that it fills, the
+# seam between them no cell's. The lowering's tests
+# continue the rails to the cell's edges (proofs_tests.rs,
+# graph_rows_relations_tests.rs, passes_tests.rs) and keep the routing off
+# the cells' filled layers (passes_tests.rs, `reserved_cells`).
 
 rows {
   name: "cells"
@@ -127,6 +131,20 @@ objects {
   layers: "via1"
   row: "cells"
   role: BOUND
+  cells {
+    instance: "X1"
+    rect { x0: -5000 y0: 0 x1: -1000 y1: 4000 }
+    layers: "m1"
+    layers: "m2"
+    layers: "via1"
+  }
+  cells {
+    instance: "X2"
+    rect { x0: 1000 y0: 0 x1: 5000 y1: 4000 }
+    layers: "m1"
+    layers: "m2"
+    layers: "via1"
+  }
 }
 objects {
   name: "metal.cells.X1.0"

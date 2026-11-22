@@ -174,6 +174,7 @@ fn metal(row: &str, net: &str, rect: Rect) -> Object {
         net: net.into(),
         no_layers: false,
         crosses: Vec::new(),
+        cells: Vec::new(),
     }
 }
 

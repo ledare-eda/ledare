@@ -1,21 +1,22 @@
 # Proposal: where a column stands, stated
 
 Status: decided by the user on 2026-11-21 ([Decided](#decided)). Step 1,
-`unordered`, is built, and of step 2 the double tail, the Miller OTA and the
-resistor preamp have adopted it; step 3, the IR's distance, is built, and the
-conflict for two items that no order can keep apart within the bound is deferred
-to [step 9](#steps); step 4, `most_gap`, and step 6, a pin piece a pad long, are
-built; the other steps aren't built. Written from a study of the four gaps below
-at a9eb436f8, with probes that drew the blocks that found them with each
-candidate statement, published on a branch that
-[the appendix](#appendix-the-measurements) names. It changes no code. It was
-revised twice before the decisions. The thread "Hierarchical Stick", which owns
-Stick's front end and expansion and builds steps 1 and 4, asked for what it says
-of rows of cells, symmetry over them, a column's lane, and a column that nothing
-places. !943's review then found that a space of the bound's own doesn't keep a
-column off a child's reserved layer, so step 1 refuses that pair and step 7
-makes the lowering hold it, and that the preamp's two pairs of steps have two
-least bounds.
+`unordered`, is built, and step 2 is done: the double tail, the Miller OTA and
+the resistor preamp, its three blocks, have adopted it; step 3, the IR's
+distance, is built, and the conflict for two items that no order can keep apart
+within the bound is deferred to [step 9](#steps); step 4, `most_gap`, step 6, a
+pin piece a pad long, and step 7, a row of cells' reserved layers held by the
+lowering, which lifted step 1's refusal, are built; the other steps aren't
+built. Written from a study of the four gaps below at a9eb436f8, with probes
+that drew the blocks that found them with each candidate statement, published on
+a branch that [the appendix](#appendix-the-measurements) names. It changes no
+code. It was revised twice before the decisions. The thread "Hierarchical
+Stick", which owns Stick's front end and expansion and builds steps 1 and 4,
+asked for what it says of rows of cells, symmetry over them, a column's lane,
+and a column that nothing places. !943's review then found that a space of the
+bound's own doesn't keep a column off a child's reserved layer, so step 1
+refuses that pair and step 7 makes the lowering hold it, and that the preamp's
+two pairs of steps have two least bounds.
 
 Stick's ports kept a table of what a diagram can't say
 ([stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant)).
@@ -332,8 +333,8 @@ the row doesn't leave open:
   the cells' own shapes on that layer.
 - **On a layer that a cell fills,** the column's metal stays off the row's
   bound, as a track's does: a side, left of the cells or right of them, and
-  never a place over them. Until the lowering holds that ([step 7](#steps)), the
-  expansion refuses the pair, and the diagram writes the column's side.
+  never a place over them. Until the lowering held that ([step 7](#steps)), the
+  expansion refused the pair, and the diagram wrote the column's side.
 - **On a pin of the row, on the pin's own layer,** the column is held within the
   pin, as today, whatever is unordered.
 
@@ -628,6 +629,7 @@ or proves, and wait for it to land.
    layer is the one change beyond the front end
    ([above](#unordered-a-column-that-passes-a-band-where-its-joins-put-it)).
    *Acceptance:*
+
    - a check fixture for each refusal: a band of another frame, one that the
      column doesn't reach, a rail that it joins, a cleared row, and two paired
      columns that name different bands;
@@ -645,9 +647,12 @@ or proves, and wait for it to land.
      of rows of cells under a `half_turn`, lowered at mirror places, and the
      same pair refused where the two name different bands;
    - every block's layout golden and expansion golden byte for byte.
+
 2. **The blocks adopt it,** one merge request each, requalified against its
-   unchanged spec. *Acceptance:* the block's own cell byte for byte, or the MR
-   names each column that moved and what places it now.
+   unchanged spec. *Done:* the three blocks below have adopted it. *Acceptance:*
+   the block's own cell byte for byte, or the MR names each column that moved
+   and what places it now.
+
    - **The double tail:** one definition of each riser, on its via on both PDKs.
      *Expected:* sky130A's cell the same size, two m2 shapes fewer, DRC and LVS
      passing, the symmetry test's nearest point 78.9 % where it is 78.8 %;
@@ -675,6 +680,7 @@ or proves, and wait for it to land.
      6 size variants where 1 drew, the bias devices twice as long regained; its
      cell 175 nm shorter for the outputs' straps' own width, in the same merge
      request, the tail columns where they stood.
+
 3. **The IR's distance:** graph.proto's message, graph.py's, both conversions,
    the reading's refusals, and the rows in every pass. *Acceptance:* a lowered
    fixture whose two columns the bound draws nearer; a bound that the layout
@@ -683,23 +689,28 @@ or proves, and wait for it to land.
    it, and one that leaves the two items no order that holds refused as
    `Unproven`, the distance named in each relation's path; every golden byte for
    byte.
+
 4. **`most_gap`:** the word, its checks, and the expansion's statement of it.
    *Acceptance:* check and expansion fixtures; every golden byte for byte.
+
 5. **The resistor preamp:** two `most_gap`s for its four `left_of`s.
    *Acceptance:* its layout golden byte for byte, as the probe drew every track
    and column in its place. No longer needed: the diagram dropped the four
    `left_of`s at step 7 of [lowering_objective.md](lowering_objective.md), whose
    lengths draw the steps by the axis unstated, at K = 100; a change of K past
    about 180 would need this step again.
+
 6. **A pin piece a pad long.** *Acceptance:* a fixture whose pin piece the rule
    lengthens, and a parent that lands on it; the goldens that move are the three
    gf180mcuD cells' input stubs, or the MR explains each other; Hierarchical
    Stick's fixture child then writes `g` as `pin = "bottom"`.
+
 7. **A row of cells' reserved layers held by the lowering.** No routed metal
    over a row of cells' bound on a layer that it stands for, but on a pin of the
    row on that layer or within the pad of a via that lands on one, proved for
    every wire, ordered or not. Then step 1's refusal goes, and stick_format.md's
    second case reads as a side that the solve chooses. *Acceptance:*
+
    - a column that `over` fixes, whose run crosses a row of cells' reserved
      interior where no drawn shape contests it, every relation between the two
      contradicted: refused by the lowering, naming the column and the row, where
@@ -709,7 +720,50 @@ or proves, and wait for it to land.
    - every landing that is legal today still lowers: a column on a pin on the
      pin's own layer, a via at a pin from a layer that the cells leave open, a
      cell's rail continued, with every golden byte for byte.
+
+   *Built:* the rule as `finish` reads a cell's fill (decisions/routing.md, "A
+   row of cells' cells hold the routing's metal off the layers that they fill,
+   ..."): on each layer that the PDK fills and a cell doesn't leave open, what
+   of that cell's box its fill may reach, the box within the fill's ring at its
+   edge, and none of a cell under twice the ring across, the rows' placement
+   giving each cell with the bound, its instance, its box and the layers that it
+   fills (`Object.cells`), but a subcell, whose box is no block's; the blocks
+   inside a subcell are to give entries of their own, which Hierarchical Stick
+   adds after this. Over it a shape stands within one of the row's pins on its
+   layer, but on each side where the pin reaches the region's edge, or the proof
+   refuses it, `By::Reserved`; the drawing checks it again as drawn, and the
+   completion offers the shape's relations to the bound where the differences
+   prove neither, a choice via's at every way of its cuts. Two readings differ
+   from the step's words: the region is each cell's, not the bound's, as a rail
+   continued from one cell to the next crosses the seam between them, which no
+   cell's fill reaches (the expansion's `cells_lowered`), and on gf180mcuD the
+   fixtures' small cells have no fill on a metal, where `finish` takes their
+   landings through layers that they fill; and "within the pad of a via that
+   lands on one" is the via's pad on the pin's layer, within which its cut
+   stands, on a layer that no fill reaches, not a stack's pad on a filled layer
+   between, which stands over the cell, as `finish` refuses on sky130A. The
+   expansion's refusal is removed, and `cells_unordered_filled.stk` and
+   `cells_unordered_over.stk` now expand; the acceptance's two columns are
+   `cells_unordered_beside.stk`, drawn left of X5 on both PDKs by an order on m3
+   that the completion took, and `cells_unordered_across.stk`, refused on both,
+   naming the column's run, `row.wide` and X5, every relation ruled out; both
+   expand on sky130A too (`fixtures_sky130A_golden.txt`), and
+   `cells_mixed_layers.stk` lowers a column over a cell that leaves its layer
+   open beside one that fills it. The lowering's own tests (passes_tests.rs,
+   `reserved_cells`) lower a column in the seam between two cells, a via at a
+   pin from a layer that the cells leave open, a rail continued across the seam,
+   a column over a cell of a mixed row, and a choice via at two cuts beside a
+   cell, and refuse a stack's pad on a filled layer. Of the 61 drawings of
+   layouts that place rows of cells, 60 draw byte for byte, the 61st
+   `chain_fixture`'s `vias` on sky130A, whose m5 column's via at its cell's rail
+   height, which no written order keeps beside the cell, now keeps m5's 1.6 um
+   from the row's bound, 20 nm more than the solve stood it, its DRC and LVS
+   passing (decisions/routing.md, the entry above). One lowering test's via, on
+   an upright rail pin whose wire runs over its cell on m2, which the cell
+   fills, draws on a bound of no cells, as it tests the rail's window.
+
 8. **The kin,** each when a block needs it.
+
 9. **A distance that no separation meets, a conflict.** A bound that leaves its
    two items no order that holds is the solve's conflict, which names the
    distance, where step 3 fails it as `Unproven`. It needs an exact separation
@@ -718,6 +772,7 @@ or proves, and wait for it to land.
    shapes on its layers apart together, which can be stricter than what the
    shapes' legality asks, so that requiring one could make a legal layout a
    false conflict (the review of step 3's merge request). *Acceptance:*
+
    - the low-offset OTA's probe at its too-tight bound, X and O at most 600 nm
      apart (`lo_free.stk`, [the appendix](#appendix-the-measurements)), and the
      lowering's fixture of two columns held at most 0 apart, which step 3 fails
@@ -734,9 +789,9 @@ or proves, and wait for it to land.
   length. The format's rule of thumb says what such a column takes, and step 2's
   acceptance names each column that moves ([Decided](#decided), 8).
 - **A column over a child on a layer that the child fills.** Nothing in the
-  lowering keeps an unordered column off a row of cells' bound today, and a
-  space of the bound's own wouldn't for a column that can't move. Step 1 refuses
-  the pair in the expansion, and step 7 makes the lowering hold it.
+  lowering kept an unordered column off a row of cells' bound, and a space of
+  the bound's own wouldn't for a column that can't move. Step 1 refused the pair
+  in the expansion, and step 7 made the lowering hold it and lifted the refusal.
 - **`clear` rests on the written orders.** A column unordered against a cleared
   row could be drawn over it, which `finish` refuses late. Step 1's check
   refuses it on the text.
@@ -772,7 +827,9 @@ No entry is edited by this proposal; each step edits those that it changes.
     wide, ...": that the lowering holds the piece a pad long (step 6);
   - "A wire or a strap lands on a row of cells' pins ...": that the lowering
     holds a reserved layer's exclusion for every wire, where a stated order held
-    it for a row's own track alone (step 7).
+    it for a row's own track alone (step 7, done, with a new entry in The
+    lowering, "A row of cells' cells hold the routing's metal off the layers
+    that they fill, ...").
 - [decisions/routing.md, Routing on placed terminals](../decisions/routing.md#routing-on-placed-terminals):
   the IR's distance, beside the within (step 3), and its failure where no order
   holds its two items apart, a conflict (step 9).

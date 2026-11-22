@@ -234,6 +234,21 @@ class PlacementTest(unittest.TestCase):
                 box = placed.envelope
                 self.assertLess(abs(box.x0 + box.x1), 2 * tech.grid)
                 self.assertEqual(found.objects[placed.obstacle], box)
+                # Its bound gives its cells, left to right, each with its box
+                # and the layers that it doesn't leave open, which the
+                # lowering keeps the routing off where their fill may stand
+                # (placed.proto's `Object.cells`): two units, 2000 nm wide,
+                # apart by what the seam asks, whose box is the bound, each
+                # filling m2 and leaving m3 open.
+                cells = found.object_cells[placed.obstacle]
+                self.assertEqual([i for i, _, _ in cells], ["X1", "X2"])
+                boxes = [r for _, r, _ in cells]
+                self.assertEqual([r.width for r in boxes], [2000, 2000])
+                self.assertLessEqual(boxes[0].x1, boxes[1].x0)
+                self.assertEqual(Rect.bounding(boxes), box)
+                for _, _, layers in cells:
+                    self.assertIn("m2", layers)
+                    self.assertNotIn("m3", layers)
                 # Its bound stands for what its cells fill, not for m3 and m4,
                 # which they leave open, where their own shapes are objects of
                 # their layer and the layout's nets.
@@ -430,6 +445,25 @@ class PlacementTest(unittest.TestCase):
         self.assertEqual(found.no_layers, frozenset({"row.stages"}))
         self.assertEqual(found.object_layers.get("row.stages", ()), ())
         self.assertEqual(found.objects["row.stages"], found.row(stages).envelope)
+
+    def test_each_cell_of_a_row_gives_the_layers_that_it_fills_alone(self) -> None:
+        # unit given m3 to fill, wide leaving it open: the row's bound stands
+        # for m3, as one of its cells fills it, but each cell gives the
+        # layers that it fills alone, so that the lowering holds the routing
+        # off m3 over unit and not over wide.
+        tech = testing.tech("sky130A")
+        cells = _libraries(tech.pdk.name)
+        (unit,) = cells[1].cells
+        opened = unit.geometry.open_layers[0].layers
+        kept = [layer for layer in opened if layer != "m3"]
+        del opened[:]
+        opened.extend(kept)
+        stages = native.instances("X1 X4", name="stages")
+        found = _place(tech, (stages,), cells)
+        self.assertIn("m3", found.object_layers["row.stages"])
+        by_instance = {i: layers for i, _, layers in found.object_cells["row.stages"]}
+        self.assertIn("m3", by_instance["X1"])
+        self.assertNotIn("m3", by_instance["X4"])
 
     def test_a_mirrored_rows_halves_are_mirror_images_about_the_axis(self) -> None:
         for pdk in testing.PDKS:
@@ -708,6 +742,10 @@ class SubcellTest(unittest.TestCase):
             {"cells.chain.in", "cells.chain.out"}, {p for p in found.pins}
         )
         self.assertEqual(found.pins["cells.chain.in"].net, "in")
+        # A subcell's box is no block's, so its row's bound gives no cell,
+        # where X4's row gives X4.
+        self.assertEqual(found.object_cells.get("row.cells", ()), ())
+        self.assertEqual([i for i, _, _ in found.object_cells["row.wide"]], ["X4"])
         with self.assertRaisesRegex(RowsError, "chain is no instance of the schematic"):
             placed([])
 

@@ -536,6 +536,11 @@ pub struct Placement {
     /// and a layer of the routing, `(layer, other, nm)`, where the seam asks
     /// more than the rules between them (`instances::Drawn::crosses`).
     pub object_crosses: ByName<Vec<(String, String, i64)>>,
+    /// A row of cells' bound's cells, left to right, each its instance, its
+    /// box and the layers that it doesn't leave open, over which the
+    /// lowering holds the routing's metal off those layers where the PDK
+    /// fills them, but on the row's pins; none of a subcell (`Object.cells`).
+    pub object_cells: ByName<Vec<(String, Rect, Vec<String>)>>,
     /// The objects that stand for no layer, their `object_layers` empty: a
     /// row of cells' bound where every cell of it leaves every layer open,
     /// which keeps nothing from the routing.
@@ -1254,6 +1259,8 @@ struct Records {
     /// A row of cells' bound's spaces between layers
     /// (`Placement::object_crosses`).
     object_crosses: ByName<Vec<(String, String, i64)>>,
+    /// A row of cells' bound's cells (`Placement::object_cells`).
+    object_cells: ByName<Vec<(String, Rect, Vec<String>)>>,
     /// The objects that stand for no layer (`Placement::no_layers`).
     no_layers: BTreeSet<String>,
 }
@@ -1388,6 +1395,10 @@ fn passive_row(
 /// asks more of a wide shape, each standing too for the routing's layers
 /// that the decks can't tell from its own or ask more of than the rules,
 /// with their spaces (`instances::Open::also`). Its nets are its instances' connections'.
+/// Its bound gives its cells too, each with the layers that it doesn't leave
+/// open (`Placement::object_cells`), but those of `subcells`, whose boxes are
+/// no block's.
+#[allow(clippy::too_many_arguments)]
 fn instance_row(
     tech: &Tech,
     declaration: &Native,
@@ -1396,6 +1407,7 @@ fn instance_row(
     records: &mut Records,
     frame: &str,
     nets: BTreeSet<String>,
+    subcells: &BTreeMap<String, cells::Subcell>,
 ) -> Result<Row> {
     let name = declaration.name();
     let mut contacts = Vec::new();
@@ -1451,6 +1463,18 @@ fn instance_row(
             .object_crosses
             .insert(&bound_name, drawn.crosses.clone());
     }
+    // Each cell that is a block's, with the layers that it reserves; a
+    // subcell's box is no block's, and gives none.
+    let cells = drawn
+        .cells
+        .iter()
+        .filter(|c| !subcells.contains_key(&c.instance))
+        .map(|c| {
+            let layers = cells::bound_layers(tech, std::slice::from_ref(c));
+            (c.instance.clone(), c.bbox, layers)
+        })
+        .collect();
+    records.object_cells.insert(&bound_name, cells);
     let mut metal = Vec::new();
     for cell in &drawn.cells {
         for (k, open) in cell.open.iter().enumerate() {
@@ -2427,6 +2451,7 @@ fn place_frame(
                 &mut records,
                 frame,
                 instance_nets(given, declared),
+                given.children.subcells,
             )?);
             continue;
         }
@@ -2733,6 +2758,7 @@ fn place_frame(
         plates,
         object_spaces,
         object_crosses: records.object_crosses,
+        object_cells: records.object_cells,
         no_layers: records.no_layers,
         frames: Vec::new(),
         frame_gaps: Vec::new(),
@@ -3692,11 +3718,20 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
     for (n, r) in &native.objects.entries {
         objects.insert(n, r.moved(dx, dy));
     }
+    let mut object_cells = ByName::default();
+    for (n, cells) in &native.object_cells.entries {
+        let moved_cells: Vec<(String, Rect, Vec<String>)> = cells
+            .iter()
+            .map(|(instance, r, layers)| (instance.clone(), r.moved(dx, dy), layers.clone()))
+            .collect();
+        object_cells.insert(n, moved_cells);
+    }
     Placement {
         rows,
         shapes: native.shapes.iter().map(|s| moved(s, dx, dy)).collect(),
         pins,
         objects,
+        object_cells,
         owners: native.owners.mapped(|s| moved(s, dx, dy)),
         rings: native.rings.iter().map(|r| r.moved(dx, dy)).collect(),
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
@@ -3725,6 +3760,7 @@ fn merged(
     let mut plates = ByName::default();
     let mut object_spaces = ByName::default();
     let mut object_crosses = ByName::default();
+    let mut object_cells = ByName::default();
     let mut no_layers = BTreeSet::new();
     let mut edges = ByShape::default();
     let mut dummies = Vec::new();
@@ -3743,6 +3779,7 @@ fn merged(
         plates.update(&native.plates);
         object_spaces.update(&native.object_spaces);
         object_crosses.update(&native.object_crosses);
+        object_cells.update(&native.object_cells);
         edges.update(&native.edges);
         dummies.extend(native.dummies.iter().cloned());
     }
@@ -3821,6 +3858,7 @@ fn merged(
         plates,
         object_spaces,
         object_crosses,
+        object_cells,
         no_layers,
         frames: placed_frames,
         frame_gaps: gaps,

@@ -3101,6 +3101,7 @@ fn unseparated_message() -> lowering::Unseparated {
         gap: 300,
         statement: "spaced(h, g)".into(),
         one_net: true,
+        cell: "X5".into(),
         ..Default::default()
     }
 }
@@ -3276,10 +3277,10 @@ fn a_failure_refuses_what_its_records_cant_hold() {
         (
             Box::new(move |m| {
                 let mut x = unseparated_message();
-                x.by = EnumValue::from(6);
+                x.by = EnumValue::from(7);
                 m.failure = Some(unproven(K::Unseparated(Box::new(x))));
             }),
-            "failure.unproven.unseparated.by: unknown value 6",
+            "failure.unproven.unseparated.by: unknown value 7",
         ),
         (
             Box::new(|m| m.failure = Some(ruled_unproven(|r| drop(r.order.take())))),
@@ -3719,6 +3720,7 @@ fn each_other_failure_gives_its_every_value() {
                 gap: 300,
                 statement: "spaced(h, g)".into(),
                 one_net: true,
+                cell: "X5".into(),
             }),
             lacks: vec![Lack {
                 first: "h".into(),
@@ -4955,6 +4957,7 @@ fn every_unseparated_reason_preserves_the_pair_gap_and_statement() {
         (B::BOTTOM_PLATE, By::BottomPlate, "a capacitor bottom plate"),
         (B::SPACING, By::Spacing, "a spacing statement"),
         (B::ARRAY, By::Array, "a cut-array clearance"),
+        (B::RESERVED, By::Reserved, "a row of cells' reserved metal"),
     ] {
         let mut lacking = unseparated_message();
         lacking.by = EnumValue::from(wire);
@@ -4983,6 +4986,7 @@ fn every_unseparated_reason_preserves_the_pair_gap_and_statement() {
                 gap: 300,
                 statement: "spaced(h, g)".into(),
                 one_net: true,
+                cell: "X5".into(),
             }),
             "{cause}"
         );

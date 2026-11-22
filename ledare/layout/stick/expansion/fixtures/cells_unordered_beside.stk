@@ -1,0 +1,25 @@
+"""
+    A column of bias on m3, written left of XK's row and unordered against X5's below it, and run
+    down past both to the bottom edge, joined to XK's pin on m3, which XK leaves open, by a track on
+    m4 over XK: X5 fills m3, and nothing in the text says the column's side of X5, so the lowering
+    keeps it off X5's reserved metal, where its wire would pull it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                c := column("bias", unordered = [wide], to = "bottom"),
+                left_end(planks, wide),
+                right_end(planks, wide),
+            ],
+            rows = [
+                planks := cells(
+                    "XK",
+                    above = [t := track(wire("bias", c, contacts(planks, "bias"), layer = "m4"))],
+                ),
+                wide := cells("X5"),
+            ],
+        ),
+    ],
+)

@@ -30,7 +30,7 @@ use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::within::End as WithinEnd;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
-use lowered_rows::Object;
+use lowered_rows::{Object, RowCell};
 use metric::Solver;
 use placing::{Expr, Footprint};
 use python_format::repr;
@@ -1774,7 +1774,9 @@ pub fn same_gds(tech: &Tech, a: &str, b: &str) -> bool {
 /// the lowering draws no room, but from a shape drawn before the routing
 /// that no placed object holds, which no order can keep it from
 /// (decisions/routing.md, "The lowering keeps the room of the end
-/// pad ..."); and how many pairs lack
+/// pad ..."); each of its shapes over a cell of a row of cells, on a layer
+/// that the row's bound stands for, off the row's pins (`reserved`, of
+/// `reserving`); and how many pairs lack
 /// one, a fill's lack being one for each of its objects. Each shape where
 /// the solve put it (`at`), each proof by `constraints`, in the order of
 /// `facing`'s pairs, the rooms' last.
@@ -1789,6 +1791,7 @@ pub fn lacks<S: Solver + Clone>(
     owned: &[Option<String>],
     objects: &Ordered<String, Object>,
     object_joints: &Ordered<String, BTreeSet<String>>,
+    reserving: &[Reserving],
     places: &Places,
     spaced: &Asked,
     clustered: &Clusters,
@@ -1894,6 +1897,14 @@ pub fn lacks<S: Solver + Clone>(
             one,
             &mut apart,
         )?
+    };
+    pairs += found.len();
+    lacks.extend(found);
+    let found = {
+        let mut holds = |far: &Expr, near: &Expr, gap: i128, metric: bool| {
+            Ok(proven(constraints, far, near, gap, metric)?)
+        };
+        reserved(tech, footprints, reserving, at, &mut holds)?
     };
     pairs += found.len();
     lacks.extend(found);
@@ -2017,6 +2028,7 @@ pub fn declared(
                 gap,
                 statement: String::new(),
                 one_net: a.net == b.net,
+                cell: String::new(),
             }),
         ));
     };
@@ -2119,6 +2131,284 @@ pub fn declared(
             );
             if !apart(a, b, gap, &r, &s)? {
                 lack(&mut found, a, b, gap);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// A row of cells' bound as the lowering holds the routing's metal off its
+/// cells (`reserving`, decisions/routing.md, "A row of cells' cells hold the
+/// routing's metal off the layers that they fill, ..."): the bound's name,
+/// its rectangle, its cells (`Object.cells`), each with the layers that it
+/// doesn't leave open, and the metal of its row's pins, its contacts', each
+/// where the request places the row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reserving {
+    pub bound: String,
+    pub rect: Rect,
+    pub cells: Vec<RowCell>,
+    pub pins: Vec<Shape>,
+}
+
+impl Reserving {
+    /// What of the box of each of the row's cells that doesn't leave `layer`
+    /// open its fill may reach, where the PDK fills `layer` with a ring
+    /// `ring` nm wide at a block's edge (`fill_ring`): its box within that
+    /// ring, of each such cell wider and taller than twice it, with its
+    /// instance, as `finish` holds a parent's metal off a cell
+    /// (fill_exclusion.py's `over_reserved`), cell by cell, by what each
+    /// leaves open; a cell that leaves `layer` open, or is no wider or no
+    /// taller, has no fill on it (`regions`).
+    pub fn regions(&self, layer: &str, ring: i64) -> Vec<(&str, Rect)> {
+        self.cells
+            .iter()
+            .filter(|c| c.layers.iter().any(|l| l == layer))
+            .filter(|c| c.rect.width().min(c.rect.height()) > ring.saturating_mul(2))
+            .filter_map(|c| {
+                let region = c.rect.grown(-ring, -ring).ok()?;
+                Some((c.instance.as_str(), region))
+            })
+            .collect()
+    }
+
+    /// The row's pins on `layer`.
+    pub fn pins_on(&self, layer: &str) -> Vec<&Shape> {
+        self.pins.iter().filter(|p| p.layer == layer).collect()
+    }
+}
+
+/// The ring at a block's edge, in nm, that the PDK's fill of `layer` keeps
+/// clear (`FillLayer.edge_nm`), where the PDK fills that layer
+/// (`FillLayer.layer`), else None (`fill_ring`).
+pub fn fill_ring(tech: &Tech, layer: &str) -> Option<i64> {
+    tech.pdk()
+        .verification
+        .as_option()
+        .and_then(|v| v.fill.as_option())
+        .and_then(|f| f.layers.iter().find(|l| l.layer == layer))
+        .map(|l| l.edge_nm)
+}
+
+/// Each row of cells' bound among `objects` that gives its cells
+/// (`Object.cells`), in their order, with the metal of its row's contacts,
+/// its pins, of `request`'s native rows (`reserving`).
+pub fn reserving(request: &Request, objects: &Ordered<String, Object>) -> Vec<Reserving> {
+    let rows = request.placed.native_rows.as_ref();
+    objects
+        .iter()
+        .filter(|(_, o)| !o.cells.is_empty())
+        .map(|(name, o)| Reserving {
+            bound: name.clone(),
+            rect: o.rect,
+            cells: o.cells.clone(),
+            pins: rows
+                .into_iter()
+                .flat_map(|r| &r.rows)
+                .filter(|r| r.name == o.row)
+                .flat_map(|r| r.contacts.iter().map(|c| c.shape.clone()))
+                .collect(),
+        })
+        .collect()
+}
+
+/// Whether `far` stands at least `gap` past `near` (`Holds`): the proof's
+/// by its differences, else, where its last argument says so, by the
+/// metric's minimum (`proven`); the drawing's by the final geometry.
+pub type Holds<'a> = dyn FnMut(&Expr, &Expr, i128, bool) -> Result<bool, Failed> + 'a;
+
+/// A shape's footprint at `rect`, of `owner` and on `layer`, which moves
+/// as `with`, a footprint of `at`, moves: an object's box or a pin's metal
+/// in its row, beside the row's bound (`relative`).
+pub fn relative(with: &Footprint, at: &Rect, owner: &str, layer: &str, rect: &Rect) -> Footprint {
+    let by = |e: &Expr, from: i64, to: i64| {
+        Expr::new(&e.variable, e.offset + i128::from(to) - i128::from(from))
+    };
+    Footprint {
+        owner: owner.to_string(),
+        layer: layer.to_string(),
+        net: String::new(),
+        x0: by(&with.x0, at.x0, rect.x0),
+        y0: by(&with.y0, at.y0, rect.y0),
+        x1: by(&with.x1, at.x1, rect.x1),
+        y1: by(&with.y1, at.y1, rect.y1),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    }
+}
+
+/// Whether `holds` proves `a` clear of `cell`, a cell's box at `c`, on one
+/// of its sides: touching it, or further (`clear_of`). Given `r`, where the
+/// solve put `a`, only the sides on which it stands clear of `c` there are
+/// tried, as `separated` seeks a separation; the differences on each before
+/// the metric on any.
+pub fn clear_of(
+    holds: &mut Holds<'_>,
+    a: &Footprint,
+    cell: &Footprint,
+    r: Option<&Rect>,
+    c: &Rect,
+) -> Result<bool, Failed> {
+    let gap = |far: i64, near: i64| i128::from(far) - i128::from(near);
+    let sides: Vec<(&Expr, &Expr)> = [
+        (&cell.x0, &a.x1, r.map(|r| gap(c.x0, r.x1))),
+        (&a.x0, &cell.x1, r.map(|r| gap(r.x0, c.x1))),
+        (&cell.y0, &a.y1, r.map(|r| gap(c.y0, r.y1))),
+        (&a.y0, &cell.y1, r.map(|r| gap(r.y0, c.y1))),
+    ]
+    .into_iter()
+    .filter(|&(_, _, by)| by.is_none_or(|by| by >= 0))
+    .map(|(far, near, _)| (far, near))
+    .collect();
+    for metric in [false, true] {
+        for &(far, near) in &sides {
+            if holds(far, near, 0, metric)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `holds` proves `a` within `pin`, a pin's metal at `p`, but on
+/// each side where the pin reaches `c`, a cell's box, or past it: so that
+/// what of `a` stands over the cell stands on the pin, whatever `a` reaches
+/// beyond the box there (`on_pin`). Given `r`, where the solve put `a`,
+/// every side that it needs must hold there, or it isn't tried.
+pub fn on_pin(
+    holds: &mut Holds<'_>,
+    a: &Footprint,
+    pin: &Footprint,
+    r: Option<&Rect>,
+    p: &Rect,
+    c: &Rect,
+) -> Result<bool, Failed> {
+    // Each side: whether the pin stops short of the box's edge there, so
+    // that `a` must stand within it, the edges that must hold, and whether
+    // they hold where the solve put `a`.
+    let mut sides: Vec<(&Expr, &Expr)> = Vec::new();
+    for (short, far, near, there) in [
+        (p.x0 > c.x0, &a.x0, &pin.x0, r.is_none_or(|r| r.x0 >= p.x0)),
+        (p.x1 < c.x1, &pin.x1, &a.x1, r.is_none_or(|r| p.x1 >= r.x1)),
+        (p.y0 > c.y0, &a.y0, &pin.y0, r.is_none_or(|r| r.y0 >= p.y0)),
+        (p.y1 < c.y1, &pin.y1, &a.y1, r.is_none_or(|r| p.y1 >= r.y1)),
+    ] {
+        if !short {
+            continue;
+        }
+        if !there {
+            return Ok(false);
+        }
+        sides.push((far, near));
+    }
+    for (far, near) in sides {
+        if !holds(far, near, 0, false)? && !holds(far, near, 0, true)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The instance of the first of `cells` (each its instance, a footprint
+/// of the region that its fill may reach and that region's rectangle) that
+/// `holds` proves `a` neither clear of ([`clear_of`]) nor on one of `pins`
+/// there ([`on_pin`]), each pin a footprint and its rectangle; None where
+/// it proves each (`over_cell`). Given `r`, where the solve put `a`, each
+/// proof is sought as its function seeks it there.
+pub fn over_cell<'c>(
+    holds: &mut Holds<'_>,
+    a: &Footprint,
+    cells: &[(&'c str, Footprint, Rect)],
+    pins: &[(Footprint, Rect)],
+    r: Option<&Rect>,
+) -> Result<Option<&'c str>, Failed> {
+    for (instance, cell, c) in cells {
+        if clear_of(holds, a, cell, r, c)? {
+            continue;
+        }
+        let mut held = false;
+        for (pin, p) in pins {
+            if on_pin(holds, a, pin, r, p, c)? {
+                held = true;
+                break;
+            }
+        }
+        if !held {
+            return Ok(Some(instance));
+        }
+    }
+    Ok(None)
+}
+
+/// What the proof lacks of a row of cells' reserved metal (`reserved`,
+/// decisions/routing.md, "A row of cells' cells hold the routing's metal
+/// off the layers that they fill, ..."): each of the routing's shapes,
+/// `footprints`, on a layer that the PDK fills ([`fill_ring`]), where the
+/// solve put it (`at`), against what of the box of each cell of a row of
+/// cells that doesn't leave that layer open its fill may reach there
+/// ([`Reserving::regions`]), unless `holds` proves it clear of that or on
+/// one of the row's pins on its layer ([`over_cell`]), as a column or a
+/// wire on a pin stands, and a via's pad that lands on one, within whose
+/// pad its cut stands, on a layer that no fill reaches. A shape that stands
+/// over a cell otherwise is the lack of it and the bound, by the bound's
+/// reserved metal (`By::Reserved`), which names the cell's instance, once
+/// for each bound that it lacks, as `finish` refuses a parent's metal there,
+/// which no order but one that the solve holds keeps it from, and which no
+/// drawn shape of the cell's need contest. The proof holds its pins and
+/// boxes fixed where they stand, as it holds the shapes drawn before the
+/// routing; the drawing measures them as drawn.
+pub fn reserved(
+    tech: &Tech,
+    footprints: &[Footprint],
+    rows: &[Reserving],
+    at: At,
+    holds: &mut Holds<'_>,
+) -> Result<Vec<Lacked>, Failed> {
+    let mut found = Vec::new();
+    for row in rows {
+        for a in footprints {
+            if a.owner == row.bound {
+                continue;
+            }
+            let Some(ring) = fill_ring(tech, &a.layer) else {
+                continue;
+            };
+            let cells: Vec<(&str, Footprint, Rect)> = row
+                .regions(&a.layer, ring)
+                .into_iter()
+                .map(|(instance, c)| {
+                    let at_c = placing::fixed(&row.bound, &Shape::new("", c, ""));
+                    (instance, at_c, c)
+                })
+                .collect();
+            if cells.is_empty() {
+                continue;
+            }
+            let pins: Vec<(Footprint, Rect)> = row
+                .pins_on(&a.layer)
+                .into_iter()
+                .map(|p| (placing::fixed(&row.bound, p), p.rect))
+                .collect();
+            let r = at(a).map_err(Failed::Layout)?.rect;
+            if let Some(cell) = over_cell(holds, a, &cells, &pins, Some(&r))? {
+                let b = placing::fixed(&row.bound, &Shape::new(&a.layer, row.rect, ""));
+                found.extend(lacked(
+                    a,
+                    &b,
+                    Lacking::Unseparated(Unseparated {
+                        first: a.owner.clone(),
+                        first_layer: a.layer.clone(),
+                        first_net: a.net.clone(),
+                        second: row.bound.clone(),
+                        second_layer: a.layer.clone(),
+                        second_net: String::new(),
+                        by: By::Reserved,
+                        gap: 0,
+                        statement: String::new(),
+                        one_net: false,
+                        cell: cell.to_string(),
+                    }),
+                ));
             }
         }
     }
@@ -2571,6 +2861,7 @@ pub fn check_separation<S: Solver + Clone>(
         gap: shown,
         statement,
         one_net: a.net == b.net && !edge,
+        cell: String::new(),
     };
     Ok(lacked(a, b, Lacking::Unseparated(unseparated)))
 }

@@ -31,7 +31,7 @@ use lowered_rows::Object;
 use metric::{Conflict, Row, Solver};
 use num_bigint::BigInt;
 use placing::{Footprint, Wide, at, static_width};
-use proofs::{facing, one_conductor, proven};
+use proofs::{Failed, Reserving, facing, one_conductor, proven};
 use request::{Request, Rule};
 use results::{Candidates, Clusters, Ruled, RuledOut, Way};
 use routing_ir::{axis, edges, horizontal, labelled, same_order};
@@ -980,7 +980,9 @@ fn open_orders<S: Solver + Clone>(
 /// is a candidate's (`objects`, `extents`), with the joints of each object
 /// of a net, as of a shape drawn before the routing at its rectangle on its
 /// own layer (`object_joints`, `proofs::native_joints`), by which the proof
-/// takes a route that lands on it as one conductor with it.
+/// takes a route that lands on it as one conductor with it; and the rows of
+/// cells whose cells hold the routing's metal off the layers that they
+/// fill, but on their pins (`reserving`, `proofs::reserving`).
 pub struct Candidating<'a> {
     pub tech: &'a Tech,
     pub ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
@@ -995,6 +997,17 @@ pub struct Candidating<'a> {
     pub objects: &'a Ordered<String, Object>,
     pub extents: &'a Ordered<String, Vec<Footprint>>,
     pub object_joints: &'a Ordered<String, BTreeSet<String>>,
+    pub reserving: &'a [Reserving],
+}
+
+/// The proof's failure as the completion's error (`failed`): its
+/// metric's, its refusal of the request or its rules'.
+fn failed(error: Failed) -> Error {
+    match error {
+        Failed::Layout(text) => Error::Layout(text),
+        Failed::Metric(error) => Error::from(error),
+        Failed::Rules(error) => Error::Rules(error),
+    }
 }
 
 /// Two shapes that the separation proof lacks apart, by their owners and
@@ -1058,6 +1071,19 @@ type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
 /// too, as a cell's open top plate's cut, `capm_via`, stands for via3 on
 /// sky130A: at the larger of the two layers' spaces, as of two shapes of
 /// one layer, which the rules between the two layers by name don't ask.
+/// And every pair of one of the routing's shapes, on a layer that the PDK
+/// fills and a cell of a row of cells doesn't leave open, and that row's
+/// bound, where the differences prove the shape, a choice via's at the
+/// bound of every way of its pads, neither clear of what of that cell's box
+/// its fill may reach there nor on a pin of the row's on its layer
+/// (`proofs::Reserving::regions`, `proofs::over_cell`), as the proof refuses
+/// it otherwise
+/// (`proofs::reserved`), with the relations that the completion offers
+/// between the shape's object and the bound on that layer: so that a column
+/// that can stand beside the cells stands there, and one that nothing can
+/// keep off them is a pair ruled out, which the proof's lack names
+/// (decisions/routing.md, "A row of cells' cells hold the routing's metal
+/// off the layers that they fill, ...").
 #[allow(clippy::too_many_arguments)]
 fn order_candidates<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1129,25 +1155,28 @@ fn order_candidates<S: Solver + Clone>(
         }))
     };
     let mut found: Ordered<BTreeSet<String>, Merged> = Ordered::new();
-    // A pair kept `gap` apart, `layers` the layers of the shapes of `a`'s
-    // and of `b`'s that the relations keep apart.
+    // A pair kept `gap` apart, where the differences don't already, or
+    // offered whatever they prove where `gap` is None; `layers` the layers
+    // of the shapes of `a`'s and of `b`'s that the relations keep apart.
     let mut offer = |constraints: &mut Constraints<S>,
                      a: &Footprint,
                      b: &Footprint,
-                     gap: i128,
+                     gap: Option<i128>,
                      layers: (&str, &str)|
      -> Result<(), Error> {
-        if gap == 0 {
-            return Ok(());
-        }
-        for (low, high) in [
-            (&b.x0, &a.x1),
-            (&a.x0, &b.x1),
-            (&b.y0, &a.y1),
-            (&a.y0, &b.y1),
-        ] {
-            if proven(constraints, low, high, gap, false)? {
+        if let Some(gap) = gap {
+            if gap == 0 {
                 return Ok(());
+            }
+            for (low, high) in [
+                (&b.x0, &a.x1),
+                (&a.x0, &b.x1),
+                (&b.y0, &a.y1),
+                (&a.y0, &b.y1),
+            ] {
+                if proven(constraints, low, high, gap, false)? {
+                    return Ok(());
+                }
             }
         }
         if a.owner == UNHELD || b.owner == UNHELD {
@@ -1200,7 +1229,7 @@ fn order_candidates<S: Solver + Clone>(
                         drawn_before: bool|
      -> Result<(), Error> {
         let gap = gap_of(a, b, drawn_before)?;
-        offer(constraints, a, b, gap, (&a.layer, &b.layer))
+        offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))
     };
     for (i, j) in facing(tech, &routing, None)? {
         let (a, b) = (&routing[i], &routing[j]);
@@ -1261,7 +1290,7 @@ fn order_candidates<S: Solver + Clone>(
             .max(spacing::layer_space(tech, &b.layer, &b.layer)?);
         for a in routing.iter().filter(|a| a.layer == layer) {
             if a.net != b.net || !(given.one)(a, b) {
-                offer(constraints, a, b, i128::from(gap), (layer, layer))?;
+                offer(constraints, a, b, Some(i128::from(gap)), (layer, layer))?;
             }
         }
     }
@@ -1292,9 +1321,69 @@ fn order_candidates<S: Solver + Clone>(
                     constraints,
                     a,
                     object,
-                    i128::from(space),
+                    Some(i128::from(space)),
                     (&a.layer, &a.layer),
                 )?;
+            }
+        }
+    }
+    // A row of cells' cells, which hold a routing shape on a layer that
+    // they fill off what of their boxes their fill may reach, but on the
+    // row's pins: by the differences alone, as the candidates read them,
+    // each box and pin moving with the bound's row as its footprint does,
+    // and a choice via at the bound of every way of its pads, as the solve
+    // may take any, the larger reaching nearer the cell.
+    let every_way: Vec<Footprint> = footprints
+        .iter()
+        .map(|f| at_way(f, given.ways, None))
+        .collect();
+    for row in given.reserving {
+        let Some([bound]) = given.extents.get(row.bound.as_str()).map(Vec::as_slice) else {
+            continue;
+        };
+        for a in &every_way {
+            if a.owner == row.bound {
+                continue;
+            }
+            let Some(ring) = proofs::fill_ring(tech, &a.layer) else {
+                continue;
+            };
+            let cells: Vec<(&str, Footprint, Rect)> = row
+                .regions(&a.layer, ring)
+                .into_iter()
+                .map(|(instance, c)| {
+                    let at_c = proofs::relative(bound, &row.rect, &row.bound, "", &c);
+                    (instance, at_c, c)
+                })
+                .collect();
+            if cells.is_empty() {
+                continue;
+            }
+            let pins: Vec<(Footprint, Rect)> = row
+                .pins_on(&a.layer)
+                .into_iter()
+                .map(|p| {
+                    let at_p = proofs::relative(bound, &row.rect, &row.bound, &p.layer, &p.rect);
+                    (at_p, p.rect)
+                })
+                .collect();
+            let over = {
+                let mut holds = |far: &placing::Expr,
+                                 near: &placing::Expr,
+                                 gap: i128,
+                                 metric: bool|
+                 -> Result<bool, Failed> {
+                    if metric {
+                        return Ok(false);
+                    }
+                    proven(constraints, far, near, gap, false).map_err(Failed::Metric)
+                };
+                proofs::over_cell(&mut holds, a, &cells, &pins, None)
+                    .map_err(failed)?
+                    .is_some()
+            };
+            if over {
+                offer(constraints, a, bound, None, (&a.layer, &a.layer))?;
             }
         }
     }
@@ -1454,6 +1543,7 @@ pub fn opened_orders<S: Solver + Clone>(
     for run in given.runs.iter().filter(|r| r.len() > 1) {
         run_ends.insert(run[0].name.clone(), run[run.len() - 1].clone());
     }
+    let reserving = proofs::reserving(request, given.objects);
     let (mut forced, mut pairs) = order_candidates(
         constraints,
         given.footprints,
@@ -1473,6 +1563,7 @@ pub fn opened_orders<S: Solver + Clone>(
             objects: given.objects,
             extents: &given.order_spaces.extents,
             object_joints: given.object_joints,
+            reserving: &reserving,
         },
     )?;
     let (found_forced, found_pairs) = (forced.clone(), pairs.clone());

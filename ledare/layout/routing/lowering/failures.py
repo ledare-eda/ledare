@@ -181,7 +181,7 @@ class Unfilled:
 
 
 # What the gap that a proof lacks between two shapes is of (`Unseparated`).
-By = Literal["", "top_plate", "bottom_plate", "spacing", "array"]
+By = Literal["", "top_plate", "bottom_plate", "spacing", "array", "reserved"]
 
 
 @dataclass(frozen=True)
@@ -191,9 +191,12 @@ class Unseparated:
     that it lacks is of (``by``): nothing more than their layers' space
     (""), a MIM capacitor's top plate (``top_plate``), its bottom plate on
     another net (``bottom_plate``), a statement of a spacing
-    (``spacing``, its text ``statement``) or an array's cuts (``array``),
-    with the gap in nm; and whether they are shapes of one net that the
-    routing doesn't join on the first's layer (``one_net``)."""
+    (``spacing``, its text ``statement``), an array's cuts (``array``),
+    with the gap in nm, or a row of cells' reserved metal (``reserved``),
+    the first standing over ``cell``, an instance of the row whose bound the
+    second is, on a layer that the cell fills, off the row's pins
+    (proofs.rs's `reserved`); and whether they are shapes of one net that
+    the routing doesn't join on the first's layer (``one_net``)."""
 
     first: str
     first_layer: str
@@ -205,6 +208,7 @@ class Unseparated:
     gap: int = 0
     statement: str = ""
     one_net: bool = False
+    cell: str = ""
 
     @property
     def layers(self) -> tuple[str, ...]:
@@ -227,6 +231,11 @@ class Unseparated:
             ),
             "spacing": f" of {um(self.gap)} um, by {self.statement}",
             "array": f" of {um(self.gap)} um, as cuts of an array",
+            "reserved": (
+                f", as the first stands over {self.cell}, a cell of "
+                f"{self.second} that fills {self.first_layer}, where the routing "
+                "stands only on a pin of the row's"
+            ),
         }[self.by]
         if self.one_net:
             by += (

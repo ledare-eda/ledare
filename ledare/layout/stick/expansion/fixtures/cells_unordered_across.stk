@@ -1,0 +1,30 @@
+"""
+    A column of bias on m3, standing on XK's pin on m3, which XK leaves open, by a strap on the pin,
+    unordered against X5's row below it, and run down across X5, which fills m3, to the bottom edge:
+    its `over` holds it over X5's middle, where no shape of X5's contests it, and the lowering
+    refuses it, naming the column and the row.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(planks, wide),
+                c := column(
+                    "bias",
+                    over = contact_set(planks, "bias"),
+                    unordered = [wide],
+                    to = "bottom",
+                ),
+                right_end(planks, wide),
+            ],
+            rows = [
+                planks := cells("XK"),
+                wide := cells("X5"),
+            ],
+            straps = [
+                strap("bias", [contacts(planks, "bias"), c], layer = "m3"),
+            ],
+        ),
+    ],
+)

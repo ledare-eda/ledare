@@ -1535,6 +1535,11 @@ fn moved(
         let row = row_of(placed, name, &o.rect, &bounds);
         let mut moved_object = o.clone();
         moved_object.rect = moved_rect(&o.rect, shift(row), &format!("object {name}"))?;
+        // A row of cells' bound's cells' boxes move with it.
+        for cell in &mut moved_object.cells {
+            let what = format!("object {name}'s cell {}", cell.instance);
+            cell.rect = moved_rect(&cell.rect, shift(row), &what)?;
+        }
         new_objects.insert(name.clone(), moved_object);
     }
     Ok((new_pins, new_objects))
@@ -1542,8 +1547,9 @@ fn moved(
 
 /// `pins` and `objects` of the rows `given` where `again`, the rows placed
 /// again at the gaps that the solve chose, stands them (`moved_again`):
-/// each that moves with a row by as much as the row, and across by as much
-/// as its frame (`moved`), the rows and the frames paired by their places,
+/// each that moves with a row by as much as the row, a row of cells' bound
+/// with its cells' boxes (`Object::cells`), and across by as much as its
+/// frame (`moved`), the rows and the frames paired by their places,
 /// which the decoding holds to the first request's, by name. Refused, for
 /// the cell `name`, where a row or a frame of `again` stands elsewhere than
 /// the solve put it, by `offsets`, the rows' and the frames' by their names
