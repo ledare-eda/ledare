@@ -90,6 +90,13 @@ NO_IMAGE_PAD = "its net's mirror image has no cut padded alike"
 # joins it to, where they aren't closed under their mirrors, so that
 # pairing them would choose among them (`_mirror_groups`).
 AMBIGUOUS_IMAGE = "its mirror images aren't closed under the cell's mirrors"
+# A subcell's cut whose mirror image, the cell's own, a statement of the
+# cell's keeps unpadded: the mirror keeps it so, not the statement, which
+# covers no cut of the subcell's (`covers`' `foreign`).
+IMAGE_STATED = "its mirror image keeps no pad by a statement"
+# A subcell's cut whose pad a fill joins to the cell's own, whose fill a
+# statement of the cell's keeps out: the partner keeps it so.
+PARTNER_FILL_STATED = "the pad that its fill joins keeps no fill by a statement"
 POLY_TO_COMP = "poly-to-diffusion spacing"
 # Why a pad that would leave a notch beside more of its net, or beside a
 # neighbouring pad of its net (`WITH_PAD`), goes without: the notch, and
@@ -1635,12 +1642,17 @@ def covers(
     line: Shape,
     cut: Shape | None,
     cut_vias: Mapping[tuple[str, Rect], str] | None,
+    foreign: Collection[tuple[str, Rect]] = (),
 ) -> bool:
     """Whether `statement` covers the end of `line` at `cut`: by the line's
     net and layer, and, where it names vias (`NoEndPads.at`), by the via
     that drew the cut, which `cut_vias` gives by the cut's layer and
     rectangle (decisions/routing.md, "The lowering keeps the room
-    of the end pad ...")."""
+    of the end pad ..."); never at a cut of `foreign`, by layer and
+    rectangle, another drawing's, a subcell's that the cell places, whose
+    own statements answer for its cuts (layout/subcells.py)."""
+    if cut is not None and (cut.layer, cut.rect) in foreign:
+        return False
     at = statement.at if isinstance(statement, NoEndPads) else ()
     return (
         (not statement.nets or line.net in statement.nets)
@@ -1669,6 +1681,7 @@ def end_pads(
     keep_pins: bool = False,
     match_pads: bool = False,
     cut_vias: Mapping[tuple[str, Rect], str] | None = None,
+    foreign: Collection[tuple[str, Rect]] = (),
 ) -> list[EndPad]:
     """The end pads that `cuts` take among `obstacles`, at the ends of
     narrow lines (`end_pad_candidates_at_cut`), or the pads of another
@@ -1709,7 +1722,9 @@ def end_pads(
     only a cut that one of them drew, by `cut_vias`, each routing via's
     cuts by their layer and rectangle, as the lowering named them
     (`Cell.named_cuts`); one that a `no_notch_fill` statement covers
-    takes no pad that needs a fill. Where `keep_pins`, as for the relaxed
+    takes no pad that needs a fill. No statement covers a cut of
+    `foreign`, a subcell's that the cell places, which its own statements
+    answer for (`covers`). Where `keep_pins`, as for the relaxed
     enclosures, no pad or fill overlaps a pin of its net on its layer
     (`ON_PIN`): what a parent lands on stays as drawn, as a child's
     layout never depends on its parent."""
@@ -1735,7 +1750,7 @@ def end_pads(
         statements: Sequence[NoEndPads | NoNotchFill | LeastEnclosures],
         cut: Shape | None = None,
     ) -> bool:
-        return any(covers(s, line, cut, cut_vias) for s in statements)
+        return any(covers(s, line, cut, cut_vias, foreign) for s in statements)
 
     for _ in range(4):
         found = [
@@ -1776,9 +1791,16 @@ def end_pads(
             if len(group) == 1 and images.get(cut.net, cut.net) != cut.net:
                 decided[key(cut, line)] = EndPad(cut, line, None, NO_IMAGE_PAD)
                 continue
-            if any(stated(member[1], no_end_pads, member[0]) for member in group):
-                for c, l, _ in group:
-                    decided[key(c, l)] = EndPad(c, l, None, stated_why)
+            covered = [stated(l, no_end_pads, c) for c, l, _ in group]
+            if any(covered):
+                # A member that a statement covers is its; a foreign one, a
+                # subcell's, that only its mirror image's statement keeps
+                # unpadded is kept by the mirror alone (`IMAGE_STATED`).
+                for (c, l, _), own in zip(group, covered, strict=True):
+                    blocked = own or (c.layer, c.rect) not in foreign
+                    decided[key(c, l)] = EndPad(
+                        c, l, None, stated_why if blocked else IMAGE_STATED
+                    )
                 continue
             # A pad that the metal there already covers needs no drawing,
             # and leaves its mirror image's to its own room.
@@ -1814,9 +1836,18 @@ def end_pads(
             if not why and keep_pins and _on_pin(room, (*proposal.drawn(), *fills)):
                 why = ON_PIN
             if not why and fills:
-                if any(stated(member[1], no_notch_fill) for member in group):
-                    why = STATED_FILL
-                elif not _symmetric(fills, proposal.axes):
+                kept = [stated(l, no_notch_fill, c) for c, l, _ in group]
+                if any(kept):
+                    # A member that the statement covers is its; a foreign
+                    # one that only its image's statement keeps unfilled is
+                    # kept by its partner (`PARTNER_FILL_STATED`).
+                    for (c, l, _), own in zip(group, kept, strict=True):
+                        held = own or (c.layer, c.rect) not in foreign
+                        decided[key(c, l)] = EndPad(
+                            c, l, None, STATED_FILL if held else PARTNER_FILL_STATED
+                        )
+                    continue
+                if not _symmetric(fills, proposal.axes):
                     why = IMAGE_FILL
             if why:
                 for c, l, _ in group:
@@ -1825,7 +1856,12 @@ def end_pads(
             proposal.fills = fills
             proposals.append(proposal)
         contested = _contested_pads(
-            room, proposals, near, joined, lambda line: stated(line, no_notch_fill)
+            room,
+            proposals,
+            near,
+            joined,
+            lambda line, cut: stated(line, no_notch_fill, cut),
+            foreign,
         )
         if keep_pins:
             # A cluster's fill too keeps off its net's pins.
@@ -1970,7 +2006,8 @@ def _contested_pads(
     proposals: Sequence[_Proposal],
     near: _Near,
     joined: _Joined,
-    fill_stated: Callable[[Shape], bool],
+    fill_stated: Callable[[Shape, Shape], bool],
+    foreign: Collection[tuple[str, Rect]] = (),
 ) -> dict[int, str]:
     """The proposals, by number, that go without, each with why; and the
     fill of each of the rest, which this sets (`_Proposal.fills`). Two
@@ -1979,7 +2016,10 @@ def _contested_pads(
     fill closes it. The rest that a notch joins so are filled together,
     each cluster at once, so that one fill closes what two would, and go
     without together where no fill closes theirs, a statement keeps it
-    unfilled, or a mirrored pair of them isn't filled alike. Then, of every
+    unfilled, or a mirrored pair of them isn't filled alike; of a cluster
+    that a statement keeps unfilled, a proposal of `foreign` cuts alone, a
+    subcell's, which no statement of the cell's covers, goes without by its
+    partner's (`PARTNER_FILL_STATED`). Then, of every
     two shapes of different clusters that stand too near, of another net
     nearer than its space, or of the same net leaving a notch or a narrow
     corner, both clusters go without (`CONTESTED_PAD`)."""
@@ -2049,16 +2089,24 @@ def _contested_pads(
         pads = [pad for number in members for pad in proposals[number].drawn()]
         fills, why = _notch_fill(room, pads, near, joined)
         why = f"{NOTCH}{WITH_PAD}{why}" if why else ""
-        if not why and fills:
+        kept = {
+            number
+            for number in members
             if any(
-                fill_stated(line)
-                for number in members
-                for _, line, _, _ in proposals[number].members
-            ):
-                why = STATED_FILL
-            elif any(
-                not _symmetric(fills, proposals[number].axes) for number in members
-            ):
+                fill_stated(line, cut) for cut, line, _, _ in proposals[number].members
+            )
+        }
+        if not why and fills and kept:
+            for number in members:
+                alone = all(
+                    (cut.layer, cut.rect) in foreign
+                    for cut, _, _, _ in proposals[number].members
+                )
+                held = number in kept or not alone
+                contested[number] = STATED_FILL if held else PARTNER_FILL_STATED
+            continue
+        if not why and fills:
+            if any(not _symmetric(fills, proposals[number].axes) for number in members):
                 why = IMAGE_FILL
         for number in members:
             if why:
@@ -2241,6 +2289,7 @@ def enclosure_findings(
     room: Room,
     outcomes: Sequence[EndPad],
     statements: Sequence[LeastEnclosures],
+    foreign: Collection[tuple[str, Rect]] = (),
 ) -> list[G13Line]:
     """G13's check of the finished cell's relaxed enclosures, apart from
     the pass: each of `cuts`' landings whose enclosure falls short of the
@@ -2250,7 +2299,8 @@ def enclosure_findings(
     (`outcomes`) left it; a finding that neither explains is a pad that
     the pass left out without saying why. Each finding is the cut on the
     metal's layer, with the relaxed ends' figure and the enclosure that
-    its nearer ends reach."""
+    its nearer ends reach. No statement explains a cut of `foreign`, a
+    subcell's that the cell places (`covers`)."""
     finished = _in_order(finished)
     near = _Near(finished)
     joined = _Joined(tech, finished)
@@ -2276,6 +2326,7 @@ def enclosure_findings(
                     for s in statements
                     if (not s.nets or cut.net in s.nets)
                     and (not s.layers or line.layer in s.layers)
+                    and (cut.layer, cut.rect) not in foreign
                 ),
                 "",
             )

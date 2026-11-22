@@ -52,13 +52,19 @@ class CellError(ValueError):
 @dataclass(frozen=True)
 class Shape:
     """A rectangle on a layer, part of `net` ("" for wells, implants and
-    markers, and for diffusion under a gate)."""
+    markers, and for diffusion under a gate); in a cell that flattened a
+    subcell of its block's stick diagram, the path of the subcell whose own
+    drawing drew it (`scope`, cell.proto's `Shape.scope`), "" for the cell's
+    own, which the readers of a statement or a record of a drawing take its
+    shapes by."""
 
     layer: str
     rect: Rect
     net: str = ""
     source: int = field(default=cell_pb2.Shape.UNKNOWN, compare=False)
     relaxed_strip: bool = False
+    # Out of its text, as what drew it changes no message that names it.
+    scope: str = field(default="", compare=False, repr=False)
 
     def transformed(self, transform: Transform) -> Shape:
         return Shape(
@@ -67,6 +73,7 @@ class Shape:
             self.net,
             self.source,
             self.relaxed_strip,
+            self.scope,
         )
 
 
@@ -243,13 +250,20 @@ class G13Outcome:
 
 @dataclass(frozen=True)
 class EndPadOutcome:
-    """A recorded cut's measured end-pad answer on one metal."""
+    """A recorded cut's measured end-pad answer on one metal; in a cell that
+    a flatten can meet two of one cut in, a subcell's own drawing's or its
+    placer's, the direction of the line whose end it is, "x" or "y"
+    (`along`), as the pass tells two ends of one cut on one metal apart,
+    and the path of the subcell whose drawing judged it (`scope`), "" for
+    the cell's own."""
 
     cut: Shape
     metal: str
     drawn: bool
     blocker: str = ""
     statement_why: str = ""
+    along: str = ""
+    scope: str = ""
 
 
 @dataclass(frozen=True)
@@ -260,6 +274,36 @@ class NamedCut:
 
     via: str
     cut: Shape
+
+
+@dataclass(frozen=True)
+class SubcellScope:
+    """A subcell of the block's stick diagram that a cell's drawing placed
+    and flattened, as the cell records it (cell.proto's `SubcellScope`):
+    its path, its def's name, or, of a subcell that it flattened in turn,
+    its path and that one's ("first/inner"); where it stood in the cell; its
+    cell's bounding box; and what its own drawing recorded and stated, the
+    box and these in its own frame: its transistor rows, tap rows and guard
+    rings, its statements of the rows' least figures and gaps alike, and its
+    statements of single cuts, end pads and least widths, the cuts that the
+    vias that they name drew, and its statements that allow other nets'
+    conductors over a matched group's gates, each of which covers what its
+    own drawing drew alone, the shapes of the cell of its scope
+    (`Shape.scope`)."""
+
+    path: str
+    transform: Transform
+    box: Rect
+    transistor_rows: tuple[TransistorRowRecord, ...] = ()
+    tap_rows: tuple[TapRowRecord, ...] = ()
+    guard_rings: tuple[GuardRingStatement, ...] = ()
+    least_rows: tuple[RelaxationStatement, ...] = ()
+    gaps_alike: tuple[GapsAlikeStatement, ...] = ()
+    single_cuts: tuple[SingleCutsStatement, ...] = ()
+    no_end_pads: tuple[RelaxationStatement, ...] = ()
+    least_widths: tuple[RelaxationStatement, ...] = ()
+    named_cuts: tuple[NamedCut, ...] = ()
+    allow_unrelated_conductors: tuple[AllowUnrelatedStatement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -401,6 +445,9 @@ class Cell:
         # nets its placer's own, the blocks that it places instances of its
         # placer's module, at their own paths. It never reaches a GDS.
         self.subcell = False
+        # The subcells that the cell's drawing flattened, each with its
+        # records that hold in its own frame (see cell.proto).
+        self.subcells: list[SubcellScope] = []
         self._frozen = False
 
     @staticmethod
@@ -432,9 +479,10 @@ class Cell:
         net: str = "",
         source: int = cell_pb2.Shape.UNKNOWN,
         relaxed_strip: bool = False,
+        scope: str = "",
     ) -> Shape:
         self._check_open()
-        shape = Shape(layer, rect, net, source, relaxed_strip)
+        shape = Shape(layer, rect, net, source, relaxed_strip, scope)
         self.shapes.append(shape)
         return shape
 
@@ -525,6 +573,7 @@ class Cell:
                 rect=shape.rect.proto(),
                 source=shape.source,
                 relaxed_strip=shape.relaxed_strip,
+                scope=shape.scope,
             )
         for instance in self.instances:
             t = instance.transform
@@ -555,22 +604,10 @@ class Cell:
             geometry.allow_unrelated_conductors.add(
                 members=allowed.members, why=allowed.why
             )
-        for held in self.gaps_alike:
-            recorded = geometry.gaps_alike.add(why=held.why)
-            for upper, lower, width in held.gaps:
-                recorded.gaps.add(upper=upper, lower=lower, width=width)
-        for stated in self.least_widths:
-            geometry.least_widths.add(
-                nets=stated.nets, layers=stated.layers, why=stated.why
-            )
-        for stated in self.no_end_pads:
-            geometry.no_end_pads.add(
-                nets=stated.nets, layers=stated.layers, why=stated.why, at=stated.at
-            )
-        for stated in self.least_rows:
-            geometry.least_rows.add(
-                nets=stated.nets, layers=stated.layers, why=stated.why
-            )
+        geometry.gaps_alike.extend(_gaps_alike_proto(held) for held in self.gaps_alike)
+        geometry.least_widths.extend(_relaxation_proto(s) for s in self.least_widths)
+        geometry.no_end_pads.extend(_relaxation_proto(s) for s in self.no_end_pads)
+        geometry.least_rows.extend(_relaxation_proto(s) for s in self.least_rows)
         for opened in self.open_layers:
             geometry.open_layers.add(layers=opened.layers, why=opened.why)
         geometry.top_to_bottom = self.top_to_bottom
@@ -590,36 +627,11 @@ class Cell:
                 why=finding.why,
                 kind=finding.kind,
             )
-        for ring in self.guard_rings:
-            geometry.guard_rings.add(
-                name=ring.name,
-                net=ring.net,
-                well=ring.well,
-                devices=ring.devices,
-                top=ring.top.proto(),
-                bottom=ring.bottom.proto(),
-                left=ring.left.proto(),
-                right=ring.right.proto(),
-                contact_rows=ring.contact_rows,
-                around=ring.around,
-            )
-        for record in self.tap_rows:
-            geometry.tap_rows.add(
-                tap=record.tap.proto(),
-                contact_rows=record.contact_rows,
-                rail_height_nm=record.rail_height,
-            )
-        for placed in self.transistor_rows:
-            geometry.transistor_rows.add(
-                active=placed.active.proto(),
-                groups=[_group_proto(g) for g in placed.groups],
-                symmetric=placed.symmetric,
-                images=[_group_proto(g) for g in placed.images],
-                up=placed.up,
-                dummies=placed.dummies,
-                butted=placed.butted,
-                marks=placed.marks,
-            )
+        geometry.guard_rings.extend(_ring_proto(r) for r in self.guard_rings)
+        geometry.tap_rows.extend(_tap_row_proto(r) for r in self.tap_rows)
+        geometry.transistor_rows.extend(
+            _transistor_row_proto(r) for r in self.transistor_rows
+        )
         for outcome in self.g13_outcomes:
             geometry.g13_outcomes.add(
                 line=cell_pb2.Shape(
@@ -640,6 +652,8 @@ class Cell:
                 drawn=outcome.drawn,
                 blocker=outcome.blocker,
                 statement_why=outcome.statement_why,
+                along=outcome.along,
+                scope=outcome.scope,
             )
         for named in self.named_cuts:
             geometry.named_cuts.add(
@@ -650,6 +664,8 @@ class Cell:
                     rect=named.cut.rect.proto(),
                 ),
             )
+        geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
+        geometry.subcell = self.subcell
         return cell
 
     def cells(self) -> dict[str, Cell]:
@@ -815,6 +831,168 @@ def _group_record(group: cell_pb2.RowGroup) -> RowGroupRecord:
     return RowGroupRecord(group.device, group.fingers, group.flipped, group.matched)
 
 
+def _ring_proto(ring: GuardRingStatement) -> cell_pb2.GuardRing:
+    return cell_pb2.GuardRing(
+        name=ring.name,
+        net=ring.net,
+        well=ring.well,
+        devices=ring.devices,
+        top=ring.top.proto(),
+        bottom=ring.bottom.proto(),
+        left=ring.left.proto(),
+        right=ring.right.proto(),
+        contact_rows=ring.contact_rows,
+        around=ring.around,
+    )
+
+
+def _ring_record(ring: cell_pb2.GuardRing) -> GuardRingStatement:
+    return GuardRingStatement(
+        ring.name,
+        ring.net,
+        ring.well,
+        tuple(ring.devices),
+        Rect.of(ring.top),
+        Rect.of(ring.bottom),
+        Rect.of(ring.left),
+        Rect.of(ring.right),
+        ring.contact_rows,
+        ring.around,
+    )
+
+
+def _tap_row_proto(record: TapRowRecord) -> cell_pb2.TapRow:
+    return cell_pb2.TapRow(
+        tap=record.tap.proto(),
+        contact_rows=record.contact_rows,
+        rail_height_nm=record.rail_height,
+    )
+
+
+def _tap_row_record(record: cell_pb2.TapRow) -> TapRowRecord:
+    return TapRowRecord(Rect.of(record.tap), record.contact_rows, record.rail_height_nm)
+
+
+def _transistor_row_proto(placed: TransistorRowRecord) -> cell_pb2.TransistorRow:
+    return cell_pb2.TransistorRow(
+        active=placed.active.proto(),
+        groups=[_group_proto(g) for g in placed.groups],
+        symmetric=placed.symmetric,
+        images=[_group_proto(g) for g in placed.images],
+        up=placed.up,
+        dummies=placed.dummies,
+        butted=placed.butted,
+        marks=placed.marks,
+    )
+
+
+def _transistor_row_record(placed: cell_pb2.TransistorRow) -> TransistorRowRecord:
+    return TransistorRowRecord(
+        Rect.of(placed.active),
+        tuple(_group_record(g) for g in placed.groups),
+        placed.symmetric,
+        tuple(_group_record(g) for g in placed.images),
+        placed.up,
+        placed.dummies,
+        placed.butted,
+        tuple(placed.marks),
+    )
+
+
+def _relaxation_proto(stated: RelaxationStatement) -> cell_pb2.RelaxationStatement:
+    return cell_pb2.RelaxationStatement(
+        nets=stated.nets, layers=stated.layers, why=stated.why, at=stated.at
+    )
+
+
+def _relaxation_record(stated: cell_pb2.RelaxationStatement) -> RelaxationStatement:
+    return RelaxationStatement(
+        tuple(stated.nets), tuple(stated.layers), stated.why, tuple(stated.at)
+    )
+
+
+def _gaps_alike_proto(held: GapsAlikeStatement) -> cell_pb2.GapsAlike:
+    return cell_pb2.GapsAlike(
+        gaps=[
+            cell_pb2.GapAlike(upper=upper, lower=lower, width=width)
+            for upper, lower, width in held.gaps
+        ],
+        why=held.why,
+    )
+
+
+def _gaps_alike_record(held: cell_pb2.GapsAlike) -> GapsAlikeStatement:
+    return GapsAlikeStatement(
+        tuple((g.upper, g.lower, g.width) for g in held.gaps), held.why
+    )
+
+
+def _named_proto(named: NamedCut) -> cell_pb2.NamedCut:
+    return cell_pb2.NamedCut(
+        via=named.via,
+        cut=cell_pb2.Shape(
+            layer=named.cut.layer, net=named.cut.net, rect=named.cut.rect.proto()
+        ),
+    )
+
+
+def _named_record(named: cell_pb2.NamedCut) -> NamedCut:
+    return NamedCut(
+        named.via, Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net)
+    )
+
+
+def _scope_proto(scope: SubcellScope) -> cell_pb2.SubcellScope:
+    t = scope.transform
+    proto = cell_pb2.SubcellScope(
+        path=scope.path,
+        x=t.x,
+        y=t.y,
+        rotation=t.rotation,
+        mirror=t.mirror,
+        box=scope.box.proto(),
+        transistor_rows=[_transistor_row_proto(r) for r in scope.transistor_rows],
+        tap_rows=[_tap_row_proto(r) for r in scope.tap_rows],
+        guard_rings=[_ring_proto(r) for r in scope.guard_rings],
+        least_rows=[_relaxation_proto(s) for s in scope.least_rows],
+        gaps_alike=[_gaps_alike_proto(s) for s in scope.gaps_alike],
+        no_end_pads=[_relaxation_proto(s) for s in scope.no_end_pads],
+        least_widths=[_relaxation_proto(s) for s in scope.least_widths],
+        named_cuts=[_named_proto(n) for n in scope.named_cuts],
+        allow_unrelated_conductors=[
+            cell_pb2.AllowUnrelatedConductors(members=s.members, why=s.why)
+            for s in scope.allow_unrelated_conductors
+        ],
+    )
+    for stated in scope.single_cuts:
+        proto.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
+    return proto
+
+
+def _scope_record(scope: cell_pb2.SubcellScope) -> SubcellScope:
+    return SubcellScope(
+        scope.path,
+        Transform(scope.x, scope.y, scope.rotation, scope.mirror),
+        Rect.of(scope.box),
+        tuple(_transistor_row_record(r) for r in scope.transistor_rows),
+        tuple(_tap_row_record(r) for r in scope.tap_rows),
+        tuple(_ring_record(r) for r in scope.guard_rings),
+        tuple(_relaxation_record(s) for s in scope.least_rows),
+        tuple(_gaps_alike_record(s) for s in scope.gaps_alike),
+        tuple(
+            SingleCutsStatement(tuple(s.nets), s.why, tuple(s.at))
+            for s in scope.single_cuts
+        ),
+        tuple(_relaxation_record(s) for s in scope.no_end_pads),
+        tuple(_relaxation_record(s) for s in scope.least_widths),
+        tuple(_named_record(n) for n in scope.named_cuts),
+        tuple(
+            AllowUnrelatedStatement(tuple(s.members), s.why)
+            for s in scope.allow_unrelated_conductors
+        ),
+    )
+
+
 def from_library(library: cell_pb2.Library) -> Cell:
     """The top cell of `library`, with the cells it places, as Python
     objects."""
@@ -847,6 +1025,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
                     shape.net,
                     shape.source,
                     shape.relaxed_strip,
+                    shape.scope,
                 )
             for placement in proto.geometry.placements:
                 instance = cell.place(placement.name, make(placement.cell))
@@ -876,24 +1055,14 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 AllowUnrelatedStatement(tuple(s.members), s.why)
                 for s in proto.geometry.allow_unrelated_conductors
             ]
-            cell.gaps_alike = [
-                GapsAlikeStatement(
-                    tuple((g.upper, g.lower, g.width) for g in s.gaps), s.why
-                )
-                for s in proto.geometry.gaps_alike
-            ]
+            cell.gaps_alike = [_gaps_alike_record(s) for s in proto.geometry.gaps_alike]
             cell.least_widths = [
-                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
-                for s in proto.geometry.least_widths
+                _relaxation_record(s) for s in proto.geometry.least_widths
             ]
             cell.no_end_pads = [
-                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why, tuple(s.at))
-                for s in proto.geometry.no_end_pads
+                _relaxation_record(s) for s in proto.geometry.no_end_pads
             ]
-            cell.least_rows = [
-                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
-                for s in proto.geometry.least_rows
-            ]
+            cell.least_rows = [_relaxation_record(s) for s in proto.geometry.least_rows]
             cell.open_layers = [
                 OpenLayersStatement(tuple(s.layers), s.why)
                 for s in proto.geometry.open_layers
@@ -913,37 +1082,10 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 )
                 for f in proto.geometry.g13_lines
             ]
-            cell.guard_rings = [
-                GuardRingStatement(
-                    r.name,
-                    r.net,
-                    r.well,
-                    tuple(r.devices),
-                    Rect.of(r.top),
-                    Rect.of(r.bottom),
-                    Rect.of(r.left),
-                    Rect.of(r.right),
-                    r.contact_rows,
-                    r.around,
-                )
-                for r in proto.geometry.guard_rings
-            ]
-            cell.tap_rows = [
-                TapRowRecord(Rect.of(r.tap), r.contact_rows, r.rail_height_nm)
-                for r in proto.geometry.tap_rows
-            ]
+            cell.guard_rings = [_ring_record(r) for r in proto.geometry.guard_rings]
+            cell.tap_rows = [_tap_row_record(r) for r in proto.geometry.tap_rows]
             cell.transistor_rows = [
-                TransistorRowRecord(
-                    Rect.of(r.active),
-                    tuple(_group_record(g) for g in r.groups),
-                    r.symmetric,
-                    tuple(_group_record(g) for g in r.images),
-                    r.up,
-                    r.dummies,
-                    r.butted,
-                    tuple(r.marks),
-                )
-                for r in proto.geometry.transistor_rows
+                _transistor_row_record(r) for r in proto.geometry.transistor_rows
             ]
             cell.g13_outcomes = [
                 G13Outcome(
@@ -958,6 +1100,8 @@ def from_library(library: cell_pb2.Library) -> Cell:
                     o.drawn,
                     o.blocker,
                     o.statement_why,
+                    o.along,
+                    o.scope,
                 )
                 for o in proto.geometry.end_pad_outcomes
             ]
@@ -968,6 +1112,8 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 )
                 for named in proto.geometry.named_cuts
             ]
+            cell.subcells = [_scope_record(s) for s in proto.geometry.subcells]
+            cell.subcell = proto.geometry.subcell
             cell.pins = pins
             cell.freeze()
         made[name] = cell

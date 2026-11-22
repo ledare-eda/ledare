@@ -149,6 +149,48 @@ message Geometry {
   // flat extraction composes the turn with the placements above the cell,
   // keeping each device's own orientation for simulation (`turned.py`).
   repeated TurnedDevice turned = 22;
+  // The subcells of the block's stick diagram that the cell's drawing
+  // placed and flattened at its `finish`'s end (stick_format.md,
+  // "Subcells"), by path: what each one's own drawing recorded and stated,
+  // in its frame, which the checks read there. Its shapes and the blocks
+  // that it placed are the cell's, each shape marked with its scope
+  // (`Shape.scope`), its dummies the cell's, renamed, and its records of
+  // geometry and statements of matched enclosures the cell's.
+  repeated SubcellScope subcells = 23;
+  // Whether the cell is a subcell's own drawing's (`Layout(..., part=...)`),
+  // a cut of its block, which its placer places and flattens: no GDS holds
+  // it, and its placer's cell holds its contents, never it.
+  bool subcell = 24;
+}
+
+// A subcell that a cell's drawing flattened (`Geometry.subcells`): its path,
+// its def's name, or, of one that it flattened in turn, its path and that
+// one's, "first/inner"; where it stood in the cell, as a placement places a
+// cell (`Placement`); its cell's bounding box, in its own frame; and what its
+// own drawing recorded and stated, in that frame: its transistor rows, tap
+// rows and guard rings, its statements of the rows' least figures and gaps
+// alike, and its statements of single cuts, end pads and least widths, the
+// cuts that the vias that they name drew, and its statements that allow
+// other nets' conductors over a matched group's gates. Each of its
+// statements covers what its own drawing drew alone: the cell's shapes of
+// its scope (`Shape.scope`).
+message SubcellScope {
+  string path = 1;
+  int64 x = 2;
+  int64 y = 3;
+  int32 rotation = 4;
+  bool mirror = 5;
+  Rect box = 6;
+  repeated TransistorRow transistor_rows = 7;
+  repeated TapRow tap_rows = 8;
+  repeated GuardRing guard_rings = 9;
+  repeated RelaxationStatement least_rows = 10;
+  repeated GapsAlike gaps_alike = 11;
+  repeated SingleCuts single_cuts = 12;
+  repeated RelaxationStatement no_end_pads = 13;
+  repeated RelaxationStatement least_widths = 14;
+  repeated NamedCut named_cuts = 15;
+  repeated AllowUnrelatedConductors allow_unrelated_conductors = 16;
 }
 
 // A device whose drawing a cell turns a quarter (`Geometry.turned`): its
@@ -271,6 +313,13 @@ message EndPadOutcome {
   bool drawn = 3;
   string blocker = 4;
   string statement_why = 5;
+  // In a cell that a flatten can meet two outcomes of one cut in, a
+  // subcell's own drawing's or its placer's (`Geometry.subcells`): the
+  // direction of the line whose end it is, "x" or "y", as the pass tells
+  // two ends of one cut on one metal apart, and the path of the subcell
+  // whose drawing judged it, "" for the cell's own. Empty elsewhere.
+  string along = 6;
+  string scope = 7;
 }
 
 message G13Line {
@@ -303,7 +352,8 @@ message RelaxationStatement {
 }
 
 // A cut that a via named by a statement of single cuts drew
-// (`Geometry.named_cuts`).
+// (`Geometry.named_cuts`); a subcell's, which its placer flattened, are its
+// scope's (`SubcellScope.named_cuts`), under their own names.
 message NamedCut {
   // The via, by its routing object's name ("via.E.sink1+3").
   string via = 1;
@@ -337,6 +387,11 @@ message Shape {
   Source source = 4;
   // An added strip of G13 metal, not an independently routed wire.
   bool relaxed_strip = 5;
+  // In a cell that flattened subcells of its block's stick diagram
+  // (`Geometry.subcells`), the path of the subcell whose own drawing drew
+  // it, "" for the cell's own: a subcell's statements and records cover its
+  // own shapes alone, and the cell's its own.
+  string scope = 6;
 }
 
 // A cell placed in another: first rotated counterclockwise about the

@@ -11,9 +11,9 @@ from __future__ import annotations
 import unittest
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case
+from ledare.layout import inverter_case, subcells
 from ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, single_cuts
 from ledare.layout.routing import segment_cases
 from ledare.layout.routing.lowered import apply_lowering
@@ -222,6 +222,112 @@ class FindingsTest(unittest.TestCase):
             named=("v",),
         )
         self.assertEqual(_items(other), ["a: via1"])
+
+    def test_a_flattened_subcells_statement_covers_its_own_cuts_alone(
+        self,
+    ) -> None:
+        """A subcell's statement that net a keeps single cuts at every
+        connection, flattened into the cell that places it, turned 180 or
+        mirrored, answers for the cut that its own drawing drew alone
+        (`Shape.scope`), not for the cell's; the cell's own statement of a
+        answers for its own alone."""
+        height = SIZE + 2 * SIDES
+        for turn in (
+            Transform(5000, 3000, 180, False),
+            Transform(5000, 3000, 0, True),
+        ):
+            for own in ((), (SingleCutsStatement(("a",), "the cell's"),)):
+                with self.subTest(turn=turn, own=bool(own)):
+                    sub = _pad(
+                        1000, stated=(SingleCutsStatement(("a",), "the subcell's"),)
+                    )
+                    sub.subcell = True
+                    top = Cell("pad")
+                    for layer in ("m1", "m2"):
+                        top.add(layer, Rect(0, 8000, 1000, 8000 + height), "a")
+                    top.add(
+                        "via1",
+                        Rect(ENDS, 8000 + SIDES, ENDS + SIZE, 8000 + SIDES + SIZE),
+                        "a",
+                    )
+                    top.single_cuts = list(own)
+                    top.place("first", sub).transform = turn
+                    subcells.flatten(top, circuit_pb2.Module())
+                    top.freeze()
+                    found, stated = redundant_cuts.findings(
+                        top, circuit_pb2.Package(), TECH, RULES
+                    )
+                    self.assertEqual(
+                        [f.item for f in found], [] if own else ["a: via1"]
+                    )
+                    self.assertEqual(
+                        sorted((s.item, s.cuts, s.why, list(s.at)) for s in stated),
+                        sorted(
+                            [("a: via1", 1, "the subcell's", [])]
+                            + [("a: via1", 1, "the cell's", [])] * bool(own)
+                        ),
+                    )
+
+    def test_a_vias_name_is_its_own_drawings(self) -> None:
+        """The cell's own via named `first/v` and the subcell `first`'s via
+        named `v`: each statement that names its via answers for its own
+        drawing's cut alone, by its scope, never by the name's spelling; and
+        a via of the cell's own named `v:1` is an answer's via as any is."""
+        height = SIZE + 2 * SIDES
+        sub = _pad(
+            1000,
+            stated=(SingleCutsStatement(("a",), "the subcell's via", ("v",)),),
+            named=("v",),
+        )
+        sub.subcell = True
+        top = Cell("pad")
+        for y, name in ((8000, "first/v"), (12000, "v:1")):
+            for layer in ("m1", "m2"):
+                top.add(layer, Rect(0, y, 1000, y + height), "a")
+            cut = top.add(
+                "via1", Rect(ENDS, y + SIDES, ENDS + SIZE, y + SIDES + SIZE), "a"
+            )
+            top.named_cuts.append(NamedCut(name, cut))
+        top.single_cuts = [
+            SingleCutsStatement(("a",), "the cell's via", ("first/v",)),
+            SingleCutsStatement(("a",), "the cell's other via", ("v:1",)),
+        ]
+        top.place("first", sub).transform = Transform(5000, 3000, 180, False)
+        subcells.flatten(top, circuit_pb2.Module())
+        top.freeze()
+        found, stated = redundant_cuts.findings(top, circuit_pb2.Package(), TECH, RULES)
+        self.assertEqual(found, [])
+        self.assertEqual(
+            sorted((s.why, s.cuts, list(s.at)) for s in stated),
+            [
+                ("the cell's other via", 1, ["v:1"]),
+                ("the cell's via", 1, ["first/v"]),
+                ("the subcell's via", 1, ["first/v"]),
+            ],
+        )
+        # The subcell's statement of v names no cut of the cell's: with the
+        # cell's statement of its own `first/v` gone, its cut is held.
+        bare = Cell("pad")
+        for layer in ("m1", "m2"):
+            bare.add(layer, Rect(0, 8000, 1000, 8000 + height), "a")
+        cut = bare.add(
+            "via1", Rect(ENDS, 8000 + SIDES, ENDS + SIZE, 8000 + SIDES + SIZE), "a"
+        )
+        bare.named_cuts.append(NamedCut("first/v", cut))
+        sub = _pad(
+            1000,
+            stated=(SingleCutsStatement(("a",), "the subcell's via", ("v",)),),
+            named=("v",),
+        )
+        sub.subcell = True
+        bare.place("first", sub).transform = Transform(5000, 3000, 180, False)
+        subcells.flatten(bare, circuit_pb2.Module())
+        bare.freeze()
+        found, stated = redundant_cuts.findings(
+            bare, circuit_pb2.Package(), TECH, RULES
+        )
+        self.assertEqual([f.item for f in found], ["a: via1"])
+        self.assertEqual([s.why for s in stated], ["the subcell's via"])
 
     def test_a_pdk_that_doesn_t_answer_by_its_cuts_finds_nothing(self) -> None:
         unchecked = signoff_pb2.RedundantCuts()

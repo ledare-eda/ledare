@@ -146,8 +146,8 @@ def cell_drawing(
     if placed:
         raise ValueError(
             f"{cell.name}: it places the subcell {', '.join(placed)}, which its "
-            "finished cell holds placed until its flatten, which isn't built yet, "
-            'so no golden drawing holds it (stick_format.md, "Subcells")'
+            "`finish` holds placed through its checks and then flattens, so no "
+            'golden drawing holds it placed (stick_format.md, "Subcells")'
         )
     cells = cell.cells()
     return golden_pb2.Drawing(
@@ -219,7 +219,7 @@ def _serialized(message: Message) -> bytes:
 # `abutting` isn't, though its order means nothing: cell.py writes it in one
 # canonical order (top, bottom, left, right), and it holds no messages.
 _SORTED: dict[str, Callable[[Any], Any]] = {
-    "shapes": lambda s: (s.layer, s.net, *_rect(s.rect), s.relaxed_strip),
+    "shapes": lambda s: (s.layer, s.net, *_rect(s.rect), s.relaxed_strip, s.scope),
     "placements": lambda p: p.name,
     "pins": lambda p: (p.net, p.layer, *_rect(p.rect)),
     "dummies": lambda d: d.name,
@@ -238,7 +238,24 @@ _SORTED: dict[str, Callable[[Any], Any]] = {
     "transistor_rows": _serialized,
     "allow_unrelated_conductors": _serialized,
     "gaps_alike": _serialized,
+    "subcells": lambda s: s.path,
 }
+
+# The repeated fields of a flattened subcell's scope (`Geometry.subcells`)
+# whose order means nothing, sorted by their bytes, as the cell's own
+# records are.
+_SCOPE_SORTED = (
+    "transistor_rows",
+    "tap_rows",
+    "guard_rings",
+    "least_rows",
+    "gaps_alike",
+    "single_cuts",
+    "no_end_pads",
+    "least_widths",
+    "named_cuts",
+    "allow_unrelated_conductors",
+)
 
 
 def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
@@ -256,6 +273,9 @@ def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
     geometry = canonical.geometry
     for name, key in _SORTED.items():
         getattr(geometry, name).sort(key=key)
+    for scope in geometry.subcells:
+        for name in _SCOPE_SORTED:
+            getattr(scope, name).sort(key=_serialized)
     # What drew a shape (`source`) is checking metadata, which the checks
     # read to attribute what they find, and nothing that GDS has. Whether it
     # is a strip that G13's relaxation added (`relaxed_strip`) is kept: GDS

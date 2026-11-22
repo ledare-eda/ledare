@@ -100,6 +100,7 @@ from ledare.layout import (
     techniques,
 )
 from ledare.layout import fingers as fingers_lib
+from ledare.layout import subcells as subcells_lib
 from ledare.layout.cell import (
     AllowUnrelatedStatement,
     Cell,
@@ -3553,7 +3554,8 @@ class Layout:
         has as its name.
 
         A subcell that the cell places (`subcells`) stays placed through the
-        checks, transparent (`_flattened`): its nets the block's own, the
+        checks, and is flattened into the cell once they pass, its last step
+        (subcells.py), transparent (`_flattened`): its nets the block's own, the
         blocks that it places at their own paths, its devices and instances
         counted as drawn and placed as its part says, as its own drawing
         drew and checked them; the fill's checks of the blocks placed read
@@ -3989,6 +3991,15 @@ class Layout:
         # The edges at which the cell abuts its neighbours, which a parent
         # that places it reads in its library.
         self.cell.abutting = self._abutting
+        # The subcells that the cell places, their checks passed, flattened
+        # into it, its last step (subcells.py), and what their drawings drew
+        # of each device that their parts own counted as drawn in it.
+        parts = {s.part.name: s.part for s in self.subcells}
+        devices = {d.name: d for d in self.schematic.module.netlist.devices}
+        for path in subcells_lib.flatten(self.cell, self.schematic.module):
+            for device in parts[path].devices:
+                drawn = _fingers(devices[device])
+                self._drawn[device] = self._drawn.get(device, 0) + drawn
         self.cell.freeze()
         return self.cell
 
@@ -4098,6 +4109,20 @@ class Layout:
         # may add its own pad there; the child never measures or changes
         # in response to that parent connection.
         own_metal = [s for s in self.cell.shapes if s.layer in self.tech.metals]
+        # The cuts of the subcells that the cell places, each its own
+        # drawing's, which its own statements answer for: no statement of
+        # the cell's covers them, where the cell's metal lands on one as on
+        # a child's (relaxed_rules.covers), as the flatten scopes the
+        # cell's statements to its own cuts (subcells.py).
+        foreign = {
+            (shape.layer, shape.rect)
+            for instance in self.cell.instances
+            if instance.cell.subcell
+            for shape in (
+                s.transformed(instance.transform) for s in instance.cell.shapes
+            )
+            if self.tech.is_cut(shape.layer)
+        }
         for cut in current:
             if (
                 cut.source != cell_pb2.Shape.GENERATED
@@ -4144,6 +4169,7 @@ class Layout:
             stated_why=relaxed_rules.STATED_ENCLOSURES,
             keep_pins=True,
             match_pads=True,
+            foreign=foreign,
         )
         # A fill that joins several pads is on each of their outcomes, and
         # drawn once.
@@ -4169,6 +4195,7 @@ class Layout:
             no_end_pads=pads,
             no_notch_fill=unfilled,
             cut_vias=cut_vias,
+            foreign=foreign,
         )
         for outcome in self._end_pads:
             if outcome.pad is not None:
@@ -4188,11 +4215,16 @@ class Layout:
                 (
                     s.why
                     for s in statements
-                    if relaxed_rules.covers(s, line, cut, cut_vias)
+                    if relaxed_rules.covers(s, line, cut, cut_vias, foreign)
                 ),
                 "",
             )
 
+        # Where a flatten can meet two outcomes of one cut, a subcell's own
+        # drawing's and its placer's at a subcell's cut, each says the
+        # direction of its line, as the pass tells two ends of one cut on
+        # one metal apart (subcells.py).
+        directed = self.part is not None or bool(foreign)
         self.cell.end_pad_outcomes = [
             EndPadOutcome(
                 outcome.cut,
@@ -4204,6 +4236,11 @@ class Layout:
                 else stated_why(outcome.cut, outcome.line, unfilled)
                 if outcome.why == relaxed_rules.STATED_FILL
                 else "",
+                along=(
+                    ("y" if outcome.line.rect.height > outcome.line.rect.width else "x")
+                    if directed
+                    else ""
+                ),
             )
             for outcome in self._end_pads
         ]
@@ -4271,6 +4308,7 @@ class Layout:
             room_of(finished),
             enclosures,
             enclosed,
+            foreign,
         )
         self.cell.g13_lines += relaxed_rules.end_cap_findings(
             self.tech, gates, finished, room_of(finished), caps, capped

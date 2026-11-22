@@ -14,9 +14,9 @@ from pathlib import Path
 from unittest import mock
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case
+from ledare.layout import inverter_case, subcells
 from ledare.layout.cell import Cell, GuardRingStatement
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
@@ -264,6 +264,31 @@ class SecondRingTest(unittest.TestCase):
                 self.assertIn(where, found.context)
                 self.assertIn("asks for a SUPPLY port's net", found.context)
                 self.assertIn("around ring 'guard'", found.context)
+
+    def test_a_flattened_subcells_second_ring_is_held_by_its_path(self) -> None:
+        """A second ring of a subcell that the cell's drawing flattened, on
+        the cell's nets, is held as the cell's own is, named by the
+        subcell's path, as is the ring that it surrounds."""
+        for net, found in (("mid", True), ("vdd", False)):
+            with self.subTest(net):
+                block, cell = _ringed(net)
+                sub = Cell(cell.name)
+                sub.add("m1", Rect(0, 0, 2000, 2000), "vdd")
+                sub.guard_rings = list(cell.guard_rings)
+                sub.subcell = True
+                sub.freeze()
+                top = Cell(cell.name)
+                top.place("first", sub).transform = Transform(5000, 0, 180, False)
+                subcells.flatten(top, block.module)
+                top.freeze()
+                rings = well_bias.ring_findings(top, block.package, RULES)
+                if not found:
+                    self.assertEqual(rings, [])
+                    continue
+                (ring,) = rings
+                self.assertEqual(ring.item, "first/second")
+                self.assertIn("on mid, no port", ring.context)
+                self.assertIn("around ring 'first/guard'", ring.context)
 
     def test_a_child_s_second_ring_is_held_where_its_parent_joins_it(self) -> None:
         """The child's ring on its own supply port, which its parent joins

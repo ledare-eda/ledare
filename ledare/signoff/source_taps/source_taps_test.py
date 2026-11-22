@@ -20,10 +20,19 @@ import unittest
 
 from ledare.layout import fingers as fingers_lib
 from ledare.layout import layout as layout_module
-from ledare.layout.cell import Cell, RelaxationStatement, Shape
+from ledare.layout import subcells
+from ledare.layout.cell import Cell, RelaxationStatement, Shape, SingleCutsStatement
 from ledare.layout.devices import mos
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, frame, least_spaces, row, tap
+from ledare.layout.geometry import Rect, Transform
+from ledare.layout.layout import (
+    Layout,
+    NativeRows,
+    frame,
+    least_spaces,
+    row,
+    single_cuts,
+    tap,
+)
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
@@ -87,6 +96,23 @@ def _drawn(pdk: pdk_lib.Pdk, up: bool = True, gap: int = 0) -> tuple[Block, Cell
     _recorded(layout, native)
     layout.cell.freeze()
     return block, layout.cell
+
+
+# The orientations under which a subcell is flattened into its placer's
+# cell: turned 180, and mirrored, each moved.
+_TURNS = (Transform(40000, 30000, 180, False), Transform(40000, 30000, 0, True))
+
+
+def _flattened(block: Block, cell: Cell, turn: Transform) -> Cell:
+    """`cell`, of `block`, as a subcell `first` of a cell of `block` that
+    places it by `turn` and flattens it, as a placer's `finish` does last
+    (layout/subcells.py), finished."""
+    cell.subcell = True
+    top = Cell(cell.name)
+    top.place("first", cell).transform = turn
+    subcells.flatten(top, block.module)
+    top.freeze()
+    return top
 
 
 def _wired(pdk: pdk_lib.Pdk, wide: bool = False) -> tuple[Block, Cell]:
@@ -826,6 +852,214 @@ class FindingsTest(unittest.TestCase):
                 self.assertEqual(
                     source_taps.findings(ITEM_3, list(measured.values())), []
                 )
+
+    def test_a_flattened_subcells_rows_are_drawn_again_in_its_frame(self) -> None:
+        """The rows and taps of a subcell that the cell's drawing flattened,
+        turned 180 or mirrored, are drawn again in its frame from its
+        records, its fingers held by its rows, and each source measured
+        where it stands as in the subcell's own cell, the nearest tap found
+        among the whole cell's; with a gap between its rows and their taps,
+        each falls short alike."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            tech = Tech(pdk)
+            for gap in (0, 2000):
+                for turn in _TURNS:
+                    with self.subTest(name, gap=gap, turn=turn):
+                        block, cell = _drawn(pdk, gap=gap)
+                        own = source_taps.sources(cell, block.package, tech)
+                        top = _flattened(block, cell, turn)
+                        found = source_taps.sources(top, block.package, tech)
+
+                        def key(s: source_taps.Source) -> tuple[str, int, int]:
+                            return (s.device, s.region.x0, s.region.y0)
+
+                        self.assertEqual(
+                            sorted(
+                                (
+                                    key(
+                                        dataclasses.replace(
+                                            s, region=turn.rect(s.region)
+                                        )
+                                    ),
+                                    s.distance,
+                                    s.least,
+                                )
+                                for s in own
+                            ),
+                            sorted((key(s), s.distance, s.least) for s in found),
+                        )
+                        self.assertEqual(
+                            [f.item for f in source_taps.findings(ITEM_3, found)],
+                            [f.item for f in source_taps.findings(ITEM_3, own)],
+                        )
+
+    def test_a_subcells_source_measures_to_the_cells_tap_where_its_own_is_lost(
+        self,
+    ) -> None:
+        """MN's row, its own tap row of vss below it and MS's row, drawn by
+        a subcell `first`, which passes by itself; flattened, turned 180 or
+        mirrored, 3 um above a tap row of vss of the cell's own, in a cell
+        whose n-well covers the subcell's tap, which is no tap of MN's
+        region there: each of MN's sources' nearest tap is the cell's,
+        found among the whole cell's, further than the rows stack a tap row
+        beside MN's row, a shortfall of the assembled cell alone."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            tech = Tech(pdk)
+            core = pdk.device_class("core")
+            netlist = Netlist()
+            two = core.nmos(w=2000, l=core.min_length_nm, fingers=2)
+            netlist.add("MN", two, d="z", g="g", s="s", b="vss")
+            netlist.add("MS", two, d="y", g="h", s="vss", b="vss")
+            block = netlist.build(
+                "source_taps_apart",
+                [*(inout(n) for n in ("s", "z", "g", "y", "h")), ground("vss")],
+            )
+            # The cell's own tap row, as the rows draw one beside MS's.
+            scratch = Layout(block, pdk)
+            native = scratch.place_rows(
+                tap("vss", name="far"), row("MS", name="ms", sd="up")
+            )
+            (record,) = [
+                r
+                for r in layout_module._tap_rows(scratch.tech, native)
+                if any(
+                    owner == "far" and s.layer == "tap" and s.rect == r.tap
+                    for s, owner in native.owners.items()
+                )
+            ]
+            far = record.tap
+            for turn in (180, None):
+                with self.subTest(name, turn=turn):
+                    drawing = Layout(block, pdk)
+                    rows = drawing.place_rows(
+                        row("MN", name="mn", sd="up"),
+                        tap("vss", name="own"),
+                        row("MS", name="ms", sd="up"),
+                    )
+                    _recorded(drawing, rows)
+                    (own,) = (r.tap for r in drawing.cell.tap_rows)
+                    active = rows.rows[0].active
+                    drawing.cell.freeze()
+                    alone = source_taps.sources(drawing.cell, block.package, tech)
+                    self.assertTrue([s for s in alone if s.device == "MN"])
+                    self.assertEqual(source_taps.findings(ITEM_3, alone), [])
+                    rise = far.y1 + 3000 + active.y1
+                    placed = (
+                        Transform(0, rise, 180, False)
+                        if turn
+                        else Transform(0, rise, 0, True)
+                    )
+                    top = Cell(block.name)
+                    # The tap row's shapes, and the implant over its tap,
+                    # which the rows draw apart from it.
+                    top.shapes = [
+                        s for s, owner in native.owners.items() if owner == "far"
+                    ] + [
+                        s
+                        for s in scratch.cell.shapes
+                        if s.layer == "pplus" and s.rect.overlaps(far)
+                    ]
+                    top.tap_rows = [record]
+                    top.add("nwell", placed.rect(own))
+                    drawing.cell.subcell = True
+                    top.place("first", drawing.cell).transform = placed
+                    subcells.flatten(top, block.module)
+                    top.freeze()
+                    measured = source_taps.sources(top, block.package, tech)
+                    held = [s for s in measured if s.device == "MN"]
+                    self.assertTrue(held)
+                    for source in held:
+                        self.assertEqual(source.tap, far)
+                        self.assertGreater(source.distance, source.least)
+                    self.assertEqual(
+                        [f.item for f in source_taps.findings(ITEM_3, measured)], ["MN"]
+                    )
+
+    def test_the_cells_own_rows_keep_their_single_cut_heads_by_a_subcell(
+        self,
+    ) -> None:
+        """MH's row, below its tap row, its gate's head on g, which the
+        block keeps single cuts, drawn again with one cut on its head after
+        the cell flattens a subcell: the block's statement, scoped to its
+        own cuts, keeps its own heads' nets still."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                core = pdk.device_class("core")
+                netlist = Netlist()
+                netlist.add(
+                    "MH",
+                    core.nmos(w=1000, l=core.min_length_nm),
+                    d="z",
+                    g="g",
+                    s="s",
+                    b="vss",
+                )
+                block = netlist.build(
+                    "single_headed",
+                    [inout("s"), inout("z"), inout("g"), ground("vss")],
+                )
+
+                def laid() -> Layout:
+                    layout = Layout(block, pdk)
+                    layout.state(single_cuts("g", why="one cut"))
+                    native = layout.place_rows(
+                        tap("vss", name="tap"), row("MH", name="mh", sd="down")
+                    )
+                    _recorded(layout, native)
+                    layout.cell.single_cuts = [SingleCutsStatement(("g",), "one cut")]
+                    return layout
+
+                alone = laid().cell
+                alone.freeze()
+                own = source_taps.sources(alone, block.package, tech)
+                beside = laid().cell
+                sub = Cell(beside.name)
+                sub.add("m1", Rect(0, 0, 1000, 1000), "s")
+                sub.subcell = True
+                sub.freeze()
+                beside.place("first", sub).move(-50000, 0)
+                subcells.flatten(beside, block.module)
+                beside.freeze()
+                self.assertEqual(
+                    beside.single_cuts, [SingleCutsStatement(("g",), "one cut")]
+                )
+                found = source_taps.sources(beside, block.package, tech)
+                self.assertEqual(
+                    [(s.device, s.region, s.least) for s in found],
+                    [(s.device, s.region, s.least) for s in own],
+                )
+
+    def test_a_scopes_rows_are_held_to_its_own_drawing(self) -> None:
+        """The cell's own diffusion of z touching MN's row, which a
+        flattened subcell drew: the row is held to the subcell's own
+        drawing alone (`Shape.scope`), as a placed block's is to its own
+        cell's, and drawn again."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                block, cell = _drawn(pdk)
+                cell.subcell = True
+                turn = _TURNS[0]
+                top = Cell(cell.name)
+                top.place("first", cell).transform = turn
+                row = next(
+                    r
+                    for r in cell.transistor_rows
+                    if any(g.device == "MN" for g in r.groups)
+                )
+                active = turn.rect(row.active)
+                top.add(
+                    "diff", Rect(active.x1, active.y0, active.x1 + 600, active.y1), "z"
+                )
+                subcells.flatten(top, block.module)
+                top.freeze()
+                measured = source_taps.sources(top, block.package, tech)
+                self.assertTrue([s for s in measured if s.device == "MN"])
 
     def test_sources_beside_their_tap_rows_are_within_the_least(self) -> None:
         """MN's and MP's fingers, each between tap rows that the rows stack

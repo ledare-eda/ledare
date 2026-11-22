@@ -26,6 +26,7 @@ from pathlib import Path
 from unittest import mock
 
 from ledare import units, units_pb2
+from ledare.circuit import circuit_pb2
 from ledare.layout import (
     abutment,
     cell_pb2,
@@ -33,13 +34,36 @@ from ledare.layout import (
     gds,
     generate,
     golden,
+    relaxed_rules,
     switch_case,
 )
-from ledare.layout.cell import Instance
+from ledare.layout import subcells as subcells_lib
+from ledare.layout.cell import (
+    AllowUnrelatedStatement,
+    Cell,
+    EndPadOutcome,
+    G13Line,
+    G13Outcome,
+    GapsAlikeStatement,
+    GuardRingStatement,
+    Instance,
+    NamedCut,
+    NoMatchedEnclosuresStatement,
+    OpenLayersStatement,
+    RelaxationStatement,
+    RowGroupRecord,
+    Shape,
+    SingleCutsStatement,
+    SubcellScope,
+    TapRowRecord,
+    TransistorRowRecord,
+    TurnedDeviceRecord,
+    from_library,
+)
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.geometry import Rect, Transform
+from ledare.layout.layout import Layout, NativeRows, no_end_pads
 from ledare.layout.layout import layout as layout_generator
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
@@ -119,15 +143,22 @@ class _Chain:
                 layout.pin("a", "m2", extra)
         return layout
 
-    def subcell(self) -> placement_pb2.Subcell:
-        """The subcell: its part, and the cells that its drawing drew."""
-        cell = self.drawing().finish()
+    def subcell(self, cut: Rect | None = None) -> placement_pb2.Subcell:
+        """The subcell: its part, and the cells that its drawing drew, with
+        a via1 of a's at `cut` and m1 under it, where given."""
+        drawing = self.drawing()
+        if cut is not None:
+            drawing.add("via1", cut, "a")
+            drawing.add("m1", cut.grown(100), "a")
+        cell = drawing.finish()
         return placement_pb2.Subcell(part=self.part, cells=cell.library(self.pdk.name))
 
-    def placer(self) -> tuple[Layout, NativeRows]:
-        """The block's own layout: the subcell above X2, each in a row of
-        cells, and the rows that it placed."""
-        layout = Layout(self.block, self.pdk, self.children, subcells=[self.subcell()])
+    def placer(self, cut: Rect | None = None) -> tuple[Layout, NativeRows]:
+        """The block's own layout: the subcell, its cut at `cut` where given,
+        above X2, each in a row of cells, and the rows that it placed."""
+        layout = Layout(
+            self.block, self.pdk, self.children, subcells=[self.subcell(cut)]
+        )
         rows = layout.place_rows(
             native.instances("first", name="sub"),
             native.instances("X2", name="stages"),
@@ -238,25 +269,46 @@ class SubcellTest(unittest.TestCase):
                     [a for _, a in areas],
                     [Rect.bounding([x1, x2])] if name == "gf180mcuD" else [],
                 )
+                subcell = _instance(layout, "first").cell
+                self.assertTrue(subcell.subcell)
+                self.assertEqual(subcell.name, f"{chain.block.name}/first")
                 cell = layout.finish()
-                # The subcell stays placed, its cell marked a subcell, named
-                # after its block and its def.
-                placed = _instance(layout, "first").cell
-                self.assertTrue(placed.subcell)
-                self.assertEqual(placed.name, f"{chain.block.name}/first")
-                # Its shapes are on the block's own nets, and X1, which it
-                # places, keeps its own path in the block's flat shapes.
+                # Held through the checks, the subcell is flattened at their
+                # end: X1, which it placed, is the block's own, where the
+                # subcell stood it; its pins are no pins of the block's; and
+                # its scope records where it stood.
+                instances = {i.name: i for i in cell.instances}
+                self.assertEqual(sorted(instances), ["X1", "X2"])
+                self.assertEqual(instances["X1"].bbox, x1)
+                self.assertEqual(sorted(p.net for p in cell.pins), ["a", "b", "mid"])
+                (scope,) = cell.subcells
+                self.assertEqual(scope.path, "first")
+                self.assertEqual(scope.box, subcell.bbox)
+                self.assertNotIn(subcell.name, cell.cells())
+                # Its shapes are on the block's own nets, and X1 keeps its
+                # own path in the block's flat shapes.
                 nets = {s.net for s in layout.flat_shapes()}
                 self.assertLessEqual({"a", "mid", "b"}, nets)
                 self.assertFalse(any(n.startswith("first/") for n in nets))
-                # No file holds it yet.
+                # The exclusion that the statement drew over the subcell's
+                # area and X2's stands over X1's after the flatten.
+                exclusion = pdk_lib.load(name).descriptor.layout.fill_exclusion
+                if exclusion:
+                    drawn = [s.rect for s in cell.shapes if s.layer == exclusion]
+                    self.assertTrue(any(r.contains(x1) for r in drawn), drawn)
+                # Its files are written, one cell of the block's and the
+                # blocks that it places.
                 with tempfile.TemporaryDirectory() as directory:
                     at = Path(directory)
                     outputs = generate.Outputs(
                         *(str(at / n) for n in ("g.gds", "c", "d", "s", "k"))
                     )
-                    with self.assertRaisesRegex(LayoutError, "the subcell first"):
-                        generate.write(layout, outputs)
+                    generate.write(layout, outputs)
+                    library = cell_pb2.Library.FromString((at / "c").read_bytes())
+                    self.assertEqual(
+                        sorted(c.name for c in library.cells),
+                        sorted({chain.block.name, instances["X1"].cell.name}),
+                    )
                 self.assertTrue(cell.frozen)
 
     def test_the_rows_placed_again_place_the_subcell_again(self) -> None:
@@ -330,14 +382,14 @@ class SubcellTest(unittest.TestCase):
 
     def test_no_file_holds_a_subcells_drawing_or_its_cell(self) -> None:
         # The subcell's own drawing, finished, and the block's cell that
-        # holds the subcell placed: neither is written.
+        # places the subcell's, unfinished: neither is written.
         pdk = pdk_lib.load("sky130A")
         chain = _Chain(pdk)
         drawing = chain.drawing()
         drawing.finish()
         layout, _ = chain.placer()
         chain.joined(layout)
-        cell = layout.finish()
+        cell = layout.cell
         # The cut is marked as its drawing makes it, and its Library, which
         # its placer reads, is made.
         self.assertTrue(drawing.cell.subcell)
@@ -349,7 +401,11 @@ class SubcellTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(LayoutError, "a subcell's own drawing"):
                 generate.write(drawing, outputs)
-            for written in (drawing.cell, cell):
+            # The cut reloaded from its Library, as its placer reads it, is
+            # marked still: the Library carries the mark.
+            reloaded = from_library(drawing.cell.library(pdk.name))
+            self.assertTrue(reloaded.subcell)
+            for written in (drawing.cell, reloaded, cell):
                 with self.assertRaisesRegex(
                     ValueError, r"the subcell's cell \S+/first"
                 ):
@@ -360,6 +416,13 @@ class SubcellTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "it places the subcell first"):
             golden.cell_drawing(cell, layout.drawn, "")
         self.assertTrue(golden.cell_drawing(drawing.cell, drawing.drawn, "").cells)
+        # Finished, the block's cell places the cut no longer, as its
+        # `finish` flattens it last: a golden drawing holds it.
+        finished = layout.finish()
+        self.assertFalse(
+            any(i.cell.subcell for _, c in finished.walk() for i in c.instances)
+        )
+        self.assertTrue(golden.cell_drawing(finished, layout.drawn, "").cells)
 
     def test_the_drawing_keeps_the_ports_of_its_part_as_given(self) -> None:
         # The caller's part changed after the drawing took it: the
@@ -377,6 +440,63 @@ class SubcellTest(unittest.TestCase):
         self.assertEqual(drawing.snapshot().ports, ("a", "mid"))
         with self.assertRaisesRegex(LayoutError, "has no port 'b'"):
             drawing.pin("b", "m2", Rect(0, 0, 400, 400))
+
+    def test_the_cells_finishing_takes_a_subcells_cuts_as_foreign(self) -> None:
+        # The subcell's own via1 on a, where the subcell stands: G13's end
+        # pads, both passes, take it as another drawing's, which no
+        # statement of the block's covers (relaxed_rules.covers).
+        chain = _Chain(pdk_lib.load("gf180mcuD"))
+        at = Rect(600, 1450, 860, 1710)
+        layout, _ = chain.placer(cut=at)
+        chain.joined(layout)
+        expected = {("via1", _instance(layout, "first").transform.rect(at))}
+        with mock.patch.object(
+            relaxed_rules, "end_pads", wraps=relaxed_rules.end_pads
+        ) as end_pads:
+            layout.finish()
+        self.assertEqual(len(end_pads.call_args_list), 2)
+        for call in end_pads.call_args_list:
+            self.assertEqual(set(call.kwargs["foreign"]), expected)
+
+    def test_the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not(
+        self,
+    ) -> None:
+        # The subcell `first` draws a via of p, of two cuts, generated; the
+        # block's m1 rail of p, 500 nm wide, lands on it 300 nm from its
+        # end, and the block states that p's m1 keeps no end pads. The
+        # statement covers the block's own cuts alone: its finishing pads
+        # the rail's end at the subcell's cut, an outcome of its own, which
+        # names no statement, as it pads it where it states none
+        # (layout_test.py's test_g13_direct_via_end_pad_uses_existing_rail).
+        pdk = pdk_lib.load("gf180mcuD")
+        block = Netlist().build("rail_on_a_cut", [inout("p", no_connect=True)])
+        part = part_pb2.Part(name="first", ports=["p"])
+        drawing = Layout(block, pdk, part=part)
+        drawing.via("p", 0, 0, "m1", "m2", cuts=2, along="x")
+        (top_pad,) = [s for s in drawing.cell.shapes if s.layer == "m2"]
+        drawing.pin("p", "m2", top_pad.rect)
+        cells = drawing.finish().library(pdk.name)
+        layout = Layout(
+            block, pdk, subcells=[placement_pb2.Subcell(part=part, cells=cells)]
+        )
+        layout.place_rows(native.instances("first", name="sub"))
+        at = _instance(layout, "first").transform
+        cuts = [at.rect(s.rect) for s in drawing.cell.shapes if s.layer == "via1"]
+        x, y = Rect.bounding(cuts).cx, Rect.bounding(cuts).cy
+        layout.add("res_mk", Rect(x - 4000, y - 4000, x + 4000, y + 4000))
+        layout.add("m1", Rect(x - 2700, y - 250, x + 300, y + 250), "p")
+        layout.pin("p", "m1", Rect(x - 2700, y - 250, x - 2200, y + 250))
+        layout.state(no_end_pads("p", layers="m1", why="measured load"))
+        cell = layout.finish()
+        theirs = [
+            o for o in cell.end_pad_outcomes if o.metal == "m1" and o.cut.rect in cuts
+        ]
+        self.assertTrue(theirs)
+        self.assertTrue(any(o.drawn for o in theirs), theirs)
+        self.assertFalse(any(o.statement_why for o in theirs), theirs)
+        # Each says its line's direction, as a flatten may meet the
+        # subcell's own outcome of the cut there.
+        self.assertTrue(all(o.along in ("x", "y") for o in theirs), theirs)
 
     def test_a_subcells_drawing_finishes_by_no_edges(self) -> None:
         # Port a joins the block at its top edge, and the subcell's drawing
@@ -456,6 +576,325 @@ class FillReachTest(unittest.TestCase):
         text = str(raised.exception)
         self.assertRegex(text, r"reaches into X2 \(capacitor_\w+\) where its own fill")
         self.assertNotIn("reaches into half", text)
+
+
+# The orientations of a subcell under which its records are flattened: turned
+# 180, and mirrored, each moved.
+_TURNS = (Transform(5000, 3000, 180, False), Transform(5000, 3000, 0, True))
+
+
+def _records(cell: Cell, cut: Shape, via: Shape) -> None:
+    """`cell`'s records of each kind, around `cut`, its cut on n, and `via`,
+    a routing via's cut on n that a statement names."""
+    line = Shape("m1", Rect(0, 0, 230, 2000), "n")
+    cell.single_cuts = [
+        SingleCutsStatement(("n",), "every one of its own"),
+        SingleCutsStatement(("n",), "the via alone", ("via.A",)),
+    ]
+    cell.named_cuts = [NamedCut("via.A", via)]
+    cell.no_end_pads = [RelaxationStatement(("n",), (), "no room")]
+    cell.least_widths = [RelaxationStatement(("n",), ("m1",), "narrow")]
+    cell.least_rows = [RelaxationStatement((), ("poly",), "least poly")]
+    cell.g13_lines = [G13Line(line, 280, 230, "least_widths", "narrow")]
+    cell.g13_outcomes = [G13Outcome(line, "no room")]
+    cell.end_pad_outcomes = [EndPadOutcome(cut, "m1", False, "no room", along="x")]
+    cell.no_matched_enclosures = [NoMatchedEnclosuresStatement(("M1",), "tight")]
+    cell.allow_unrelated_conductors = [AllowUnrelatedStatement(("M1", "M2"), "fine")]
+    cell.gaps_alike = [GapsAlikeStatement((("p", "n", 400),), "alike")]
+    cell.transistor_rows = [
+        TransistorRowRecord(
+            Rect(0, 0, 1000, 500),
+            (RowGroupRecord("M1", 2, False, True),),
+            False,
+            (),
+            True,
+            1,
+            False,
+            (),
+        )
+    ]
+    cell.tap_rows = [TapRowRecord(Rect(0, 800, 1000, 1100), 1, 400)]
+    cell.guard_rings = [
+        GuardRingStatement(
+            "ring",
+            "vss",
+            False,
+            ("M1",),
+            Rect(0, 800, 1000, 1100),
+            Rect(0, -600, 1000, -300),
+            Rect(-300, -600, 0, 1100),
+            Rect(1000, -600, 1300, 1100),
+        )
+    ]
+
+
+def _dummy() -> circuit_pb2.Device:
+    """A dummy, as a cell's rows draw one, named `dummy1`."""
+    return circuit_pb2.Device(
+        name="dummy1", mosfet=circuit_pb2.Mosfet(d="n", g="vss", s="n", b="vss")
+    )
+
+
+class FlattenTest(unittest.TestCase):
+    """`subcells.flatten` of a subcell `first`, of every record, into a cell
+    of its own records too, under each of `_TURNS`, each moved record
+    carrying the drawing that made it."""
+
+    def _flattened(
+        self, turn: Transform, outcomes: Sequence[EndPadOutcome] = ()
+    ) -> tuple[Cell, Cell, Cell]:
+        """The placer's cell, flattened, the subcell's and the block that it
+        placed; the placer's `outcomes`, at the subcell's cut where it
+        stands, as its finishing judges one where its metal lands on it."""
+        block = Cell("unit")
+        block.add("m2", Rect(0, 0, 500, 500), "q")
+        block.freeze()
+        sub = Cell("top/first")
+        cut = Shape("via1", Rect(100, 100, 360, 360), "n")
+        via = Shape("via1", Rect(1100, 100, 1360, 360), "n")
+        # Its own shapes, and one that a subcell that it flattened in turn,
+        # `inner`, drew.
+        sub.shapes = [
+            cut,
+            via,
+            Shape("m1", Rect(0, 0, 2000, 460), "n"),
+            Shape("m1", Rect(4000, 0, 4230, 2000), "n", scope="inner"),
+        ]
+        sub.place("X1", block).move(200, 0)
+        sub.pin("n", "m1", Rect(0, 0, 2000, 460))
+        sub.dummy(_dummy())
+        sub.open_layers = [OpenLayersStatement(("m3",), "open")]
+        sub.top_to_bottom = True
+        sub.abutting = frozenset({"top"})
+        _records(sub, cut, via)
+        sub.subcells = [
+            SubcellScope(
+                "inner",
+                Transform(10, 20),
+                Rect(0, 0, 50, 50),
+                single_cuts=(SingleCutsStatement(("n",), "the inner's"),),
+            )
+        ]
+        sub.subcell = True
+        sub.freeze()
+        top = Cell("top")
+        top.shapes = [Shape("via1", Rect(-900, 100, -640, 360), "n")]
+        top.single_cuts = [SingleCutsStatement(("n",), "the block's own")]
+        top.named_cuts = [NamedCut("via.A", top.shapes[0])]
+        top.no_matched_enclosures = list(sub.no_matched_enclosures)
+        top.dummy(_dummy())
+        top.pin("n", "m1", Rect(-1000, 0, -500, 460))
+        top.place("first", sub).transform = turn
+        top.end_pad_outcomes = list(outcomes)
+        module = circuit_pb2.Module()
+        module.netlist.devices.add(name="M1")
+        module.netlist.instances.add(name="X1")
+        self.assertEqual(subcells_lib.flatten(top, module), ["first"])
+        return top, sub, block
+
+    def test_the_subcells_contents_are_the_cells_where_it_stood(self) -> None:
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                top, sub, block = self._flattened(turn)
+                # Its shapes and its block where it stood it, each shape of
+                # its scope, its own or its inner's; not its pins, its open
+                # layers, its turn top to bottom or its abutting edges; its
+                # dummy renamed after the cell's own.
+                ((name, placed),) = [(i.name, i) for i in top.instances]
+                self.assertEqual(name, "X1")
+                self.assertIs(placed.cell, block)
+                self.assertEqual(placed.transform, Transform(200, 0).then(turn))
+                self.assertEqual(
+                    [(s, s.scope) for s in top.shapes[1:]],
+                    [(s.transformed(turn), "first") for s in sub.shapes[:3]]
+                    + [(sub.shapes[3].transformed(turn), "first/inner")],
+                )
+                self.assertEqual(top.shapes[0].scope, "")
+                self.assertEqual([p.net for p in top.pins], ["n"])
+                self.assertEqual(top.pins[0].rect, Rect(-1000, 0, -500, 460))
+                self.assertEqual(top.open_layers, [])
+                self.assertFalse(top.top_to_bottom)
+                self.assertEqual(top.abutting, frozenset())
+                self.assertEqual([d.name for d in top.dummies], ["dummy1", "dummy2"])
+                # Its geometric records where it stood them, its outcome of
+                # its scope.
+                self.assertEqual(
+                    [f.line for f in top.g13_lines],
+                    [sub.g13_lines[0].line.transformed(turn)],
+                )
+                self.assertEqual(
+                    [o.line for o in top.g13_outcomes],
+                    [sub.g13_outcomes[0].line.transformed(turn)],
+                )
+                self.assertEqual(
+                    [(o.cut, o.scope) for o in top.end_pad_outcomes],
+                    [(sub.end_pad_outcomes[0].cut.transformed(turn), "first")],
+                )
+                # Its statement of the parameters' matched enclosures, which
+                # the cell states too, once.
+                self.assertEqual(top.no_matched_enclosures, sub.no_matched_enclosures)
+
+    def test_an_end_has_one_outcome_the_cells(self) -> None:
+        # The subcell's outcome at its cut on m1 along y, which the cell's
+        # finishing judged again where the cell's metal lands on it: the
+        # cell's alone. An end along x on m1, perpendicular, is another
+        # end, the subcell's kept.
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                moved = Shape("via1", Rect(100, 100, 360, 360), "n").transformed(turn)
+                top, sub, _ = self._flattened(
+                    turn,
+                    [
+                        EndPadOutcome(moved, "m1", True, along="y"),
+                        EndPadOutcome(moved, "m2", False, "no room", along="y"),
+                    ],
+                )
+                self.assertEqual(
+                    sorted(
+                        (o.metal, o.along, o.drawn, o.scope)
+                        for o in top.end_pad_outcomes
+                        if o.cut == moved
+                    ),
+                    [
+                        ("m1", "x", False, "first"),
+                        ("m1", "y", True, ""),
+                        ("m2", "y", False, ""),
+                    ],
+                )
+
+    def test_each_waiver_covers_its_own_drawing_alone(self) -> None:
+        # The block's statements stay its own, of its own shapes; the
+        # subcell's are its scope's, under their own names, its via named
+        # as the block's is, each covering its own drawing's shapes.
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                top, sub, _ = self._flattened(turn)
+                self.assertEqual(
+                    top.single_cuts, [SingleCutsStatement(("n",), "the block's own")]
+                )
+                self.assertEqual(top.named_cuts, [NamedCut("via.A", top.shapes[0])])
+                self.assertEqual(top.no_end_pads, [])
+                first, inner = top.subcells
+                self.assertEqual(first.single_cuts, tuple(sub.single_cuts))
+                self.assertEqual(first.named_cuts, tuple(sub.named_cuts))
+                self.assertEqual(first.no_end_pads, tuple(sub.no_end_pads))
+                self.assertEqual(first.least_widths, tuple(sub.least_widths))
+                self.assertEqual(
+                    first.allow_unrelated_conductors,
+                    tuple(sub.allow_unrelated_conductors),
+                )
+                self.assertEqual(top.allow_unrelated_conductors, [])
+                self.assertEqual(
+                    inner.single_cuts, (SingleCutsStatement(("n",), "the inner's"),)
+                )
+
+    def test_the_rows_records_are_kept_in_its_frame(self) -> None:
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                top, sub, _ = self._flattened(turn)
+                first, inner = top.subcells
+                self.assertEqual(
+                    first,
+                    SubcellScope(
+                        "first",
+                        turn,
+                        sub.bbox,
+                        tuple(sub.transistor_rows),
+                        tuple(sub.tap_rows),
+                        tuple(sub.guard_rings),
+                        tuple(sub.least_rows),
+                        tuple(sub.gaps_alike),
+                        tuple(sub.single_cuts),
+                        tuple(sub.no_end_pads),
+                        tuple(sub.least_widths),
+                        tuple(sub.named_cuts),
+                        tuple(sub.allow_unrelated_conductors),
+                    ),
+                )
+                self.assertEqual(inner.path, "first/inner")
+                self.assertEqual(inner.transform, Transform(10, 20).then(turn))
+                # The scopes, and the shapes' scopes, are written and read
+                # back as they are.
+                top.freeze()
+                read = from_library(top.library("gf180mcuD"))
+                self.assertEqual(read.subcells, top.subcells)
+                self.assertEqual(
+                    [s.scope for s in read.shapes], [s.scope for s in top.shapes]
+                )
+
+    def test_a_subcell_that_turns_a_device_stands_upright(self) -> None:
+        # Its record of a quarter-turned device moves where it stood it,
+        # upright, and is refused turned 180 or mirrored, whose turn its
+        # placer doesn't compose yet.
+        module = circuit_pb2.Module()
+        for turn, refused in ((Transform(500, 0), False), *((t, True) for t in _TURNS)):
+            with self.subTest(turn=turn):
+                sub = Cell("top/first")
+                sub.add("m1", Rect(0, 0, 100, 100), "n")
+                sub.turned = [
+                    TurnedDeviceRecord("C1", 90, False, (Rect(0, 0, 50, 50),))
+                ]
+                sub.subcell = True
+                sub.freeze()
+                top = Cell("top")
+                top.place("first", sub).transform = turn
+                if refused:
+                    with self.assertRaisesRegex(
+                        LayoutError, "the subcell first turns C1 a quarter"
+                    ):
+                        subcells_lib.flatten(top, module)
+                    continue
+                subcells_lib.flatten(top, module)
+                self.assertEqual(
+                    top.turned,
+                    [TurnedDeviceRecord("C1", 90, False, (Rect(500, 0, 550, 50),))],
+                )
+
+    def test_a_cell_that_places_no_subcell_is_left_as_it_was(self) -> None:
+        top = Cell("top")
+        top.single_cuts = [SingleCutsStatement(("n",), "every one")]
+        top.add("via1", Rect(0, 0, 260, 260), "n")
+        self.assertEqual(subcells_lib.flatten(top, circuit_pb2.Module()), [])
+        self.assertEqual(top.single_cuts, [SingleCutsStatement(("n",), "every one")])
+        self.assertEqual([s.scope for s in top.shapes], [""])
+
+
+@generator(parameters=units_pb2.Length, ports=[inout("ca"), inout("cb")])
+def mim(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A MIM capacitor C1 `p` wide and long."""
+    part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
+    netlist.add("C1", part, a="ca", b="cb")
+
+
+class DrawnTest(unittest.TestCase):
+    def test_what_a_subcell_draws_is_drawn_in_the_block(self) -> None:
+        # C1, drawn by the subcell `half`, is the block's once its `finish`
+        # flattens the subcell: what the block drew of each device
+        # (`Layout.drawn`), which its golden drawing holds with its cells.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                block = mim(units.um(6), pdk)
+                part = part_pb2.Part(name="half", devices=["C1"], ports=["ca", "cb"])
+                drawing = Layout(block, pdk, part=part)
+                c1 = drawing.capacitor("C1")
+                for terminal in ("a", "b"):
+                    shape = c1.terminal("C1", terminal)
+                    drawing.pin(shape.net, shape.layer, shape.rect)
+                cells = drawing.finish().library(pdk.name)
+                self.assertEqual(drawing.drawn, {"C1": 1})
+                subcell = placement_pb2.Subcell(part=part, cells=cells)
+                layout = Layout(block, pdk, subcells=[subcell])
+                rows = layout.place_rows(native.instances("half", name="upper"))
+                _pinned(layout, rows, {"upper.half.ca": "ca", "upper.half.cb": "cb"})
+                self.assertEqual(layout.drawn, {})
+                cell = layout.finish()
+                self.assertEqual(layout.drawn, {"C1": 1})
+                drawn = golden.cell_drawing(cell, layout.drawn, "")
+                self.assertEqual(
+                    [(d.device, d.count) for d in drawn.devices], [("C1", 1)]
+                )
+                self.assertEqual([c.name for c in drawn.cells], [block.name])
 
 
 class DummySwitchAcrossACutTest(unittest.TestCase):

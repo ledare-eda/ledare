@@ -830,6 +830,49 @@ class EndPadsTest(unittest.TestCase):
             [("p", relaxed_rules.STATED_PADS), ("q", relaxed_rules.STATED_PADS)],
         )
 
+    def test_a_statement_covers_no_foreign_cut(self) -> None:
+        """A cut of a subcell that the cell places, which its own statements
+        answer for (`foreign`): the cell's statement of its net covers it
+        not, and its end is judged as unstated, padded where it has room;
+        the cell's own cut on the net, beside it, is the statement's."""
+        own, theirs = _via1("p", -1000), _via1("p", 1000)
+        stated = [NoEndPads(("p",), ("m1",), "measured load")]
+        pads = self._pads(
+            [own, theirs],
+            no_end_pads=stated,
+            foreign={(theirs[0].layer, theirs[0].rect)},
+        )
+        self.assertEqual(
+            [(pad.cut, pad.pad is not None, pad.why) for pad in pads],
+            [(own[0], False, relaxed_rules.STATED_PADS), (theirs[0], True, "")],
+        )
+        self.assertFalse(
+            relaxed_rules.covers(
+                stated[0],
+                theirs[1],
+                theirs[0],
+                None,
+                {(theirs[0].layer, theirs[0].rect)},
+            )
+        )
+        self.assertTrue(relaxed_rules.covers(stated[0], own[1], own[0], None))
+
+    def test_a_foreign_mirror_image_is_kept_by_its_image(self) -> None:
+        """q's cut, a subcell's (`foreign`), the mirror image of p's, which
+        the cell's statement keeps unpadded: q's is kept so by its image,
+        which the outcome says apart from a statement's own coverage."""
+        p, q = _via1("p", -1000), _via1("q", 1000)
+        pads = self._pads(
+            [p, q],
+            net_images={"p": "q", "q": "p"},
+            no_end_pads=[NoEndPads(("p",), ("m1",), "measured load")],
+            foreign={(q[0].layer, q[0].rect)},
+        )
+        self.assertEqual(
+            [(pad.cut.net, pad.why) for pad in pads],
+            [("p", relaxed_rules.STATED_PADS), ("q", relaxed_rules.IMAGE_STATED)],
+        )
+
     def test_each_cuts_end_is_judged_once(self) -> None:
         """One cut is padded, so the loop reads the cuts again; the other,
         blocked, keeps its one outcome."""
@@ -1294,6 +1337,35 @@ class NotchFillTest(unittest.TestCase):
             [_reflected(f.rect) for f in pads[0].fills if f.net == "p"],
         )
 
+    def test_a_foreign_pad_that_needs_a_fill_is_its_own(self) -> None:
+        """a's cut at 1290, a subcell's (`foreign`), whose pad stands 90 nm
+        from more of a's m1, a notch that a fill closes: the cell's
+        `no_notch_fill` of m1 keeps it out not, and it is drawn with its
+        fill. Joined by its fill to a pad of the cell's own, which the
+        statement covers, it goes without by its partner."""
+        stated = [NoNotchFill((), ("m1",), "measured load")]
+        right = _via1("a", 1290)
+        near = Shape("m1", Rect(700, -1000, 1000, 190), "a")
+        bar = _bar("a", 570, 1430)
+        foreign = {(right[0].layer, right[0].rect)}
+        (alone,) = self._pads([right], [near, bar], no_notch_fill=stated)
+        self.assertEqual((alone.pad, alone.why), (None, relaxed_rules.STATED_FILL))
+        (theirs,) = self._pads(
+            [right], [near, bar], no_notch_fill=stated, foreign=foreign
+        )
+        self.assertIsNotNone(theirs.pad)
+        self.assertTrue(theirs.fills)
+        self.assertEqual(theirs.why, "")
+        left = _via1("a", 710)
+        pads = self._pads([left, right], [bar], no_notch_fill=stated, foreign=foreign)
+        self.assertEqual(
+            sorted((x.cut.rect.x0, x.pad is None, x.why) for x in pads),
+            [
+                (left[0].rect.x0, True, relaxed_rules.STATED_FILL),
+                (right[0].rect.x0, True, relaxed_rules.PARTNER_FILL_STATED),
+            ],
+        )
+
     def test_a_decline_keeps_out_the_pads_that_need_a_fill(self) -> None:
         """A `no_notch_fill` statement of a keeps a's two pads out, as they
         need a fill, but b's, which needs none, is drawn."""
@@ -1694,6 +1766,12 @@ class EnclosureTest(unittest.TestCase):
         )
         (finding,) = relaxed_rules.enclosure_findings(
             GF, [cut], [cut, line], Room(GF, BOX), [], []
+        )
+        self.assertEqual((finding.statement, finding.why), ("", ""))
+        # A subcell's cut, `foreign`, which the cell's statement explains
+        # not.
+        (finding,) = relaxed_rules.enclosure_findings(
+            GF, [cut], [cut, line], Room(GF, BOX), [], stated, {(cut.layer, cut.rect)}
         )
         self.assertEqual((finding.statement, finding.why), ("", ""))
 

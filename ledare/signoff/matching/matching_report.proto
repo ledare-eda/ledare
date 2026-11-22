@@ -82,6 +82,11 @@ message MatchingGroup {
   // the routing lowering didn't keep them off, and the sign-off table
   // names it with the group. Empty where it doesn't state it.
   string allowed = 7;
+  // The path of the subcell of the block's stick diagram whose own drawing
+  // states `allowed` (`Geometry.subcells`), which covers what that drawing
+  // drew alone, as no other drawing's routing it waived; empty where the
+  // cell that holds the group states it, for its whole drawing.
+  string allowed_in = 8;
 }
 
 // A rule of a matched group, as measured.

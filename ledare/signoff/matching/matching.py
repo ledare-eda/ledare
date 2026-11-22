@@ -609,19 +609,14 @@ def report(
         return out
     holders = {path: held for path, held, _ in _placed(cell, modules_of(package))}
     for group in every:
+        allowed, allowed_in = _allowed(holders[group.path], group)
         entry = out.groups.add(
             name=group.name,
             module=group.module.name,
             level=group.level,
             unchecked=_unchecked(group, layout),
-            allowed=next(
-                (
-                    s.why
-                    for s in holders[group.path].allow_unrelated_conductors
-                    if set(s.members) == set(group.members)
-                ),
-                "",
-            ),
+            allowed=allowed,
+            allowed_in=allowed_in,
         )
         if entry.unchecked:
             continue
@@ -664,6 +659,26 @@ def report(
                 if rule.rule == NON_MINIMUM and fill.field == "sizes":
                     rule.estimate = words.estimate
     return out
+
+
+def _allowed(holder: Cell, group: Group) -> tuple[str, str]:
+    """Why `holder`, the cell that holds `group`, allows other nets'
+    conductors over its gates, and the path of the subcell of its stick
+    diagram whose own drawing states it, a scope that the cell's flatten
+    kept (`Cell.subcells`), whose statement covers that drawing alone; ""
+    and "" where none states it, and "" for the path where the cell states
+    it itself, for its whole drawing."""
+    members = set(group.members)
+    own = [("", s) for s in holder.allow_unrelated_conductors]
+    scoped = [
+        (scope.path, s)
+        for scope in holder.subcells
+        for s in scope.allow_unrelated_conductors
+    ]
+    return next(
+        ((s.why, path) for path, s in [*own, *scoped] if set(s.members) == members),
+        ("", ""),
+    )
 
 
 def _adds(here: Parts, alone: Parts) -> bool:

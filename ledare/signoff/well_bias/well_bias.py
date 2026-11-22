@@ -171,7 +171,9 @@ def second_rings(
 ) -> Iterator[Ring]:
     """The second rings of `cell` and of the cells that it places, at every
     level, of the modules `modules` by their names, each on its net as the
-    top cell's module connects it."""
+    top cell's module connects it; and of the subcells that each cell's
+    drawing flattened (`Cell.subcells`), on the cell's nets, each named by
+    its path, `<path>/<ring>` (stick_format.md, "Subcells")."""
 
     def walk(
         part: Cell,
@@ -181,13 +183,18 @@ def second_rings(
         def net(name: str) -> tuple[tuple[str, ...], str]:
             return outer.get(name, (path, name))
 
-        for ring in part.guard_rings:
+        scoped = [
+            (f"{scope.path}/", ring)
+            for scope in part.subcells
+            for ring in scope.guard_rings
+        ]
+        for prefix, ring in [*(("", r) for r in part.guard_rings), *scoped]:
             if ring.around:
                 where = net(ring.net)
                 yield Ring(
-                    items.device(path, ring.name),
+                    items.device(path, f"{prefix}{ring.name}"),
                     ring.well,
-                    ring.around,
+                    f"{prefix}{ring.around}",
                     where[1],
                     where[0],
                 )

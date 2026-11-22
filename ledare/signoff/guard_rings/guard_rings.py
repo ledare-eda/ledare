@@ -82,19 +82,53 @@ def findings(
     `package`, on the PDK of `tech`: each stated ring's sides short of the
     contacts that fit, its metal open, and its sides with room for another
     row of contacts; none where the PDK doesn't answer the hazard by its
-    rules."""
-    if hazard.WhichOneof("answer") != "limits" or not cell.guard_rings:
+    rules. The rings of a subcell that the cell's drawing flattened
+    (`Cell.subcells`) are read in its frame, with the cell's shapes there,
+    within its box, by its tap rows, and named by its path, `<path>/<ring>`
+    (stick_format.md, "Subcells")."""
+    if hazard.WhichOneof("answer") != "limits" or not held(cell):
         return []
     shapes = flat(cell, package)
-    bound = cell.bbox
+    out = _findings(
+        tech, hazard, cell.guard_rings, shapes, cell.bbox, cell.tap_rows, ""
+    )
+    for scope in cell.subcells:
+        if not scope.guard_rings:
+            continue
+        back = scope.transform.inverse()
+        own = [dataclasses.replace(s, rect=back.rect(s.rect)) for s in shapes]
+        out += _findings(
+            tech,
+            hazard,
+            scope.guard_rings,
+            own,
+            scope.box,
+            scope.tap_rows,
+            f"{scope.path}/",
+        )
+    return out
+
+
+def _findings(
+    tech: Tech,
+    hazard: signoff_pb2.GuardRings,
+    rings: Sequence[GuardRingStatement],
+    shapes: Sequence[Shape],
+    bound: Rect,
+    tap_rows: Sequence[TapRowRecord],
+    prefix: str,
+) -> list[report_pb2.SignoffFinding]:
+    """`findings` of `rings`, among `shapes`, within `bound`, by their tap
+    rows, `tap_rows`, each named after `prefix`, in one frame."""
     out: list[report_pb2.SignoffFinding] = []
-    for ring in cell.guard_rings:
+    for ring in rings:
+        name = f"{prefix}{ring.name}"
         for side, drawn, fit in contacts(tech, ring, shapes):
             if drawn < fit:
                 out.append(
                     _finding(
                         hazard,
-                        f"{ring.name}: {side} contacts",
+                        f"{name}: {side} contacts",
                         f"its {side} side holds {drawn} contacts where {fit} fit; "
                         f"{hazard.limits.contacts} asks for as many as fit",
                         value=drawn,
@@ -105,12 +139,12 @@ def findings(
             out.append(
                 _finding(
                     hazard,
-                    f"{ring.name}: metal",
+                    f"{name}: metal",
                     f"its m1 on {ring.net} isn't closed around its rows; "
                     f"{hazard.limits.contacts} asks for its metal at its widest",
                 )
             )
-        for side, where in widths(tech, ring, shapes, bound, cell.tap_rows):
+        for side, where in widths(tech, ring, shapes, bound, tap_rows):
             said = (
                 f"its {side} side's m1 doesn't run over its tap along its whole "
                 "span, so its width can't be held"
@@ -121,7 +155,7 @@ def findings(
             out.append(
                 _finding(
                     hazard,
-                    f"{ring.name}: {side} width",
+                    f"{name}: {side} width",
                     f"{said}; {hazard.limits.contacts} asks for its metal at its "
                     "widest",
                 )
@@ -130,7 +164,7 @@ def findings(
             out.append(
                 _finding(
                     hazard,
-                    f"{ring.name}: {side} room",
+                    f"{name}: {side} room",
                     f"the cell leaves room {where} its {side} side for another "
                     f"row of contacts; {hazard.limits.room} asks for a ring "
                     "widened where the layout leaves room",
@@ -154,8 +188,9 @@ def flat(cell: Cell, package: circuit_pb2.Package) -> list[Shape]:
 
 
 def held(cell: Cell) -> int:
-    """How many rings of the block the check holds."""
-    return len(cell.guard_rings)
+    """How many rings of the block the check holds: its own, and those of
+    the subcells that its drawing flattened."""
+    return len(cell.guard_rings) + sum(len(s.guard_rings) for s in cell.subcells)
 
 
 def contacts(

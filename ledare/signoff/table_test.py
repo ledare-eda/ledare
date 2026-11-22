@@ -1504,6 +1504,14 @@ class LinesTest(unittest.TestCase):
             "over the axis",
             found.result,
         )
+        # A subcell's own drawing's covers what it drew alone.
+        report.groups[0].allowed_in = "first"
+        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        self.assertIn(
+            "Allows unrelated conductors over `M1/M2`'s gates in `first`'s own "
+            "drawing alone: the straps stand over the axis",
+            found.result,
+        )
 
     def test_a_same_well_shortfall_goes_to_its_pdks_line(self) -> None:
         """The same well is a guideline of gf180mcuD's, MP.13, which its
