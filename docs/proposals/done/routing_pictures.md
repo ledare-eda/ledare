@@ -2204,5 +2204,4 @@ tracked now:
     (stick_format.md, "Other statements").
 
 Stick's own open questions are in [stick.md](stick.md), "Open questions", and
-those of placing a column in
-[stick_column_places.md](../stick_column_places.md).
+those of placing a column in [stick_column_places.md](stick_column_places.md).

@@ -2606,8 +2606,8 @@ but never against the mirror or the driver, nor `out`'s against the input row,
 which `clear` keeps to their own nets: the side of a band's end that `columns`
 would state follows from the rows' widths, which the sizes change, and written
 so the diagram drew 3 of the 24 size variants, gf180mcuD's driver's, where its
-pictures drew 11 (proposals/stick_column_places.md, step 2). Freed, it draws 11,
-the pair's and the bias devices' at twice their fingers or length too,
+pictures drew 11 (proposals/done/stick_column_places.md, step 2). Freed, it
+draws 11, the pair's and the bias devices' at twice their fingers or length too,
 gf180mcuD's cell the same and sky130A's but `y_lane`, 45 nm away at equal
 levels. It still draws fewer than its pictures in kind (accepted by the user,
 2026-11-20): a load or driver wider than the rails that `vdd`'s columns join
@@ -3109,30 +3109,30 @@ cascode's does: other counts order the replica's and the tail rows' widths
 otherwise than the tail's and the supplies' columns stand within and beside
 them, which its expansion or the lowering would refuse. The tail's columns stand
 over the upper tail row's outer tail contacts and are unordered against the
-replica's and the reference's rows (proposals/stick_column_places.md, step 2),
-which the tail rows outgrow where the bias devices are longer: so it draws the
-bias devices twice as long, 2 of the framework's 6 size variants, as its picture
-did, where it drew 1 while it wrote the columns within the replica's ends and
-beside the reference's. The picture refused one strip a load too, which its two
-landings a terminal couldn't stand on; the diagram draws it. The picture's cell
-was larger than the rows engine's layout, wider by the columns beside the quad,
-and its bandwidth after layout lower (its README's "Layout" and "Verification").
-*Rejected:* the inputs' and outputs' columns over the quad, as the rows engine
-drew them and the preamplifier's diagram draws its inputs' (on sky130A an `m3`
-column on a contact covers the edges of the gates beside it, 0.8 % of a member's
-gate area for each of its rows that the column crosses, against the precise
-level's 1 %); the two outputs' columns side by side, and their tracks next to
-each other (3.51 fF between the outputs, against the rows engine's 2.36 fF and
-1.65 fF as built, and 775.4 MHz after layout); `vss`'s strap on the axis and
-`ibias`'s each side, as composition.md drew them (a column more each side); the
-reference's drain joined to the replica's source by a join (`ref.sd↕`), which
-the lowering's proof can't keep apart from the via of the collector that takes
-that source (proposals/done/routing_pictures.md, gap 18); the lower tail row's
-gate below it, which left `ibias`'s pin 0.99 µm tall, too short for
-`Layout.connect` to find a height for a parent's wire on it; the inputs and
-`ibias` drawn to the bottom edge with no edge in the schematic, as this picture
-first had them, which promised a parent none (layout_library.md, "Where a parent
-joins a port is the schematic's, on the port, ...").
+replica's and the reference's rows (proposals/done/stick_column_places.md, step
+2), which the tail rows outgrow where the bias devices are longer: so it draws
+the bias devices twice as long, 2 of the framework's 6 size variants, as its
+picture did, where it drew 1 while it wrote the columns within the replica's
+ends and beside the reference's. The picture refused one strip a load too, which
+its two landings a terminal couldn't stand on; the diagram draws it. The
+picture's cell was larger than the rows engine's layout, wider by the columns
+beside the quad, and its bandwidth after layout lower (its README's "Layout" and
+"Verification"). *Rejected:* the inputs' and outputs' columns over the quad, as
+the rows engine drew them and the preamplifier's diagram draws its inputs' (on
+sky130A an `m3` column on a contact covers the edges of the gates beside it, 0.8
+% of a member's gate area for each of its rows that the column crosses, against
+the precise level's 1 %); the two outputs' columns side by side, and their
+tracks next to each other (3.51 fF between the outputs, against the rows
+engine's 2.36 fF and 1.65 fF as built, and 775.4 MHz after layout); `vss`'s
+strap on the axis and `ibias`'s each side, as composition.md drew them (a column
+more each side); the reference's drain joined to the replica's source by a join
+(`ref.sd↕`), which the lowering's proof can't keep apart from the via of the
+collector that takes that source (proposals/done/routing_pictures.md, gap 18);
+the lower tail row's gate below it, which left `ibias`'s pin 0.99 µm tall, too
+short for `Layout.connect` to find a height for a parent's wire on it; the
+inputs and `ibias` drawn to the bottom edge with no edge in the schematic, as
+this picture first had them, which promised a parent none (layout_library.md,
+"Where a parent joins a port is the schematic's, on the port, ...").
 
 **The resistor-load preamplifier's loads are left on `m2` by one landing of two
 cuts on each terminal, each output's `m2` strap to its load is 170 nm wide by
@@ -3208,16 +3208,16 @@ steps there unstated, the same cell, and the diagram states none of the four
 orders. The margin is K's: the place is worth 260 nm of height against 47.5 µm
 of wire, which breaks even near K = 180, so a change of K past that needs the
 orders again, or `most_gap`'s distance from the axis
-(proposals/stick_column_places.md, step 5). The diagram holds the outer tracks'
-free ends at the steps' images as the preamplifier's does, by a `mirror_x` over
-each outer track. *Rejected:* the innermost drains, 0.58 µm from the axis, which
-an input's step can't stand beside with its centre farther from the axis than
-0.08 µm, where the free ends' room needs 0.14 µm (a contradiction); the steps as
-`m3` columns, ordered within the `vss` straps over the quad (which holds them no
-nearer the axis than the straps, 2.7 µm from it); a column of the steps' own on
-the axis (a column on another layer orders nothing, and one on theirs would
-cross the middle tracks); the steps where the lowering stood them (the symmetry
-test fails).
+(proposals/done/stick_column_places.md, step 5). The diagram holds the outer
+tracks' free ends at the steps' images as the preamplifier's does, by a
+`mirror_x` over each outer track. *Rejected:* the innermost drains, 0.58 µm from
+the axis, which an input's step can't stand beside with its centre farther from
+the axis than 0.08 µm, where the free ends' room needs 0.14 µm (a
+contradiction); the steps as `m3` columns, ordered within the `vss` straps over
+the quad (which holds them no nearer the axis than the straps, 2.7 µm from it);
+a column of the steps' own on the axis (a column on another layer orders
+nothing, and one on theirs would cross the middle tracks); the steps where the
+lowering stood them (the symmetry test fails).
 
 **On sky130A the resistor-load preamplifier's supply current may stand within
 12.5 % of its bias's, and `SAR_ADC`'s sky130A preamplifier may draw 507 µA, the
