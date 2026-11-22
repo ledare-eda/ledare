@@ -27,7 +27,7 @@ from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer import buffer
 from blocks.inverter.inverter import inverter
 from ledare.layout import child_cells
-from ledare.layout.routing.pictures.derived_gaps import (
+from ledare.layout.routing.derived_gaps import (
     lowerings,
     points_decided,
     points_unlike,

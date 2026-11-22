@@ -15,9 +15,8 @@ one, so its key moves with its row; the order, which breaks the ties,
 doesn't.
 
 Its cases are those of the pictures' list whose families are on Stick so
-far, which are all of its families now. It imports derived_gaps.py from the
-pictures' package, where it is until 7f moves it, and its arguments give
-the diagrams and Stick's programs (fixture_goldens.configured)."""
+far, which are all of its families now. Its arguments give the
+diagrams and Stick's programs (fixture_goldens.configured)."""
 
 from __future__ import annotations
 
@@ -30,16 +29,16 @@ from unittest import mock
 
 from ledare.layout.layout import Layout, Snapshot
 from ledare.layout.routing import lowered
-from ledare.layout.routing.lowered import Run
-from ledare.layout.routing.lowering.request import Request
-from ledare.layout.routing.lowering.results import Decision, Drawn
-from ledare.layout.routing.pictures.derived_gaps import (
+from ledare.layout.routing.derived_gaps import (
     Gaps,
     compared,
     placed,
     stated,
     unlike,
 )
+from ledare.layout.routing.lowered import Run
+from ledare.layout.routing.lowering.request import Request
+from ledare.layout.routing.lowering.results import Decision, Drawn
 from ledare.layout.stick.cases import fixture_goldens
 from tools.python import sharded_unittest
 

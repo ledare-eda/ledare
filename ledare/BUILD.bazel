@@ -471,7 +471,6 @@ _PROTO_MODULES = {
     "ledare.layout.layout_test_pb2": "//ledare/layout:layout_test_py_pb2",
     "ledare.layout.routing.inspection_pb2": "//ledare/layout/routing:inspection_py_pb2",
     "ledare.layout.routing.lowering.metric_cases_pb2": "//ledare/layout/routing/lowering:metric_cases_py_pb2",
-    "ledare.layout.routing.pictures.supplies_test_pb2": "//ledare/layout/routing/pictures:supplies_test_py_pb2",
     "ledare.layout.stated_pins_test_pb2": "//ledare/layout:stated_pins_test_py_pb2",
     "ledare.parameters_pb2": "//ledare:parameters_py_pb2",
     "ledare.parameters_test_pb2": "//ledare:parameters_test_py_pb2",

@@ -1,7 +1,7 @@
 """Tests the room's request and the lowering's results as messages
-(lowering.proto, messages.py) both ways: what some picture fixtures' first
-requests and drawings drew (`Drawn`), on both PDKs, goes to its message and
-back to an equal record and the same message; a failed lowering's room's
+(lowering.proto, messages.py) both ways (what some cases' requests drew,
+`Drawn`, is the cases' messages_test's, ledare/layout/stick/cases): a
+drawing with every field, a failed lowering's room's
 request and its room, a room with no gaps and its conflict, the rooms that
 couldn't be determined, and a conflict with and without its factors, too;
 and a conflict with every field away from its default, and one whose
@@ -104,7 +104,6 @@ from ledare.layout.routing.lowering.results import (
     Work,
 )
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import fixture_goldens
 from ledare.layout.rows.placed import AtLeast
 from ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 from ledare.layout.tech import TechError
@@ -130,12 +129,6 @@ PINS = {
 # The picture fixtures whose drawings go both ways: a first request that
 # draws, decisions of the arrays' selection and of completed orders, and
 # frames side by side.
-_DRAWN = (
-    ("widths", "stacked_pads"),
-    ("widths", "square"),
-    ("landings", "track"),
-    ("frames", "top gaps=auto"),
-)
 
 
 def _placed() -> tuple[Layout, NativeRows]:
@@ -157,32 +150,6 @@ def _placed() -> tuple[Layout, NativeRows]:
     return layout, native
 
 
-def _drawn(drawn: Callable[[], object]) -> list[Drawn]:
-    """What each request of the lowering that ``drawn`` asks drew, as the
-    caller's side reads it from the program (`lowered.first`,
-    `lowered.drawing`)."""
-    found: list[Drawn] = []
-    first, drawing = lowered.first, lowered.drawing
-
-    def firsts(*args: Any, **kwargs: Any) -> Any:
-        result = first(*args, **kwargs)
-        if isinstance(result, Drawn):
-            found.append(result)
-        return result
-
-    def drawings(*args: Any, **kwargs: Any) -> Any:
-        result = drawing(*args, **kwargs)
-        found.append(result)
-        return result
-
-    with (
-        mock.patch.object(lowered, "first", firsts),
-        mock.patch.object(lowered, "drawing", drawings),
-    ):
-        drawn()
-    return found
-
-
 def _conflict(factors: tuple[int, ...] | None = (1, 1)) -> Conflict:
     rows = (
         Row((("p.y", 1), ("$row.upper", -1)), 0, None, "p above the row", ("p",)),
@@ -199,17 +166,6 @@ class ResultsMessagesTest(unittest.TestCase):
         again = back(message)
         self.assertEqual(again, value)
         self.assertEqual(messages.message_of(again), message)
-
-    def test_the_pictures_drawings_go_both_ways(self) -> None:
-        drawn = 0
-        for family, name in _DRAWN:
-            (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
-            for pdk in fixture_goldens.PDKS:
-                for i, d in enumerate(_drawn(lambda f=fixture, p=pdk: f.drawn(p))):
-                    with self.subTest(fixture=name, pdk=pdk, drawn=i):
-                        self.assert_both_ways(d, messages.drawn_of_message)
-                    drawn += 1
-        self.assertGreater(drawn, 0)
 
     def test_a_drawing_with_every_field_goes_both_ways(self) -> None:
         # Each field of a drawing filled, as a few fixtures don't between

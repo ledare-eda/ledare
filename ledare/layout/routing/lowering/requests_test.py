@@ -12,11 +12,9 @@ the lowering reads as it is, a decision's members that name the graph's
 vias however they fall among its choices among them; one that names no
 via is refused. The
 decisions carry each field filled, between them: the cuts chosen and the
-single-cut pass's choices, targets and stated vias, the orders that a
-picture's completion took (`own`), the gaps between frames, the arrays'
-rule's selection and the crossings of a matched band under equal coverage. What a lowering's discovery found (`Discovery`) is what
-its passes found, in order, through a decision and through a first request
-that draws, and a drawing's shares nothing that can change with its caller.
+single-cut pass's choices, targets and stated vias, the gaps between
+frames and the crossings of a matched band under equal coverage; a
+drawing shares nothing that can change with its caller.
 Where the solve leaves the rows where they stand, the first request draws.
 The rows that a request holds are the lowering's own (`lowered.rows_of`):
 what the lowering reads of the placement's, field by field, as values that
@@ -27,43 +25,36 @@ fills (`lowered.RULE`). And what a lowering reports of its open choices
 (`DrawnGraph.choices`), stated back by the statements that lowering.md
 gives for each kind (pins.py's `pinning`), the gaps pinned, draws the same
 shapes, on fixtures of rows and of frames, rooms of one cut layer and of
-two, and pictures' orders and decisions: pinned equals derived of the
-report itself."""
+two: pinned equals derived of the report itself. The same on Ledare's cases
+on Stick, a completion's orders, the arrays' rule's selection and what the
+discovery found among them, are the cases' requests_test's
+(ledare/layout/stick/cases), which shares this test's checks
+(request_checks.py)."""
 
 from __future__ import annotations
 
 import copy
 import dataclasses
-import itertools
-import os
-import subprocess
 import threading
 import unittest
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import Context, copy_context
-from types import MappingProxyType
 from typing import Any
 from unittest import mock
-
-from python.runfiles import runfiles
 
 from ledare import units
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
-    Frame,
     Layout,
     LayoutError,
     NativeRows,
-    Routed,
     Snapshot,
     auto,
+    capacitors,
     frame,
-    no_end_pads,
-    order,
     row,
-    side,
     single_cuts,
     tap,
 )
@@ -71,27 +62,24 @@ from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import DrawnGraph, objects_of
 from ledare.layout.routing.lowering import (
-    Object,
     lowering_pb2,
     messages,
+    request_checks,
 )
 from ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
+from ledare.layout.routing.lowering.request_checks import (
+    Lowering,
+    on,
+    stated_back,
+)
 from ledare.layout.routing.lowering.results import (
-    Candidates,
-    Choices,
-    Clusters,
     Decision,
-    Discovery,
     Drawn,
-    Found,
-    SideTaken,
 )
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import fixture_goldens
-from ledare.layout.routing.pins import pinning
 from ledare.layout.rows.placed import Gap
-from ledare.layout.statements import Ordered, TwoCuts
+from ledare.layout.statements import TwoCuts
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -191,6 +179,25 @@ def _frames() -> tuple[Layout, NativeRows]:
     return layout, native
 
 
+def _capacitors() -> NativeRows:
+    """A MIM capacitor's row above a diode's and vss's tap on gf180mcuD:
+    rows whose capacitor's plates have spaces of their own
+    (`object_spaces`)."""
+    pdk = pdks.load("gf180mcuD")
+    netlist = Netlist()
+    mim = pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(5))
+    netlist.add("C1", mim, a="x", b="vss")
+    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
+    block = netlist.build("capacitor", [inout("x"), ground("vss")])
+    layout = Layout(block, pdk)
+    return layout.place_rows(
+        capacitors("C1", name="cc", contacts="left"),
+        row("M1", name="diode", sd="down"),
+        tap("vss", name="vss"),
+    )
+
+
 def _matched() -> tuple[Layout, NativeRows]:
     """M1 and M2, a matched pair from the moderate preset up, diodes of two
     fingers each, in one row, above vss's tap, above M3, a diode of one
@@ -245,149 +252,7 @@ def _equal(native: NativeRows) -> tuple[core.Graph, dict[str, Shape]]:
     return graph, pins
 
 
-@dataclasses.dataclass(frozen=True)
-class _Lowering:
-    """A lowering's arguments, as `lower` takes them."""
-
-    snapshot: Snapshot
-    graph: core.Graph
-    pins: Mapping[str, Shape]
-    objects: Mapping[str, Object] | None = None
-
-
-def _on(
-    layout: Layout, native: NativeRows, graph: core.Graph, pins: Mapping[str, Shape]
-) -> _Lowering:
-    """``graph`` lowered on ``layout``'s rows ``native`` at ``pins``."""
-    return _Lowering(layout.snapshot(), graph, pins, objects_of(native))
-
-
-def _picture(family: str, name: str, pdk: str) -> _Lowering:
-    """What `draw` lowers of the picture fixture ``name`` of ``family`` on
-    ``pdk`` (fixture_goldens.py)."""
-    (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
-    calls: list[_Lowering] = []
-    lower = lowered.lower
-
-    def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
-        calls.append(_Lowering(*args, **kwargs))
-        return lower(*args, **kwargs)
-
-    with mock.patch("ledare.layout.routing.pictures.expansion.lower", lowering):
-        fixture.drawn(pdk)
-    (call,) = calls
-    return call
-
-
-# The reason of a statement of single cuts that pins rooms of one cut that
-# the solve took (`_stated_back`).
-_TAKEN = "the solve's choice"
-
-
-def _stated_back(
-    given: _Lowering,
-    choices: Choices,
-    pins_of: Callable[[NativeRows], Mapping[str, Shape]] | None = None,
-) -> _Lowering:
-    """``given`` with ``choices``, what a lowering of it reported, stated
-    back by the statements that lowering.md gives for each kind ("The
-    lowering's choices and their statements"), as `pinning` makes them, a
-    client's library apart from the lowering: each gap between the native
-    rows, and between frames side by side, pinned at its nm, the rows placed
-    again there as `place_rows` and `place_frames` place them, with the pins
-    that ``pins_of`` gives of the rows placed so, where None the rows' own
-    as they place them and the others as they stand, and their objects;
-    each room that no statement gave, `two_cuts` at its vias along its way,
-    or at one cut `single_cuts` at its vias, on their nets; each open order
-    that no statement gave, `order`, as reported; and each side that the
-    solve chose, `side` (pins.py's `pinning`)."""
-    pinned = pinning(choices, why=_TAKEN)
-    snapshot, pins, objects = given.snapshot, given.pins, given.objects
-    native = snapshot.native_rows
-    if native is not None:
-        if native.frames:
-            declared = {r.declaration.name: r.declaration for r in native.rows}
-            frames = [
-                Frame(
-                    f.name,
-                    tuple(declared[name] for name in f.rows),
-                    pinned.gaps.get(f.name, ()),
-                )
-                for f in native.frames
-            ]
-            assert native.align is not None
-            placed = snapshot.again.placed_at(
-                frames=frames,
-                gaps=pinned.frame_gaps,
-                align=native.align,
-                rail_widths=native.rail_widths,
-            )
-        else:
-            placed = snapshot.again.placed_at(
-                rows=[r.declaration for r in native.rows],
-                gaps=pinned.gaps.get("", ()),
-                rail_widths=native.rail_widths,
-            )
-        snapshot = snapshot._moved(placed)
-        if pins_of is None:
-            pins = {n: placed.pins.get(n, shape) for n, shape in pins.items()}
-        else:
-            pins = pins_of(placed)
-        objects = objects_of(placed)
-    return _Lowering(snapshot.state(*pinned.statements), given.graph, pins, objects)
-
-
-def _clusters_again(clusters: Clusters) -> Clusters:
-    """``clusters`` built again field by field from its values, deep
-    copied, its mappings plain dicts."""
-    return Clusters(
-        pairs=copy.deepcopy(clusters.pairs),
-        gaps={layer: tuple(gaps) for layer, gaps in clusters.gaps.items()},
-        tight=copy.deepcopy(clusters.tight),
-        before={
-            held: copy.deepcopy(before) for held, before in clusters.before.items()
-        },
-    )
-
-
-def _rebuilt(decision: Decision) -> Decision:
-    """``decision`` built again field by field from its values, deep
-    copied, sharing no mutable object with it."""
-    found = decision.discovery
-    return Decision(
-        chosen=dict(decision.chosen),
-        row_offsets=dict(decision.row_offsets),
-        frame_offsets=dict(decision.frame_offsets),
-        gaps=tuple(decision.gaps),
-        orders=copy.deepcopy(decision.orders),
-        apart=tuple(decision.apart),
-        clusters=_clusters_again(decision.clusters),
-        crossings=copy.deepcopy(decision.crossings),
-        choices=copy.deepcopy(decision.choices),
-        targets={via: frozenset(cuts) for via, cuts in decision.targets.items()},
-        stated=frozenset(decision.stated),
-        discovery=Discovery(
-            groups=tuple(tuple(group) for group in found.groups),
-            passes=tuple(
-                Found(
-                    clusters=None
-                    if f.clusters is None
-                    else _clusters_again(f.clusters),
-                    candidates=copy.deepcopy(f.candidates),
-                    pass_=f.pass_,
-                )
-                for f in found.passes
-            ),
-        ),
-        work=copy.deepcopy(decision.work),
-        levels=copy.deepcopy(decision.levels),
-        bounds=copy.deepcopy(decision.bounds),
-        sides=copy.deepcopy(decision.sides),
-        point=dict(decision.point),
-    )
-
-
-def _drawing_message(given: _Lowering) -> lowering_pb2.Drawing:
+def _drawing_message(given: Lowering) -> lowering_pb2.Drawing:
     """``given``'s drawing request as its message: its first request, the
     decision that this returns, and the rows placed at its gaps."""
     request = lowered.request_of(given.snapshot, given.graph, given.pins, given.objects)
@@ -416,60 +281,14 @@ def _edited(
     return message
 
 
-def _routed(drawn: DrawnGraph) -> dict[str, object]:
-    """What ``drawn`` would apply to the layout but its snapshot."""
-    return {
-        f.name: getattr(drawn.routed, f.name)
-        for f in dataclasses.fields(Routed)
-        if f.name != "snapshot"
-    }
-
-
-class RequestsTest(unittest.TestCase):
-    def assert_drawn_by_the_decision(self, given: _Lowering) -> Decision:
-        """``given``'s first request returns a decision, which built again
-        draws through the drawing request what `lower` draws, the drawing
-        request sent through its message and back."""
-        arguments = (
-            given.snapshot,
-            given.graph,
-            given.pins,
-            given.objects,
-        )
-        request = lowered.request_of(*arguments)
-        decision = lowered.first(request)
-        assert isinstance(decision, Decision)
-        again = _rebuilt(decision)
-        self.assertEqual(again, decision)
-        placed = given.snapshot.widened(again.gaps, again.apart)
-        assert placed.native_rows is not None
-        drawing = Drawing(
-            request,
-            again,
-            lowered.rows_of(placed.native_rows),
-            tuple(placed.shapes),
-            placed.extent,
-        )
-        # The drawing request, with the request and the decision, through
-        # their messages and back (messages.py): it draws the cell.
-        through = messages.drawing_of_message(messages.message_of(drawing))
-        self.assertEqual(through, drawing)
-        self.assertEqual(messages.message_of(through), messages.message_of(drawing))
-        drawn = lowered._drawn_graph(lowered.drawing(through), placed)
-        by_lower = lowered.lower(*arguments)
-        self.assertEqual(drawn, by_lower)
-        self.assertEqual(_routed(drawn), _routed(by_lower))
-        self.assertEqual(drawn.routed.snapshot.shapes, by_lower.routed.snapshot.shapes)
-        self.assertIs(drawn.native, placed.native_rows)
-        return decision
-
+class RequestsTest(request_checks.DecisionChecks):
     def test_what_the_messages_take_is_drawn(self) -> None:
         # The edits of a drawing request's message that its records could
         # hold otherwise and that the lowering reads as they are
         # (messages.py), on STACKED's on the rows: each decoded, encoded
         # back to the same message, and drawn by the drawing request.
         layout, native = _rows()
-        written = _drawing_message(_on(layout, native, STACKED, VIAS_PINS))
+        written = _drawing_message(on(layout, native, STACKED, VIAS_PINS))
         two = [
             i
             for i, c in enumerate(written.decision.choices)
@@ -587,7 +406,7 @@ class RequestsTest(unittest.TestCase):
         # node, a pin or a segment, which the draw pass read as a via's, a
         # KeyError, on STACKED's on the rows.
         layout, native = _rows()
-        written = _drawing_message(_on(layout, native, STACKED, VIAS_PINS))
+        written = _drawing_message(on(layout, native, STACKED, VIAS_PINS))
         first = written.decision.choices[0].name
         for member in ("absent", "w0", "w"):
             with self.subTest(member=member):
@@ -606,26 +425,10 @@ class RequestsTest(unittest.TestCase):
                     f"has member {member!r}, which names no via of the graph",
                 )
 
-    def test_the_completion_takes_the_rule_that_the_request_names(self) -> None:
-        # The landings fixture TRACK on gf180mcuD, whose completion offers
-        # relations: the caller's side names the IR's rule in its request
-        # (`lowered.RULE`), or the rule reversed where a test patches it, as
-        # the soundness test does, and the program lowers the request under
-        # it. That the completion offers the relations in the rule's order
-        # is PathsTest's `test_the_reversed_rule_reverses_a_readable_pair_of_tracks`.
-        given = _picture("landings", "track", "gf180mcuD")
-        arguments = (given.snapshot, given.graph, given.pins, given.objects)
-        for rule in ("rule", "reversed"):
-            with self.subTest(rule=rule):
-                with mock.patch.object(lowered, "RULE", rule):
-                    request = lowered.request_of(*arguments)
-                self.assertEqual(request.completion, rule)
-                self.assertIsInstance(lowered.first(request), (Drawn, Decision))
-
     def test_a_decision_built_again_draws_the_rows_cell(self) -> None:
         layout, native = _rows()
         decision = self.assert_drawn_by_the_decision(
-            _on(layout, native, ROWS, ROWS_PINS)
+            on(layout, native, ROWS, ROWS_PINS)
         )
         upper, lower = native.rows[:2]
         self.assertGreater(decision.gaps[0], upper.envelope.y0 - lower.envelope.y1)
@@ -633,7 +436,7 @@ class RequestsTest(unittest.TestCase):
     def test_a_decision_built_again_draws_the_frames_cell(self) -> None:
         layout, native = _frames()
         decision = self.assert_drawn_by_the_decision(
-            _on(layout, native, FRAMES, FRAMES_PINS)
+            on(layout, native, FRAMES, FRAMES_PINS)
         )
         left, right = native.frames
         placed = right.envelope.x0 - left.envelope.x1
@@ -652,169 +455,13 @@ class RequestsTest(unittest.TestCase):
             {"two": right.offset + decision.apart[0] - placed},
         )
 
-    def test_a_pictures_decision_with_completed_orders_draws_its_cell(self) -> None:
-        # The frames fixture TOP with auto gaps on gf180mcuD: the cuts
-        # chosen of the single-cut pass's choices and targets, the orders
-        # that the picture's completion took, its own, the arrays' gaps and
-        # the gaps between the frames, each filled; and what the discovery
-        # found, the groups and the orders' candidates of both passes.
-        decision = self.assert_drawn_by_the_decision(
-            _picture("frames", "top gaps=auto", "gf180mcuD")
-        )
-        for field in ("chosen", "choices", "targets", "orders", "apart"):
-            with self.subTest(field=field):
-                self.assertTrue(getattr(decision, field))
-        self.assertTrue(any(o.own for o in decision.orders))
-        self.assertTrue(decision.clusters.gaps)
-        found = decision.discovery
-        self.assertTrue(found.groups)
-        self.assertEqual([f.candidates is not None for f in found.passes], [True, True])
-
-    def test_a_pictures_decision_with_the_arrays_selection_draws_its_cell(
-        self,
-    ) -> None:
-        # The widths fixture "square" on gf180mcuD: the pairs of vias that
-        # the arrays' rule holds apart, and those held tight, filled. What
-        # the discovery found: the single-cut pass's orders' candidates, then
-        # the decide pass's selection and candidates; the selection holds
-        # the four landings' vias apart pairwise on via2, each held tight on
-        # via1 and via2, with those two layers' gaps.
-        decision = self.assert_drawn_by_the_decision(
-            _picture("widths", "square", "gf180mcuD")
-        )
-        clusters = decision.clusters
-        for field in ("pairs", "gaps", "tight"):
-            with self.subTest(field=field):
-                self.assertTrue(getattr(clusters, field))
-        found = decision.discovery.passes
-        self.assertEqual(
-            [(f.clusters is not None, f.candidates is not None) for f in found],
-            [(False, True), (True, True)],
-        )
-        landings = ("vss.landing", "vss.landing.2", "vss2.landing", "vss2.landing.2")
-        layers = ("via1", "via2")
-        self.assertEqual(
-            found[1].clusters,
-            Clusters(
-                pairs=frozenset(
-                    ("via2", frozenset(pair))
-                    for pair in itertools.combinations(landings, 2)
-                ),
-                gaps={layer: (360, 405) for layer in layers},
-                tight=frozenset((v, layer) for v in landings for layer in layers),
-            ),
-        )
-
-    def test_a_lowerings_discovery_is_what_its_passes_found(self) -> None:
-        # The widths fixture "neighbours" on gf180mcuD, which its first
-        # request decides, as that decision and `lower` hold it: the
-        # single-cut pass's groups, the gate's via
-        # alone and the collector's sixteen vias together, in the order
-        # found; each pass's orders' candidates as found, before the solve
-        # sorts them into the graph's order, which moves the last pair
-        # second: none forced, and four pairs of objects with four relations
-        # each, the same in both passes, the last of the landing's with the
-        # collector's bus naming the bus's end that faces it; and the decide
-        # pass's selection, the two landings held apart on via2 and tight on
-        # via1, with those two layers' gaps. The rooms of the end pads,
-        # which add candidates of their own, are released: the test's
-        # subject is the report (decisions/routing.md, "The
-        # lowering keeps the room of the end pad ...").
-        given = _picture("widths", "neighbours", "gf180mcuD")
-        released = no_end_pads(why="the test's subject is the discovery's report")
-        given = dataclasses.replace(given, snapshot=given.snapshot.state(released))
-        arguments = (given.snapshot, given.graph, given.pins, given.objects)
-        request = lowered.request_of(*arguments)
-        first = lowered.first(request)
-        assert isinstance(first, Decision)
-        drawn = lowered.lower(*arguments)
-        via, landing = "switch.g.gate.collect.via0", "vss.landing"
-        collector = tuple(sorted(f"switch.out.sd.collect.via{i}" for i in range(16)))
-
-        def relations(
-            a: str, b: str, layers: tuple[str, ...], facing: str = ""
-        ) -> tuple[SpatialOrder, ...]:
-            """The four relations that the completion offers between ``a``
-            and ``b`` on ``layers``, in its order: b below a, a below b, a
-            left of b and b left of a, the last naming ``facing`` in b's
-            place where it is given."""
-            return tuple(
-                SpatialOrder(
-                    direction,
-                    items,
-                    name=f"completed: {items[0]} {word} {items[1]}",
-                    layers=layers,
-                    own=True,
-                )
-                for direction, word, items in (
-                    ("bottom_to_top", "below", (b, a)),
-                    ("bottom_to_top", "below", (a, b)),
-                    ("left_to_right", "left of", (a, b)),
-                    ("left_to_right", "left of", (facing or b, a)),
-                )
-            )
-
-        candidates = Candidates(
-            (),
-            (
-                relations(via, "switch.vss.sd.strap.9", ("m1",)),
-                relations(landing, "vss2.landing", ("via2", "m2")),
-                relations(
-                    landing,
-                    "switch.out.sd.collect.bus0",
-                    ("m2",),
-                    facing="switch.out.sd.collect.bus14",
-                ),
-                relations(via, "native.switch.vss.sd.25", ("m1",)),
-            ),
-        )
-        selection = Clusters(
-            pairs=frozenset({("via2", frozenset({landing, "vss2.landing"}))}),
-            gaps={layer: (360, 405) for layer in ("via1", "via2")},
-            tight=frozenset({(landing, "via1"), ("vss2.landing", "via1")}),
-        )
-        expected = Discovery(
-            groups=((via,), collector),
-            passes=(
-                Found(candidates=candidates, pass_="single_cut"),
-                Found(clusters=selection, candidates=candidates, pass_="decide"),
-            ),
-        )
-        self.assertEqual(first.discovery, expected)
-        self.assertEqual(drawn.discovery, expected)
-
-    def test_a_first_request_that_draws_reports_both_passes(self) -> None:
-        # The widths fixture "stacked_pads" on gf180mcuD, which its first
-        # request draws: what the discovery found, the single-cut pass's
-        # orders' candidates, then the decide pass's selection, its one pair
-        # of vias held apart on via2, and candidates.
-        given = _picture("widths", "stacked_pads", "gf180mcuD")
-        request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects
-        )
-        drawn = lowered.first(request)
-        assert isinstance(drawn, Drawn)
-        found = drawn.discovery.passes
-        self.assertEqual(
-            [(f.clusters is not None, f.candidates is not None) for f in found],
-            [(False, True), (True, True)],
-        )
-        selection = found[1].clusters
-        assert selection is not None
-        self.assertEqual(
-            selection.pairs,
-            frozenset(
-                {("via2", frozenset({"switch.out.sd.collect.via15", "vss.landing"}))}
-            ),
-        )
-
     def test_a_decision_with_stated_vias_draws_the_rows_cell(self) -> None:
         # VIAS on the rows, v stated to keep one cut: the decision's stated
         # vias, and v's choice of one cut among its choices.
         layout, native = _rows()
         layout.state(single_cuts("x", at="v", why="a test of the stated vias"))
         decision = self.assert_drawn_by_the_decision(
-            _on(layout, native, VIAS, VIAS_PINS)
+            on(layout, native, VIAS, VIAS_PINS)
         )
         self.assertEqual(decision.stated, frozenset({"v"}))
         self.assertIn("v", {c.name for c in decision.choices})
@@ -824,7 +471,7 @@ class RequestsTest(unittest.TestCase):
         # band: the decision's crossings, which the draw pass holds.
         layout, native = _matched()
         graph, pins = _equal(native)
-        decision = self.assert_drawn_by_the_decision(_on(layout, native, graph, pins))
+        decision = self.assert_drawn_by_the_decision(on(layout, native, graph, pins))
         self.assertEqual({c.owner for c in decision.crossings}, {"a", "b"})
 
     def test_rows_that_the_solve_leaves_are_drawn_by_the_first_request(self) -> None:
@@ -845,7 +492,7 @@ class RequestsTest(unittest.TestCase):
         )
 
 
-class StatedBackTest(unittest.TestCase):
+class StatedBackTest(request_checks.StatedBackChecks):
     """What a first request's lowering reports of its open choices
     (`DrawnGraph.choices`), stated back into it (`_stated_back`), draws the
     same shapes at the same points, and reports each choice as stated: the
@@ -855,46 +502,6 @@ class StatedBackTest(unittest.TestCase):
     ..."). A report that named a gap of the rows as the first request
     placed them, a room's other way, or an order's other relation would pin
     other shapes."""
-
-    def assert_stated_back(
-        self,
-        given: _Lowering,
-        pins_of: Callable[[NativeRows], Mapping[str, Shape]] | None = None,
-    ) -> tuple[DrawnGraph, DrawnGraph]:
-        """``given``'s lowering and its report stated back: the same points
-        and shapes; each gap pinned at its nm; each room at its way, every
-        one stated; the same orders, each open one stated; and no side left
-        to the solve, each stated, which leaves its pads no side to choose.
-        It gives the two drawings, derived and stated."""
-        derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
-        again = _stated_back(given, derived.choices, pins_of)
-        stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
-        self.assertEqual(stated.points, derived.points)
-        self.assertEqual(stated.shapes, derived.shapes)
-        taken, pinned = derived.choices, stated.choices
-        self.assertEqual(
-            [(g.upper, g.lower, g.frame, g.nm, g.stated) for g in pinned.gaps],
-            [(g.upper, g.lower, g.frame, g.nm, g.nm) for g in taken.gaps],
-        )
-        self.assertEqual(
-            [(g.left, g.right, g.nm, g.stated) for g in pinned.frame_gaps],
-            [(g.left, g.right, g.nm, g.nm) for g in taken.frame_gaps],
-        )
-
-        def ways(choices: Choices) -> dict[str, str]:
-            return {v.via: r.way for r in choices.rooms for v in r.vias}
-
-        self.assertEqual(ways(pinned), ways(taken))
-        self.assertEqual({r.mode for r in pinned.rooms} - {"stated"}, set())
-        self.assertEqual(
-            [o.order for o in pinned.orders], [o.order for o in taken.orders]
-        )
-        self.assertEqual(
-            [o.stated for o in pinned.orders],
-            [o.stated or o.open for o in taken.orders],
-        )
-        self.assertEqual(pinned.sides, ())
-        return derived, stated
 
     def test_the_rows_gap_and_each_ways_rooms_stated_back_draw_the_same(
         self,
@@ -911,7 +518,7 @@ class StatedBackTest(unittest.TestCase):
                 upper, lower = native.rows[:2]
                 placed = upper.envelope.y0 - lower.envelope.y1
                 derived, _ = self.assert_stated_back(
-                    _on(layout, native, graph, VIAS_PINS)
+                    on(layout, native, graph, VIAS_PINS)
                 )
                 (widened, pinned) = derived.choices.gaps
                 self.assertEqual((widened.stated, pinned.stated), (auto, 0))
@@ -931,7 +538,7 @@ class StatedBackTest(unittest.TestCase):
         # each reported so, and u's alone stated back.
         layout, native = _rows()
         layout.state(single_cuts("x", at="v", why="a test of the stated vias"))
-        derived, _ = self.assert_stated_back(_on(layout, native, VIAS, VIAS_PINS))
+        derived, _ = self.assert_stated_back(on(layout, native, VIAS, VIAS_PINS))
         self.assertEqual(
             {r.choice: (r.way, r.mode) for r in derived.choices.rooms},
             {"u": ("y", "auto"), "v": ("one", "stated")},
@@ -948,7 +555,7 @@ class StatedBackTest(unittest.TestCase):
         # memberships would report v's room at x too, which no via drew,
         # whose statement contradicts u's.
         layout, native = _rows()
-        given = _on(layout, native, VIAS, VIAS_PINS)
+        given = on(layout, native, VIAS, VIAS_PINS)
         written = _drawing_message(given)
         decision = written.decision
         (u,) = (c for c in decision.choices if c.name == "u")
@@ -968,7 +575,7 @@ class StatedBackTest(unittest.TestCase):
             ],
             [("u", ("u", "v"), "y")],
         )
-        again = _stated_back(given, drawn.choices)
+        again = stated_back(given, drawn.choices)
         stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
         self.assertEqual(stated.points, drawn.points)
         self.assertEqual(stated.shapes, drawn.shapes)
@@ -988,7 +595,7 @@ class StatedBackTest(unittest.TestCase):
         # draws, is its decide pass's with u at x; its first request is
         # then the layout's, which states nothing.
         layout, native = _rows()
-        given = _on(layout, native, VIAS, VIAS_PINS)
+        given = on(layout, native, VIAS, VIAS_PINS)
         derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
         self.assertEqual(derived.choices.ways()["u"], "y")
         (taken,) = (r for r in derived.choices.rooms if r.choice == "u")
@@ -1016,7 +623,7 @@ class StatedBackTest(unittest.TestCase):
         assert isinstance(drawn, Drawn)
         (room,) = (r for r in drawn.choices.rooms if r.choice == "u")
         self.assertEqual((room.way, room.mode, room.stated), ("x", "stated", False))
-        again = _stated_back(given, drawn.choices)
+        again = stated_back(given, drawn.choices)
         stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
         self.assertEqual(stated.points, drawn.points)
         self.assertEqual(stated.shapes, drawn.shapes)
@@ -1029,7 +636,7 @@ class StatedBackTest(unittest.TestCase):
         # and its tap, reported by their frames.
         layout, native = _frames()
         left, right = native.frames
-        derived, _ = self.assert_stated_back(_on(layout, native, FRAMES, FRAMES_PINS))
+        derived, _ = self.assert_stated_back(on(layout, native, FRAMES, FRAMES_PINS))
         (between,) = derived.choices.frame_gaps
         self.assertEqual((between.left, between.right), ("one", "two"))
         self.assertGreater(between.nm, right.envelope.x0 - left.envelope.x1)
@@ -1045,189 +652,14 @@ class StatedBackTest(unittest.TestCase):
         layout, native = _matched()
         graph, pins = _equal(native)
         derived, _ = self.assert_stated_back(
-            _on(layout, native, graph, pins), lambda placed: _equal(placed)[1]
+            on(layout, native, graph, pins), lambda placed: _equal(placed)[1]
         )
         self.assertEqual([g.stated for g in derived.choices.gaps], [auto, 1000])
 
-    def test_a_pictures_orders_rooms_and_gaps_stated_back_draw_the_same(
-        self,
-    ) -> None:
-        # The frames fixture TOP with auto gaps on gf180mcuD, whose first
-        # request decides: every order that its completion took, open, and
-        # every room, the solve's; and the widths fixture "neighbours", its
-        # four pairs of four relations each.
-        for family, name in (("frames", "top gaps=auto"), ("widths", "neighbours")):
-            with self.subTest(f"{family} {name}"):
-                derived, _ = self.assert_stated_back(
-                    _picture(family, name, "gf180mcuD")
-                )
-                self.assertTrue(derived.choices.orders)
-                self.assertTrue(all(o.open for o in derived.choices.orders))
 
-    def test_a_pads_side_is_reported_by_its_key_and_its_statement_holds_it(
-        self,
-    ) -> None:
-        # The dummy switches fixture STEPPED on sky130A: the collecting via
-        # row.y.sd.collect.via1's pads and the access via
-        # row.a.sd.access.via's come near each other on m1 and on via1, a
-        # choice of the decide pass's solve between two sides or more on
-        # each, which the drawing holds, reported once from each via on
-        # each layer, the collecting via's left of the access via's and so
-        # the access via's right of it; the drawn m1 pads stand so, m1's
-        # space apart at least. Stated back with the rest of the report, the
-        # cell is the same, and no side is left open (`assert_stated_back`).
-        # Stated the other way on m1, the collecting via right of, the
-        # statement holds whatever the solve would choose: the drawn pads
-        # stand so, or, where they can't, the request fails on a conflict
-        # that names it. A lowering that read the statement nowhere would
-        # draw the pads as before.
-        given = _picture("dummy_switches", "stepped", "sky130A")
-        derived, _ = self.assert_stated_back(given)
-        collect, access = "row.y.sd.collect.via1", "row.a.sd.access.via"
-        self.assertEqual(
-            [s for s in derived.choices.sides if {s.via, s.other} == {collect, access}],
-            [
-                SideTaken(collect, "m1", access, "left of"),
-                SideTaken(collect, "via1", access, "left of"),
-                SideTaken(access, "m1", collect, "right of"),
-                SideTaken(access, "via1", collect, "right of"),
-            ],
-        )
-        space = given.snapshot.tech.space("m1")
-
-        def pads(drawn: DrawnGraph, via: str) -> list[Rect]:
-            return [s.rect for o, s in drawn.shapes if o == via and s.layer == "m1"]
-
-        def apart(drawn: DrawnGraph, left: str, right: str) -> bool:
-            return all(
-                r.x0 - left_pad.x1 >= space
-                for left_pad in pads(drawn, left)
-                for r in pads(drawn, right)
-            )
-
-        self.assertTrue(apart(derived, collect, access))
-        right = side(collect, access, "right of", layer="m1")
-        again = dataclasses.replace(given, snapshot=given.snapshot.state(right))
-        try:
-            moved = lowered.lower(
-                again.snapshot, again.graph, again.pins, again.objects
-            )
-        except ConstraintError as error:
-            self.assertIn(str(right), str(error))
-        else:
-            self.assertTrue(apart(moved, access, collect))
-
-    def test_a_key_of_two_open_pairs_is_reported_once(self) -> None:
-        # The widths fixture SQUARE on gf180mcuD: the via2 pad of the
-        # collecting via switch.out.sd.collect.via15 comes near two of the
-        # landing vss.landing.2's shapes, one key of two pairs, each a
-        # choice of the decide pass's solve among two sides or more: the
-        # report gives the key once, with the side that all its pads stand
-        # on of all the item's shapes, which the way back requires of a key;
-        # stated back, the cell is the same (`assert_stated_back`).
-        derived, _ = self.assert_stated_back(_picture("widths", "square", "gf180mcuD"))
-        keys = [(s.via, s.layer, s.other) for s in derived.choices.sides]
-        self.assertEqual(len(keys), len(set(keys)))
-        self.assertIn(("switch.out.sd.collect.via15", "via2", "vss.landing.2"), keys)
-
-    def test_a_one_cut_rooms_group_stated_back_is_split_and_its_cuts_accepted(
-        self,
-    ) -> None:
-        # The landings fixture TRACK on sky130A: the upper row's three
-        # collecting vias, a group of the solve's, take one cut each. Stated
-        # back, `single_cuts` at the three draws the same shapes, but not
-        # the same report: each via is a choice of its own, of the group
-        # that it forms without the statement (`free`), and its connections
-        # by one cut are the block's, which the objective's level leaves
-        # out, 3 to 0, as the cell's records and the sign-off's rating of
-        # them change (lowering.md, "The lowering's choices and their
-        # statements").
-        derived, stated = self.assert_stated_back(
-            _picture("landings", "track", "sky130A")
-        )
-        group = "upper.tail.sd.collect.via0"
-        vias = tuple(f"upper.tail.sd.collect.via{i}" for i in range(3))
-        (one,) = (r for r in derived.choices.rooms if r.way == "one")
-        self.assertEqual(
-            (one.choice, tuple(v.via for v in one.vias), one.free),
-            (group, vias, group),
-        )
-        split = [r for r in stated.choices.rooms if r.way == "one"]
-        self.assertEqual(
-            [(r.choice, r.free, r.mode) for r in split],
-            [(via, group, "stated") for via in vias],
-        )
-        self.assertEqual(
-            (
-                derived.objective.connections_by_one_cut,
-                stated.objective.connections_by_one_cut,
-            ),
-            (3, 0),
-        )
-
-
-class PathsTest(unittest.TestCase):
+class PathsTest(request_checks.ProgramChecks):
     """The program's paths, on readable constructions, through its public
     messages alone: the :lower target, run as a process of its own."""
-
-    def program(
-        self, entry: str, request: Request | Drawing | RoomRequest
-    ) -> Decision | Drawn | Room | None:
-        """Ask the program, decoding its result or raising its failure."""
-        files = runfiles.Create()
-        assert files is not None
-        program = files.Rlocation("_main/ledare/layout/routing/lowering/lower")
-        assert program is not None
-        message = lowering_pb2.LoweringRequest()
-        getattr(message, entry).CopyFrom(messages.message_of(request))
-        ran = subprocess.run(
-            [program, "-", "-"],
-            input=message.SerializeToString(),
-            capture_output=True,
-            env={**os.environ, **files.EnvVars()},
-            timeout=60,
-            check=False,
-        )
-        if ran.returncode:
-            raise AssertionError(
-                f"lower exited {ran.returncode}: {ran.stderr.decode()}"
-            )
-        result = lowering_pb2.Result.FromString(ran.stdout)
-        match result.WhichOneof("result"):
-            case "decision":
-                return messages.decision_of_message(result.decision)
-            case "drawn":
-                return messages.drawn_of_message(result.drawn)
-            case "room":
-                return messages.room_of_message(result.room)
-            case "no_room":
-                return None
-            case "failure":
-                raise messages.error_of_message(result.failure)
-            case other:
-                raise AssertionError(f"lower returned {other}")
-
-    def decided(self, given: _Lowering) -> tuple[Decision, Drawn]:
-        """Decide, place the rows at those gaps, then ask for the drawing."""
-        request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects
-        )
-        decision = self.program("first", request)
-        assert isinstance(decision, Decision)
-        placed = given.snapshot.widened(decision.gaps, decision.apart)
-        assert placed.native_rows is not None
-        drawn = self.program(
-            "drawing",
-            Drawing(
-                request,
-                decision,
-                lowered.rows_of(placed.native_rows),
-                tuple(placed.shapes),
-                placed.extent,
-            ),
-        )
-        assert isinstance(drawn, Drawn)
-        return decision, drawn
 
     def test_alignment_tail_and_inner_frame_entries_preserve_the_drawn_column(
         self,
@@ -1237,7 +669,7 @@ class PathsTest(unittest.TestCase):
         # alignment entries after the frames, and non-end entries in a
         # frame's row list, do not change those physical bounds.
         layout, native = _frames()
-        given = _on(layout, native, FRAMES, FRAMES_PINS)
+        given = on(layout, native, FRAMES, FRAMES_PINS)
         objects = {
             n: dataclasses.replace(o, layers=()) for n, o in objects_of(native).items()
         }
@@ -1293,7 +725,7 @@ class PathsTest(unittest.TestCase):
         # line, so two along y avoid line ends before wire length counts.
         layout, native = _rows()
         layout.state(single_cuts("x", at="v", why="exercise a stated room"))
-        decision, drawn = self.decided(_on(layout, native, VIAS, VIAS_PINS))
+        decision, drawn = self.decided(on(layout, native, VIAS, VIAS_PINS))
         # chosen indexes the decide pass's every-way list: x, y, one,
         # even where a statement leaves a single-cut choice one option.
         self.assertEqual(
@@ -1319,7 +751,7 @@ class PathsTest(unittest.TestCase):
         # each frame moves whole, and the draw pass keeps the column wide.
         layout, native = _frames()
         given = dataclasses.replace(
-            _on(layout, native, FRAMES, FRAMES_PINS),
+            on(layout, native, FRAMES, FRAMES_PINS),
             objects={
                 n: dataclasses.replace(o, layers=())
                 for n, o in objects_of(native).items()
@@ -1334,7 +766,7 @@ class PathsTest(unittest.TestCase):
         # along x; neither becomes a keep-off when the rows move for w.
         layout, native = _matched()
         graph, pins = _equal(native)
-        decision, drawn = self.decided(_on(layout, native, graph, pins))
+        decision, drawn = self.decided(on(layout, native, graph, pins))
         self.assertEqual(
             {(c.owner, c.layer, c.band.row, c.band.frame) for c in decision.crossings},
             {("a", "m3", "$row.pair", "$zero"), ("b", "m3", "$row.pair", "$zero")},
@@ -1343,93 +775,6 @@ class PathsTest(unittest.TestCase):
         # there after the rows move for w.
         at = {n: (x, y) for n, x, y in drawn.points}
         self.assertEqual(at["pa"][0], -2360)
-
-    def test_four_small_arrays_report_the_selection_that_parts_them(self) -> None:
-        # SQUARE_SMALL has two columns landing on two rails: four 2 x 2
-        # arrays, together the 16 cuts that via2's selector counts. Each
-        # pair must part; each small array is tight on both cut layers.
-        decision, drawn = self.decided(_picture("widths", "square_small", "gf180mcuD"))
-        vias = ("vss.landing", "vss.landing.2", "vss2.landing", "vss2.landing.2")
-        self.assertEqual(
-            [f.clusters for f in decision.discovery.passes],
-            [
-                None,
-                Clusters(
-                    pairs=frozenset(
-                        ("via2", frozenset(p)) for p in itertools.combinations(vias, 2)
-                    ),
-                    # V*.2b's 360 nm space; the 400 nm joining reach plus the
-                    # 5 nm grid step prevents the deck joining tight arrays.
-                    gaps={layer: (360, 405) for layer in ("via1", "via2")},
-                    tight=frozenset(
-                        (v, layer) for v in vias for layer in ("via1", "via2")
-                    ),
-                ),
-            ],
-        )
-        self.assertEqual(drawn.discovery, decision.discovery)
-
-    def test_a_stated_paired_array_order_survives_replay_once_and_keeps_its_gap(
-        self,
-    ) -> None:
-        # Four 2 x 2 via2 blocks can make 16 cuts together. Their 260-nm
-        # internal space is below 360, so a selected pair needs reach+grid
-        # =400+5=405. State one relation in the layout, replacing the
-        # picture's orders of this pair. The completion separates via2
-        # cuts and the m2/m3 landing pads; m1 is held inside the tap rail.
-        # State that same scope so replay needs only one relation.
-        given = _picture("widths", "square_small", "gf180mcuD")
-        pair = ("vss.landing", "vss.landing.2")
-        given = dataclasses.replace(
-            given,
-            graph=dataclasses.replace(
-                given.graph,
-                orders=tuple(
-                    o for o in given.graph.orders if set(o.items) != set(pair)
-                ),
-            ),
-            snapshot=dataclasses.replace(
-                given.snapshot,
-                stated=(
-                    *(
-                        s
-                        for s in given.snapshot.stated
-                        if not isinstance(s, Ordered)
-                        or {s.first, s.second} != set(pair)
-                    ),
-                    order(pair[0], pair[1], "left of", layers=("via2", "m2", "m3")),
-                ),
-            ),
-        )
-        self.assertEqual(
-            sum(
-                isinstance(s, Ordered) and {s.first, s.second} == set(pair)
-                for s in given.snapshot.stated
-            ),
-            1,
-        )
-        decision, drawn = self.decided(given)
-        for orders in (decision.orders, drawn.orders):
-            self.assertEqual(
-                [(o.direction, o.items) for o in orders if set(o.items) == set(pair)],
-                [("left_to_right", pair)],
-                repr(orders),
-            )
-        by_owner = {
-            owner: [
-                shape.rect
-                for name, shape in drawn.shapes
-                if name == owner and shape.layer == "via2"
-            ]
-            for owner in pair
-        }
-        # Each selected small block retains its 2*2 cuts; the left block's
-        # rightmost edge is at least 405 before the right block's left edge.
-        self.assertEqual([len(by_owner[o]) for o in pair], [2 * 2, 2 * 2])
-        self.assertGreaterEqual(
-            min(r.x0 for r in by_owner[pair[1]]) - max(r.x1 for r in by_owner[pair[0]]),
-            405,
-        )
 
     def test_the_reversed_rule_reverses_a_readable_pair_of_tracks(self) -> None:
         # Two horizontal m2 tracks have the same x windows: neither fits
@@ -1559,212 +904,19 @@ class PathsTest(unittest.TestCase):
         )
 
 
-def _parsed(native: NativeRows, name: str) -> tuple[str | None, str]:
-    """The role and the net of the placement's object ``name`` as the
-    graph's order parsed them from the name before the records
-    (graph_order.rs's `places`): a row's bound, ``row.``; a box of one net's
-    metal, ``metal.``, its net the name's last part; a rail or a contact's
-    support, ``native.``, a rail's name ending in ``.rail``, its net its
-    pin's."""
-    if name.startswith("row."):
-        return "bound", ""
-    if name.startswith("metal."):
-        return "metal", name.rsplit(".", 1)[1]
-    if name.startswith("native."):
-        pin = native.pins.get(name.removeprefix("native."))
-        role = "rail" if name.endswith(".rail") else "support"
-        return role, pin.net if pin is not None else ""
-    return None, ""
-
-
-def _held(value: object, path: str = "rows") -> list[str]:
-    """Where ``value`` holds something that could change after the fact:
-    every part of it a tuple, a frozenset, a read-only mapping, a frozen
-    dataclass or a scalar, else its path."""
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return []
-    if isinstance(value, (tuple, frozenset)):
-        return [w for i, v in enumerate(value) for w in _held(v, f"{path}[{i}]")]
-    if isinstance(value, MappingProxyType):
-        return [
-            w
-            for k, v in value.items()
-            for w in (*_held(k, f"{path} key"), *_held(v, f"{path}[{k!r}]"))
-        ]
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        if not getattr(value, "__dataclass_params__").frozen:
-            return [path]
-        return [
-            w
-            for f in dataclasses.fields(value)
-            for w in _held(getattr(value, f.name), f"{path}.{f.name}")
-        ]
-    return [f"{path}: {type(value).__name__}"]
-
-
-class RowsOfTest(unittest.TestCase):
+class RowsOfTest(request_checks.RowsOfChecks):
     """The lowering's rows (`lowered.rows_of`) on a stack of rows, on frames
-    side by side, and on the frames, arrays, resistors and capacitors
-    picture fixtures."""
+    side by side and on a capacitor's row; on Ledare's cases, the cases'
+    requests_test's (ledare/layout/stick/cases)."""
 
     def natives(self) -> dict[str, NativeRows]:
-        natives = {"rows": _rows()[1], "frames": _frames()[1]}
-        for name, family, fixture in (
-            ("top", "frames", "top gaps=auto"),
-            ("square", "widths", "square"),
-            ("resistors", "resistors", "pair"),
-            ("capacitors", "capacitors", "over"),
-        ):
-            native = _picture(family, fixture, "gf180mcuD").snapshot.native_rows
-            assert native is not None
-            natives[name] = native
-        return natives
-
-    def test_the_rows_say_what_the_placement_says(self) -> None:
-        # Every field that the lowering reads, as the placement holds it,
-        # and what both say of the gaps and the frames.
-        for name, native in self.natives().items():
-            with self.subTest(fixture=name):
-                rows = lowered.rows_of(native)
-                self.assertEqual(
-                    [
-                        (r.name, r.offset, r.envelope, r.frame, r.clearance)
-                        for r in rows.rows
-                    ],
-                    [
-                        (r.declaration.name, r.offset, r.envelope, r.frame, r.clearance)
-                        for r in native.rows
-                    ],
-                )
-                for row, given in zip(rows.rows, native.rows, strict=True):
-                    for contact, placed in zip(
-                        (*row.contacts, row.rail),
-                        (*given.contacts, given.rail),
-                        strict=True,
-                    ):
-                        self.assertEqual(
-                            None
-                            if contact is None
-                            else (
-                                contact.name,
-                                contact.shape,
-                                contact.region,
-                                contact.kind,
-                                contact.up,
-                                contact.matched,
-                                contact.obstacle,
-                            ),
-                            None
-                            if placed is None
-                            else (
-                                placed.name,
-                                placed.shape,
-                                placed.region,
-                                placed.kind,
-                                placed.up,
-                                placed.matched,
-                                placed.obstacle,
-                            ),
-                        )
-                    self.assertEqual(row.obstacle, given.obstacle)
-                self.assertEqual(
-                    [
-                        (f.name, f.rows, f.offset, f.envelope, f.extent, f.shapes)
-                        for f in rows.frames
-                    ],
-                    [
-                        (f.name, f.rows, f.offset, f.envelope, f.extent, f.shapes)
-                        for f in native.frames
-                    ],
-                )
-                for field in (
-                    "pins",
-                    "anchors",
-                    "owners",
-                    "edges",
-                    "reaches",
-                    "stepped",
-                    "least",
-                    "stated",
-                    "frame_gaps",
-                    "align",
-                    "shapes",
-                    "matched",
-                    "free",
-                    "frames_free",
-                    "any_free",
-                    "aligned",
-                    "adjacent",
-                ):
-                    with self.subTest(field=field):
-                        self.assertEqual(getattr(rows, field), getattr(native, field))
-
-    def test_the_objects_are_records_with_the_roles_of_their_names(self) -> None:
-        # Each of the placement's objects as a record: its bound, layers,
-        # spaces of its own and row as the placement's maps give them, and
-        # the role and the net that the graph's order read from its name
-        # before the records (`_parsed`), so that no object's key moves. No
-        # fixture has a net whose name holds a dot, the one case where the
-        # two differ, as the next test shows.
-        roles: set[str | None] = set()
-        for name, native in self.natives().items():
-            with self.subTest(fixture=name):
-                objects = lowered.rows_of(native).objects
-                self.assertEqual(list(objects), list(native.objects))
-                for key, o in objects.items():
-                    self.assertEqual(
-                        (o.rect, o.layers, o.spaces, o.row, o.role, o.net),
-                        (
-                            native.objects[key],
-                            tuple(native.object_layers.get(key, ())),
-                            native.object_spaces.get(key, {}),
-                            native.anchors[key],
-                            *_parsed(native, key),
-                        ),
-                        key,
-                    )
-                    roles.add(o.role)
-        # Every role, and none that the parse left out.
-        self.assertEqual(roles, {"bound", "rail", "metal", "support"})
-
-    def test_the_rows_hold_nothing_of_the_placements(self) -> None:
-        # Every part of the rows is frozen, and no mapping is the
-        # placement's: clearing the placement's, each made a plain dict,
-        # changes none of the rows', the objects' layers and spaces of their
-        # own, which their records hold, among them.
-        cleared = (
-            "pins",
-            "objects",
-            "object_layers",
-            "object_spaces",
-            "anchors",
-            "owners",
-            "edges",
-        )
-        held = ("pins", "objects", "anchors", "owners", "edges")
-        filled: set[str] = set()
-        for name, native in self.natives().items():
-            with self.subTest(fixture=name):
-                self.assertEqual(_held(lowered.rows_of(native)), [])
-                given = dataclasses.replace(
-                    native, **{f: dict(getattr(native, f)) for f in cleared}
-                )
-                filled |= {f for f in cleared if getattr(given, f)}
-                rows = lowered.rows_of(given)
-                before = {f: dict(getattr(rows, f)) for f in held}
-                for f in cleared:
-                    mapping = getattr(given, f)
-                    assert isinstance(mapping, dict)
-                    mapping.clear()
-                self.assertEqual({f: dict(getattr(rows, f)) for f in held}, before)
-        # Each mapping has something to clear in some fixture.
-        self.assertEqual(filled, set(cleared))
+        return {"rows": _rows()[1], "frames": _frames()[1], "capacitors": _capacitors()}
 
 
 class EncodingTest(unittest.TestCase):
     """Reuse belongs to one unhooked lowering, with public entries intact."""
 
-    given: _Lowering
+    given: Lowering
     first_result: lowering_pb2.Result
     drawing_result: lowering_pb2.Result
     direct: Drawing
@@ -1774,7 +926,7 @@ class EncodingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         layout, native = _rows()
-        cls.given = _on(layout, native, ROWS, ROWS_PINS)
+        cls.given = on(layout, native, ROWS, ROWS_PINS)
         request = lowered.request_of(
             cls.given.snapshot, cls.given.graph, cls.given.pins, cls.given.objects
         )
@@ -1811,7 +963,7 @@ class EncodingTest(unittest.TestCase):
         return lowering_pb2.Result.FromString(result.SerializeToString())
 
     def lower(
-        self, run: lowered.Run | None = None, given: _Lowering | None = None
+        self, run: lowered.Run | None = None, given: Lowering | None = None
     ) -> DrawnGraph:
         given = self.given if given is None else given
         return lowered.lower_with(

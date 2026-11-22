@@ -382,7 +382,6 @@ py_test(
         ":statements_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare/layout/routing",
-        "//ledare/layout/routing/pictures:fixture_goldens",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",

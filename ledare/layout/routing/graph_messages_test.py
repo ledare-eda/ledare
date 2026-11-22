@@ -2,8 +2,8 @@
 ways: a graph of every kind of node and record and every field, built by
 hand, goes to its message and back to an equal graph, its labels too, and
 back to the same message; so does an access's bound; a hand-written
-textproto goes to a graph and back to the same message; every picture
-fixture's graph on both PDKs, as `draw` would lower it, goes both ways; and
+textproto goes to a graph and back to the same message (every case's graph
+on Stick is the cases' messages_test's, ledare/layout/stick/cases); and
 the way back refuses an unset oneof or required message, an enum
 UNSPECIFIED or unknown, and a repeated name where the lowering asks for
 unique ones, the distances' among them, naming the field; and the way
@@ -19,7 +19,6 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
-from unittest import mock
 
 from google.protobuf import text_format
 
@@ -46,7 +45,6 @@ from ledare.layout.routing.graph import (
     Within,
 )
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.routing.pictures import fixture_goldens
 
 TEXTPROTO = Path(__file__).parent / "testdata" / "graph.txtpb"
 
@@ -120,29 +118,6 @@ def _every_kind() -> Graph:
             Distance("steps", "landing", "turn", 0, "most_gap(a, b, 0)"),
         ),
     )
-
-
-class _Stop(Exception):
-    """Stops a drawing where it would lower (`_lowered`)."""
-
-
-def _lowered(drawn: Callable[[], object]) -> Graph:
-    """The graph that ``drawn`` lowers first, as `draw` hands it to `lower`,
-    stopped there, before any solve."""
-    found: list[Graph] = []
-
-    def lowering(*args: Any, **kwargs: Any) -> Any:
-        graph = kwargs["graph"] if "graph" in kwargs else args[1]
-        found.append(graph)
-        raise _Stop
-
-    with mock.patch("ledare.layout.routing.pictures.expansion.lower", lowering):
-        try:
-            drawn()
-        except _Stop:
-            pass
-    (graph,) = found
-    return graph
 
 
 class GraphMessagesTest(unittest.TestCase):
@@ -497,20 +472,6 @@ class GraphMessagesTest(unittest.TestCase):
         self.assert_both_ways(
             Graph((), (), withins=(Within("c", "s", "row", "left", ("m1",)),))
         )
-
-    def test_every_picture_fixtures_graph_goes_both_ways(self) -> None:
-        # Each fixture's graph as `draw` hands it to `lower`, on both PDKs,
-        # expanded and stopped there.
-        count = 0
-        for family in fixture_goldens.FAMILIES:
-            for fixture in fixture_goldens.fixtures(family):
-                for pdk in fixture_goldens.PDKS:
-                    with self.subTest(family=family, fixture=fixture.name, pdk=pdk):
-                        self.assert_both_ways(
-                            _lowered(lambda f=fixture, p=pdk: f.drawn(p))
-                        )
-                        count += 1
-        self.assertGreater(count, 0)
 
 
 if __name__ == "__main__":

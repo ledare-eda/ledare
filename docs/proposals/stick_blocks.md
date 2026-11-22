@@ -2292,14 +2292,35 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   `expansion.lower`, and `//framework_tests:derived_gaps_test` and the cases'
   tests import it there; the recorder records the lowering's package and the
   cases'; `tool_limits_visible` drops the pictures' package from the libraries
-  that it asks of. A case meets a tie that the order of the shapes drawn before
-  the routing would break, so that `shapes_before_test`'s reversed drawing
-  exercises the property that [the replay](#the-replay-of-7ds-faults)'s second
-  fault retired to it. *Acceptance:* the pictures' package is reached only from
+  that it asks of. *Acceptance:* the pictures' package is reached only from
   itself,
   `bazel query 'rdeps(//..., //ledare/layout/routing/pictures/...) except //ledare/layout/routing/pictures/...'`
-  empty; that case fails `shapes_before_test` under the replay's mutation 2a or
-  2b; `//ledare/...` and `//framework_tests/...` pass.
+  empty; `//ledare/...` and `//framework_tests/...` pass.
+
+- **7f2. A case that meets a tie of the shapes' order: retired.** It was to add
+  a case that meets a tie that the order of the shapes drawn before the routing
+  would break, so that `shapes_before_test`'s reversed drawing exercises the
+  property that [the replay](#the-replay-of-7ds-faults)'s second fault retired
+  to it. *The evidence (7f):*
+
+  - Every case, the 40 targets of every family on both PDKs, was drawn with the
+    shapes in reverse under mutation 2a and under 2b. The reversed drawings
+    never differ from the first, so no case meets such a tie on today's
+    lowering. Five cases, the capacitors' `over` on both PDKs and the landings'
+    `between` on both and `beyond` on gf180mcuD, fail the test's last check
+    under either mutation and without one: their derived gaps are the gaps that
+    they were placed at, so their rows stand where they stood, which that check
+    assumes they don't.
+  - The pictures meet no such tie either, so 7h deletes no test that holds it.
+
+  *Why no case was written:* the tie that decisions/routing.md's graph's order
+  leaves to the shapes' keys is between pads' sides ("Then the pads' sides, by
+  members, ..."). Where the cases' pads take sides of shapes drawn before the
+  routing (the frames' top and bottom, the crossings' quad), each via takes the
+  same side of all its shapes, so their order never decides a tie. And every
+  arrangement that could force one, a landing whose free place brings its pad
+  near two such shapes too close together for it to stand between them, ran the
+  row's routing into the rail that its landing sits on.
 
 - **7g. The decisions that outlive the pictures, moved.** Docs only
   ([The docs](#the-docs)): the entries that still hold move out of "Routing
@@ -2349,8 +2370,9 @@ tests knowing that the cases' catch them too.
    (ledare/layout/routing/lowering/graph_order.rs), every shape drawn before the
    routing given one key (2a), or keyed where it stands in the layout's frame
    (2b), neither fails a test on either set: on today's lowering no case, nor
-   any picture, meets a tie that those keys break. The test holds the property
-   for the tie that a case comes to meet, and 7f adds a case that meets one.
+   any picture, meets a tie that those keys break. The fault is closed: the test
+   holds the property as a guard for a tie that a case may come to meet, none
+   meeting one today (7f2, retired with its evidence).
 
 3. **A derivation that reads a stated gap: replayed.** The mutation, in
    ledare/layout/layout.py: `Layout.place_rows` and `Layout.place_frames` each

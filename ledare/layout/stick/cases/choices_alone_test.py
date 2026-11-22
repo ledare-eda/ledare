@@ -17,9 +17,8 @@ orders, and on stacks of rows with gaps that the lowering may widen.
 
 Its cases are the pictures' list's, each with its inventory measured anew
 on the case (proposals/stick_blocks.md, 7d); choices_alone_sharding_test.py
-holds that the buckets deal every choice to one shard. It imports
-derived_gaps.py from the pictures' package, where it is until 7f moves it,
-and its arguments give the diagrams and Stick's programs
+holds that the buckets deal every choice to one shard. Its
+arguments give the diagrams and Stick's programs
 (fixture_goldens.configured).
 """
 
@@ -30,7 +29,7 @@ import unittest
 from collections.abc import Callable, Sequence
 
 from ledare.layout.layout import Layout, Stated
-from ledare.layout.routing.pictures.derived_gaps import (
+from ledare.layout.routing.derived_gaps import (
     Gaps,
     chosen,
     compared,

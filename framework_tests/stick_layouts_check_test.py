@@ -63,8 +63,8 @@ from python.runfiles import runfiles
 from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
 from ledare.layout import block_golden, fingers, golden
+from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowered import DrawnGraph
-from ledare.layout.routing.pictures.derived_gaps import points_unlike
 
 # What the test says where a variant differs from the list, which a change
 # that is meant to change it edits by hand.

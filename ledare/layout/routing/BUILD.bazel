@@ -131,8 +131,6 @@ py_test(
         ":ir",
         "//ledare/layout",
         "//ledare/layout:cells",
-        "//ledare/layout/routing/pictures",
-        "//ledare/layout/routing/pictures:fixture_goldens",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
@@ -167,6 +165,25 @@ py_library(
         "//ledare/schematic",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The gaps between a layout's rows as a lowering placed them, and the layout
+# drawn again with them pinned, and with what its lowerings reported of their
+# choices pinned (pins.py): for the tests that derived gaps draw the cells
+# that they draw stated, the cases' (ledare/layout/stick/cases) and
+# framework_tests's of the blocks' layouts (derived_gaps.py).
+py_library(
+    name = "derived_gaps",
+    testonly = True,
+    srcs = ["derived_gaps.py"],
+    deps = [
+        ":pins",
+        ":routing",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placement",
     ],
 )
 

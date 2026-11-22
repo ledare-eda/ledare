@@ -19,8 +19,7 @@ via1, m1 and m2). No diagram's word states a distance yet (proposals/stick_colum
 step 4), so the test adds them to the graph that the expansion gives, where
 `lowered.lower` takes it.
 
-It imports derived_gaps.py from the pictures' package, where it is until
-step 7f moves it (proposals/stick_blocks.md). Its arguments give the
+It imports derived_gaps.py from ledare/layout/routing. Its arguments give the
 diagrams and Stick's programs (fixture_goldens.configured).
 """
 
@@ -36,12 +35,12 @@ from unittest import mock
 
 from ledare.layout.layout import Layout
 from ledare.layout.routing import lowered
-from ledare.layout.routing.graph import Distance, Graph
-from ledare.layout.routing.lowered import DrawnGraph
-from ledare.layout.routing.pictures.derived_gaps import (
+from ledare.layout.routing.derived_gaps import (
     compared,
     ways_taken,
 )
+from ledare.layout.routing.graph import Distance, Graph
+from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.stick.cases import fixture_goldens
 from tools.python import sharded_unittest
 

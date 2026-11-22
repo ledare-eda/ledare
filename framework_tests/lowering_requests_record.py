@@ -5,8 +5,10 @@ nothing runs it in `//...`:
     bazel run //framework_tests:lowering_requests_record -- --output=<dir>
 
 The output's path is relative to where `bazel run` was invoked. Each test
-of the lowering's and the pictures' packages, run in this process, is an
-entry of each that lowers, `<dir>/tests/<test's id>.binpb`, failing ones
+of the lowering's package and of Ledare's cases on Stick
+(ledare/layout/stick/cases), run in this process, is an entry of each that
+lowers, the cases' given the diagrams and Stick's programs that the
+target's arguments give (fixture_goldens.configured), `<dir>/tests/<test's id>.binpb`, failing ones
 included. No block's layout of Python's lowers since the resistor-load
 preamplifier, the last, draws from its stick diagram
 (proposals/stick_blocks.md, step 5): a block's lowerings are its layout
@@ -32,7 +34,7 @@ from ledare.layout.routing.lowering import (
 )
 
 _LOWERING = "ledare.layout.routing.lowering"
-_PICTURES = "ledare.layout.routing.pictures"
+_CASES = "ledare.layout.stick.cases"
 
 
 def _ran(test: str) -> tuple[list[lowering_pb2.LoweringRequest], bool]:
@@ -79,7 +81,7 @@ def full(output: Path) -> int:
         print(f"{output} exists; give a new directory", file=sys.stderr)
         return 2
     (output / "tests").mkdir(parents=True)
-    for package in (_LOWERING, _PICTURES):
+    for package in (_LOWERING, _CASES):
         for test in _tests(package):
             requests, _ = _ran(test)
             if requests:
@@ -91,7 +93,17 @@ def full(output: Path) -> int:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--output", required=True, help="the entries' directory")
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--diagrams",
+        nargs="+",
+        default=[],
+        help="the cases' diagrams, by their rlocation paths",
+    )
+    args, stick = parser.parse_known_args(argv)
+    # The cases' files, as each of their tests is given them.
+    from ledare.layout.stick.cases import fixture_goldens
+
+    fixture_goldens.configured([*(f"--diagram={d}" for d in args.diagrams), *stick])
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     return full(here / args.output)
 

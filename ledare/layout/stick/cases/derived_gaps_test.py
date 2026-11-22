@@ -20,8 +20,7 @@ at its own point, but for the cases that `LEVELS_UNLIKE` lists, which it
 holds to the list both ways, and draws each node at that pass's point,
 with no exception.
 
-It imports derived_gaps.py from the pictures' package, where it is until
-step 7f moves it (proposals/stick_blocks.md). Its arguments give the
+It imports derived_gaps.py from ledare/layout/routing. Its arguments give the
 diagrams and Stick's programs (fixture_goldens.configured).
 """
 
@@ -33,7 +32,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from ledare.layout.layout import Layout
-from ledare.layout.routing.pictures.derived_gaps import (
+from ledare.layout.routing.derived_gaps import (
     candidates_found,
     chosen,
     compared,
