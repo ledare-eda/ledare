@@ -283,14 +283,18 @@ rust_test(
 # (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
 # beside it.
 # The fixtures that fixtures_test expands on gf180mcuD, each with its
-# parameters; strap_pins_drawn.stk and strap_width_rows.stk, diagrams of both
-# PDKs that the lowered and drawing tests take on each, aren't.
+# parameters; strap_pins_drawn.stk, strap_width_rows.stk and
+# strap_span_drawn.stk, diagrams of both PDKs that the lowered and drawing
+# tests take on each, and strap_span_parent.stk, which places the latter's
+# cell, aren't.
 _FIXTURES = [
     fixture.removesuffix(".stk")
     for fixture in glob(
         ["fixtures/*.stk"],
         exclude = [
             "fixtures/strap_pins_drawn.stk",
+            "fixtures/strap_span_drawn.stk",
+            "fixtures/strap_span_parent.stk",
             "fixtures/strap_width_rows.stk",
         ],
     )
@@ -596,6 +600,7 @@ _LOWERED = [
     "strap_width_rows",
     "strap_pin_mim",
     "strap_pins",
+    "strap_span_joined",
     "straps",
     "substrate_tie",
     "terminals",
@@ -825,6 +830,46 @@ py_test(
     deps = [
         "//ledare:units",
         "//ledare/layout",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A strap's pin between columns landed among bracketed sets, the run's own
+# piece, 3 um wide by the strap's own `width`,
+# drawn to `Layout.finish` in the test's process, and a parent that lands a
+# wire on it, on gf180mcuD and sky130A, each with the order completion's
+# rule and with it reversed (strap_span_drawn_test.py). Small: eight
+# drawings of two resistors and a cell.
+py_test(
+    name = "strap_span_drawn_test",
+    size = "small",
+    srcs = ["strap_span_drawn_test.py"],
+    args = [
+        "--stick_declarations=$(rlocationpath :stick_declarations)",
+        "--stick_expand=$(rlocationpath :stick_expand)",
+        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--child=$(rlocationpath fixtures/strap_span_drawn.stk)",
+        "--parent=$(rlocationpath fixtures/strap_span_parent.stk)",
+    ],
+    data = [
+        "fixtures/strap_span_drawn.stk",
+        "fixtures/strap_span_parent.stk",
+        ":expansion_test_descriptors",
+        ":stick_declarations",
+        ":stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

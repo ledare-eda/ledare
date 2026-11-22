@@ -9488,6 +9488,45 @@ provenance:
   row.ground: strap_pins.stk:16:17: the bound of `ground`, as the rows place it
   row.top: strap_pins.stk:12:17: the bound of `top`, as the rows place it
 
+== strap_span_joined.stk
+nodes:
+  boundary a.bottom on m3 side BOTTOM
+  boundary b.bottom on m3 side BOTTOM
+  pin chain.R1.b source chain.R1.b native_area off
+  via strap.mid.chain-b/chain.R1.b.via m1 to m2 at chain.R1.b
+  pin chain.R2.a source chain.R2.a native_area off
+  via strap.mid.chain-b/chain.R2.a.via m1 to m2 at chain.R2.a
+  via a@strap.mid.chain-b m2 to m3 on strap.mid.chain-b/chain.R1.b.via strap.mid.chain-b/chain.R2.a.via
+  via b@strap.mid.chain-b m2 to m3 on strap.mid.chain-b/chain.R1.b.via strap.mid.chain-b/chain.R2.a.via
+segments:
+  a/bottom-chain on m3: a.bottom up to a@strap.mid.chain-b
+  b/bottom-chain on m3: b.bottom up to b@strap.mid.chain-b
+  strap.mid.chain-b/chain.R1.b-chain.R2.a on m2: strap.mid.chain-b/chain.R1.b.via right to strap.mid.chain-b/chain.R2.a.via
+accesses:
+exports:
+  mid at strap.mid.chain-b/chain.R1.b-chain.R2.a
+orders:
+  left_of(a, b)/a/bottom-chain/b/bottom-chain: a/bottom-chain left of b/bottom-chain on m3, own, labelled left_of(a, b)
+withins:
+  left_end(chain), a, right_end(chain)/a/bottom-chain: a/bottom-chain within row.chain, by its points, labelled left_end(chain), a, right_end(chain)
+  left_end(chain), b, right_end(chain)/b/bottom-chain: b/bottom-chain within row.chain, by its points, labelled left_end(chain), b, right_end(chain)
+provenance:
+  a.bottom: strap_span_joined.stk:6:17: the end of `a` at the cell's bottom edge
+  b.bottom: strap_span_joined.stk:7:17: the end of `b` at the cell's bottom edge
+  chain.R1.b: strap_span_joined.stk:14:31: one of `chain`'s terminals of "mid"
+  strap.mid.chain-b/chain.R1.b.via: strap_span_joined.stk:14:31: the via of the strap strap.mid.chain-b on one of `chain`'s terminals of "mid"
+  chain.R2.a: strap_span_joined.stk:14:31: one of `chain`'s terminals of "mid"
+  strap.mid.chain-b/chain.R2.a.via: strap_span_joined.stk:14:31: the via of the strap strap.mid.chain-b on one of `chain`'s terminals of "mid"
+  a@strap.mid.chain-b: strap_span_joined.stk:14:55: the landing of `a` on the strap strap.mid.chain-b among the sets in its brackets
+  b@strap.mid.chain-b: strap_span_joined.stk:14:58: the landing of `b` on the strap strap.mid.chain-b among the sets in its brackets
+  a/bottom-chain: strap_span_joined.stk:6:17: a piece of `a`
+  b/bottom-chain: strap_span_joined.stk:7:17: a piece of `b`
+  strap.mid.chain-b/chain.R1.b-chain.R2.a: strap_span_joined.stk:14:17: a piece of the strap strap.mid.chain-b
+  left_of(a, b)/a/bottom-chain/b/bottom-chain: strap_span_joined.stk:7:17: the order of `a` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
+  left_end(chain), a, right_end(chain)/a/bottom-chain: strap_span_joined.stk:6:17: the hold of `a` within the width of `chain`, as `columns` writes it between the band's ends
+  left_end(chain), b, right_end(chain)/b/bottom-chain: strap_span_joined.stk:7:17: the hold of `b` within the width of `chain`, as `columns` writes it between the band's ends
+  row.chain: strap_span_joined.stk:11:17: the bound of `chain`, as the rows place it
+
 == strap_width.stk
 nodes:
   via va@t m2 to m3
@@ -9554,10 +9593,9 @@ segments:
   a/bottom-chain on m3: a.bottom up to a@strap.mid.chain-b
   b/bottom-chain on m3: b.bottom up to b@strap.mid.chain-b
   strap.mid.chain-b/chain.R1.b-chain.R2.a on m2: strap.mid.chain-b/chain.R1.b.via right to strap.mid.chain-b/chain.R2.a.via, 1000 nm wide
-  strap.mid.chain-b/a-b on m2: a@strap.mid.chain-b right to b@strap.mid.chain-b, 1000 nm wide
 accesses:
 exports:
-  mid at strap.mid.chain-b/a-b
+  mid at strap.mid.chain-b/chain.R1.b-chain.R2.a
 orders:
   left_of(a, b)/a/bottom-chain/b/bottom-chain: a/bottom-chain left of b/bottom-chain on m3, own, labelled left_of(a, b)
 withins:
@@ -9575,7 +9613,6 @@ provenance:
   a/bottom-chain: strap_width_span.stk:6:17: a piece of `a`
   b/bottom-chain: strap_width_span.stk:7:17: a piece of `b`
   strap.mid.chain-b/chain.R1.b-chain.R2.a: strap_width_span.stk:14:17: a piece of the strap strap.mid.chain-b
-  strap.mid.chain-b/a-b: strap_width_span.stk:14:17: the piece of the strap strap.mid.chain-b between `a` and `b`, its pin
   left_of(a, b)/a/bottom-chain/b/bottom-chain: strap_width_span.stk:7:17: the order of `a` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
   left_end(chain), a, right_end(chain)/a/bottom-chain: strap_width_span.stk:6:17: the hold of `a` within the width of `chain`, as `columns` writes it between the band's ends
   left_end(chain), b, right_end(chain)/b/bottom-chain: strap_width_span.stk:7:17: the hold of `b` within the width of `chain`, as `columns` writes it between the band's ends

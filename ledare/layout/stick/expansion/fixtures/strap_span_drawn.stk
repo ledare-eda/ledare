@@ -1,0 +1,31 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body),
+                a := column("mid", to = "bottom"),
+                b := column("mid", to = "bottom"),
+                right_end(chain, body),
+                vss_col := column("vss", width = 600, to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                chain := resistors("R1 R2", body := rail("vss"), turned = ["R1"]),
+            ],
+            straps = [
+                strap("outp", contacts(chain, "outp"), pin = True),
+                strap(
+                    "mid",
+                    [contacts(chain, "mid"), a, b],
+                    layer = "m2",
+                    width = 3000,
+                    pin = [a, b],
+                ),
+                strap("vss", contacts(chain, "vss"), vss_col, layer = "m2"),
+                strap("vss", body, vss_col, layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        leave_open("m2", "m3", "m4", why = "the parent's straps land on its pins over it"),
+    ],
+)

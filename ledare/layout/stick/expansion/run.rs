@@ -153,6 +153,9 @@ pub(super) struct Made {
     pub runs: Vec<Vec<usize>>,
     pub metal: BTreeSet<String>,
     pub pins: BTreeMap<String, Id>,
+    /// The columns landed among the sets in its brackets, each with the
+    /// two stops that it lands between (`Via.on`).
+    pub landed: Vec<(Id, String, String)>,
 }
 
 /// The straight runs of a run's pieces, `sized`, as the lowering sizes
@@ -1252,12 +1255,17 @@ impl<'a> Expander<'a> {
                 pins.insert(pin.clone(), band);
             }
         }
+        let columns_landed = landed
+            .iter()
+            .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
+            .collect();
         let made = Made {
             stops: Vec::new(),
             runs: straight(&sized),
             pieces,
             metal: on_metal,
             pins,
+            landed: columns_landed,
         };
         // Each landing among the sets in brackets stands on one straight
         // run of the run as made, which holds both nodes that it lands
