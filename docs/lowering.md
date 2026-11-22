@@ -1151,6 +1151,16 @@ between other items), 81 choices of vias' cuts, 15 gaps between rows, 848 pads'
 sides of shapes and 8 places by matched groups' gates: state an order between
 two items, a via's cuts or a gap in nm".
 
+A client names the graph's things in a failure's words by its own places, and
+adds notes after them, as Stick's drawing step does at a diagram's places
+(ledare/layout/stick/diagram.py, `located`): `ConstraintError.located` and
+`noted`, `Unproven.located`, `Unanchored.located` and `BoxDependent.located`,
+each name given to the client's `locate`, and `WorkLimit.noted`, whose words
+name nothing, so that the client lists what its pass left open after them. Each
+gives the failure of the same class with the same records and limits; a name in
+a statement that a reason quotes keeps its words, and the lowering's message
+refuses such a failure as the client's (`messages.failure_of`).
+
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A
 run meets its layer's minimum area with the pads at its ends, which are one

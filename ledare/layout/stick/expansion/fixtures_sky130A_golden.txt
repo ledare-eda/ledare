@@ -20,7 +20,12 @@ provenance:
   c/bottom-t: cells_mixed_layers.stk:13:17: a piece of `c`
   t.bias/mixed.XK.p-c: cells_mixed_layers.stk:19:41: a piece of the wire of "bias" on `t`
   left_end(mixed), c, right_end(mixed)/c/bottom-t: cells_mixed_layers.stk:13:17: the hold of `c` within the width of `mixed`, as `columns` writes it between the band's ends
+  native.mixed.XK.p: cells_mixed_layers.stk:17:17: the support of one of `mixed`'s pins of "bias", as the rows place it
+  native.mixed.XV.s: cells_mixed_layers.stk:17:17: the support of one of `mixed`'s pins of "vss", as the rows place it
+  native.mixed.XV.h: cells_mixed_layers.stk:17:17: the support of one of `mixed`'s pins of "mid", as the rows place it
+  native.mixed.XV.d: cells_mixed_layers.stk:17:17: the support of one of `mixed`'s pins of "tail", as the rows place it
   row.mixed: cells_mixed_layers.stk:17:17: the bound of `mixed`, as the rows place it
+  metal.mixed.XK.0: cells_mixed_layers.stk:17:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_across.stk
 nodes:
@@ -36,7 +41,12 @@ provenance:
   c@strap.bias.planks-c: cells_unordered_across.stk:26:32: the pin of `c` on one of `planks`'s pins of "bias", which it stands on on its own metal, m3
   c/bottom-planks: cells_unordered_across.stk:13:17: a piece of `c`
   left_end(planks), c, right_end(planks)/c/bottom-planks: cells_unordered_across.stk:13:17: the hold of `c` within the width of `planks`, as `columns` writes it between the band's ends
+  native.planks.XK.p: cells_unordered_across.stk:22:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_across.stk:22:17: the bound of `planks`, as the rows place it
+  metal.planks.XK.0: cells_unordered_across.stk:22:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
+  native.wide.X5.p.0: cells_unordered_across.stk:23:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  native.wide.X5.p.1: cells_unordered_across.stk:23:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  row.wide: cells_unordered_across.stk:23:17: the bound of `wide`, as the rows place it
 
 == cells_unordered_beside.stk
 nodes:
@@ -60,7 +70,11 @@ provenance:
   t.bias/c-planks.XK.p: cells_unordered_beside.stk:19:41: a piece of the wire of "bias" on `t`
   left_of(c, planks)/c/bottom-t/row.planks: cells_unordered_beside.stk:12:17: the order of `c` left of the left end of `planks`, as `columns` writes them
   above(t, wide)/t.bias/c-planks.XK.p/row.wide: cells_unordered_beside.stk:19:30: the order of `t` above `wide`, the nearest band below its row `planks`
+  native.planks.XK.p: cells_unordered_beside.stk:17:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_beside.stk:17:17: the bound of `planks`, as the rows place it
+  metal.planks.XK.0: cells_unordered_beside.stk:17:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
+  native.wide.X5.p.0: cells_unordered_beside.stk:21:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  native.wide.X5.p.1: cells_unordered_beside.stk:21:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_beside.stk:21:17: the bound of `wide`, as the rows place it
 
 == cells_unordered_filled.stk
@@ -74,6 +88,9 @@ provenance:
   c.top: cells_unordered_filled.stk:5:17: the end of `c` at the cell's top edge
   c.bottom: cells_unordered_filled.stk:5:17: the end of `c` at the cell's bottom edge
   c/bottom-top: cells_unordered_filled.stk:5:17: a piece of `c`
+  native.wide.X5.p.0: cells_unordered_filled.stk:10:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  native.wide.X5.p.1: cells_unordered_filled.stk:10:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  row.wide: cells_unordered_filled.stk:10:17: the bound of `wide`, as the rows place it
 
 == cells_unordered_over.stk
 nodes:
@@ -120,5 +137,22 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cells_unordered_over.stk:16:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: cells_unordered_over.stk:16:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: cells_unordered_over.stk:6:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
-  row.ground: cells_unordered_over.stk:17:17: the bound of `ground`, as the rows place it
+  native.pair.inn.gate.0: cells_unordered_over.stk:15:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: cells_unordered_over.stk:15:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: cells_unordered_over.stk:15:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: cells_unordered_over.stk:15:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: cells_unordered_over.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: cells_unordered_over.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: cells_unordered_over.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
   row.pair: cells_unordered_over.stk:15:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: cells_unordered_over.stk:15:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: cells_unordered_over.stk:15:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: cells_unordered_over.stk:15:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: cells_unordered_over.stk:15:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: cells_unordered_over.stk:15:17: the metal on "tail" of `pair`, as the rows place it
+  native.ground.rail: cells_unordered_over.stk:17:17: the rail of `ground`, as the rows place it
+  row.ground: cells_unordered_over.stk:17:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: cells_unordered_over.stk:17:17: the metal on "vss" of `ground`, as the rows place it
+  native.wide.X5.p.0: cells_unordered_over.stk:18:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  native.wide.X5.p.1: cells_unordered_over.stk:18:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  row.wide: cells_unordered_over.stk:18:17: the bound of `wide`, as the rows place it

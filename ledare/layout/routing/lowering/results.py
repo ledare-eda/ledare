@@ -22,7 +22,7 @@ caller's types (`DrawnGraph`) is the caller's."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
@@ -38,7 +38,11 @@ from ledare.layout.choices import RoomVia as RoomVia
 from ledare.layout.choices import SideTaken as SideTaken
 from ledare.layout.routing.graph import AccessBound
 from ledare.layout.routing.lowering.failures import Lacking, Pass, Spent, unproven
-from ledare.layout.routing.lowering.metric import Conflict, UnspecifiedGeometry
+from ledare.layout.routing.lowering.metric import (
+    Conflict,
+    UnspecifiedGeometry,
+    named_like,
+)
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 
@@ -260,7 +264,10 @@ class Unproven(UnspecifiedGeometry):
     pair whose every relation the differences ruled out, that pair
     (``ruled_out``, None where they aren't), whose rows its text says in
     place of the advice to add an order; rendered from them alone
-    (`failures.unproven`)."""
+    (`failures.unproven`), its graph's names named by ``locate``, a
+    client's, where given, and then a client's ``notes``, as a conflict's
+    are (`metric.ConstraintError`): what a client adds, which the lowering
+    never raises (``plain``, `located`)."""
 
     def __init__(
         self,
@@ -268,12 +275,41 @@ class Unproven(UnspecifiedGeometry):
         lacks: Sequence[Lack],
         others: int = 0,
         ruled_out: RuledOut | None = None,
+        *,
+        locate: Callable[[str], str] | None = None,
+        notes: Sequence[str] = (),
     ) -> None:
-        super().__init__(unproven(lacking, others, ruled_out))
+        super().__init__(
+            "\n".join((unproven(lacking, others, ruled_out, locate), *notes))
+        )
         self.lacking = lacking
         self.lacks = tuple(lacks)
         self.others = others
         self.ruled_out = ruled_out
+        self.notes = tuple(notes)
+        self._locate = locate
+
+    @property
+    def plain(self) -> bool:
+        """Whether it holds what the lowering raises it with alone: nothing
+        that names its graph's things, nor notes, which a client adds."""
+        return self._locate is None and not self.notes
+
+    def located(
+        self, locate: Callable[[str], str], notes: Sequence[str] = ()
+    ) -> Unproven:
+        """The same failure, its records and the limits that it names
+        (`metric.named_like`), with its graph's names named by ``locate``,
+        as a client places them, and ``notes`` after its text."""
+        found = Unproven(
+            self.lacking,
+            self.lacks,
+            self.others,
+            self.ruled_out,
+            locate=locate,
+            notes=notes,
+        )
+        return named_like(found, self).with_traceback(self.__traceback__)
 
 
 @dataclass(frozen=True)

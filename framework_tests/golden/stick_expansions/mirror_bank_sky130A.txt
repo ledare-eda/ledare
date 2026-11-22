@@ -1540,18 +1540,90 @@ provenance:
   right_end(tap1)/strap.vss.tap1-vss/tap1: mirror_bank.stk:98:17: the landing strap.vss.tap1-vss/tap1 held at `tap1`'s right end, as the rows place it
   right_end(tap0)/strap.vss.tap0-vss/tap0: mirror_bank.stk:100:17: the landing strap.vss.tap0-vss/tap0 held at `tap0`'s right end, as the rows place it
   native.tap3.rail: mirror_bank.stk:21:17: the rail of `tap3`, as the rows place it
-  native.tap2.rail: mirror_bank.stk:38:17: the rail of `tap2`, as the rows place it
-  native.tap1.rail: mirror_bank.stk:73:17: the rail of `tap1`, as the rows place it
-  native.tap0.rail: mirror_bank.stk:90:17: the rail of `tap0`, as the rows place it
   row.tap3: mirror_bank.stk:21:17: the bound of `tap3`, as the rows place it
+  metal.tap3.vss: mirror_bank.stk:21:17: the metal on "vss" of `tap3`, as the rows place it
+  native.r5.ibias.gate.0: mirror_bank.stk:23:17: the support of one of `r5`'s gate straps of "ibias", as the rows place it
+  native.r5.outd.sd.1: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "outd", as the rows place it
+  native.r5.outd.sd.2: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "outd", as the rows place it
+  native.r5.outd.sd.3: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "outd", as the rows place it
+  native.r5.vss.sd.4: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.vss.sd.5: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.vss.sd.6: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "vss", as the rows place it
+  native.r5.vss.sd.7: mirror_bank.stk:23:17: the support of one of `r5`'s contacts of "vss", as the rows place it
   row.r5: mirror_bank.stk:23:17: the bound of `r5`, as the rows place it
+  metal.r5.ibias: mirror_bank.stk:23:17: the metal on "ibias" of `r5`, as the rows place it
+  metal.r5.outd: mirror_bank.stk:23:17: the metal on "outd" of `r5`, as the rows place it
+  metal.r5.vss: mirror_bank.stk:23:17: the metal on "vss" of `r5`, as the rows place it
+  native.r4.ibias.gate.0: mirror_bank.stk:31:17: the support of one of `r4`'s gate straps of "ibias", as the rows place it
+  native.r4.outc.sd.1: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "outc", as the rows place it
+  native.r4.outc.sd.2: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "outc", as the rows place it
+  native.r4.outd.sd.3: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "outd", as the rows place it
+  native.r4.vss.sd.4: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.vss.sd.5: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.vss.sd.6: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "vss", as the rows place it
+  native.r4.vss.sd.7: mirror_bank.stk:31:17: the support of one of `r4`'s contacts of "vss", as the rows place it
   row.r4: mirror_bank.stk:31:17: the bound of `r4`, as the rows place it
+  metal.r4.ibias: mirror_bank.stk:31:17: the metal on "ibias" of `r4`, as the rows place it
+  metal.r4.outc: mirror_bank.stk:31:17: the metal on "outc" of `r4`, as the rows place it
+  metal.r4.outd: mirror_bank.stk:31:17: the metal on "outd" of `r4`, as the rows place it
+  metal.r4.vss: mirror_bank.stk:31:17: the metal on "vss" of `r4`, as the rows place it
+  native.tap2.rail: mirror_bank.stk:38:17: the rail of `tap2`, as the rows place it
   row.tap2: mirror_bank.stk:38:17: the bound of `tap2`, as the rows place it
+  metal.tap2.vss: mirror_bank.stk:38:17: the metal on "vss" of `tap2`, as the rows place it
+  native.r3.ibias.gate.0: mirror_bank.stk:40:17: the support of one of `r3`'s gate straps of "ibias", as the rows place it
+  native.r3.ibias.sd.1: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "ibias", as the rows place it
+  native.r3.outa.sd.2: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "outa", as the rows place it
+  native.r3.outb.sd.3: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "outb", as the rows place it
+  native.r3.vss.sd.4: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.vss.sd.5: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.vss.sd.6: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "vss", as the rows place it
+  native.r3.vss.sd.7: mirror_bank.stk:40:17: the support of one of `r3`'s contacts of "vss", as the rows place it
   row.r3: mirror_bank.stk:40:17: the bound of `r3`, as the rows place it
+  metal.r3.ibias: mirror_bank.stk:40:17: the metal on "ibias" of `r3`, as the rows place it
+  metal.r3.outa: mirror_bank.stk:40:17: the metal on "outa" of `r3`, as the rows place it
+  metal.r3.outb: mirror_bank.stk:40:17: the metal on "outb" of `r3`, as the rows place it
+  metal.r3.vss: mirror_bank.stk:40:17: the metal on "vss" of `r3`, as the rows place it
+  native.r2.ibias.gate.0: mirror_bank.stk:57:17: the support of one of `r2`'s gate straps of "ibias", as the rows place it
+  native.r2.ibias.sd.1: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "ibias", as the rows place it
+  native.r2.outa.sd.2: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "outa", as the rows place it
+  native.r2.outb.sd.3: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "outb", as the rows place it
+  native.r2.vss.sd.4: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.vss.sd.5: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.vss.sd.6: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "vss", as the rows place it
+  native.r2.vss.sd.7: mirror_bank.stk:57:17: the support of one of `r2`'s contacts of "vss", as the rows place it
   row.r2: mirror_bank.stk:57:17: the bound of `r2`, as the rows place it
+  metal.r2.ibias: mirror_bank.stk:57:17: the metal on "ibias" of `r2`, as the rows place it
+  metal.r2.outa: mirror_bank.stk:57:17: the metal on "outa" of `r2`, as the rows place it
+  metal.r2.outb: mirror_bank.stk:57:17: the metal on "outb" of `r2`, as the rows place it
+  metal.r2.vss: mirror_bank.stk:57:17: the metal on "vss" of `r2`, as the rows place it
+  native.tap1.rail: mirror_bank.stk:73:17: the rail of `tap1`, as the rows place it
   row.tap1: mirror_bank.stk:73:17: the bound of `tap1`, as the rows place it
+  metal.tap1.vss: mirror_bank.stk:73:17: the metal on "vss" of `tap1`, as the rows place it
+  native.r1.ibias.gate.0: mirror_bank.stk:75:17: the support of one of `r1`'s gate straps of "ibias", as the rows place it
+  native.r1.outc.sd.1: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "outc", as the rows place it
+  native.r1.outc.sd.2: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "outc", as the rows place it
+  native.r1.outd.sd.3: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "outd", as the rows place it
+  native.r1.vss.sd.4: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.vss.sd.5: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.vss.sd.6: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "vss", as the rows place it
+  native.r1.vss.sd.7: mirror_bank.stk:75:17: the support of one of `r1`'s contacts of "vss", as the rows place it
   row.r1: mirror_bank.stk:75:17: the bound of `r1`, as the rows place it
+  metal.r1.ibias: mirror_bank.stk:75:17: the metal on "ibias" of `r1`, as the rows place it
+  metal.r1.outc: mirror_bank.stk:75:17: the metal on "outc" of `r1`, as the rows place it
+  metal.r1.outd: mirror_bank.stk:75:17: the metal on "outd" of `r1`, as the rows place it
+  metal.r1.vss: mirror_bank.stk:75:17: the metal on "vss" of `r1`, as the rows place it
+  native.r0.ibias.gate.0: mirror_bank.stk:83:17: the support of one of `r0`'s gate straps of "ibias", as the rows place it
+  native.r0.outd.sd.1: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "outd", as the rows place it
+  native.r0.outd.sd.2: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "outd", as the rows place it
+  native.r0.outd.sd.3: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "outd", as the rows place it
+  native.r0.vss.sd.4: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.vss.sd.5: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.vss.sd.6: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "vss", as the rows place it
+  native.r0.vss.sd.7: mirror_bank.stk:83:17: the support of one of `r0`'s contacts of "vss", as the rows place it
   row.r0: mirror_bank.stk:83:17: the bound of `r0`, as the rows place it
+  metal.r0.ibias: mirror_bank.stk:83:17: the metal on "ibias" of `r0`, as the rows place it
+  metal.r0.outd: mirror_bank.stk:83:17: the metal on "outd" of `r0`, as the rows place it
+  metal.r0.vss: mirror_bank.stk:83:17: the metal on "vss" of `r0`, as the rows place it
+  native.tap0.rail: mirror_bank.stk:90:17: the rail of `tap0`, as the rows place it
   row.tap0: mirror_bank.stk:90:17: the bound of `tap0`, as the rows place it
-  native.r3.vss.sd.5: mirror_bank.stk:121:13: the support of `r3`'s contact r3.vss.sd.5, as the rows place it
-  native.r3.vss.sd.6: mirror_bank.stk:129:13: the support of `r3`'s contact r3.vss.sd.6, as the rows place it
+  metal.tap0.vss: mirror_bank.stk:90:17: the metal on "vss" of `tap0`, as the rows place it

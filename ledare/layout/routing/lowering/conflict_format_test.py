@@ -35,6 +35,18 @@ class ConflictFormatTest(unittest.TestCase):
         self.assertIn("  a (L1C1) after the origin: a >= 0.01 um\n", str(located))
         self.assertIn("  b (L1C2) after a (L1C1): b >= a + 0.02 um\n", str(located))
 
+    def test_a_name_in_a_quoted_statement_keeps_its_words(self) -> None:
+        # A name that a quote opens, an argument of a statement that the
+        # reason quotes, as written; one before a possessive's 's located.
+        reason = "v's end pad, which no_end_pads('n', at='v', why=...) would release"
+        row = Row((("v.y", 1),), 2, None, reason, ("v",))
+        error = ConstraintError.of(Conflict((row,), 5, (1,), 1))
+        located = str(error.located(lambda name: f"{name} (L1C1)"))
+        self.assertIn(
+            "v (L1C1)'s end pad, which no_end_pads('n', at='v', why=...) would release",
+            located,
+        )
+
     def test_an_alignment_is_written_as_one_equality(self) -> None:
         rows = (
             Row((("pin", 1),), 10, None, "pin window lower x"),

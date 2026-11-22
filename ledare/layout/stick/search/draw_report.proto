@@ -92,8 +92,33 @@ message Outcome {
   LimitMet limit_met = 8;
   // What it failed with: the diagnostics, the error's text, DRC's
   // violations by rule or LVS's mismatches, as the harness's failure list
-  // pins them (stick_layouts.py, `Outcome.failure`).
+  // pins them (stick_layouts.py, `Outcome.failure`). A lowering's failure
+  // that names the graph's things in the words of the build's error, each
+  // thing of the diagram's named by its place, as the build's draw step
+  // locates it (ledare/layout/stick/diagram.py, `located`).
   string message = 5;
+  // Of such a failure, each name that its message places, in the order
+  // first named, at its place, for a reader that points at the text, as
+  // the routing view would (proposals/routing_view.md).
+  repeated Place places = 9;
+}
+
+// A name of a lowering's failure at its place in the diagram
+// (ledare/layout/stick/diagram.py, `Placed`).
+message Place {
+  // The name, as the failure's records name it: a graph's, a rows'
+  // object's, or one of the lowering's own variables' or a coordinate's
+  // point.
+  string name = 1;
+  // The text range of what makes it, in bytes of the diagram's file.
+  uint32 start = 2;
+  uint32 end = 3;
+  // Where the range starts: its line and its column, each from 1, the
+  // column in characters.
+  uint32 line = 4;
+  uint32 column = 5;
+  // What it is, in the diagram's words.
+  string what = 6;
 }
 
 // A limit that a lowering met, at its value, and where (lowering.proto's

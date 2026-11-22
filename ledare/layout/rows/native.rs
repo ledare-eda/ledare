@@ -2128,11 +2128,17 @@ fn place_frame(
             "{what} needs one gap per adjacent row pair, from top to bottom"
         ));
     }
-    if gaps.iter().any(StatedGap::wrong) {
-        return refused(format!(
+    if let Some(k) = gaps.iter().position(StatedGap::wrong) {
+        // At the source of the row above the first wrong gap, where the
+        // diagram declares it, its derived source's line, as a row's own
+        // refusal stands: the declarations hold no place of a gap's own.
+        let words = format!(
             "{what} gaps must be nonnegative integer nanometres, or at_least them (auto, \
-             at_least(n))"
-        ));
+             at_least(n)): the gap below {} is {}",
+            rows[k].code(),
+            gaps[k].repr()
+        );
+        return refused(located(&rows[k].source().map(str::to_string), &words));
     }
     let taps: BTreeSet<String> = cells
         .iter()

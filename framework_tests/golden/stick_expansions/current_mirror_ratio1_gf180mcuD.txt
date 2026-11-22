@@ -68,6 +68,16 @@ provenance:
   above(mirror, t_iout)/row.mirror/t_iout.iout/mirror.iout.sd.2-mirror.iout.sd.3: current_mirror.stk:23:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
   above(t_iout, ground)/t_iout.iout/mirror.iout.sd.2-mirror.iout.sd.3/row.ground: current_mirror.stk:23:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
   same_metal(["M1", "M2"], coverage = "equal"): current_mirror.stk:33:9: the statement same_metal(["M1", "M2"], coverage = "equal")
-  native.ground.rail: current_mirror.stk:24:17: the rail of `ground`, as the rows place it
+  native.mirror.iin.gate.0: current_mirror.stk:14:17: the support of one of `mirror`'s gate straps of "iin", as the rows place it
+  native.mirror.iin.sd.1: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "iin", as the rows place it
+  native.mirror.iout.sd.2: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "iout", as the rows place it
+  native.mirror.iout.sd.3: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "iout", as the rows place it
+  native.mirror.vss.sd.4: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "vss", as the rows place it
+  native.mirror.vss.sd.5: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "vss", as the rows place it
   row.mirror: current_mirror.stk:14:17: the bound of `mirror`, as the rows place it
+  metal.mirror.iin: current_mirror.stk:14:17: the metal on "iin" of `mirror`, as the rows place it
+  metal.mirror.iout: current_mirror.stk:14:17: the metal on "iout" of `mirror`, as the rows place it
+  metal.mirror.vss: current_mirror.stk:14:17: the metal on "vss" of `mirror`, as the rows place it
+  native.ground.rail: current_mirror.stk:24:17: the rail of `ground`, as the rows place it
   row.ground: current_mirror.stk:24:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: current_mirror.stk:24:17: the metal on "vss" of `ground`, as the rows place it

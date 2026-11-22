@@ -178,6 +178,27 @@ fn a_refusal_names_the_block_its_process_and_its_diagram() {
              can.\nwhy"
         )
     );
+    // A subcell's rows, by its def's name, never the diagram's file, whose
+    // lines its declarations' sources aren't; and so the rows that it
+    // can't place, as the drawing step says them (`DiagramError`).
+    assert_eq!(
+        refusal(&flags, Some("ringed"), "why"),
+        format!(
+            "The layout of {BLOCK} on gf180mcuD can't be drawn from its stick diagram's \
+             subcell ringed (step rows): nothing that reads the layout can be built until \
+             it can.\nwhy"
+        )
+    );
+    assert_eq!(
+        unplaced(BLOCK, Some("ringed"), "why\n"),
+        format!(
+            "{BLOCK}: the rows that its stick diagram's subcell ringed declares can't be placed:\nwhy"
+        )
+    );
+    assert_eq!(
+        unplaced(BLOCK, None, "why"),
+        format!("{BLOCK}: the rows that its stick diagram declares can't be placed:\nwhy")
+    );
 }
 
 fn mos(name: &str, [d, g, s, b]: [&str; 4]) -> Device {

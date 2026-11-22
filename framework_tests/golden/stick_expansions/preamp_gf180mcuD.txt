@@ -2669,9 +2669,78 @@ provenance:
   left_end(tail), vss_right, right_end(tail)/vss_right/vss-top: preamp.stk:32:17: the hold of `vss_right` within the width of `tail`, as `columns` writes it between the band's ends
   left_end(vss), vss_right, right_end(vss)/vss_right/vss-top: preamp.stk:32:17: the hold of `vss_right` within the width of `vss`, as `columns` writes it between the band's ends
   left_end(tail), tail_right, right_end(tail)/tail_right/t_quad2_tail-t_quad1_tail: preamp.stk:33:17: the hold of `tail_right` within the width of `tail`, as `columns` writes it between the band's ends
-  row.quad1: preamp.stk:56:17: the bound of `quad1`, as the rows place it
-  row.quad2: preamp.stk:70:17: the bound of `quad2`, as the rows place it
-  row.tail: preamp.stk:80:17: the bound of `tail`, as the rows place it
+  native.vdd.rail: preamp.stk:45:17: the rail of `vdd`, as the rows place it
   row.vdd: preamp.stk:45:17: the bound of `vdd`, as the rows place it
+  metal.vdd.vdd: preamp.stk:45:17: the metal on "vdd" of `vdd`, as the rows place it
+  native.load.outn.gate.0: preamp.stk:46:17: the support of one of `load`'s gate straps of "outn", as the rows place it
+  native.load.outp.gate.1: preamp.stk:46:17: the support of one of `load`'s gate straps of "outp", as the rows place it
+  native.load.outn.sd.2: preamp.stk:46:17: the support of one of `load`'s contacts of "outn", as the rows place it
+  native.load.outp.sd.3: preamp.stk:46:17: the support of one of `load`'s contacts of "outp", as the rows place it
+  native.load.vdd.sd.4: preamp.stk:46:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.5: preamp.stk:46:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.6: preamp.stk:46:17: the support of one of `load`'s contacts of "vdd", as the rows place it
   row.load: preamp.stk:46:17: the bound of `load`, as the rows place it
+  metal.load.outn: preamp.stk:46:17: the metal on "outn" of `load`, as the rows place it
+  metal.load.outp: preamp.stk:46:17: the metal on "outp" of `load`, as the rows place it
+  metal.load.vdd: preamp.stk:46:17: the metal on "vdd" of `load`, as the rows place it
+  native.quad1.inn.gate.0: preamp.stk:56:17: the support of one of `quad1`'s gate straps of "inn", as the rows place it
+  native.quad1.inn.gate.1: preamp.stk:56:17: the support of one of `quad1`'s gate straps of "inn", as the rows place it
+  native.quad1.inp.gate.2: preamp.stk:56:17: the support of one of `quad1`'s gate straps of "inp", as the rows place it
+  native.quad1.inp.gate.3: preamp.stk:56:17: the support of one of `quad1`'s gate straps of "inp", as the rows place it
+  native.quad1.outn.sd.4: preamp.stk:56:17: the support of one of `quad1`'s contacts of "outn", as the rows place it
+  native.quad1.outn.sd.5: preamp.stk:56:17: the support of one of `quad1`'s contacts of "outn", as the rows place it
+  native.quad1.outp.sd.6: preamp.stk:56:17: the support of one of `quad1`'s contacts of "outp", as the rows place it
+  native.quad1.outp.sd.7: preamp.stk:56:17: the support of one of `quad1`'s contacts of "outp", as the rows place it
+  native.quad1.tail.sd.8: preamp.stk:56:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.9: preamp.stk:56:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.10: preamp.stk:56:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.11: preamp.stk:56:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  native.quad1.tail.sd.12: preamp.stk:56:17: the support of one of `quad1`'s contacts of "tail", as the rows place it
+  row.quad1: preamp.stk:56:17: the bound of `quad1`, as the rows place it
+  metal.quad1.inn: preamp.stk:56:17: the metal on "inn" of `quad1`, as the rows place it
+  metal.quad1.inp: preamp.stk:56:17: the metal on "inp" of `quad1`, as the rows place it
+  metal.quad1.outn: preamp.stk:56:17: the metal on "outn" of `quad1`, as the rows place it
+  metal.quad1.outp: preamp.stk:56:17: the metal on "outp" of `quad1`, as the rows place it
+  metal.quad1.tail: preamp.stk:56:17: the metal on "tail" of `quad1`, as the rows place it
+  native.quad2.inn.gate.0: preamp.stk:70:17: the support of one of `quad2`'s gate straps of "inn", as the rows place it
+  native.quad2.inn.gate.1: preamp.stk:70:17: the support of one of `quad2`'s gate straps of "inn", as the rows place it
+  native.quad2.inp.gate.2: preamp.stk:70:17: the support of one of `quad2`'s gate straps of "inp", as the rows place it
+  native.quad2.inp.gate.3: preamp.stk:70:17: the support of one of `quad2`'s gate straps of "inp", as the rows place it
+  native.quad2.outn.sd.4: preamp.stk:70:17: the support of one of `quad2`'s contacts of "outn", as the rows place it
+  native.quad2.outn.sd.5: preamp.stk:70:17: the support of one of `quad2`'s contacts of "outn", as the rows place it
+  native.quad2.outp.sd.6: preamp.stk:70:17: the support of one of `quad2`'s contacts of "outp", as the rows place it
+  native.quad2.outp.sd.7: preamp.stk:70:17: the support of one of `quad2`'s contacts of "outp", as the rows place it
+  native.quad2.tail.sd.8: preamp.stk:70:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.9: preamp.stk:70:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.10: preamp.stk:70:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.11: preamp.stk:70:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  native.quad2.tail.sd.12: preamp.stk:70:17: the support of one of `quad2`'s contacts of "tail", as the rows place it
+  row.quad2: preamp.stk:70:17: the bound of `quad2`, as the rows place it
+  metal.quad2.inn: preamp.stk:70:17: the metal on "inn" of `quad2`, as the rows place it
+  metal.quad2.inp: preamp.stk:70:17: the metal on "inp" of `quad2`, as the rows place it
+  metal.quad2.outn: preamp.stk:70:17: the metal on "outn" of `quad2`, as the rows place it
+  metal.quad2.outp: preamp.stk:70:17: the metal on "outp" of `quad2`, as the rows place it
+  metal.quad2.tail: preamp.stk:70:17: the metal on "tail" of `quad2`, as the rows place it
+  native.tail.ibias.gate.0: preamp.stk:80:17: the support of one of `tail`'s gate straps of "ibias", as the rows place it
+  native.tail.ibias.sd.1: preamp.stk:80:17: the support of one of `tail`'s contacts of "ibias", as the rows place it
+  native.tail.ibias.sd.2: preamp.stk:80:17: the support of one of `tail`'s contacts of "ibias", as the rows place it
+  native.tail.tail.sd.3: preamp.stk:80:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.4: preamp.stk:80:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.5: preamp.stk:80:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.6: preamp.stk:80:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.7: preamp.stk:80:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.tail.sd.8: preamp.stk:80:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.vss.sd.9: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.10: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.11: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.12: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.13: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.14: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.15: preamp.stk:80:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  row.tail: preamp.stk:80:17: the bound of `tail`, as the rows place it
+  metal.tail.ibias: preamp.stk:80:17: the metal on "ibias" of `tail`, as the rows place it
+  metal.tail.tail: preamp.stk:80:17: the metal on "tail" of `tail`, as the rows place it
+  metal.tail.vss: preamp.stk:80:17: the metal on "vss" of `tail`, as the rows place it
+  native.vss.rail: preamp.stk:83:17: the rail of `vss`, as the rows place it
   row.vss: preamp.stk:83:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: preamp.stk:83:17: the metal on "vss" of `vss`, as the rows place it

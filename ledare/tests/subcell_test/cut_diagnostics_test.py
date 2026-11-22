@@ -13,8 +13,14 @@ refuses, run through stick_layout's declarations and expansion steps as the
 actions run them, on the rows that the build placed of the same
 declarations, and through Stick's programs alone, `stick_declarations`
 writing the derived source under its name and `stick_expand` naming it by
-its file; and cut.stk with the tracks over a subcell in reverse, which its
-drawing step's lowering refuses, its rows placed by `place_rows`.
+its file; cut.stk with the tracks over a subcell in reverse, which its
+drawing step's lowering refuses, its rows placed by `place_rows`; and
+cut.stk with a subcell's rail pinned onto its row, which the subcell's own
+drawing's lowering refuses, and with a gap below 0 stated there, which its
+rows' placement refuses, each through its chain's steps as the build's level
+runs them and through a tool's drawing in its process, naming the subcell's
+derived source. And what those places stand on: cut.stk with a line added to its note, whose subcells' files and
+expansions, each place among them, are the build's, byte for byte.
 
     cut_diagnostics_test --diagram=<rlocation> ... --stick <rlocation>...
 """
@@ -24,6 +30,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,7 +39,14 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram, stick_layout
+from ledare.pdk import pdk_pb2
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import Block
 
 ARGUMENTS = argparse.Namespace()
 
@@ -310,6 +324,340 @@ class DiagnosticsTest(unittest.TestCase):
             )
             self.assertIn("Where the diagram writes them:\nlayout:", message)
             self.assertNotIn("cut.stk:", message)
+
+    def test_a_lowering_failure_of_a_subcell_names_its_derived_source(self) -> None:
+        """`ringed`'s rail pinned onto its row, too near for the track of g
+        between them: its chain's steps, as the build's level runs them,
+        place its rows of its part and expand its derived source, and its
+        own drawing's lowering refuses it, naming each thing of the def's at
+        a line of its derived source, `ringed`, which it quotes, never of
+        cut.stk, the row's metal and the ring's rail, which only the
+        lowering's order completion names, among them at their bands'
+        definitions; and saying that it is the subcell that fails. The tool's
+        drawing in its process (`drawn_with_subcells`) says the same."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            edited = _ringed_with(work, "exact_gap(ring_top, m, 0)")
+            failed, message = _subcell_chain(work, edited)
+            self.assertEqual(failed, "draw")
+            self.assertIn(
+                "can't be drawn from its stick diagram's subcell ringed (step draw)",
+                message,
+            )
+            source = work / "subcells" / "level_1" / "ringed" / "source.stk"
+            words = message.split("\n", 1)[1].rstrip("\n")
+            in_process = _in_process(work, edited)
+            self.assertIsInstance(in_process, ConstraintError)
+            self.assertEqual(str(in_process), words)
+            for said in (message, words):
+                self.assertIn("Where the diagram writes them:\nringed:", said)
+                self.assertNotIn("cut.stk:", said)
+                for name, band in (
+                    ("metal.m.d", "m := row("),
+                    ("native.ring_top.rail", "ring_top := rail("),
+                ):
+                    at = _at(source, band)
+                    self.assertIn(f"{name} ({at})", said)
+                    self.assertIn(f"{at}: {name}: ", said)
+            # Each place's line is the derived source's, which it quotes.
+            lines = source.read_text().splitlines()
+            cited = re.findall(r"^ringed:(\d+):\d+: .*\n(.*)$", message, re.MULTILINE)
+            self.assertTrue(cited, message)
+            for line, quoted in cited:
+                self.assertEqual(lines[int(line) - 1], quoted)
+
+    def test_a_rows_refusal_of_a_subcell_names_its_derived_source(self) -> None:
+        """`ringed`'s rail stated a gap of -1 nm above its row, which the
+        rows' placement refuses: its rows' step, as the build's level runs
+        it, names the subcell by its def and the gap at the line of the
+        subcell's derived source that declares the row above it, never
+        cut.stk, whose path the step is given; and the tool's drawing in its
+        process (`drawn_with_subcells`) alike."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            edited = _ringed_with(work, "exact_gap(ring_top, m, -1)")
+            failed, message = _subcell_chain(work, edited)
+            self.assertEqual(failed, "rows")
+            source = work / "subcells" / "level_1" / "ringed" / "source.stk"
+            line = _at(source, "ring_top := rail(").rsplit(":", 1)[0]
+            gap = f"{line}: place_rows gaps must be nonnegative integer nanometres"
+            self.assertIn(
+                "can't be drawn from its stick diagram's subcell ringed (step rows)",
+                message,
+            )
+            self.assertIn(
+                "the rows that its stick diagram's subcell ringed declares can't be placed",
+                message,
+            )
+            self.assertIn(gap, message)
+            self.assertIn("is -1", message)
+            self.assertNotIn("cut.stk", message)
+            in_process = _in_process(work, edited)
+            assert isinstance(in_process, diagram.DiagramError), in_process
+            self.assertEqual(
+                (in_process.stage, in_process.subcell), ("placement", "ringed")
+            )
+            self.assertIn(
+                "the rows that its stick diagram's subcell ringed declares can't be placed",
+                str(in_process),
+            )
+            self.assertIn(gap, str(in_process))
+            self.assertNotIn("cut.stk", str(in_process))
+
+
+def _ringed_with(work: Path, statement: str) -> Path:
+    """cut.stk with `statement` among `ringed`'s statements, saved in
+    `work`."""
+    text = _located(ARGUMENTS.diagram).read_text()
+    statements = '            single_cuts(["d", "g", "s"]),\n            leave_open('
+    assert text.count(statements) == 1
+    edited = work / "cut.stk"
+    edited.write_text(
+        text.replace(statements, f"            {statement},\n" + statements)
+    )
+    return edited
+
+
+def _at(source: Path, start: str) -> str:
+    """`ringed:line:column` of the first line of `source`, a subcell's
+    derived source, whose text starts with `start`, at that start, as the
+    diagnostics name a place."""
+    for line, text in enumerate(source.read_text().splitlines(), 1):
+        if text.strip().startswith(start):
+            return f"ringed:{line}:{len(text) - len(text.lstrip()) + 1}"
+    raise AssertionError(f"{source} has no line that starts with {start}")
+
+
+def _subcell_chain(work: Path, edited: Path) -> tuple[str, str]:
+    """`edited`, cut.stk changed, through the front end and `ringed`'s
+    chain's steps, as the build's level runs them: its rows placed of its
+    part by `place_rows`, its derived source expanded and drawn by
+    stick_layout's steps. Of the first step that fails, its name, "rows",
+    "expand" or "draw", and what it printed; ("", "") where none does."""
+    subcells = work / "subcells"
+    code = stick_layout.main(
+        [
+            "declarations",
+            *_common(edited),
+            f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
+            f"--output={work / 'declarations.binpb'}",
+            f"--statements={work / 'statements.binpb'}",
+            "--subcell-depth=1",
+            f"--subcells={subcells}",
+            f"--parts={work / 'parts'}",
+            f"--source={work / 'source'}",
+        ]
+    )
+    assert code == 0
+    ringed = subcells / "level_1" / "ringed"
+    source, part = ringed / "source.stk", ringed / "part.binpb"
+    rows = work / "rows.binpb"
+    placed = subprocess.run(
+        [
+            str(_located(ARGUMENTS.place_rows)),
+            "--block=//ledare/tests/subcell_test:cut",
+            "--pdk=gf180mcuD",
+            f"--diagram={edited}",
+            f"--descriptors={_located(ARGUMENTS.descriptors)}",
+            f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+            f"--parameters={_located(ARGUMENTS.parameters)}",
+            f"--circuit={_located(ARGUMENTS.circuit)}",
+            f"--pdk-descriptor={_located(ARGUMENTS.pdk_descriptor)}",
+            f"--declarations={ringed / 'declarations.binpb'}",
+            f"--statements={ringed / 'rows_statements.binpb'}",
+            f"--part={part}",
+            f"--output={rows}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if placed.returncode:
+        assert placed.returncode == 1, placed.stdout + placed.stderr
+        return "rows", placed.stderr
+    expanded = work / "expanded.binpb"
+    common = [*_common(source), f"--part={part}"]
+    for step, flags in (
+        (
+            "expand",
+            [
+                f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
+                f"--rows={rows}",
+                f"--output={expanded}",
+                f"--text={work / 'expanded.txt'}",
+            ],
+        ),
+        (
+            "draw",
+            [
+                f"--declarations={ringed / 'declarations.binpb'}",
+                f"--statements={ringed / 'rows_statements.binpb'}",
+                f"--rows={rows}",
+                f"--expanded={expanded}",
+                f"--cells={work / 'cells.binpb'}",
+                f"--drawing={work / 'drawing.binpb'}",
+            ],
+        ),
+    ):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            code = stick_layout.main([step, *common, *flags])
+        if code:
+            return step, said.getvalue()
+    return "", ""
+
+
+def _child_cells(block: Block) -> ChildCells:
+    """The cells of the blocks that `block` places, X1's, as the build's
+    drawing of the subcell `held`, which places it, holds them beside its
+    own (`Layout.cell.library`), as its child's own layout action drew
+    them, which the build gives its steps: each module's cell, and with it
+    the other cells of that Library but held's."""
+    held = cell_pb2.Library.FromString(
+        (_built("_stick_level_1_cells") / "held" / "cells.binpb").read_bytes()
+    )
+    modules = {b.name for b in block.blocks.values()}
+    rest = [c for c in held.cells if c.name != held.top]
+    return ChildCells(
+        [
+            ChildCell.of_library(
+                cell_pb2.Library(pdk=held.pdk, top=c.name, cells=rest),
+                f"{c.name} as the build's drawing of held holds it",
+            )
+            for c in held.cells
+            if c.name in modules
+        ]
+    )
+
+
+def _in_process(work: Path, edited: Path) -> BaseException | None:
+    """What `edited`, cut.stk changed, raises drawn in the test's process
+    as a tool draws it (`diagram.drawn_with_subcells`), each subcell level
+    by level, then the block, of the variant's built files, its child X1's
+    cells those that its own layout action drew, as the build's drawing of
+    `held` holds them (`_child_cells`); None where it draws."""
+    text = _located(ARGUMENTS.parameters_text).read_text()
+    message = diagram.message_of(text, ARGUMENTS.parameters_text)
+    descriptors = _located(ARGUMENTS.descriptors)
+    variant = diagram.Variant(
+        "cut",
+        "gf180mcuD",
+        message,
+        _located(ARGUMENTS.parameters),
+        _located(ARGUMENTS.circuit),
+        _located(ARGUMENTS.images),
+        _located(ARGUMENTS.pdk_descriptor),
+    )
+    process = work / "in_process"
+    process.mkdir()
+    block = Block.of_package(
+        circuit_pb2.Package.FromString(variant.circuit.read_bytes())
+    )
+    try:
+        diagram.drawn_with_subcells(
+            diagram.Programs(
+                _located(ARGUMENTS.stick_declarations),
+                _located(ARGUMENTS.stick_expand),
+                _located(ARGUMENTS.pdk_descriptors),
+            ),
+            diagram.Diagram(
+                edited,
+                descriptors,
+                ("gf180mcuD", "sky130A"),
+                "//ledare/tests/subcell_test:cut",
+            ),
+            variant,
+            block,
+            Pdk(pdk_pb2.Pdk.FromString(variant.descriptor.read_bytes())),
+            _child_cells(block),
+            diagram.parameters_of(
+                descriptors, message, variant.parameters.read_bytes()
+            ),
+            process,
+        )
+    except ValueError as error:
+        return error
+    return None
+
+
+class IsolationTest(unittest.TestCase):
+    def test_a_notes_edit_leaves_each_defs_expansion_the_same_bytes(self) -> None:
+        """cut.stk with a line added to its note, above its defs, which moves
+        every line of `ringed` and `held` in the file: the front end writes
+        each def's derived source, declarations, statements and part as the
+        build wrote them, and each def's expansion on the rows that the
+        build placed of them is the build's, byte for byte, its provenance,
+        every rows' object's among it, and its index's frames, their
+        declared names and their definitions' ranges, among it, as a def's
+        steps take its derived source's lines, not the file's: so its
+        drawing, of the same inputs, stays cached."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            text = _located(ARGUMENTS.diagram).read_text()
+            note = "    of cells of the block's own layout, whose tracks join their pins over them on m4.\n"
+            self.assertEqual(text.count(note), 1)
+            noted = text.replace(
+                note,
+                note
+                + "    A line of the note's alone, which no derived source holds.\n",
+            )
+            edited = work / "cut.stk"
+            edited.write_text(noted)
+            subcells = work / "subcells"
+            code = stick_layout.main(
+                [
+                    "declarations",
+                    *_common(edited),
+                    f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
+                    f"--output={work / 'declarations.binpb'}",
+                    f"--statements={work / 'statements.binpb'}",
+                    "--subcell-depth=1",
+                    f"--subcells={subcells}",
+                    f"--parts={work / 'parts'}",
+                    f"--source={work / 'source'}",
+                ]
+            )
+            self.assertEqual(code, 0)
+            built = _built("_stick_subcells") / "level_1"
+            level = _built("_stick_level_1_work")
+            defs = sorted(p.name for p in built.iterdir())
+            self.assertEqual(defs, ["held", "ringed"])
+            for name in defs:
+                with self.subTest(subcell=name):
+                    ours = subcells / "level_1" / name
+                    for file in (
+                        "source.stk",
+                        "declarations.binpb",
+                        "rows_statements.binpb",
+                        "part.binpb",
+                    ):
+                        self.assertEqual(
+                            (ours / file).read_bytes(),
+                            (built / name / file).read_bytes(),
+                            file,
+                        )
+                    output = work / f"{name}_expanded.binpb"
+                    code = stick_layout.main(
+                        [
+                            "expand",
+                            *_common(ours / "source.stk"),
+                            f"--part={ours / 'part.binpb'}",
+                            f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
+                            f"--rows={level / name / 'rows.binpb'}",
+                            f"--output={output}",
+                            f"--text={work / f'{name}_expanded.txt'}",
+                        ]
+                    )
+                    self.assertEqual(code, 0)
+                    self.assertEqual(
+                        output.read_bytes(),
+                        (level / name / "expanded.binpb").read_bytes(),
+                    )
+                    # Its rows' objects among its places, at its derived
+                    # source's lines, which the text names by the subcell.
+                    said = (work / f"{name}_expanded.txt").read_text()
+                    self.assertIn(f": {name}:", said)
+                    self.assertIn("as the rows place it", said)
 
 
 def _variant() -> str:

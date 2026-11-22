@@ -2749,6 +2749,7 @@ py_library(
         ":stick_layouts",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/layout/stick/search:draw_report_py_pb2",
         "//tools/python:protobuf",
@@ -2866,37 +2867,49 @@ py_test(
         ":stick_draw_report_library",
         "//ledare/layout",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
     ],
 )
 
 # The program on the voltage divider on gf180mcuD, whose draw is the
 # quickest: its report of the checked-in diagram, checked by DRC and LVS;
-# the same of a copy outside the source tree, but its CPU times; and of a
-# copy that doesn't check, its declarations' diagnostics. Its three draws
-# and one DRC and LVS took 2.1 s (2026-11-15), so small.
+# the same of a copy outside the source tree, but its CPU times; at limits
+# that stop its decide pass, what the pass left open at the diagram's
+# places; and of a copy that doesn't check, its declarations' diagnostics.
+# And the preamplifier's rows pinned too near, its conflict's report against
+# the build's words, drawn by the report and in the test's process, of the
+# text as it is and under a note or a leading blank line. Its three draws
+# and one DRC and LVS took 2.1 s (2026-11-15); with its work limit's and the
+# preamplifier's six draws, 22.8 s in a run of 5 tests at 4 jobs, at a load
+# of 25 to 28 on 32 cores (2026-11-22), so medium.
 py_test(
     name = "stick_draw_report_voltage_divider_test",
-    size = "small",
+    size = "medium",
     srcs = ["stick_draw_report_voltage_divider_test.py"],
     args = [
         "--program=$(rlocationpath :stick_draw_report)",
         "--diagram=$(rlocationpath //blocks/voltage_divider:voltage_divider_diagram)",
+        "--preamp=$(rlocationpath //blocks/preamp:preamp_diagram)",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
         ":stick_draw_report",
+        "//blocks/preamp:preamp_diagram",
         "//blocks/voltage_divider:voltage_divider_diagram",
         "//tools/magic",
         "//tools/netgen",
     ],
     deps = [
         ":stick_draw_report_library",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/search:draw_report_py_pb2",
+        "//ledare/pdk",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
-    ],
+    ] + _STICK_BLOCK_DEPS["preamp"],
 )
 
 # stick_search.py, which its test imports.

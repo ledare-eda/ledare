@@ -183,6 +183,41 @@ mod rows_of_cells {
     }
 
     #[test]
+    fn a_wrong_gap_is_refused_at_the_source_of_the_row_above_it() {
+        // The declarations hold no place of a gap's own, so its refusal
+        // stands after the source of the row above it, where the diagram
+        // declares it, and names that row and the gap.
+        let at = |line: u32, row: Native| match row {
+            Native::Cell(CellRow::Taps(t)) => Native::Cell(CellRow::Taps(Taps {
+                source: Some(format!("inv.stk:{line}")),
+                ..t
+            })),
+            Native::Cell(CellRow::Transistors(t)) => {
+                Native::Cell(CellRow::Transistors(Transistors {
+                    source: Some(format!("inv.stk:{line}")),
+                    ..t
+                }))
+            }
+            other => other,
+        };
+        let rows = [at(3, tap("ground", "vss")), at(4, mos("nmos", "MN", "up"))];
+        let found = given("gf180mcuD", |given| {
+            super::place(given, &rows, &[StatedGap::Nm(-1)], None, &[], &[])
+        });
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("{found:?}");
+        };
+        assert_eq!(
+            words,
+            format!(
+                "inv.stk:3: place_rows gaps must be nonnegative integer nanometres, or at_least \
+                 them (auto, at_least(n)): the gap below {} is -1",
+                rows[0].code()
+            )
+        );
+    }
+
+    #[test]
     fn rows_of_cells_abut_edge_to_edge_across_a_gap_pinned_at_0() {
         // Two rows of a unit each, its cell stating that it abuts at its
         // top and bottom, the upper turned by 180, so that its supply rail

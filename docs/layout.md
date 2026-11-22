@@ -197,18 +197,33 @@ diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists only columns 
                                                       ^^^^^
 ```
 
-A conflict of the lowering's names each thing of the diagram's in it with its
-place, and then shows each place's line:
+A failure of the lowering's that names the graph's things, a conflict, an
+unproven separation, unanchored coordinates or values that the box decides,
+names each thing of the diagram's in it with its place, the rows' objects among
+them at their bands' definitions, and then shows each place's line; a name in a
+statement that a reason quotes keeps its words:
 
 ```text
-contradictory geometry constraints: these 4 can't all hold, as they add up to 0 >= 0.265 um:
-  above(t_d, m1): row.m1 (conflict.stk:14:17) above t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30): ...
+contradictory geometry constraints: these 4 can't all hold, as they add up to 0 >= 0.305 um:
+  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30) above row.m1 (conflict.stk:14:17): ...
+  ...
+  order completed: t_d.d/m1.d.sd.1.via (conflict.stk:13:40) below native.ground.rail (conflict.stk:12:17): ...
   ...
 Where the diagram writes them:
 conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
                 t_d := track(wire("d", contacts(m1, "d"), d_col)),
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
+
+A work limit, or the budget, met in a pass's solve keeps its words, which count
+what the pass left open, and lists after them each pair whose order it left open
+by the diagram's tracks and columns that hold its two items, the most pairs
+first, each item at its place, and each choice of vias' cuts by its group's
+first via, which stands for the vias that choose with it: state some of them
+(decisions/routing.md, "A diagram that the lowering fails on, ..."). A subcell's
+own drawing names its def's derived source, `ringed:25:17`, as its steps do.
+`//framework_tests:stick_draw_report` gives the same words for any copy of a
+diagram, and each place as a record (`Outcome.places`).
 
 **Track edits.** One diagram covers every variant of its block on every PDK, by
 its formulas and `when`. `<block>_stick_edit` makes a track edit

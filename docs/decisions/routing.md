@@ -951,8 +951,13 @@ were made stay text.** As records:
   to choose (`OpenChoices`).
 
 A conflict's description and a room's are their own `describe`, of their fields.
-So these words are one module's, failures.py's, on the caller's side: the
-lowering's program writes the records and none of their words
+A client names the graph's things in a failure's words by a `locate` of its own,
+and adds notes after them, of the same class with the same records, which the
+lowering's message then refuses as the client's (`messages.failure_of`), as
+Stick's `located` places every failure that names the graph's things ("What
+fails in a diagram is reported at the diagram's places, ..."). So these words
+are one module's, failures.py's, on the caller's side: the lowering's program
+writes the records and none of their words
 ([proposals/done/lowering_in_rust.md](../proposals/done/lowering_in_rust.md),
 "What moves"). A failure's message (lowering.proto's `Failure`) holds these
 records, by their fields, and what stays text with its kind, so that the failure
@@ -8427,8 +8432,15 @@ alone. The graph lists its nodes and segments in the order of the text, as the
 solve breaks its ties in the graph's order ("The metric solve breaks its ties in
 the graph's order"). The provenance gives each name its entry's text range and
 what it is in the diagram's words, which the diagnostics at the diagram's places
-and the reports in its names read (proposals/stick_blocks.md, steps 3 and 6). A
-procedural layout's script writes the same message
+and the reports in its names read (proposals/stick_blocks.md, steps 3 and 6). It
+traces every object of the placed rows that the lowering may name, a band's
+bound, a tap's rail, a contact's support and a row's metal, whatever names it,
+at its band's definition, each found by its row and its role (`Object.row`,
+`Object.role`) and recorded with its row (`Origin.row`), so that a report places
+the objects that the lowering's order completion names, which no order of the
+expansion's does (the preamplifier's ground tap's rail, `native.vss.rail`), and
+`expanded_text::problems` tells a rows' object, which the graph need not name,
+from a stray. A procedural layout's script writes the same message
 (proposals/done/procedural_layouts.md, "The output's contract (3a)"), each place
 with its callers (`Origin.callers`), the text ranges of the calls of the
 script's own functions through which the word's call was made, the innermost
@@ -8438,7 +8450,13 @@ edit elsewhere moves, so that a statement or a report can't name its thing for
 good; the provenance in graph.proto (the IR keeps no client's syntax,
 proposals/lowering.md, "A program on a general IR"); a contact's support by its
 row, net and rectangle (each of two pins of one port at one place on two metals
-would match both supports, and be refused).
+would match both supports, and be refused); a rows' object traced only where an
+order or a within of the expansion's names it, as it was until
+proposals/stick_blocks.md's 6c (a conflict that the completion's orders made
+named the ground tap's rail with no place), or at the statement that names it, a
+support at its set's call (two places for one object, which what names it
+chose); the rows' objects' provenance in a field of its own (a reader would read
+two lists for one lookup).
 
 **The expansion takes the front end's judgements of the text from the `Variant`,
 the images of the symmetry statements' points and the pairs that the written
@@ -8752,29 +8770,31 @@ subcell's directory that its layout no longer calls would be. The build's steps
 after take the directory and read its one file (`diagram.derived_source`), and
 the rows' step, which reads no diagram, is given the diagram's own path to name
 in its refusals' first line, beside the declarations' sources (`layout:15`),
-which it doesn't quote, as it doesn't quote a subcell's. *Rejected:* the file's
-own lines, by a map that the front end writes beside the derived source or
-locations carried in its declarations and `Expanded` (whatever step reads them
-reruns where any line above the block's layout moves, and every def stands above
-it, a note's edit among them, so an edit of a subcell, or of a note, would rerun
-the block's expansion and its drawing, a CP-SAT solve; the same reason as S1's
-for per-subcell outputs in their own coordinates, "A subcell's part is a cut of
-its block's circuit, ..."); the diagram's name always (a step of a block with
-subcells cited the file at a line inside a def, `cut.stk:15` for its layout's
-line 95); a name of its own always (a diagram without subcells would name a file
-in bazel-bin in each of its diagnostics, and its declarations, which name their
-file, would change bytes); a name of its own only where the diagram has a `def`
-(a note, or a text that the formatter would change, moves the lines too, which
-comparing the bytes finds exactly); the name chosen by the declarations' step
-after the front end's run, by its output (a refusal of the derived text comes
-before any output, and named the file at a line of the derived source's, as the
-block's own layout of two frames that nothing aligns, under a note); the derived
-source written to a file that the caller names (`stick_expand` and `stick_check`
-name a derived source by its file, so `--source=out/cut.stk` had them cite
-`cut.stk` at a line of the derived source's); replacing what an earlier run left
-in the directories (they are the caller's, and given the diagram's own,
-`--source=.`, removing the earlier run's file of the diagram's name would remove
-the diagram).
+which it doesn't quote, as it doesn't quote a subcell's; of a subcell's rows it
+names the subcell by its def, "its stick diagram's subcell ringed", never the
+diagram's file, whose lines its sources aren't, as the drawing step names it.
+*Rejected:* the file's own lines, by a map that the front end writes beside the
+derived source or locations carried in its declarations and `Expanded` (whatever
+step reads them reruns where any line above the block's layout moves, and every
+def stands above it, a note's edit among them, so an edit of a subcell, or of a
+note, would rerun the block's expansion and its drawing, a CP-SAT solve; the
+same reason as S1's for per-subcell outputs in their own coordinates, "A
+subcell's part is a cut of its block's circuit, ..."); the diagram's name always
+(a step of a block with subcells cited the file at a line inside a def,
+`cut.stk:15` for its layout's line 95); a name of its own always (a diagram
+without subcells would name a file in bazel-bin in each of its diagnostics, and
+its declarations, which name their file, would change bytes); a name of its own
+only where the diagram has a `def` (a note, or a text that the formatter would
+change, moves the lines too, which comparing the bytes finds exactly); the name
+chosen by the declarations' step after the front end's run, by its output (a
+refusal of the derived text comes before any output, and named the file at a
+line of the derived source's, as the block's own layout of two frames that
+nothing aligns, under a note); the derived source written to a file that the
+caller names (`stick_expand` and `stick_check` name a derived source by its
+file, so `--source=out/cut.stk` had them cite `cut.stk` at a line of the derived
+source's); replacing what an earlier run left in the directories (they are the
+caller's, and given the diagram's own, `--source=.`, removing the earlier run's
+file of the diagram's name would remove the diagram).
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,
@@ -8918,29 +8938,68 @@ children's cells written to files and read back as `--child-cells` (a copy of
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the
-rows' errors by the diagram's line, and a conflict of the lowering's with each
-thing of the diagram's in it named by its place, through the expansion's
-provenance; what fails in a script alike, each place with its callers.** A
-step's error names the block, the stage and each place, its line and carets
-under it (`DiagramError`); a conflict's names keep their graph names, each
-followed by its place, `t_d.d/m1.d.sd.1.via (conflict.stk:13:40)`, as a name
-says which of a set's contacts is meant, which a place can't, and after its
-notes each place's line with what it is in the diagram's words (`located`). A
-script's errors are the host's, rendered as the schematic's host renders them
-(`ScriptError` in a tool's process), and a conflict of its lowering's is located
-by the same `located`, which shows after each of its places the calls of the
-script's own functions that made it, the innermost first, `called here`, as the
-host shows its own errors' (`Origin.callers`); a diagram's places, without
-callers, show as before. An order's rows carry its name as their source
-(graph_rows.rs's `graph_orders`), by which `located` shows the place of an order
-that its client leaves unlabelled, as a script does, as `Design` did, with its
-callers; a diagram labels each order by its text, which the rows' reasons quote,
-and shows no place of it, as before. The action that fails prints it with the
-block, its process and the step, and nothing that reads the layout builds. The
-lowering's other failures, unproven, unanchored or at a work limit, keep its own
-words until the reports in the diagram's names (proposals/stick_blocks.md, step
-6). *Rejected:* the conflict rewritten in the diagram's words alone (a place
-can't tell a set's members apart).
+rows' errors by the diagram's line, and each failure of the lowering's whose
+records name the graph's things, a conflict, an unproven separation, unanchored
+coordinates, values that the box decides and a work limit's or a budget's open
+choices, with each thing of the diagram's in it named by its place, through the
+expansion's provenance and its index; what fails in a script alike, each place
+with its callers.** A step's error names the block, the stage and each place,
+its line and carets under it (`DiagramError`); a failure's names keep their
+graph names, each followed by its place,
+`t_d.d/m1.d.sd.1.via (conflict.stk:13:40)`, as a name says which of a set's
+contacts is meant, which a place can't, and after its notes each place's line
+with what it is in the diagram's words (`located`): of a conflict, its rows'
+routing objects, the rows' objects that only the completion names among them; of
+an unproven separation, each lack's two owners, listed after its words where it
+lacks more than one, and a ruled-out pair's rows; of unanchored coordinates and
+of values that the box decides, each variable by its point, the lowering's own
+variables of a row, a frame and a free centre (`$row.tail`, `$frame.first`,
+`$centre.<name>`) by what the expansion records of them, `Origin.row`,
+`FrameIndex.name` and the correspondence; and of a work limit, its words, which
+count what its pass left open, then each pair whose order it left open, grouped
+by the diagram's tracks and columns that hold its two items, as the index gives
+them, the most pairs first, and each choice of vias' cuts by its group's first
+via, which the words say stands for the vias that choose with it, as the record
+holds no more of it (`OpenChoices.rooms`), and listing them would change the
+lowering's record. Each name is looked up whole, never split by its spelling ("A
+report of a lowering in the diagram's names reads the expansion's index, ...").
+A name in a statement that a reason quotes keeps its words,
+`no_end_pads(..., at='v')`, as the statement takes it as written, and is placed
+in the list after. The located failure is of the lowering's class, with its
+records and the limits that it names, each class holding a client's notes, and
+of those whose words name the graph's things a client's `locate`, as a conflict
+does, which the lowering's message refuses (`messages.failure_of`), so that what
+reads a failure's records reads them alike and nothing sends a client's words as
+the lowering's. A subcell's own drawing names its def's derived source,
+`ringed:25:17`, as its steps do ("A step of a diagram's build names the
+diagram's file only at its own lines: ..."). A script's errors are the host's,
+rendered as the schematic's host renders them (`ScriptError` in a tool's
+process), and a failure of its lowering's is located by the same `located`,
+which shows after each of its places the calls of the script's own functions
+that made it, the innermost first, `called here`, as the host shows its own
+errors' (`Origin.callers`); a diagram's places, without callers, show as before.
+An order's rows carry its name as their source (graph_rows.rs's `graph_orders`),
+by which `located` shows the place of an order that its client leaves
+unlabelled, as a script does, as `Design` did, with its callers; a diagram
+labels each order by its text, which the rows' reasons quote, and shows no place
+of it, as before. The action that fails prints it with the block, its process
+and the step, and nothing that reads the layout builds. The harness's draw
+locates as the drawing step does, and the draw report draws from the derived
+source that the build's declarations step writes, so that a report's message is
+the build's error's, of a copy under a note or of noncanonical text too, at
+`layout`'s lines, and the report holds its places as records, each name with its
+text range, line, column and what it is (`Outcome.places`), for a reader that
+points at the text; its kind and its limit it reads from the lowering's own
+failure. The room that a conflict needs keeps `Layout.place_rows`' gaps
+(proposals/stick_blocks.md, 6d). *Rejected:* the conflict rewritten in the
+diagram's words alone (a place can't tell a set's members apart); a work limit's
+pairs listed by the IR's kinds alone, as its words count them (a designer states
+an order of the diagram's things, which its tracks and columns hold); each room
+listed with the vias of its group (the lowering's record would change, which
+step 6 doesn't); the located failure a class of the client's, or its text set
+without its records (a reader of the kind or the limit would read the client's
+class, or a record whose text isn't its own); a name inside a quoted statement
+placed too (the statement's words would no longer read as written).
 
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram
@@ -9079,14 +9138,19 @@ wires' contacts may reach the tail's wire).
 
 **A report of a lowering in the diagram's names reads the expansion's index,
 which gives each frame's tracks, wires and columns with the graph's nodes that
-each made, never a name's spelling; and it holds what the lowering returns, its
-failure's kind as the lowering's own `Failure` gives it, and its objective's
-levels and its CP-SAT work as the lowering reports them.** A graph's names
-follow the diagram's labels ("The expansion names what it makes of the graph
-..."), but a reader that split them to find a track would hold a second copy of
-the naming rule, which a change to it would break silently; the expansion knows
-which nodes each thing made, so it lists them (`Expanded.frames`), as it keeps
-each name's provenance beside the graph. The draw report
+each made, and its declared name and its definition's range, never a name's
+spelling; and it holds what the lowering returns, its failure's kind as the
+lowering's own `Failure` gives it, and its objective's levels and its CP-SAT
+work as the lowering reports them.** A graph's names follow the diagram's labels
+("The expansion names what it makes of the graph ..."), but a reader that split
+them to find a track would hold a second copy of the naming rule, which a change
+to it would break silently; the expansion knows which nodes each thing made, so
+it lists them (`Expanded.frames`), as it keeps each name's provenance beside the
+graph. A frame's entry gives its name as the declarations declare it
+(`FrameIndex.name`), its label, else its top labelled band's, "" for the
+layout's one frame, beside its label, so that a frame in a gap or a variable
+(`$frame.first`) is placed at its definition (`FrameIndex.start`, `end`) and a
+frame's own label is told from its band's. The draw report
 (`//framework_tests:stick_draw_report`, proposals/stick_blocks.md, steps 6 and
 6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
 (lowering.proto), and the objective's levels and the CP-SAT work, field for
@@ -9099,7 +9163,9 @@ internals for its work and its levels, as a probe's patches of its modules did
 (they hold for one version of its code, and the lowering reports them itself);
 each discovery pass's work by its place among the passes (the discovery leaves
 out a pass that found nothing, the work none); a report's own failure kinds (two
-vocabularies for one outcome).
+vocabularies for one outcome); a frame found by its label alone (a frame without
+one is declared by its top labelled band's, which names that band in a
+statement, not the frame).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order

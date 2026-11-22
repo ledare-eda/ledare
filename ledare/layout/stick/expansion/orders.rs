@@ -755,19 +755,6 @@ impl<'a> Expander<'a> {
                 // that the cell keeps apart in y already.
             }
             for pair in found.pairs {
-                for item in [&pair.0, &pair.1] {
-                    if self.placed.support_named(item).is_some()
-                        && !self.objects.iter().any(|o| o.name == *item)
-                    {
-                        let what = format!(
-                            "the terminal of the pin that {} or {} stands on, as the rows place it",
-                            variant.name(left),
-                            variant.name(right)
-                        );
-                        self.objects
-                            .push(origin(item, variant.thing(right).range, what));
-                    }
-                }
                 add(&mut pairs, pair, layer);
             }
         }
@@ -936,14 +923,6 @@ impl<'a> Expander<'a> {
                 continue;
             };
             let object = support.name.clone();
-            if !self.objects.iter().any(|o| o.name == object) {
-                let what = format!(
-                    "the support of {}'s contact {}, as the rows place it",
-                    variant.name(band),
-                    contact.name
-                );
-                self.objects.push(origin(&object, set.range, what));
-            }
             for item in &items {
                 let pair = if column_first {
                     [item.name.clone(), object.clone()]

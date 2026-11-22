@@ -5,14 +5,20 @@ them, with the cell's size, the lowering's objective's levels and its
 CP-SAT work, and its columns' places; of a copy outside the
 source tree under another name, the same report but for the CPU times,
 which no decision reads; the limits that the lowering solved at, a build's,
-a tool's raised ones, and those below that it met, with its failure; and of
-a copy that doesn't check, saved under two names with DRC and LVS asked for,
-the declarations' diagnostics, alike of both, and neither check run."""
+a tool's raised ones, and those below that it met, with its failure; at
+limits that stop its decide pass, what the pass left open at the diagram's
+places; and of a copy that doesn't check, saved under two names with DRC and
+LVS asked for, the declarations' diagnostics, alike of both, and neither
+check run. And of the preamplifier's rows pinned too near, whose conflict
+no voltage divider's copy that the front end accepts gives, the build's
+words and the places of the conflict's things, of the text as it is and
+under a note or a leading blank line, at its derived source's lines."""
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -21,9 +27,14 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from blocks.preamp import preamp_parameters
+from blocks.preamp.preamp import preamp
 from framework_tests import stick_draw_report as report
+from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Limits
+from ledare.layout.stick import diagram
 from ledare.layout.stick.search import draw_report_pb2 as pb
+from ledare.pdk import pdk as pdks
 
 ARGS = argparse.Namespace()
 
@@ -60,6 +71,25 @@ def _saved(text: str, name: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path
+
+
+def _preamp(path: Path) -> diagram.DiagramLayout:
+    """The preamplifier drawn from the diagram at `path` by the build's
+    steps in the test's process (`DiagramLayout`)."""
+    return diagram.DiagramLayout(
+        preamp,
+        diagram.Diagram(
+            path,
+            Path(_located("_main/framework_tests/preamp_parameters_descriptors.binpb")),
+            ("gf180mcuD",),
+            "//blocks/preamp:preamp",
+        ),
+        diagram.Programs(
+            Path(_located("_main/ledare/layout/stick/expansion/stick_declarations")),
+            Path(_located("_main/ledare/layout/stick/expansion/stick_expand")),
+            Path(_located("_main/ledare/layout/stick/frontend/pdk_descriptors.binpb")),
+        ),
+    )
 
 
 def _without_times(found: pb.DrawReport) -> pb.DrawReport:
@@ -203,6 +233,108 @@ class VoltageDividerTest(unittest.TestCase):
             low.limits, pb.Limits(work=1e-9, conflicts=100_000, budget=110.0)
         )
 
+    def test_a_work_limit_lists_what_its_pass_left_open_at_its_places(self) -> None:
+        # At limits that stop its decide pass: its words, which count what
+        # the pass left open, then each pair whose order it left open, its
+        # two items at their places, and each choice of vias' cuts by its
+        # group's first via, said to stand for its group, as the build's
+        # error says them; and the report holds each of those places.
+        found = _draw(Path(_located(ARGS.diagram)), limits=Limits(0.001, 1000, 0.05))
+        self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "WORK_LIMIT")
+        self.assertEqual(found.outcome.limit_met.lowering_pass, "decide")
+        said = found.outcome.message
+        orders = re.search(r"left open (\d+) order choices?", said)
+        rooms = re.search(r"(\d+) choices? of vias' cuts", said)
+        assert orders is not None and rooms is not None, said
+        lead = "the most pairs first:\n"
+        self.assertIn(lead, said)
+        listed = said.split(lead, 1)[1].split("\nThe choices of vias' cuts", 1)[0]
+        pairs = [line for line in listed.splitlines() if line.startswith("    ")]
+        self.assertEqual(len(pairs), int(orders[1]), listed)
+        for pair in pairs:
+            self.assertEqual(pair.count(" (voltage_divider.stk:"), 2, pair)
+        (choices,) = re.findall(
+            r"The choices of vias' cuts that it left open, each named by the first "
+            r"via of its group, which stands for the vias that choose their cuts "
+            r"with it: (.*)\.\n",
+            said,
+        )
+        self.assertEqual(
+            choices.count(" (voltage_divider.stk:"), int(rooms[1]), choices
+        )
+        self.assertIn("\nWhere the diagram writes them:\nvoltage_divider.stk:", said)
+        text = Path(_located(ARGS.diagram)).read_text().encode()
+        self.assertTrue(found.outcome.places)
+        for place in found.outcome.places:
+            line = text[: place.start].count(b"\n") + 1
+            column = len(
+                text[text.rfind(b"\n", 0, place.start) + 1 : place.start].decode()
+            )
+            self.assertEqual((place.line, place.column), (line, column + 1), place)
+            self.assertIn(
+                f"{place.name} (voltage_divider.stk:{place.line}:{place.column})", said
+            )
+            self.assertIn(
+                f"voltage_divider.stk:{place.line}:{place.column}: {place.name}: "
+                f"{place.what}\n",
+                said,
+            )
+
+    def test_a_conflict_holds_the_builds_words_and_its_places(self) -> None:
+        # The preamplifier's rows pinned as near as the rules let them, as
+        # preamp_stick_test pins them: the report's conflict says what the
+        # build's draw step says of the same text, its things at their
+        # places, the ground tap's rail among them, which only the
+        # lowering's order completion names, and holds each place. Of the
+        # text as it is, which is its own derived source, at the diagram's
+        # lines; and of the text under a note, or with a leading blank line,
+        # which the formatter would remove, whose derived source is `layout`
+        # (decisions/routing.md, "A step of a diagram's build names the
+        # diagram's file only at its own lines: ..."), at its lines, never
+        # the file's, as the build says.
+        source = Path(_located(ARGS.preamp)).read_text()
+        bands = ("vdd", "load", "quad1", "quad2", "tail", "vss")
+        gaps = "".join(
+            f"        exact_gap({a}, {b}, 0),\n" for a, b in zip(bands, bands[1:])
+        )
+        pinned = source.replace(
+            "    statements = [\n", "    statements = [\n" + gaps, 1
+        )
+        for kind, text, named in (
+            ("canonical", pinned, "preamp.stk"),
+            ("noted", '"""A note."""\n\n' + pinned, "layout"),
+            ("blank", "\n" + pinned, "layout"),
+        ):
+            with self.subTest(kind=kind):
+                path = Path(os.environ["TEST_TMPDIR"]) / kind / "preamp.stk"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                found = report.draw(
+                    "preamp",
+                    "preamp",
+                    "gf180mcuD",
+                    path,
+                    lambda file: _located(f"_main/{file}"),
+                )
+                self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
+                with self.assertRaises(ConstraintError) as raised:
+                    _preamp(path).draw(
+                        preamp_parameters.parameters("gf180mcuD"),
+                        pdks.load("gf180mcuD"),
+                    )
+                self.assertEqual(
+                    found.outcome.message, f"ConstraintError: {raised.exception}"
+                )
+                self.assertIn(f"native.vss.rail ({named}:83:17)", found.outcome.message)
+                if named != "preamp.stk":
+                    self.assertNotIn("preamp.stk:", found.outcome.message)
+                places = [(p.name, p.line, p.column) for p in found.outcome.places]
+                self.assertIn(("native.vss.rail", 83, 17), places)
+                for name, line, column in places:
+                    self.assertIn(
+                        f"{name} ({named}:{line}:{column})", found.outcome.message
+                    )
+
     def test_a_copy_that_doesnt_check_reports_its_diagnostics(self) -> None:
         source = Path(_located(ARGS.diagram)).read_text()
         broken = source.replace(
@@ -225,7 +357,7 @@ class VoltageDividerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for flag in ("--program", "--diagram", "--magic", "--netgen"):
+    for flag in ("--program", "--diagram", "--preamp", "--magic", "--netgen"):
         parser.add_argument(flag, required=True)
     ARGS, rest = parser.parse_known_args()
     unittest.main(argv=[sys.argv[0], *rest])

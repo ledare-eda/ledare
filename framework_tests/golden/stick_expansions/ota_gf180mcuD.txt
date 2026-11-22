@@ -418,8 +418,56 @@ provenance:
   left_end(pair), tail, right_end(pair)/tail/t_tail_bias-t_tail_pair: ota.stk:7:17: the hold of `tail` within the width of `pair`, as `columns` writes it between the band's ends
   left_end(bias), tail, right_end(bias)/tail/t_tail_bias-t_tail_pair: ota.stk:7:17: the hold of `tail` within the width of `bias`, as `columns` writes it between the band's ends
   left_end(load), out, right_end(load)/out/t_drains_pair-t_drains_load: ota.stk:8:17: the hold of `out` within the width of `load`, as `columns` writes it between the band's ends
-  row.load: ota.stk:13:17: the bound of `load`, as the rows place it
-  row.pair: ota.stk:23:17: the bound of `pair`, as the rows place it
-  row.bias: ota.stk:58:17: the bound of `bias`, as the rows place it
+  native.vdd.rail: ota.stk:12:17: the rail of `vdd`, as the rows place it
   row.vdd: ota.stk:12:17: the bound of `vdd`, as the rows place it
+  metal.vdd.vdd: ota.stk:12:17: the metal on "vdd" of `vdd`, as the rows place it
+  native.load.x.gate.0: ota.stk:13:17: the support of one of `load`'s gate straps of "x", as the rows place it
+  native.load.out.sd.1: ota.stk:13:17: the support of one of `load`'s contacts of "out", as the rows place it
+  native.load.out.sd.2: ota.stk:13:17: the support of one of `load`'s contacts of "out", as the rows place it
+  native.load.vdd.sd.3: ota.stk:13:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.4: ota.stk:13:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.5: ota.stk:13:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.6: ota.stk:13:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.7: ota.stk:13:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.x.sd.8: ota.stk:13:17: the support of one of `load`'s contacts of "x", as the rows place it
+  native.load.x.sd.9: ota.stk:13:17: the support of one of `load`'s contacts of "x", as the rows place it
+  row.load: ota.stk:13:17: the bound of `load`, as the rows place it
+  metal.load.out: ota.stk:13:17: the metal on "out" of `load`, as the rows place it
+  metal.load.vdd: ota.stk:13:17: the metal on "vdd" of `load`, as the rows place it
+  metal.load.x: ota.stk:13:17: the metal on "x" of `load`, as the rows place it
+  native.pair.inn.gate.0: ota.stk:23:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: ota.stk:23:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.out.sd.2: ota.stk:23:17: the support of one of `pair`'s contacts of "out", as the rows place it
+  native.pair.out.sd.3: ota.stk:23:17: the support of one of `pair`'s contacts of "out", as the rows place it
+  native.pair.out.sd.4: ota.stk:23:17: the support of one of `pair`'s contacts of "out", as the rows place it
+  native.pair.tail.sd.5: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.7: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.8: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.9: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.10: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.11: ota.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.x.sd.12: ota.stk:23:17: the support of one of `pair`'s contacts of "x", as the rows place it
+  native.pair.x.sd.13: ota.stk:23:17: the support of one of `pair`'s contacts of "x", as the rows place it
+  native.pair.x.sd.14: ota.stk:23:17: the support of one of `pair`'s contacts of "x", as the rows place it
+  row.pair: ota.stk:23:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: ota.stk:23:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: ota.stk:23:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.out: ota.stk:23:17: the metal on "out" of `pair`, as the rows place it
+  metal.pair.tail: ota.stk:23:17: the metal on "tail" of `pair`, as the rows place it
+  metal.pair.x: ota.stk:23:17: the metal on "x" of `pair`, as the rows place it
+  native.bias.ibias.gate.0: ota.stk:58:17: the support of one of `bias`'s gate straps of "ibias", as the rows place it
+  native.bias.ibias.sd.1: ota.stk:58:17: the support of one of `bias`'s contacts of "ibias", as the rows place it
+  native.bias.tail.sd.2: ota.stk:58:17: the support of one of `bias`'s contacts of "tail", as the rows place it
+  native.bias.tail.sd.3: ota.stk:58:17: the support of one of `bias`'s contacts of "tail", as the rows place it
+  native.bias.vss.sd.4: ota.stk:58:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  native.bias.vss.sd.5: ota.stk:58:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  native.bias.vss.sd.6: ota.stk:58:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  native.bias.vss.sd.7: ota.stk:58:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  row.bias: ota.stk:58:17: the bound of `bias`, as the rows place it
+  metal.bias.ibias: ota.stk:58:17: the metal on "ibias" of `bias`, as the rows place it
+  metal.bias.tail: ota.stk:58:17: the metal on "tail" of `bias`, as the rows place it
+  metal.bias.vss: ota.stk:58:17: the metal on "vss" of `bias`, as the rows place it
+  native.vss.rail: ota.stk:63:17: the rail of `vss`, as the rows place it
   row.vss: ota.stk:63:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: ota.stk:63:17: the metal on "vss" of `vss`, as the rows place it

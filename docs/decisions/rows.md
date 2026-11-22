@@ -1146,10 +1146,16 @@ transistors: until proposals/done/procedural_layouts.md's step 2a, a passive row
 had no source, and its refusals named it by its declaration alone. What a
 declaration refuses, its pattern and its code are the rows' crate's
 (rows/declarations.rs), which the constructors call after taking their source
-from the stack, and which the Stick front end checks a diagram's rows with.
+from the stack, and which the Stick front end checks a diagram's rows with. A
+frame's stated gap that the placement refuses, one below 0 or none, stands after
+the source of the row above it, which names the row and the gap
+(`the gap below tap("s", ...) is -1`), as the declarations hold no place of a
+gap's own until proposals/stick_blocks.md's 6d gives each `StatedGap` its
+source; a diagram's subcell's at its derived source's line, `ringed:24`.
 *Rejected:* rows named only by their content (the line is cheap and says where
 to change the layout); `source` as each declaration's last positional field (an
-argument too many would be taken for it); a passive row's place found by a
+argument too many would be taken for it); a gap's refusal with no place (a
+subcell's named no line of the text); a passive row's place found by a
 procedural layout's host alone, from a problem's path (a passive row's refusals
 carry no path, and a source on the declaration serves Python's and Stick's
 errors too).

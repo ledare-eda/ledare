@@ -475,8 +475,10 @@ fn relation(relation: Option<ordered::Relation>) -> &'static str {
 /// them, or of an object without provenance, a distance without a name, of
 /// what is no via, junction or segment, of one item twice or under 0 nm, a
 /// name that two nodes, segments, accesses, orders, correspondences,
-/// spacings, widths, same metals, withins or distances share, and a name of
-/// the graph without its provenance, or with two.
+/// spacings, widths, same metals, withins or distances share, a name of
+/// the graph without its provenance, or with two, and a provenance of a
+/// name that the graph doesn't hold, but a rows' object's, with its row
+/// (`Origin.row`), which the provenance traces whatever names it, once.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -676,8 +678,14 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         }
     }
     let mut origins: BTreeMap<&str, usize> = BTreeMap::new();
+    // The rows' objects, which the provenance traces whatever names them,
+    // each with its row: the graph need not name one.
+    let mut rows_objects: BTreeSet<&str> = BTreeSet::new();
     for o in &expanded.provenance {
         *origins.entry(o.name.as_str()).or_default() += 1;
+        if !o.row.is_empty() {
+            rows_objects.insert(o.name.as_str());
+        }
     }
     for name in &seen {
         match origins.get(name) {
@@ -686,11 +694,16 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             None => found.push(format!("{name:?} has no provenance")),
         }
     }
-    for name in origins.keys() {
-        if !seen.contains(name) {
+    for (name, &count) in &origins {
+        if seen.contains(name) {
+            continue;
+        }
+        if !rows_objects.contains(name) {
             found.push(format!(
                 "the provenance names {name:?}, which the graph doesn't"
             ));
+        } else if count > 1 {
+            found.push(format!("{name:?} has two provenances"));
         }
     }
     found

@@ -264,6 +264,7 @@ def _placed(
         Declarations.FromString(Path(declared).read_bytes()),
         Statements.FromString(Path(statements).read_bytes()),
         diagram_.block,
+        diagram_.subcell,
     )
     return layout, parameters, native
 

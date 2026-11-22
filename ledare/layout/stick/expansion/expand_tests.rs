@@ -12,6 +12,7 @@ use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{native_access, node};
 use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
+use placed_rust_proto::ledare::rows::{Rows, object::Role};
 use stick_frontend::{
     DescriptorPool, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read, resolve,
     switches,
@@ -47,8 +48,19 @@ fn expanded_freeing(
     edit: impl FnOnce(&mut stick_frontend::Variant),
     free: &super::Free,
 ) -> Result<Expanded, Vec<String>> {
-    let messages =
-        |found: Vec<stick_frontend::Diagnostic>| found.into_iter().map(|d| d.message).collect();
+    expanded_on_rows(text, edit, free).map(|(expanded, _)| expanded)
+}
+
+/// The diagram `text` expanded as [`expanded_freeing`] expands it, with the
+/// rows that it was expanded on.
+fn expanded_on_rows(
+    text: &str,
+    edit: impl FnOnce(&mut stick_frontend::Variant),
+    free: &super::Free,
+) -> Result<(Expanded, Rows), Vec<String>> {
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
     let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
     let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
     let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
@@ -70,7 +82,8 @@ fn expanded_freeing(
         &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
     )
     .map_err(|problems| vec![problems])?;
-    super::expand_freeing(&variant, &rows, &facts, free).map_err(messages)
+    let expanded = super::expand_freeing(&variant, &rows, &facts, free).map_err(messages)?;
+    Ok((expanded, rows))
 }
 
 /// A layout of one frame of `rows`, the lines of its `rows` list, whose
@@ -513,6 +526,10 @@ fn the_index_gives_each_track_and_column_of_a_frame_with_its_nodes() {
         panic!("one frame: {:?}", found.frames);
     };
     assert_eq!(frame.label, "");
+    // The layout's one frame, which the declarations name none, at its
+    // definition.
+    assert_eq!(frame.name, "");
+    assert!(frame.start < frame.end);
     // A row's own track in its place among the lines, top to bottom.
     let tracks: Vec<&str> = frame.tracks.iter().map(|t| t.label.as_str()).collect();
     assert_eq!(tracks, ["t_own", "t_low"]);
@@ -562,6 +579,153 @@ fn the_index_gives_each_track_and_column_of_a_frame_with_its_nodes() {
             "{name} is no node of the graph"
         );
     }
+}
+
+#[test]
+fn the_index_gives_each_frame_its_declared_name_and_its_definitions_range() {
+    // Two frames side by side: named by their labels where they have them,
+    // else by their top labelled bands' labels, as the declarations name
+    // them, each at its definition, the label among it.
+    let frame = |label: &str, top: &str, row: &str, bottom: &str, device: &str| {
+        format!(
+            "        {label}frame(
+            columns = [
+                left_end({top}, {row}, {bottom}),
+                right_end({top}, {row}, {bottom}),
+            ],
+            rows = [
+                {top} := rail(\"vss\"),
+                {row} := row(\"{device}\", sd = \"up\"),
+                {bottom} := rail(\"vss\"),
+            ],
+        ),
+"
+        )
+    };
+    // Of two devices that no group matches.
+    let unlabelled = frames(&format!(
+        "{}{}",
+        frame("", "power", "a", "ground", "M0"),
+        frame("", "power2", "b", "ground2", "M9")
+    ));
+    let labelled = unlabelled
+        .replacen("        frame(", "        first := frame(", 1)
+        .replacen("        frame(", "        second := frame(", 1)
+        .replace(
+            "    align = \"bottom\",\n",
+            "    align = \"bottom\",\n    statements = [\n        \
+             exact_gap(first, second, 2000),\n    ],\n",
+        );
+    for (text, labels, names, starts) in [
+        (
+            &unlabelled,
+            ["", ""],
+            ["power", "power2"],
+            ["frame(", "frame("],
+        ),
+        (
+            &labelled,
+            ["first", "second"],
+            ["first", "second"],
+            ["first := frame(", "second := frame("],
+        ),
+    ] {
+        let found = expanded(text).unwrap();
+        closed(&found);
+        let said: Vec<(&str, &str, &str)> = found
+            .frames
+            .iter()
+            .map(|f| {
+                let range = &text[f.start as usize..f.end as usize];
+                (f.label.as_str(), f.name.as_str(), range)
+            })
+            .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
+        for (k, (label, name, range)) in said.iter().enumerate() {
+            assert_eq!((*label, *name), (labels[k], names[k]), "{said:?}");
+            assert!(range.starts_with(starts[k]), "{range}");
+            assert!(range.ends_with(')'), "{range}");
+        }
+    }
+}
+
+#[test]
+fn every_object_of_the_placed_rows_has_its_bands_definition_as_its_provenance() {
+    // A row's bound, its contacts' and gate straps' supports and its
+    // metal, and a tap's bound and rail, whatever names them, nothing here
+    // naming the row's supports or metal: each found by its row and its
+    // role, at its band's definition, with its row.
+    let text = layout(
+        "pair, ground",
+        "                pair := row(
+                    \"M1 M2\",
+                    below = [t := track(wire(\"tail\", contacts(pair, \"tail\")))],
+                    sd = \"down\",
+                ),
+                ground := rail(\"vss\"),
+",
+    );
+    let (found, rows) = expanded_on_rows(&text, |_| {}, &super::Free::Nothing).unwrap();
+    closed(&found);
+    let traced: std::collections::BTreeMap<&str, &expansion_rust_proto::ledare::stick::Origin> =
+        found
+            .provenance
+            .iter()
+            .map(|o| (o.name.as_str(), o))
+            .collect();
+    let mut roles = std::collections::BTreeSet::new();
+    for object in &rows.objects {
+        let role = object.role.as_known();
+        if !matches!(
+            role,
+            Some(Role::BOUND | Role::RAIL | Role::METAL | Role::SUPPORT)
+        ) {
+            continue;
+        }
+        let origin = traced
+            .get(object.name.as_str())
+            .unwrap_or_else(|| panic!("{} has no provenance", object.name));
+        assert_eq!(origin.row, object.row, "{}", object.name);
+        let defined = &text[origin.start as usize..origin.end as usize];
+        assert!(
+            defined.starts_with(&format!("{} := ", object.row)),
+            "{}: {defined}",
+            object.name
+        );
+        roles.insert(object.role.to_i32());
+    }
+    assert_eq!(
+        roles,
+        [Role::BOUND, Role::RAIL, Role::METAL, Role::SUPPORT]
+            .map(|r| r as i32)
+            .into()
+    );
+    let what = |name: &str| traced[name].what.as_str();
+    assert_eq!(
+        what("row.pair"),
+        "the bound of `pair`, as the rows place it"
+    );
+    assert_eq!(
+        what("native.ground.rail"),
+        "the rail of `ground`, as the rows place it"
+    );
+    let supports: Vec<&str> = found
+        .provenance
+        .iter()
+        .filter(|o| o.what.starts_with("the support of"))
+        .map(|o| o.what.as_str())
+        .collect();
+    assert!(
+        supports
+            .contains(&"the support of one of `pair`'s contacts of \"tail\", as the rows place it"),
+        "{supports:?}"
+    );
+    assert!(
+        supports
+            .iter()
+            .any(|w| w.starts_with("the support of one of `pair`'s gate straps of")),
+        "{supports:?}"
+    );
 }
 
 /// A node's name, of whatever kind.

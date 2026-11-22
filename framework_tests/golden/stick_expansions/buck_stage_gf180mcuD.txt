@@ -2311,18 +2311,298 @@ provenance:
   left_end(lower), well, right_end(lower)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `lower`, as `columns` writes it between the band's ends
   left_end(vdd_lower), well, right_end(vdd_lower)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `vdd_lower`, as `columns` writes it between the band's ends
   left_end(outer_top), well, right_end(outer_top)/well/mid-vdd_upper: buck_stage.stk:24:17: the hold of `well` within the width of `outer_top`, as `columns` writes it between the band's ends
-  row.vdd_upper: buck_stage.stk:39:17: the bound of `vdd_upper`, as the rows place it
-  row.upper: buck_stage.stk:40:17: the bound of `upper`, as the rows place it
-  row.mid: buck_stage.stk:47:17: the bound of `mid`, as the rows place it
-  row.lower: buck_stage.stk:56:17: the bound of `lower`, as the rows place it
-  row.ringbot: buck_stage.stk:78:17: the bound of `ringbot`, as the rows place it
-  row.outer_bot: buck_stage.stk:79:17: the bound of `outer_bot`, as the rows place it
-  row.vdd_lower: buck_stage.stk:62:17: the bound of `vdd_lower`, as the rows place it
-  row.outer_top: buck_stage.stk:63:17: the bound of `outer_top`, as the rows place it
-  row.ringtop: buck_stage.stk:64:17: the bound of `ringtop`, as the rows place it
-  row.nrow: buck_stage.stk:72:17: the bound of `nrow`, as the rows place it
   native.vdd_upper.rail: buck_stage.stk:39:17: the rail of `vdd_upper`, as the rows place it
+  row.vdd_upper: buck_stage.stk:39:17: the bound of `vdd_upper`, as the rows place it
+  metal.vdd_upper.vdd: buck_stage.stk:39:17: the metal on "vdd" of `vdd_upper`, as the rows place it
+  native.upper.pg.gate.0: buck_stage.stk:40:17: the support of one of `upper`'s gate straps of "pg", as the rows place it
+  native.upper.lx.sd.1: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.2: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.3: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.4: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.5: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.6: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.7: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.8: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.9: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.10: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.11: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.12: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.13: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.14: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.15: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.16: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.17: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.18: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.19: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.20: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.21: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.22: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.23: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.24: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.25: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.26: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.27: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.28: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.29: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.30: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.31: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.32: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.33: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.34: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.35: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.36: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.37: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.38: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.39: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.40: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.41: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.42: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.43: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.44: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.lx.sd.45: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "lx", as the rows place it
+  native.upper.vdd.sd.46: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.47: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.48: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.49: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.50: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.51: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.52: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.53: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.54: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.55: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.56: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.57: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.58: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.59: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.60: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.61: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.62: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.63: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.64: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.65: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.66: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.67: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.68: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.69: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.70: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.71: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.72: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.73: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.74: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.75: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.76: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.77: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.78: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.79: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.80: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.81: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.82: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.83: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.84: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.85: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.86: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.87: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.88: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.89: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.90: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.91: buck_stage.stk:40:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  row.upper: buck_stage.stk:40:17: the bound of `upper`, as the rows place it
+  metal.upper.lx: buck_stage.stk:40:17: the metal on "lx" of `upper`, as the rows place it
+  metal.upper.pg: buck_stage.stk:40:17: the metal on "pg" of `upper`, as the rows place it
+  metal.upper.vdd: buck_stage.stk:40:17: the metal on "vdd" of `upper`, as the rows place it
   native.mid.rail: buck_stage.stk:47:17: the rail of `mid`, as the rows place it
+  row.mid: buck_stage.stk:47:17: the bound of `mid`, as the rows place it
+  metal.mid.vdd: buck_stage.stk:47:17: the metal on "vdd" of `mid`, as the rows place it
+  native.lower.pg.gate.0: buck_stage.stk:56:17: the support of one of `lower`'s gate straps of "pg", as the rows place it
+  native.lower.lx.sd.1: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.2: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.3: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.4: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.5: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.6: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.7: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.8: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.9: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.10: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.11: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.12: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.13: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.14: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.15: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.16: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.17: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.18: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.19: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.20: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.21: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.22: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.23: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.24: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.25: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.26: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.27: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.28: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.29: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.30: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.31: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.32: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.33: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.34: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.35: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.36: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.37: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.38: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.39: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.40: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.41: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.42: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.43: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.44: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.lx.sd.45: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "lx", as the rows place it
+  native.lower.vdd.sd.46: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.47: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.48: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.49: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.50: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.51: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.52: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.53: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.54: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.55: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.56: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.57: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.58: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.59: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.60: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.61: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.62: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.63: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.64: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.65: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.66: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.67: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.68: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.69: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.70: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.71: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.72: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.73: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.74: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.75: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.76: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.77: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.78: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.79: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.80: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.81: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.82: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.83: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.84: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.85: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.86: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.87: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.88: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.89: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.90: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.91: buck_stage.stk:56:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  row.lower: buck_stage.stk:56:17: the bound of `lower`, as the rows place it
+  metal.lower.lx: buck_stage.stk:56:17: the metal on "lx" of `lower`, as the rows place it
+  metal.lower.pg: buck_stage.stk:56:17: the metal on "pg" of `lower`, as the rows place it
+  metal.lower.vdd: buck_stage.stk:56:17: the metal on "vdd" of `lower`, as the rows place it
   native.vdd_lower.rail: buck_stage.stk:62:17: the rail of `vdd_lower`, as the rows place it
+  row.vdd_lower: buck_stage.stk:62:17: the bound of `vdd_lower`, as the rows place it
+  metal.vdd_lower.vdd: buck_stage.stk:62:17: the metal on "vdd" of `vdd_lower`, as the rows place it
+  native.outer_top.rail: buck_stage.stk:63:17: the rail of `outer_top`, as the rows place it
+  row.outer_top: buck_stage.stk:63:17: the bound of `outer_top`, as the rows place it
+  metal.outer_top.vdd: buck_stage.stk:63:17: the metal on "vdd" of `outer_top`, as the rows place it
   native.ringtop.rail: buck_stage.stk:64:17: the rail of `ringtop`, as the rows place it
+  row.ringtop: buck_stage.stk:64:17: the bound of `ringtop`, as the rows place it
+  metal.ringtop.vss: buck_stage.stk:64:17: the metal on "vss" of `ringtop`, as the rows place it
+  native.nrow.ng.gate.0: buck_stage.stk:72:17: the support of one of `nrow`'s gate straps of "ng", as the rows place it
+  native.nrow.lx.sd.1: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.2: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.3: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.4: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.5: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.6: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.7: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.8: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.9: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.10: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.11: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.12: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.13: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.14: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.15: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.16: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.17: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.18: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.19: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.20: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.21: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.22: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.23: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.24: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.25: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.26: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.27: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.28: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.29: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.30: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.31: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.32: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.33: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.34: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.35: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.36: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.37: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.lx.sd.38: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "lx", as the rows place it
+  native.nrow.vss.sd.39: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.40: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.41: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.42: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.43: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.44: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.45: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.46: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.47: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.48: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.49: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.50: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.51: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.52: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.53: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.54: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.55: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.56: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.57: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.58: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.59: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.60: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.61: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.62: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.63: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.64: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.65: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.66: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.67: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.68: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.69: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.70: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.71: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.72: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.73: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.74: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.75: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.76: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  native.nrow.vss.sd.77: buck_stage.stk:72:17: the support of one of `nrow`'s contacts of "vss", as the rows place it
+  row.nrow: buck_stage.stk:72:17: the bound of `nrow`, as the rows place it
+  metal.nrow.lx: buck_stage.stk:72:17: the metal on "lx" of `nrow`, as the rows place it
+  metal.nrow.ng: buck_stage.stk:72:17: the metal on "ng" of `nrow`, as the rows place it
+  metal.nrow.vss: buck_stage.stk:72:17: the metal on "vss" of `nrow`, as the rows place it
   native.ringbot.rail: buck_stage.stk:78:17: the rail of `ringbot`, as the rows place it
+  row.ringbot: buck_stage.stk:78:17: the bound of `ringbot`, as the rows place it
+  metal.ringbot.vss: buck_stage.stk:78:17: the metal on "vss" of `ringbot`, as the rows place it
+  native.outer_bot.rail: buck_stage.stk:79:17: the rail of `outer_bot`, as the rows place it
+  row.outer_bot: buck_stage.stk:79:17: the bound of `outer_bot`, as the rows place it
+  metal.outer_bot.vdd: buck_stage.stk:79:17: the metal on "vdd" of `outer_bot`, as the rows place it

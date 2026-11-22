@@ -1,6 +1,7 @@
 """The metric solve's records: what the errors made from a conflict keep,
-the limits of its request among them, and each of a row's terms' axis and
-edge. The solve itself, its verdicts and
+the limits of its request among them; the failures that a client locates,
+of their classes and records, which the lowering's message refuses; and each
+of a row's terms' axis and edge. The solve itself, its verdicts and
 their faults, its tie-breaks and the rows that versions of HiGHS got wrong,
 is held by the crates' tests (metric_tests.rs, cpsat_tests.rs and
 constraints_tests.rs)."""
@@ -8,16 +9,28 @@ constraints_tests.rs)."""
 import unittest
 
 from ledare.layout.errors import LayoutError
+from ledare.layout.routing.lowering import messages
+from ledare.layout.routing.lowering.failures import Limit, Unseparated
 from ledare.layout.routing.lowering.metric import (
+    BoxDependent,
     Conflict,
     ConstraintError,
+    OutOfBudget,
     Room,
     Row,
+    Unanchored,
+    WorkLimit,
     limits_of,
     name_limits,
     named_like,
 )
-from ledare.layout.routing.lowering.results import Band, Crossing, Limits
+from ledare.layout.routing.lowering.results import (
+    Band,
+    Crossing,
+    Lack,
+    Limits,
+    Unproven,
+)
 from ledare.layout.routing.orders import SpatialOrder
 
 
@@ -64,6 +77,82 @@ class CarriedTest(unittest.TestCase):
         self.assertIsNone(
             limits_of(named_like(LayoutError("a picture's"), LayoutError("other")))
         )
+
+
+class LocatedTest(unittest.TestCase):
+    """The lowering's failures that name its graph's things, located by a
+    client: each of its class, its records and its limits kept, its text
+    naming each thing as the client's `locate` says and ending with the
+    client's notes; refused by the lowering's message as the client's."""
+
+    def test_unanchored_and_box_dependent_name_each_variable_by_the_client(
+        self,
+    ) -> None:
+        limits = Limits(20.0, 200_000, 220.0)
+        for error, said in (
+            (
+                Unanchored(["v.y", "$row.x"]),
+                "no lower anchor for [$row.x (row), v.y (via)]; add a spatial "
+                "relation to a terminal or placed object\na note",
+            ),
+            (
+                BoxDependent(["v.y", "$row.x"]),
+                "the values that the metric solve found for [v.y (via), $row.x "
+                "(row)] hold only with other coordinates beyond half its box, "
+                "which nothing anchors: the box decides them\na note",
+            ),
+        ):
+            with self.subTest(kind=type(error).__name__):
+                name_limits(error, limits)
+                found = error.located(
+                    lambda n: f"{n} ({'row' if n.startswith('$') else 'via'})",
+                    ("a note",),
+                )
+                self.assertIs(type(found), type(error))
+                self.assertEqual(str(found), said)
+                self.assertEqual(found.names, error.names)
+                self.assertEqual(limits_of(found), limits)
+                self.assertTrue(error.plain)
+                self.assertFalse(found.plain)
+                messages.failure_of(error)
+                with self.assertRaisesRegex(TypeError, "a client's"):
+                    messages.failure_of(found)
+        # Unlocated, as the lowering says it.
+        self.assertTrue(
+            str(Unanchored(["v.y"])).startswith("no lower anchor for ['v.y']; ")
+        )
+
+    def test_a_work_limit_is_noted_of_its_class(self) -> None:
+        for error in (
+            WorkLimit("decide", "the wire length", Limit("work", 10.0), ()),
+            OutOfBudget("decide", "", Limit("budget", 110.0), ()),
+        ):
+            with self.subTest(kind=type(error).__name__):
+                found = error.noted("first").noted("second")
+                self.assertIs(type(found), type(error))
+                self.assertEqual(str(found), f"{error}\nfirst\nsecond")
+                self.assertEqual(
+                    (found.pass_, found.limit, found.open_),
+                    (error.pass_, error.limit, error.open_),
+                )
+                with self.assertRaisesRegex(TypeError, "a client's"):
+                    messages.failure_of(found)
+
+    def test_an_unproven_separation_names_its_shapes_by_the_client(self) -> None:
+        lacking = Unseparated("a", "m1", "x", "b", "m1", "y")
+        error = Unproven(lacking, (Lack("a", "m1", "b", "m1"),))
+        found = error.located(lambda n: f"{n} (here)", ("a note",))
+        self.assertIs(type(found), Unproven)
+        self.assertEqual(found.lacking, lacking)
+        self.assertTrue(
+            str(found).startswith(
+                "a (here) (m1, x) and b (here) (m1, y) lack a proven separation"
+            )
+        )
+        self.assertTrue(str(found).endswith("\na note"))
+        with self.assertRaisesRegex(TypeError, "a client's"):
+            messages.failure_of(found)
+        messages.failure_of(error)
 
 
 class RowTest(unittest.TestCase):

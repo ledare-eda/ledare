@@ -64,6 +64,14 @@ EDGES: Mapping[str, Edge] = {
 # its name begun with ``$``, that is a point's coordinate.
 CENTRE = "$centre."
 
+# The prefixes of a native row's offset and of a frame's, each followed by
+# the row's or the frame's name as the placed rows name it (``$row.tail``,
+# ``$frame.first``; assembly.rs's and row_places.rs's): variables of the
+# lowering's own, which a client that knows its rows' and frames' names
+# finds by them, never by taking a variable apart.
+ROW = "$row."
+FRAME = "$frame."
+
 
 @dataclass(frozen=True)
 class Row:
@@ -652,15 +660,42 @@ class Unanchored(UnspecifiedGeometry):
     the names. A point is the graph's object or a correspondence's free
     centre (``$centre.<name>``), by the name that the lowering gives its
     variables; a variable of the lowering's own, a row's offset among them
-    whatever the row's name, is whole."""
+    whatever the row's name, is whole. Its text names each variable by
+    ``locate``, a client's, where given, and ends with a client's
+    ``notes``, as a conflict's does (`ConstraintError`): what a client adds,
+    which the lowering never raises (``plain``, `located`)."""
 
-    def __init__(self, names: Sequence[str]) -> None:
+    def __init__(
+        self,
+        names: Sequence[str],
+        *,
+        locate: Callable[[str], str] | None = None,
+        notes: Sequence[str] = (),
+    ) -> None:
         self.names = tuple(sorted(names))
         self.points = tuple(point_of(n) for n in self.names)
-        super().__init__(
-            f"no lower anchor for {list(self.names)}; add a spatial relation to "
-            "a terminal or placed object"
+        self.notes = tuple(notes)
+        self._locate = locate
+        said = (
+            f"no lower anchor for {_names(self.names, locate)}; add a spatial "
+            "relation to a terminal or placed object"
         )
+        super().__init__("\n".join((said, *self.notes)))
+
+    @property
+    def plain(self) -> bool:
+        """Whether it holds what the lowering raises it with alone: nothing
+        that names its variables, nor notes, which a client adds."""
+        return self._locate is None and not self.notes
+
+    def located(
+        self, locate: Callable[[str], str], notes: Sequence[str] = ()
+    ) -> Unanchored:
+        """The same failure, and the limits that it names (`named_like`),
+        with each variable named by ``locate``, as a client places it, and
+        ``notes`` after its text."""
+        found = Unanchored(self.names, locate=locate, notes=notes)
+        return named_like(found, self).with_traceback(self.__traceback__)
 
 
 def point_of(variable: str) -> tuple[str, Axis]:
@@ -686,15 +721,51 @@ class BoxDependent(UnspecifiedGeometry):
     """Values of ``names`` that a solve found, which hold only with other
     coordinates beyond half the box that the solver's coordinates stand in
     (cpsat.h), where nothing anchors them: the box decides them, not the
-    relations (metric.rs's `anchored`)."""
+    relations (metric.rs's `anchored`). Each name is a variable of the
+    solve, a point's coordinate as `point_of` splits it. Its text names each
+    by ``locate``, a client's, where given, and ends with a client's
+    ``notes``, as `Unanchored`'s does."""
 
-    def __init__(self, names: Sequence[str]) -> None:
+    def __init__(
+        self,
+        names: Sequence[str],
+        *,
+        locate: Callable[[str], str] | None = None,
+        notes: Sequence[str] = (),
+    ) -> None:
         self.names = tuple(names)
-        super().__init__(
-            f"the values that the metric solve found for {list(self.names)} hold "
-            "only with other coordinates beyond half its box, which nothing "
-            "anchors: the box decides them"
+        self.notes = tuple(notes)
+        self._locate = locate
+        said = (
+            f"the values that the metric solve found for "
+            f"{_names(self.names, locate)} hold only with other coordinates "
+            "beyond half its box, which nothing anchors: the box decides them"
         )
+        super().__init__("\n".join((said, *self.notes)))
+
+    @property
+    def plain(self) -> bool:
+        """Whether it holds what the lowering raises it with alone: nothing
+        that names its variables, nor notes, which a client adds."""
+        return self._locate is None and not self.notes
+
+    def located(
+        self, locate: Callable[[str], str], notes: Sequence[str] = ()
+    ) -> BoxDependent:
+        """The same failure, and the limits that it names (`named_like`),
+        with each variable named by ``locate``, as a client places it, and
+        ``notes`` after its text."""
+        found = BoxDependent(self.names, locate=locate, notes=notes)
+        return named_like(found, self).with_traceback(self.__traceback__)
+
+
+def _names(names: Sequence[str], locate: Callable[[str], str] | None) -> str:
+    """``names`` as a failure's text lists them: as Python writes a list of
+    them, or, named by ``locate``, a client's, each as it says, between
+    brackets."""
+    if locate is None:
+        return str(list(names))
+    return "[" + ", ".join(locate(n) for n in names) + "]"
 
 
 def _um(nm: int) -> str:
@@ -706,7 +777,11 @@ def _located(
     reason: str, names: Sequence[str], locate: Callable[[str], str] | None
 ) -> str:
     """``reason`` with each of ``names`` that it names, as a whole word,
-    replaced by what ``locate`` says of it."""
+    replaced by what ``locate`` says of it; but a name that a quote opens,
+    as a statement that the reason quotes writes it (``no_end_pads(...,
+    at='v')``), keeps its words, which the statement takes as written
+    (decisions/routing.md, "A lowering's failure holds as records ..."),
+    where a name before a possessive's ``'s`` is located."""
     if locate is None or not names:
         return reason
     alternatives = "|".join(
@@ -714,7 +789,9 @@ def _located(
     )
     word = r"[\w.+\-$]"
     return re.sub(
-        rf"(?<!{word})(?:{alternatives})(?!{word})", lambda m: locate(m[0]), reason
+        rf"(?<!{word})(?<!['\"])(?:{alternatives})(?!{word})",
+        lambda m: locate(m[0]),
+        reason,
     )
 
 
@@ -858,8 +935,11 @@ class WorkLimit(LayoutError):
     call's and what the metric carried in from those before it among it
     (``spent``), and, where its pass's solve or its proof met it, what the
     pass left open (``open_``, None elsewhere), from which its text is
-    rendered (`failures.work_limit`). Its class is the limit's: a TypeError
-    where it isn't (`of`)."""
+    rendered (`failures.work_limit`), and then a client's ``notes``, as a
+    conflict's (`ConstraintError`): what a client adds, as where the
+    choices that the pass left open stand in its own words, which the
+    lowering never raises (``plain``, `noted`). Its class is the limit's: a
+    TypeError where it isn't (`of`)."""
 
     def __init__(
         self,
@@ -868,6 +948,8 @@ class WorkLimit(LayoutError):
         limit: Limit,
         spent: Sequence[Spent],
         open_: OpenChoices | None = None,
+        *,
+        notes: Sequence[str] = (),
     ) -> None:
         if (limit.met == "budget") != isinstance(self, OutOfBudget):
             raise TypeError(
@@ -879,7 +961,9 @@ class WorkLimit(LayoutError):
         self.limit = limit
         self.spent = tuple(spent)
         self.open_ = open_
-        super().__init__(work_limit(pass_, what, limit, self.spent, open_))
+        self.notes = tuple(notes)
+        said = work_limit(pass_, what, limit, self.spent, open_)
+        super().__init__("\n".join((said, *self.notes)))
 
     @staticmethod
     def of(
@@ -888,12 +972,33 @@ class WorkLimit(LayoutError):
         limit: Limit,
         spent: Sequence[Spent],
         open_: OpenChoices | None = None,
+        *,
+        notes: Sequence[str] = (),
     ) -> WorkLimit:
         """The error of a metric solve of ``pass_`` that met ``limit``, of
         its class: an OutOfBudget where it is the budget, else a
         WorkLimit."""
         kind = OutOfBudget if limit.met == "budget" else WorkLimit
-        return kind(pass_, what, limit, spent, open_)
+        return kind(pass_, what, limit, spent, open_, notes=notes)
+
+    @property
+    def plain(self) -> bool:
+        """Whether it holds what the lowering raises it with alone: no
+        notes, which a client adds."""
+        return not self.notes
+
+    def noted(self, note: str) -> WorkLimit:
+        """The same failure, of its class, its records and the limits that
+        it names (`named_like`), with ``note`` after its text."""
+        found = WorkLimit.of(
+            self.pass_,
+            self.what,
+            self.limit,
+            self.spent,
+            self.open_,
+            notes=(*self.notes, note),
+        )
+        return named_like(found, self).with_traceback(self.__traceback__)
 
 
 class OutOfBudget(WorkLimit):

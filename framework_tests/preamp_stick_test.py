@@ -12,8 +12,8 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
   drains where they stand, between its first and second drains and its
   fifth and sixth (`[contacts(tail, "tail"), tail_left, tail_right]`);
 - its rows pinned too near (`exact_gap`), which the lowering refuses, at
-  the diagram's places, with the room that it needs, as the rows are
-  placed;
+  the diagram's places, its ground tap's rail among them, with the room
+  that it needs, as the rows are placed;
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell.
 
@@ -210,7 +210,22 @@ class PreampGapsTest(unittest.TestCase):
                 self.assertEqual(
                     tuple(g.least for g in room.gaps), (100, 1075, 1105, 995, 1075)
                 )
-                self.assertIn("preamp.stk:", str(caught.exception))
+                # Every thing of the diagram's in the conflict at its place,
+                # the ground tap's rail among them, which only the order
+                # completion names, at its band's definition.
+                said = str(caught.exception)
+                conflict = caught.exception.conflict
+                assert conflict is not None
+                named = {n for row in conflict.rows for n in row.names}
+                self.assertIn("native.vss.rail", named)
+                for name in sorted(named):
+                    self.assertIn(f"{name} (preamp.stk:", said)
+                self.assertIn("native.vss.rail (preamp.stk:83:17)", said)
+                self.assertIn(
+                    "preamp.stk:83:17: native.vss.rail: the rail of `vss`, as the rows "
+                    "place it\n",
+                    said,
+                )
 
 
 # A label, `name :=`, outside the diagram's strings.
