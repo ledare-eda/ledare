@@ -1641,6 +1641,9 @@ passes on: gf180mcuD, sky130A
 == subcells_mirror_x.stk
 passes on: gf180mcuD, sky130A
 
+== subcells_nested.stk
+passes on: gf180mcuD, sky130A
+
 == subcells_pair_no_axis.stk
 passes on: 
 subcells_pair_no_axis.stk:7:5: the subcell `pair` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a `|`, as the rows check its pairs about it (in gf180mcuD, sky130A)

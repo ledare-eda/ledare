@@ -744,8 +744,7 @@ fn judge_merge(
     // A subcell whose call a `when` drops in the variant isn't drawn there,
     // so nothing of it is judged there, as nothing of it is checked there.
     if let Some(index) = index
-        && !crate::parts::active(whole, switches.block())
-            .contains(&whole.subcells[index].name.value)
+        && !crate::parts::active(whole, &switches).contains(&whole.subcells[index].name.value)
     {
         return Vec::new();
     }
@@ -758,12 +757,9 @@ fn judge_merge(
     ) else {
         return Vec::new();
     };
-    // The block's rows of cells that call subcells take their pins as their
-    // contacts, as `resolve` gives them.
-    let exports = match index {
-        Some(_) => BTreeMap::new(),
-        None => resolve::exports(whole, &switches, &values, variant.facts),
-    };
+    // The rows of cells that call subcells, the block's or a subcell's, take
+    // their pins as their contacts, as `resolve` gives them.
+    let exports = resolve::exports(whole, &switches, &values, variant.facts);
     let Ok(built) = build(&document.layout, scoped, &values, variant.facts, &exports) else {
         return Vec::new();
     };

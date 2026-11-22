@@ -31,18 +31,20 @@ use crate::symmetry;
 use crate::variant::*;
 
 /// The document in the variant of `switches` and `values`, the block's own
-/// layout and each subcell's that it calls there, which [`crate::switches`]
-/// and [`crate::evaluate`] give for one variant, its parameters and its PDK,
-/// and whose schematic and PDK `facts` hold. Or every check that it fails
-/// there, each a diagnostic at its place.
+/// layout and each subcell's of its call tree there, which
+/// [`crate::switches`] and [`crate::evaluate`] give for one variant, its
+/// parameters and its PDK, and whose schematic and PDK `facts` hold. Or
+/// every check that it fails there, each a diagnostic at its place.
 ///
-/// Each subcell that the block's layout calls in the variant is built in
-/// its own scope, its part found from the whole call tree's drawings there
+/// Each subcell of the call tree in the variant is built in its own scope,
+/// its part found from the whole call tree's drawings there
 /// ([`parts::Part::of`]), and its layout checked with the part's ports as
-/// the ports ([`Facts::of_part`]); the block's layout takes its exports as
-/// the contacts of the row of cells that calls it; and the call tree is
-/// checked whole (`parts::check_tree`). A subcell whose call a `when` drops
-/// isn't drawn there, and nothing of it is checked.
+/// the ports ([`Facts::of_part`]), the subcells that it calls before it, so
+/// that the row of cells that calls one takes its exports as its contacts,
+/// in a subcell's layout as in the block's; and the call tree is checked
+/// whole (`parts::check_tree`). A subcell whose call a `when` drops isn't
+/// drawn there, nor are those that it calls, and nothing of them is
+/// checked.
 ///
 /// A diagnostic doesn't know the variant's name, which the caller gives it:
 /// its `variants` are empty.
@@ -52,39 +54,41 @@ pub fn resolve(
     values: &Values,
     facts: &Facts,
 ) -> Result<Variant, Vec<Diagnostic>> {
-    let none = BTreeMap::new();
-    let mut subcells = Vec::new();
     let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut diagnostics = Vec::new();
-    for found in parts_of(document, switches, values, facts) {
-        let Found {
-            index,
-            part,
-            built,
-            refused,
-        } = found;
-        let subcell = &document.subcells[index];
-        let variant = if refused.is_empty() {
+    let tree = parts_of(document, switches, values, facts);
+    let mut checked_variants: BTreeMap<usize, Variant> = BTreeMap::new();
+    for &k in &tree.order {
+        let found = &tree.found[k];
+        let subcell = &document.subcells[found.index];
+        let variant = if found.refused.is_empty() {
             let (variant, refused) = checked(
                 &subcell.layout,
-                switches.subcell(index),
+                switches.subcell(found.index),
                 values,
-                &facts.of_part(&part.ports),
-                &none,
+                &facts.of_part(&found.part.ports),
+                &exports,
             );
             diagnostics.extend(refused);
             variant
         } else {
-            diagnostics.extend(refused);
-            built
+            diagnostics.extend(found.refused.iter().cloned());
+            found.built.clone()
         };
         exports.insert(subcell.name.value.clone(), variant.exports());
-        subcells.push(Subcell {
-            name: subcell.name.value.clone(),
-            variant,
-            part,
-        });
+        checked_variants.insert(k, variant);
     }
+    let subcells: Vec<Subcell> = tree
+        .found
+        .into_iter()
+        .enumerate()
+        .map(|(k, found)| Subcell {
+            name: document.subcells[found.index].name.value.clone(),
+            variant: checked_variants.remove(&k).unwrap_or(found.built),
+            level: found.level,
+            part: found.part,
+        })
+        .collect();
     let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
     diagnostics.extend(found);
     if diagnostics.is_empty() {
@@ -97,11 +101,14 @@ pub fn resolve(
     Err(sorted(diagnostics))
 }
 
-/// A subcell that the block's layout calls in a variant, built in its own
-/// scope, and its part.
+/// A subcell of the call tree in a variant, built in its own scope, and its
+/// part.
 struct Found {
     /// Its index in [`Document::subcells`].
     index: usize,
+    /// Its level: 1 where the block's own layout calls it, k + 1 where a
+    /// subcell of level k does.
+    level: usize,
     /// Its part.
     part: parts::Part,
     /// Its layout, built without the checks.
@@ -110,19 +117,25 @@ struct Found {
     refused: Vec<Diagnostic>,
 }
 
-/// Each subcell that `document`'s own layout calls in the variant of
-/// `switches` and `values`, in the order of the text, built in its own
-/// scope, with its part, found from the whole call tree's drawings there:
-/// the block's own layout's, built too, and the other subcells' carry the
-/// nets that cross its cut on the other side ([`parts::metal_outside`]).
-fn parts_of(
-    document: &Document,
-    switches: &Switches,
-    values: &Values,
-    facts: &Facts,
-) -> Vec<Found> {
+/// The subcells of a call tree in a variant ([`parts_of`]).
+struct Tree {
+    /// Each, in the order of the text.
+    found: Vec<Found>,
+    /// Their positions in `found`, each subcell after those that it calls,
+    /// so that its callees' exports are known where it is checked.
+    order: Vec<usize>,
+}
+
+/// Each subcell of `document`'s call tree in the variant of `switches` and
+/// `values` ([`parts::active`]), built in its own scope, with its level and
+/// its part, found from the whole call tree's drawings there: the block's
+/// own layout's, built too, and those of the subcells outside its cut carry
+/// the nets that cross it on the other side ([`parts::metal_outside`]), and
+/// the parts of the subcells that it calls, found first, what it owns
+/// through them and their pins.
+fn parts_of(document: &Document, switches: &Switches, values: &Values, facts: &Facts) -> Tree {
     let none = BTreeMap::new();
-    let active = parts::active(document, switches.block());
+    let active = parts::active(document, switches);
     let scopes: Vec<(usize, Variant, Vec<Diagnostic>)> = document
         .subcells
         .iter()
@@ -140,32 +153,93 @@ fn parts_of(
         })
         .collect();
     if scopes.is_empty() {
-        return Vec::new();
+        return Tree {
+            found: Vec::new(),
+            order: Vec::new(),
+        };
     }
     // The block's own layout's metal, which the contacts that it takes on
-    // its rows of cells don't change.
+    // its rows of cells don't change, nor a subcell's.
     let (block, _) = built(&document.layout, switches.block(), values, facts, &none);
     let drawings: Vec<(&str, &Variant)> = scopes
         .iter()
         .map(|(index, variant, _)| (document.subcells[*index].name.value.as_str(), variant))
         .collect();
-    let parts: Vec<parts::Part> = drawings
+    let position: BTreeMap<&str, usize> = drawings
         .iter()
-        .map(|(name, variant)| {
-            let metal = parts::metal_outside(name, &block, &drawings);
-            parts::Part::of(name, variant, facts, &metal)
+        .enumerate()
+        .map(|(k, (name, _))| (*name, k))
+        .collect();
+    let calls: Vec<Vec<usize>> = drawings
+        .iter()
+        .map(|(_, variant)| {
+            parts::callees(variant)
+                .iter()
+                .filter_map(|callee| position.get(callee.as_str()).copied())
+                .collect()
         })
         .collect();
-    scopes
+    // Each subcell's level, and the order in which each comes after those
+    // that it calls: a walk from the block's own layout's calls, which
+    // reading holds to a tree.
+    let mut levels: Vec<usize> = vec![0; drawings.len()];
+    let mut order: Vec<usize> = Vec::with_capacity(drawings.len());
+    let roots: Vec<usize> = parts::callees(&block)
+        .iter()
+        .filter_map(|callee| position.get(callee.as_str()).copied())
+        .collect();
+    let mut pending: Vec<(usize, usize, bool)> =
+        roots.iter().rev().map(|&k| (k, 1, false)).collect();
+    while let Some((k, level, done)) = pending.pop() {
+        if done {
+            order.push(k);
+            continue;
+        }
+        if levels[k] != 0 {
+            continue;
+        }
+        levels[k] = level;
+        pending.push((k, level, true));
+        pending.extend(calls[k].iter().rev().map(|&c| (c, level + 1, false)));
+    }
+    // A subcell that no walk reached, which a call tree that reads can't
+    // hold, keeps its place, at level 1, so that what fails says so.
+    for (k, level) in levels.iter_mut().enumerate() {
+        if *level == 0 {
+            *level = 1;
+            order.push(k);
+        }
+    }
+    // Each part after its callees', and the drawings inside its cut, itself
+    // and its callees' at every level, whose metal is its own.
+    let mut parts: Vec<Option<parts::Part>> = vec![None; drawings.len()];
+    let mut inside: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); drawings.len()];
+    for &k in &order {
+        let (name, variant) = drawings[k];
+        let mut within: BTreeSet<&str> = BTreeSet::from([name]);
+        for &c in &calls[k] {
+            within.extend(inside[c].iter().copied());
+        }
+        let callees: Vec<&parts::Part> =
+            calls[k].iter().filter_map(|&c| parts[c].as_ref()).collect();
+        let metal = parts::metal_outside(&within, &block, &drawings);
+        let part = parts::Part::of(name, variant, &callees, facts, &metal);
+        parts[k] = Some(part);
+        inside[k] = within;
+    }
+    let found = scopes
         .into_iter()
         .zip(parts)
-        .map(|((index, built, refused), part)| Found {
+        .zip(levels)
+        .map(|(((index, built, refused), part), level)| Found {
             index,
-            part,
+            level,
+            part: part.unwrap_or_default(),
             built,
             refused,
         })
-        .collect()
+        .collect();
+    Tree { found, order }
 }
 
 /// What a derived source is a scope of (stick_format.md, "Subcells";
@@ -179,19 +253,46 @@ pub enum Scope<'a> {
     /// exists in the variant and calls a subcell of no part given is
     /// refused.
     Block(&'a [parts::Part]),
-    /// The subcell whose part this is: its boundary, the nets that cross
-    /// its cut, is the part's, which the whole file's front end found from
-    /// the whole call tree, and which its derived source alone can't.
-    Subcell(&'a parts::Part),
+    /// The subcell whose part this is, and the parts of the subcells that it
+    /// calls, the level below its own, as the block's own layout takes
+    /// those of level 1: its boundary, the nets that cross its cut, is the
+    /// part's, which the whole file's front end found from the whole call
+    /// tree, and which its derived source alone can't.
+    Subcell(&'a parts::Part, &'a [parts::Part]),
+}
+
+/// A refusal of each row of cells of `variant` that calls a subcell whose
+/// part isn't among those that `exports` hold the pins of, though its row
+/// exists in the variant: a derived source's callees are given apart.
+fn ungiven(variant: &Variant, exports: &BTreeMap<String, Vec<String>>) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    for thing in &variant.things {
+        if let Def::Cells(Cells {
+            subcell: Some(name),
+            ..
+        }) = &thing.def
+            && !exports.contains_key(name)
+        {
+            found.push(Diagnostic::new(
+                thing.range,
+                format!(
+                    "this row of cells calls the subcell `{name}`, whose part isn't given, though \
+                     its row exists in the variant"
+                ),
+            ));
+        }
+    }
+    found
 }
 
 /// The derived source `document` of the scope `scope` in the variant of
 /// `switches` and `values`, of the block whose schematic and PDK `facts`
 /// hold, resolved as the whole file's [`resolve`] resolves that scope: a
-/// subcell's against its part's ports, the block's own layout with its
-/// callees' pins. Or every check that it fails there, each a diagnostic at
-/// its place in the derived source. A subcell's derived source that draws
-/// other devices or instances than its part owns, or has another axis, or
+/// subcell's against its part's ports, and each scope's rows of cells with
+/// their callees' pins. Or every check that it fails there, each a
+/// diagnostic at its place in the derived source. A subcell's derived
+/// source that draws other devices or instances than its part owns, its
+/// callees' among them, or calls other subcells, or has another axis, or
 /// pins other nets than its part's ports, is refused too, as the two would
 /// be different cuts.
 pub fn resolve_derived(
@@ -201,44 +302,36 @@ pub fn resolve_derived(
     facts: &Facts,
     scope: Scope,
 ) -> Result<Variant, Vec<Diagnostic>> {
-    let none = BTreeMap::new();
+    let pins = |callees: &[parts::Part]| -> BTreeMap<String, Vec<String>> {
+        callees
+            .iter()
+            .map(|part| (part.name.clone(), part.ports.clone()))
+            .collect()
+    };
     let (variant, diagnostics) = match scope {
         Scope::Block(callees) => {
-            let exports: BTreeMap<String, Vec<String>> = callees
-                .iter()
-                .map(|part| (part.name.clone(), part.ports.clone()))
-                .collect();
+            let exports = pins(callees);
             let (variant, mut diagnostics) =
                 checked(&document.layout, switches.block(), values, facts, &exports);
-            for thing in &variant.things {
-                if let Def::Cells(Cells {
-                    subcell: Some(name),
-                    ..
-                }) = &thing.def
-                    && !exports.contains_key(name)
-                {
-                    diagnostics.push(Diagnostic::new(
-                        thing.range,
-                        format!(
-                            "this row of cells calls the subcell `{name}`, whose part isn't \
-                             given, though its row exists in the variant"
-                        ),
-                    ));
-                }
-            }
+            diagnostics.extend(ungiven(&variant, &exports));
             (variant, diagnostics)
         }
-        Scope::Subcell(part) => {
+        Scope::Subcell(part, callees) => {
+            let exports = pins(callees);
             let (variant, mut diagnostics) = checked(
                 &document.layout,
                 switches.block(),
                 values,
                 &facts.of_part(&part.ports),
-                &none,
+                &exports,
             );
+            diagnostics.extend(ungiven(&variant, &exports));
             if diagnostics.is_empty() {
-                // What it owns and its axis, which its drawing alone gives.
-                let drawn = parts::Part::of(&part.name, &variant, facts, &BTreeMap::new());
+                // What it owns and its axis, which its drawing and its
+                // callees' parts alone give.
+                let callees: Vec<&parts::Part> = callees.iter().collect();
+                let drawn =
+                    parts::Part::of(&part.name, &variant, &callees, facts, &BTreeMap::new());
                 let owned = |p: &parts::Part| {
                     (
                         p.devices.clone(),
@@ -284,30 +377,30 @@ pub fn resolve_derived(
 
 /// The nets of each of `document`'s subcells' pins in the variant of
 /// `switches` and `values`, by its name, as `resolve` gives them to the rows
-/// of cells that call them: each subcell that the block's layout calls
-/// there built in its own scope and against its part's ports, whatever its
-/// checks say.
+/// of cells that call them: each subcell of the call tree there built in
+/// its own scope and against its part's ports, after those that it calls,
+/// whose pins its rows of cells take, whatever its checks say.
 pub(crate) fn exports(
     document: &Document,
     switches: &Switches,
     values: &Values,
     facts: &Facts,
 ) -> BTreeMap<String, Vec<String>> {
-    let none = BTreeMap::new();
-    parts_of(document, switches, values, facts)
-        .into_iter()
-        .map(|found| {
-            let subcell = &document.subcells[found.index];
-            let (variant, _) = built(
-                &subcell.layout,
-                switches.subcell(found.index),
-                values,
-                &facts.of_part(&found.part.ports),
-                &none,
-            );
-            (subcell.name.value.clone(), variant.exports())
-        })
-        .collect()
+    let tree = parts_of(document, switches, values, facts);
+    let mut exports = BTreeMap::new();
+    for &k in &tree.order {
+        let found = &tree.found[k];
+        let subcell = &document.subcells[found.index];
+        let (variant, _) = built(
+            &subcell.layout,
+            switches.subcell(found.index),
+            values,
+            &facts.of_part(&found.part.ports),
+            &exports,
+        );
+        exports.insert(subcell.name.value.clone(), variant.exports());
+    }
+    exports
 }
 
 /// The variant of `layout`, of one scope, built and checked, and what its

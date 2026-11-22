@@ -21,11 +21,13 @@ _UNCHECKED = {
 # a source at each end of its row, which no tap butts, and its ring, as
 # narrow as the rows draw a ring's, with room beside its right side, as
 # turned_checks lists its own (ledare/tests/stick_block_test). The ring's
-# name is its subcell's scope's, `ringed/ring_top`, as the sign-off reads it
-# in that frame.
+# name is its subcell's scope's, `<path>/ring_top`, as the sign-off reads it
+# in that frame: `ringed/ring_top` in `cut`, and `both/ringed/ring_top` in
+# `cut_nested`, where `ringed` stands inside `both`.
 _SINGLE = "a fixture of the subcells' chains, which states every net's cuts single"
 
-_DECLINES = {
+# By the path of `ringed`'s scope, of each block that draws it.
+_DECLINES = {ringed: {
     pdk: {"redundant_cuts": {
         "%s: %s" % (net, layer): {
             "at_most": cuts,
@@ -75,10 +77,10 @@ _DECLINES = {
             {
                 "butted_taps": {"M1": {"why": "its two fingers put a source at each end of its row, where no tap butts it; the guard ring around it ties its body instead"}},
                 "guard_rings": {
-                    "ringed/ring_top: %s width" % side: {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
+                    "%s/ring_top: %s width" % (ringed, side): {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
                     for side in ("bottom", "left", "right")
                 } | {
-                    "ringed/ring_top: right room": {"why": "the ring has room for another row of contacts beside its right side, which the fixture leaves"},
+                    "%s/ring_top: right room" % ringed: {"why": "the ring has room for another row of contacts beside its right side, which the fixture leaves"},
                 },
             },
         ),
@@ -89,7 +91,7 @@ _DECLINES = {
             {},
         ),
     )
-}
+} for ringed in ("ringed", "both/ringed")}
 
 proto_library(
     name = "cut_proto",
@@ -132,7 +134,7 @@ ledare_block(
     ],
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
     generator = "cut:cut",
-    guideline_declines = _DECLINES,
+    guideline_declines = _DECLINES["ringed"],
     layout = "cut.stk",
     # Two fingers, each as wide as stick_block_test's transistors: twice
     # gf180mcuD's least channel length, and sky130A's least width of a core
@@ -231,26 +233,6 @@ layout_golden_test(
     ],
 )
 
-# cut_paired's two golden files hold the same entries, as cut's do.
-py_test(
-    name = "cut_paired_goldens_alike_test",
-    size = "small",
-    srcs = ["cut_goldens_alike_test.py"],
-    args = [
-        "--build=$(rlocationpath cut_paired_layout_golden.txtpb)",
-        "--drawn=$(rlocationpath cut_paired_drawn_golden.txtpb)",
-    ],
-    data = [
-        "cut_paired_drawn_golden.txtpb",
-        "cut_paired_layout_golden.txtpb",
-    ],
-    main = "cut_goldens_alike_test.py",
-    deps = [
-        "//ledare/layout:golden",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # What cut_paired's build drew holds of symmetry across a cut, on each
 # PDK (cut_paired_test.py): each subcell's rows and pins about its axis
 # before the flatten, and its axis on the block's after; the block's
@@ -304,27 +286,31 @@ layout_golden_test(
     ],
 )
 
-# cut's two golden files hold the same entries, its build's and its drawing
-# in process's: each golden test holds its own drawing to its own file, so
-# a change that moves one path alone fails here, even once both files are
-# updated.
-py_test(
-    name = "cut_goldens_alike_test",
-    size = "small",
-    srcs = ["cut_goldens_alike_test.py"],
-    args = [
-        "--build=$(rlocationpath cut_layout_golden.txtpb)",
-        "--drawn=$(rlocationpath cut_drawn_golden.txtpb)",
-    ],
-    data = [
-        "cut_drawn_golden.txtpb",
-        "cut_layout_golden.txtpb",
-    ],
-    deps = [
-        "//ledare/layout:golden",
-        "@rules_python//python/runfiles",
-    ],
-)
+# Each block's two golden files hold the same entries, its build's and its
+# drawing in process's: each golden test holds its own drawing to its own
+# file, so a change that moves one path alone fails here, even once both
+# files are updated.
+[
+    py_test(
+        name = block + "_goldens_alike_test",
+        size = "small",
+        srcs = ["cut_goldens_alike_test.py"],
+        args = [
+            "--build=$(rlocationpath %s_layout_golden.txtpb)" % block,
+            "--drawn=$(rlocationpath %s_drawn_golden.txtpb)" % block,
+        ],
+        data = [
+            block + "_drawn_golden.txtpb",
+            block + "_layout_golden.txtpb",
+        ],
+        main = "cut_goldens_alike_test.py",
+        deps = [
+            "//ledare/layout:golden",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for block in ("cut", "cut_nested", "cut_paired", "cut_paired_nested")
+]
 
 # The front end's action writes what each subcell's chain reads, the parts
 # apart, and the directory of the block's own layout's derived source, at
@@ -436,23 +422,179 @@ py_test(
     ],
 )
 
-# The block's `name` with `subcell_depth = 2`, which fails to build, saying
-# that nesting isn't built yet: its `name` alone, made by the rule that a
-# block's is.
+# Ledare's fixture of a subcell inside a subcell (stick_format.md,
+# "Subcells", "Its depth"): cut's circuit drawn from cut_nested.stk, whose
+# own layout places `both`, cut's own layout as a subcell, which places
+# `ringed` and `held` in turn. Its build draws two levels of subcells, its
+# `subcell_depth`, one `map_directory` template each, level 2's first, whose
+# cells level 1's drawing places and flattens, its scopes kept below its
+# own (`both/ringed`), before the block's drawing places and flattens
+# `both`; so its layout's checks, DRC, LVS, its sign-off, its golden and its
+# spec read one cell, as cut's do.
+ledare_block(
+    name = "cut_nested",
+    srcs = [
+        "cut_nested.py",
+    ],
+    children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
+    generator = "cut_nested:cut_nested",
+    guideline_declines = _DECLINES["both/ringed"],
+    layout = "cut_nested.stk",
+    # cut's.
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 1120}},
+        "sky130A": {"w": {"nm": 840}},
+    },
+    spec = spec_of_data(
+        bench = "cut.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_nested.spec",
+        types = [],
+    ),
+    subcell_depth = 2,
+    unchecked = _UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# Ledare's fixture of a pair's axis across two levels of cuts
+# (stick_format.md, "Its depth"): cut_paired's circuit, but for its
+# `parasitic_symmetry()`, drawn from cut_paired_nested.stk, whose own layout
+# places `both`, which places cut_paired's `load` and `pair` mirrored.
+# `load`'s box is asymmetric about its axis, by a column of vss on its left
+# alone, which would make its parasitics differ, so that a placer that stood
+# a callee by its box's middle, rather than by its axis, would stand it off
+# the block's axis, about which its fill is mirrored
+# (cut_paired_nested_test).
+ledare_block(
+    name = "cut_paired_nested",
+    srcs = [
+        "cut_paired_nested.py",
+    ],
+    generator = "cut_paired_nested:cut_paired_nested",
+    guideline_declines = _PAIRED_DECLINES,
+    layout = "cut_paired_nested.stk",
+    # cut_paired's.
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 2240}},
+        "sky130A": {"w": {"nm": 1680}},
+    },
+    spec = spec_of_data(
+        bench = "cut_paired.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_paired_nested.spec",
+        types = [],
+    ),
+    subcell_depth = 2,
+    unchecked = _UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# `cut_paired_nested` drawn in the test's process, level 2's subcells first,
+# then `both`, then the block, which cut_paired_nested_goldens_alike_test
+# holds to its build's drawing.
+layout_golden_test(
+    name = "cut_paired_nested_drawn_golden",
+    block = ":cut_paired_nested",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# What cut_paired_nested's build drew holds of its pairs' axis across two
+# levels of cuts, on each PDK (cut_paired_nested_test.py): `load`'s box
+# asymmetric about its axis; each level's subcells stood on the axis of the
+# one above, mirrored where `both` mirrors them; and the block's one fill
+# mirrored about that axis. Small: it reads the build's outputs.
+py_test(
+    name = "cut_paired_nested_test",
+    size = "small",
+    srcs = ["cut_paired_nested_test.py"],
+    args = [
+        "--%s=%s|$(rlocationpath :cut_paired_nested_%s%s)" % (flag, pdk, pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for flag, output in (
+            ("cells", "_cells.binpb"),
+            ("gds", ".gds"),
+        )
+    ] + [
+        "--stick",
+        "$(rlocationpaths :cut_paired_nested_gf180mcuD_stick)",
+        "$(rlocationpaths :cut_paired_nested_sky130A_stick)",
+    ],
+    data = [
+        ":cut_paired_nested_%s%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("_cells.binpb", ".gds", "_stick")
+    ],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout/fill:fill_cells",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# `cut_nested` drawn in the test's process, as `cut_drawn_golden` draws
+# `cut`: each level's subcells, level 2's first, then the block, at the
+# depth of 2 that its reference gives, which cut_nested_goldens_alike_test
+# holds to its build's.
+layout_golden_test(
+    name = "cut_nested_drawn_golden",
+    block = ":cut_nested",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# The front end's action of `cut_nested` is given its block's depth of 2,
+# so that it writes both levels' directories.
+layout_action_test(
+    name = "cut_nested_declarations_test",
+    arguments = [
+        "declarations",
+        "--subcell-depth=2",
+    ],
+    block = "//ledare/tests/subcell_test:cut_nested",
+    environment = {},
+    executable = "ledare/layout/stick/stick_layout",
+    inputs = {"--diagram": "ledare/tests/subcell_test/cut_nested.stk"},
+    mnemonic = "LedareStickDeclarations",
+    outputs = {
+        "--output": "ledare/tests/subcell_test/cut_nested_gf180mcuD_stick_declarations.binpb",
+        "--parts": "ledare/tests/subcell_test/cut_nested_gf180mcuD_stick_parts",
+        "--source": "ledare/tests/subcell_test/cut_nested_gf180mcuD_stick_source",
+        "--statements": "ledare/tests/subcell_test/cut_nested_gf180mcuD_stick_rows_statements.binpb",
+        "--subcells": "ledare/tests/subcell_test/cut_nested_gf180mcuD_stick_subcells",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":cut_nested_gf180mcuD_layout",
+)
+
+# The block's `name` with `subcell_depth = 0`, which fails to build, saying
+# that a diagram's subcells have one level at least: its `name` alone, made
+# by the rule that a block's is. A depth too small for the diagram's calls
+# is the front end's to refuse, at the call that it can't draw, as only the
+# front end reads the diagram (stick_declarations_test.rs).
 rules_for_tests.block(
-    name = "nested",
-    block = "//ledare/tests/subcell_test:nested",
+    name = "no_levels",
+    block = "//ledare/tests/subcell_test:no_levels",
     diagram = "cut.stk",
     diagram_descriptors = ":cut_parameters_descriptors",
     parameters_files = {"gf180mcuD": ":cut_gf180mcuD_parameters"},
     processes = ["gf180mcuD"],
-    subcell_depth = 2,
+    subcell_depth = 0,
     tags = ["manual"],
     deps = [":cut_code"],
 )
 
 fails_to_build_test(
-    name = "nested_test",
-    message = "//ledare/tests/subcell_test:nested: subcell_depth = 2, but nesting isn't built yet",
-    target_under_test = ":nested",
+    name = "no_levels_test",
+    message = "//ledare/tests/subcell_test:no_levels: subcell_depth = 0, but a stick diagram's subcells have one level at least",
+    target_under_test = ":no_levels",
 )

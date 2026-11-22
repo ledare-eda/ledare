@@ -816,15 +816,9 @@ named = once
 subcell_calls.stk:3:10: `once()` in a formula: a subcell is called as a row of cells' pattern alone, `cells(once())`
 called = once()
          ^^^^^^
-subcell_calls.stk:11:36: `second()` is called from the subcell `once`: a subcell places no subcell, as nesting needs `ledare_block`'s `subcell_depth` above 1, which isn't built yet; call `second()` from the block's own `layout(...)`
-                rows = [c := cells(second())],
-                                   ^^^^^^^^
 subcell_calls.stk:11:36: a cycle of calls, `once` → `second` → `once`: a subcell can't place itself
                 rows = [c := cells(second())],
                                    ^^^^^^^^
-subcell_calls.stk:22:36: `once()` is called from the subcell `second`: a subcell places no subcell, as nesting needs `ledare_block`'s `subcell_depth` above 1, which isn't built yet; call `once()` from the block's own `layout(...)`
-                rows = [c := cells(once())],
-                                   ^^^^^^
 subcell_calls.stk:22:36: a cycle of calls, `second` → `once` → `second`: a subcell can't place itself
                 rows = [c := cells(once())],
                                    ^^^^^^

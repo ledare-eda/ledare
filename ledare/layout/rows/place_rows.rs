@@ -30,7 +30,8 @@
 //!     --circuit=<the schematic's circuit> --pdk-descriptor=<the PDK's, binary>
 //!     --declarations=<declarations.binpb> --statements=<statements.binpb>
 //!     [--cells=<a child's cells.binpb> ...] --output=<rows.binpb>
-//!     [--part=<part.binpb> | --subcells=<directory> --subcell-cells=<directory>]
+//!     [--part=<part.binpb> [--callee=<part.binpb>|<cells.binpb> ...]
+//!      | --subcells=<directory> --subcell-cells=<directory>]
 //!     [--request=<request.binpb>]
 //! ```
 //!
@@ -47,16 +48,22 @@
 //! its part is a cut of it, not a circuit, their pairs checked against
 //! the whole circuit's symmetry; but not of the block's stated pins, which
 //! are the block's, its subcells' pins being the nets that cross their
-//! cuts; and a refusal names the subcell. `--subcells=<dir>`, the
-//! directory that `stick_declarations` wrote, places the block's own rows,
-//! whose rows of cells place each subcell of `<dir>/level_1/<def>/`, its
-//! part in `part.binpb`, as the cells that its drawing drew,
-//! `--subcell-cells`' `<def>/cells.binpb`: the request carries each,
-//! sorted by name (`PlaceRequest.subcells`), and its pairs are checked
-//! among them (`rows_inputs::check_pairs_among`). A directory without
-//! `level_1` holds none, as the build gives none for a level that no
-//! subcell reaches. `--request` writes the request that the step placed,
-//! in binary, which a test holds the drawing step's to, byte for byte.
+//! cuts; and a refusal names the subcell. A subcell that calls subcells
+//! of its own, a level below its own (stick_format.md, "Its depth"), is
+//! given each, `--callee=<part.binpb>|<cells.binpb>`, its part, as
+//! `stick_declarations` wrote it (`level_<k>/<def>/part.binpb`), and the
+//! cells that its drawing drew, each that its part names and no other,
+//! which its rows of cells place as the block's place its own.
+//! `--subcells=<dir>`, the directory that `stick_declarations` wrote,
+//! places the block's own rows, whose rows of cells place each subcell of
+//! `<dir>/level_1/<def>/`, its part in `part.binpb`, as the cells that its
+//! drawing drew, `--subcell-cells`' `<def>/cells.binpb`. Either way the
+//! request carries each, sorted by name (`PlaceRequest.subcells`), and the
+//! rows' pairs are checked among them (`rows_inputs::check_pairs_among`).
+//! A directory without `level_1` holds none, as the build gives none for a
+//! level that no subcell reaches. `--request` writes the request that the
+//! step placed, in binary, which a test holds the drawing step's to, byte
+//! for byte.
 //!
 //! The diagram is named, never read: its name is in what a refusal says.
 //! The parameters' message is the one that the head of their text names
@@ -107,20 +114,28 @@ const FLAGS: [&str; 11] = [
 /// The flag that the step reads once for each child, none for a leaf.
 const CELLS: &str = "--cells";
 
+/// The flag that the step reads once for each subcell that a subcell
+/// calls, `<part.binpb>|<cells.binpb>`, none where it calls none.
+const CALLEE: &str = "--callee";
+
 /// The flags that the step reads once each where they are given: a
 /// subcell's part, or the subcells of the block and their cells, and where
 /// to write the request.
 const OPTIONAL: [&str; 4] = ["--part", "--subcells", "--subcell-cells", "--request"];
 
 fn main() -> ExitCode {
-    let (flags, cells) = match flags(std::env::args().skip(1)) {
+    let Flags {
+        flags,
+        cells,
+        callees,
+    } = match flags(std::env::args().skip(1)) {
         Ok(found) => found,
         Err(error) => {
             eprintln!("place_rows: {error}");
             return ExitCode::from(2);
         }
     };
-    match run(&flags, &cells) {
+    match run(&flags, &cells, &callees) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failed::Refused(words)) => {
             let subcell = flags
@@ -148,21 +163,46 @@ pub(crate) enum Failed {
     Unreadable(String),
 }
 
+/// The flags that the step reads ([`flags`]).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Flags {
+    /// Each of [`FLAGS`] and of [`OPTIONAL`] given, by its flag.
+    pub flags: BTreeMap<String, String>,
+    /// The values of [`CELLS`], in the order given.
+    pub cells: Vec<String>,
+    /// The values of [`CALLEE`], each a part's path and its cells', in the
+    /// order given.
+    pub callees: Vec<(String, String)>,
+}
+
 /// Each flag's value, `--flag=value`, by its flag: every one of [`FLAGS`],
 /// once, those of [`OPTIONAL`] given at most once, `--part` without
-/// `--subcells`, as a subcell's rows place no subcell, and `--subcell-cells`
-/// with it, and no other; and the values of [`CELLS`], in the order given.
-pub(crate) fn flags(
-    args: impl IntoIterator<Item = String>,
-) -> Result<(BTreeMap<String, String>, Vec<String>), String> {
+/// `--subcells`, as a subcell's callees are given apart, and
+/// `--subcell-cells` with it, and no other; the values of [`CELLS`], in the
+/// order given; and those of [`CALLEE`], each `<part>|<cells>`, only with
+/// `--part`.
+pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, String> {
     let mut found = BTreeMap::new();
     let mut cells = Vec::new();
+    let mut callees = Vec::new();
     for arg in args {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
         if flag == CELLS {
             cells.push(value.to_string());
+            continue;
+        }
+        if flag == CALLEE {
+            let Some((part, cells)) = value
+                .split_once('|')
+                .filter(|(p, c)| !p.is_empty() && !c.is_empty())
+            else {
+                return Err(format!(
+                    "{arg}: give a callee's part and its cells, --callee=<part>|<cells>"
+                ));
+            };
+            callees.push((part.to_string(), cells.to_string()));
             continue;
         }
         if !FLAGS.contains(&flag) && !OPTIONAL.contains(&flag) {
@@ -177,15 +217,26 @@ pub(crate) fn flags(
     }
     if found.contains_key("--part") && found.contains_key("--subcells") {
         return Err(
-            "--part and --subcells: a subcell's rows place no subcell, as a subcell inside a \
-             subcell isn't built yet"
+            "--part and --subcells: a subcell's callees are given a --callee each, the block's \
+             subcells by their directory"
                 .to_string(),
         );
     }
     if found.contains_key("--subcells") != found.contains_key("--subcell-cells") {
         return Err("--subcells and --subcell-cells are given together".to_string());
     }
-    Ok((found, cells))
+    if !callees.is_empty() && !found.contains_key("--part") {
+        return Err(
+            "--callee without --part: a callee's part and cells are given to the subcell that \
+             calls it"
+                .to_string(),
+        );
+    }
+    Ok(Flags {
+        flags: found,
+        cells,
+        callees,
+    })
 }
 
 /// What the step prints where it refuses, as the Python step printed it:
@@ -219,9 +270,13 @@ fn decoded<M: Message + Default>(path: &str) -> Result<M, Failed> {
     M::decode_from_slice(&read(path)?).map_err(|e| Failed::Unreadable(format!("{path}: {e}")))
 }
 
-/// Reads the inputs that `flags` and `cells` name, places the rows and
-/// writes them.
-fn run(flags: &BTreeMap<String, String>, cells: &[String]) -> Result<(), Failed> {
+/// Reads the inputs that `flags`, `cells` and `callees` name, places the
+/// rows and writes them.
+fn run(
+    flags: &BTreeMap<String, String>,
+    cells: &[String],
+    callees: &[(String, String)],
+) -> Result<(), Failed> {
     let flag = |name: &str| flags.get(name).map(String::as_str).unwrap_or_default();
     let text_path = flag("--parameters-text");
     let text = String::from_utf8(read(text_path)?)
@@ -244,8 +299,9 @@ fn run(flags: &BTreeMap<String, String>, cells: &[String]) -> Result<(), Failed>
         .map(|path| decoded(path))
         .collect::<Result<_, _>>()?;
     let part: Option<Part> = flags.get("--part").map(|p| decoded(p)).transpose()?;
-    let subcells = match (flags.get("--subcells"), flags.get("--subcell-cells")) {
-        (Some(directory), Some(cells)) => subcells_of(Path::new(directory), Path::new(cells))?,
+    let subcells = match (flags.get("--subcells"), flags.get("--subcell-cells"), &part) {
+        (Some(directory), Some(cells), _) => subcells_of(Path::new(directory), Path::new(cells))?,
+        (_, _, Some(part)) => callees_of(part, callees)?,
         _ => Vec::new(),
     };
     let (request, rows) = placement(&Inputs {
@@ -311,6 +367,40 @@ fn subcells_of(directory: &Path, cells: &Path) -> Result<Vec<message::Subcell>, 
         let name = |s: &message::Subcell| s.part.as_option().map(|p| p.name.clone());
         name(a).cmp(&name(b))
     });
+    Ok(found)
+}
+
+/// The subcells that the subcell of `part` calls, `callees`, each its
+/// part's path and its cells', as `--callee` gives them, sorted by name, as
+/// the request carries them (`PlaceRequest.subcells`): each that its part
+/// names (`Part.subcells`), once, and no other, as `stick_declarations`
+/// wrote them, a level below its own.
+fn callees_of(part: &Part, callees: &[(String, String)]) -> Result<Vec<message::Subcell>, Failed> {
+    let mut found = Vec::with_capacity(callees.len());
+    for (path, cells) in callees {
+        let callee: Part = decoded(path)?;
+        let library: Library = decoded(cells)?;
+        found.push(message::Subcell {
+            part: MessageField::some(callee),
+            cells: MessageField::some(library),
+            ..Default::default()
+        });
+    }
+    let name = |s: &message::Subcell| {
+        s.part
+            .as_option()
+            .map(|p| p.name.clone())
+            .unwrap_or_default()
+    };
+    found.sort_by_key(name);
+    let given: Vec<String> = found.iter().map(name).collect();
+    if given != part.subcells {
+        return Err(Failed::Unreadable(format!(
+            "the subcell {} calls {:?}, whose parts and cells are given a --callee each, but \
+             those given are of {given:?}",
+            part.name, part.subcells
+        )));
+    }
     Ok(found)
 }
 

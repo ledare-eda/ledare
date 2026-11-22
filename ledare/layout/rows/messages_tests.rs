@@ -931,6 +931,57 @@ mod subcells {
     }
 
     #[test]
+    fn a_subcell_that_places_a_subcell_stands_as_its_cell_whose_blocks_keep_their_paths() {
+        // `outer`, a subcell that places `chain`, as its own drawing
+        // flattened it (ledare/layout/subcells.py): its cell holds chain's
+        // shapes and the blocks that chain places, X1 and X2, which its part
+        // owns through chain. Its row places it as one cell, transparent at
+        // both levels: mid, inside both cuts, on the layout's own mid, X1's
+        // and X2's private nets at their own paths, as were the layout to
+        // place them itself, nothing of outer's or chain's, and its pins on
+        // the nets that cross its cut.
+        let pdk = "sky130A";
+        let mut cells = subcell_chain(pdk);
+        cells.top = "top/outer".to_string();
+        for cell in &mut cells.cells {
+            if cell.name == "top/chain" {
+                cell.name = "top/outer".to_string();
+            }
+        }
+        let mut outer = subcell(
+            "outer",
+            &[],
+            &["X1", "X2"],
+            &["in", "out", "vdd", "vss"],
+            false,
+            cells,
+        );
+        if let Some(part) = outer.part.as_option_mut() {
+            part.subcells = vec!["chain".to_string()];
+        }
+        let found = among(pdk, "top", &[outer], &cells_row(&["outer"], &[], &[])).expect("placed");
+        let [placed] = found.cells.as_slice() else {
+            panic!("one cell: {:?}", found.cells.len());
+        };
+        assert_eq!(
+            (placed.instance.as_str(), placed.cell.as_str()),
+            ("outer", "top/outer")
+        );
+        let nets: BTreeSet<&str> = placed.shapes.iter().map(|s| s.net.as_str()).collect();
+        for net in ["mid", "X1/n", "X2/n", "in", "out", "vdd", "vss"] {
+            assert!(nets.contains(net), "{net}: {nets:?}");
+        }
+        assert!(
+            !nets
+                .iter()
+                .any(|n| n.starts_with("outer/") || n.starts_with("chain/")),
+            "{nets:?}"
+        );
+        let pins: BTreeSet<&str> = placed.pins.iter().map(|p| p.shape.net.as_str()).collect();
+        assert_eq!(pins, BTreeSet::from(["in", "out", "vdd", "vss"]));
+    }
+
+    #[test]
     fn a_subcell_mirrored_or_turned_half_stands_as_its_image() {
         // chain mirrored left to right, a mirror about x and a half turn,
         // and turned 180, each its cell's image, of the same box, its in
@@ -995,6 +1046,89 @@ mod subcells {
         let lone = among(pdk, "latch", &[core(pdk, false)], &row).expect("placed");
         assert!(!lone.axis);
         assert_eq!(lone.cells[0].transform.x, -250);
+    }
+
+    #[test]
+    fn a_subcell_that_owns_a_pair_through_its_callee_stands_on_its_axis_or_is_refused() {
+        // `outer`, whose cell is core's as its own drawing flattened it, its
+        // box from -1500 to 2000, and whose part owns latch's pair, M1 and
+        // M2, through `core`, with the axis that it composes of core's:
+        // upright, mirrored or turned 180, its x = 0 stands on the row's,
+        // not its box's middle, 250 nm away; turned a quarter, it is
+        // refused by the pair's reason, as its part owns the pair.
+        let pdk = "sky130A";
+        let mut cells = subcell_core(pdk);
+        let top = cells.top.clone();
+        cells.top = "latch/outer".to_string();
+        for cell in &mut cells.cells {
+            if cell.name == top {
+                cell.name = "latch/outer".to_string();
+            }
+        }
+        let mut outer = subcell(
+            "outer",
+            &["M1", "M2"],
+            &[],
+            &["inn", "inp", "vss"],
+            true,
+            cells,
+        );
+        if let Some(part) = outer.part.as_option_mut() {
+            part.subcells = vec!["core".to_string()];
+        }
+        let given = std::slice::from_ref(&outer);
+        for (mirrored, turned, rotation, mirror) in [
+            (&[][..], &[][..], 0, false),
+            (&["outer"][..], &[][..], 180, true),
+            (&[][..], &[("outer", 180)][..], 180, false),
+        ] {
+            let found = among(
+                pdk,
+                "latch",
+                given,
+                &cells_row(&["outer"], mirrored, turned),
+            )
+            .expect("placed");
+            assert!(found.axis);
+            let t = found.cells[0].transform;
+            assert_eq!((t.x, t.rotation, t.mirror), (0, rotation, mirror));
+        }
+        // Mirrored and turned 180 at once: on its axis too, oriented as
+        // core itself stands so.
+        let found = among(
+            pdk,
+            "latch",
+            given,
+            &cells_row(&["outer"], &["outer"], &[("outer", 180)]),
+        )
+        .expect("placed");
+        assert!(found.axis);
+        let direct = among(
+            pdk,
+            "latch",
+            &[core(pdk, true)],
+            &cells_row(&["core"], &["core"], &[("core", 180)]),
+        )
+        .expect("placed");
+        let (t, d) = (found.cells[0].transform, direct.cells[0].transform);
+        assert_eq!((t.x, t.rotation, t.mirror), (0, d.rotation, d.mirror));
+        assert_eq!(d.x, 0);
+        for turn in [90, 270] {
+            let words = among(
+                pdk,
+                "latch",
+                given,
+                &cells_row(&["outer"], &[], &[("outer", turn)]),
+            )
+            .expect_err("a quarter turn of a subcell that owns a pair is refused");
+            assert!(
+                words.ends_with(&format!(
+                    "the subcell outer is turned {turn}, {}",
+                    instances::PAIRED_TURN
+                )),
+                "{words}"
+            );
+        }
     }
 
     #[test]

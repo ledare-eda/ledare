@@ -1,0 +1,87 @@
+"""
+    The block's transistor at level 2 where the block is open: `held` places `single`, which draws
+    M1, else draws M1 itself, so that a variant of a closed block draws no subcell of level 2, nor
+    evaluates `single`'s `require`, which fails there.
+"""
+
+opened = p().open
+
+
+def held():
+    """`single` placed where the block is open, its pins joined to the columns; else M1 here."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(x, ground, m1),
+                    d_col := column("d", to = "top", pin = "top"),
+                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    right_end(x, ground, m1),
+                    s_col := column("s", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    x := cells(
+                        single(),
+                        above = [
+                            t_xd := track(wire("d", contacts(x, "d"), d_col)),
+                            t_xg := track(wire("g", contacts(x, "g"), g_col)),
+                            t_xs := track(wire("s", contacts(x, "s"), s_col)),
+                        ],
+                        when = opened,
+                    ),
+                    ground := rail("s", contacts(m1, "s"), s_col, when = not opened),
+                    t_d := track(wire("d", contacts(m1, "d"), d_col), when = not opened),
+                    m1 := row("M1", sd = "up", when = not opened),
+                    t_g := track(wire("g", gate(m1, "g"), g_col), when = not opened),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d", "s"]),
+        ],
+    )
+
+
+def single():
+    """M1 below its tap rail, which pins d, g and s; drawn only where the block is open."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(ground, m1),
+                    d_col := column("d", to = "top", pin = "top"),
+                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    right_end(ground, m1),
+                    s_col := column("s", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    ground := rail("s", contacts(m1, "s"), s_col),
+                    t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                    m1 := row("M1", sd = "up"),
+                    t_g := track(wire("g", gate(m1, "g"), g_col)),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d", "s"]),
+            require(opened, why = "a variant that draws it is open"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(y),
+                right_end(y),
+            ],
+            rows = [
+                y := cells(held()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(y),
+    ],
+)

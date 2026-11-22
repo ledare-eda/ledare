@@ -33,11 +33,13 @@ place:
    (ledare/layout/generate.py, `write`).
 
 A diagram's subcells (stick_format.md, "Subcells") are drawn by chains of
-their own: the front end, given `Subcells`, writes each one's files and the
-block's own declarations of its derived source, and the build chains each
-subcell's rows, expansion (`expand` given its `part`) and drawing, a
-`Layout` of the block's whole circuit masked by its part, from those files
-alone; the block's steps then read its derived source, the subcells' parts
+their own: the front end, given `Subcells`, writes each one's files, at its
+level, and the block's own declarations of its derived source, and the
+build chains each subcell's rows, expansion (`expand` given its `part`)
+and drawing, a `Layout` of the block's whole circuit masked by its part,
+from those files alone and the parts and cells of the subcells that it
+calls, the level below its own (`callees`), deepest level first; the
+block's steps then read its derived source, level 1's parts
 (`called_parts`) and their cells (`subcells`), which its rows of cells
 place (decisions/routing.md, "A diagram's subcells are drawn by chains of
 their own, ...").
@@ -277,8 +279,9 @@ ROOT = "layout"
 class Subcells:
     """Where the front end writes what each subcell's chain and the block's
     own read, as the build gives them (stick_format.md, "Subcells"):
-    `directory`, of each subcell's files, `level_1/<def>/`; `parts`, of
-    their parts alone, at the same paths, which the block's own steps read,
+    `directory`, of each subcell's files, `level_<k>/<def>/` at its level
+    k; `parts`, of level 1's parts alone, at the same paths, which the
+    block's own steps read,
     so that an edit of a subcell that changes neither its part nor its
     cells reruns none of them; and `source`, the directory of the block's
     own layout's derived source, which its later steps read in the
@@ -367,6 +370,31 @@ def called_parts(directory: Path, parts: Path) -> None:
         (copy / "part.binpb").write_bytes((at / "part.binpb").read_bytes())
 
 
+def callees(arguments: Sequence[str]) -> list[placement_pb2.Subcell]:
+    """The subcells that a subcell calls, as `--callee` arguments give them
+    to its drawing, each "<part.binpb>|<cells.binpb>", its part, as the front
+    end wrote it at the level below the caller's (`level_<k>/<def>/`), and the
+    cells that its own drawing drew, sorted by name, as `place_rows` reads
+    them and the rows' placement's request carries them
+    (`PlaceRequest.subcells`). A ValueError for an argument of no part or no
+    cells."""
+    found: list[placement_pb2.Subcell] = []
+    for argument in arguments:
+        part, bar, cells = argument.partition("|")
+        if not bar or not part or not cells:
+            raise ValueError(
+                f"--callee={argument}: give a callee's part and its cells, "
+                "<part>|<cells>"
+            )
+        found.append(
+            placement_pb2.Subcell(
+                part=part_pb2.Part.FromString(Path(part).read_bytes()),
+                cells=cell_pb2.Library.FromString(Path(cells).read_bytes()),
+            )
+        )
+    return sorted(found, key=lambda s: s.part.name)
+
+
 def subcells(directory: Path, cells: Path) -> list[placement_pb2.Subcell]:
     """The subcells that `stick_declarations` wrote in `directory`
     (`--subcells`), each of `level_1/<def>/`, its part (`part.binpb`), with
@@ -448,6 +476,7 @@ def expand(
     text: Path | None = None,
     part: Path | None = None,
     subcells: Path | None = None,
+    callees: Sequence[Path] = (),
 ) -> None:
     """Step 3: `stick_expand` on `diagram` in `variant`, on the rows placed,
     `rows`: its `Expanded`, in binary, written to `output`, and as text to
@@ -457,9 +486,10 @@ def expand(
     no symmetry statement gives an image as placed, at their places
     (`Expanded.unpaired`), which Bazel shows as the action's output: listed,
     never failing. A derived source (stick_format.md, "Subcells") is
-    expanded given a subcell's part, `part`, or the directory of the parts
-    of the subcells that the block's own layout calls, `subcells`, as
-    `stick_expand` takes them (`--part`, `--subcells`)."""
+    expanded given a subcell's part, `part`, with the parts of the subcells
+    that it calls, `callees`, or the directory of the parts of the subcells
+    that the block's own layout calls, `subcells`, as `stick_expand` takes
+    them (`--part`, `--callee`, `--subcells`)."""
     ran = _run(
         programs.expand,
         diagram,
@@ -470,6 +500,7 @@ def expand(
         *([f"--text={text}"] if text is not None else []),
         *([f"--part={part}"] if part is not None else []),
         *([f"--subcells={subcells}"] if subcells is not None else []),
+        *(f"--callee={callee}" for callee in callees),
     )
     if ran.returncode:
         raise DiagramError("expansion", diagram.block, ran.stdout)
@@ -963,31 +994,60 @@ def drawn_with_subcells(
     given `children`, in `work`, as the build's actions draw it, its
     subcells among it (stick_format.md, "Subcells"): the front end given
     the subcells' directories (`declarations`, `Subcells`), at the block's
-    `subcell_depth`; each subcell of level 1 drawn on its own files, its
-    rows placed of its part, its derived source expanded and drawn, a
-    `Layout` of the block's whole circuit masked by its part
-    (`Layout.part`), whose cells' Library is all that the block reads of
-    it, as the build's chain of each subcell draws it (ledare/layout/
-    layout.bzl, `_subcells_level`); then the block's own layout, its
-    `Layout` given those subcells, their parts and cells
-    (`subcells`), drawn from its own layout's derived source. Each step
-    places the rows once, here, for its expansion and its lowering both,
-    as `drawn` does. A diagram without subcells draws as `drawn` draws it,
-    its derived source being the diagram itself, byte for byte, where it
-    has no note; the drawing is the same either way."""
+    `subcell_depth`, which refuses a call deeper than that; then each level,
+    the deepest first, each of its subcells drawn on its own files and the
+    parts and cells of those that it calls, the level below, its rows
+    placed of its part, its derived source expanded and drawn, a `Layout` of
+    the block's whole circuit masked by its part (`Layout.part`), whose
+    cells' Library is all that its placer reads of it, as the build's
+    template of each level draws it (ledare/layout/layout.bzl,
+    `_subcells_level`); then the block's own layout, its `Layout` given
+    level 1's subcells, their parts and cells (`subcells`), drawn from its
+    own layout's derived source. Each step places the rows once, here, for
+    its expansion and its lowering both, as `drawn` does. A diagram without
+    subcells draws as `drawn` draws it, its derived source being the diagram
+    itself, byte for byte, where it has no note; the drawing is the same
+    either way."""
     given = Subcells(work / "subcells", work / "parts", work / "source")
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     declarations(programs, diagram, variant, declared, statements, subcell_depth, given)
-    # Each subcell's own drawing, as its chain's actions draw it.
-    cells = work / "level_1_cells"
-    for at in _level_one(given.directory):
-        drawn_cells = cells / at.name / "cells.binpb"
-        drawn_cells.parent.mkdir(parents=True)
-        library = _subcell_drawn(
-            programs, diagram, variant, block, pdk, children, parameters, at, work
-        )
-        drawn_cells.write_bytes(library.SerializeToString(deterministic=True))
-    layout = Layout(block, pdk, children, subcells(given.parts, cells))
+    levels = _levels(given.directory, subcell_depth)
+    # Each level's subcells, the deepest first, as each template's actions
+    # draw them, each given its callees' cells from the level below.
+    for level in range(len(levels), 0, -1):
+        cells = work / f"level_{level}_cells"
+        below = work / f"level_{level + 1}_cells"
+        for at in levels[level - 1]:
+            parts = [
+                given.directory / f"level_{level + 1}" / name / "part.binpb"
+                for name in _callees_of(at)
+            ]
+            called = [
+                placement_pb2.Subcell(
+                    part=part_pb2.Part.FromString(path.read_bytes()),
+                    cells=cell_pb2.Library.FromString(
+                        (below / path.parent.name / "cells.binpb").read_bytes()
+                    ),
+                )
+                for path in parts
+            ]
+            drawn_cells = cells / at.name / "cells.binpb"
+            drawn_cells.parent.mkdir(parents=True)
+            library = _subcell_drawn(
+                programs,
+                diagram,
+                variant,
+                block,
+                pdk,
+                children,
+                parameters,
+                at,
+                work,
+                called,
+                parts,
+            )
+            drawn_cells.write_bytes(library.SerializeToString(deterministic=True))
+    layout = Layout(block, pdk, children, subcells(given.parts, work / "level_1_cells"))
     own = Diagram(
         derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
     )
@@ -1006,26 +1066,44 @@ def drawn_with_subcells(
     return Drawn(layout, draw(layout, parameters, native, expanded, own))
 
 
-def _level_one(directory: Path) -> list[Path]:
-    """The directories of level 1's subcells that the front end wrote in
-    `directory`, `level_1/<def>/`, none where it has no `level_1`: a
-    RuntimeError, before any is drawn, where one calls another
-    (`call.<callee>`), which the front end refuses at the depth of 1 that
-    is built, so that a callee there is a fault of Ledare's, as the build's
-    level refuses it (ledare/layout/layout.bzl, `_subcells_level`)."""
-    level = directory / "level_1"
-    found = sorted(level.iterdir()) if level.is_dir() else []
-    for at in found:
-        callees = sorted(
-            f.name.removeprefix("call.")
-            for f in at.iterdir()
-            if f.name.startswith("call.")
+def _callees_of(at: Path) -> list[str]:
+    """The subcells that the subcell whose files the front end wrote in `at`
+    calls, each named by its marker, `call.<callee>`, sorted."""
+    return sorted(
+        f.name.removeprefix("call.") for f in at.iterdir() if f.name.startswith("call.")
+    )
+
+
+def _levels(directory: Path, depth: int) -> list[list[Path]]:
+    """The directories of each level's subcells that the front end wrote in
+    `directory`, `level_<k>/<def>/`, from level 1 to `depth`, none of a
+    level that it has no directory of: a RuntimeError, before any is
+    drawn, where the tree isn't whole, a subcell of the deepest level that
+    calls another (`call.<callee>`), a callee that the level below lacks, or
+    a level beyond `depth`, which the front end never writes, as it refuses
+    a call deeper than the block's `subcell_depth`, so that each is a fault
+    of Ledare's, as the build's template fails at it (ledare/layout/
+    layout.bzl, `_subcells_level`)."""
+    found = [
+        sorted(at.iterdir()) if (at := directory / f"level_{level}").is_dir() else []
+        for level in range(1, depth + 1)
+    ]
+    deeper = directory / f"level_{depth + 1}"
+    if deeper.is_dir():
+        raise RuntimeError(
+            f"the front end wrote subcells at level {depth + 1}, beyond the depth "
+            f"of {depth} that the drawing draws"
         )
-        if callees:
-            raise RuntimeError(
-                f"the subcell {at.name} of level 1 calls {', '.join(callees)}, but "
-                "no level of the drawing is below it"
-            )
+    for level, defs in enumerate(found, start=1):
+        below = {at.name for at in found[level]} if level < depth else set()
+        for at in defs:
+            missing = [c for c in _callees_of(at) if c not in below]
+            if missing:
+                raise RuntimeError(
+                    f"the subcell {at.name} of level {level} calls "
+                    f"{', '.join(missing)}, but no level of the drawing below it "
+                    "holds them"
+                )
     return found
 
 
@@ -1039,14 +1117,19 @@ def _subcell_drawn(
     parameters: Message,
     at: Path,
     work: Path,
+    called: Sequence[placement_pb2.Subcell] = (),
+    parts: Sequence[Path] = (),
 ) -> cell_pb2.Library:
     """The cells' Library of the subcell whose files the front end wrote in
-    `at` (`level_1/<def>/`), drawn and finished as its chain's actions draw
-    it: of the block's whole circuit, masked by its part, its rows placed of
-    its declarations, its derived source expanded on them and drawn, its
+    `at` (`level_<k>/<def>/`), drawn and finished as its chain's actions
+    draw it: of the block's whole circuit, masked by its part, given the
+    subcells that it calls, `called`, their parts and cells, which its rows
+    of cells place and its finishing flattens, its rows placed of its
+    declarations, its derived source expanded on them, given its callees'
+    parts' files, `parts`, as the front end wrote them, and drawn, its
     diagnostics naming the subcell."""
     part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
-    layout = Layout(block, pdk, children, part=part)
+    layout = Layout(block, pdk, children, called, part=part)
     own = Diagram(
         at / "source.stk",
         diagram.descriptors,
@@ -1064,7 +1147,7 @@ def _subcell_drawn(
     rows = work / f"{part.name}_rows.binpb"
     rows.write_bytes(rows_of(native))
     output = work / f"{part.name}_expanded.binpb"
-    expand(programs, own, variant, rows, output, part=at / "part.binpb")
+    expand(programs, own, variant, rows, output, part=at / "part.binpb", callees=parts)
     expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
     draw(layout, parameters, native, expanded, own)
     return layout.cell.library(pdk.name)

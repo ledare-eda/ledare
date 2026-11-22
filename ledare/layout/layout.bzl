@@ -197,26 +197,57 @@ def _subcells_of(directory, level):
         found.setdefault(name, {})[rest] = file
     return found
 
+def _cells_of(directory):
+    """The cells that each subcell's drawing drew in `directory`, by its def.
+
+    `directory` is a level's `cells`, as a `map_directory` template sees it,
+    and holds each def's `<def>/cells.binpb`.
+
+    Args:
+      directory: The template's input directory, or None for the level
+        below the deepest, which draws nothing.
+
+    Returns:
+      A dict from each def's name to its cells' File.
+    """
+    if directory == None:
+        return {}
+    found = {}
+    lead = directory.directory.path + "/"
+    for file in directory.children:
+        name, _, rest = file.path[len(lead):].partition("/")
+        if rest == "cells.binpb":
+            found[name] = file
+    return found
+
 def _subcells_level(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     """The chain of each subcell of a level, a `map_directory` template's.
 
-    Bazel calls it once the front end has written its directory, at
-    execution (decisions/routing.md, "A block's stick diagram is drawn by a
-    chain of build actions, ..."). For each subcell of the level, it chains
-    the steps that a block's diagram takes, each an action on the subcell's
-    own files, which the front end wrote in `level_<k>/<def>/`, and on the
-    variant's, each step's outputs at `<def>/` in the level's directories,
-    a name of each def's and step's own: its rows placed, of its part
-    (`place_rows --part`), in `work`; its expansion on them
-    (`stick_layout expand --part`), in `work`; and its drawing
+    Bazel calls it once the front end has written its directory, and the
+    level below has drawn its cells, at execution (decisions/routing.md, "A
+    block's stick diagram is drawn by a chain of build actions, ..."). For
+    each subcell of the level, it chains the steps that a block's diagram
+    takes, each an action on the subcell's own files, which the front end
+    wrote in `level_<k>/<def>/`, on the variant's, and on the parts and the
+    cells of the subcells that it calls, each step's outputs at `<def>/` in
+    the level's directories, a name of each def's and step's own: its rows
+    placed, of its part (`place_rows --part`), in `work`; its expansion on
+    them (`stick_layout expand --part`), in `work`; and its drawing
     (`stick_layout draw --part`), its cells in `cells` and its Drawing in
-    `drawings`, which no placer reads. Its callees stand at the level below,
-    each named by an empty `call.<callee>`, of which a level whose depth is
-    the block's last has none.
+    `drawings`, which no placer reads. Its callees stand at the level
+    below, each named by an empty `call.<callee>`, as the template sees
+    file names and not their contents: each is given to the steps that read
+    it, a `--callee` each, its part (`level_<k+1>/<callee>/part.binpb`) to
+    all three and the cells that its own drawing drew, of the level below's
+    `cells`, to the rows and the drawing, so that each subcell's steps read
+    their callees' files and no other subcell's. The front end writes the
+    tree whole, so a callee that isn't there, or one of the deepest level,
+    which calls none, is a fault of Ledare's.
 
     Args:
       template_ctx: The template's context.
-      input_directories: The front end's directory, `subcells`.
+      input_directories: The front end's directory, `subcells`, and, but at
+        the deepest level, the level below's cells, `below`.
       output_directories: The level's `work`, `cells` and `drawings`.
       tools: Stick's programs and the rows' step, by name.
       additional_inputs: The variant's files and the children's cells.
@@ -231,12 +262,18 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     expand = tools["stick_expand"]
     variant = additional_inputs["variant"]
     children = additional_inputs["children"]
+    below = _subcells_of(input_directories["subcells"], level + 1)
+    below_cells = _cells_of(input_directories.get("below"))
     for name, files in sorted(_subcells_of(input_directories["subcells"], level).items()):
         callees = sorted([f.removeprefix("call.") for f in files if f.startswith("call.")])
-        if callees:
-            # The front end refuses a call inside a subcell at the block's
-            # depth, so a callee here is a fault of Ledare's.
-            fail("the subcell %s of level %d calls %s, but no level of the build is below it" % (name, level, ", ".join(callees)))
+        missing = [c for c in callees if c not in below or c not in below_cells]
+        if missing:
+            # The front end writes each callee at the level below its
+            # caller's, and refuses a call deeper than the block's depth.
+            fail("the subcell %s of level %d calls %s, but no level of the build below it holds them" % (name, level, ", ".join(missing)))
+        parts = [below[c]["part.binpb"] for c in callees]
+        cells_of_callees = [below_cells[c] for c in callees]
+        called = ["--callee=%s|%s" % (p.path, c.path) for p, c in zip(parts, cells_of_callees)]
         source = files["source.stk"]
         declarations = files["declarations.binpb"]
         statements = files["rows_statements.binpb"]
@@ -245,7 +282,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
         rows = template_ctx.declare_file(name + "/rows.binpb", directory = output_directories["work"])
         template_ctx.run(
             executable = tools["place_rows"],
-            inputs = depset([declarations, statements, part], transitive = [variant, children]),
+            inputs = depset([declarations, statements, part] + parts + cells_of_callees, transitive = [variant, children]),
             outputs = [rows],
             arguments = chain["rows"] + [
                 # The block's diagram, named, never read: its name is in what
@@ -256,7 +293,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
                 "--statements=" + statements.path,
                 "--part=" + part.path,
                 "--output=" + rows.path,
-            ],
+            ] + called,
             progress_message = "Placing the rows of the subcell %s of %%{label}" % name,
         )
         expanded = template_ctx.declare_file(name + "/expanded.binpb", directory = output_directories["work"])
@@ -264,21 +301,23 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
         template_ctx.run(
             executable = program,
             tools = [expand],
-            inputs = depset([source, rows, part], transitive = [variant]),
+            # Its callees' parts, whose pins its rows of cells take as their
+            # contacts; not their cells, which the placed rows carry.
+            inputs = depset([source, rows, part] + parts, transitive = [variant]),
             outputs = [expanded, text],
             arguments = ["expand"] + common + [
                 "--stick-expand=" + expand.executable.path,
                 "--rows=" + rows.path,
                 "--output=" + expanded.path,
                 "--text=" + text.path,
-            ],
+            ] + ["--callee=" + p.path for p in parts],
             progress_message = "Expanding the subcell %s of %%{label} on its rows" % name,
         )
         cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
         drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
         template_ctx.run(
             executable = program,
-            inputs = depset([source, declarations, statements, rows, expanded, part], transitive = [variant, children]),
+            inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees, transitive = [variant, children]),
             outputs = [cells, drawing],
             arguments = ["draw"] + common + chain["children"] + [
                 "--declarations=" + declarations.path,
@@ -287,7 +326,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
                 "--expanded=" + expanded.path,
                 "--cells=" + cells.path,
                 "--drawing=" + drawing.path,
-            ],
+            ] + called,
             progress_message = "Drawing the subcell %s of %%{label} from its stick diagram" % name,
         )
 
@@ -414,8 +453,10 @@ def _stick_actions(ctx, info, pdk, drawn):
     )
 
     # Each level's chains, deepest first, each subcell's on its own files
-    # alone. Their number is the block's, fixed at analysis; a level that no
-    # subcell reaches expands to no action.
+    # alone and its callees', of the level below, whose cells the template
+    # reads once their level has drawn them. Their number is the block's,
+    # fixed at analysis; a level that no subcell reaches expands to no
+    # action, and its directories are none to the level above.
     levels = []
     for level in range(diagram.subcell_depth, 0, -1):
         made = struct(
@@ -423,8 +464,11 @@ def _stick_actions(ctx, info, pdk, drawn):
             cells = ctx.actions.declare_directory(prefix + "level_%d_cells" % level),
             drawings = ctx.actions.declare_directory(prefix + "level_%d_drawings" % level),
         )
+        inputs = {"subcells": subcells}
+        if levels:
+            inputs["below"] = levels[0].cells
         ctx.actions.map_directory(
-            input_directories = {"subcells": subcells},
+            input_directories = inputs,
             output_directories = {"cells": made.cells, "drawings": made.drawings, "work": made.work},
             tools = {"place_rows": place_rows, "stick_expand": expand, "stick_layout": program},
             additional_inputs = {"children": depset(cells), "variant": depset(variant)},

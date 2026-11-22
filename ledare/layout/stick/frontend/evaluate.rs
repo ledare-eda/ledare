@@ -140,27 +140,39 @@ pub fn evaluate(
         switches: &block,
     }
     .layout(&document.layout);
-    // Each subcell that the block's layout calls in the variant, in one
-    // entry of its own scope, whose formulas shadow the file's: its
+    // Each subcell of the call tree in the variant, those that the block's
+    // layout calls and those that each of them calls by its own switches,
+    // in one entry of its own scope, whose formulas shadow the file's: its
     // switches, its formulas and its layout's, so that each of its formulas
     // is evaluated, and fails, once. A subcell whose call a `when` drops
-    // isn't drawn in the variant, so nothing of it is evaluated there, its
-    // `require`s among it (stick_format.md, "Subcells").
-    let active = crate::parts::active(document, &block);
-    for subcell in &document.subcells {
-        if !active.contains(&subcell.name.value) {
-            continue;
+    // isn't drawn in the variant, nor are those that it calls, so nothing
+    // of them is evaluated there, their `require`s among it
+    // (stick_format.md, "Subcells"). Each pass takes the subcells that the
+    // passes before it reached, in the order of the file.
+    let mut active = crate::parts::called(&document.layout, &block);
+    let mut done: BTreeSet<String> = BTreeSet::new();
+    while active.len() > done.len() {
+        for subcell in &document.subcells {
+            let name = &subcell.name.value;
+            if !active.contains(name) || done.contains(name) {
+                continue;
+            }
+            done.insert(name.clone());
+            evaluator.enter(&subcell.formulas);
+            let switches = formulas::Switches::evaluate(&mut evaluator, names(&subcell.layout));
+            for binding in &subcell.formulas {
+                evaluator.named(&binding.name.value);
+            }
+            Walker {
+                evaluator: &mut evaluator,
+                switches: &switches,
+            }
+            .layout(&subcell.layout);
+            active.extend(crate::parts::called(&subcell.layout, &switches));
         }
-        evaluator.enter(&subcell.formulas);
-        let switches = formulas::Switches::evaluate(&mut evaluator, names(&subcell.layout));
-        for binding in &subcell.formulas {
-            evaluator.named(&binding.name.value);
-        }
-        Walker {
-            evaluator: &mut evaluator,
-            switches: &switches,
-        }
-        .layout(&subcell.layout);
+        // A call of no subcell of the file, which reading refuses, can't
+        // keep this from ending.
+        active.retain(|name| document.subcell(name).is_some());
     }
     evaluator.leave();
     evaluator.finish()

@@ -166,8 +166,8 @@ depends on a parameter it is a formula. A list that would be empty is left out.
 ## Subcells
 
 A **subcell** is a top-level `def` of the block's own diagram: a part of the
-block's layout drawn apart, which a row of cells of the block's `layout(...)`
-places by a call, `cells(name())`
+block's layout drawn apart, which a row of cells of the block's `layout(...)`,
+or of another subcell's, places by a call, `cells(name())`
 ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Phase 2"). It
 has no schematic, module or target of its own: its devices and nets are its
 block's.
@@ -229,35 +229,57 @@ layout(
   places the subcell alone in its row; `mirrored` and `turned` name it by its
   name, `mirrored = ["compensation"]`. A call stands nowhere else: not in a
   formula, nor in a `when`, nor at a reference position, where the row of cells
-  that calls it is named by its label. Each subcell is called exactly once in
-  the file: a subcell that nothing calls is refused, and so is a second call,
-  and a call of a name that no `def` binds. Where a variant's `when` drops the
-  row that calls it, it isn't drawn.
-- **Its depth.** Only the block's own `layout(...)` calls a subcell: a call
-  inside a def is refused, as nesting needs `ledare_block`'s `subcell_depth`
-  above 1, which a later change builds. A cycle of calls is refused too.
+  that calls it is named by its label. It stands in the block's own
+  `layout(...)` or in another def's. Each subcell is called exactly once in the
+  file: a subcell that nothing calls is refused, and so is a second call, a call
+  of a name that no `def` binds, and a cycle of calls, a subcell that calls
+  itself through others. A call is looked up as a name is, by Python's function
+  scope: in a def that binds the name itself, a formula or a label of its own,
+  the call names that, which is no subcell, and is refused, rename one. Where a
+  variant's `when` drops the row that calls it, it isn't drawn, nor are the
+  subcells that it calls.
+- **Its depth.** Nesting is by calls, and the calls are a tree: a subcell that
+  the block's own layout calls is of level 1, and one that a subcell of level k
+  calls of level k + 1. As each is called once, its level is the same in every
+  variant that draws it. The block bounds the levels, `ledare_block`'s
+  `subcell_depth`, 1 by default, where no subcell calls another: Bazel must know
+  how many levels to build before it reads the file, so a call deeper than that
+  is refused at the call by the build's front end, naming the depth that the
+  block needs, `nesting 2 levels deep needs subcell_depth = 2 on the block`.
+  `stick_check`, which knows no block's depth, reads and checks any depth. A
+  subcell is placed by its caller as a level-1 subcell is placed by the block,
+  and its pins are its caller's to join: its caller's row of cells takes them as
+  its contacts, and a net that crosses its cut and its caller's both is pinned,
+  or passed through, at each level.
 - **One subcell stands alone in its row of cells,** as the call is its row's
   whole pattern: a rule that a later change lifts where a block needs it.
 - **Its part.** A subcell has no schematic of its own: in each variant, its part
   is a cut of the block's circuit. It owns the devices in its rows and the
-  instances in its rows of cells, and its ports are the nets that cross the cut:
-  each net that something that it owns joins, a device, an instance or its own
-  metal, a rail, a wire, a column or a strap, where something on the other side
-  joins it too: a device or an instance that it doesn't own, the metal of the
-  block's own layout or of another subcell, or a port of the block. A tap rail
+  instances in its rows of cells, and what the subcells that it calls own, at
+  every level, and its ports are the nets that cross the cut: each net that
+  something that it owns joins, a device, an instance, its own metal, a rail, a
+  wire, a column or a strap, or a pin of a subcell that it calls, where
+  something on the other side joins it too: a device or an instance that it
+  doesn't own, the metal of the block's own layout or of a subcell outside its
+  cut, or a port of the block. A net that a subcell's callee joins inside alone
+  crosses no cut of its caller's, as nothing outside the callee joins it, and
+  one that the caller's own metal joins to its callee's pin crosses the callee's
+  cut and not, unless something outside joins it too, the caller's. A tap rail
   of `vss` in a subcell crosses its cut so, as `vss` is a port of the block, and
   so does a net that the subcell's devices alone join where the block's own
   layout draws a tap rail of it. Moving a cut changes neither the netlist nor a
   device's name.
 - **In each variant** ([Each variant checks](#each-variant-checks)), each
-  subcell that the block's layout calls there is resolved in its own scope, its
-  `when`s by its own formulas, and checked against the block's whole circuit,
-  with its part's ports as the ports: what its `pass_through` passes, and which
-  pins the pin checks read, but at no edge of the block's, which its pins
-  needn't reach. The row of cells that calls it takes the subcell's pins as its
-  contacts, by net: those that its wires, columns and rails pin, and the ports
-  that its `pass_through` passes. They are its contacts for every check and for
-  the symmetry statements, where a lone subcell, as a lone cell, may give a
+  subcell of the call tree there, those that the block's layout calls and those
+  that they call, is resolved in its own scope, its `when`s by its own formulas,
+  and checked against the block's whole circuit, with its part's ports as the
+  ports: what its `pass_through` passes, and which pins the pin checks read, but
+  at no edge of the block's, which its pins needn't reach. The subcells that it
+  calls are resolved before it, so that the row of cells that calls one, in the
+  block's layout or in a subcell's, takes the subcell's pins as its contacts, by
+  net: those that its wires, columns and rails pin, and the ports that its
+  `pass_through` passes. They are its contacts for every check and for the
+  symmetry statements, where a lone subcell, as a lone cell, may give a
   `mirror_x` its centre; where they stand is the placement's to check. A subcell
   whose call a variant's `when` drops isn't drawn there, and nothing of it is
   evaluated or checked there, its `require`s among it, nor a merge of its tracks
@@ -273,20 +295,26 @@ layout(
   - a subcell pins each net that crosses its cut, or passes it through
     (`pass_through`), and pins no other, as no parent would join that pin;
   - no pair of the schematic's, symmetric or mirrored, is split between two
-    diagrams, as nothing holds a point of one solve against one of another;
-  - a subcell that draws a pair has a real axis at its x = 0, which its rows
-    align on: one frame, with a row whose pattern has a `|`;
-  - a subcell states no `pins_at`, and isn't turned 90 or 270, which isn't built
-    yet; one that draws a pair of the schematic's is refused a quarter turn for
-    good, as the turn would lay the axis that it mirrors the pair about across
-    the row's, where it stands with that axis on the row's; one with an axis and
-    no pair, `"M0 | M0"`, isn't refused so;
+    diagrams, as nothing holds a point of one solve against one of another, a
+    subcell and one that it calls among them;
+  - a subcell that draws a pair, itself or through the subcells that it calls,
+    has a real axis at its x = 0, which its rows align on: one frame, with a row
+    whose pattern has a `|`, or a row of cells that calls a subcell with one,
+    not turned a quarter, which the row stands on its own axis, so that a
+    callee's axis is its caller's, level by level up to the block's;
+  - a subcell states no `pins_at`, and no row of cells, the block's or a
+    subcell's, turns one 90 or 270, which isn't built yet; one that draws a pair
+    of the schematic's, itself or through its callees, is refused a quarter turn
+    for good, as the turn would lay the axis that it mirrors the pair about
+    across the row's, where it stands with that axis on the row's; one with an
+    axis and no pair, `"M0 | M0"`, isn't refused so;
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
-    draws whole. A group that several diagrams draw is the block's own layout's
-    to waive, as matching measures it on the block's cell, and a subcell's
-    waiver covers its own drawing alone. The block's parameters'
-    `no_matched_enclosures`, which no diagram states, are the block's, and cover
-    its whole drawing, its subcells' among it;
+    draws whole itself. A group that several diagrams draw, a subcell and one
+    that it calls among them, is the block's own layout's to waive, as matching
+    measures it on the block's cell, and a subcell's waiver covers its own
+    drawing alone. The block's parameters' `no_matched_enclosures`, which no
+    diagram states, are the block's, and cover its whole drawing, its subcells'
+    among it;
   - no name of a subcell's own, a formula's or a label's, is a top-level formula
     that its top-level formulas read: its derived source would bind it twice.
     Rename its own.
@@ -318,24 +346,27 @@ layout(
   own derived source, whose steps name the file at its own lines. `stick_check`,
   the formatter and the track edits read the whole file and give its own lines.
   `stick_check` and `stick_expand` read a derived source that
-  `stick_declarations` wrote, given a subcell's part, `--part=<part.binpb>`, or,
-  for the block's own layout's, the directory of its subcells,
-  `--subcells=<dir>`.
+  `stick_declarations` wrote, given a subcell's part, `--part=<part.binpb>`, and
+  the part of each subcell that it calls, `--callee=<part.binpb>`, or, for the
+  block's own layout's, the directory of its subcells, `--subcells=<dir>`. A
+  subcell's derived source keeps its calls, as the block's does.
 - **Drawn by the build.** `stick_declarations --subcells=<dir> --source=<dir>`
   writes what the build's steps of each subcell read, each subcell's derived
   source, rows' declarations and statements, and part, under
-  `<dir>/level_1/<def>/`, and the block's own from its derived source, which it
-  writes into `--source` under the name that its sources give it, the diagram's
-  or `layout`, by which `stick_check` and `stick_expand` name it. It refuses
-  either directory where it holds what the run doesn't write, as an earlier run
-  of another text leaves, before it writes anything. The build then draws each
-  subcell by a chain of its own, and the block's layout places its cells
-  ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A subcell's
-  part is a cut of its block's circuit, ..." and "A diagram's subcells are drawn
-  by chains of their own, ..."), as a tool that draws a diagram in its process
-  draws them too, its steps run in the process. Without `--subcells`, it refuses
-  a diagram with a subcell at each `def`; `stick_check`, the formatter and the
-  track edits read and check such a diagram whole.
+  `<dir>/level_<k>/<def>/`, at its level, with an empty `call.<callee>` for each
+  subcell that it calls, which stands at the level below, given the block's
+  depth, `--subcell-depth`, and the block's own from its derived source, which
+  it writes into `--source` under the name that its sources give it, the
+  diagram's or `layout`, by which `stick_check` and `stick_expand` name it. It
+  refuses either directory where it holds what the run doesn't write, as an
+  earlier run of another text leaves, before it writes anything. The build then
+  draws each subcell by a chain of its own, and the block's layout places its
+  cells ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A
+  subcell's part is a cut of its block's circuit, ..." and "A diagram's subcells
+  are drawn by chains of their own, ..."), as a tool that draws a diagram in its
+  process draws them too, its steps run in the process. Without `--subcells`, it
+  refuses a diagram with a subcell at each `def`; `stick_check`, the formatter
+  and the track edits read and check such a diagram whole.
 
 ## Notes
 
@@ -2581,8 +2612,8 @@ those checks in some variants.
 - of a subcell's call: a call of a name that no `def` binds; a call with
   arguments; a call anywhere but as a row of cells' pattern, and a subcell's
   name in a formula, a `when` or at a reference position; a subcell called
-  twice, or from nowhere; a call inside a `def`, until `subcell_depth`; a cycle
-  of calls;
+  twice, or from nowhere; a cycle of calls; a call, in a def, of a name that the
+  def binds itself;
 - an unknown word or keyword, a keyword written twice, a required argument left
   out, a literal of the wrong kind;
 - a bare name at a definition position, `:=` anywhere but a definition position,

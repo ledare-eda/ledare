@@ -9,7 +9,7 @@ place_rows.rs), which runs no Python:
         [--subcells=<directory> --parts=<directory> --source=<directory>]
     stick_layout expand COMMON --stick-expand=<program> --rows=<rows.binpb>
         --output=<expanded.binpb> --text=<expanded.txt>
-        [--part=<part.binpb> | --subcells=<directory>]
+        [--part=<part.binpb> [--callee=<part.binpb> ...] | --subcells=<directory>]
     stick_layout draw COMMON --declarations=... --statements=...
         --rows=<rows.binpb> --expanded=<expanded.binpb>
         --gds=<out.gds> --cells=<out.binpb> --drawing=<out.binpb>
@@ -20,6 +20,7 @@ place_rows.rs), which runs no Python:
         --rows=<rows.binpb> --expanded=<expanded.binpb> --part=<part.binpb>
         --cells=<out.binpb> --drawing=<out.binpb>
         [--child-cells=<a child's target>|<its cells.binpb> ...]
+        [--callee=<part.binpb>|<cells.binpb> ...]
 
 where COMMON is what every step reads of the diagram and the variant:
 
@@ -44,14 +45,19 @@ layout's cell, of the block that the circuit places there
 A diagram's subcells (stick_format.md, "Subcells") are drawn by chains of
 their own, which the build gives what the front end wrote:
 `declarations` given `--subcells`, `--parts` and `--source` writes each
-subcell's files in `--subcells`' `level_1/<def>/`, the parts that the
-block's own layout calls apart in `--parts`, and the block's own
+subcell's files in `--subcells`' `level_<k>/<def>/`, at its level k, at
+most the block's `--subcell-depth`, the parts that the block's own layout
+calls, level 1's, apart in `--parts`, and the block's own
 declarations and statements of its derived source, which it writes into
 the directory `--source`, named as the diagram where it is the diagram
 itself, else `layout` (`diagram.declarations`). A subcell's `expand` and
 `draw` are given its derived source as `--diagram` and its part
-(`--part`); its `draw` writes its cells and its Drawing alone, which no
-file of the block's holds until its placer flattens it. The block's own
+(`--part`), and each subcell that it calls, the level below its own, a
+`--callee` each, its part to `expand`, its part and the cells that its own
+drawing drew to `draw` (`diagram.callees`), which its rows of cells place
+as the block's place level 1's; its `draw` writes its cells and its
+Drawing alone, which no file of the block's holds until its placer
+flattens it. The block's own
 `expand` is given the directory of its derived source as `--diagram` and
 the directory of those parts (`--subcells`), and its `draw` also the
 cells that the subcells' drawings drew (`--subcell-cells`,
@@ -147,8 +153,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--subcell-cells")
     parser.add_argument("--parts")
     parser.add_argument("--source")
-    # A subcell's part, of `expand` and `draw` of its derived source.
+    # A subcell's part, of `expand` and `draw` of its derived source, and
+    # each subcell that it calls: its part, of `expand`, "<part>", and its
+    # part and its cells, of `draw`, "<part>|<cells>".
     parser.add_argument("--part")
+    parser.add_argument("--callee", action="append", default=[])
     # The block's `subcell_depth`, which the front end reads: the levels of
     # subcells that its diagram may nest, 1 where a subcell calls none.
     parser.add_argument("--subcell-depth", type=int, default=1)
@@ -233,8 +242,15 @@ def _placed(
     subcells = (
         diagram.subcells(Path(args.subcells), Path(args.subcell_cells))
         if args.subcells is not None and args.subcell_cells is not None
-        else []
+        else diagram.callees(args.callee)
     )
+    if part is not None and [s.part.name for s in subcells] != list(part.subcells):
+        raise SystemExit(
+            f"stick_layout draw: the subcell {part.name} calls "
+            f"{', '.join(part.subcells) or 'none'}, whose parts and cells are given a "
+            "--callee each, but those given are of "
+            f"{', '.join(s.part.name for s in subcells) or 'none'}"
+        )
     layout = Layout(
         Block.of_package(package),
         pdk,
@@ -331,8 +347,13 @@ def run(args: argparse.Namespace) -> None:
     if args.part is not None and args.subcells is not None:
         raise SystemExit(
             f"stick_layout {args.step}: --part and --subcells: a derived source "
-            "is a subcell's or the block's own layout's, and a subcell inside a "
-            "subcell isn't drawn yet"
+            "is a subcell's or the block's own layout's, a subcell's callees "
+            "given a --callee each"
+        )
+    if args.callee and args.part is None:
+        raise SystemExit(
+            f"stick_layout {args.step}: --callee without --part: a callee is "
+            "given to the subcell that calls it"
         )
     part = _part(args)
     diagram_ = diagram.Diagram(
@@ -385,6 +406,7 @@ def run(args: argparse.Namespace) -> None:
             Path(text),
             part=Path(args.part) if args.part is not None else None,
             subcells=Path(args.subcells) if args.subcells is not None else None,
+            callees=[Path(callee) for callee in args.callee],
         )
     elif part is not None:
         _subcell_drawn(args, diagram_, variant, part)

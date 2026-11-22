@@ -297,7 +297,7 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
         &parameters,
         pdk.clone(),
         &facts,
-        Some(Scope::Subcell(&part)),
+        Some(Scope::Subcell(&part, &[])),
     )
     .unwrap();
     let declarations = stick_expansion::declarations(&variant, "tail_source", &text).unwrap();

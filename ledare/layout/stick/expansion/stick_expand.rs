@@ -23,7 +23,7 @@
 //!     --pdk-descriptors=<pdk.proto's descriptor set>
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
 //!     --rows=<rows.binpb> --output=<expanded.binpb>
-//!     [--part=<part.binpb> | --subcells=<directory>]
+//!     [--part=<part.binpb> [--callee=<part.binpb> ...] | --subcells=<directory>]
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
@@ -42,7 +42,11 @@
 //! which `stick_declarations` writes (stick_format.md, "Subcells"):
 //! `--part=<part.binpb>`, a subcell's part in the variant, reads
 //! `--diagram` as that subcell's derived source, its diagnostics naming the
-//! subcell and a line of it, "compensation:4"; and `--subcells=<dir>`, the
+//! subcell and a line of it, "compensation:4", each subcell that it calls,
+//! of the level below its own, given its part, a `--callee=<part.binpb>`
+//! each, as `stick_declarations` writes them (`level_<k>/<def>/part.binpb`),
+//! each that its part names and no other, whose pins the row of cells that
+//! calls it takes as its contacts; and `--subcells=<dir>`, the
 //! directory that `stick_declarations` writes, reads it as the block's own
 //! layout's derived source, each subcell that it calls in the variant of
 //! the part in `<dir>/level_1/<def>/part.binpb`, whose pins the row of cells
@@ -89,14 +93,22 @@ struct Args {
     /// The directory of the subcells that the diagram, the block's own
     /// layout's derived source, calls, if it is one.
     subcells: Option<String>,
+    /// The parts of the subcells that the subcell of `part` calls, a
+    /// `--callee` each.
+    callees: Vec<String>,
 }
 
 fn args() -> Result<Args, String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
+    let mut callees = Vec::new();
     for arg in std::env::args().skip(1) {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
+        if flag == "--callee" {
+            callees.push(value.to_string());
+            continue;
+        }
         flags.insert(flag.to_string(), value.to_string());
     }
     let part = flags.remove("--part");
@@ -104,6 +116,12 @@ fn args() -> Result<Args, String> {
     if part.is_some() && subcells.is_some() {
         return Err(
             "--part and --subcells: a derived source is a subcell's or the block's own layout's"
+                .to_string(),
+        );
+    }
+    if part.is_none() && !callees.is_empty() {
+        return Err(
+            "--callee without --part: a callee's part is given to the subcell that calls it"
                 .to_string(),
         );
     }
@@ -138,6 +156,7 @@ fn args() -> Result<Args, String> {
         free,
         part,
         subcells,
+        callees,
         diagram: take("--diagram")?,
         descriptors: take("--descriptors")?,
         message: take("--message")?,
@@ -209,10 +228,18 @@ fn run() -> Result<bool, String> {
         Some(directory) => Some(Part::of_level(directory)?),
         None => None,
     };
+    let called: Vec<Part> = args
+        .callees
+        .iter()
+        .map(|path| Part::read(path))
+        .collect::<Result<_, _>>()?;
+    if let Some(part) = &part {
+        part.callees_given(&called)?;
+    }
     // A subcell's derived source is named after it in its diagnostics.
     let name = part.as_ref().map_or(name, |p| p.name.as_str());
     let scope = match (&part, &callees) {
-        (Some(part), _) => Some(Scope::Subcell(part)),
+        (Some(part), _) => Some(Scope::Subcell(part, &called)),
         (None, Some(callees)) => Some(Scope::Block(callees)),
         (None, None) => None,
     };

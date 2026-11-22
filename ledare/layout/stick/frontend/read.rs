@@ -37,6 +37,19 @@ pub fn read_derived(text: &str, schema: &Schema) -> Result<Document, Vec<Diagnos
     reader.read()
 }
 
+/// What the subcell `def` binds of its own under `name`, in words, "a
+/// formula" or "a label", where it binds it: its formulas, then the labels
+/// of its layout's things.
+fn own_binding(def: &Subcell, name: &str) -> Option<&'static str> {
+    if def.formulas.iter().any(|b| b.name.value == name) {
+        return Some("a formula");
+    }
+    crate::edit::definitions_in(&def.layout)
+        .iter()
+        .any(|(label, _, _)| label == name)
+        .then_some("a label")
+}
+
 /// The name that `text` is, read as the reader reads every name, by Ruff's
 /// parser: a Python identifier, normalized as Python normalizes one (NFKC,
 /// so that `ﬁx` reads as `fix`); `None` where `text` alone is no name, as a
@@ -734,16 +747,48 @@ impl<'t> Reader<'t> {
         globals
     }
 
-    /// Refuses each call that names no subcell, each call from a subcell,
-    /// each subcell called twice or never, and each cycle of calls.
+    /// Refuses each call that names no subcell, each subcell called twice or
+    /// never, and each cycle of calls, so that the calls are a tree: a call
+    /// from a subcell nests it, at a level that the block's
+    /// `subcell_depth` bounds, which the build reads (`parts::beyond`).
+    ///
+    /// A call is looked up as a name is, in Python's function scope: in a
+    /// subcell, a name that it binds itself, a formula or a label of its
+    /// own, shadows the file's, a subcell's among them, so its call names no
+    /// subcell, as the subcell's derived source, which prints its own
+    /// formulas at its top, reads it too (`read_derived`).
     fn check_calls(&mut self, subcells: &[Subcell]) {
         let calls = std::mem::take(&mut self.calls);
         let mut called: BTreeMap<&str, Span> = BTreeMap::new();
         for call in &calls {
             let name = call.name.as_str();
-            // A derived source's calls are of subcells defined elsewhere.
-            if !self.defs.contains_key(name) && !(self.derived && !self.top.contains_key(name)) {
-                let message = if self.top.contains_key(name) {
+            if let Some(caller) = &call.caller
+                && let Some(def) = subcells.iter().find(|s| &s.name.value == caller)
+                && let Some(own) = own_binding(def, name)
+            {
+                self.error(
+                    call.range,
+                    format!(
+                        "`{name}()` calls `{name}`, {own} of the subcell `{caller}`'s, which \
+                         shadows the file's `{name}` there, as a name of a function's own does in \
+                         Python: a row of cells calls a subcell, and the subcell's own `{name}` \
+                         is none, so rename it"
+                    ),
+                );
+                continue;
+            }
+            // A derived source's calls are of subcells defined elsewhere, but
+            // for a name that it binds itself, a formula or a label, which
+            // the call names, as in the whole file's def that it prints.
+            let own = self.top.contains_key(name) || self.labels.contains_key(name);
+            if !self.defs.contains_key(name) && !(self.derived && !own) {
+                let message = if self.labels.contains_key(name) && !self.top.contains_key(name) {
+                    format!(
+                        "`{name}()` calls a label: a row of cells calls a subcell, `def \
+                         {name}():` at the file's top, and a thing that a label names is no \
+                         subcell"
+                    )
+                } else if self.top.contains_key(name) {
                     format!(
                         "`{name}()` calls a formula: a row of cells calls a subcell, `def \
                          {name}():` at the file's top, and a formula is no subcell"
@@ -756,16 +801,6 @@ impl<'t> Reader<'t> {
                 };
                 self.error(call.range, message);
                 continue;
-            }
-            if let Some(caller) = &call.caller {
-                self.error(
-                    call.range,
-                    format!(
-                        "`{name}()` is called from the subcell `{caller}`: a subcell places no \
-                         subcell, as nesting needs `ledare_block`'s `subcell_depth` above 1, which \
-                         isn't built yet; call `{name}()` from the block's own `layout(...)`"
-                    ),
-                );
             }
             if called.contains_key(name) {
                 self.error(
