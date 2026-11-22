@@ -7,11 +7,14 @@ never the diagram at a line that holds another statement
 (ledare/layout/stick/diagram.py, `declarations`).
 
 On `cut`'s own files on gf180mcuD, as its actions give them: the build's
-derived source of its own layout is `layout`; and cut.stk with a wire of its
-own layout on m1, which lands on a subcell's pin on m3, which the expansion
+derived source of its own layout is `layout`; cut.stk with a wire of its own
+layout on m1, which lands on a subcell's pin on m3, which the expansion
 refuses, run through stick_layout's declarations and expansion steps as the
 actions run them, on the rows that the build placed of the same
-declarations.
+declarations, and through Stick's programs alone, `stick_declarations`
+writing the derived source under its name and `stick_expand` naming it by
+its file; and cut.stk with the tracks over a subcell in reverse, which its
+drawing step's lowering refuses, its rows placed by `place_rows`.
 
     cut_diagnostics_test --diagram=<rlocation> ... --stick <rlocation>...
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -150,6 +154,194 @@ class DiagnosticsTest(unittest.TestCase):
             # which naming the diagram there would have cited.
             self.assertNotEqual(text.splitlines()[line - 1].strip(), wire)
 
+    def test_stick_s_programs_alone_name_its_derived_source(self) -> None:
+        """Stick's programs, run as a tool runs them without the build's
+        steps: `stick_declarations` writes cut's own layout's derived source
+        under the name that its sources give it, `layout`, into the
+        directory `--source`, and `stick_expand`, which names a derived
+        source by its file, refuses the wire on m1 at a line of `layout`,
+        never of cut.stk."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            text = _located(ARGUMENTS.diagram).read_text()
+            edited = work / "cut.stk"
+            edited.write_text(text.replace(_WIRE, _WIRE.replace('"m4"', '"m1"')))
+            source = work / "source"
+            ran = _program(
+                "stick_declarations",
+                edited,
+                f"--output={work / 'declarations.binpb'}",
+                f"--statements={work / 'statements.binpb'}",
+                f"--subcells={work / 'subcells'}",
+                f"--source={source}",
+            )
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertEqual([p.name for p in source.iterdir()], [diagram.ROOT])
+            derived = source / diagram.ROOT
+            ran = _program(
+                "stick_expand",
+                derived,
+                f"--rows={_built('_stick_rows.binpb')}",
+                f"--output={work / 'expanded.binpb'}",
+                f"--subcells={_built('_stick_parts')}",
+            )
+            self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+            wire = _WIRE.replace('"m4"', '"m1"')
+            line = next(
+                i
+                for i, t in enumerate(derived.read_text().splitlines(), 1)
+                if t.strip() == wire
+            )
+            self.assertIn(f'layout:{line}:49: `a`\'s pins of "g"', ran.stdout)
+            self.assertNotIn("cut.stk:", ran.stdout)
+
+    def test_a_conflict_of_its_own_layouts_lowering_names_its_derived_source(
+        self,
+    ) -> None:
+        """cut's tracks over `a` in reverse, which land on its pins of d at
+        its bottom and of g at its top: its front end and its rows' and
+        expansion's steps accept them, and its drawing step's lowering
+        refuses them, naming each thing of its own layout's at a line of
+        `layout`, which it quotes, never of cut.stk, and saying that it is
+        the diagram's own layout that fails."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            text = _located(ARGUMENTS.diagram).read_text()
+            # The tracks over `a` in reverse, g's lowest: its pins of d
+            # stand at its bottom, and of g at its top.
+            tracks = [
+                'track(wire("g", contacts(a, "g"), g_col, layer = "m4"))',
+                'track(wire("d", d_col, contacts(a, "d"), layer = "m4"))',
+            ]
+            for track in tracks:
+                self.assertEqual(text.count(track), 1)
+            edited = work / "cut.stk"
+            edited.write_text(
+                text.replace(tracks[0], "SWAP")
+                .replace(tracks[1], tracks[0])
+                .replace("SWAP", tracks[1])
+            )
+            source, parts = work / "source", work / "parts"
+            declarations, statements = (
+                work / "declarations.binpb",
+                work / "statements.binpb",
+            )
+            code = stick_layout.main(
+                [
+                    "declarations",
+                    *_common(edited),
+                    f"--stick-declarations={_located(ARGUMENTS.stick_declarations)}",
+                    f"--output={declarations}",
+                    f"--statements={statements}",
+                    "--subcell-depth=1",
+                    f"--subcells={work / 'subcells'}",
+                    f"--parts={parts}",
+                    f"--source={source}",
+                ]
+            )
+            self.assertEqual(code, 0)
+            cells = _built("_stick_level_1_cells")
+            rows = work / "rows.binpb"
+            placed = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.place_rows)),
+                    "--block=//ledare/tests/subcell_test:cut",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={edited}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    f"--parameters-text={_located(ARGUMENTS.parameters_text)}",
+                    f"--parameters={_located(ARGUMENTS.parameters)}",
+                    f"--circuit={_located(ARGUMENTS.circuit)}",
+                    f"--pdk-descriptor={_located(ARGUMENTS.pdk_descriptor)}",
+                    f"--declarations={declarations}",
+                    f"--statements={statements}",
+                    f"--subcells={parts}",
+                    f"--subcell-cells={cells}",
+                    f"--output={rows}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(placed.returncode, 0, placed.stdout + placed.stderr)
+            expanded = work / "expanded.binpb"
+            code = stick_layout.main(
+                [
+                    "expand",
+                    *_common(source),
+                    f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
+                    f"--rows={rows}",
+                    f"--output={expanded}",
+                    f"--text={work / 'expanded.txt'}",
+                    f"--subcells={parts}",
+                ]
+            )
+            self.assertEqual(code, 0)
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said):
+                code = stick_layout.main(
+                    [
+                        "draw",
+                        *_common(source),
+                        f"--declarations={declarations}",
+                        f"--statements={statements}",
+                        f"--rows={rows}",
+                        f"--expanded={expanded}",
+                        f"--subcells={parts}",
+                        f"--subcell-cells={cells}",
+                        *(
+                            f"--{output}={work / output}"
+                            for output in (
+                                "gds",
+                                "cells",
+                                "drawing",
+                                "spice",
+                                "circuit",
+                            )
+                        ),
+                    ]
+                )
+            self.assertEqual(code, 1)
+            message = said.getvalue()
+            self.assertIn(
+                "can't be drawn from its stick diagram's own layout, apart from its "
+                "subcells (step draw)",
+                message,
+            )
+            self.assertIn("Where the diagram writes them:\nlayout:", message)
+            self.assertNotIn("cut.stk:", message)
+
+
+def _variant() -> str:
+    """The variant's `--variant`, as Stick's programs take it."""
+    files = (
+        ARGUMENTS.parameters,
+        ARGUMENTS.circuit,
+        ARGUMENTS.images,
+        ARGUMENTS.pdk_descriptor,
+    )
+    return "--variant=cut:gf180mcuD:" + ":".join(str(_located(f)) for f in files)
+
+
+def _program(flag: str, diagram: Path, *flags: str) -> subprocess.CompletedProcess[str]:
+    """Stick's program `flag` names on `diagram` in the variant, with
+    `flags` after its own, as the build's steps run it."""
+    return subprocess.run(
+        [
+            str(_located(getattr(ARGUMENTS, flag))),
+            f"--diagram={diagram}",
+            f"--descriptors={_located(ARGUMENTS.descriptors)}",
+            "--message=ledare.tests.subcell_test.CutParameters",
+            "--pdks=gf180mcuD,sky130A",
+            f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
+            _variant(),
+            *flags,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
 
 def _main() -> None:
     parser = argparse.ArgumentParser()
@@ -164,6 +356,7 @@ def _main() -> None:
         "--pdk-descriptors",
         "--stick-declarations",
         "--stick-expand",
+        "--place-rows",
     ):
         parser.add_argument(flag, required=True)
     # What cut's `name_gf180mcuD_stick` holds, its steps' outputs.

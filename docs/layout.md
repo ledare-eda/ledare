@@ -270,17 +270,20 @@ subcells stay cached. `bazel build :<block>_<pdk>_stick` shows what each step
 wrote, a subcell's among it. A subcell's steps fail at its derived source's
 lines, naming the subcell, `ringed:12:9`, and the block's own steps at its own
 layout's derived source's, `layout:15:49`, the expansion and the drawing quoting
-the line: in a diagram with subcells, whose defs stand above its layout, its
-layout's lines aren't the file's, so no step names the file there
-(`cut_diagnostics_test`); in a diagram without them, its derived source is the
-diagram itself, and its steps name the file at its own lines, as before.
-Ledare's fixture is `ledare/tests/subcell_test`'s `cut`, drawn on both PDKs
-through DRC, LVS and sign-off: `ringed`, a transistor of two fingers in a guard
-ring whose lower side is its tap rail, and `held`, which places `drawn_opened`
-in a row of cells of its own and passes its pins through, each subcell leaving
-m4 open for the block's tracks that join its pins. A subcell inside a subcell
-isn't drawn yet: a block's `name` with `subcell_depth = 2` fails, saying so
-(`nested_test`).
+the line. The block's steps name the file only where its derived source is the
+diagram itself, byte for byte, as a diagram without subcells or a note is in the
+formatter's canonical text, which `format.check` holds every `.stk` file to: its
+steps then name the file at its own lines, as before. Anywhere else, its
+layout's lines aren't the file's, in a diagram with subcells, whose defs stand
+above its layout, with a note, which the derived source leaves out, or in a text
+that the formatter would change, a leading blank line being enough, so no step
+names the file there (`cut_diagnostics_test`). Ledare's fixture is
+`ledare/tests/subcell_test`'s `cut`, drawn on both PDKs through DRC, LVS and
+sign-off: `ringed`, a transistor of two fingers in a guard ring whose lower side
+is its tap rail, and `held`, which places `drawn_opened` in a row of cells of
+its own and passes its pins through, each subcell leaving m4 open for the
+block's tracks that join its pins. A subcell inside a subcell isn't drawn yet: a
+block's `name` with `subcell_depth = 2` fails, saying so (`nested_test`).
 
 ## Rows
 

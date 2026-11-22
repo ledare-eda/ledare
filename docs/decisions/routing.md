@@ -6754,9 +6754,9 @@ subcell is drawn and checked against"); the rules are
   scope printed apart, without notes, the top-level formulas that it reads
   first, transitively in the file's order, then its own, then its layout; the
   block's own layout's keeps its calls, which `read_derived` takes as subcells
-  defined apart. `stick_declarations --subcells=<dir> --source=<file>` reads
-  each derived source again, resolves it (`resolve_derived`) and writes each
-  called subcell's `level_1/<def>/` (`source.stk`, `declarations.binpb`,
+  defined apart. `stick_declarations --subcells=<dir> --source=<dir>` reads each
+  derived source again, resolves it (`resolve_derived`) and writes each called
+  subcell's `level_1/<def>/` (`source.stk`, `declarations.binpb`,
   `rows_statements.binpb`, `part.binpb`, an empty `call.<callee>` per callee),
   and the block's own declarations from its derived source. So a def's bytes are
   its derived source's coordinates and labels, which an edit elsewhere, a note's
@@ -8384,39 +8384,52 @@ diagram itself, byte for byte, and `layout` where it isn't, as a subcell's is
 named by its def, so that no diagnostic cites a line of the file that holds
 another statement** (proposals/stick_hierarchy.md, "The build": the cached
 steps' diagnostics are their scope's, and nothing remaps them). A diagram
-without subcells or a note is its own derived source, as the front end refuses a
-formula that nothing reads, so its steps read the bytes that they read before
-and name the file at its own lines, `drawn.stk:13`. A diagram with subcells
-isn't: its derived source leaves out its defs and its note, which stand above
-its layout, so its steps name the derived source and a line of it,
-`layout:15:49`, and the expansion and the drawing quote the line, as a subcell's
-steps name it, `ringed:12`. The front end decides, before it declares the
-block's own layout, so that what it refuses of the derived text is named so too
-(`root_name`, expansion/stick_declarations.rs): the derived source against the
-file's text, the name `layout` a format's word, which no subcell may take as its
-name. The declarations' step names the derived source's file alike, by the same
-comparison, in the directory that the build declares (`diagram.declarations`);
-the steps after take the directory and read its one file
-(`diagram.derived_source`), and the rows' step, which reads no diagram, is given
-the diagram's own path to name in its refusals' first line, beside the
-declarations' sources (`layout:15`), which it doesn't quote, as it doesn't quote
-a subcell's. *Rejected:* the file's own lines, by a map that the front end
-writes beside the derived source or locations carried in its declarations and
-`Expanded` (whatever step reads them reruns where any line above the block's
-layout moves, and every def stands above it, a note's edit among them, so an
-edit of a subcell, or of a note, would rerun the block's expansion and its
-drawing, a CP-SAT solve; the same reason as S1's for per-subcell outputs in
-their own coordinates, "A subcell's part is a cut of its block's circuit, ...");
-the diagram's name always (a step of a block with subcells cited the file at a
-line inside a def, `cut.stk:15` for its layout's line 95); a name of its own
-always (a diagram without subcells would name a file in bazel-bin in each of its
-diagnostics, and its declarations, which name their file, would change bytes); a
-name of its own only where the diagram has a `def` (a note, or a text that the
-formatter would change, moves the lines too, which comparing the bytes finds
-exactly); the name chosen by the declarations' step after the front end's run,
-by its output (a refusal of the derived text comes before any output, and named
-the file at a line of the derived source's, as the block's own layout of two
-frames that nothing aligns, under a note).
+without subcells or a note, in the formatter's canonical text, which
+`format.check` holds every `.stk` file to, is its own derived source, as the
+front end refuses a formula that nothing reads, so its steps read the bytes that
+they read before and name the file at its own lines, `drawn.stk:13`; one that
+the formatter would change, a leading blank line being enough, isn't, and its
+steps name `layout`. A diagram with subcells isn't: its derived source leaves
+out its defs and its note, which stand above its layout, so its steps name the
+derived source and a line of it, `layout:15:49`, and the expansion and the
+drawing quote the line, as a subcell's steps name it, `ringed:12`. The front end
+decides, before it declares the block's own layout, so that what it refuses of
+the derived text is named so too (`root_name`, expansion/stick_declarations.rs):
+the derived source against the file's text, the name `layout` a format's word,
+which no subcell may take as its name. It writes the derived source under that
+name into the directory `--source`, which the build declares, so that
+`stick_check` and `stick_expand`, which name a derived source by its file, name
+it so, standalone too. It refuses a `--source` or `--subcells` that holds
+anything else before it writes anything: a rerun of the diagram under a note,
+whose derived source is `layout`, would leave the earlier run's file of the
+diagram's name beside it, which a step after could read as this run's, as a
+subcell's directory that its layout no longer calls would be. The build's steps
+after take the directory and read its one file (`diagram.derived_source`), and
+the rows' step, which reads no diagram, is given the diagram's own path to name
+in its refusals' first line, beside the declarations' sources (`layout:15`),
+which it doesn't quote, as it doesn't quote a subcell's. *Rejected:* the file's
+own lines, by a map that the front end writes beside the derived source or
+locations carried in its declarations and `Expanded` (whatever step reads them
+reruns where any line above the block's layout moves, and every def stands above
+it, a note's edit among them, so an edit of a subcell, or of a note, would rerun
+the block's expansion and its drawing, a CP-SAT solve; the same reason as S1's
+for per-subcell outputs in their own coordinates, "A subcell's part is a cut of
+its block's circuit, ..."); the diagram's name always (a step of a block with
+subcells cited the file at a line inside a def, `cut.stk:15` for its layout's
+line 95); a name of its own always (a diagram without subcells would name a file
+in bazel-bin in each of its diagnostics, and its declarations, which name their
+file, would change bytes); a name of its own only where the diagram has a `def`
+(a note, or a text that the formatter would change, moves the lines too, which
+comparing the bytes finds exactly); the name chosen by the declarations' step
+after the front end's run, by its output (a refusal of the derived text comes
+before any output, and named the file at a line of the derived source's, as the
+block's own layout of two frames that nothing aligns, under a note); the derived
+source written to a file that the caller names (`stick_expand` and `stick_check`
+name a derived source by its file, so `--source=out/cut.stk` had them cite
+`cut.stk` at a line of the derived source's); replacing what an earlier run left
+in the directories (they are the caller's, and given the diagram's own,
+`--source=.`, removing the earlier run's file of the diagram's name would remove
+the diagram).
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,

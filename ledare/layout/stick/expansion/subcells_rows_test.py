@@ -177,7 +177,7 @@ class SubcellsRowsTest(unittest.TestCase):
                     f"--output={work / 'declarations.binpb'}",
                     f"--statements={work / 'statements.binpb'}",
                     f"--subcells={subcells}",
-                    f"--source={work / 'source.stk'}",
+                    f"--source={work / 'source'}",
                 ],
                 check=True,
             )

@@ -302,17 +302,21 @@ layout(
   `stick_declarations` wrote, given a subcell's part, `--part=<part.binpb>`, or,
   for the block's own layout's, the directory of its subcells,
   `--subcells=<dir>`.
-- **Drawn by the build.** `stick_declarations --subcells=<dir> --source=<file>`
+- **Drawn by the build.** `stick_declarations --subcells=<dir> --source=<dir>`
   writes what the build's steps of each subcell read, each subcell's derived
   source, rows' declarations and statements, and part, under
-  `<dir>/level_1/<def>/`, and the block's own from its derived source; the build
-  then draws each subcell by a chain of its own, and the block's layout places
-  its cells ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A
-  subcell's part is a cut of its block's circuit, ..." and "A diagram's subcells
-  are drawn by chains of their own, ..."). Without `--subcells`, as a tool that
-  draws a diagram in its process runs it, it refuses a diagram with a subcell at
-  each `def`; `stick_check`, the formatter and the track edits read and check
-  such a diagram whole.
+  `<dir>/level_1/<def>/`, and the block's own from its derived source, which it
+  writes into `--source` under the name that its sources give it, the diagram's
+  or `layout`, by which `stick_check` and `stick_expand` name it. It refuses
+  either directory where it holds what the run doesn't write, as an earlier run
+  of another text leaves, before it writes anything. The build then draws each
+  subcell by a chain of its own, and the block's layout places its cells
+  ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A subcell's
+  part is a cut of its block's circuit, ..." and "A diagram's subcells are drawn
+  by chains of their own, ..."). Without `--subcells`, as a tool that draws a
+  diagram in its process runs it, it refuses a diagram with a subcell at each
+  `def`; `stick_check`, the formatter and the track edits read and check such a
+  diagram whole.
 
 ## Notes
 
