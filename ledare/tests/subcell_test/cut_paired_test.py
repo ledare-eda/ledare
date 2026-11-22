@@ -25,7 +25,9 @@ cut (proposals/stick_hierarchy.md, "Symmetry across a cut"):
   each drain to the block's pin of outn, and capacitances across the cut;
   and no pin of a net on the axis, vss, clk or bias;
 - its one fill is mirrored about that axis, over the band that its box
-  spans on both sides: every square there has its image.
+  spans on both sides: every square there has its image, where the PDK's
+  fill draws any (sky130A's; gf180mcuD's draws none in a cell so small, its
+  marks over the box alone).
 """
 
 from __future__ import annotations
@@ -301,15 +303,23 @@ class CutPairedTest(unittest.TestCase):
                 squares: set[tuple[int, int, _Box]] = set()
                 for polygon in fill.polygons:
                     (a, b) = polygon.bounding_box()
-                    squares.add(
-                        (
-                            polygon.layer,
-                            polygon.datatype,
-                            (round(a[0]), round(a[1]), round(b[0]), round(b[1])),
-                        )
-                    )
+                    rect = (round(a[0]), round(a[1]), round(b[0]), round(b[1]))
+                    # The marks over the box, which keep a chip's fill off
+                    # it, as wide as the box: no square of the fill's.
+                    if rect[0] <= x0 and x1 <= rect[2]:
+                        continue
+                    squares.add((polygon.layer, polygon.datatype, rect))
                 banded = [s for s in squares if -half <= s[2][0] and s[2][2] <= half]
-                self.assertTrue(banded, "no fill within the band")
+                # gf180mcuD's fill draws no square in a cell so small, its
+                # marks alone, so nothing there is held to its image;
+                # sky130A's draws some within the band, which must be there
+                # for the images to be checked at all.
+                if pdk == "sky130A":
+                    self.assertTrue(
+                        banded, f"no fill within the band: {sorted(squares)}"
+                    )
+                else:
+                    self.assertEqual(bool(banded), bool(squares), sorted(squares))
                 for layer, datatype, rect in banded:
                     self.assertIn((layer, datatype, _mirrored(rect)), squares)
 

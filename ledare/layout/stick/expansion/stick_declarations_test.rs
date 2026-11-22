@@ -4,13 +4,17 @@
 //! - without a directory for its subcells, as today's build gives none, it
 //!   exits 1 at each `def`, as subcells aren't drawn yet, and writes nothing;
 //! - with one, `--subcells` and `--source`, it writes each called subcell's
-//!   `level_1/<def>/`, its derived source, declarations, statements and
+//!   `level_<k>/<def>/`, its derived source, declarations, statements and
 //!   part, and the block's own declarations from its derived source;
 //! - an edit of one subcell, which inserts lines above every scope, leaves
 //!   the other subcell's outputs and the block's byte for byte as they were,
 //!   and an edit of the notes alone leaves every output so;
-//! - a subcell whose call a `when` drops has no directory, and a
-//!   `--subcell-depth` above 1 is refused;
+//! - a subcell whose call a `when` drops has no directory;
+//! - a subcell inside a subcell is refused at its call by name where the
+//!   block's `--subcell-depth` is too small, naming the depth that it
+//!   needs, and written at its level where it isn't, its caller's marker
+//!   naming it, its caller owning what it owns, its own outputs the same
+//!   bytes as at level 1; a depth of 0 doesn't read;
 //! - the block's own derived source is named `layout` where it isn't the
 //!   diagram itself, in its declarations' sources, in what is refused of
 //!   it, which quotes its line, and in its file's name in `--source`, by
@@ -197,6 +201,31 @@ layout(
 
 const LOAD_NOTE: &str = "The load, which pins what crosses its cut.";
 const CALL: &str = "loads := cells(load())";
+
+/// A subcell that places `load` alone and passes its pins through, which
+/// the block's layout calls in `load`'s place, so that `load` stands at
+/// level 2.
+const UPPER: &str = "def upper():
+    \"\"\"The load, placed apart.\"\"\"
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(loads),
+                    right_end(loads),
+                ],
+                rows = [
+                    loads := cells(load()),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(loads),
+        ],
+    )
+
+
+";
 
 /// The test's inputs.
 struct Inputs {
@@ -509,14 +538,92 @@ fn main() {
     assert!(file.contains(&quoted), "{quoted:?} is no line of the file");
     assert_ne!(file[line - 1], quoted, "the file's own line {line}");
 
-    // A depth that nesting would need, which isn't built.
-    let deep = inputs.run("deep", &base, &["--subcell-depth=2".to_string()]);
-    assert_eq!(deep.code, Some(2), "{}", deep.printed);
+    // A subcell inside a subcell: `load` placed by `upper`, which the
+    // block's layout calls. At the block's depth of 1, the call that nests
+    // it is refused by name, naming the depth that the block needs, and
+    // nothing is written.
+    let nested = base.replacen(CALL, "loads := cells(upper())", 1).replacen(
+        "def load():",
+        &format!("{UPPER}def load():"),
+        1,
+    );
+    let shallow = inputs.run("shallow", &nested, &subcells());
+    assert_eq!(shallow.code, Some(1), "{}", shallow.printed);
     assert!(
-        deep.printed
-            .contains("--subcell-depth=2: a subcell inside a subcell isn't built yet"),
+        shallow.printed.contains(
+            "`load()` is called from the subcell `upper`, at level 2 of the block's subcells, \
+             but the block's `subcell_depth` is 1, the levels that its build draws: nesting 2 \
+             levels deep needs `subcell_depth = 2` on the block (`ledare_block`)"
+        ),
         "{}",
-        deep.printed
+        shallow.printed
+    );
+    assert!(shallow.files.is_empty(), "it writes nothing");
+    // At a depth of 2, each subcell at its level, `upper`'s callee named by
+    // its marker and standing at the level below, `upper` owning what
+    // `load` owns, and both pinning the nets that cross their cuts.
+    let deep = inputs.run(
+        "deep",
+        &nested,
+        &[subcells(), vec!["--subcell-depth=2".to_string()]].concat(),
+    );
+    assert_eq!(deep.code, Some(0), "{}", deep.printed);
+    let names: Vec<&str> = deep
+        .files
+        .keys()
+        .map(String::as_str)
+        .filter(|n| n.starts_with("subcells/"))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "subcells/level_1/tail_source/declarations.binpb",
+            "subcells/level_1/tail_source/part.binpb",
+            "subcells/level_1/tail_source/rows_statements.binpb",
+            "subcells/level_1/tail_source/source.stk",
+            "subcells/level_1/upper/call.load",
+            "subcells/level_1/upper/declarations.binpb",
+            "subcells/level_1/upper/part.binpb",
+            "subcells/level_1/upper/rows_statements.binpb",
+            "subcells/level_1/upper/source.stk",
+            "subcells/level_2/load/declarations.binpb",
+            "subcells/level_2/load/part.binpb",
+            "subcells/level_2/load/rows_statements.binpb",
+            "subcells/level_2/load/source.stk",
+        ]
+    );
+    let at = |path: &str| Part::decode(&deep.files[path]).unwrap();
+    assert_eq!(
+        at("subcells/level_1/upper/part.binpb"),
+        Part {
+            name: "upper".into(),
+            devices: strings(&["M3", "M4"]),
+            instances: Vec::new(),
+            subcells: strings(&["load"]),
+            ports: strings(&["outn", "outp", "vdd"]),
+            axis: true,
+        }
+    );
+    assert_eq!(at("subcells/level_2/load/part.binpb"), part("load"));
+    // `load`'s outputs are its own, byte for byte, at whichever level it
+    // stands; `upper`'s derived source keeps its call.
+    for file in ["declarations.binpb", "rows_statements.binpb", "source.stk"] {
+        assert!(
+            deep.files[&format!("subcells/level_2/load/{file}")]
+                == ran.files[&format!("subcells/level_1/load/{file}")],
+            "load's {file} changed with its level"
+        );
+    }
+    let upper = String::from_utf8(deep.files["subcells/level_1/upper/source.stk"].clone()).unwrap();
+    assert!(upper.contains("loads := cells(load()),"), "{upper}");
+    // A depth that is no number of levels.
+    let none = inputs.run("none", &base, &["--subcell-depth=0".to_string()]);
+    assert_eq!(none.code, Some(2), "{}", none.printed);
+    assert!(
+        none.printed
+            .contains("--subcell-depth=0: not a number of levels, 1 or more"),
+        "{}",
+        none.printed
     );
 
     // A directory reused across runs. fixtures/contacts.stk, its own derived

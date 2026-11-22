@@ -53,23 +53,28 @@ pub struct Variant {
     /// of `left_of` and `above` read the same rule, and the expansion
     /// states each as the graph's orders.
     pub bound: Vec<Bound>,
-    /// Each subcell of the diagram that the block's layout calls in the
-    /// variant, resolved in its own scope, in the order of the text: none of
-    /// a subcell's own. A subcell whose call a `when` drops isn't drawn
-    /// there, and isn't here.
+    /// Of the block's own layout, each subcell of the diagram's call tree in
+    /// the variant, those that the block's layout calls and those that they
+    /// call, at every level, resolved in its own scope, in the order of the
+    /// text; a subcell's layout has none of its own here. A subcell whose
+    /// call a `when` drops isn't drawn there, nor are those that it calls,
+    /// and they aren't here.
     pub subcells: Vec<Subcell>,
 }
 
 /// A subcell of the diagram in the variant: its layout resolved in its own
 /// scope, its labels and formulas its own, and checked against the block's
-/// circuit, with its part's ports as the ports, and its part, a cut of the
-/// block's circuit (stick_format.md, "Subcells").
+/// circuit, with its part's ports as the ports, its level, and its part, a
+/// cut of the block's circuit (stick_format.md, "Subcells").
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subcell {
     /// Its name, its `def`'s.
     pub name: String,
     /// Its layout, of its own things.
     pub variant: Variant,
+    /// Its level: 1 where the block's own layout calls it, k + 1 where a
+    /// subcell of level k does.
+    pub level: usize,
     /// Its part.
     pub part: crate::parts::Part,
 }

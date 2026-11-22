@@ -6795,13 +6795,17 @@ Python's own way to write a scope, which every reader knows.
   (`Switches::subcell`). A name may shadow one of the top's, as Python allows;
   within one scope a formula and a label may not share a name, and a formula is
   used below its binding, as at the top. A subcell's name shares the top's
-  namespace.
+  namespace, and a call is looked up as a name is: in a subcell that binds the
+  name itself, a formula or a label of its own, the call names that, no subcell,
+  and is refused at it, as the subcell's derived source, which prints its own
+  formulas at its top, refuses it too, so that the whole file's reader and the
+  derived source's never disagree on what a call names.
 - **The call is a subcell's one place:** a row of cells' whole pattern, its
   `mirrored` and `turned` naming the subcell, which stands alone in its row.
-  Each subcell is called once, from the block's own `layout(...)`; one called
-  twice, or never, a call of no `def`, and a cycle are refused. A call inside a
-  `def` is refused, naming `ledare_block`'s `subcell_depth`, until nesting is
-  built.
+  Each subcell is called once, from the block's own `layout(...)` or another
+  def's; one called twice, or never, a call of no `def`, and a cycle are
+  refused, so the calls are a tree, whose levels the block's `subcell_depth`
+  bounds ("A subcell's part is a cut of its block's circuit, ...").
 - **Each variant checks a subcell against its part,** a cut of the block's
   circuit, and the call tree whole ("A subcell's part is a cut of its block's
   circuit, ..."). A row of cells that calls one places no instance: its contacts
@@ -6854,17 +6858,32 @@ subcell is drawn and checked against"); the rules are
 [stick_format.md, Subcells](../stick_format.md#subcells).
 
 - **The part** (`stick_frontend::Part`, frontend/part.proto) is found from the
-  whole call tree's drawings in the variant: it owns the devices in its
-  subcell's rows and the instances in its rows of cells, and its ports are each
-  net that something that it owns joins, a device, an instance or its own metal
-  (a rail, a wire, a column, a strap), where something on the other side joins
-  it too: a device or an instance that it doesn't own, the metal of the block's
-  own layout or of another subcell, or a port of the block. Both sides' metal
-  counts: a subcell's tap rail of `vss` is a piece of `vss` that its parent must
-  join, and a block's tap rail of a net that the subcell's devices alone join is
-  a piece that the subcell must give it a pin to join. A part has a real axis
-  where its layout is one frame with a row whose pattern has a `|`, on which the
-  rows' placement aligns its rows.
+  whole call tree's drawings in the variant, each subcell's after those that it
+  calls: it owns the devices in its subcell's rows and the instances in its rows
+  of cells, and what its callees own, and its ports are each net that something
+  that it owns joins, a device, an instance, its own metal (a rail, a wire, a
+  column, a strap) or a callee's pin, where something on the other side joins it
+  too: a device or an instance that it doesn't own, the metal of the block's own
+  layout or of a subcell outside its cut, or a port of the block. Both sides'
+  metal counts: a subcell's tap rail of `vss` is a piece of `vss` that its
+  parent must join, and a block's tap rail of a net that the subcell's devices
+  alone join is a piece that the subcell must give it a pin to join. A callee's
+  pins stand for all that it joins, as a net inside it alone crosses no cut of
+  its caller's either. A part has a real axis where its layout is one frame with
+  a row whose pattern has a `|`, on which the rows' placement aligns its rows,
+  or with a row of cells that calls a subcell whose part has one, not turned a
+  quarter, which the row stands on its own axis: a callee's axis is its
+  caller's, composed level by level, and a placer of a pair has one only so,
+  since `check_pairs` counts a subcell's pairs only about its part's axis.
+- **Its level** is its depth in the call tree, 1 where the block's own layout
+  calls it, which the variant's levels and the file's agree on, as each subcell
+  is called once. The block bounds it, `ledare_block(subcell_depth = ...)`, as
+  Bazel declares each level's template at analysis, before the file is read:
+  `stick_declarations --subcell-depth` refuses each call whose subcell would
+  stand deeper, at the call, naming the depth that the block needs
+  (`stick_frontend::beyond`), from the file's calls in every variant alike, so
+  that one variant's `when` neither hides nor shows the refusal. `stick_check`,
+  which knows no block, checks any depth.
 - **A subcell is resolved against the block's whole circuit with its part's
   ports as the ports** (`Facts::of_part`): its `pass_through` passes those, and
   its pins stand at no edge of the block's. A subcell pins, or passes through,
@@ -6878,12 +6897,15 @@ subcell is drawn and checked against"); the rules are
   (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against"),
   as a subcell's drawing counts only what it owns; a diagram without subcells
   leaves the device that it doesn't draw to `finish`, as before. Each crossing
-  net pinned or passed through, and no other pinned; no pair split between two
-  diagrams, which the rows' `check_pairs`, reading one diagram's rows, doesn't
-  see; a real axis in a subcell that draws a pair, as `check_pairs` returns
-  early without one, which the rows' placement reads from its part where its
-  placer places it (`check_pairs_among`, `instances::Subcell`); no `pins_at` and
-  no quarter turn of a subcell, and of one that draws a pair of the schematic's
+  net pinned or passed through, and no other pinned, at every level, a callee's
+  pins being its caller's to join; no pair split between two diagrams, a subcell
+  and its callee among them, which the rows' `check_pairs`, reading one
+  diagram's rows, doesn't see; a real axis in a subcell that draws a pair,
+  itself or through its callees, as `check_pairs` returns early without one,
+  which the rows' placement reads from its part where its placer places it
+  (`check_pairs_among`, `instances::Subcell`); no `pins_at` and no quarter turn
+  of a subcell in any diagram's row, and of one that draws a pair of the
+  schematic's, itself or through its callees, as its part owns what they own,
   for good, by its own reason, as the turn would lay the axis that it mirrors
   the pair about across its row's, about which the block's pairs and its fill
   are mirrored (proposals/stick_hierarchy.md, "Symmetry across a cut"; the rows
@@ -6893,35 +6915,40 @@ subcell is drawn and checked against"); the rules are
   instance of its name, which the placement, the drawing and the flatten would
   take for the circuit's; no name of a subcell's own that its globals read,
   which its derived source would bind twice. **A subcell whose call a `when`
-  drops is neither evaluated nor checked in that variant**, its `require`s among
-  it, nor is a track edit's merge of its tracks judged there (`judge_merge`),
-  though the file reads and types whole.
+  drops is neither evaluated nor checked in that variant**, nor are the subcells
+  that it calls, their `require`s among it, nor is a track edit's merge of their
+  tracks judged there (`judge_merge`), though the file reads and types whole.
 - **Waivers of a matched group across a cut.** A group that several diagrams
   draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
   matching measures it on the block's cell; a subcell waives only a group that
-  it draws whole, and its waiver covers its own drawing alone, which the step
-  that flattens it must keep to the geometry that the subcell owns. The block's
-  parameters' `no_matched_enclosures`, which no diagram states
-  (rows/place_rows.rs), are the block's, and cover its whole assembled drawing,
-  its subcells' among it (proposals/stick_hierarchy.md, "What a subcell is drawn
-  and checked against").
+  its own rows draw whole, not one that it owns through a callee, and its waiver
+  covers its own drawing alone, which the step that flattens it must keep to the
+  geometry that the subcell owns. The block's parameters'
+  `no_matched_enclosures`, which no diagram states (rows/place_rows.rs), are the
+  block's, and cover its whole assembled drawing, its subcells' among it
+  (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against").
 - **A scope's chain reads its derived source** (`stick_frontend::derived`): the
   scope printed apart, without notes, the top-level formulas that it reads
   first, transitively in the file's order, then its own, then its layout; the
   block's own layout's keeps its calls, which `read_derived` takes as subcells
-  defined apart. `stick_declarations --subcells=<dir> --source=<dir>` reads each
-  derived source again, resolves it (`resolve_derived`) and writes each called
-  subcell's `level_1/<def>/` (`source.stk`, `declarations.binpb`,
-  `rows_statements.binpb`, `part.binpb`, an empty `call.<callee>` per callee),
-  and the block's own declarations from its derived source. So a def's bytes are
-  its derived source's coordinates and labels, which an edit elsewhere, a note's
+  defined apart, as a subcell's keeps its own.
+  `stick_declarations --subcells=<dir> --source=<dir>` reads each derived source
+  again, resolves it (`resolve_derived`), a subcell's given its callees' parts,
+  and writes each subcell of the call tree's `level_<k>/<def>/` at its level
+  (`source.stk`, `declarations.binpb`, `rows_statements.binpb`, `part.binpb`, an
+  empty `call.<callee>` per callee, which stands at the level below), the tree
+  whole, each callee a level below its caller, before it writes anything, and
+  the block's own declarations from its derived source. So a def's bytes are its
+  derived source's coordinates and labels, which an edit elsewhere, a note's
   among them, doesn't change; its sources and diagnostics name the def and a
   line of it, `compensation:4`; the file's own lines are `stick_check`'s and the
   whole-file diagnostics'. `stick_expand` and `stick_check` read a derived
-  source given a subcell's part (`--part`) or the block's directory of them
-  (`--subcells`, a missing directory one of no subcells, as the build gives none
-  for an empty level). A subcell's derived source that draws another part's
-  devices, or pins other nets than its part's ports, is refused.
+  source given a subcell's part (`--part`), with its callees' parts, a
+  `--callee` each, exactly those that its part names, or the block's directory
+  of level 1's (`--subcells`, a missing directory one of no subcells, as the
+  build gives none for an empty level). A subcell's derived source that draws
+  another part's devices, its callees' among them, calls other subcells, or pins
+  other nets than its part's ports, is refused.
 
 A block with pairs cut across its axis draws and passes sign-off with no
 mechanism of its own (`cut_paired`, both PDKs, DRC, LVS, the symmetry and
@@ -6945,13 +6972,25 @@ paired subcell turned a quarter standing by its box's middle, as a lone cell of
 a block with pairs does (its axis would lie across the block's, about which the
 block's fill and its pairs are mirrored); renaming a shadowed name when printing
 a derived source (the derived source would name things that the author didn't
-write); one `--subcell=<def>|<part>` per callee in place of the directory (the
-build learns the subcells only from the front end's output, at execution, and a
-call that a `when` drops has no part); part.proto in the expansion's package
-(the front end finds the part, and `stick_check`, a front end's tool, reads it,
-where the expansion's targets are invisible to the front end); merging a
-subcell's waiver into the block's by device names (it would excuse the parent's
-geometry over the subcell's gates, which the subcell never saw).
+write); one `--subcell=<def>|<part>` per callee in place of the directory for
+the block's own steps (the build learns the subcells only from the front end's
+output, at execution, and a call that a `when` drops has no part; a subcell's
+steps, which a template expands from the front end's files, take a `--callee`
+each, as the template knows them by then); a subcell's level and the depth check
+per variant (a `when` would hide a deep call in one variant and refuse it in
+another, though the block's one depth bounds them all); a caller's parts read
+from the front end's whole directory by its own part's callees (a step that is
+given a directory reads whatever the sandbox puts there, and names files it
+can't see named); a part that owns its own rows' devices alone, its callees'
+left to their parts (a placer's rows place the callee's cell, which the
+synthetic instance's module must own, and `finish`'s counts and the block's pair
+check read what each placed part owns, at every level); a placer's waiver of a
+group that its callee draws (the callee is another solve, whose geometry the
+waiver's drawing didn't see); part.proto in the expansion's package (the front
+end finds the part, and `stick_check`, a front end's tool, reads it, where the
+expansion's targets are invisible to the front end); merging a subcell's waiver
+into the block's by device names (it would excuse the parent's geometry over the
+subcell's gates, which the subcell never saw).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -8496,34 +8535,48 @@ rest of what the front end wrote of them** (proposals/stick_hierarchy.md, "The
 build"; the map_directory spike of 2026-11-21, which built and measured the
 shape on Bazel 9.3.3). The front end, step 1, is given three outputs beside its
 own (`stick_layout declarations --subcells --parts --source`): the directory of
-each subcell that the variant's layout calls, `level_1/<def>/` with its derived
-source, its rows' declarations and statements, its part and a `call.<callee>`
-per callee ("A subcell's part is a cut of its block's circuit, ..."); the parts
-alone, at the same paths, which the declarations' step copies apart
-(`diagram.called_parts`); and the directory of the block's own layout's derived
-source, whose declarations and statements are steps 2 to 4's ("A step of a
-diagram's build names the diagram's file only at its own lines, ..."). Each
-level, from `subcell_depth` up to 1, is a template (`_subcells_level`) that
-Bazel calls once the front end's directory is written, at execution, and that
-chains, for each subcell of its level, its rows (`place_rows --part`), its
-expansion and its drawing (`stick_layout expand --part`, `draw --part`), each an
-action on the subcell's own files, the variant's and the children's cells: its
+each subcell of the variant's call tree, `level_<k>/<def>/` at its level, with
+its derived source, its rows' declarations and statements, its part and a
+`call.<callee>` per callee ("A subcell's part is a cut of its block's circuit,
+..."); level 1's parts alone, at the same paths, which the declarations' step
+copies apart (`diagram.called_parts`); and the directory of the block's own
+layout's derived source, whose declarations and statements are steps 2 to 4's
+("A step of a diagram's build names the diagram's file only at its own lines,
+..."). Each level, from `subcell_depth` down to 1, deepest first, is a template
+(`_subcells_level`) that Bazel calls at execution, once the front end's
+directory is written and, but at the deepest, once the level below has drawn its
+`cells`, which it takes as a second input directory; it chains, for each subcell
+of its level, its rows (`place_rows --part`), its expansion and its drawing
+(`stick_layout expand --part`, `draw --part`), each an action on the subcell's
+own files, the variant's, the children's cells and its callees' files: its
 drawing, a `Layout` of the block's whole circuit masked by its part
-(`Layout.part`), writes its cells and its Drawing alone
+(`Layout.part`), places its callees' cells and flattens them as the block
+flattens level 1's, and writes its cells and its Drawing alone
 (`generate.write_cells`), at `<def>/` of the level's `cells` and `drawings`. A
 subcell's callees stand at the level below, each named by its marker, as the
-template sees file names and not their contents; at a depth of 1 the front end
-refuses a call inside a subcell, so a marker there fails the template, a fault
-of Ledare's. The block's steps 2 to 4 then read its derived source, the parts'
-directory (`--subcells`) and level 1's cells (`--subcell-cells`), its drawing
-every subcell's, so that every subcell's chain runs, as an expanded action runs
-only where an output that is asked for needs it. So an edit of one subcell
-reruns the front end, that subcell's chain, and the block's steps only where its
-part or its cells change, as no step of the block reads its derived source, its
-declarations or its Drawing; an edit of its note reruns the front end alone,
-whose outputs it leaves the same bytes; and the other subcells' chains stay
-cached. A diagram without subcells has empty levels, which expand to no action,
-and whose directories a consumer's sandbox lacks, which each step reads as none
+template sees file names and not their contents: the template gives each step
+that reads one a `--callee` of it, its part to all three and its cells, the
+level below's `<callee>/cells.binpb`, to the rows and the drawing, never the
+expansion, which the placed rows serve. The front end writes the tree whole,
+each callee a level below its caller and none below the deepest, so a callee
+that the level below lacks fails the template, a fault of Ledare's. The block's
+steps 2 to 4 then read its derived source, the parts' directory (`--subcells`)
+and level 1's cells (`--subcell-cells`), its drawing every subcell's, at every
+level, as each level's template takes the whole of the level below's cells, so
+that every subcell's chain runs, as an expanded action runs only where an output
+that is asked for needs it. So an edit of one subcell reruns the front end, that
+subcell's chain, and each step of each placer up to the block that reads its
+part or its cells, where they change: a placer's rows and its drawing read its
+callees' cells, so they run again where those change, even where the rows come
+out the same bytes and the parts are the same, and its expansion, which reads
+its callees' parts and the placed rows alone, only where those change, as no
+step of a placer reads its callees' derived sources, declarations or Drawings; a
+placer's drawing that draws the same cells again reruns nothing above it; an
+edit of its note reruns the front end alone, whose outputs it leaves the same
+bytes; and the other subcells' chains stay cached, siblings at its level among
+them (measured on `cut_nested`, 2026-11-22, MR of stick_hierarchy.md's N). A
+diagram without subcells has empty levels, which expand to no action, and whose
+directories a consumer's sandbox lacks, which each step reads as none
 (`diagram.subcells`, `place_rows`' and `stick_expand`'s); its derived source,
 its own layout with the formulas that it reads, is the diagram itself but for
 its note, as the front end refuses a formula that nothing reads, so its steps
@@ -8684,47 +8737,51 @@ ledare/layout/references.py gives each as what draws (`child_cells.Drawer`): for
 a diagram, `DiagramLayout`, which writes the variant's files from the schematic
 and the parameters, as the block's targets write them, and runs the steps,
 Stick's programs as processes, as the actions run them, its subcells' first,
-each subcell of level 1 drawn on its own files, then the block's own, its
-`Layout` given their parts and cells, from its own layout's derived source, at
-the depth that the reference gives (`drawn_with_subcells`), refusing a call
-inside a subcell at a depth of 1, a fault of Ledare's, as the build's level
-does; for a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py),
-which writes them alike and runs the two steps, the host as a process ("A
-block's procedural layout is drawn by two build actions, ..."). A child that is
-a diagram or a script is drawn so too (`--child-layout`), and a diagram that
-places blocks is given their cells, drawn first so (`child_cells.drawn`), which
-its `Layout` takes and its rows of cells find by their modules, as the build's
-draw step is given those that its children's layout actions drew
-(`--child-cells`), so that the two draw one cell; `DiagramLayout` refuses a
-parent without them, naming `children`, on every call, its cache keyed by them
-too. A declared child that no instance is drawn from, but whose generator made a
-placed block, is drawn at its field's parameters and given by its module, as the
-build gives every declared child's cells, so that a row of cells refuses a
-module's two different cells in a tool's process as the build's does. The draw
-step makes the schematic's block from the circuit (`Block.of_package`), the
-tool's process has it from the generator; either places the instances' blocks,
-which a row of cells flattens. No check draws one: a parent's matching action
-reads the cells that its children's actions drew (layout_library.md, "A placed
-block's cell is the one that its own layout drew, ..."), so a diagram's or a
-script's lowering solves once per declared variant, in its own drawing action,
-never once per ancestor. The checks' programs, which draw nothing, carry none of
-it (blocks.md, "A block's layout code is apart from its other code, ...").
-`//framework_tests:stick_chain_test` holds the actions' steps to the harness's
-declarations and `golden/stick_expansions/` on the seven example diagrams' 20
-variants, and each fixture's golden tests drawn in a test's process, Stick's and
-the procedural layouts' (`//ledare/tests/script_layout_test`), hold its cells to
-those that its actions drew. A tool or a test that reads what a script's host
-writes at parameters that no target declares, or what its lowering drew, takes
-it from `ScriptLayout`: `written`, the host's run alone, its outputs read as
-their messages, and `drawn`, the layout drawn with the host's `Expanded` and the
-lowering's `DrawnGraph`, as the double tail's layout test and its inspection
-read them (blocks.md, "The double tail's procedural layout is a block of its
-own, ..."). *Rejected:* a file of the diagram's arguments found by the layout's
-generator in the runfiles (!685: a name built from a module, and a repository's
-name written into Ledare's Python); the tools refusing a diagram block (a sweep
-is how a block's sizes are explored); each tool writing the variant's files and
-running the host itself (three copies of `ScriptLayout`'s steps, as the parity,
-renaming and derived gaps tests had them); a tool wrapping the drawing step's
+level by level from the depth that the reference gives down to 1, each subcell
+drawn on its own files and the parts and cells of the subcells that it calls,
+the level below, then the block's own, its `Layout` given level 1's parts and
+cells, from its own layout's derived source (`drawn_with_subcells`); its front
+end refuses a call deeper than that depth at the call, naming the depth that the
+block needs, as the build's does, and a tree that isn't whole, a callee that the
+level below lacks, is refused before anything is drawn, a fault of Ledare's, as
+the build's template refuses it; for a script, `ScriptLayout`
+(ledare/layout/procedural/script_layout.py), which writes them alike and runs
+the two steps, the host as a process ("A block's procedural layout is drawn by
+two build actions, ..."). A child that is a diagram or a script is drawn so too
+(`--child-layout`), and a diagram that places blocks is given their cells, drawn
+first so (`child_cells.drawn`), which its `Layout` takes and its rows of cells
+find by their modules, as the build's draw step is given those that its
+children's layout actions drew (`--child-cells`), so that the two draw one cell;
+`DiagramLayout` refuses a parent without them, naming `children`, on every call,
+its cache keyed by them too. A declared child that no instance is drawn from,
+but whose generator made a placed block, is drawn at its field's parameters and
+given by its module, as the build gives every declared child's cells, so that a
+row of cells refuses a module's two different cells in a tool's process as the
+build's does. The draw step makes the schematic's block from the circuit
+(`Block.of_package`), the tool's process has it from the generator; either
+places the instances' blocks, which a row of cells flattens. No check draws one:
+a parent's matching action reads the cells that its children's actions drew
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."), so a diagram's or a script's lowering solves once per declared variant,
+in its own drawing action, never once per ancestor. The checks' programs, which
+draw nothing, carry none of it (blocks.md, "A block's layout code is apart from
+its other code, ..."). `//framework_tests:stick_chain_test` holds the actions'
+steps to the harness's declarations and `golden/stick_expansions/` on the seven
+example diagrams' 20 variants, and each fixture's golden tests drawn in a test's
+process, Stick's and the procedural layouts'
+(`//ledare/tests/script_layout_test`), hold its cells to those that its actions
+drew. A tool or a test that reads what a script's host writes at parameters that
+no target declares, or what its lowering drew, takes it from `ScriptLayout`:
+`written`, the host's run alone, its outputs read as their messages, and
+`drawn`, the layout drawn with the host's `Expanded` and the lowering's
+`DrawnGraph`, as the double tail's layout test and its inspection read them
+(blocks.md, "The double tail's procedural layout is a block of its own, ...").
+*Rejected:* a file of the diagram's arguments found by the layout's generator in
+the runfiles (!685: a name built from a module, and a repository's name written
+into Ledare's Python); the tools refusing a diagram block (a sweep is how a
+block's sizes are explored); each tool writing the variant's files and running
+the host itself (three copies of `ScriptLayout`'s steps, as the parity, renaming
+and derived gaps tests had them); a tool wrapping the drawing step's
 `apply_lowering` to keep what it drew (a private name of diagram.py's that each
 such tool would patch alike); a tool's process drawing a diagram parent on
 `Block.of_package` of the variant's circuit, as the draw step does (the

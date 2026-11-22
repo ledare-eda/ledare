@@ -247,6 +247,7 @@ _SUBCELL_BLOCKS = {
     "subcells_inactive": "pair",
     "subcells_metal_crossing": "pair",
     "subcells_mirror_x": "load",
+    "subcells_nested": "pair",
     "subcells_pair_no_axis": "pair",
     "subcells_paired_turned": "pair",
     "subcells_passives_turned": "rc",

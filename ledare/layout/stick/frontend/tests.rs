@@ -2149,9 +2149,9 @@ fn subcell_calling(name: &str, callee: Option<&str>) -> String {
 
 #[test]
 fn a_chain_of_subcells_each_calling_the_next_twice_reads_in_time() {
-    // Thirty subcells, each calling the next twice: refused at each call, as
-    // a subcell calls none and calls each once, and with no cycle, found in
-    // one pass, where every path through them would be 2^30.
+    // Thirty subcells, each calling the next twice: refused at each second
+    // call, as a subcell is called once, and with no cycle, found in one
+    // pass, where every path through them would be 2^30.
     let depth = 30;
     let mut text = String::new();
     for k in 0..depth {
@@ -2178,8 +2178,11 @@ fn a_chain_of_subcells_each_calling_the_next_twice_reads_in_time() {
     let found = messages(&text);
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
     assert!(found.iter().all(|m| !m.contains("cycle")), "{found:?}");
-    let nested = found.iter().filter(|m| m.contains("subcell_depth")).count();
-    assert_eq!(nested, 2 * (depth - 1));
+    let twice = found
+        .iter()
+        .filter(|m| m.contains("is called a second time"))
+        .count();
+    assert_eq!(twice, depth - 1, "{found:?}");
 }
 
 #[test]
@@ -2585,6 +2588,502 @@ fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
             "{rows} in {frames} frames: {refused:?}"
         );
     }
+}
+
+/// A diagram of a subcell inside a subcell: `half`, M1 | M2 and a tap row
+/// of vss, pinned, its tail's wire `half_tail` (`pin = True` where it pins
+/// it), placed by `whole`, whose own `whole_rows` stand after its row of
+/// cells, in `whole_frames` frames, as `half_of` writes a second, and whose
+/// `whole_statements` stand last; the block's own layout places `whole`
+/// alone.
+fn nested(
+    half_tail: &str,
+    whole_rows: &str,
+    whole_frames: usize,
+    whole_statements: &str,
+) -> String {
+    let others: String = (1..whole_frames)
+        .map(|k| {
+            format!(
+                "            frame(
+                columns = [
+                    left_end(low{k}),
+                    right_end(low{k}),
+                ],
+                rows = [
+                    low{k} := rail(\"vss\", pin = True),
+                ],
+            ),
+"
+            )
+        })
+        .collect();
+    format!(
+        "def whole():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(halves),
+                    tail_col := column(\"tail\"),
+                    right_end(halves),
+                ],
+                rows = [
+                    halves := cells(half()),
+{whole_rows}                ],
+            ),
+{others}        ],{whole_statements}
+    )
+
+
+def half():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, low),
+                    right_end(row_m, low),
+                ],
+                rows = [
+                    row_m := row(
+                        \"M1 | M2\",
+                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\"{half_tail}))],
+                        sd = \"up\",
+                    ),
+                    low := rail(\"vss\", pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(wholes),
+                right_end(wholes),
+            ],
+            rows = [
+                wholes := cells(whole()),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+/// `whole`'s track that joins `half`'s tail to its column of tail.
+const WHOLE_TAIL: &str =
+    "                    t := track(wire(\"tail\", [contacts(halves, \"tail\"), tail_col])),\n";
+
+#[test]
+fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level() {
+    // `half` at level 2 owns M1 and M2, and tail crosses its cut, as
+    // `whole`'s wire draws metal of it; `whole`, at level 1, owns them
+    // through `half`, and only vss, a port of the block, crosses its own, as
+    // nothing outside it joins tail. Its axis is `half`'s, which it places
+    // alone in its one frame, and its pass-through passes nothing, as it
+    // pins vss itself.
+    let mut facts = pair_facts();
+    facts.pairs = vec![("M1".into(), "M2".into())];
+    let text = nested(
+        ", pin = True",
+        &format!("{WHOLE_TAIL}                    low := rail(\"vss\", pin = True),\n"),
+        1,
+        "",
+    );
+    let text = text
+        .replace("left_end(halves)", "left_end(halves, low)")
+        .replace("right_end(halves)", "right_end(halves, low)");
+    let variant = resolved_with(&text, &facts).unwrap();
+    let found: Vec<(&str, usize, &Part)> = variant
+        .subcells
+        .iter()
+        .map(|s| (s.name.as_str(), s.level, &s.part))
+        .collect();
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        found,
+        [
+            (
+                "whole",
+                1,
+                &Part {
+                    name: "whole".into(),
+                    devices: strings(&["M1", "M2"]),
+                    instances: Vec::new(),
+                    subcells: strings(&["half"]),
+                    ports: strings(&["vss"]),
+                    axis: true,
+                }
+            ),
+            (
+                "half",
+                2,
+                &Part {
+                    name: "half".into(),
+                    devices: strings(&["M1", "M2"]),
+                    instances: Vec::new(),
+                    subcells: Vec::new(),
+                    ports: strings(&["tail", "vss"]),
+                    axis: true,
+                }
+            ),
+        ]
+    );
+    let read = read(&text, &schema()).unwrap();
+    let levels: Vec<(String, usize)> = levels(&read)
+        .into_iter()
+        .map(|(name, (level, _))| (name, level))
+        .collect();
+    assert_eq!(levels, [("half".to_string(), 2), ("whole".to_string(), 1)]);
+}
+
+#[test]
+fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
+    let mut facts = pair_facts();
+    facts.pairs = vec![("M1".into(), "M2".into())];
+    let low = "                    low := rail(\"vss\", pin = True),\n";
+    // `whole` draws metal of tail, its column from edge to edge, which
+    // `half` doesn't pin: refused in `half`, naming the metal of `whole`'s
+    // that crosses its cut.
+    let unpinned = resolved_with(
+        &nested("", low, 1, "")
+            .replace("left_end(halves)", "left_end(halves, low)")
+            .replace("right_end(halves)", "right_end(halves, low)")
+            .replace(
+                "column(\"tail\")",
+                "column(\"tail\", to = [\"top\", \"bottom\"])",
+            ),
+        &facts,
+    )
+    .unwrap_err();
+    assert!(
+        unpinned.iter().any(|m| m.starts_with(
+            "\"tail\" crosses the cut of the subcell `half`, as the subcell `whole` draws metal \
+             of it: the subcell pins it"
+        )),
+        "{unpinned:?}"
+    );
+    // `half` pins tail, which nothing outside it joins, `whole` drawing no
+    // metal of it: refused in `half`.
+    let lone = resolved_with(
+        &nested(", pin = True", low, 1, "")
+            .replace("left_end(halves)", "left_end(halves, low)")
+            .replace("right_end(halves)", "right_end(halves, low)")
+            .replace("                    tail_col := column(\"tail\"),\n", ""),
+        &facts,
+    )
+    .unwrap_err();
+    assert!(
+        lone.iter().any(|m| m
+            .starts_with("this pin is of \"tail\", which crosses no cut of the subcell `half`")),
+        "{lone:?}"
+    );
+    // `whole` pins tail, which nothing outside it joins: refused in
+    // `whole`, a level up.
+    let pinned = resolved_with(
+        &nested(", pin = True", &format!("{WHOLE_TAIL}{low}"), 1, "")
+            .replace("left_end(halves)", "left_end(halves, low)")
+            .replace("right_end(halves)", "right_end(halves, low)")
+            .replace(
+                "column(\"tail\")",
+                "column(\"tail\", to = \"top\", pin = \"top\")",
+            ),
+        &facts,
+    )
+    .unwrap_err();
+    assert!(
+        pinned.iter().any(|m| m
+            .starts_with("this pin is of \"tail\", which crosses no cut of the subcell `whole`")),
+        "{pinned:?}"
+    );
+}
+
+#[test]
+fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
+    // `whole` places `half`, which draws the pair about its axis, beside a
+    // second frame: it has no one axis, and is refused, naming the subcell
+    // that draws the pair; and it may not waive the pair's matched group,
+    // which another diagram draws.
+    let mut facts = pair_facts();
+    facts.pairs = vec![("M1".into(), "M2".into())];
+    facts.groups = vec![crate::MatchGroup {
+        members: vec!["M1".into(), "M2".into()],
+        equal_metal_coverage: false,
+        no_unrelated_conductors: true,
+        common_centroid: false,
+        equal_second_moments: false,
+    }];
+    let text = nested(
+        ", pin = True",
+        WHOLE_TAIL,
+        2,
+        "\n        statements = [\n            allow_unrelated_conductors([\"M1\", \"M2\"], why = \"a group of half's\"),\n        ],",
+    );
+    let refused = resolved_with(&text, &facts).unwrap_err();
+    assert!(
+        refused.iter().any(|m| m.starts_with(
+            "the subcell `whole` draws the pair \"M1\" and \"M2\", which the subcell `half` \
+             draws, but has no axis"
+        )),
+        "{refused:?}"
+    );
+    assert!(
+        refused.iter().any(|m| m.starts_with(
+            "`allow_unrelated_conductors` in the subcell `whole` waives a matched group whose \
+             \"M1\" the subcell `half` draws"
+        )),
+        "{refused:?}"
+    );
+    // Turned a quarter in `whole`'s row of cells: refused there too, by
+    // the pair's reason, as `half` draws the pair.
+    let turned = nested(", pin = True", WHOLE_TAIL, 1, "")
+        .replace("cells(half())", "cells(half(), turned = {\"half\": 90})");
+    let refused = resolved_with(&turned, &facts).unwrap_err();
+    assert!(
+        refused.iter().any(|m| m.starts_with(
+            "the subcell `half` is turned 90, but draws a pair of the schematic's about its axis"
+        )),
+        "{refused:?}"
+    );
+    // `whole` turned a quarter by the block, its callee `half` owning the
+    // pair: refused by the pair's reason, as `whole`'s part owns what
+    // `half`'s owns.
+    let turned = nested(", pin = True", WHOLE_TAIL, 1, "").replace(
+        "cells(whole())",
+        "cells(whole(), turned = {\"whole\": 270})",
+    );
+    let refused = resolved_with(&turned, &facts).unwrap_err();
+    assert!(
+        refused.iter().any(|m| m.starts_with(
+            "the subcell `whole` is turned 270, but draws a pair of the schematic's about its axis"
+        )),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_mirrored_callee_keeps_its_axis_for_its_placer() {
+    // `half` mirrored in `whole`'s row of cells: its axis, at its x = 0,
+    // stays there, so `whole`'s part has it too, composed, and passes.
+    let mut facts = pair_facts();
+    facts.pairs = vec![("M1".into(), "M2".into())];
+    let text = nested(
+        ", pin = True",
+        &format!("{WHOLE_TAIL}                    low := rail(\"vss\", pin = True),\n"),
+        1,
+        "",
+    )
+    .replace("left_end(halves)", "left_end(halves, low)")
+    .replace("right_end(halves)", "right_end(halves, low)")
+    .replace("cells(half())", "cells(half(), mirrored = [\"half\"])");
+    let variant = resolved_with(&text, &facts).unwrap();
+    let axes: Vec<(&str, bool)> = variant
+        .subcells
+        .iter()
+        .map(|s| (s.name.as_str(), s.part.axis))
+        .collect();
+    assert_eq!(axes, [("whole", true), ("half", true)]);
+}
+
+#[test]
+fn a_call_that_a_subcells_own_name_shadows_is_refused_by_both_readers() {
+    // `whole` binds a formula `half` of its own, which shadows the file's
+    // subcell `half` there, as in Python's function scope, so its call,
+    // `cells(half(), when = half)`, names its formula: the whole file's
+    // reader refuses it at the call, and so does the derived source's, which
+    // prints the formula at its top, so that the two never disagree.
+    let text = nested(", pin = True", WHOLE_TAIL, 1, "")
+        .replace(
+            "def whole():\n    return layout(",
+            "def whole():\n    half = p().count > 0\n\n    return layout(",
+        )
+        .replace("cells(half())", "cells(half(), when = half)");
+    let whole = messages(&text);
+    assert!(
+        whole.iter().any(|m| m.starts_with(
+            "`half()` calls `half`, a formula of the subcell `whole`'s, which shadows the \
+             file's `half` there"
+        )),
+        "{whole:?}"
+    );
+    let derived = "half = p().count > 0\n\n\n".to_string()
+        + &text[text.find("    return layout(").unwrap()..text.find("\n\n\ndef half").unwrap()]
+            .replacen("    return layout(", "layout(", 1)
+            .lines()
+            .map(|line| line.strip_prefix("    ").unwrap_or(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+        + "\n";
+    let refused: Vec<String> = match read_derived(&derived, &schema()) {
+        Ok(_) => Vec::new(),
+        Err(diagnostics) => diagnostics.into_iter().map(|d| d.message).collect(),
+    };
+    assert!(
+        refused
+            .iter()
+            .any(|m| m.starts_with("`half()` calls a formula")),
+        "{derived}\n{refused:?}"
+    );
+}
+
+#[test]
+fn a_call_that_a_subcells_own_label_shadows_is_refused_by_both_readers() {
+    // `whole` labels its row of cells `half`, as it calls `half()` there:
+    // its own label shadows the file's subcell, so the call names the
+    // label's thing, which is no subcell. The whole file's reader refuses
+    // it at the call, and so does the derived source's, whose layout binds
+    // the label.
+    let text = nested(", pin = True", WHOLE_TAIL, 1, "").replace("halves", "half");
+    assert!(text.contains("half := cells(half())"), "{text}");
+    let whole = messages(&text);
+    assert!(
+        whole.iter().any(|m| m.starts_with(
+            "`half()` calls `half`, a label of the subcell `whole`'s, which shadows the \
+             file's `half` there"
+        )),
+        "{whole:?}"
+    );
+    let derived = text
+        [text.find("    return layout(").unwrap()..text.find("\n\n\ndef half").unwrap()]
+        .replacen("    return layout(", "layout(", 1)
+        .lines()
+        .map(|line| line.strip_prefix("    ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let refused: Vec<String> = match read_derived(&derived, &schema()) {
+        Ok(_) => Vec::new(),
+        Err(diagnostics) => diagnostics.into_iter().map(|d| d.message).collect(),
+    };
+    assert!(
+        refused
+            .iter()
+            .any(|m| m.starts_with("`half()` calls a label")),
+        "{derived}\n{refused:?}"
+    );
+}
+
+#[test]
+fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row() {
+    // block → amp → stage → core, `core` drawing the pair about its axis:
+    // `amp`, not the block, turns `stage` a quarter, and `stage` owns the
+    // pair through `core` alone, so it is refused by the pair's reason
+    // in `amp`'s row.
+    let mut facts = pair_facts();
+    facts.pairs = vec![("M1".into(), "M2".into())];
+    let placer = |name: &str, callee: &str, turned: &str| {
+        format!(
+            "def {name}():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(r),
+                    right_end(r),
+                ],
+                rows = [
+                    r := cells({callee}(){turned}),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(r),
+        ],
+    )
+
+
+"
+        )
+    };
+    let text = placer("amp", "stage", ", turned = {\"stage\": 90}")
+        + &placer("stage", "core", "")
+        + "def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, low),
+                    right_end(row_m, low),
+                ],
+                rows = [
+                    row_m := row(\"M1 | M2\", sd = \"up\"),
+                    low := rail(\"vss\", pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(amps),
+                right_end(amps),
+            ],
+            rows = [
+                amps := cells(amp()),
+            ],
+        ),
+    ],
+)
+";
+    let refused = resolved_with(&text, &facts).unwrap_err();
+    assert!(
+        refused.iter().any(|m| m.starts_with(
+            "the subcell `stage` is turned 90, but draws a pair of the schematic's about its axis"
+        )),
+        "{refused:?}"
+    );
+    // Upright, the chain resolves, `stage` and `amp` owning the pair
+    // through `core`, each with its axis composed.
+    let upright = resolved_with(&text.replace(", turned = {\"stage\": 90}", ""), &facts).unwrap();
+    let found: Vec<(&str, usize, bool, &[String])> = upright
+        .subcells
+        .iter()
+        .map(|s| {
+            (
+                s.name.as_str(),
+                s.level,
+                s.part.axis,
+                s.part.devices.as_slice(),
+            )
+        })
+        .collect();
+    let pair = ["M1".to_string(), "M2".to_string()];
+    assert_eq!(
+        found,
+        [
+            ("amp", 1, true, &pair[..]),
+            ("stage", 2, true, &pair[..]),
+            ("core", 3, true, &pair[..]),
+        ]
+    );
+}
+
+#[test]
+fn a_call_beyond_the_blocks_depth_is_refused_at_it_by_name() {
+    // `half` stands at level 2: refused at its call in `whole` where the
+    // block's depth is 1, naming the depth that it needs; none at 2.
+    let text = nested(", pin = True", WHOLE_TAIL, 1, "");
+    let document = read(&text, &schema()).unwrap();
+    let deep: Vec<String> = beyond(&document, 1)
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(
+        deep,
+        [
+            "`half()` is called from the subcell `whole`, at level 2 of the block's subcells, but \
+          the block's `subcell_depth` is 1, the levels that its build draws: nesting 2 levels \
+          deep needs `subcell_depth = 2` on the block (`ledare_block`)"
+        ]
+    );
+    assert!(beyond(&document, 2).is_empty());
 }
 
 #[test]

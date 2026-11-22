@@ -102,13 +102,62 @@ fn every_flag_is_given_once() {
 #[test]
 fn the_childrens_cells_are_given_once_each_in_order() {
     let mut args: Vec<String> = FLAGS.iter().map(|f| format!("{f}=x")).collect();
-    let (_, none) = flags(args.clone()).expect("a leaf's flags");
-    assert!(none.is_empty());
+    let leaf = flags(args.clone()).expect("a leaf's flags");
+    assert!(leaf.cells.is_empty());
     args.insert(2, "--cells=a.binpb".to_string());
     args.push("--cells=b.binpb".to_string());
-    let (found, cells) = flags(args).expect("a parent's flags");
-    assert_eq!(cells, strings(&["a.binpb", "b.binpb"]));
-    assert!(!found.contains_key("--cells"));
+    let parent = flags(args).expect("a parent's flags");
+    assert_eq!(parent.cells, strings(&["a.binpb", "b.binpb"]));
+    assert!(!parent.flags.contains_key("--cells"));
+}
+
+#[test]
+fn a_subcells_callees_are_given_a_part_and_cells_each_with_its_part_alone() {
+    // A subcell that calls subcells of its own is given each, its part and
+    // its cells, in the order given; the block's subcells come by their
+    // directory, which a subcell's part, given its callees apart, is never
+    // given with; and a callee without its part, or given to no subcell, is
+    // refused.
+    let args: Vec<String> = FLAGS.iter().map(|f| format!("{f}=x")).collect();
+    let with = |extra: &[&str]| {
+        let mut all = args.clone();
+        all.extend(extra.iter().map(|a| a.to_string()));
+        flags(all)
+    };
+    let found = with(&[
+        "--part=outer.binpb",
+        "--callee=b/part.binpb|b/cells.binpb",
+        "--callee=a/part.binpb|a/cells.binpb",
+    ])
+    .expect("a nesting subcell's flags");
+    assert_eq!(
+        found.callees,
+        [
+            ("b/part.binpb".to_string(), "b/cells.binpb".to_string()),
+            ("a/part.binpb".to_string(), "a/cells.binpb".to_string()),
+        ]
+    );
+    assert!(!found.flags.contains_key("--callee"));
+    assert_eq!(
+        with(&["--callee=a/part.binpb|a/cells.binpb"]),
+        Err(
+            "--callee without --part: a callee's part and cells are given to the subcell that \
+             calls it"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        with(&["--part=outer.binpb", "--callee=a/part.binpb"]),
+        Err(
+            "--callee=a/part.binpb: give a callee's part and its cells, --callee=<part>|<cells>"
+                .to_string()
+        )
+    );
+    assert!(
+        with(&["--part=outer.binpb", "--subcells=d", "--subcell-cells=c"])
+            .unwrap_err()
+            .starts_with("--part and --subcells:")
+    );
 }
 
 #[test]

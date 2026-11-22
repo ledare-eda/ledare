@@ -13,7 +13,7 @@
 //!     --message=<parameters message's full name> --pdks=gf180mcuD,sky130A
 //!     --pdk-descriptors=<pdk.proto's descriptor set>
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
-//!     ... [--part=<part.binpb> | --subcells=<directory>]
+//!     ... [--part=<part.binpb> [--callee=<part.binpb> ...] | --subcells=<directory>]
 //! ```
 //!
 //! A variant's files are what its block's targets write:
@@ -25,9 +25,12 @@
 //! the file's own lines (stick_format.md, "Subcells"). A scope's derived
 //! source, which `stick_declarations` writes in one variant, is checked in
 //! that variant alone, its one `--variant`: with `--part=<part.binpb>`, as
-//! that subcell's, its diagnostics naming the subcell; with
-//! `--subcells=<dir>`, `stick_declarations`' directory, as the block's own
-//! layout's, which calls the subcells whose parts it holds
+//! that subcell's, its diagnostics naming the subcell, and a
+//! `--callee=<part.binpb>` for each subcell that it calls, of the level
+//! below its own, as `stick_declarations` writes them
+//! (`level_<k>/<def>/part.binpb`), each that its part names and no other;
+//! with `--subcells=<dir>`, `stick_declarations`' directory, as the block's
+//! own layout's, which calls the subcells whose parts it holds
 //! (`stick_frontend::Part::of_level`).
 
 use std::collections::BTreeMap;
@@ -52,16 +55,22 @@ struct Args {
     /// The directory of the subcells that the diagram, the block's own
     /// layout's derived source, calls, if it is one.
     subcells: Option<String>,
+    /// The parts of the subcells that the subcell of `part` calls, a
+    /// `--callee` each.
+    callees: Vec<String>,
 }
 
 fn args() -> Result<Args, String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
     let mut variants = Vec::new();
+    let mut callees = Vec::new();
     for arg in std::env::args().skip(1) {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
-        if flag == "--variant" {
+        if flag == "--callee" {
+            callees.push(value.to_string());
+        } else if flag == "--variant" {
             let parts: Vec<String> = value.split(':').map(String::from).collect();
             let Ok(parts) = <[String; 6]>::try_from(parts) else {
                 return Err(format!(
@@ -88,6 +97,12 @@ fn args() -> Result<Args, String> {
                 .to_string(),
         );
     }
+    if part.is_none() && !callees.is_empty() {
+        return Err(
+            "--callee without --part: a callee's part is given to the subcell that calls it"
+                .to_string(),
+        );
+    }
     let mut take = |flag: &str| {
         flags
             .remove(flag)
@@ -102,6 +117,7 @@ fn args() -> Result<Args, String> {
         variants,
         part,
         subcells,
+        callees,
     })
 }
 
@@ -148,8 +164,16 @@ fn run() -> Result<bool, String> {
         Some(directory) => Some(Part::of_level(directory)?),
         None => None,
     };
+    let called: Vec<Part> = args
+        .callees
+        .iter()
+        .map(|path| Part::read(path))
+        .collect::<Result<_, _>>()?;
+    if let Some(part) = &part {
+        part.callees_given(&called)?;
+    }
     let scope = match (&part, &callees) {
-        (Some(part), _) => Some(Scope::Subcell(part)),
+        (Some(part), _) => Some(Scope::Subcell(part, &called)),
         (None, Some(callees)) => Some(Scope::Block(callees)),
         (None, None) => None,
     };

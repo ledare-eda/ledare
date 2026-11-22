@@ -237,36 +237,47 @@ port that no transistor's bulk is.
 ### Subcells
 
 A diagram may draw parts of its block apart, as subcells, each a `def` of the
-diagram that a row of cells of its `layout(...)` calls alone in its row,
-`cells(name())` ([stick_format.md, Subcells](stick_format.md#subcells)). A
-subcell has no target, schematic or module of its own: its part is a cut of the
-block's circuit, and its BUILD names nothing of it. The build draws, of each
-variant on each process:
+diagram that a row of cells of its `layout(...)`, or of another subcell's, calls
+alone in its row, `cells(name())`
+([stick_format.md, Subcells](stick_format.md#subcells)). A subcell has no
+target, schematic or module of its own: its part is a cut of the block's
+circuit, and its BUILD names nothing of it but the levels that its subcells
+nest, `ledare_block(subcell_depth = ...)`, 1 by default, where no subcell calls
+another. The build draws, of each variant on each process:
 
 1. **declarations**, the front end on the whole diagram, which checks its call
-   tree and writes, for each subcell that the variant's layout calls, its
-   derived source, its rows' declarations and statements and its part, under
-   `<block>_<pdk>_stick_subcells/level_1/<def>/`, the parts apart under
-   `<block>_<pdk>_stick_parts/`, and the block's own declarations, of its own
-   layout's derived source, in `<block>_<pdk>_stick_source/`, named `layout` as
-   it isn't the diagram, which the block's later steps read in the diagram's
-   place;
+   tree, refuses a call deeper than the block's `subcell_depth`, and writes, for
+   each subcell of the variant's call tree, at its level k, its derived source,
+   its rows' declarations and statements, its part and a `call.<callee>` per
+   subcell that it calls, under `<block>_<pdk>_stick_subcells/level_<k>/<def>/`,
+   level 1's parts apart under `<block>_<pdk>_stick_parts/`, and the block's own
+   declarations, of its own layout's derived source, in
+   `<block>_<pdk>_stick_source/`, named `layout` as it isn't the diagram, which
+   the block's later steps read in the diagram's place;
 2. each subcell's **rows**, **expand** and **draw**, a chain on its own files
-   alone, which a `map_directory` template of the build expands once the front
-   end has written them, one template per level of the block's `subcell_depth`,
-   1 by default: its rows placed of its part, its expansion, and its drawing, of
-   the block's whole circuit masked by its part, which writes its cells, under
-   `<block>_<pdk>_stick_level_1_cells/<def>/`, and its Drawing, under
-   `..._level_1_drawings/`, and nothing else;
+   alone and the parts and cells of the subcells that it calls, which a
+   `map_directory` template of the build expands once the front end has written
+   them, one template per level, from the block's `subcell_depth` down to 1,
+   each once the level below has drawn its cells: its rows placed of its part,
+   its rows of cells placing its callees' cells, its expansion, and its drawing,
+   of the block's whole circuit masked by its part, which flattens its callees
+   as the block flattens level 1's and writes its cells, under
+   `<block>_<pdk>_stick_level_<k>_cells/<def>/`, and its Drawing, under
+   `..._level_<k>_drawings/`, and nothing else;
 3. the block's own **rows**, **expand** and **draw**, given the subcells' parts
    and cells, its rows of cells placing each subcell's cell as a child's, its
    drawing holding it placed through `finish`'s checks and flattening it as
    their last step, so that its GDS, LVS, extraction, golden and checks read one
    cell, with none of a subcell's.
 
-An edit of a subcell reruns its own chain, and the block's steps where its part
-or its cells change; an edit of a note reruns the front end alone; the other
-subcells stay cached. `bazel build :<block>_<pdk>_stick` shows what each step
+An edit of a subcell reruns its own chain, and each step of each placer that
+reads what the edit changes, up to the block: a placer's rows and its drawing
+read its callees' cells, so they run again where those change, even where the
+rows come out the same bytes, while its expansion reads its callees' parts and
+the placed rows alone, so it runs again only where those change; and a placer's
+drawing that draws the same cells again reruns nothing above it. An edit of a
+note reruns the front end alone; the other subcells stay cached, its siblings at
+its level among them. `bazel build :<block>_<pdk>_stick` shows what each step
 wrote, a subcell's among it. A subcell's steps fail at its derived source's
 lines, naming the subcell, `ringed:12:9`, and the block's own steps at its own
 layout's derived source's, `layout:15:49`, the expansion and the drawing quoting
@@ -277,25 +288,35 @@ steps then name the file at its own lines, as before. Anywhere else, its
 layout's lines aren't the file's, in a diagram with subcells, whose defs stand
 above its layout, with a note, which the derived source leaves out, or in a text
 that the formatter would change, a leading blank line being enough, so no step
-names the file there (`cut_diagnostics_test`). Ledare's fixture is
-`ledare/tests/subcell_test`'s `cut`, drawn on both PDKs through DRC, LVS and
-sign-off: `ringed`, a transistor of two fingers in a guard ring whose lower side
-is its tap rail, and `held`, which places `drawn_opened` in a row of cells of
-its own and passes its pins through, each subcell leaving m4 open for the
+names the file there (`cut_diagnostics_test`). Ledare's fixtures are
+`ledare/tests/subcell_test`'s `cut`, `cut_paired`, `cut_nested` and
+`cut_paired_nested`, drawn on both PDKs through DRC, LVS and sign-off. `cut` has
+two subcells: `ringed`, a transistor of two fingers in a guard ring whose lower
+side is its tap rail, and `held`, which places `drawn_opened` in a row of cells
+of its own and passes its pins through, each subcell leaving m4 open for the
 block's tracks that join its pins. Its `cut_paired` is a block with pairs and
 `parasitic_symmetry()` cut between its rows across its axis, as the double tail
 would be cut into an input stage and a latch: each subcell draws its pair about
 its own axis and stands on the block's, its pins at the cut images, and
 `cut_paired_test` holds that the flat cell's pins are the block's alone, that
 the symmetry test compares the block's wires between the subcells' pins, and
-that the block's one fill is mirrored about that axis. A tool that draws the
-block in its process, as a sweep or a standalone golden test does, draws it
-alike, each subcell first and then the block, at the depth that the block's
-reference gives (`DiagramLayout`), which `cut_drawn_golden` and
-`cut_goldens_alike_test` hold to the cells that its build's actions drew. A
-subcell inside a subcell isn't drawn yet: a block's `name` with
-`subcell_depth = 2` fails, saying so (`nested_test`), and a tool's process at
-that depth alike.
+that the block's one fill is mirrored about that axis. `cut_nested`, at
+`subcell_depth = 2`, places `cut`'s subcells one level deeper: its own layout
+places `both`, cut's own layout as a subcell, which places `ringed` and `held`
+and joins their pins, and whose pins the block passes through; its scopes nest,
+`both/ringed/ring_top` naming the ring that its sign-off reads.
+`cut_paired_nested` places `cut_paired`'s subcells, mirrored, in `both`, each of
+`load`'s and `both`'s boxes asymmetric about its axis, so that
+`cut_paired_nested_test` holds that each placer stands its callee by its axis,
+composed level by level up to the block's, about which the fill is mirrored. A
+tool that draws the block in its process, as a sweep or a standalone golden test
+does, draws it alike, each level's subcells first, the deepest first, and then
+the block, at the depth that the block's reference gives (`DiagramLayout`),
+which each fixture's `_drawn_golden` and `_goldens_alike_test` hold to the cells
+that its build's actions drew. A block's `name` with a `subcell_depth` below 1
+fails, saying so (`no_levels_test`), and a call deeper than the block's depth
+fails its front end, naming the depth that the block needs, in the build and in
+a tool's process alike.
 
 ## Rows
 

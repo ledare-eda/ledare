@@ -12,15 +12,19 @@
 //! inputs don't read.
 //!
 //! A diagram with subcells, `def name():` (stick_format.md, "Subcells"), is
-//! checked whole, its call tree among it, at the file's places. Then, with
-//! `--subcells=<dir>` and `--source=<dir>`, it writes what the build's
-//! chain of each subcell and of the block reads (decisions/routing.md, "A
-//! subcell's part is a cut of its block's circuit, ..."), each scope from
-//! its derived source, the scope printed apart (`stick_frontend::derived`),
-//! read again and resolved there, so that its bytes are the scope's alone:
-//! a line inserted elsewhere in the file, or a note's edit, changes none.
-//! For each subcell that the block's layout calls in the variant, in
-//! `<dir>/level_1/<def>/`:
+//! checked whole, its call tree among it, at the file's places, and each
+//! call that would nest a subcell deeper than `--subcell-depth`, the
+//! block's `subcell_depth`, is refused at it, naming the depth that the
+//! block needs (`stick_frontend::beyond`). Then, with `--subcells=<dir>`
+//! and `--source=<dir>`, it writes what the build's chain of each subcell
+//! and of the block reads (decisions/routing.md, "A subcell's part is a cut
+//! of its block's circuit, ..."), each scope from its derived source, the
+//! scope printed apart (`stick_frontend::derived`), read again and resolved
+//! there, a subcell's given the parts of those that it calls, so that its
+//! bytes are the scope's alone: a line inserted elsewhere in the file, or a
+//! note's edit, changes none. For each subcell of the call tree in the
+//! variant, at its level k, 1 where the block's layout calls it and k + 1
+//! where a subcell of level k does, in `<dir>/level_<k>/<def>/`:
 //!
 //! - `source.stk`, its derived source;
 //! - `declarations.binpb` and `rows_statements.binpb`, its rows'
@@ -28,10 +32,14 @@
 //!   line of its derived source, "compensation:4";
 //! - `part.binpb`, its part, a binary `ledare.stick.Part`
 //!   (frontend/part.proto);
-//! - an empty `call.<callee>` for each subcell that it calls, none at a
-//!   depth of 1, which the build reads its inputs by.
+//! - an empty `call.<callee>` for each subcell that it calls, whose files
+//!   stand at the level below, which the build reads its inputs by, as a
+//!   template sees the files' names and not their contents.
 //!
-//! A level that no subcell reaches has no directory. The block's own
+//! The tree that it writes is whole: each callee's directory stands at the
+//! level below its caller's, so that the build's templates, which fail
+//! their whole expansion at a callee that isn't there, never meet one. A
+//! level that no subcell reaches has no directory. The block's own
 //! declarations and statements, `--output` and `--statements`, are then its
 //! derived source's, which their sources and what is refused of it name as
 //! the diagram where it is the diagram itself, byte for byte, and as
@@ -56,13 +64,13 @@
 //!     --pdk-descriptors=<pdk.proto's descriptor set>
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
 //!     --output=<declarations.binpb> --statements=<statements.binpb>
-//!     [--subcell-depth=1] [--subcells=<directory> --source=<directory>]
+//!     [--subcell-depth=<levels>] [--subcells=<directory> --source=<directory>]
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
 //! `stick_check` reads them. `--subcell-depth` is the block's
-//! `subcell_depth`, 1 where it is left out, as a subcell inside a subcell
-//! isn't built yet.
+//! `subcell_depth`, the levels of subcells that its build draws, 1 where it
+//! is left out, where no subcell calls another.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -74,10 +82,13 @@ use placement_rust_proto::ledare::rows::Declarations;
 use statements_rust_proto::ledare::Statements;
 use stick_frontend::{
     DescriptorPool, Diagnostic, Document, DynamicMessage, Facts, Part, Pdk, PdkLayers, Schema,
-    Scope, Variant, derived, evaluate, read, read_resolved, resolve, switches,
+    Scope, Variant, beyond, derived, evaluate, read, read_resolved, resolve, switches,
 };
 
 struct Args {
+    /// The block's `subcell_depth`: the levels of subcells that its build
+    /// draws.
+    depth: usize,
     diagram: String,
     descriptors: String,
     message: String,
@@ -98,15 +109,18 @@ fn args() -> Result<Args, String> {
         };
         flags.insert(flag.to_string(), value.to_string());
     }
-    match flags.remove("--subcell-depth").as_deref() {
-        None | Some("1") => {}
-        Some(depth) => {
-            return Err(format!(
-                "--subcell-depth={depth}: a subcell inside a subcell isn't built yet, so a \
-                 block's `subcell_depth` is 1"
-            ));
-        }
-    }
+    let depth = match flags.remove("--subcell-depth").as_deref() {
+        None => 1,
+        Some(depth) => match depth.parse::<usize>() {
+            Ok(depth) if depth >= 1 => depth,
+            _ => {
+                return Err(format!(
+                    "--subcell-depth={depth}: not a number of levels, 1 or more, as a block's \
+                     `subcell_depth` is"
+                ));
+            }
+        },
+    };
     let subcells = flags.remove("--subcells").map(PathBuf::from);
     let source = flags.remove("--source").map(PathBuf::from);
     if subcells.is_some() != source.is_some() {
@@ -125,6 +139,7 @@ fn args() -> Result<Args, String> {
         ));
     };
     Ok(Args {
+        depth,
         diagram: take("--diagram")?,
         descriptors: take("--descriptors")?,
         message: take("--message")?,
@@ -165,9 +180,10 @@ struct Declared {
     source: Option<String>,
 }
 
-/// What a subcell's chain reads: its part, and its declarations,
-/// statements and derived source.
+/// What a subcell's chain reads: its level, its part, and its
+/// declarations, statements and derived source.
 struct Subcell {
+    level: usize,
     part: Part,
     declared: Declared,
 }
@@ -227,6 +243,7 @@ fn run() -> Result<bool, String> {
         values: &values,
         pdk: Pdk::new(pdk),
         facts: &facts,
+        depth: args.depth,
     };
     match given.found(name, &text, args.subcells.is_some(), args.source.is_some()) {
         Ok((declared, subcells)) => {
@@ -239,6 +256,7 @@ fn run() -> Result<bool, String> {
                 directories.push((directory, vec![(file, own.as_bytes().to_vec())]));
             }
             if let Some(directory) = &args.subcells {
+                whole(&subcells, args.depth)?;
                 directories.push((directory, subcell_files(&subcells)));
             }
             let mut stale = Vec::new();
@@ -281,21 +299,24 @@ fn run() -> Result<bool, String> {
 }
 
 /// What every scope of the diagram is read and resolved in: its schema,
-/// the variant's parameters and PDK, and the block's facts there.
+/// the variant's parameters and PDK, and the block's facts there; and the
+/// block's `subcell_depth`, which bounds its call tree's levels.
 struct Given<'a> {
     schema: &'a Schema,
     values: &'a DynamicMessage,
     pdk: Pdk,
     facts: &'a Facts,
+    depth: usize,
 }
 
 impl Given<'_> {
     /// The diagram `text`, the file `name`, in the variant: the block's
     /// declarations and statements, of the file itself where `source` is
     /// false, else of its own layout's derived source (`root_name`), and
-    /// each subcell's that the block's layout calls; where `subcells`, the
-    /// build's directory of them, isn't given, a diagram with subcells is
-    /// refused. Or each diagnostic of why it fails, at its place.
+    /// each subcell's of the call tree there, at its level; where
+    /// `subcells`, the build's directory of them, isn't given, a diagram
+    /// with subcells is refused, and so is a call deeper than the block's
+    /// `subcell_depth`. Or each diagnostic of why it fails, at its place.
     fn found(
         &self,
         name: &str,
@@ -308,6 +329,10 @@ impl Given<'_> {
         if !document.subcells.is_empty() && !subcells {
             return Err(at_file(not_drawn(&document)));
         }
+        let deep = beyond(&document, self.depth);
+        if !deep.is_empty() {
+            return Err(at_file(deep));
+        }
         let evaluated = evaluate(&document, self.values, self.pdk.clone()).map_err(at_file)?;
         let switches = switches(&document, self.values, self.pdk.clone());
         let resolved = resolve(&document, &switches, &evaluated, self.facts).map_err(at_file)?;
@@ -319,14 +344,31 @@ impl Given<'_> {
         let mut found = Vec::new();
         for subcell in &resolved.subcells {
             let text = derived(&document, Some(&subcell.name)).expect("a subcell of the file");
-            let declared =
-                self.derived_declared(&text, &subcell.name, Scope::Subcell(&subcell.part))?;
+            // The parts of the subcells that it calls, as its chain is given
+            // them, the level below its own.
+            let callees: Vec<Part> = resolved
+                .subcells
+                .iter()
+                .filter(|s| subcell.part.subcells.contains(&s.name))
+                .map(|s| s.part.clone())
+                .collect();
+            let declared = self.derived_declared(
+                &text,
+                &subcell.name,
+                Scope::Subcell(&subcell.part, &callees),
+            )?;
             found.push(Subcell {
+                level: subcell.level,
                 part: subcell.part.clone(),
                 declared,
             });
         }
-        let parts: Vec<Part> = resolved.subcells.iter().map(|s| s.part.clone()).collect();
+        let parts: Vec<Part> = resolved
+            .subcells
+            .iter()
+            .filter(|s| s.level == 1)
+            .map(|s| s.part.clone())
+            .collect();
         let own = derived(&document, None).expect("the block's own layout");
         let declared =
             self.derived_declared(&own, root_name(name, text, &own), Scope::Block(&parts))?;
@@ -383,12 +425,13 @@ fn declared(
 type Files = Vec<(PathBuf, Vec<u8>)>;
 
 /// What the run writes in `--subcells`: each subcell's files under
-/// `level_1/<def>/`, of which a variant whose layout calls no subcell has
-/// none.
+/// `level_<k>/<def>/`, at its level k, of which a variant whose layout calls
+/// no subcell has none. A callee's directory stands at the level below its
+/// caller's, as the front end found the tree whole.
 fn subcell_files(subcells: &[Subcell]) -> Files {
     let mut files = Vec::new();
     for subcell in subcells {
-        let at = Path::new("level_1").join(&subcell.part.name);
+        let at = Path::new(&format!("level_{}", subcell.level)).join(&subcell.part.name);
         let declared = &subcell.declared;
         if let Some(text) = &declared.source {
             files.push((at.join("source.stk"), text.as_bytes().to_vec()));
@@ -410,6 +453,39 @@ fn subcell_files(subcells: &[Subcell]) -> Files {
         }
     }
     files
+}
+
+/// Whether `subcells`, the call tree's in a variant, are a tree that the
+/// build can expand, each level's template on the directories of the level
+/// below (ledare/layout/layout.bzl, `_subcells_level`): each at a level
+/// from 1 to `depth`, each once, and each subcell that one calls at the
+/// level below its own, so that a marker never names a callee that isn't
+/// there, which would fail the template's whole expansion. A tree that
+/// isn't is a fault of Ledare's, which the run refuses before it writes.
+fn whole(subcells: &[Subcell], depth: usize) -> Result<(), String> {
+    let levels: BTreeMap<&str, usize> = subcells
+        .iter()
+        .map(|s| (s.part.name.as_str(), s.level))
+        .collect();
+    for subcell in subcells {
+        let name = &subcell.part.name;
+        if subcell.level == 0 || subcell.level > depth || levels[name.as_str()] != subcell.level {
+            return Err(format!(
+                "the subcell {name} stands at level {} of a build of {depth}, a fault of Ledare's",
+                subcell.level
+            ));
+        }
+        for callee in &subcell.part.subcells {
+            if levels.get(callee.as_str()) != Some(&(subcell.level + 1)) {
+                return Err(format!(
+                    "the subcell {name} of level {} calls {callee}, which stands at no level \
+                     below it, a fault of Ledare's",
+                    subcell.level
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What `directory` holds that `files`, by their paths in it, don't name,

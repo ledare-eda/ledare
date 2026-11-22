@@ -1,0 +1,68 @@
+"""
+    The block's transistor two levels deep: the block's own layout places `held`, which places
+    `single`, which draws M1, each placer passing the pins of the subcell that it places through.
+"""
+
+
+def held():
+    """`single` placed alone, its pins passed through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(x),
+                    right_end(x),
+                ],
+                rows = [
+                    x := cells(single()),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(x),
+        ],
+    )
+
+
+def single():
+    """M1 below its tap rail, as transistor.stk draws it, which pins d, g and s."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(ground, m1),
+                    d_col := column("d", to = "top", pin = "top"),
+                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    right_end(ground, m1),
+                    s_col := column("s", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    ground := rail("s", contacts(m1, "s"), s_col),
+                    t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                    m1 := row("M1", sd = "up"),
+                    t_g := track(wire("g", gate(m1, "g"), g_col)),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d", "s"]),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(y),
+                right_end(y),
+            ],
+            rows = [
+                y := cells(held()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(y),
+    ],
+)

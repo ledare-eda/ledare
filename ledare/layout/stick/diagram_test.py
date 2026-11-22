@@ -537,33 +537,115 @@ class ReferenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "subcell_depth=one is no number"):
             diagram.DiagramLayout.of(reference.replace("=1", "=one"))
 
-    def test_a_depth_that_nesting_would_need_is_refused_in_process(self) -> None:
+    def test_the_reference_carries_its_depth_to_the_drawing_in_process(
+        self,
+    ) -> None:
         """A block's diagram drawn in a tool's process at the depth that its
         reference gives, read from the reference as the build writes it,
-        which the front end reads: one above 1 is refused, as the build
-        refuses it, until nesting is built."""
-        layout = _layout("transistor")
-        reference = (
-            "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
-            f"block={_BLOCK};diagram={layout.diagram.path};"
-            f"descriptors={layout.diagram.descriptors};pdks=gf180mcuD;"
-            f"declarations={layout.programs.declarations};"
-            f"expand={layout.programs.expand};"
-            f"pdk_descriptors={layout.programs.pdk_descriptors};subcell_depth=2"
-        )
-        deeper = diagram.DiagramLayout.of(reference)
-        self.assertEqual(deeper.subcell_depth, 2)
-        with self.assertRaisesRegex(
-            RuntimeError, "a subcell inside a subcell isn't built yet"
-        ):
-            deeper.draw(_DRAWN, _gf180())
+        which the front end reads: a diagram whose subcells nest two levels
+        deep, `held` placing `single`, is refused at a depth of 1, at the
+        call that would nest deeper, naming the depth that it needs, as the
+        build's front end refuses it; and a diagram without subcells draws
+        the same cell at a depth of 2, its levels empty."""
 
-    def test_a_subcell_that_calls_another_is_refused_in_process(self) -> None:
-        """A call inside a subcell at a depth of 1, which the front end
-        refuses, so that a `call.<callee>` marker in its directory is a
-        fault of Ledare's: the drawing in a tool's process refuses it before
-        it draws any subcell, as the build's level does, so that a front
-        end that wrote one fails both."""
+        def at(name: str, depth: int) -> diagram.DiagramLayout:
+            layout = _layout(name)
+            reference = (
+                "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
+                f"block={_BLOCK};diagram={layout.diagram.path};"
+                f"descriptors={layout.diagram.descriptors};pdks=gf180mcuD;"
+                f"declarations={layout.programs.declarations};"
+                f"expand={layout.programs.expand};"
+                f"pdk_descriptors={layout.programs.pdk_descriptors};"
+                f"subcell_depth={depth}"
+            )
+            return diagram.DiagramLayout.of(reference)
+
+        self.assertEqual(at("nested", 2).subcell_depth, 2)
+        with self.assertRaises(diagram.DiagramError) as caught:
+            at("nested", 1).draw(_DRAWN, _gf180())
+        self.assertEqual(caught.exception.stage, "declarations")
+        self.assertIn(
+            "nested.stk:17:32: `single()` is called from the subcell `held`, at "
+            "level 2 of the block's subcells, but the block's `subcell_depth` is "
+            "1, the levels that its build draws: nesting 2 levels deep needs "
+            "`subcell_depth = 2` on the block (`ledare_block`)",
+            caught.exception.diagnostics,
+        )
+        flat = at("transistor", 1).draw(_DRAWN, _gf180())
+        deeper = at("transistor", 2).draw(_DRAWN, _gf180())
+        self.assertEqual(
+            deeper.cell.library("gf180mcuD").SerializeToString(deterministic=True),
+            flat.cell.library("gf180mcuD").SerializeToString(deterministic=True),
+        )
+
+    def test_a_variant_that_drops_a_nested_call_draws_no_level_of_it(self) -> None:
+        """A variant whose `when` drops its one call of level 2, `held`'s of
+        `single`, the closed block's (`p().open` unset), with `held` drawing
+        M1 itself: drawn at a depth of 2, the front end writes no level 2,
+        neither its directory nor a marker in `held`'s, and evaluates
+        nothing of `single`, whose `require` fails there; and at a depth of
+        1 the call is refused all the same, by name, as the file's calls
+        are a variant's bound."""
+        layout = _layout("nested_dropped")
+        pdk = _gf180()
+        block = drawn(_DRAWN, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+            found = diagram.drawn_with_subcells(
+                layout.programs,
+                layout.diagram,
+                variant,
+                block,
+                pdk,
+                None,
+                _DRAWN,
+                work,
+                2,
+            )
+            written = work / "subcells"
+            self.assertEqual(sorted(p.name for p in written.iterdir()), ["level_1"])
+            self.assertEqual(
+                sorted(p.name for p in (written / "level_1" / "held").iterdir()),
+                [
+                    "declarations.binpb",
+                    "part.binpb",
+                    "rows_statements.binpb",
+                    "source.stk",
+                ],
+            )
+            self.assertEqual(
+                sorted(f"{s.path}" for s in found.layout.cell.subcells), ["held"]
+            )
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+            with self.assertRaises(diagram.DiagramError) as caught:
+                diagram.drawn_with_subcells(
+                    layout.programs,
+                    layout.diagram,
+                    variant,
+                    block,
+                    pdk,
+                    None,
+                    _DRAWN,
+                    work,
+                    1,
+                )
+        self.assertIn(
+            "`single()` is called from the subcell `held`, at level 2 of the block's "
+            "subcells, but the block's `subcell_depth` is 1",
+            caught.exception.diagnostics,
+        )
+
+    def test_a_tree_that_isnt_whole_is_refused_in_process(self) -> None:
+        """The front end writes the tree whole, each callee a level below its
+        caller and none below the deepest level, so that a `call.<callee>`
+        marker whose callee the level below lacks is a fault of Ledare's:
+        the drawing in a tool's process refuses it before it draws any
+        subcell, as the build's level does, at the deepest level as at
+        another."""
         written = diagram.declarations
 
         def calling(*args: Any, **kwargs: Any) -> None:
@@ -573,15 +655,19 @@ class ReferenceTest(unittest.TestCase):
             marker.parent.mkdir(parents=True)
             marker.touch()
 
-        with (
-            mock.patch.object(diagram, "declarations", calling),
-            self.assertRaisesRegex(
-                RuntimeError,
-                "the subcell half of level 1 calls ghost, but no level of the "
-                "drawing is below it",
-            ),
-        ):
-            _layout("transistor").draw(_DRAWN, _gf180())
+        for depth in (1, 2):
+            layout = _layout("transistor")
+            layout.subcell_depth = depth
+            with (
+                self.subTest(depth=depth),
+                mock.patch.object(diagram, "declarations", calling),
+                self.assertRaisesRegex(
+                    RuntimeError,
+                    "the subcell half of level 1 calls ghost, but no level of the "
+                    "drawing below it holds them",
+                ),
+            ):
+                layout.draw(_DRAWN, _gf180())
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):

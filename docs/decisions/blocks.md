@@ -404,29 +404,32 @@ them from the front end's output, at execution, and draws each by a chain of its
 own, one `map_directory` template per level (routing.md, "A diagram's subcells
 are drawn by chains of their own, ..."). Bazel must know the number of levels at
 analysis, before the diagram is read, so the block states it,
-`ledare_block(subcell_depth = ...)`, 1 by default, where a subcell calls none;
-LedareBlockInfo's `diagram` holds it, and a variant draws as many levels as its
-block, sharing it as it shares the diagram. Its BUILD file fails to load where
-`subcell_depth` is given without a diagram's `layout`, and its `name` at
-analysis for a depth below 1, and above 1 until nesting is built, saying so; a
-level that no subcell reaches expands to no action, so a deeper block costs only
-its analysis. A block that needs Python beside its diagram or its script,
-passives, other direct drawing, or routing lowered together with theirs, or
-children beside a script, stays on `layout_py` until they can say it; the layers
-that a block leaves open for its parents, its diagram or its script states
-(`leave_open`, routing.md, "A stick diagram states the layers that its block
-leaves open, ..." and "A layout in code is a procedural layout: ...").
-LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
-file's short path, so every rule that asks whether a block has a layout (its
-tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
-that has, and its `diagram`, or its `layout_script`, holds the file, the
-descriptor set of the protos of the block's code, which type the diagram's
-formulas and read the script's parameters, the block's PDKs, its label and
-Stick's programs, or the host's, from which `block_layout` makes its actions and
-a tool's reference to it is written (routing.md, "A block's stick diagram is
-drawn by a chain of build actions, ...", "A block's procedural layout is drawn
-by two build actions, ..." and "A tool that draws a diagram block at parameters
-that no target declares runs the same steps in its process, ..."). A
+`ledare_block(subcell_depth = ...)`, 1 by default, where a subcell calls none, 2
+where one calls a subcell that calls none, and so on; LedareBlockInfo's
+`diagram` holds it, and a variant draws as many levels as its block, sharing it
+as it shares the diagram. Its BUILD file fails to load where `subcell_depth` is
+given without a diagram's `layout`, and its `name` at analysis for a depth below
+1, saying so; a depth too small for the diagram's calls fails its front end's
+action, at the call that would nest deeper, naming the depth that the block
+needs, as only that action reads the diagram (routing.md, "A subcell's part is a
+cut of its block's circuit, ..."); a level that no subcell reaches expands to no
+action, so a deeper block costs only its analysis. A block that needs Python
+beside its diagram or its script, passives, other direct drawing, or routing
+lowered together with theirs, or children beside a script, stays on `layout_py`
+until they can say it; the layers that a block leaves open for its parents, its
+diagram or its script states (`leave_open`, routing.md, "A stick diagram states
+the layers that its block leaves open, ..." and "A layout in code is a
+procedural layout: ..."). LedareBlockInfo says the layout is a diagram or a
+script: its `layout` is the file's short path, so every rule that asks whether a
+block has a layout (its tables, a variant's `has_layout`, `name_cells`, the
+checks) treats it as one that has, and its `diagram`, or its `layout_script`,
+holds the file, the descriptor set of the protos of the block's code, which type
+the diagram's formulas and read the script's parameters, the block's PDKs, its
+label and Stick's programs, or the host's, from which `block_layout` makes its
+actions and a tool's reference to it is written (routing.md, "A block's stick
+diagram is drawn by a chain of build actions, ...", "A block's procedural layout
+is drawn by two build actions, ..." and "A tool that draws a diagram block at
+parameters that no target declares runs the same steps in its process, ..."). A
 `ledare_variant` of it draws with its block's diagram or script at its own
 parameters, in its own actions, as it draws a Python block with the block's
 generator. The descriptor set is `name_parameters_descriptors`, every proto that

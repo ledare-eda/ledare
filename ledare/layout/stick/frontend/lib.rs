@@ -55,11 +55,14 @@
 //! A diagram's subcells, `def name():` (stick_format.md, "Subcells"), are
 //! scopes of their own: [`read`] resolves each name by its binding in its
 //! scope, [`evaluate`] and [`switches`] evaluate each scope's formulas and
-//! `when`s, and [`resolve`] checks each subcell that the block's layout
-//! calls in the variant against its [`Part`], a cut of the block's circuit,
-//! and the call tree whole. [`derived`] prints a scope alone, its derived
-//! source, which [`read_derived`] reads and [`resolve_derived`] resolves,
-//! as the build's actions on one subcell do.
+//! `when`s, and [`resolve`] checks each subcell of the call tree in the
+//! variant, those that the block's layout calls and those that they call,
+//! against its [`Part`], a cut of the block's circuit, and the call tree
+//! whole. [`levels`] gives each subcell's level in the tree, and [`beyond`]
+//! refuses the calls deeper than the block's `subcell_depth`. [`derived`]
+//! prints a scope alone, its derived source, which [`read_derived`] reads
+//! and [`resolve_derived`] resolves, as the build's actions on one subcell
+//! do.
 
 #![deny(missing_docs)]
 
@@ -91,7 +94,7 @@ pub use edit::{
 pub use evaluate::{Switches, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
 pub use formulas::{Diagnostic, EdgePin, Evaluated, Pdk, Schema, Source, Value, Values};
-pub use parts::Part;
+pub use parts::{Part, beyond, levels};
 pub use print::{WIDTH, derived, print};
 pub use read::{read, read_derived};
 pub use report::{Report, VariantFacts, check_derived, check_variants};

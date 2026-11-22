@@ -710,12 +710,11 @@ def _block_impl(ctx):
 
     # The levels of the diagram's subcells, whose chains its layout targets
     # declare at analysis (layout.bzl, `_stick_actions`): a level more
-    # draws nothing where no subcell is that deep, but a subcell inside a
-    # subcell isn't drawn yet. A variant's are its block's.
+    # draws nothing where no subcell is that deep, and the front end refuses
+    # a call deeper than the levels given, naming the depth that it needs
+    # (stick_format.md, "Subcells"). A variant's are its block's.
     if ctx.attr.subcell_depth < 1:
         fail("%s: subcell_depth = %d, but a stick diagram's subcells have one level at least, 1 where a subcell calls none" % (ctx.attr.block, ctx.attr.subcell_depth))
-    if ctx.attr.subcell_depth > 1:
-        fail("%s: subcell_depth = %d, but nesting isn't built yet: a subcell inside a subcell isn't drawn, so a block's subcell_depth is 1 (stick_format.md, \"Subcells\")" % (ctx.attr.block, ctx.attr.subcell_depth))
 
     if base:
         shared = base
@@ -2748,9 +2747,11 @@ def ledare_block(
       subcell_depth: The levels of subcells that the block's stick diagram
         may nest (stick_format.md, "Subcells"), each a `def` of the diagram
         that a row of cells calls: 1, the default, where a subcell calls
-        none. The build declares the chains of that many levels on each
-        process, a variant's as its block's, which shares it; only with a
-        stick diagram's `layout`, and only 1 until nesting is built.
+        none, 2 where one does, and so on: a subcell of level k + 1 is one
+        that a subcell of level k calls. The build declares the chains of
+        that many levels on each process, a variant's as its block's, which
+        shares it, and the front end refuses a call deeper, naming the
+        depth that it needs; only with a stick diagram's `layout`.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -2841,8 +2842,7 @@ def ledare_block(
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
     # The levels of a stick diagram's subcells, which its layout targets'
-    # chains declare (`_block`, which refuses any but 1 until nesting is
-    # built).
+    # chains declare (`_block`, which refuses a depth below 1).
     if subcell_depth != None and not diagram:
         fail("subcell_depth: %s's layout is no stick diagram, whose subcells it would bound: give it with `layout = \"<block>.stk\"` alone" % name)
 

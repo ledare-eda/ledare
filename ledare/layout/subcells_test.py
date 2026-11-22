@@ -6,8 +6,8 @@ placed again place it again; the block's connectivity is strict, where a
 subcell's own drawing takes a port's net in pieces each of which reaches a
 pin of it; the fill's checks see the blocks that a subcell places; the
 dummy switches' check reads across its cut, and the techniques of the
-cell's own native rows leave it out; and no file holds it, as its flatten
-isn't built yet.
+cell's own native rows leave it out; and no file holds it, as its placer
+flattens it, level by level, where a subcell places a subcell.
 
 The block is a chain of two units, X1 from a to mid and X2 from mid to b,
 each a cell drawn by hand: its port p's pin at its top and q's at its
@@ -311,6 +311,84 @@ class SubcellTest(unittest.TestCase):
                         sorted({chain.block.name, instances["X1"].cell.name}),
                     )
                 self.assertTrue(cell.frozen)
+
+    def test_a_subcell_inside_a_subcell_is_held_and_flattened_level_by_level(
+        self,
+    ) -> None:
+        # `outer`, a subcell of level 1, places `first`, of level 2, above
+        # X2, and joins mid, as the block's own layout does in `placer`; its
+        # part owns X1 through `first`, and X2. Its own drawing holds `first`
+        # through its checks, transparent, and flattens it, its scope
+        # `first`; the block places `outer` alone and flattens it in turn, so
+        # that `first`'s scope is `outer/first`, its transform composed with
+        # `outer`'s, X1 and X2 the block's own at their own paths, and the
+        # block's cell one cell with no subcell's.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                chain = _Chain(pdk_lib.load(name))
+                part = part_pb2.Part(
+                    name="outer",
+                    instances=["X1", "X2"],
+                    subcells=["first"],
+                    ports=["a", "b", "mid"],
+                )
+                drawing = Layout(
+                    chain.block,
+                    chain.pdk,
+                    chain.children,
+                    subcells=[chain.subcell()],
+                    part=part,
+                )
+                drawing.place_rows(
+                    native.instances("first", name="sub"),
+                    native.instances("X2", name="stages"),
+                )
+                chain.joined(drawing)
+                inner = _instance(drawing, "first").transform
+                held = drawing.finish()
+                self.assertEqual(sorted(i.name for i in held.instances), ["X1", "X2"])
+                self.assertEqual([s.path for s in held.subcells], ["first"])
+                self.assertEqual(held.subcells[0].transform, inner)
+                outer = placement_pb2.Subcell(
+                    part=part, cells=held.library(chain.pdk.name)
+                )
+                layout = Layout(
+                    chain.block, chain.pdk, chain.children, subcells=[outer]
+                )
+                rows = layout.place_rows(native.instances("outer", name="top"))
+                _pinned(
+                    layout,
+                    rows,
+                    {"top.outer.a": "a", "top.outer.mid": "mid", "top.outer.b": "b"},
+                )
+                placed = _instance(layout, "outer")
+                self.assertTrue(placed.cell.subcell)
+                self.assertEqual(placed.cell.name, f"{chain.block.name}/outer")
+                # The rows read `outer`'s cell transparent, `first`'s shapes
+                # among it: X1 and X2 at their own paths, of the block's nets.
+                nets = {s.net for s in layout.flat_shapes()}
+                self.assertLessEqual({"a", "mid", "b"}, nets)
+                self.assertFalse(
+                    any(n.startswith(("outer/", "first/")) for n in nets), nets
+                )
+                cell = layout.finish()
+                instances = {i.name: i for i in cell.instances}
+                self.assertEqual(sorted(instances), ["X1", "X2"])
+                x1 = next(i for i in held.instances if i.name == "X1")
+                self.assertEqual(
+                    instances["X1"].transform,
+                    x1.transform.then(placed.transform),
+                )
+                scopes = {s.path: s for s in cell.subcells}
+                self.assertEqual(sorted(scopes), ["outer", "outer/first"])
+                self.assertEqual(
+                    scopes["outer/first"].transform, inner.then(placed.transform)
+                )
+                self.assertEqual(
+                    {s.scope for s in cell.shapes} - {""}, {"outer", "outer/first"}
+                )
+                self.assertNotIn(placed.cell.name, cell.cells())
+                self.assertEqual(sorted(p.net for p in cell.pins), ["a", "b", "mid"])
 
     def test_the_rows_placed_again_place_the_subcell_again(self) -> None:
         # The gap between the two rows widened by 2 um, as a lowering widens
