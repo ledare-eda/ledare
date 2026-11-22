@@ -605,7 +605,7 @@ class KeepOffTest(unittest.TestCase):
                     r for r in group.rules if r.rule == "no unrelated conductors"
                 )
                 self.assertTrue(rule.passed, rule.detail)
-                self.assertEqual(group.allowed, "")
+                self.assertEqual(list(group.waivers), [])
 
     def test_a_column_that_no_place_keeps_off_names_the_conflict(self) -> None:
         for pdk_name in _PDKS:
@@ -632,7 +632,9 @@ class KeepOffTest(unittest.TestCase):
                 cell = layout.finish()
                 report = matching.report(cell, layout.schematic.package, pdk_name)
                 (group,) = report.groups
-                self.assertEqual(group.allowed, WHY)
+                self.assertEqual(
+                    [(w.drawing, w.why) for w in group.waivers], [("", WHY)]
+                )
                 (rule,) = (
                     r for r in group.rules if r.rule == "no unrelated conductors"
                 )

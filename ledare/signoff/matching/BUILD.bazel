@@ -158,6 +158,7 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/layout/routing:graph_texts",

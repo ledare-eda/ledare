@@ -1494,24 +1494,40 @@ class LinesTest(unittest.TestCase):
                             rule="no unrelated conductors", passed=True
                         )
                     ],
-                    allowed="the straps stand over the axis",
+                    waivers=[
+                        verification_pb2.MatchingWaiver(
+                            why="the straps stand over the axis"
+                        )
+                    ],
                 )
             ],
         )
         found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
         self.assertIn(
-            "Allows unrelated conductors over `M1/M2`'s gates: the straps stand "
+            "Allows unrelated conductors over or under `M1/M2`: the straps stand "
             "over the axis",
             found.result,
         )
-        # A subcell's own drawing's covers what it drew alone.
-        report.groups[0].allowed_in = "first"
-        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
-        self.assertIn(
-            "Allows unrelated conductors over `M1/M2`'s gates in `first`'s own "
-            "drawing alone: the straps stand over the axis",
-            found.result,
+        # Each drawing's waiver covers its own drawing's conductors alone,
+        # named with their share: the cell's own straps, a subcell's
+        # columns; another drawing's, which waives nothing, are named as
+        # what no waiver covers.
+        group = report.groups[0]
+        group.waivers.add(drawing="first", why="its columns")
+        group.rules[0].crossings.extend(
+            verification_pb2.MatchingCrossing(drawing=drawing, percent=percent)
+            for drawing, percent in (("", 0.6), ("X3", 0.1), ("first", 0.25))
         )
+        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        for words in (
+            "Allows unrelated conductors over or under `M1/M2` (0.6 % of a "
+            "member's area): the straps stand over the axis",
+            "Allows unrelated conductors over or under `M1/M2` in `first`'s own "
+            "drawing (0.25 % of a member's area): its columns",
+            "Unrelated conductors over or under `M1/M2` in `X3`'s own drawing "
+            "(0.1 % of a member's area), which no waiver covers",
+        ):
+            self.assertIn(words, found.result)
 
     def test_a_same_well_shortfall_goes_to_its_pdks_line(self) -> None:
         """The same well is a guideline of gf180mcuD's, MP.13, which its
@@ -1555,6 +1571,91 @@ class LinesTest(unittest.TestCase):
                 if passing is not None:
                     self.assertEqual(lines[passing].status, table.OK)
                     self.assertNotIn("same well", lines[passing].result)
+
+    def test_a_failing_rule_keeps_its_drawings_shares(self) -> None:
+        """A group that falls short of no unrelated conductors, which the
+        block doesn't list, fails the line, which still names each
+        drawing's share: the subcell's under its waiver, and the cell's own
+        strap's, which falls short, as what no waiver covers."""
+        report = verification_pb2.MatchingReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            groups=[
+                verification_pb2.MatchingGroup(
+                    name="M1/M2",
+                    level="precise",
+                    rules=[
+                        verification_pb2.MatchingRule(
+                            rule="no unrelated conductors",
+                            value=60.5,
+                            limit=1.0,
+                            unit="%",
+                            passed=False,
+                            crossings=[
+                                verification_pb2.MatchingCrossing(percent=60.0),
+                                verification_pb2.MatchingCrossing(
+                                    drawing="first", percent=0.5
+                                ),
+                            ],
+                        )
+                    ],
+                    waivers=[
+                        verification_pb2.MatchingWaiver(
+                            drawing="first", why="its columns"
+                        )
+                    ],
+                )
+            ],
+        )
+        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        self.assertEqual(found.status, table.NOT_OK)
+        self.assertTrue(found.result.startswith("Fails: "), found.result)
+        for words in (
+            "Allows unrelated conductors over or under `M1/M2` in `first`'s own "
+            "drawing (0.5 % of a member's area): its columns",
+            "Unrelated conductors over or under `M1/M2` in the cell's own drawing "
+            "(60 % of a member's area), which no waiver covers",
+        ):
+            self.assertIn(words, found.result)
+
+    def test_a_waiver_is_named_on_its_rules_line_alone(self) -> None:
+        """gf180mcuD's matching guidelines have a line of their own; a
+        waiver of the keep-off goes with no unrelated conductors, the rule
+        that it waives, on the Matching line with its drawing's share, and
+        not again on the guidance line."""
+        report = verification_pb2.MatchingReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            groups=[
+                verification_pb2.MatchingGroup(
+                    name="M1/M2",
+                    level="precise",
+                    rules=[
+                        verification_pb2.MatchingRule(
+                            rule="no unrelated conductors",
+                            passed=True,
+                            crossings=[verification_pb2.MatchingCrossing(percent=0.6)],
+                        ),
+                        verification_pb2.MatchingRule(rule="same well", passed=True),
+                    ],
+                    waivers=[verification_pb2.MatchingWaiver(why="its straps")],
+                )
+            ],
+        )
+        lines = {
+            line.check: line.result
+            for line in table._matching_basis_lines(
+                report,
+                signoff_lib.load(pdk_lib.load("gf180mcuD")),
+                table.Listed((), (), _UNFINISHING),
+            )
+        }
+        self.assertIn(
+            "Allows unrelated conductors over or under `M1/M2` (0.6 % of a "
+            "member's area): its straps",
+            lines["Matching"],
+        )
+        self.assertNotIn("Allows unrelated conductors", lines["Matching guidance"])
 
     def test_the_non_minimum_size_names_its_source_and_a_guideline(self) -> None:
         """gf180mcuD's matching line names the source of the multiple that

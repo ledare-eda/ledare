@@ -77,16 +77,42 @@ message MatchingGroup {
   // placed block's cell's (`inner`) doesn't pass. Empty if the group isn't
   // checked.
   string meets = 6;
-  // Why the layout allows other nets' conductors over the group's gates,
-  // as the cell that holds it states (`Layout.allow_unrelated_conductors`):
-  // the routing lowering didn't keep them off, and the sign-off table
-  // names it with the group. Empty where it doesn't state it.
-  string allowed = 7;
-  // The path of the subcell of the block's stick diagram whose own drawing
-  // states `allowed` (`Geometry.subcells`), which covers what that drawing
-  // drew alone, as no other drawing's routing it waived; empty where the
-  // cell that holds the group states it, for its whole drawing.
-  string allowed_in = 8;
+  reserved 7, 8;
+  reserved "allowed", "allowed_in";
+  // The group's waivers: why the layout allows other nets' conductors over
+  // the group's gates, as a drawing of the cell that holds it states
+  // (`Layout.allow_unrelated_conductors`), in the order of the drawings'
+  // paths. The routing lowering didn't keep that drawing's routing off
+  // them, and the sign-off table names each waiver with the group. Each
+  // covers its own drawing's conductors alone (`MatchingRule.crossings`):
+  // the cell's own, or a flattened subcell's of its stick diagram
+  // (`Geometry.subcells`), whose own drawing states it; never another
+  // drawing's, as a parent's straps over a subcell's group, or a subcell's
+  // columns under its parent's waiver. None where no drawing states one.
+  repeated MatchingWaiver waivers = 9;
+}
+
+// A drawing's waiver of a matched group's keep-off (`MatchingGroup.waivers`).
+message MatchingWaiver {
+  // The drawing that states it, by its path in the report's cell, as
+  // `MatchingCrossing.drawing` names it.
+  string drawing = 1;
+  string why = 2;
+}
+
+// The conductors of one drawing over or under a matched group's units, as
+// no unrelated conductors measures them (`MatchingRule.crossings`).
+message MatchingCrossing {
+  // The drawing that drew them, by its path in the report's cell: "" for
+  // the cell's own, a flattened subcell's path ("first"), a placed block's
+  // instance path for its own ("X1"), and the path of a subcell that it
+  // flattened after that ("X1/first") (`Shape.scope`, composed with the
+  // path of the instance that the shape stands in, as `Cell.flat` names
+  // it).
+  string drawing = 1;
+  // The largest share of any member's area, in percent, that the
+  // drawing's own conductors of other nets than the member's cover.
+  double percent = 2;
 }
 
 // A rule of a matched group, as measured.
@@ -122,4 +148,10 @@ message MatchingRule {
   // direction; empty where it does. Such a rule passes, as what it guards
   // against doesn't arise, and the block can't list it.
   string inapplicable = 10;
+  // Of no unrelated conductors: each drawing whose conductors of other
+  // nets lie over or under a member's units, with its share, in the order
+  // of the drawings' paths, so that a waiver is read against its own
+  // drawing's share alone (`MatchingGroup.waivers`). Empty for every other
+  // rule.
+  repeated MatchingCrossing crossings = 11;
 }

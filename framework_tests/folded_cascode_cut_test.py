@@ -18,10 +18,16 @@ the subcells' own pins:
   coupling to inn against inp, which its own solve of the input crossing
   makes (the BUILD's `known_violations`), and no more of it than it was
   measured at: a change that widened it passes the symmetry test under that
-  listing, and fails here.
+  listing, and fails here;
+- its matching report gives each group that the block and a subcell both
+  waive, M1/M2 and M3/M4 in the fold and M9/M10 in the load, both drawings'
+  shares of the conductors over its gates, the block's m4 straps' and the
+  subcell's m3 columns', each beside its own drawing's waiver
+  (decisions/verification.md, "A drawing's waiver of a matched group's
+  keep-off covers that drawing's conductors alone ...").
 
     folded_cascode_cut_test --cells=<rlocation> --symmetry=<rlocation>
-        --stick <rlocation>...
+        --matching=<rlocation> --stick <rlocation>...
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2
+from ledare.signoff.matching import matching_report_pb2
 from ledare.signoff.symmetry import symmetry_report_pb2
 
 ARGUMENTS = argparse.Namespace()
@@ -43,6 +50,10 @@ ARGUMENTS = argparse.Namespace()
 # their own. x is out's image, as the pairs map the mirror's gate to itself
 # and its drains to out (folded_cascode.schi).
 _IMAGES = {"inn": "inp", "inp": "inn", "x": "out", "out": "x"}
+
+# The groups that the block waives for its m4 straps and a subcell for its
+# own m3 columns, each with that subcell.
+_WAIVED = {"M1/M2": "nmos_fold", "M3/M4": "nmos_fold", "M9/M10": "pmos_load"}
 
 # Each subcell's pins, by net, as its own chain drew them, and the edge of
 # its box that the cut is: the load stands above the fold.
@@ -221,11 +232,28 @@ class FoldedCascodeCutTest(unittest.TestCase):
         self.assertEqual(mismatch.unit, "fF")
         self.assertLessEqual(abs(mismatch.value - mismatch.mirror_value), _BP_MOST)
 
+    def test_each_drawings_crossings_are_under_its_own_waiver(self) -> None:
+        report = matching_report_pb2.MatchingReport.FromString(
+            _file(ARGUMENTS.matching).read_bytes()
+        )
+        groups = {g.name: g for g in report.groups}
+        for name, subcell in _WAIVED.items():
+            with self.subTest(group=name):
+                group = groups[name]
+                self.assertEqual([w.drawing for w in group.waivers], ["", subcell])
+                (rule,) = (
+                    r for r in group.rules if r.rule == "no unrelated conductors"
+                )
+                shares = {c.drawing: c.percent for c in rule.crossings}
+                self.assertEqual(sorted(shares), ["", subcell])
+                self.assertTrue(all(share > 0 for share in shares.values()))
+
 
 def _main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cells", required=True, help="the cells that the build drew")
     parser.add_argument("--symmetry", required=True, help="its symmetry report")
+    parser.add_argument("--matching", required=True, help="its matching report")
     parser.add_argument(
         "--stick", nargs="+", default=[], help="the files of its stick outputs"
     )

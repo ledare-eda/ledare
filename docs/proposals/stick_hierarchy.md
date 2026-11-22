@@ -649,11 +649,13 @@ PDK.
 
 - **A matched group across a cut** is the block's to waive. The block's own
   layout has authority over a group that several diagrams draw, and its waiver
-  covers the whole cell, where matching measures the group. A def's
-  `allow_unrelated_conductors` applies only to a group that it draws whole, and
-  only to its own drawing, and the flatten keeps each waiver to the geometry
-  that its diagram owns, so that no waiver covers geometry drawn outside its
-  scope. `no_matched_enclosures` comes from the block's parameters
+  covers its own drawing's conductors over it, which matching measures on the
+  block's cell, each drawing's apart (decisions/verification.md, "A drawing's
+  waiver of a matched group's keep-off covers that drawing's conductors alone
+  ..."). A def's `allow_unrelated_conductors` applies only to a group that it
+  draws whole, and only to its own drawing, and the flatten keeps each waiver to
+  the geometry that its diagram owns, so that no waiver covers geometry drawn
+  outside its scope. `no_matched_enclosures` comes from the block's parameters
   (rows/place_rows.rs), so it applies to the block's whole assembled drawing,
   the subcells' among it: the root's authority, not a waiver merged from a cut.
   The front end refuses a def's waiver of a group that it doesn't draw whole

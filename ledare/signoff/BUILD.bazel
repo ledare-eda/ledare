@@ -860,6 +860,7 @@ py_library(
         "//ledare/signoff/hot_carriers:hot_carriers_reading",
         "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
         "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/matching:matching_rules",
         "//ledare/signoff/poly_currents:poly_currents_reading",
         "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
         "//ledare/signoff/resistor_currents:resistor_currents_reading",

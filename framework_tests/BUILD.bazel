@@ -1141,9 +1141,11 @@ ledare_block(
 # cell's golden can't see it, as the flatten drops the subcells' own pins
 # (folded_cascode_cut_test.py): each subcell on the block's axis, its pins
 # at the cut on m3 mirror images, each reached by the block's join, the
-# block's nine pins straps on m4 over its height, and bp's coupling to the
+# block's nine pins straps on m4 over its height, bp's coupling to the
 # inputs, the one parasitic that differs from its image's, held to what it
-# was measured at. Small: it reads the build's outputs.
+# was measured at, and both drawings' shares under their own waivers of the
+# groups that the block and a subcell both waive. Small: it reads the
+# build's outputs.
 py_test(
     name = "folded_cascode_cut_test",
     size = "small",
@@ -1151,16 +1153,19 @@ py_test(
     args = [
         "--cells=$(rlocationpath :folded_cascode_cut_gf180mcuD_cells.binpb)",
         "--symmetry=$(rlocationpath :folded_cascode_cut_gf180mcuD_symmetry_report)",
+        "--matching=$(rlocationpath :folded_cascode_cut_gf180mcuD_matching_report)",
         "--stick",
         "$(rlocationpaths :folded_cascode_cut_gf180mcuD_stick)",
     ],
     data = [
         ":folded_cascode_cut_gf180mcuD_cells.binpb",
+        ":folded_cascode_cut_gf180mcuD_matching_report",
         ":folded_cascode_cut_gf180mcuD_stick",
         ":folded_cascode_cut_gf180mcuD_symmetry_report",
     ],
     deps = [
         "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/signoff/symmetry:symmetry_report_py_pb2",
         "@rules_python//python/runfiles",
     ],

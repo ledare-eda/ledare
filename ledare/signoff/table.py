@@ -141,6 +141,7 @@ from ledare.signoff.high_voltage_wells import (
 )
 from ledare.signoff.hot_carriers import hot_carriers_reading, hot_carriers_report_pb2
 from ledare.signoff.matching import matching_reading
+from ledare.signoff.matching.matching_rules import three_digits
 from ledare.signoff.poly_currents import (
     poly_currents_reading,
     poly_currents_report_pb2,
@@ -914,6 +915,47 @@ def lvs_line(report: verification_pb2.LvsReport) -> Line:
     return _failing("LVS", by, problems)
 
 
+# The matching rule that a group's waivers of the keep-off concern, GF180MCU's
+# MP.10 (matching.py's `NO_UNRELATED_CONDUCTORS`).
+_NO_UNRELATED = "no unrelated conductors"
+
+
+def _waived(group: verification_pb2.MatchingGroup) -> list[str]:
+    """The matching line's words for the waivers of `group`'s keep-off,
+    where a drawing states one: each waiver with its reason and the share
+    of a member's area that its own drawing's conductors cover there
+    (`MatchingRule.crossings`), as each covers its own drawing's alone;
+    and each other drawing's conductors over or under the group, which no
+    waiver covers. The cell that holds the group names its own waiver as
+    the group's, a subcell's or another drawing's by its path."""
+    waivers = {w.drawing: w.why for w in group.waivers}
+    if not waivers:
+        return []
+    holder = group.name.partition(":")[0] if ":" in group.name else ""
+    shares = {c.drawing: c.percent for rule in group.rules for c in rule.crossings}
+    # The rule measures a transistor's gates, a resistor's strips and a
+    # capacitor's plates, and conductors under them as well as over them.
+    units = f"over or under {_code(group.name)}"
+    found = []
+    for drawing in sorted(waivers.keys() | shares.keys()):
+        own = f"{_code(drawing)}'s own drawing" if drawing else "the cell's own drawing"
+        share = (
+            f" ({three_digits(shares[drawing])} % of a member's area)"
+            if drawing in shares
+            else ""
+        )
+        if drawing in waivers:
+            where = "" if drawing == holder else f" in {own}"
+            found.append(
+                f"Allows unrelated conductors {units}{where}{share}: {waivers[drawing]}"
+            )
+        else:
+            found.append(
+                f"Unrelated conductors {units} in {own}{share}, which no waiver covers"
+            )
+    return found
+
+
 def matching_line(
     report: verification_pb2.MatchingReport,
     listed: Listed,
@@ -973,11 +1015,16 @@ def matching_line(
         if groups
         else "The matched groups' geometric intents"
     )
+    # The groups whose units a drawing of the block allows other nets'
+    # conductors over or under, each waiver with its reason, as the routing
+    # lowering kept nothing of that drawing's off them, said whether the
+    # line fails or not.
+    waived = [part for group in report.groups for part in _waived(group)]
     if problems:
         return Line(
             "Matching",
             by,
-            _fails(problems),
+            _join([_fails(problems), *waived]),
             NOT_OK,
             _rests_on(held, taken, NOT_OK, short),
         )
@@ -1001,20 +1048,7 @@ def matching_line(
         for group in report.groups
         if group.unchecked
     ]
-    # The groups whose gates the block allows other nets' conductors over,
-    # each with its reason, as the routing lowering kept nothing off them.
-    # A subcell's own drawing's covers what it drew alone.
-    parts += [
-        f"Allows unrelated conductors over {_code(group.name)}'s gates"
-        + (
-            f" in {_code(group.allowed_in)}'s own drawing alone"
-            if group.allowed_in
-            else ""
-        )
-        + f": {group.allowed}"
-        for group in report.groups
-        if group.allowed
-    ]
+    parts += waived
     # A shortfall that a placed block's own test checks is an issue of the
     # cell too, which the child's listing accepts.
     status = NOT_OK if entries or inner else OK
@@ -1079,6 +1113,11 @@ def _matching_basis_lines(
             ]
             del group.rules[:]
             group.rules.extend(rules)
+            # A waiver of the keep-off goes with the rule that it waives, no
+            # unrelated conductors, on that rule's line alone, with its
+            # drawing's share there.
+            if (_NO_UNRELATED in guide_rules) != keep_guidelines:
+                del group.waivers[:]
         if not keep_guidelines:
             separate.ClearField("estimated")
         else:
