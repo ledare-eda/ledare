@@ -1,0 +1,19 @@
+// The parameters of the block cut into subcells: its child's, which the
+// build fills in from its target (`children` in BUILD.bazel), and its own
+// transistors' width.
+
+edition = "2023";
+
+package ledare.tests.subcell_test;
+
+import "ledare/tests/stick_block_test/drawn.proto";
+import "ledare/units.proto";
+
+message CutParameters {
+  // The block drawn from its own diagram, placed as X1, in the subcell
+  // `held`.
+  ledare.tests.stick_block_test.DrawnParameters drawn = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The width of its own transistor, M1, in the subcell `ringed`, split
+  // between its two fingers.
+  ledare.Length w = 2 [features.field_presence = LEGACY_REQUIRED];
+}

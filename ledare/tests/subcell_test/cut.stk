@@ -1,0 +1,114 @@
+"""
+    Ledare's fixture of subcells: the block cut into two, each drawn apart and placed alone in a row
+    of cells of the block's own layout, whose tracks join their pins over them on m4.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def ringed():
+    """
+        M1, of two fingers, in a guard ring of s, whose lower side is its tap rail: d, g and s cross
+        the cut.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    d_col := column(
+                        "d",
+                        width = pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                        why = """
+                            the block's vias land on the pin columns from m4 by via3, and the
+                            lowering holds a via's pad within the pin: on sky130A 330 nm, via2's pad
+                            from m2; on gf180mcuD both pads are 280 nm across, m3's least, as
+                            drawn.stk's
+                        """,
+                    ),
+                    left_end(ring_top, m, ring_bottom),
+                    right_end(ring_top, m, ring_bottom),
+                    s_col := column("s", width = pin_width, pin = True),
+                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
+                ],
+                rows = [
+                    ring_top := rail("s", s_col),
+                    m := row(
+                        "M1",
+                        above = [t_g := track(wire("g", gate(m, "g"), g_col))],
+                        below = [t_d := track(wire("d", d_col, contacts(m, "d")))],
+                        sd = "down",
+                    ),
+                    ring_bottom := rail("s", contacts(m, "s"), s_col, ring = ring_top),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d", "g", "s"]),
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+def held():
+    """
+        X1, the block drawn from its own diagram, whose pins `pass_through` passes as the subcell's.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(x1),
+                    right_end(x1),
+                ],
+                rows = [
+                    x1 := cells("X1"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(x1),
+            leave_open(
+                "m4",
+                "m5",
+                why = "the block's tracks join its pins over it on m4, as X1 leaves them",
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                d_col := column("d", to = "top", pin = "top"),
+                left_end(a, b),
+                right_end(a, b),
+                s_col := column("s", pin = True),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                a := cells(
+                    ringed(),
+                    above = [
+                        t_ag := track(wire("g", contacts(a, "g"), g_col, layer = "m4")),
+                        t_as := track(wire("s", contacts(a, "s"), s_col, layer = "m4")),
+                        t_ad := track(wire("d", d_col, contacts(a, "d"), layer = "m4")),
+                    ],
+                ),
+                b := cells(
+                    held(),
+                    above = [
+                        t_bd := track(wire("d", d_col, contacts(b, "d"), layer = "m4")),
+                        t_bs := track(wire("s", contacts(b, "s"), s_col, layer = "m4")),
+                        t_bg := track(wire("g", contacts(b, "g"), g_col, layer = "m4")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "g", "s"]),
+    ],
+)

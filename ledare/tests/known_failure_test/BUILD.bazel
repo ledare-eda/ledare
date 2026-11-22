@@ -674,7 +674,9 @@ layout_action_test(
     executable = "ledare/layout/stick/stick_layout",
     gds = "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds",
     inputs = {
-        "--diagram": "ledare/tests/known_failure_test/mismatched.stk",
+        # The directory of the block's own layout's derived source
+        # (ledare/layout/layout.bzl, `_stick_actions`).
+        "--diagram": "ledare/tests/known_failure_test/mismatched_gf180mcuD_stick_source",
         "--parameters-text": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
     },
     mnemonic = "LedareLayout",

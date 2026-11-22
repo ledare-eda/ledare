@@ -85,7 +85,10 @@ variant's is its own.""",
 (`ledare_block`'s `layout`, a `.stk` file), a struct of what draws it:
 `file`, the diagram; `descriptors`, the descriptor set of the protos of the
 block's code, which types its formulas (`name_parameters_descriptors`);
-`pdks`, the block's processes, as a tuple; `block`, the block's label; and
+`pdks`, the block's processes, as a tuple; `block`, the block's label;
+`subcell_depth`, the levels of its subcells (`ledare_block`'s
+`subcell_depth`, 1 where a subcell calls none), whose chains its layout
+targets declare (ledare/layout/layout.bzl, `_stick_actions`); and
 `declarations`, `expand` and `pdk_descriptors`, the Files of Stick's
 programs and pdk.proto's descriptor set, in the configuration of the tools
 that draw it in their process (ledare/ledare.bzl, `_drawer_reference`).

@@ -333,7 +333,10 @@ process, and connects the child's fixed pins; a different arrangement is a
 variant. Nothing is solved across that hierarchy. A parent's stick diagram
 places its children in rows of cells, each found by its module's name, which its
 rows' step and its drawing are given; no cell reaches its front end or its
-expansion, which read a subcell's part, a cut of the block's own circuit.
+expansion, which read a subcell's part, a cut of the block's own circuit. A
+subcell of a diagram is drawn alike, by a chain of its own on its own files
+alone, and its placer's steps are given its part and its cells, never the rest
+of it, so an edit of a subcell that changes neither reruns none of them.
 [Details](decisions/layout_library.md#composition);
 [cells as data](decisions/layout_library.md#hierarchy-and-pins);
 [a diagram's](decisions/routing.md#stick-diagrams).

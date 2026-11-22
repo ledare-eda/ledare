@@ -6892,10 +6892,12 @@ Python's own way to write a scope, which every reader knows.
   are the subcell's pins by net, those that it makes and the ports that its
   `pass_through` passes, in `resolve` and in the build that judges a merge
   alike.
-- **Not drawn yet:** `stick_declarations`, a block's first Stick action, refuses
-  a diagram with a subcell at each `def` where the build gives it no directory
-  for its subcells, as today's doesn't, until the build draws subcells (step
-  11). The refusal stands there, and not in the front end, so that
+- **Drawn by the build alone:** `stick_declarations`, a block's first Stick
+  action, refuses a diagram with a subcell at each `def` where it is given no
+  directory for its subcells, as a tool that draws in its process gives none
+  until it draws subcells, while the build gives it one and draws each subcell
+  by a chain of its own ("A diagram's subcells are drawn by chains of their own,
+  ..."). The refusal stands there, and not in the front end, so that
   `stick_check`, the formatter, the track edits and the front end's own fixtures
   read and check a diagram with subcells whole.
 - **The printer** prints the file's note, the formulas, the subcells, each with
@@ -8476,6 +8478,100 @@ are diagram.py's functions:
    `Layout.leave_open`, finishes the layout, and writes what a Python layout's
    action writes (generate.py, `write`): the cells, the Drawing, LVS's netlist,
    the circuit and the drawn GDS, which the fill action fills.
+
+**A diagram's subcells are drawn by chains of their own, one `map_directory`
+template per level of the block's `subcell_depth`, each subcell's steps on its
+own files alone, and the block's steps read their parts and cells, never the
+rest of what the front end wrote of them** (proposals/stick_hierarchy.md, "The
+build"; the map_directory spike of 2026-11-21, which built and measured the
+shape on Bazel 9.3.3). The front end, step 1, is given three outputs beside its
+own (`stick_layout declarations --subcells --parts --source`): the directory of
+each subcell that the variant's layout calls, `level_1/<def>/` with its derived
+source, its rows' declarations and statements, its part and a `call.<callee>`
+per callee ("A subcell's part is a cut of its block's circuit, ..."); the parts
+alone, at the same paths, which the declarations' step copies apart
+(`diagram.called_parts`); and the directory of the block's own layout's derived
+source, whose declarations and statements are steps 2 to 4's ("A step of a
+diagram's build names the diagram's file only at its own lines, ..."). Each
+level, from `subcell_depth` up to 1, is a template (`_subcells_level`) that
+Bazel calls once the front end's directory is written, at execution, and that
+chains, for each subcell of its level, its rows (`place_rows --part`), its
+expansion and its drawing (`stick_layout expand --part`, `draw --part`), each an
+action on the subcell's own files, the variant's and the children's cells: its
+drawing, a `Layout` of the block's whole circuit masked by its part
+(`Layout.part`), writes its cells and its Drawing alone
+(`generate.write_cells`), at `<def>/` of the level's `cells` and `drawings`. A
+subcell's callees stand at the level below, each named by its marker, as the
+template sees file names and not their contents; at a depth of 1 the front end
+refuses a call inside a subcell, so a marker there fails the template, a fault
+of Ledare's. The block's steps 2 to 4 then read its derived source, the parts'
+directory (`--subcells`) and level 1's cells (`--subcell-cells`), its drawing
+every subcell's, so that every subcell's chain runs, as an expanded action runs
+only where an output that is asked for needs it. So an edit of one subcell
+reruns the front end, that subcell's chain, and the block's steps only where its
+part or its cells change, as no step of the block reads its derived source, its
+declarations or its Drawing; an edit of its note reruns the front end alone,
+whose outputs it leaves the same bytes; and the other subcells' chains stay
+cached. A diagram without subcells has empty levels, which expand to no action,
+and whose directories a consumer's sandbox lacks, which each step reads as none
+(`diagram.subcells`, `place_rows`' and `stick_expand`'s); its derived source,
+its own layout with the formulas that it reads, is the diagram itself but for
+its note, as the front end refuses a formula that nothing reads, so its steps
+read the same bytes as before and its drawing draws the same cells. A level's
+three steps share the template's mnemonic, `LedareSubcellsLevel<k>`, and its
+environment, the default shell's that the drawing needs, so an `--action_env`
+change reruns its rows and expansions too; each step is named in its progress
+message. Each output's name is its def's and its step's, unique within the
+level, as two actions that declare one output crash Bazel's server. *Rejected:*
+three templates per level, one per step (each a barrier on the whole level's
+directory between steps, which the spike found needless: steps declared in one
+template's output directories chain); the block's steps reading the front end's
+whole directory (an edit of any subcell's text would rerun the block's drawing,
+a CP-SAT solve, though its cells were the same bytes); the parts copied by an
+action of the template's per subcell (an action and a program for what the front
+end's step holds already); the parts as a directory of the front end's own (a
+flag of `stick_declarations`, in the files that Stick's ports edit, for a copy
+that its wrapper makes).
+
+**A step of a diagram's build names the diagram's file only at its own lines:
+the block's own layout's derived source is named as the diagram where it is the
+diagram itself, byte for byte, and `layout` where it isn't, as a subcell's is
+named by its def, so that no diagnostic cites a line of the file that holds
+another statement** (proposals/stick_hierarchy.md, "The build": the cached
+steps' diagnostics are their scope's, and nothing remaps them). A diagram
+without subcells or a note is its own derived source, as the front end refuses a
+formula that nothing reads, so its steps read the bytes that they read before
+and name the file at its own lines, `drawn.stk:13`. A diagram with subcells
+isn't: its derived source leaves out its defs and its note, which stand above
+its layout, so its steps name the derived source and a line of it,
+`layout:15:49`, and the expansion and the drawing quote the line, as a subcell's
+steps name it, `ringed:12`. The front end decides, before it declares the
+block's own layout, so that what it refuses of the derived text is named so too
+(`root_name`, expansion/stick_declarations.rs): the derived source against the
+file's text, the name `layout` a format's word, which no subcell may take as its
+name. The declarations' step names the derived source's file alike, by the same
+comparison, in the directory that the build declares (`diagram.declarations`);
+the steps after take the directory and read its one file
+(`diagram.derived_source`), and the rows' step, which reads no diagram, is given
+the diagram's own path to name in its refusals' first line, beside the
+declarations' sources (`layout:15`), which it doesn't quote, as it doesn't quote
+a subcell's. *Rejected:* the file's own lines, by a map that the front end
+writes beside the derived source or locations carried in its declarations and
+`Expanded` (whatever step reads them reruns where any line above the block's
+layout moves, and every def stands above it, a note's edit among them, so an
+edit of a subcell, or of a note, would rerun the block's expansion and its
+drawing, a CP-SAT solve; the same reason as S1's for per-subcell outputs in
+their own coordinates, "A subcell's part is a cut of its block's circuit, ...");
+the diagram's name always (a step of a block with subcells cited the file at a
+line inside a def, `cut.stk:15` for its layout's line 95); a name of its own
+always (a diagram without subcells would name a file in bazel-bin in each of its
+diagnostics, and its declarations, which name their file, would change bytes); a
+name of its own only where the diagram has a `def` (a note, or a text that the
+formatter would change, moves the lines too, which comparing the bytes finds
+exactly); the name chosen by the declarations' step after the front end's run,
+by its output (a refusal of the derived text comes before any output, and named
+the file at a line of the derived source's, as the block's own layout of two
+frames that nothing aligns, under a note).
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,

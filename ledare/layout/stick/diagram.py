@@ -32,6 +32,16 @@ place:
    then writes what a Python layout's action writes
    (ledare/layout/generate.py, `write`).
 
+A diagram's subcells (stick_format.md, "Subcells") are drawn by chains of
+their own: the front end, given `Subcells`, writes each one's files and the
+block's own declarations of its derived source, and the build chains each
+subcell's rows, expansion (`expand` given its `part`) and drawing, a
+`Layout` of the block's whole circuit masked by its part, from those files
+alone; the block's steps then read its derived source, the subcells' parts
+(`called_parts`) and their cells (`subcells`), which its rows of cells
+place (decisions/routing.md, "A diagram's subcells are drawn by chains of
+their own, ...").
+
 A step fails at the diagram's places: the front end's diagnostics and the
 expansion's refusals as those programs render them, the rows' errors,
 which name the diagram's line, and a conflict of the lowering's with each
@@ -142,11 +152,17 @@ class Diagram:
     # drawing step draws by its script mode, a function of its own
     # (ledare/layout/procedural/script_layout.py, `drawn_on`).
     script: bool = False
+    # The subcell whose derived source `path` is, by its def's name, if it
+    # is one (stick_format.md, "Subcells"), which its diagnostics name, as
+    # the front end and the expansion name it.
+    subcell: str = ""
 
     @property
     def name(self) -> str:
-        """Its file's name, which its diagnostics name."""
-        return self.path.name
+        """What its diagnostics name: its file's name, or a subcell's derived
+        source's subcell, "compensation", as the front end and the
+        expansion name it ("compensation:4")."""
+        return self.subcell or self.path.name
 
     @property
     def kind(self) -> str:
@@ -246,6 +262,36 @@ def _run(
     return ran
 
 
+# The name of the block's own layout's derived source where it isn't the
+# diagram itself, byte for byte, as in a diagram with subcells, which its
+# sources and diagnostics name, "layout:17", as a subcell's derived source
+# is named by its def, "compensation:4": a format's word, which no subcell
+# may take as its name, and no file of the block's; the front end's
+# `ROOT` (expansion/stick_declarations.rs), which names it so.
+ROOT = "layout"
+
+# The name under which the front end writes the block's own layout's derived
+# source, before `declarations` names it as the front end named it in its
+# sources: no diagram's, whose name ends in `.stk`, nor `ROOT`.
+_WRITTEN = ".derived"
+
+
+@dataclass(frozen=True)
+class Subcells:
+    """Where the front end writes what each subcell's chain and the block's
+    own read, as the build gives them (stick_format.md, "Subcells"):
+    `directory`, of each subcell's files, `level_1/<def>/`; `parts`, of
+    their parts alone, at the same paths, which the block's own steps read,
+    so that an edit of a subcell that changes neither its part nor its
+    cells reruns none of them; and `source`, the directory of the block's
+    own layout's derived source, which its later steps read in the
+    diagram's place (`derived_source`)."""
+
+    directory: Path
+    parts: Path
+    source: Path
+
+
 def declarations(
     programs: Programs,
     diagram: Diagram,
@@ -253,6 +299,7 @@ def declarations(
     output: Path,
     statements: Path,
     subcell_depth: int = 1,
+    subcells: Subcells | None = None,
 ) -> None:
     """Step 1: the rows' declarations of `diagram` in `variant`, a binary
     `ledare.rows.Declarations`, written to `output`, and the statements
@@ -262,18 +309,72 @@ def declarations(
     where the diagram fails in the variant. `subcell_depth` is the block's
     (`ledare_block`'s `subcell_depth`), the levels of subcells that its
     diagram may nest, 1 where a subcell calls none (stick_format.md,
-    "Subcells")."""
-    ran = _run(
-        programs.declarations,
-        diagram,
-        programs,
-        variant,
+    "Subcells"). Without `subcells`, a diagram with a subcell fails, as one
+    that nothing draws subcells of.
+
+    Given `subcells`, as the build gives them, the front end writes each
+    subcell's files there, and the block's own declarations and statements
+    of its derived source, which it writes into `Subcells.source`; then
+    each part that the block's own layout calls is copied apart
+    (`Subcells.parts`). The front end names the derived source in its
+    declarations' sources and in what it refuses of it, decided before it
+    declares it: as the diagram where it is the diagram itself, byte for
+    byte, as a diagram without subcells or a note is, so that the steps
+    after read the same bytes and name the diagram's own lines; else, as a
+    diagram with subcells, `ROOT`, its lines being no lines of the file's,
+    so that no step names the file at a line that holds another statement.
+    Its file takes that name, by the same comparison, from which the steps
+    after read it (`derived_source`)."""
+    flags = [
         f"--output={output}",
         f"--statements={statements}",
         f"--subcell-depth={subcell_depth}",
-    )
+    ]
+    if subcells is not None:
+        subcells.source.mkdir(parents=True, exist_ok=True)
+        flags += [
+            f"--subcells={subcells.directory}",
+            f"--source={subcells.source / _WRITTEN}",
+        ]
+    ran = _run(programs.declarations, diagram, programs, variant, *flags)
     if ran.returncode:
         raise DiagramError("declarations", diagram.block, ran.stdout)
+    if subcells is None:
+        return
+    written = subcells.source / _WRITTEN
+    itself = written.read_bytes() == diagram.path.read_bytes()
+    written.rename(subcells.source / (diagram.path.name if itself else ROOT))
+    called_parts(subcells.directory, subcells.parts)
+
+
+def derived_source(directory: Path) -> Path:
+    """The block's own layout's derived source in `directory`, as
+    `declarations` writes it (`Subcells.source`): its one file, named as
+    the diagram or `ROOT`. A ValueError for a directory of more or none."""
+    found = sorted(directory.iterdir())
+    if len(found) != 1:
+        raise ValueError(
+            f"{directory}: the block's own layout's derived source is its one file, "
+            f"not {len(found)}"
+        )
+    return found[0]
+
+
+def called_parts(directory: Path, parts: Path) -> None:
+    """Copies the part of each subcell that the front end wrote in
+    `directory`, `level_1/<def>/part.binpb`, to the same path in `parts`,
+    which it makes: what the block's own steps read of its subcells beside
+    their cells (`subcells`), as `place_rows`, `stick_expand` and `draw`
+    read the parts of `level_1` of the directory that they are given. A
+    directory without `level_1` gives an empty `parts`."""
+    parts.mkdir(parents=True, exist_ok=True)
+    level = directory / "level_1"
+    if not level.is_dir():
+        return
+    for at in sorted(level.iterdir()):
+        copy = parts / "level_1" / at.name
+        copy.mkdir(parents=True)
+        (copy / "part.binpb").write_bytes((at / "part.binpb").read_bytes())
 
 
 def subcells(directory: Path, cells: Path) -> list[placement_pb2.Subcell]:
@@ -355,6 +456,8 @@ def expand(
     rows: Path,
     output: Path,
     text: Path | None = None,
+    part: Path | None = None,
+    subcells: Path | None = None,
 ) -> None:
     """Step 3: `stick_expand` on `diagram` in `variant`, on the rows placed,
     `rows`: its `Expanded`, in binary, written to `output`, and as text to
@@ -363,7 +466,10 @@ def expand(
     rows. Where it expands, what it prints is printed, the cells' pins that
     no symmetry statement gives an image as placed, at their places
     (`Expanded.unpaired`), which Bazel shows as the action's output: listed,
-    never failing."""
+    never failing. A derived source (stick_format.md, "Subcells") is
+    expanded given a subcell's part, `part`, or the directory of the parts
+    of the subcells that the block's own layout calls, `subcells`, as
+    `stick_expand` takes them (`--part`, `--subcells`)."""
     ran = _run(
         programs.expand,
         diagram,
@@ -372,6 +478,8 @@ def expand(
         f"--rows={rows}",
         f"--output={output}",
         *([f"--text={text}"] if text is not None else []),
+        *([f"--part={part}"] if part is not None else []),
+        *([f"--subcells={subcells}"] if subcells is not None else []),
     )
     if ran.returncode:
         raise DiagramError("expansion", diagram.block, ran.stdout)

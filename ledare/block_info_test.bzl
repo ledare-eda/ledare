@@ -49,6 +49,7 @@ def _block_info_test_impl(ctx):
     if info.diagram:
         asserts.equals(env, info.diagram.file.short_path, info.layout, "a diagram's block's layout is its diagram")
         asserts.equals(env, tuple(ctx.attr.diagram_pdks or info.processes), info.diagram.pdks, "a diagram is typed by its block's processes")
+        asserts.equals(env, ctx.attr.subcell_depth, info.diagram.subcell_depth, "the levels of a diagram's subcells, its block's")
     asserts.equals(env, ctx.attr.layout_script or None, info.layout_script.file.short_path if info.layout_script else None)
     if info.layout_script:
         asserts.equals(env, info.layout_script.file.short_path, info.layout, "a script's block's layout is its script")
@@ -147,6 +148,9 @@ block_info_test = analysistest.make(
         # Python sources that what depends on the block must import.
         "sources": attr.string_list(mandatory = True),
         "spec": attr.string(mandatory = True),
+        # The levels of the stick diagram's subcells, checked where the
+        # block has a diagram; a variant's are its block's.
+        "subcell_depth": attr.int(default = 1),
         # The symmetry test's schedule, as `simulations`.
         "symmetry_simulations": attr.string(mandatory = True),
         # Dict from a check to why it has nothing to read in the block.
