@@ -308,7 +308,7 @@ layout(
     layers that it leaves open turn with it, so its pins lie across where they
     stood upright, at its sides, and a parent's tracks land on them there, and a
     rail pin that the turn stands upright is crossed by a wire and continued by
-    nothing, as a turned cell's is (see [Rows of cells](#rows-of-cells)); its
+    a column, as a turned cell's is (see [Rows of cells](#rows-of-cells)); its
     axis, if it has one, lies across, so it stands by its box's middle, and a
     `mirror_x` of its placer lists those of its pins that have no image, which
     may be some or none, as pins that stand at each other's mirror places still
@@ -1170,9 +1170,40 @@ rail pin parts its route into two runs, one each side of it, and so does a
 continuation's end at a pin that it doesn't continue, where the route goes on at
 its own width, narrower than the rail: a column in brackets with sets whose
 first and last contacts two such runs hold can't land among them, and is
-refused. A rail pin that a quarter turn stands upright is crossed by a wire,
-which joins it where it passes, and continued by nothing yet: a column, which
-would continue it, takes no pin.
+refused.
+
+A rail pin that a quarter turn stands upright is crossed by a wire, which joins
+it where it passes, and continued by a column on its own layer that stands on it
+(above), as a route continues one that lies across: each piece of the column
+above the rail runs up from the rail's top end, and each below it down from its
+bottom end, as wide as the rail is across and on its middle line, as far as the
+column's end, the next such rail pin that it stands on, or a pin on its own
+layer that it stands on and doesn't continue. So, with the stage turned a
+quarter,
+
+```python
+columns = [
+    left_end(stage),
+    s_col := column("s", layer = "m1", to = ["top", "bottom"], pin = True),
+    right_end(stage),
+],
+rows = [
+    stage := cells("X1", turned = {"X1": 90}),
+],
+straps = [
+    strap("s", [contacts(stage, "s"), s_col], layer = "m1"),
+],
+```
+
+takes the stage's s rail on at its own width to the cell's top and bottom edges,
+and `pin = True` makes each of the two sides a pin. The column continues the
+rail only where it stands on it at one join alone and no wire's piece meets it
+there: where a wire crosses the rail at the column's join, the column stands on
+the pin at its own width, as on any pin. A column that stands on such a rail
+alone, with nothing above or below it, is refused, and so is one with a `width`
+of its own that continues one, as the rail sets its width. Each run of such a
+column stands at its own rail's middle, so an order takes each run, and a
+`most_gap` of the column is refused.
 
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
@@ -2309,18 +2340,19 @@ left_of(inner(contact_set(right(r3), "vss")), outb_right),
 ```
 
 Each contact is held against what stands for the column at its row, its run,
-whose place across stands for all of it, or its join at the row, without their
-pads; a column that has neither in its frame's lines, as one between two frames
-whose joins are all in the other, is held by its piece, or else by each of its
-joins, wherever they are. The column stands clear of what holds the contact up,
-on every layer, as the contact is an obstacle on each: so such a `left_of` takes
-no `layers`, and an m3 column is held beside an m1 contact. It is no order that
-the written order binds, so nothing refuses one against the wires' own orders; a
-contradiction is the solve's conflict. Order a column against the contacts on
-the far side of it from its own: held between two supports, each an obstacle on
-every layer, it is held clear of both, which may push it away from its own
-contacts. `above` takes no contacts, as the rows place them, nor does `left_of`
-between two sets.
+whose place across stands for all of it, or each run that reaches the row of a
+column that a continued upright rail parts, or its join at the row, without
+their pads; a column that has neither in its frame's lines, as one between two
+frames whose joins are all in the other, is held by its piece, or else by each
+of its joins, wherever they are. The column stands clear of what holds the
+contact up, on every layer, as the contact is an obstacle on each: so such a
+`left_of` takes no `layers`, and an m3 column is held beside an m1 contact. It
+is no order that the written order binds, so nothing refuses one against the
+wires' own orders; a contradiction is the solve's conflict. Order a column
+against the contacts on the far side of it from its own: held between two
+supports, each an obstacle on every layer, it is held clear of both, which may
+push it away from its own contacts. `above` takes no contacts, as the rows place
+them, nor does `left_of` between two sets.
 
 `a` and `b` in `least_gap` and `exact_gap` are two bands that are neighbours in
 `rows`, tracks aside, or two frames that are neighbours in `frames`. Without a
@@ -2329,10 +2361,13 @@ rules allow. A gap statement whose length is `None` doesn't exist in that
 variant.
 
 `a` and `b` in `most_gap` are two columns of one frame, whose centre lines stand
-at most `length` nm apart: it holds a place that the lowering's objective
-doesn't prefer, as a pair of steps near the frame's axis. A column and its image
-under a statement that pairs both stand twice their distance from the axis
-apart, so a distance from the axis needs no word of its own, and the
+at most `length` nm apart, each running straight: a column that continues
+upright rails of cells, which parts it into runs that each stand at their rail's
+middle, has no one centre line, and is refused (see
+[Rows of cells](#rows-of-cells)). The bound holds a place that the lowering's
+objective doesn't prefer, as a pair of steps near the frame's axis. A column and
+its image under a statement that pairs both stand twice their distance from the
+axis apart, so a distance from the axis needs no word of its own, and the
 correspondence carries the bound to the images, which need no `most_gap` of
 their own. The bound may be loose: it need only be less than the distance at the
 next place, so a round figure holds where the PDK's least would. It keeps

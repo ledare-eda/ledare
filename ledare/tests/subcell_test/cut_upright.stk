@@ -1,0 +1,78 @@
+"""
+    Ledare's fixture of a subcell's rail that a quarter turn stands upright: `railed`, M1 below a
+    tap rail of s exported to both of its edges, one pin from edge to edge, placed alone in a row of
+    cells of the block's own layout, turned 90, where a column on m1 stands on the upright rail and
+    continues it from its ends to the block's top and bottom edges, at its width.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def railed():
+    """
+        M1, of one finger, below a tap rail of s, one pin from edge to edge: d, g and s cross the
+        cut.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(tap, m),
+                    d_col := column(
+                        "d",
+                        width = pin_width,
+                        to = "top",
+                        pin = "top",
+                        why = """
+                            the block's vias land on the pins from m4 by via3, and the lowering
+                            holds a via's pad within the pin: on sky130A 330 nm, via2's pad from m2;
+                            on gf180mcuD both pads are 280 nm across, m3's least, as drawn.stk's
+                        """,
+                    ),
+                    g_col := column("g", width = pin_width, to = "bottom", pin = "bottom"),
+                    right_end(tap, m),
+                ],
+                rows = [
+                    tap := rail("s", contacts(m, "s"), to = ["left", "right"], pin = True),
+                    t_d := track(wire("d", contacts(m, "d"), d_col)),
+                    m := row("M1", sd = "up"),
+                    t_g := track(wire("g", gate(m, "g"), g_col)),
+                ],
+            ),
+        ],
+        statements = [
+            single_cuts(["d", "g"]),
+            leave_open("m4", "m5", why = "the block's tracks join its pins over it on m4"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(a),
+                s_col := column("s", layer = "m1", to = ["top", "bottom"], pin = True),
+                right_end(a),
+            ],
+            rows = [
+                a := cells(
+                    railed(),
+                    turned = {"railed": 90},
+                    above = [
+                        t_a := track(
+                            wire("d", contacts(a, "d"), layer = "m4", to = ["left"], pin = True),
+                            wire("g", contacts(a, "g"), layer = "m4", to = ["right"], pin = True),
+                        ),
+                    ],
+                ),
+            ],
+            straps = [
+                strap("s", [contacts(a, "s"), s_col], layer = "m1"),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "g"]),
+    ],
+)

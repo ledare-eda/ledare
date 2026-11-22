@@ -2041,8 +2041,8 @@ its own axis, its x = 0, where its part has one, its rows' real one, as a
 block's cell does where its module declares pairs. Turned a quarter, it stands
 as a child block's cell does: its pins, its bound by layer, its abutting edges
 and its open layers turn with it, a rail pin that the turn stands upright is
-crossed by a wire on a track and continued by nothing, as a turned cell's is ("A
-wire or a strap on a cell's rail pin's own layer continues the rail from its
+crossed by a wire on a track and continued by a column, as a turned cell's is
+("A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, ..."), and its axis, which then lies across, leaves it standing by its
 box's middle, its row with no axis, so that a `mirror_x` lists those of its pins
 that have no image, as it lists a turned cell's; the flatten turns its records
@@ -6590,50 +6590,81 @@ their layer).
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, each piece on either side of it marked `continues`, as far as the route's
 end, the next rail pin that it takes, or a pin on its own layer that it doesn't
-continue; a rail pin that stands upright is crossed.** A pin that spans its cell
-edge to edge, a contact of kind `RAIL`, lying across (`Contact.upright` unset),
-that a route takes on its own layer with no column rising from it, is the rail
-that the lowering continues ("A wire that continues a rail continues a tap row's
-rail or a row of cells' rail pin, ..."): the expansion makes a pin at each end
-of it that a piece needs, its source the rail's contact,
-`<route>/<contact>.left_end` and `.right_end`, and no pin of its own, which
-nothing would meet; each piece left of the rail runs leftward from its left end,
-or from the end of the piece before that continues it, each right of it
-rightward from its right end, through the columns and the vias between, as a tap
-row's rail is taken on to the columns beyond its ends (`joins.rs`), and a piece
-between two rail pins continues the left one up to a pin at the right one's left
-end, as two stages side by side join their rails on m1. A pin on the route's own
-layer that it doesn't continue, a terminal's or an upright rail pin's, ends a
-continuation: the lowering takes a pin at the start of a piece that continues a
-rail for that rail, so the pieces beyond it, up to the next rail pin, are plain,
-at the route's own width. The expansion finds the route's straight runs by the
-lowering's own rule, the crate `straight_runs`'s, on its pieces as the lowering
-sizes them, a continued piece as wide as its rail is across: so the rail parts
-the route into two runs, and a continuation's end at a pin that it doesn't
-continue parts it again, where the route goes on at its own width. `pin = True`
-exports each run whole, the orders take each, and a column landed in brackets
-among the route's sets between two nodes that two runs hold is refused at the
-column, as the lowering finds a landing's run by its two nodes (`Via.on`). A
-route that takes a rail pin alone, with nothing beyond it, is refused, as one
-that takes a terminal alone is. A rail pin that a quarter turn stands upright is
-crossed by a wire on a track, which joins it at a pin where it passes, and
-continued by nothing, as the lowering continues an upright rail up or down alone
-and no column takes a pin. *Rejected:* a keyword that asks for the continuation
-(a route on a rail pin's own layer means nothing else, and a plain piece from
-the pin is the unmarked wire that the lowering's entry rejects); a piece through
-the rail, across the cell (the rail is the cell's metal, which the parent
-doesn't draw again, and the lowering continues a rail from its ends); a piece
-between two rail pins continuing each from its own end to a point between (two
-continuations would meet at a point that neither rail holds, its place the
-lowering's choice for nothing); refusing two rail pins on one route (two stages
-side by side join their rails so); a continuation through a terminal on its
-layer, its pieces marked beyond it (the lowering refuses a continued piece that
-starts at a pin of no rail, and one across an upright rail); a landing narrowed
-to one of the runs that a rail parts (which one, the text doesn't say); runs
-found by the pieces' shared ends alone (a continuation's end parts a run where
-its width changes, which the lowering's runs hold and the expansion's wouldn't,
-so a landing, a pin or an order would name a run that the lowering doesn't
-have).
+continue; a rail pin that stands upright is crossed by a wire and continued so
+by a column.** A pin that spans its cell edge to edge, a contact of kind `RAIL`,
+lying across (`Contact.upright` unset), that a route takes on its own layer with
+no column rising from it, is the rail that the lowering continues ("A wire that
+continues a rail continues a tap row's rail or a row of cells' rail pin, ..."):
+the expansion makes a pin at each end of it that a piece needs, its source the
+rail's contact, `<route>/<contact>.left_end` and `.right_end`, and no pin of its
+own, which nothing would meet; each piece left of the rail runs leftward from
+its left end, or from the end of the piece before that continues it, each right
+of it rightward from its right end, through the columns and the vias between, as
+a tap row's rail is taken on to the columns beyond its ends (`joins.rs`), and a
+piece between two rail pins continues the left one up to a pin at the right
+one's left end, as two stages side by side join their rails on m1. A pin on the
+route's own layer that it doesn't continue, a terminal's or an upright rail
+pin's, ends a continuation: the lowering takes a pin at the start of a piece
+that continues a rail for that rail, so the pieces beyond it, up to the next
+rail pin, are plain, at the route's own width. The expansion finds the route's
+straight runs by the lowering's own rule, the crate `straight_runs`'s, on its
+pieces as the lowering sizes them, a continued piece as wide as its rail is
+across: so the rail parts the route into two runs, and a continuation's end at a
+pin that it doesn't continue parts it again, where the route goes on at its own
+width. `pin = True` exports each run whole, the orders take each, and a column
+landed in brackets among the route's sets between two nodes that two runs hold
+is refused at the column, as the lowering finds a landing's run by its two nodes
+(`Via.on`). A route that takes a rail pin alone, with nothing beyond it, is
+refused, as one that takes a terminal alone is. A rail pin that a quarter turn
+stands upright (`Contact.upright` set) is crossed by a wire on a track, which
+joins it at a pin where it passes, and continued by a column, as the lowering
+continues an upright rail up or down alone: a column on its own layer that
+stands on it ("A column on its run's own layer stands on a row of cells' pin,
+..."), at one station alone and with no run's piece there, continues it from its
+ends, as a route continues one that lies across, up from a pin at its top end,
+`<column>/<contact>.top_end`, and down from one at its bottom end,
+`.bottom_end`, the station's pin becoming the first of them, each piece above or
+below it marked, through the column's joins, as far as its end, the next such
+rail pin, a piece between two continuing the lower one up to a pin at the upper
+one's bottom end, or a pin on its layer that it stands on and doesn't continue;
+`pin = True` exports each straight run, as the lowering finds them with a
+continued piece as wide as the rail; a column that stands on the rail alone,
+with nothing above or below it, is refused, and so is one with a `width` of its
+own, as a strap of its own width is that continues a rail. The column is made
+before the runs that make its stations, so the expansion continues the rail once
+they are made, on the column's pieces in place (`upright.rs`). Each of its runs
+stands where its rail does, the lowering anchoring it at the rail's middle, so
+the written orders and the withins take each run against what overlaps it in
+height, and a `left_of` statement takes each run, while a `most_gap` of such a
+column is refused at the statement, as it has no one centre line to hold ("The
+expansion states the written order as the graph's orders of the things' own
+runs, ..."), and the frame's index lists both of a rail's end pins among the
+column's nodes, top to bottom. Nothing lands among a column's nodes by `Via.on`,
+so no landing is refused across its runs. *Rejected:* a keyword that asks for
+the continuation (a route on a rail pin's own layer means nothing else, and a
+plain piece from the pin is the unmarked wire that the lowering's entry
+rejects); a piece through the rail, across the cell (the rail is the cell's
+metal, which the parent doesn't draw again, and the lowering continues a rail
+from its ends); a piece between two rail pins continuing each from its own end
+to a point between (two continuations would meet at a point that neither rail
+holds, its place the lowering's choice for nothing); refusing two rail pins on
+one route (two stages side by side join their rails so); a continuation through
+a terminal on its layer, its pieces marked beyond it (the lowering refuses a
+continued piece that starts at a pin of no rail, and one across an upright
+rail); a landing narrowed to one of the runs that a rail parts (which one, the
+text doesn't say); runs found by the pieces' shared ends alone (a continuation's
+end parts a run where its width changes, which the lowering's runs hold and the
+expansion's wouldn't, so a landing, a pin or an order would name a run that the
+lowering doesn't have); continuing an upright rail pin that a wire crosses too,
+at the column's station (the station is one node, the wire's stop and the
+column's, which the continuation moves to the rail's end, off the wire's track);
+a pin of the rail's own at the station besides the end pins (nothing would meet
+it, which the lowering refuses as a terminal's pin); the continuation made with
+the column's segments, before its stations (only the run that makes a station
+knows that it is a rail pin on the column's own metal); the column's first piece
+standing for all of it in its orders, as for a straight column (its runs stand
+at their rails' middles, so another column may stand left of one run and within
+another's width, or a run may stand beyond the order that the first passes).
 
 **A tap row's rail taken on beyond its row is a wire that continues it, to each
 column that it reaches beyond its end and to the cell's edge that its `to`
@@ -7807,13 +7838,17 @@ from the `Variant`, ..."): of two columns, on each layer where their metal
 overlaps, a piece of each where both run on it, or a join on it against the
 other's piece where its run reaches the join's height, a column's run reaching
 from its highest join or edge in its frame to its lowest, whatever joins of
-another frame stand between; of a column outside a band's ends, but one
-unordered against the band, its piece against the row's bound, or a tap's rail
-for metal on m1, as a picture's `_obstacle_for`; of every two tracks of a frame,
-on each layer where both have wires, the first piece of each wire there, or its
-one stop, every pair; and each track against the nearest band above and below
-it, as the rows keep their order, a track in `rows` against its neighbours there
-and one of a row's `above` or `below`, which may lie over its row, against the
+another frame stand between, and of a column that a continued upright rail parts
+into runs, each run, reaching from its own highest node to its lowest, against
+those of the other's that overlap it in height, as each stands where its rail
+does ("A wire or a strap on a cell's rail pin's own layer continues the rail
+from its ends, ..."); of a column outside a band's ends, but one unordered
+against the band, its piece against the row's bound, or a tap's rail for metal
+on m1, as a picture's `_obstacle_for`; of every two tracks of a frame, on each
+layer where both have wires, the first piece of each wire there, or its one
+stop, every pair; and each track against the nearest band above and below it, as
+the rows keep their order, a track in `rows` against its neighbours there and
+one of a row's `above` or `below`, which may lie over its row, against the
 nearest band beyond the row on each side, and against each strap between things
 side by side on that band's line, which stands at the band's height, in the same
 order. A bound order keeps the two items' own shapes apart (`SpatialOrder.own`),
@@ -7865,10 +7900,11 @@ whole set or the parts that hold them, which the expansion checks on the placed
 rows, and `resolve` on the text where `over` names the whole set and the run
 joins some of its parts outside the brackets. `left_of` between a column and a
 set or a part states one `SpatialOrder`, `LEFT_TO_RIGHT`, for each contact,
-labelled by the statement: the column's run's piece at the set's row, or its
-join where it has no piece, or where it has neither in its frame's lines, as a
-column between two frames joined only in the other, its piece or each of its
-joins in any frame, without their pads (`own`), against the contact's support
+labelled by the statement: the column's run's piece at the set's row, each run
+that reaches the row of a column that a continued rail parts, or its join where
+it has no piece, or where it has neither in its frame's lines, as a column
+between two frames joined only in the other, its piece or each of its joins in
+any frame, without their pads (`own`), against the contact's support
 (`native.<contact>`, `Role::SUPPORT`), which the expansion selects by its row,
 role, net and rectangle, the contact's region, never by its name's spelling
 ("The expansion names what it makes of the graph and the statements from the
@@ -8300,10 +8336,12 @@ pitch, where its probe held each pair of steps at most 340 and 280 nm apart, or
 both at 600 nm up to 6 µm, and drew the cell that the orders draw, every track
 and column in its place. The expansion states one distance for each statement
 (orders.rs, `distances`): of each column, its run's first piece, a vertical
-segment whose x is its centre line's, as the run is straight, or where it has no
-run its join, a via or a junction, or else the row of cells' pin that it stands
-on, whose point the distance holds within its terminal; named and labelled by
-the statement's text, which the lowering's reasons quote. It takes no image: a
+segment whose x is its centre line's, as the run is straight (one that a
+continued upright rail parts into runs, each at its rail's middle, has no one
+centre line, and is refused at the statement), or where it has no run its join,
+a via or a junction, or else the row of cells' pin that it stands on, whose
+point the distance holds within its terminal; named and labelled by the
+statement's text, which the lowering's reasons quote. It takes no image: a
 correspondence that pairs both columns carries the bound to their images, as it
 carries a `left_of` against contacts. `resolve` refuses a column named twice,
 two columns of two frames, and a length under 0; a length of `None` removes it

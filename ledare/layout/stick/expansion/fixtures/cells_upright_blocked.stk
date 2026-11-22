@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                up := column("vss", layer = "m1", to = ["top", "bottom"], pin = True),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells("X1", turned = {"X1": 90}),
+                lower := cells(
+                    "X2",
+                    turned = {"X2": 90},
+                    below = [
+                        t := track(
+                            wire("vss", [contacts(lower, "vss"), up], layer = "m1", to = ["right"]),
+                        ),
+                    ],
+                ),
+            ],
+            straps = [
+                strap("vss", [contacts(upper, "vss"), up], layer = "m1"),
+            ],
+        ),
+    ],
+)

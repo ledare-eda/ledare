@@ -79,15 +79,17 @@ never drawn again. Its tracks lie over a cell on the layers that the child
 leaves open (`leave_open`) and land on its pins, which the rows give as
 contacts, as a parent's metal over a child on a layer that the child fills fails
 `finish` ([Fill](#fill)). A child's pin that spans its cell from edge to edge is
-a rail, which a wire on its layer continues
-([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)). Ledare's
-fixtures are `ledare/tests/stick_block_test`'s `parent_drawn`, a diagram that
-places the fixture's own diagram block, `drawn_opened`, which leaves m4 and m5
-open, its three ports' tracks on m4 over it, each pinned from edge to edge;
-`grandparent_drawn`, a diagram that places `parent_drawn` twice side by side and
-continues each of its m4 rails from one to the other; and `placing`, a diagram
-that places `drawn_railed`, whose source's pin is an m2 rail, four times in two
-mirrored rows of cells,
+a rail, which a wire on its layer continues where it lies across, and a column
+on its layer where a quarter turn stands it upright
+([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), as
+`tapping_upright` and `subcell_test`'s `cut_upright` continue a turned child's
+and a turned subcell's. Ledare's fixtures are `ledare/tests/stick_block_test`'s
+`parent_drawn`, a diagram that places the fixture's own diagram block,
+`drawn_opened`, which leaves m4 and m5 open, its three ports' tracks on m4 over
+it, each pinned from edge to edge; `grandparent_drawn`, a diagram that places
+`parent_drawn` twice side by side and continues each of its m4 rails from one to
+the other; and `placing`, a diagram that places `drawn_railed`, whose source's
+pin is an m2 rail, four times in two mirrored rows of cells,
 `cells("X1 | X2", mirrored = ["X1"], turned = ["X1", "X2"])` above
 `cells("X3 | X4", mirrored = ["X3"])`, the upper pair flipped top to bottom, its
 tracks over each row on m4, its wires on m2 continuing the cells' rails, and a

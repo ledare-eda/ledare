@@ -2458,6 +2458,166 @@ refused: cells_unordered_short.stk:6:17: `up` stands on one of `strips`'s pins o
                 up := column(
                 ^^^^^^^^^^^^^
 
+== cells_upright.stk
+nodes:
+  boundary up.top on m1 side TOP
+  boundary up.bottom on m1 side BOTTOM
+  pin up/stages.X2.vss.top_end source stages.X2.vss native_area off
+  pin up/stages.X2.vss.bottom_end source stages.X2.vss native_area off
+segments:
+  up/stages.X2.vss.top_end-top on m1: up/stages.X2.vss.top_end up to up.top, continues
+  up/stages.X2.vss.bottom_end-bottom on m1: up/stages.X2.vss.bottom_end down to up.bottom, continues
+accesses:
+exports:
+  vss at up/stages.X2.vss.top_end-top, its whole straight run
+  vss at up/stages.X2.vss.bottom_end-bottom, its whole straight run
+withins:
+  left_end(stages), up, right_end(stages)/up/stages.X2.vss.top_end-top: up/stages.X2.vss.top_end-top within row.stages, by its points, labelled left_end(stages), up, right_end(stages)
+  left_end(stages), up, right_end(stages)/up/stages.X2.vss.bottom_end-bottom: up/stages.X2.vss.bottom_end-bottom within row.stages, by its points, labelled left_end(stages), up, right_end(stages)
+provenance:
+  up.top: cells_upright.stk:6:17: the end of `up` at the cell's top edge
+  up.bottom: cells_upright.stk:6:17: the end of `up` at the cell's bottom edge
+  up/stages.X2.vss.top_end: cells_upright.stk:13:31: the pin at the top end of one of `stages`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/stages.X2.vss.bottom_end: cells_upright.stk:13:31: the pin at the bottom end of one of `stages`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/stages.X2.vss.top_end-top: cells_upright.stk:6:17: a piece of `up`, which continues one of `stages`'s pins of "vss" upward
+  up/stages.X2.vss.bottom_end-bottom: cells_upright.stk:6:17: a piece of `up`, which continues one of `stages`'s pins of "vss" downward
+  left_end(stages), up, right_end(stages)/up/stages.X2.vss.top_end-top: cells_upright.stk:6:17: the hold of `up` within the width of `stages`, as `columns` writes it between the band's ends
+  left_end(stages), up, right_end(stages)/up/stages.X2.vss.bottom_end-bottom: cells_upright.stk:6:17: the hold of `up` within the width of `stages`, as `columns` writes it between the band's ends
+  native.stages.X2.vss: cells_upright.stk:10:17: the support of one of `stages`'s pins of "vss", as the rows place it
+  native.stages.X2.vdd: cells_upright.stk:10:17: the support of one of `stages`'s pins of "vdd", as the rows place it
+  native.stages.X2.a: cells_upright.stk:10:17: the support of one of `stages`'s pins of "mid", as the rows place it
+  native.stages.X2.y.0: cells_upright.stk:10:17: the support of one of `stages`'s pins of "tail", as the rows place it
+  native.stages.X2.y.1: cells_upright.stk:10:17: the support of one of `stages`'s pins of "tail", as the rows place it
+  row.stages: cells_upright.stk:10:17: the bound of `stages`, as the rows place it
+  metal.stages.X2.0: cells_upright.stk:10:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_upright.stk:10:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_upright.stk:10:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+
+== cells_upright_alone.stk
+refused: cells_upright_alone.stk:6:17: `up` stands on one of `stages`'s pins of "vss", a cell's rail pin that stands upright, alone, on its own metal, m1, so it continues the rail nowhere: a column that continues a rail runs on from it to a line above or below it or to an edge in its `to`
+                up := column("vss", layer = "m1"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_upright_between.stk
+nodes:
+  boundary up.top on m1 side TOP
+  boundary up.bottom on m1 side BOTTOM
+  pin up/upper.X1.vss.top_end source upper.X1.vss native_area off
+  pin up/lower.X2.vss.top_end source lower.X2.vss native_area off
+  pin up/upper.X1.vss.bottom_end source upper.X1.vss native_area off
+  pin up/lower.X2.vss.bottom_end source lower.X2.vss native_area off
+segments:
+  up/upper.X1.vss.top_end-top on m1: up/upper.X1.vss.top_end up to up.top, continues
+  up/lower.X2.vss.top_end-upper.X1.vss.bottom_end on m1: up/lower.X2.vss.top_end up to up/upper.X1.vss.bottom_end, continues
+  up/lower.X2.vss.bottom_end-bottom on m1: up/lower.X2.vss.bottom_end down to up.bottom, continues
+accesses:
+exports:
+  vss at up/upper.X1.vss.top_end-top, its whole straight run
+  vss at up/lower.X2.vss.top_end-upper.X1.vss.bottom_end, its whole straight run
+  vss at up/lower.X2.vss.bottom_end-bottom, its whole straight run
+withins:
+  left_end(upper), up, right_end(upper)/up/upper.X1.vss.top_end-top: up/upper.X1.vss.top_end-top within row.upper, by its points, labelled left_end(upper), up, right_end(upper)
+  left_end(upper), up, right_end(upper)/up/lower.X2.vss.top_end-upper.X1.vss.bottom_end: up/lower.X2.vss.top_end-upper.X1.vss.bottom_end within row.upper, by its points, labelled left_end(upper), up, right_end(upper)
+  left_end(lower), up, right_end(lower)/up/lower.X2.vss.top_end-upper.X1.vss.bottom_end: up/lower.X2.vss.top_end-upper.X1.vss.bottom_end within row.lower, by its points, labelled left_end(lower), up, right_end(lower)
+  left_end(lower), up, right_end(lower)/up/lower.X2.vss.bottom_end-bottom: up/lower.X2.vss.bottom_end-bottom within row.lower, by its points, labelled left_end(lower), up, right_end(lower)
+provenance:
+  up.top: cells_upright_between.stk:6:17: the end of `up` at the cell's top edge
+  up.bottom: cells_upright_between.stk:6:17: the end of `up` at the cell's bottom edge
+  up/upper.X1.vss.top_end: cells_upright_between.stk:14:31: the pin at the top end of one of `upper`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/lower.X2.vss.top_end: cells_upright_between.stk:15:31: the pin at the top end of one of `lower`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/upper.X1.vss.bottom_end: cells_upright_between.stk:14:31: the pin at the bottom end of one of `upper`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/lower.X2.vss.bottom_end: cells_upright_between.stk:15:31: the pin at the bottom end of one of `lower`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/upper.X1.vss.top_end-top: cells_upright_between.stk:6:17: a piece of `up`, which continues one of `upper`'s pins of "vss" upward
+  up/lower.X2.vss.top_end-upper.X1.vss.bottom_end: cells_upright_between.stk:6:17: a piece of `up`, which continues one of `lower`'s pins of "vss" upward
+  up/lower.X2.vss.bottom_end-bottom: cells_upright_between.stk:6:17: a piece of `up`, which continues one of `lower`'s pins of "vss" downward
+  left_end(upper), up, right_end(upper)/up/upper.X1.vss.top_end-top: cells_upright_between.stk:6:17: the hold of `up` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(upper), up, right_end(upper)/up/lower.X2.vss.top_end-upper.X1.vss.bottom_end: cells_upright_between.stk:6:17: the hold of `up` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), up, right_end(lower)/up/lower.X2.vss.top_end-upper.X1.vss.bottom_end: cells_upright_between.stk:6:17: the hold of `up` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(lower), up, right_end(lower)/up/lower.X2.vss.bottom_end-bottom: cells_upright_between.stk:6:17: the hold of `up` within the width of `lower`, as `columns` writes it between the band's ends
+  native.upper.X1.vss: cells_upright_between.stk:10:17: the support of one of `upper`'s pins of "vss", as the rows place it
+  native.upper.X1.vdd: cells_upright_between.stk:10:17: the support of one of `upper`'s pins of "vdd", as the rows place it
+  native.upper.X1.a: cells_upright_between.stk:10:17: the support of one of `upper`'s pins of "bias", as the rows place it
+  native.upper.X1.y.0: cells_upright_between.stk:10:17: the support of one of `upper`'s pins of "mid", as the rows place it
+  native.upper.X1.y.1: cells_upright_between.stk:10:17: the support of one of `upper`'s pins of "mid", as the rows place it
+  row.upper: cells_upright_between.stk:10:17: the bound of `upper`, as the rows place it
+  metal.upper.X1.0: cells_upright_between.stk:10:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.1: cells_upright_between.stk:10:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.2: cells_upright_between.stk:10:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  native.lower.X2.vss: cells_upright_between.stk:11:17: the support of one of `lower`'s pins of "vss", as the rows place it
+  native.lower.X2.vdd: cells_upright_between.stk:11:17: the support of one of `lower`'s pins of "vdd", as the rows place it
+  native.lower.X2.a: cells_upright_between.stk:11:17: the support of one of `lower`'s pins of "mid", as the rows place it
+  native.lower.X2.y.0: cells_upright_between.stk:11:17: the support of one of `lower`'s pins of "tail", as the rows place it
+  native.lower.X2.y.1: cells_upright_between.stk:11:17: the support of one of `lower`'s pins of "tail", as the rows place it
+  row.lower: cells_upright_between.stk:11:17: the bound of `lower`, as the rows place it
+  metal.lower.X2.0: cells_upright_between.stk:11:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.1: cells_upright_between.stk:11:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.2: cells_upright_between.stk:11:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+
+== cells_upright_blocked.stk
+nodes:
+  boundary up.top on m1 side TOP
+  boundary up.bottom on m1 side BOTTOM
+  pin up@t source lower.X2.vss native_area off
+  boundary t.vss.right on m1 side RIGHT
+  pin up/upper.X1.vss.top_end source upper.X1.vss native_area off
+  pin up/upper.X1.vss.bottom_end source upper.X1.vss native_area off
+segments:
+  up/upper.X1.vss.top_end-top on m1: up/upper.X1.vss.top_end up to up.top, continues
+  up/upper.X1.vss.bottom_end-t on m1: up/upper.X1.vss.bottom_end down to up@t, continues
+  up/bottom-t on m1: up.bottom up to up@t
+  t.vss/lower.X2.vss-right on m1: up@t right to t.vss.right
+accesses:
+exports:
+  vss at up/upper.X1.vss.top_end-top, its whole straight run
+  vss at up/upper.X1.vss.bottom_end-t, its whole straight run
+  vss at up/bottom-t, its whole straight run
+orders:
+  above(upper, t)/up/upper.X1.vss.top_end/t.vss/lower.X2.vss-right: up/upper.X1.vss.top_end above t.vss/lower.X2.vss-right, own, labelled above(upper, t)
+  above(upper, t)/row.upper/t.vss/lower.X2.vss-right: row.upper above t.vss/lower.X2.vss-right, own, labelled above(upper, t)
+withins:
+  left_end(upper), up, right_end(upper)/up/upper.X1.vss.top_end-top: up/upper.X1.vss.top_end-top within row.upper, by its points, labelled left_end(upper), up, right_end(upper)
+  left_end(upper), up, right_end(upper)/up/upper.X1.vss.bottom_end-t: up/upper.X1.vss.bottom_end-t within row.upper, by its points, labelled left_end(upper), up, right_end(upper)
+  left_end(lower), up, right_end(lower)/up/upper.X1.vss.bottom_end-t: up/upper.X1.vss.bottom_end-t within row.lower, by its points, labelled left_end(lower), up, right_end(lower)
+provenance:
+  up.top: cells_upright_blocked.stk:6:17: the end of `up` at the cell's top edge
+  up.bottom: cells_upright_blocked.stk:6:17: the end of `up` at the cell's bottom edge
+  up@t: cells_upright_blocked.stk:16:42: the pin of `up` on one of `lower`'s pins of "vss", which it stands on on its own metal, m1
+  t.vss.right: cells_upright_blocked.stk:16:29: the end of the wire of "vss" on `t` at the cell's right edge
+  up/upper.X1.vss.top_end: cells_upright_blocked.stk:22:31: the pin at the top end of one of `upper`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/upper.X1.vss.bottom_end: cells_upright_blocked.stk:22:31: the pin at the bottom end of one of `upper`'s pins of "vss", a cell's rail pin that stands upright, which `up` continues
+  up/upper.X1.vss.top_end-top: cells_upright_blocked.stk:6:17: a piece of `up`, which continues one of `upper`'s pins of "vss" upward
+  up/upper.X1.vss.bottom_end-t: cells_upright_blocked.stk:6:17: a piece of `up`, which continues one of `upper`'s pins of "vss" downward
+  up/bottom-t: cells_upright_blocked.stk:6:17: a piece of `up`
+  t.vss/lower.X2.vss-right: cells_upright_blocked.stk:16:29: a piece of the wire of "vss" on `t`
+  above(upper, t)/up/upper.X1.vss.top_end/t.vss/lower.X2.vss-right: cells_upright_blocked.stk:15:25: the order of `t` below the strap strap.vss.upper-up, which stands at the height of `upper`, the nearest band above its row `lower`
+  above(upper, t)/row.upper/t.vss/lower.X2.vss-right: cells_upright_blocked.stk:15:25: the order of `t` below `upper`, the nearest band above its row `lower`
+  left_end(upper), up, right_end(upper)/up/upper.X1.vss.top_end-top: cells_upright_blocked.stk:6:17: the hold of `up` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(upper), up, right_end(upper)/up/upper.X1.vss.bottom_end-t: cells_upright_blocked.stk:6:17: the hold of `up` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(lower), up, right_end(lower)/up/upper.X1.vss.bottom_end-t: cells_upright_blocked.stk:6:17: the hold of `up` within the width of `lower`, as `columns` writes it between the band's ends
+  native.upper.X1.vss: cells_upright_blocked.stk:10:17: the support of one of `upper`'s pins of "vss", as the rows place it
+  native.upper.X1.vdd: cells_upright_blocked.stk:10:17: the support of one of `upper`'s pins of "vdd", as the rows place it
+  native.upper.X1.a: cells_upright_blocked.stk:10:17: the support of one of `upper`'s pins of "bias", as the rows place it
+  native.upper.X1.y.0: cells_upright_blocked.stk:10:17: the support of one of `upper`'s pins of "mid", as the rows place it
+  native.upper.X1.y.1: cells_upright_blocked.stk:10:17: the support of one of `upper`'s pins of "mid", as the rows place it
+  row.upper: cells_upright_blocked.stk:10:17: the bound of `upper`, as the rows place it
+  metal.upper.X1.0: cells_upright_blocked.stk:10:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.1: cells_upright_blocked.stk:10:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.2: cells_upright_blocked.stk:10:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  native.lower.X2.vss: cells_upright_blocked.stk:11:17: the support of one of `lower`'s pins of "vss", as the rows place it
+  native.lower.X2.vdd: cells_upright_blocked.stk:11:17: the support of one of `lower`'s pins of "vdd", as the rows place it
+  native.lower.X2.a: cells_upright_blocked.stk:11:17: the support of one of `lower`'s pins of "mid", as the rows place it
+  native.lower.X2.y.0: cells_upright_blocked.stk:11:17: the support of one of `lower`'s pins of "tail", as the rows place it
+  native.lower.X2.y.1: cells_upright_blocked.stk:11:17: the support of one of `lower`'s pins of "tail", as the rows place it
+  row.lower: cells_upright_blocked.stk:11:17: the bound of `lower`, as the rows place it
+  metal.lower.X2.0: cells_upright_blocked.stk:11:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.1: cells_upright_blocked.stk:11:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.2: cells_upright_blocked.stk:11:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+
+== cells_upright_most_gap.stk
+refused: cells_upright_most_gap.stk:20:9: `up` continues a cell's rail pin that stands upright, which parts it into runs that each stand at their rail's middle, so it has no one centre line that `most_gap` could hold: bound a column that runs straight
+        most_gap(up, c, 2000, why = "a column that an upright rail parts, refused"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_vertical.stk
 nodes:
   pin top.X7.l source top.X7.l native_area off

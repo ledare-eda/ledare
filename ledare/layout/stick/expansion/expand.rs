@@ -30,7 +30,11 @@
 //!   where things join it, top to bottom, and on to the edges in its `to`:
 //!   within a frame in the order of its lines, and between two frames, whose
 //!   heights the text doesn't relate, in the order that an `above` between
-//!   two of its joins states, without which it is refused;
+//!   two of its joins states, without which it is refused; and where it
+//!   stands on a cell's rail pin that stands upright on its own metal, with
+//!   no run's piece there, the rail continued from its ends (`continues`),
+//!   each piece above and below it continuing it, as a wire's run continues
+//!   one that lies across ([`upright`], made once the runs are);
 //! - of a rail, each contact that it takes strapped on metal 1 to it, each
 //!   column within its ends landed on it by a via at its pin, and each
 //!   column beyond an end reached by its metal 1 taken on from that end
@@ -80,8 +84,8 @@
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
 //! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
-//! | A pin at an end of a cell's rail pin that a wire or a strap continues | the wire or strap, `/`, the rows' name of the contact, `.left_end` or `.right_end` | `t_vss.vss/stages.X1.vss.left_end` |
-//! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a continued rail pin's end by its rows' name and `.left_end` or `.right_end`, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top`, `t_vss.vss/stages.X1.vss.left_end-left` |
+//! | A pin at an end of a cell's rail pin that a wire, a strap or a column continues | the wire, strap or column, `/`, the rows' name of the contact, `.left_end` or `.right_end`, or of an upright one `.top_end` or `.bottom_end` | `t_vss.vss/stages.X1.vss.left_end`, `up/stages.X2.vss.top_end` |
+//! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a continued rail pin's end by its rows' name and `.left_end`, `.right_end`, `.top_end` or `.bottom_end`, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top`, `t_vss.vss/stages.X1.vss.left_end-left`, `up/stages.X2.vss.bottom_end-bottom` |
 //! | A within, of a strap's landing at its rail's end | its label, the end in the diagram's words, `/`, and its via | `right_end(ground)/strap.vss.ground-ground2/ground` |
 //! | A within, of a column written within a band's ends | its label, the band's ends and the column as `columns` writes them, `/`, and its run's piece, or its join, a via or a junction, where it has none | `left_end(tail), tail_col, right_end(tail)/tail_col/t_tail-top` |
 //! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
@@ -126,6 +130,8 @@ mod run;
 mod stations;
 #[path = "symmetry.rs"]
 mod symmetry;
+#[path = "upright.rs"]
+mod upright;
 #[path = "written.rs"]
 mod written;
 
@@ -264,7 +270,9 @@ pub fn expand_freeing(
             Entry::Strap(strap) => expander.strap(strap),
         }
     }
+    let upright = expander.upright_stands();
     expander.check_flush();
+    expander.continue_upright(upright);
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
     }
@@ -476,7 +484,13 @@ pub(crate) struct Expander<'a> {
 /// with the index in `chain` of its upper node, the lower one after it.
 pub(crate) struct ColumnMade {
     chain: Vec<(String, Option<Id>)>,
+    /// Each node's part of a piece's name, as `chain`.
+    keys: Vec<String>,
     pieces: Vec<(String, usize)>,
+    /// Its straight runs, top to bottom, each its pieces' indices, as the
+    /// lowering finds them: all of its pieces, but where it continues a
+    /// cell's rail pin that stands upright, which parts it ([`upright`]).
+    runs: Vec<Vec<usize>>,
 }
 
 /// What a strap between things side by side made: its name, the bands on

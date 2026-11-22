@@ -5,7 +5,9 @@
 //! - **A column** is a segment up from each place where something joins it
 //!   to the next above, top to bottom by the lines' heights
 //!   ([`crate::lines`]), and on to a boundary at each edge of its `to`
-//!   (`Design.boundary`).
+//!   (`Design.boundary`); its pieces on a cell's rail pin that stands
+//!   upright, which it continues, are rewritten once the runs are made
+//!   ([`super::upright`]).
 //! - **A rail** straps each contact of a `contacts` join on metal 1 to a
 //!   pin of its own on the rail, straight up or down, as a picture's rail
 //!   straps are (`_rail_straps`); lands each column within its ends by a
@@ -278,7 +280,13 @@ impl<'a> Expander<'a> {
                     .iter()
                     .map(|(node, _, line)| (node.clone(), *line))
                     .collect(),
+                keys: chain.iter().map(|(_, key, _)| key.clone()).collect(),
                 pieces: pieces.clone(),
+                runs: if pieces.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![(0..pieces.len()).collect()]
+                },
             },
         );
         let Some(pin) = &column.pin else {

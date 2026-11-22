@@ -128,14 +128,17 @@ struct Metal {
     layers: BTreeSet<String>,
 }
 
-/// A column's metal in its frame's lines: its layer; its run, a piece that
-/// stands for all of its pieces, from the highest place that it reaches to
-/// the lowest, an edge above or below every line; each join of its frame
-/// at its line's place; and each pin of the graph that it stands on there,
-/// a row of cells' pin on the column's own metal.
+/// A column's metal in its frame's lines: its layer; its runs, top to
+/// bottom, each a piece that stands for all of the run's pieces, from the
+/// highest place that the run reaches to the lowest, an edge above or below
+/// every line, as the lowering finds the column's straight runs: one, but
+/// where the column continues a cell's rail pin that stands upright, which
+/// parts it into runs that each stand where their rail does; each join of
+/// its frame at its line's place; and each pin of the graph that it stands
+/// on there, a row of cells' pin on the column's own metal.
 struct ColumnMetal {
     layer: String,
-    run: Option<(String, isize, isize)>,
+    runs: Vec<(String, isize, isize)>,
     joins: Vec<(Metal, isize)>,
     pins: Vec<(String, isize)>,
 }
@@ -391,21 +394,19 @@ impl<'a> Expander<'a> {
     }
 
     /// The metal of `column` in its frame's lines, as the front end reads a
-    /// column's ([`ColumnMetal`]): its run from its highest join or edge of
-    /// its frame to its lowest, whatever joins of another frame stand
-    /// between, as the column is straight; and its joins of its frame.
+    /// column's ([`ColumnMetal`]): each of its runs from its highest join or
+    /// edge of its frame to its lowest, whatever joins of another frame
+    /// stand between, as a run is straight; and its joins of its frame.
     fn column_metal(&self, column: Id) -> Option<ColumnMetal> {
         let made = self.columns_made.get(&column)?;
         let &(frame, _) = self.lines.column.get(&column)?;
         let c = self.variant.column(column);
-        let mut places: Vec<isize> = Vec::new();
         let mut joins = Vec::new();
         let mut pins = Vec::new();
         for (node, line) in &made.chain {
             let Some(at) = line.and_then(|line| self.place_in(frame, line)) else {
                 continue;
             };
-            places.push(at);
             if self.has_node(node) {
                 joins.push((self.node_metal(node), at));
             }
@@ -413,23 +414,27 @@ impl<'a> Expander<'a> {
                 pins.push((node.clone(), at));
             }
         }
-        if c.to.contains(&Edge::Top) {
-            places.push(-1);
-        }
-        if c.to.contains(&Edge::Bottom) {
-            places.push(isize::MAX / 2);
-        }
-        let run = match (
-            made.pieces.first(),
-            places.iter().min(),
-            places.iter().max(),
-        ) {
-            (Some((piece, _)), Some(&top), Some(&bottom)) => Some((piece.clone(), top, bottom)),
-            _ => None,
+        // A node's place: its line's in the frame, or of a boundary, the
+        // edge above every line or below it; `None` in another frame.
+        let place = |i: usize| match made.chain[i].1 {
+            Some(line) => self.place_in(frame, line),
+            None if i == 0 && c.to.contains(&Edge::Top) => Some(-1),
+            None => Some(isize::MAX / 2),
         };
+        let runs = made
+            .runs
+            .iter()
+            .filter_map(|run| {
+                let (&first, &last) = (run.first()?, run.last()?);
+                let (piece, upper) = &made.pieces[first];
+                let lower = made.pieces[last].1 + 1;
+                let places: Vec<isize> = (*upper..=lower).filter_map(place).collect();
+                Some((piece.clone(), *places.iter().min()?, *places.iter().max()?))
+            })
+            .collect();
         Some(ColumnMetal {
             layer: c.layer.clone(),
-            run,
+            runs,
             joins,
             pins,
         })
@@ -500,9 +505,47 @@ impl<'a> Expander<'a> {
         false
     }
 
+    /// Whether two columns' runs, `a`'s over the places `x` and `b`'s over
+    /// `y`, meet at one line alone and are joined there, so that they face
+    /// nowhere else: where a path of one run's pieces leads from the first's
+    /// join there to the second's, in the order written, the pieces, each of
+    /// positive length in its direction, stand them in order. So too two
+    /// that stand there on one cell's pin on their own metal, each its
+    /// station a pin of the graph's on it, which the pin's metal joins and
+    /// holds both within it. Two joins that are only both on a run's metal,
+    /// as two landings among the sets in its brackets, no path of pieces
+    /// orders, so their order is stated.
+    fn runs_meet_joined(
+        &self,
+        a: &ColumnMetal,
+        b: &ColumnMetal,
+        x: (isize, isize),
+        y: (isize, isize),
+    ) -> bool {
+        let (top, bottom) = (x.0.max(y.0), x.1.min(y.1));
+        if top != bottom {
+            return false;
+        }
+        let at = |c: &ColumnMetal| -> Vec<String> {
+            c.joins
+                .iter()
+                .filter(|(_, p)| *p == top)
+                .map(|(m, _)| m.name.clone())
+                .collect()
+        };
+        let (ja, jb) = (at(a), at(b));
+        let pin = |node: &String| self.flush_stations.get(node);
+        ja.iter().any(|x| {
+            jb.iter()
+                .any(|y| self.piece_orders(x, y) || (pin(x).is_some() && pin(x) == pin(y)))
+        })
+    }
+
     /// The items of two columns' metal that face each other on `layer` at
-    /// overlapping heights: their runs where both run on the layer, but two
-    /// that meet at one line alone, where a path of a run's pieces leads from
+    /// overlapping heights: their runs where both run on the layer, each run
+    /// of a column that a continued rail parts into runs against those of
+    /// the other's that overlap it in height, but two that meet at one line
+    /// alone, where a path of a run's pieces leads from
     /// the first's join to the second's, which orders them, or where both
     /// stand on one cell's pin on their own metal; else a
     /// join on it of one against the other's run, where the run reaches the
@@ -524,7 +567,13 @@ impl<'a> Expander<'a> {
     /// pin nodes before the terminal stands for them. `None` where nothing of
     /// either faces the other there.
     fn facing_on(&self, a: &ColumnMetal, b: &ColumnMetal, layer: &str) -> Option<Facing> {
-        let run = |c: &ColumnMetal| c.run.clone().filter(|_| c.layer == layer);
+        let runs = |c: &ColumnMetal| -> Vec<(String, isize, isize)> {
+            if c.layer == layer {
+                c.runs.clone()
+            } else {
+                Vec::new()
+            }
+        };
         let joins = |c: &ColumnMetal| -> Vec<(String, isize)> {
             c.joins
                 .iter()
@@ -532,65 +581,54 @@ impl<'a> Expander<'a> {
                 .map(|(m, at)| (m.name.clone(), *at))
                 .collect()
         };
-        let (ra, rb) = (run(a), run(b));
-        if let (Some((x, t1, b1)), Some((y, t2, b2))) = (&ra, &rb) {
-            // Two runs that meet at one line alone, where a path of one run's
-            // pieces leads from the first's join there to the second's, in the
-            // order written: the pieces, each of positive length in its
-            // direction, stand them in order, and their runs face nowhere
-            // else. So too two that stand there on one cell's pin on their
-            // own metal, each its station a pin of the graph's on it, which
-            // the pin's metal joins and holds both within it. Two joins that
-            // are only both on a run's metal, as two landings among the sets
-            // in its brackets, no path of pieces orders, so their order is
-            // stated.
-            let (top, bottom) = ((*t1).max(*t2), (*b1).min(*b2));
-            if top == bottom {
-                let at = |c: &ColumnMetal| -> Vec<String> {
-                    c.joins
-                        .iter()
-                        .filter(|(_, p)| *p == top)
-                        .map(|(m, _)| m.name.clone())
-                        .collect()
-                };
-                let (ja, jb) = (at(a), at(b));
-                let pin = |node: &String| self.flush_stations.get(node);
-                let joined = ja.iter().any(|x| {
-                    jb.iter()
-                        .any(|y| self.piece_orders(x, y) || (pin(x).is_some() && pin(x) == pin(y)))
-                });
-                if joined {
-                    return Some(Facing::default());
+        let (ra, rb) = (runs(a), runs(b));
+        // Of a column that a continued rail parts into runs, each run faces
+        // those of the other's that overlap it in height alone, as each
+        // stands where its rail does.
+        let parted = ra.len() > 1 || rb.len() > 1;
+        if !ra.is_empty() && !rb.is_empty() {
+            let mut pairs = Vec::new();
+            let mut overlapped = false;
+            for (x, t1, b1) in &ra {
+                for (y, t2, b2) in &rb {
+                    if parted && t1.max(t2) > b1.min(b2) {
+                        continue;
+                    }
+                    overlapped = true;
+                    if !self.runs_meet_joined(a, b, (*t1, *b1), (*t2, *b2)) {
+                        pairs.push((x.clone(), y.clone()));
+                    }
                 }
             }
+            if !overlapped {
+                return None;
+            }
             return Some(Facing {
-                pairs: vec![(x.clone(), y.clone())],
+                pairs,
                 terminals: Vec::new(),
             });
         }
         let mut candidates: Vec<(String, String)> = Vec::new();
-        match (&ra, &rb) {
-            (Some((x, top, bottom)), None) => {
-                for (y, at) in joins(b) {
-                    if *top <= at && at <= *bottom {
-                        candidates.push((x.clone(), y));
-                    }
+        for (x, top, bottom) in &ra {
+            for (y, at) in joins(b) {
+                if *top <= at && at <= *bottom {
+                    candidates.push((x.clone(), y));
                 }
             }
-            (None, Some((y, top, bottom))) => {
-                for (x, at) in joins(a) {
-                    if *top <= at && at <= *bottom {
-                        candidates.push((x, y.clone()));
-                    }
+        }
+        for (y, top, bottom) in &rb {
+            for (x, at) in joins(a) {
+                if *top <= at && at <= *bottom {
+                    candidates.push((x, y.clone()));
                 }
             }
-            _ => {
-                let theirs = joins(b);
-                for (x, p) in joins(a) {
-                    for (y, q) in &theirs {
-                        if p == *q {
-                            candidates.push((x.clone(), y.clone()));
-                        }
+        }
+        if ra.is_empty() && rb.is_empty() {
+            let theirs = joins(b);
+            for (x, p) in joins(a) {
+                for (y, q) in &theirs {
+                    if p == *q {
+                        candidates.push((x.clone(), y.clone()));
                     }
                 }
             }
@@ -611,75 +649,73 @@ impl<'a> Expander<'a> {
             };
             let mut paired = false;
             let mut terminals: Vec<(String, String)> = Vec::new();
-            match (&ra, &rb) {
-                (Some((x, top, bottom)), None) => {
-                    for (y, at) in pins(b) {
-                        if *top <= at && at <= *bottom {
-                            if shares(a, &y) {
-                                return Some(Facing::default());
-                            }
-                            if !self.joined_on(x, &y, layer) {
-                                candidates.push((x.clone(), self.pin_terminal(&y)));
-                            }
-                            paired = true;
+            for (x, top, bottom) in &ra {
+                for (y, at) in pins(b) {
+                    if *top <= at && at <= *bottom {
+                        if shares(a, &y) {
+                            return Some(Facing::default());
                         }
+                        if !self.joined_on(x, &y, layer) {
+                            candidates.push((x.clone(), self.pin_terminal(&y)));
+                        }
+                        paired = true;
                     }
                 }
-                (None, Some((y, top, bottom))) => {
-                    for (x, at) in pins(a) {
-                        if *top <= at && at <= *bottom {
-                            if shares(b, &x) {
-                                return Some(Facing::default());
-                            }
-                            if !self.joined_on(&x, y, layer) {
-                                candidates.push((self.pin_terminal(&x), y.clone()));
-                            }
-                            paired = true;
+            }
+            for (y, top, bottom) in &rb {
+                for (x, at) in pins(a) {
+                    if *top <= at && at <= *bottom {
+                        if shares(b, &x) {
+                            return Some(Facing::default());
                         }
+                        if !self.joined_on(&x, y, layer) {
+                            candidates.push((self.pin_terminal(&x), y.clone()));
+                        }
+                        paired = true;
                     }
                 }
-                _ => {
-                    let ours: Vec<(String, isize, bool)> = joins(a)
-                        .into_iter()
-                        .map(|(n, p)| (n, p, false))
-                        .chain(pins(a).into_iter().map(|(n, p)| (n, p, true)))
-                        .collect();
-                    let theirs: Vec<(String, isize, bool)> = joins(b)
-                        .into_iter()
-                        .map(|(n, p)| (n, p, false))
-                        .chain(pins(b).into_iter().map(|(n, p)| (n, p, true)))
-                        .collect();
-                    for (x, p, x_pin) in &ours {
-                        for (y, q, y_pin) in &theirs {
-                            if p != q {
-                                continue;
-                            }
-                            paired = true;
-                            if *x_pin && *y_pin {
-                                if station(x).is_some() && station(x) == station(y) {
-                                    return Some(Facing::default());
-                                }
-                                terminals.push((x.clone(), y.clone()));
-                                continue;
-                            }
-                            // Joined on the layer's metal by the original
-                            // nodes, a strap's stops, which its pieces order;
-                            // the terminal stands for the pin only after.
-                            if self.joined_on(x, y, layer) {
-                                continue;
-                            }
-                            let x = if *x_pin {
-                                self.pin_terminal(x)
-                            } else {
-                                x.clone()
-                            };
-                            let y = if *y_pin {
-                                self.pin_terminal(y)
-                            } else {
-                                y.clone()
-                            };
-                            candidates.push((x, y));
+            }
+            if ra.is_empty() && rb.is_empty() {
+                let ours: Vec<(String, isize, bool)> = joins(a)
+                    .into_iter()
+                    .map(|(n, p)| (n, p, false))
+                    .chain(pins(a).into_iter().map(|(n, p)| (n, p, true)))
+                    .collect();
+                let theirs: Vec<(String, isize, bool)> = joins(b)
+                    .into_iter()
+                    .map(|(n, p)| (n, p, false))
+                    .chain(pins(b).into_iter().map(|(n, p)| (n, p, true)))
+                    .collect();
+                for (x, p, x_pin) in &ours {
+                    for (y, q, y_pin) in &theirs {
+                        if p != q {
+                            continue;
                         }
+                        paired = true;
+                        if *x_pin && *y_pin {
+                            if station(x).is_some() && station(x) == station(y) {
+                                return Some(Facing::default());
+                            }
+                            terminals.push((x.clone(), y.clone()));
+                            continue;
+                        }
+                        // Joined on the layer's metal by the original
+                        // nodes, a strap's stops, which its pieces order;
+                        // the terminal stands for the pin only after.
+                        if self.joined_on(x, y, layer) {
+                            continue;
+                        }
+                        let x = if *x_pin {
+                            self.pin_terminal(x)
+                        } else {
+                            x.clone()
+                        };
+                        let y = if *y_pin {
+                            self.pin_terminal(y)
+                        } else {
+                            y.clone()
+                        };
+                        candidates.push((x, y));
                     }
                 }
             }
@@ -803,28 +839,52 @@ impl<'a> Expander<'a> {
     }
 
     /// What of `column` stands for it against `band`, whose height it
-    /// reaches: its run, whose place across stands for all of it, or where
-    /// it has none, its join at the band.
-    fn end_item(&self, column: Id, band: Id) -> Option<Metal> {
-        let metal = self.column_metal(column)?;
-        let &(frame, _) = self.lines.column.get(&column)?;
+    /// reaches: its run, whose place across stands for all of it, or of a
+    /// column that a continued rail parts into runs, each run that reaches
+    /// the band's height, as each stands where its rail does; or where it
+    /// has none, its join at the band.
+    fn end_items(&self, column: Id, band: Id) -> Vec<Metal> {
+        let Some(metal) = self.column_metal(column) else {
+            return Vec::new();
+        };
+        let Some(&(frame, _)) = self.lines.column.get(&column) else {
+            return Vec::new();
+        };
         let at = self.place_in(frame, band);
-        match &metal.run {
-            Some((piece, ..)) => Some(Metal {
+        let reaching: Vec<&(String, isize, isize)> = metal
+            .runs
+            .iter()
+            .filter(|(_, top, bottom)| {
+                metal.runs.len() == 1 || at.is_some_and(|p| *top <= p && p <= *bottom)
+            })
+            .collect();
+        if !reaching.is_empty() {
+            return reaching
+                .into_iter()
+                .map(|(piece, ..)| Metal {
+                    name: piece.clone(),
+                    layers: [metal.layer.clone()].into(),
+                })
+                .collect();
+        }
+        if let Some((piece, ..)) = metal.runs.first() {
+            return vec![Metal {
                 name: piece.clone(),
                 layers: [metal.layer.clone()].into(),
-            }),
-            None => metal
-                .joins
-                .iter()
-                .find(|(_, p)| Some(*p) == at)
-                .map(|(join, _)| join.clone()),
+            }];
         }
+        metal
+            .joins
+            .iter()
+            .find(|(_, p)| Some(*p) == at)
+            .map(|(join, _)| join.clone())
+            .into_iter()
+            .collect()
     }
 
     /// A column against the end of a band whose height it reaches, or
     /// within its ends ([`Expander::within`]): its run or its join at the
-    /// band ([`Expander::end_item`]) left of the band's bound or right of
+    /// band ([`Expander::end_items`]) left of the band's bound or right of
     /// it. A column that the band's rail is taken on to beyond its end
     /// takes no order, as the rail's own metal joins it there.
     fn end_order(&mut self, column: Id, band: Id, against: Against) {
@@ -835,12 +895,17 @@ impl<'a> Expander<'a> {
         if self.taken_on(column, band) {
             return;
         }
+        for item in self.end_items(column, band) {
+            self.end_order_item(column, band, against, &item);
+        }
+    }
+
+    /// One order of [`Expander::end_order`], of `item`, a run or a join of
+    /// `column`.
+    fn end_order_item(&mut self, column: Id, band: Id, against: Against, item: &Metal) {
         let variant = self.variant;
-        let Some(item) = self.end_item(column, band) else {
-            return;
-        };
         let range = variant.thing(column).range;
-        let Some(object) = self.obstacle(band, &item, range, "an order") else {
+        let Some(object) = self.obstacle(band, item, range, "an order") else {
             return;
         };
         let (items, label, side) = match against {
@@ -877,7 +942,7 @@ impl<'a> Expander<'a> {
     /// stands for what holds the contact up on every layer, so with no
     /// layers, as the column's metal and the contact's share none. What
     /// stands for the column is what stands for it against the set's row
-    /// ([`Expander::end_item`]), its run's piece, whose place across stands
+    /// ([`Expander::end_items`]), its runs' pieces, whose places across stand
     /// for all of it, or its join at the row, without their pads (`own`);
     /// where it has neither, what stands for it in any frame
     /// ([`Expander::column_items`]). Labelled by the statement.
@@ -892,10 +957,10 @@ impl<'a> Expander<'a> {
         let Some(contacts) = self.contact_set(set) else {
             return;
         };
-        let items: Vec<Metal> = match self.end_item(column, set.of.band) {
-            Some(item) => vec![item],
-            None => self.column_items(column),
-        };
+        let mut items: Vec<Metal> = self.end_items(column, set.of.band);
+        if items.is_empty() {
+            items = self.column_items(column);
+        }
         if items.is_empty() {
             let message = format!(
                 "the expansion makes nothing of {} that the statement {} could order: a fault \
@@ -951,7 +1016,9 @@ impl<'a> Expander<'a> {
 
     /// What stands for `column` across x wherever it stands: its first
     /// piece, whose place across stands for all of it, as the column is
-    /// straight; where it has none, each of its joins, of every frame. A
+    /// straight, or of a column that a continued rail parts into runs, each
+    /// run's first piece; where it has none, each of its joins, of every
+    /// frame. A
     /// column between two frames may have its only joins in the frame
     /// beside its own, or a variant's `when` leave it none in its own, which
     /// its metal in its frame's lines ([`Expander::column_metal`]) leaves
@@ -960,11 +1027,16 @@ impl<'a> Expander<'a> {
         let Some(made) = self.columns_made.get(&column) else {
             return Vec::new();
         };
-        if let Some((piece, _)) = made.pieces.first() {
-            return vec![Metal {
-                name: piece.clone(),
-                layers: [self.variant.column(column).layer.clone()].into(),
-            }];
+        if !made.runs.is_empty() {
+            return made
+                .runs
+                .iter()
+                .filter_map(|run| run.first())
+                .map(|&k| Metal {
+                    name: made.pieces[k].0.clone(),
+                    layers: [self.variant.column(column).layer.clone()].into(),
+                })
+                .collect();
         }
         made.chain
             .iter()
@@ -990,10 +1062,15 @@ impl<'a> Expander<'a> {
     /// stands within its terminal, a cell's, which the row holds within its
     /// ends, and a within holds no pin.
     fn within(&mut self, column: Id, band: Id) {
+        for item in self.end_items(column, band) {
+            self.within_item(column, band, item);
+        }
+    }
+
+    /// One within of [`Expander::within`], of `item`, a run or a join of
+    /// `column`.
+    fn within_item(&mut self, column: Id, band: Id, item: Metal) {
         let variant = self.variant;
-        let Some(item) = self.end_item(column, band) else {
-            return;
-        };
         if self.is_pin(&item.name) {
             return;
         }
@@ -1416,9 +1493,11 @@ impl<'a> Expander<'a> {
 
     /// What of thing `id` has metal on `layer` that a statement orders on
     /// `side`: of its pieces on the layer, which stand in one line, the one
-    /// nearest that side, with its ends' pads, and every other join of it
-    /// with metal on the layer, an interior one's too; of a track, each
-    /// wire's.
+    /// nearest that side, with its ends' pads, or of a column that a
+    /// continued rail parts into runs, ordered left or right, the first
+    /// piece on the layer of each run, as each stands where its rail does;
+    /// and every other join of it with metal on the layer, an interior
+    /// one's too; of a track, each wire's.
     fn facing(&self, id: Id, side: Side, layer: &str) -> Vec<Metal> {
         if let Def::Track(track) = &self.variant.thing(id).def {
             return track
@@ -1449,13 +1528,30 @@ impl<'a> Expander<'a> {
             Side::Right if !column => on.last(),
             _ => on.first(),
         };
-        if let Some(piece) = piece {
+        let parted = self
+            .columns_made
+            .get(&id)
+            .filter(|made| column && made.runs.len() > 1)
+            .filter(|_| matches!(side, Side::Left | Side::Right));
+        let chosen: Vec<&String> = match parted {
+            Some(made) => made
+                .runs
+                .iter()
+                .filter_map(|run| {
+                    run.iter()
+                        .map(|&k| &made.pieces[k].0)
+                        .find(|p| on.iter().any(|q| q == p))
+                })
+                .collect(),
+            None => piece.copied().into_iter().collect(),
+        };
+        for piece in chosen {
             // The piece holds its ends' pads, which the order keeps with it.
-            if let Some(s) = self.graph.segments.iter().find(|s| s.name == **piece) {
+            if let Some(s) = self.graph.segments.iter().find(|s| s.name == *piece) {
                 found.retain(|m| m.name != s.start && m.name != s.end);
             }
             found.push(Metal {
-                name: (*piece).clone(),
+                name: piece.clone(),
                 layers: [layer.to_string()].into(),
             });
         }
@@ -1468,13 +1564,33 @@ impl<'a> Expander<'a> {
     /// or a row of cells' pin that it stands on, held at most `length` nm
     /// apart across x by their points, named and labelled by the
     /// statement's text, which the lowering's reasons quote (stick_format.md,
-    /// "Stating a choice").
+    /// "Stating a choice"); refused at the statement where a column is one
+    /// that a continued upright rail parts into runs, which has no one
+    /// centre line.
     pub(super) fn distances(&mut self) {
         let variant = self.variant;
         for statement in &variant.statements {
             let StatementKind::MostGap { a, b, length } = statement.kind else {
                 continue;
             };
+            // A column that a continued rail parts into runs, each standing
+            // where its rail does, has no one centre line for the bound.
+            let parted: Vec<Id> = [a, b]
+                .into_iter()
+                .filter(|c| self.columns_made.get(c).is_some_and(|m| m.runs.len() > 1))
+                .collect();
+            for column in &parted {
+                let message = format!(
+                    "{} continues a cell's rail pin that stands upright, which parts it into \
+                     runs that each stand at their rail's middle, so it has no one centre line \
+                     that `most_gap` could hold: bound a column that runs straight",
+                    variant.name(*column)
+                );
+                self.fail(statement.range, message);
+            }
+            if !parted.is_empty() {
+                continue;
+            }
             let (first, second) = (self.distance_item(a), self.distance_item(b));
             for (column, item) in [(a, &first), (b, &second)] {
                 if item.is_some() {

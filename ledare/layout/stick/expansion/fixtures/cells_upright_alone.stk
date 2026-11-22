@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                up := column("vss", layer = "m1"),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells("X2", turned = {"X2": 90}),
+            ],
+            straps = [
+                strap("vss", [contacts(stages, "vss"), up], layer = "m1"),
+            ],
+        ),
+    ],
+)

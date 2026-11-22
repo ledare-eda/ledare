@@ -101,6 +101,7 @@ rust_library(
         "statements.rs",
         "stations.rs",
         "symmetry.rs",
+        "upright.rs",
         "written.rs",
     ],
     crate_root = "lib.rs",
@@ -576,7 +577,9 @@ rust_test(
 # bands' ends; a column over a part of a set and columns ordered against
 # a part's supports; the cuts of a wire's joins on parts of a set; and
 # the cuts of straps' landings on rails; and step 4's row of cells, a track
-# over it, its rails continued, a continuation stopped at a terminal, a
+# over it, its rails continued, a continuation stopped at a terminal, an
+# upright rail continued by a column, between two such rails and stopped at
+# one that a wire crosses, a
 # track kept off a child's reserved metal, columns beyond rows of cells'
 # ends and columns standing on a cell's pin on their own metal; and a
 # column unordered against a row, on a gate via less than half its width
@@ -626,6 +629,9 @@ _LOWERED = [
     "cells_unordered_across",
     "cells_unordered_beside",
     "cells_unordered_open",
+    "cells_upright",
+    "cells_upright_between",
+    "cells_upright_blocked",
     "centroids_off_middle",
     "centroids_unlike",
     "clear",

@@ -150,6 +150,17 @@ drawing step lowers it.
   cell's to the other's;
 - cells_through.stk: a cell's rail continued on its metal to another
   cell's terminal there, and no further, the piece beyond no continuation;
+- cells_upright.stk: X2 turned a quarter, its vss rail standing upright on
+  m1, which a column on m1 continues from its top end to the cell's top
+  edge and from its bottom end to the bottom edge, as wide as the rail is
+  across and on its middle line;
+- cells_upright_between.stk: X1 and X2 turned a quarter in two rows, one
+  above the other, a column on m1 standing on both upright vss rails: the
+  piece between them continues the lower one up to the upper one's bottom
+  end, at the lower rail's width and on its middle line;
+- cells_upright_blocked.stk: the same with X2's rail crossed by a wire on
+  m1 where the column stands on it: X1's rail continued down to that pin
+  and no further, the column below it plain, at its own width;
 - cells_reserved.stk: a track on m3 between two pins deep inside a child
   that fills m3, which its order above the row keeps off the child's
   reserved metal, so that the lowering refuses it, naming the order;
@@ -456,6 +467,9 @@ _CELLS = (
     "cells_layers",
     "cells_lowered",
     "cells_through",
+    "cells_upright",
+    "cells_upright_between",
+    "cells_upright_blocked",
     "cells_reserved",
     "cells_over_terminal",
     "cells_outside_ends",
@@ -2535,6 +2549,107 @@ class LoweredTest(unittest.TestCase):
         for run in runs:
             self.assertTrue(run & exported, f"{sorted(run)} is no pin")
 
+    def test_a_column_continues_a_cells_upright_rail_at_its_width(self) -> None:
+        # X2 turned a quarter, its vss rail upright on m1: the column on m1
+        # that stands on it is the rail continued, up from its top end past
+        # the row's top edge and down from its bottom end past its bottom
+        # edge, each piece as wide as the rail is across, on its middle
+        # line, and reaching the rail's own end within it by the rail's
+        # width, as the lowering starts a continuation half its width
+        # within the end; each straight run is a pin.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_upright", pdk)
+                continued = {s.name: s.continues for s in graph.segments}
+                self.assertEqual(
+                    continued,
+                    {
+                        "up/stages.X2.vss.top_end-top": True,
+                        "up/stages.X2.vss.bottom_end-bottom": True,
+                    },
+                )
+                rail = self.rows.pins["stages.X2.vss"].rect
+                bound = self.rows.objects["row.stages"]
+                across = rail.x1 - rail.x0
+                self.assertGreater(rail.y1 - rail.y0, across)
+                x0, y0, x1, y1 = self.box("up/stages.X2.vss.top_end-top", "m1")
+                self.assertEqual((x0, x1, y0), (rail.x0, rail.x1, rail.y1 - across))
+                self.assertGreaterEqual(y1, bound.y1)
+                x0, y0, x1, y1 = self.box("up/stages.X2.vss.bottom_end-bottom", "m1")
+                self.assertEqual((x0, x1, y1), (rail.x0, rail.x1, rail.y0 + across))
+                self.assertLessEqual(y0, bound.y0)
+                exported = {e.segment for e in graph.exports if e.run}
+                self.assertEqual(exported, set(continued))
+
+    def source(self, graph: Graph, segment: str) -> str:
+        """The rail whose pin `segment` of `graph` starts at."""
+        (s,) = [s for s in graph.segments if s.name == segment]
+        (pin,) = [n for n in graph.nodes if isinstance(n, Pin) and n.name == s.start]
+        return pin.source
+
+    def test_a_piece_between_two_upright_rails_continues_the_lower_one(
+        self,
+    ) -> None:
+        # Two upright rails on one column: the piece between them runs up
+        # from the lower rail's top end to the upper one's bottom end,
+        # continuing the lower one, as wide as it and on its middle line;
+        # the pieces beyond continue each rail away from the other.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_upright_between", pdk)
+                way = {s.name: (s.direction, s.continues) for s in graph.segments}
+                between = "up/lower.X2.vss.top_end-upper.X1.vss.bottom_end"
+                self.assertEqual(
+                    way,
+                    {
+                        "up/upper.X1.vss.top_end-top": ("up", True),
+                        between: ("up", True),
+                        "up/lower.X2.vss.bottom_end-bottom": ("down", True),
+                    },
+                )
+                self.assertEqual(self.source(graph, between), "lower.X2.vss")
+                self.assertEqual(
+                    self.source(graph, "up/lower.X2.vss.bottom_end-bottom"),
+                    "lower.X2.vss",
+                )
+                upper = self.rows.pins["upper.X1.vss"].rect
+                lower = self.rows.pins["lower.X2.vss"].rect
+                across = lower.x1 - lower.x0
+                x0, y0, x1, y1 = self.box(between, "m1")
+                self.assertEqual((x0, x1, y0), (lower.x0, lower.x1, lower.y1 - across))
+                self.assertGreater(y1, upper.y0)
+
+    def test_a_continuation_of_an_upright_rail_stops_at_a_pin_that_it_crosses(
+        self,
+    ) -> None:
+        # X2's rail, which a wire crosses where the column stands on it, is
+        # no continuation's: X1's rail is continued down to its pin, as wide
+        # as X1's rail, and the column below it is plain, at its own width.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("cells_upright_blocked", pdk)
+                way = {
+                    s.name: (s.direction, s.continues)
+                    for s in graph.segments
+                    if s.name.startswith("up/")
+                }
+                down = "up/upper.X1.vss.bottom_end-t"
+                self.assertEqual(
+                    way,
+                    {
+                        "up/upper.X1.vss.top_end-top": ("up", True),
+                        down: ("down", True),
+                        "up/bottom-t": ("up", False),
+                    },
+                )
+                self.assertEqual(self.source(graph, down), "upper.X1.vss")
+                upper = self.rows.pins["upper.X1.vss"].rect
+                across = upper.x1 - upper.x0
+                x0, y0, x1, y1 = self.box(down, "m1")
+                self.assertEqual((x0, x1, y1), (upper.x0, upper.x1, upper.y0 + across))
+                x0, _, x1, _ = self.box("up/bottom-t", "m1")
+                self.assertLess(x1 - x0, across)
+
     def test_a_track_landed_on_its_rows_pin_by_a_via_on_its_layer_lowers_over_it(
         self,
     ) -> None:
@@ -3460,6 +3575,9 @@ def main() -> None:
         "--cells_flush_wide",
         "--cells_layers",
         "--cells_through",
+        "--cells_upright",
+        "--cells_upright_between",
+        "--cells_upright_blocked",
         "--cells_reserved",
         "--cells_over_terminal",
         "--cells_outside_ends",
