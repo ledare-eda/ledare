@@ -38,7 +38,7 @@ use crate::checks::all_straps;
 use crate::document::{self as doc, Document, Span, Spanned};
 use crate::edit::definitions_in;
 use crate::evaluate::Switches;
-use crate::facts::{DeviceKind, Facts};
+use crate::facts::Facts;
 use crate::variant::{self, Def, StatementKind, Variant};
 
 /// A subcell's part in a variant: a cut of its block's circuit
@@ -526,8 +526,7 @@ pub(crate) fn callees(variant: &Variant) -> Vec<String> {
 /// - a subcell states no `pins_at`, as its pins are its placer's to join,
 ///   at no edge of the block's; no row of cells, the block's or a
 ///   subcell's, turns a quarter one that draws a pair, itself or through
-///   the subcells that it calls, never, nor one that draws a MIM capacitor
-///   or a resistor so, whose turn its placer doesn't compose; and
+///   the subcells that it calls, never; and
 ///   it waives, by `allow_unrelated_conductors`, only a matched group that
 ///   it draws whole itself: a group that several diagrams draw, a subcell
 ///   and one that it calls among them, is the block's own layout's to
@@ -760,14 +759,13 @@ pub(crate) fn check_tree(
         }
     }
     // A subcell turned a quarter, in a row of cells of the block's own
-    // layout or of a subcell's, stands as a turned child block does, but
-    // for two, each by what its part owns, itself or through the subcells
-    // that it calls: one that draws a pair of the schematic's, for good,
-    // as the turn would lay the axis that it mirrors the pair about across
-    // the row's (proposals/stick_hierarchy.md, "Symmetry across a cut");
-    // and one that draws a MIM capacitor or a resistor, whose turn the flat
-    // cell records per device, a record that its placer doesn't compose
-    // with the subcell's turn (layout/subcells.py).
+    // layout or of a subcell's, stands as a turned child block does, its
+    // passives' turns composed with its own by its placer
+    // (layout/subcells.py), but one that draws a pair of the schematic's,
+    // itself or through the subcells that it calls, as its part owns what
+    // they own, is refused for good, as the turn would lay the axis that it
+    // mirrors the pair about across the row's (proposals/stick_hierarchy.md,
+    // "Symmetry across a cut").
     for thing in variants.iter().flat_map(|variant| &variant.things) {
         if let Def::Cells(cells) = &thing.def
             && let Some(subcell) = &cells.subcell
@@ -776,26 +774,13 @@ pub(crate) fn check_tree(
                 if name != subcell || (*angle != 90 && *angle != 270) {
                     continue;
                 }
-                let Some(part) = subcells
-                    .iter()
-                    .find(|s| &s.name == subcell)
-                    .map(|s| &s.part)
-                else {
-                    continue;
-                };
-                let paired = facts
-                    .pairs
-                    .iter()
-                    .any(|(a, b)| part.owns(a) && part.owns(b));
-                let passives: Vec<String> = part
-                    .devices
-                    .iter()
-                    .filter_map(|d| {
-                        let kind = facts.devices.get(d)?.kind;
-                        matches!(kind, DeviceKind::Capacitor | DeviceKind::Resistor)
-                            .then(|| format!("{d}, {}", kind.what()))
-                    })
-                    .collect();
+                let paired = subcells.iter().any(|s| {
+                    &s.name == subcell
+                        && facts
+                            .pairs
+                            .iter()
+                            .any(|(a, b)| s.part.owns(a) && s.part.owns(b))
+                });
                 if paired {
                     found.push(Diagnostic::new(
                         thing.range,
@@ -805,18 +790,6 @@ pub(crate) fn check_tree(
                              the row's, where it stands with that axis on the row's, about which \
                              the block's pairs and its fill are mirrored, so turn it 180, or not \
                              at all"
-                        ),
-                    ));
-                } else if !passives.is_empty() {
-                    found.push(Diagnostic::new(
-                        thing.range,
-                        format!(
-                            "the subcell `{subcell}` is turned {angle}, but draws {}: a quarter \
-                             turn would turn its passives a quarter, which the cell records per \
-                             device for LVS and the extraction (`Cell.turned`), and its placer \
-                             doesn't compose that record with a subcell's turn, so turn it 180, \
-                             or not at all",
-                            passives.join("; ")
                         ),
                     ));
                 }

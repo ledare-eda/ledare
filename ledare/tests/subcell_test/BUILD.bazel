@@ -835,3 +835,125 @@ fails_to_build_test(
     message = "//ledare/tests/subcell_test:no_levels: subcell_depth = 0, but a stick diagram's subcells have one level at least",
     target_under_test = ":no_levels",
 )
+
+# The checks that have nothing to read in cut_turned_passives: its spec
+# declares no DC state and no activity, and it has no MOSFET, which the hot
+# carriers' check would hold.
+_PASSIVES_UNCHECKED = {
+    check: "a fixture of passives in subcells turned a quarter, which simulates nothing: its spec declares no DC state and no activity"
+    for check in (
+        "electromigration",
+        "narrow_poly",
+        "poly_currents",
+        "preferred_resistor_currents",
+        "resistor_currents",
+        "voltages",
+    )
+}
+
+# Ledare's fixture of passives in subcells turned a quarter (stick_format.md,
+# "Subcells"), drawn from cut_turned_passives.stk at `subcell_depth = 2`:
+# `upper`, turned 90, draws R1 and C1 upright in its own frame, so that both
+# stand turned 90 in the block; `wrap`, turned 270, places `capped`, which
+# turns C2 90 in its own row, so that C2 stands upright in the block, the
+# two turns composed. Its capacitors' width and length are unlike, 5 by
+# 8 um, so that Magic reads C1's swapped and C2's not, which LVS's reference
+# and the extraction state as the composed turns say
+# (cut_turned_passives_test).
+ledare_block(
+    name = "cut_turned_passives",
+    srcs = [
+        "cut_turned_passives.py",
+    ],
+    generator = "cut_turned_passives:cut_turned_passives",
+    layout = "cut_turned_passives.stk",
+    parameters = {pdk: {
+        "c_length": {"um": 8},
+        "c_width": {"um": 5},
+        "r_length": {"um": 4},
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "cut_turned_passives.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutTurnedPassivesParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_turned_passives.spec",
+        types = [],
+    ),
+    subcell_depth = 2,
+    unchecked = _PASSIVES_UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# `cut_turned_passives` drawn in the test's process, as `cut` is, which
+# cut_turned_passives_goldens_alike_test holds to its build's drawing.
+layout_golden_test(
+    name = "cut_turned_passives_drawn_golden",
+    block = ":cut_turned_passives",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# cut_turned_passives' two golden files hold the same entries, as cut's do.
+py_test(
+    name = "cut_turned_passives_goldens_alike_test",
+    size = "small",
+    srcs = ["cut_goldens_alike_test.py"],
+    args = [
+        "--build=$(rlocationpath cut_turned_passives_layout_golden.txtpb)",
+        "--drawn=$(rlocationpath cut_turned_passives_drawn_golden.txtpb)",
+    ],
+    data = [
+        "cut_turned_passives_drawn_golden.txtpb",
+        "cut_turned_passives_layout_golden.txtpb",
+    ],
+    main = "cut_goldens_alike_test.py",
+    deps = [
+        "//ledare/layout:golden",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What LVS and the extraction make of cut_turned_passives' passives, on both
+# PDKs (cut_turned_passives_test.py): the block's cell recording C1 and R1
+# turned 90, as their subcell's turn and their own compose, and not C2, which
+# its two turns stand upright; LVS's reference stating C1's width and length
+# swapped and C2's not, and LVS matching, Ledare's own comparison of the MIM
+# capacitors' sizes included; and the extraction giving each its own back.
+# Small: it reads the build's outputs.
+py_test(
+    name = "cut_turned_passives_test",
+    size = "small",
+    srcs = ["cut_turned_passives_test.py"],
+    args = [
+        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
+            "cut_turned_passives_%s_cells.binpb" % pdk,
+            "cut_turned_passives_%s.spice" % pdk,
+            "cut_turned_passives_%s_lvs_report.binpb" % pdk,
+            "cut_turned_passives_%s_extracted.spice" % pdk,
+        )])
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":cut_turned_passives_%s%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in (
+            "_cells.binpb",
+            ".spice",
+            "_lvs_report.binpb",
+            "_extracted.spice",
+        )
+    ],
+    deps = [
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)

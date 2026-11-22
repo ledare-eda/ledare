@@ -259,7 +259,7 @@ class FindingsTest(unittest.TestCase):
                     )
                     top.single_cuts = list(own)
                     top.place("first", sub).transform = turn
-                    subcells.flatten(top, circuit_pb2.Module(), {"first": ()})
+                    subcells.flatten(top, circuit_pb2.Module())
                     top.freeze()
                     found, stated = redundant_cuts.findings(
                         top, circuit_pb2.Package(), TECH, RULES
@@ -309,7 +309,7 @@ class FindingsTest(unittest.TestCase):
             SingleCutsStatement(("a",), "the cell's other via", ("v:1",)),
         ]
         top.place("first", sub).transform = turn
-        subcells.flatten(top, circuit_pb2.Module(), {"first": ()})
+        subcells.flatten(top, circuit_pb2.Module())
         top.freeze()
         found, stated = redundant_cuts.findings(top, circuit_pb2.Package(), TECH, RULES)
         self.assertEqual(found, [])
@@ -337,7 +337,7 @@ class FindingsTest(unittest.TestCase):
         )
         sub.subcell = True
         bare.place("first", sub).transform = turn
-        subcells.flatten(bare, circuit_pb2.Module(), {"first": ()})
+        subcells.flatten(bare, circuit_pb2.Module())
         bare.freeze()
         found, stated = redundant_cuts.findings(
             bare, circuit_pb2.Package(), TECH, RULES

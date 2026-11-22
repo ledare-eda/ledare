@@ -865,10 +865,14 @@ layout records the devices that it turns a quarter in its own frame, each by its
 name, its angle and its mirror, and of a capacitor the top plates of its units
 that it turns, in the cell (`Cell.turned`, cell.proto's `Geometry.turned`),
 which its fingerprint holds, resistors too, for the subcells that compose the
-record (proposals/stick_hierarchy.md). A capacitor that isn't square whose units
-are turned unalike is a `LayoutError`, as LVS compares one width and length for
-all of them; a square one's units, and a resistor's, extract alike whatever
-their turn. So:
+record (proposals/stick_hierarchy.md): a subcell's own drawing records each MIM
+capacitor and resistor that it draws, whatever its turn, which the flatten
+composes with the subcell's placement, so that the block's cell records those
+that stand turned a quarter in it ("A layout flattens each subcell of its stick
+diagram as `finish`'s last step, ..."). A capacitor that isn't square whose
+units are turned unalike is a `LayoutError`, as LVS compares one width and
+length for all of them; a square one's units, and a resistor's, extract alike
+whatever their turn. So:
 
 - LVS compares each cell in its own frame, a placed cell on its own, so the
   reference that it compares a cell with (dummies.py's `netlist`) swaps the
@@ -1304,29 +1308,31 @@ alone, and keeps its routing off a subcell's matched gates whatever the subcell
 allows. A subcell turned a quarter is flattened as any other: its shapes, its
 records' places and directions, and its scope's frame turn with it, so each
 check reads it where its placement puts it, as it reads a turned child block
-(`cut_turned`). The flatten refuses, until a record of a passive's turn composes
-with a subcell's placement, a subcell turned or mirrored whose drawing turns a
-MIM capacitor or a resistor a quarter, and one turned a quarter that draws one,
-itself or through the subcells that it calls, as its part says, as the cell
-records each such turn per device for LVS and the extraction (`Cell.turned`, "A
-cell records each MIM capacitor and resistor that it turns a quarter, ..."); the
-front end refuses the latter too. What the subcells drew of each device is the
-cell's (`Layout.drawn`), which the golden tests hash with the cells. *Rejected:*
-the placement kept to the GDS writer (some fifteen readers of the cells, each
-silent where it missed one); the subcell inlined at `finish`'s start (an
-ownership filter in each check, G13 finishing the subcell's metal, cuts and
-gates again, and its records overwritten by the cell's); its statements merged
-into the cell's (each would cover the other's cuts on its nets, its allowance
-would be reported for the cell's routing, and a via's name would mean two vias);
-ownership inferred from geometry or names, a scope's box or a name made up for a
-cut (a parent's strap or tap within the box, a name spelled like a made-up one,
-or a line both drew, would take the other drawing's statement); its rows'
-records merged into the cell's (they would be drawn again in the wrong frame,
-and the source taps would find its fingers in the cell's rows); a cut that two
-drawings draw kept with both owners (one physical cut, which `_relax`'s records,
-the end pads' outcomes, the redundant cuts' count of a via's cuts and the DMF.5
-reader each key by where it stands: each would have to resolve two owners by
-geometry, and the two drawings' outcomes of one end could disagree).
+(`cut_turned`). Its MIM capacitors and resistors do too: a subcell's own drawing
+records each that it draws, whatever its turn, with all of a capacitor's top
+plates (`Cell.turned`), and the flatten composes each record with the subcell's
+placement, its plates where it stood them, keeping every one in a placer that is
+a subcell itself, whose own placer composes it again, and in the block's cell
+those that stand turned a quarter, which LVS's reference and the extraction read
+("A cell records each MIM capacitor and resistor that it turns a quarter, ...";
+`cut_turned_passives`, a capacitor turned 90 in a subcell turned 270 standing
+upright). What the subcells drew of each device is the cell's (`Layout.drawn`),
+which the golden tests hash with the cells. *Rejected:* the placement kept to
+the GDS writer (some fifteen readers of the cells, each silent where it missed
+one); the subcell inlined at `finish`'s start (an ownership filter in each
+check, G13 finishing the subcell's metal, cuts and gates again, and its records
+overwritten by the cell's); its statements merged into the cell's (each would
+cover the other's cuts on its nets, its allowance would be reported for the
+cell's routing, and a via's name would mean two vias); ownership inferred from
+geometry or names, a scope's box or a name made up for a cut (a parent's strap
+or tap within the box, a name spelled like a made-up one, or a line both drew,
+would take the other drawing's statement); its rows' records merged into the
+cell's (they would be drawn again in the wrong frame, and the source taps would
+find its fingers in the cell's rows); a cut that two drawings draw kept with
+both owners (one physical cut, which `_relax`'s records, the end pads' outcomes,
+the redundant cuts' count of a via's cuts and the DMF.5 reader each key by where
+it stands: each would have to resolve two owners by geometry, and the two
+drawings' outcomes of one end could disagree).
 
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not

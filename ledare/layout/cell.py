@@ -194,7 +194,9 @@ class TurnedDeviceRecord:
     (cell.proto's `TurnedDevice`): its name in the cell's module, its
     drawing's turn, 90 or 270, after a mirror about x where `mirror`, and,
     of a MIM capacitor, the top plates of its units that the cell turns, in
-    the cell's frame, sorted."""
+    the cell's frame, sorted. A subcell's own drawing's cell records each
+    MIM capacitor and resistor that it draws, its turn 0 or 180 too, with
+    all of its top plates, for its placer to compose (layout/subcells.py)."""
 
     device: str
     rotation: int

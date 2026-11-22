@@ -1654,16 +1654,10 @@ subcells_paired_turned.stk:48:17: the subcell `pair` is turned 90, but draws a p
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_passives_nested.stk
-passes on: 
-subcells_passives_nested.stk:66:17: the subcell `wrap` is turned 90, but draws C1, a capacitor; R1, a resistor: a quarter turn would turn its passives a quarter, which the cell records per device for LVS and the extraction (`Cell.turned`), and its placer doesn't compose that record with a subcell's turn, so turn it 180, or not at all (in gf180mcuD, sky130A)
-                wrapped := cells(wrap(), turned = {"wrap": 90}),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+passes on: gf180mcuD, sky130A
 
 == subcells_passives_quarter.stk
-passes on: 
-subcells_passives_quarter.stk:46:17: the subcell `network` is turned 90, but draws C1, a capacitor; R1, a resistor: a quarter turn would turn its passives a quarter, which the cell records per device for LVS and the extraction (`Cell.turned`), and its placer doesn't compose that record with a subcell's turn, so turn it 180, or not at all (in gf180mcuD, sky130A)
-                net_row := cells(network(), turned = {"network": 90}),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+passes on: gf180mcuD, sky130A
 
 == subcells_passives_turned.stk
 passes on: gf180mcuD, sky130A

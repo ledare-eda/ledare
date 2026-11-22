@@ -1,7 +1,7 @@
 """
     strap_pins.stk's subcell, `network`, inside `wrap`, which draws nothing of its own, turned a
-    quarter by the block: refused, as `wrap` draws C1 and R1 through `network`, whose turns the flat
-    cell records per device, a record that its placer doesn't compose with a subcell's turn.
+    quarter by the block: accepted, as the flat cell records the turns of C1 and R1, which `wrap`
+    draws through `network`, per device, composed level by level with each subcell's placement.
 """
 
 

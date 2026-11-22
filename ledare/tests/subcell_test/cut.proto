@@ -29,3 +29,12 @@ message CutPairedParameters {
 message CutTurnedParameters {
   ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// The parameters of the block whose passives stand in subcells turned a
+// quarter, cut_turned_passives: its resistor's length, and its capacitors'
+// width and length, unlike, so that a quarter turn swaps what Magic reads.
+message CutTurnedPassivesParameters {
+  ledare.Length r_length = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length c_width = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length c_length = 3 [features.field_presence = LEGACY_REQUIRED];
+}

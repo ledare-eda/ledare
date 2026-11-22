@@ -31,7 +31,7 @@ from typing import Literal
 from ledare.circuit import circuit_pb2
 from ledare.layout import passive_shapes
 from ledare.layout.cell import Cell, Shape
-from ledare.layout.geometry import Rect, Region, Within
+from ledare.layout.geometry import Rect, Region, Transform, Within
 from ledare.layout.passive_shapes import Direction, Side
 from ledare.pdk import pdk_pb2
 
@@ -128,9 +128,19 @@ def units(
     above = _above(rules)
     found: list[Unit] = []
     problems: list[str] = []
+    placements = _placements(cell)
     for path, placed in cell.walk():
         if placed.external is not None:
             continue
+        # The plates that the cell placed at `path` turns a quarter in its
+        # own frame (`Cell.turned`), where the cell stands them, and whether
+        # its placement turns it a quarter more: a plate whose turns, the two
+        # together, are a quarter is read across, its width along y.
+        placement = placements[path]
+        recorded = {
+            placement.rect(p): r.device for r in placed.turned for p in r.plates
+        }
+        quarter = placement.rotation % 180 != 0
         module = modules.get(placed.name)
         where = f"{path} ({placed.name})" if path else placed.name
         if module is None:
@@ -211,6 +221,14 @@ def units(
         ]
         for plate in plates:
             top, bottom = shapes[plate.top], shapes[plate.bottoms[0]]
+            # Its width and length in its device's own frame, by which a
+            # dummy's pool is found, as its schematic states them.
+            across = (top.rect in recorded) != quarter
+            sized = (
+                (top.rect.height, top.rect.width)
+                if across
+                else (top.rect.width, top.rect.height)
+            )
             device = _device(
                 {
                     n
@@ -219,7 +237,7 @@ def units(
                 },
                 {n: (c.width_nm, c.length_nm) for n, c in capacitors.items()},
                 pools,
-                (top.rect.width, top.rect.height),
+                sized,
                 f" (from {top.net} to {bottom.net})",
                 "capacitor",
                 top.net == bottom.net,
@@ -228,6 +246,16 @@ def units(
                 problems.append(f"{where}: top plate at {top.rect}{device}")
                 continue
             (name,) = device
+            # A plate that a record of a turn names is that device's, or of
+            # its pool: one read as another's has a wrong record.
+            named = recorded.get(top.rect)
+            if named is not None and pools.get(named, named) != name:
+                problems.append(
+                    f"{where}: top plate at {top.rect} is {named}'s, as the cell "
+                    f"records its turn, but is read as {name}'s, of another size "
+                    "in its own frame"
+                )
+                continue
             own.append(
                 Unit(
                     path,
@@ -300,6 +328,21 @@ def _pools(
     return {
         name: names[0] for names in pools.values() if len(names) > 1 for name in names
     }
+
+
+def _placements(cell: Cell) -> dict[str, Transform]:
+    """Where each cell placed in `cell`, at every level, stands in it, by
+    its path as `Cell.walk` names it, "" for `cell` itself."""
+    found = {"": Transform()}
+
+    def placed(inside: Cell, path: str, transform: Transform) -> None:
+        for instance in inside.instances:
+            at = f"{path}/{instance.name}" if path else instance.name
+            found[at] = instance.transform.then(transform)
+            placed(instance.cell, at, found[at])
+
+    placed(cell, "", Transform())
+    return found
 
 
 def _device(

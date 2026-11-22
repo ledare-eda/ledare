@@ -322,23 +322,30 @@ tracks land on them, and `cut_turned_test` holds that the guard rings', the
 source taps' and the matching checks read each subcell where its placement puts
 it, its matched group, which stands in `first` and in the upright `second`,
 falling short of gate direction, as it should, and that a `mirror_x` within
-`first`'s band lists its turned pins without an image. `cut_nested`, at
-`subcell_depth = 2`, places `cut`'s subcells one level deeper: its own layout
-places `both`, cut's own layout as a subcell, which places `ringed` and `held`
-and joins their pins, and whose pins the block passes through; its scopes nest,
-`both/ringed/ring_top` naming the ring that its sign-off reads.
-`cut_paired_nested` places `cut_paired`'s subcells, mirrored, in `both`, each of
-`load`'s and `both`'s boxes asymmetric about its axis, so that
-`cut_paired_nested_test` holds that each placer stands its callee by its axis,
-composed level by level up to the block's, about which the fill is mirrored. A
-tool that draws the block in its process, as a sweep or a standalone golden test
-does, draws it alike, each level's subcells first, the deepest first, and then
-the block, at the depth that the block's reference gives (`DiagramLayout`),
-which each fixture's `_drawn_golden` and `_goldens_alike_test` hold to the cells
-that its build's actions drew. A block's `name` with a `subcell_depth` below 1
-fails, saying so (`no_levels_test`), and a call deeper than the block's depth
-fails its front end, naming the depth that the block needs, in the build and in
-a tool's process alike.
+`first`'s band lists its turned pins without an image. Its
+`cut_turned_passives`, at `subcell_depth = 2`, turns passives with their
+subcells: `upper`, turned 90, draws R1 and C1 upright, and `wrap`, turned 270,
+places `capped`, which turns C2 90, so that C1 stands turned 90 in the block and
+C2 upright; `cut_turned_passives_test` holds that the block's cell records C1
+and R1 turned, that LVS's reference states C1's width and length swapped and
+C2's not, that LVS matches, its MIM sizes too, and that the extraction gives
+each capacitor its own back. `cut_nested`, at `subcell_depth = 2`, places
+`cut`'s subcells one level deeper: its own layout places `both`, cut's own
+layout as a subcell, which places `ringed` and `held` and joins their pins, and
+whose pins the block passes through; its scopes nest, `both/ringed/ring_top`
+naming the ring that its sign-off reads. `cut_paired_nested` places
+`cut_paired`'s subcells, mirrored, in `both`, each of `load`'s and `both`'s
+boxes asymmetric about its axis, so that `cut_paired_nested_test` holds that
+each placer stands its callee by its axis, composed level by level up to the
+block's, about which the fill is mirrored. A tool that draws the block in its
+process, as a sweep or a standalone golden test does, draws it alike, each
+level's subcells first, the deepest first, and then the block, at the depth that
+the block's reference gives (`DiagramLayout`), which each fixture's
+`_drawn_golden` and `_goldens_alike_test` hold to the cells that its build's
+actions drew. A block's `name` with a `subcell_depth` below 1 fails, saying so
+(`no_levels_test`), and a call deeper than the block's depth fails its front
+end, naming the depth that the block needs, in the build and in a tool's process
+alike.
 
 ## Rows
 

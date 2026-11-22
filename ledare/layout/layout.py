@@ -2246,20 +2246,29 @@ class Layout:
         quarter (`Devices.orient`, a passive row's `turned`), each once, in
         the order drawn, the rows' after, with the top plates of a
         capacitor's units that are turned: the cell's record of them
-        (`Cell.turned`). A capacitor that isn't square whose units are
-        turned unalike, some a quarter and some not, is a LayoutError, as
-        LVS compares one width and length for all of them; a square one's
-        units extract alike, whatever their turn, and a resistor's along
-        its strip."""
+        (`Cell.turned`). A subcell's drawing (`part`) records every MIM
+        capacitor and resistor that it draws, whatever its turn, upright or
+        a half turn among them, with all of a capacitor's top plates: its
+        placer composes each record with the subcell's placement, which may
+        turn any of them a quarter (layout/subcells.py). A capacitor that
+        isn't square whose units are turned unalike, some a quarter and some
+        not, is a LayoutError, as LVS compares one width and length for all
+        of them; a square one's units extract alike, whatever their turn,
+        and a resistor's along its strip."""
         devices_by_name = {d.name: d for d in self.schematic.module.netlist.devices}
         plate_layers = {c.plate for c in self.tech.rules.capacitors}
+        # A subcell's drawing records them whatever their turn.
+        every = self.part is not None
         turns: dict[str, tuple[int, bool]] = {}
         plates: dict[str, list[Rect]] = {}
         upright: set[str] = set()
+        quarter: set[str] = set()
 
         def turn(name: str, rotation: int, mirror: bool, own: Iterable[Rect]) -> None:
             turns.setdefault(name, (rotation, mirror))
             plates.setdefault(name, []).extend(own)
+            if rotation % 180:
+                quarter.add(name)
 
         for devices in self._devices:
             t = devices.transform
@@ -2280,12 +2289,24 @@ class Layout:
                     turn(name, t.rotation, t.mirror, own)
                 else:
                     upright.add(name)
+                    if every:
+                        turn(name, t.rotation, t.mirror, own)
         rows = self._native_rows
         for placed in rows.rows if rows else ():
             declaration = placed.declaration
             if isinstance(declaration, native_rows.Resistors | native_rows.Capacitors):
-                for name, angle in declaration.turned:
-                    if angle % 180:
+                angles = dict(declaration.turned)
+                if isinstance(declaration, native_rows.Capacitors):
+                    drawn = declaration.names
+                else:
+                    drawn = (*declaration.left, *(declaration.right or ()))
+                    # A resistor's half turn is its row's `flipped`, which
+                    # Stick lowers `turned = {"R1": 180}` into.
+                    for name in declaration.flipped:
+                        angles.setdefault(name, 180)
+                for name in dict.fromkeys(drawn):
+                    angle = angles.get(name, 0)
+                    if name in devices_by_name and (angle % 180 or every):
                         assert rows is not None
                         turn(
                             name,
@@ -2302,7 +2323,7 @@ class Layout:
                         )
         unalike = sorted(
             name
-            for name in set(turns) & upright
+            for name in quarter & upright
             if devices_by_name[name].WhichOneof("kind") == "pdk_capacitor"
             and devices_by_name[name].pdk_capacitor.width_nm
             != devices_by_name[name].pdk_capacitor.length_nm
@@ -3508,8 +3529,7 @@ class Layout:
         # of each device that their parts own counted as drawn in it.
         parts = {s.part.name: s.part for s in self.subcells}
         devices = {d.name: d for d in self.schematic.module.netlist.devices}
-        owned = {name: part.devices for name, part in parts.items()}
-        for path in subcells_lib.flatten(self.cell, self.schematic.module, owned):
+        for path in subcells_lib.flatten(self.cell, self.schematic.module):
             for device in parts[path].devices:
                 drawn = _fingers(devices[device])
                 self._drawn[device] = self._drawn.get(device, 0) + drawn
