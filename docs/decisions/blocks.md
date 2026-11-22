@@ -2293,26 +2293,29 @@ port: `vss`'s contacts strapped to the rail, `iout` collected on m2 below the
 row, `iin`'s diode on m1, and `vss`'s column with dummies. It was written at its
 port, as the block had no diagram before (proposals/stick_blocks.md, step 5),
 and differs from the picture in four points that the test pinned: `iin`'s pin,
-an m3 column on the gate strap's via, as a strap takes no pin and no wire on the
-diode's contact and gate strap has length; `vss`'s pin, the rail's metal where
-the picture's pinned strap lands; with dummies, their gates fed on m2 from
-`vss`'s column, as a rail takes no gate straps; and
-`same_metal(["M1", "M2"], coverage = "equal")`, which the picture's drawing met
-without stating it, by where it placed the collector: without the statement the
-lowering packs the collector against the row, its pads over M2's gates, up to
-0.864 % of their area against the matching test's 1 %. At the port it drew cells
-8.7 to 9.0 % smaller on gf180mcuD, and about 3 % larger since the lowering keeps
-the room of DMF.5's end pads, and within 0.6 % of the picture's on sky130A,
-whose cells the statement makes 85 nm taller; its spec after layout was
-unchanged to four figures, and its checks pass with the same shortfalls but
+an m3 column on the gate strap's via, which holds gf180mcuD's gates' same wiring
+within its limit, as no wire on the diode's contact and gate strap has length;
+`vss`'s pin, the rail's metal where the picture's pinned strap lands; with
+dummies, their gates fed on m2 from `vss`'s column, as a rail takes no gate
+straps; and `same_metal(["M1", "M2"], coverage = "equal")`, which the picture's
+drawing met without stating it, by where it placed the collector: without the
+statement the lowering packs the collector against the row, its pads over M2's
+gates, up to 0.864 % of their area against the matching test's 1 %. At the port
+it drew cells 8.7 to 9.0 % smaller on gf180mcuD, and about 3 % larger since the
+lowering keeps the room of DMF.5's end pads, and within 0.6 % of the picture's
+on sky130A, whose cells the statement makes 85 nm taller; its spec after layout
+was unchanged to four figures, and its checks pass with the same shortfalls but
 gf180mcuD's same wiring, which its pin on the column meets: `vss`'s wiring is
 then the nearest the limit, 83 to 92 % of it. Every landing has the end pad that
 DMF.5 asks for. The picture, with its layout module and `picture_explain`, is
 gone. *Rejected:* `coverage = "none"` (the rows' own li covers 12 to 14 % of
-both members' gates on sky130A); keeping the pins and the dummies' gates as the
-picture drew them (a diagram can't say them); holding the port to the picture's
-area (keeping a layout the same isn't a goal of a port,
-proposals/stick_blocks.md, "What a port may move").
+both members' gates on sky130A); `iin`'s pin on the diode's m1 strap, as the
+picture pinned it, which a strap's own pin (`strap(..., pin = True)`) says: it
+puts gf180mcuD's gates' same wiring over its limit of 10 % on all six variants,
+10.8 to 17.8 % apart; keeping `vss`'s pin and the dummies' gates as the picture
+drew them (a diagram can't say them); holding the port to the picture's area
+(keeping a layout the same isn't a goal of a port, proposals/stick_blocks.md,
+"What a port may move").
 
 ## Mirror bank
 
