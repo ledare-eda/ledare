@@ -1360,6 +1360,27 @@ worst decision 989.3 ps where it was 1.03 ns, and its energy 1.809 pJ of its
 1.887 pJ budget, where it was 1.827; every requirement holds. The other three
 cells didn't move.
 
+The four tracks' outer tracks, `high` and `low`, each carry one output's free
+end, which faces the other output's step across the axis. The frame's `mirror_x`
+pairs the steps and the half turn pairs the ends with each other, so nothing
+placed them, and the lowering drew each where its objective put it. On gf180mcuD
+`outn`'s end on `low` was a stub at its join, 3.39 to 3.87 µm from the axis. The
+diagram now states a `mirror_x` of each outer track alone,
+`within = [high, high]` and `[low, low]`, pairing the gates' columns and leaving
+the steps unpaired, as Ledare's crossings cases do: each end then stands at the
+mirror place of the other output's step. The middle tracks' ends, which the same
+form would stand inside the other output's run on their track, stay unplaced and
+listed. On gf180mcuD the crossing's tracks stand 210 nm further apart around
+`outn`'s longer end, and the cell is 15.0 × 21.585 µm, 323.8 µm², from 317.5.
+After layout its threshold without mismatch stands at -0.100 to -0.019 mV, where
+it stood at -0.775 to -0.156 mV, its worst decision 1.023 ns, from 989.3 ps, and
+its energy 1.825 pJ of its 1.887 pJ budget, from 1.809. Its outputs' wiring
+resistances' nearest comparison is 0.382 of the symmetry test's limit, from
+0.336. On sky130A the steps stand 140 nm nearer the axis, each end at m2's drawn
+space from the other output's step, in a cell of the same size; its threshold
+stands at -112.5 to 81.25 µV, where it stood at -106.3 to 93.75 µV. The three
+levels' cells don't move.
+
 ### The picture's layout
 
 This section and the ones after it, up to Post-layout, record the picture's

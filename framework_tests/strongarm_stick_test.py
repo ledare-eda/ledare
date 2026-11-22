@@ -271,8 +271,9 @@ class FourTracksTest(unittest.TestCase):
         # apart by at least the space that the layout draws two nets' m2 at
         # (`Tech.drawn_space`, G13's relaxed space on gf180mcuD). The
         # picture held its ends half that space from the axis, rounded up
-        # to the grid; the diagram's free ends stand where the lowering
-        # puts them, at mirror places, wider apart (_CROSSING_GAPS).
+        # to the grid; the diagram places each end at the mirror place of
+        # the other output's step, by a `mirror_x` of its track alone that
+        # leaves the steps unpaired (_CROSSING_GAPS).
         found = {}
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
@@ -301,10 +302,12 @@ class FourTracksTest(unittest.TestCase):
 # the crossing's outer tracks, by PDK, in nm. On gf180mcuD the outputs' m2
 # is 310 nm wide (decisions/blocks.md, "On GF180MCU the StrongARM with four
 # tracks draws its outputs' `m2` 310 nm wide, ..."), which takes one gap from
-# 530 to 500.
+# 530 to 500. On sky130A each outer track's free end faces the other
+# output's step at m2's drawn space, 140 nm, as the end stands at the step's
+# mirror place.
 _CROSSING_GAPS: dict[str, list[int]] = {
     "gf180mcuD": [310, 500, 1110],
-    "sky130A": [200, 220, 380, 400],
+    "sky130A": [140, 200, 220, 380, 400],
 }
 
 

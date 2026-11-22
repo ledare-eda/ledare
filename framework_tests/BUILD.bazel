@@ -1360,9 +1360,8 @@ layout_golden_test(
 # least whose timeout ...", by their longest shards' times in two runs of 165
 # and 243 tests that started at a low load: the OTA's, the fast OTA's and the
 # preamplifier's took 12 to 15 s, so they are small; the
-# StrongARM's 51 s, the low-offset OTA's 54 s, the mirror
-# bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19),
-# the four tracks' 59 s, so
+# StrongARM's 51 s, the low-offset OTA's 54 s and the mirror
+# bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19), so
 # they are medium; and the double tail's 78 s and the current DAC's picture's
 # 199 s (from its diagram, 37 s at a low load, 2026-11-19), so they are
 # large. The Miller OTA's took 54 s there, and 91.6 s in a run of 160 tests at
@@ -1370,7 +1369,11 @@ layout_golden_test(
 # drawing since its columns are unordered against the bands that they only
 # pass: large. The resistor preamplifier's took 60 s there, and 97.5 s in a run
 # of 139 tests at a load of about 35 on 32 cores (2026-11-22), with 2 of its 6
-# variants drawing since its tail's columns are unordered: large.
+# variants drawing since its tail's columns are unordered: large. The
+# StrongARM with four tracks took 59 s there; in a run of 352 tests at a load
+# of 40 to 49 on 32 cores (2026-11-22) one of its two shards timed out at
+# medium's 300 s, and alone, at a load of 35 to 47, its shards took 189 and
+# 269 s: large.
 [
     py_test(
         name = layout + "_proof_soundness_test",
@@ -1423,7 +1426,7 @@ layout_golden_test(
         "strongarm_four_tracks": (
             "//blocks/strongarm:strongarm_four_tracks_library",
             _PDKS,
-            "medium",
+            "large",
             2,
         ),
     }.items()

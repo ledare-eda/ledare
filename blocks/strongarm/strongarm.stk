@@ -220,6 +220,26 @@ layout(
                     within = [t_outp, t_outn],
                     when = three_levels,
                 ),
+                mirror_x(
+                    nets = {"outp": "outn"},
+                    columns = {outp_gates: outn_gates},
+                    within = [high, high],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                    when = four_tracks,
+                ),
+                mirror_x(
+                    nets = {"outp": "outn"},
+                    columns = {outp_gates: outn_gates},
+                    within = [low, low],
+                    why = """
+                        the end track's free end at the mirror place of the other net's step, its
+                        image, which the frame's mirror_x, pairing the steps, gives it none of
+                    """,
+                    when = four_tracks,
+                ),
                 half_turn(
                     nets = {"outp": "outn"},
                     columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4},
