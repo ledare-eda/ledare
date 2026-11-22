@@ -1348,6 +1348,7 @@ py_library(
     name = "generate",
     srcs = ["generate.py"],
     deps = [
+        ":cell_py_pb2",
         ":dummies",
         ":gds",
         ":golden",

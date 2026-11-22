@@ -384,24 +384,37 @@ action of the block).
 **A block's layout is its stick diagram, its procedural layout or Python, one of
 them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
 framework's build actions draw with no Python of the block's, or `layout_py`
-with `layout_py_srcs`; a diagram places its children too, a script draws a leaf
-block alone, and nothing of the block's Python stays beside either
-(proposals/stick_blocks.md, step 3; proposals/done/procedural_layouts.md, step
-4; proposals/stick_hierarchy.md, step 5; the repo owner's direction on !685).**
-`ledare_block`'s `layout` names the diagram or the script in the block's
-package, told apart by its extension, as `schematic` tells its kinds apart, and
-its BUILD file fails to load for a file of neither; its `name` fails at
-analysis, saying why and what to do, where it names `layout_py` too, a diagram
-and a script both, or a script and `children`, which a script can't place yet
-(`_block`, ledare/ledare.bzl). A diagram places the children that its BUILD
-names in `children`, as a Python parent's does, in rows of cells
+with `layout_py_srcs`; a diagram places its children and its subcells too, the
+levels of which `subcell_depth` bounds, a script draws a leaf block alone, and
+nothing of the block's Python stays beside either (proposals/stick_blocks.md,
+step 3; proposals/done/procedural_layouts.md, step 4;
+proposals/stick_hierarchy.md, steps 5 and 11; the repo owner's direction on
+!685).** `ledare_block`'s `layout` names the diagram or the script in the
+block's package, told apart by its extension, as `schematic` tells its kinds
+apart, and its BUILD file fails to load for a file of neither; its `name` fails
+at analysis, saying why and what to do, where it names `layout_py` too, a
+diagram and a script both, or a script and `children`, which a script can't
+place yet (`_block`, ledare/ledare.bzl). A diagram places the children that its
+BUILD names in `children`, as a Python parent's does, in rows of cells
 (stick_format.md, "Rows of cells"), each as the cell that its own layout action
 drew, which the build gives the diagram's rows' step and its drawing alone
 (routing.md, "A block's stick diagram is drawn by a chain of build actions,
-..."). A block that needs Python beside its diagram or its script, passives,
-other direct drawing, or routing lowered together with theirs, or children
-beside a script, stays on `layout_py` until they can say it; the layers that a
-block leaves open for its parents, its diagram or its script states
+..."). A diagram places its subcells too, `def`s of its own that its rows of
+cells call (stick_format.md, "Subcells"), which no BUILD names: the build learns
+them from the front end's output, at execution, and draws each by a chain of its
+own, one `map_directory` template per level (routing.md, "A diagram's subcells
+are drawn by chains of their own, ..."). Bazel must know the number of levels at
+analysis, before the diagram is read, so the block states it,
+`ledare_block(subcell_depth = ...)`, 1 by default, where a subcell calls none;
+LedareBlockInfo's `diagram` holds it, and a variant draws as many levels as its
+block, sharing it as it shares the diagram. Its BUILD file fails to load where
+`subcell_depth` is given without a diagram's `layout`, and its `name` at
+analysis for a depth below 1, and above 1 until nesting is built, saying so; a
+level that no subcell reaches expands to no action, so a deeper block costs only
+its analysis. A block that needs Python beside its diagram or its script,
+passives, other direct drawing, or routing lowered together with theirs, or
+children beside a script, stays on `layout_py` until they can say it; the layers
+that a block leaves open for its parents, its diagram or its script states
 (`leave_open`, routing.md, "A stick diagram states the layers that its block
 leaves open, ..." and "A layout in code is a procedural layout: ...").
 LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
@@ -436,7 +449,12 @@ keep in step, which no first-ported block needs); the block's proto target named
 in its BUILD (a second name of what its code's dependencies state);
 `diagram_variants`, which listed a block's variants for its edit tool (each
 variant's own build checks it, "A block on a stick diagram has
-`name_stick_edit`, ...").
+`name_stick_edit`, ..."); the subcells listed in the BUILD, as targets of their
+own (`ledare_subcell`), or the levels found from the diagram (an editor of a
+block's layout would edit BUILD files, and the build needs no list: it learns
+the subcells at execution, and only their levels' number at analysis, which the
+diagram can't give before it is read); `subcell_depth` by variant (a variant
+draws its block's diagram, whose calls are its block's).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each

@@ -11,6 +11,12 @@
 //!   and an edit of the notes alone leaves every output so;
 //! - a subcell whose call a `when` drops has no directory, and a
 //!   `--subcell-depth` above 1 is refused;
+//! - the block's own derived source is named `layout` where it isn't the
+//!   diagram itself, in its declarations' sources and in what is refused of
+//!   it, which quotes its line: the block's own layout of two frames that
+//!   nothing aligns, under a note of the file's, is refused at a line of
+//!   `layout`, never at the diagram's line of that number, though the
+//!   derived source is written under the diagram's name;
 //! - a subcell of passives that its rows turn, of the front end's check
 //!   block `rc`, writes the part that owns its devices and its rows'
 //!   declarations with both turns, which a parent that places it composes
@@ -146,6 +152,37 @@ layout(
             ],
             rows = [
                 net_row := cells(network()),
+            ],
+        ),
+    ],
+)
+";
+
+/// The block's own layout of two frames side by side, which nothing aligns
+/// (declarations_tests.rs, `frames_side_by_side_need_an_alignment`), under a
+/// note of the file's, which its derived source leaves out, so that its
+/// lines are two above the file's.
+const UNALIGNED: &str =
+    "\"\"\"A note of the file's, which the block's derived source leaves out.\"\"\"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                right_end(pair),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"up\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(load),
+                right_end(load),
+            ],
+            rows = [
+                load := row(\"M3 | M4\", sd = \"down\"),
             ],
         ),
     ],
@@ -374,6 +411,14 @@ fn main() {
     let block = String::from_utf8(ran.files["block_source.stk"].clone()).unwrap();
     assert!(block.contains("loads := cells(load()),"), "{block}");
     assert!(!block.contains("def "), "{block}");
+    // Its declarations' sources name it `layout`, as it isn't the diagram,
+    // not by the file that it is written to.
+    let own = String::from_utf8_lossy(&ran.files["declarations.binpb"]).into_owned();
+    assert!(own.contains("layout:"), "{own:?}");
+    assert!(
+        !own.contains("block_source.stk") && !own.contains("block.stk"),
+        "{own:?}"
+    );
 
     // An edit of `load` alone, a top-level formula that it reads and a
     // statement that reads it, lines above every scope: `tail_source`'s
@@ -428,6 +473,37 @@ fn main() {
     assert_eq!(dropped.code, Some(0), "{}", dropped.printed);
     assert!(of(&dropped, Some("load")).is_empty(), "load isn't drawn");
     assert!(!of(&dropped, Some("tail_source")).is_empty());
+
+    // The block's own layout refused at its declarations, its derived
+    // source written under the diagram's own name, as the build's step
+    // first wrote it: what is refused names `layout` and a line of it,
+    // which it quotes, the file's own line of that number another.
+    let unaligned = inputs.run(
+        "unaligned",
+        UNALIGNED,
+        &[
+            "--subcells={dir}/subcells".to_string(),
+            "--source={dir}/source/block.stk".to_string(),
+        ],
+    );
+    assert_eq!(unaligned.code, Some(1), "{}", unaligned.printed);
+    let printed: Vec<&str> = unaligned.printed.lines().collect();
+    let at = printed
+        .iter()
+        .position(|l| l.contains("frames side by side"))
+        .unwrap_or_else(|| panic!("{}", unaligned.printed));
+    let cited = printed[at];
+    assert!(cited.starts_with("layout:"), "{}", unaligned.printed);
+    assert!(
+        !unaligned.printed.contains("block.stk:"),
+        "{}",
+        unaligned.printed
+    );
+    let line: usize = cited.split(':').nth(1).unwrap().parse().unwrap();
+    let quoted = printed[at + 1];
+    let file: Vec<&str> = UNALIGNED.lines().collect();
+    assert!(file.contains(&quoted), "{quoted:?} is no line of the file");
+    assert_ne!(file[line - 1], quoted, "the file's own line {line}");
 
     // A depth that nesting would need, which isn't built.
     let deep = inputs.run("deep", &base, &["--subcell-depth=2".to_string()]);

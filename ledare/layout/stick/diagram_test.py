@@ -25,6 +25,9 @@ source, which copies no block, and its diagram's copy
   what to pass, and with cells of another module;
 - the layout drawn with what the lowering drew, on the rows that it drew
   on, for a tool that inspects the routes (`DiagramLayout.drawn`);
+- the parts of a diagram's subcells copied apart for the block's own
+  steps, the block's own derived source under the diagram's name where it
+  is the diagram itself, else `layout`, and a subcell's named after it;
 - a reference reads as the build writes it, and fails naming what it
   lacks;
 - the parameters decode by the descriptor set of their protos, as the
@@ -541,6 +544,108 @@ class ReferenceTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
             diagram.DiagramLayout.of("stick:colour=red")
+
+
+class SubcellsTest(unittest.TestCase):
+    def test_the_parts_that_the_block_calls_are_copied_apart(self) -> None:
+        """What the front end writes of each subcell, `level_1/<def>/`, gives
+        the parts alone, at the same paths, the same bytes, which the
+        block's own steps read (`called_parts`), so that an edit of a
+        subcell's text alone reruns none of them; a directory without
+        `level_1`, of a diagram without subcells, gives an empty one."""
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            written = work / "subcells"
+            for name in ("ringed", "held"):
+                at = written / "level_1" / name
+                at.mkdir(parents=True)
+                (at / "part.binpb").write_bytes(
+                    Part(name=name, ports=["d", "s"]).SerializeToString()
+                )
+                (at / "source.stk").write_text("layout()\n")
+                (at / "declarations.binpb").write_bytes(b"")
+            parts = work / "parts"
+            diagram.called_parts(written, parts)
+            self.assertEqual(
+                sorted(
+                    str(f.relative_to(parts)) for f in parts.rglob("*") if f.is_file()
+                ),
+                ["level_1/held/part.binpb", "level_1/ringed/part.binpb"],
+            )
+            for name in ("ringed", "held"):
+                copied = parts / "level_1" / name / "part.binpb"
+                self.assertEqual(
+                    copied.read_bytes(),
+                    (written / "level_1" / name / "part.binpb").read_bytes(),
+                )
+            none = work / "none"
+            none.mkdir()
+            diagram.called_parts(none, work / "no_parts")
+            self.assertEqual(list((work / "no_parts").iterdir()), [])
+
+    def test_the_blocks_own_derived_source_keeps_the_diagrams_name_where_it_is_it(
+        self,
+    ) -> None:
+        """The front end's step, given the subcells' directories, writes the
+        block's own layout's derived source under the diagram's name where
+        it is the diagram itself, byte for byte, as of a diagram without
+        subcells or a note, so that the steps after read the same bytes and
+        name the diagram's own lines (`declarations`); and as `layout` where
+        it isn't, here the same diagram with a note, which the derived
+        source leaves out, so that no step names the diagram at a line of
+        the derived source's (cut_diagnostics_test holds one with
+        subcells)."""
+        pdk = _gf180()
+        fixture = _Files.fixtures["transistor"]
+        noted = '"""A note."""\n\n' + fixture.read_text()
+        for text, name in (
+            (fixture.read_text(), "transistor.stk"),
+            (noted, diagram.ROOT),
+        ):
+            with tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                path = work / "transistor.stk"
+                path.write_text(text)
+                variant = diagram.variant_files(
+                    drawn(_DRAWN, pdk), pdk, _DRAWN, work, drawn.name
+                )
+                subcells = diagram.Subcells(
+                    work / "subcells", work / "parts", work / "source"
+                )
+                diagram.declarations(
+                    _Files.programs,
+                    diagram.Diagram(path, _Files.parameters, ("gf180mcuD",), _BLOCK),
+                    variant,
+                    work / "declarations.binpb",
+                    work / "statements.binpb",
+                    subcells=subcells,
+                )
+                found = diagram.derived_source(subcells.source)
+                self.assertEqual(found.name, name)
+                self.assertEqual(found.read_text(), fixture.read_text())
+                self.assertEqual(list(subcells.parts.iterdir()), [])
+                sources = Declarations.FromString(
+                    (work / "declarations.binpb").read_bytes()
+                )
+                self.assertIn(f"{name}:", str(sources))
+
+    def test_a_subcells_derived_source_is_named_after_it(self) -> None:
+        """A subcell's derived source is named by its def's name in what its
+        steps say, "ringed", as the front end and the expansion name it
+        ("ringed:4"); the block's own by its file's name."""
+        path = Path("/w/level_1/ringed/source.stk")
+        block = "//ledare/tests/subcell_test:cut"
+        pdks = ("gf180mcuD", "sky130A")
+        self.assertEqual(
+            diagram.Diagram(
+                path, Path("/w/p.binpb"), pdks, block, subcell="ringed"
+            ).name,
+            "ringed",
+        )
+        self.assertEqual(
+            diagram.Diagram(Path("/w/cut.stk"), Path("/w/p.binpb"), pdks, block).name,
+            "cut.stk",
+        )
 
 
 class ParametersTest(unittest.TestCase):

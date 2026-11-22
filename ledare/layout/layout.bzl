@@ -172,6 +172,125 @@ def _children_cells(info, pdk):
         found.append((field, child, child.cells[pdk]))
     return found
 
+def _subcells_of(directory, level):
+    """The files of each subcell of `level` in `directory`, by its def.
+
+    `directory` is the front end's directory of the subcells, as a
+    `map_directory` template sees it, whose files stand at
+    `level_<level>/<def>/<file>` (ledare/layout/stick/expansion/
+    stick_declarations.rs); a level that no subcell reaches has none.
+
+    Args:
+      directory: The template's input directory.
+      level: The level, from 1.
+
+    Returns:
+      A dict from each def's name to a dict from each of its files' names to
+      the File.
+    """
+    found = {}
+    lead = directory.directory.path + "/level_%d/" % level
+    for file in directory.children:
+        if not file.path.startswith(lead):
+            continue
+        name, _, rest = file.path[len(lead):].partition("/")
+        found.setdefault(name, {})[rest] = file
+    return found
+
+def _subcells_level(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
+    """The chain of each subcell of a level, a `map_directory` template's.
+
+    Bazel calls it once the front end has written its directory, at
+    execution (decisions/routing.md, "A block's stick diagram is drawn by a
+    chain of build actions, ..."). For each subcell of the level, it chains
+    the steps that a block's diagram takes, each an action on the subcell's
+    own files, which the front end wrote in `level_<k>/<def>/`, and on the
+    variant's, each step's outputs at `<def>/` in the level's directories,
+    a name of each def's and step's own: its rows placed, of its part
+    (`place_rows --part`), in `work`; its expansion on them
+    (`stick_layout expand --part`), in `work`; and its drawing
+    (`stick_layout draw --part`), its cells in `cells` and its Drawing in
+    `drawings`, which no placer reads. Its callees stand at the level below,
+    each named by an empty `call.<callee>`, of which a level whose depth is
+    the block's last has none.
+
+    Args:
+      template_ctx: The template's context.
+      input_directories: The front end's directory, `subcells`.
+      output_directories: The level's `work`, `cells` and `drawings`.
+      tools: Stick's programs and the rows' step, by name.
+      additional_inputs: The variant's files and the children's cells.
+      additional_params: The level, `level`, and the arguments that every
+        step takes of the variant, and the diagram's path, which the rows'
+        step names, `chain`, as json.encode gives a struct of them
+        (`_stick_actions`).
+    """
+    level = additional_params["level"]
+    chain = json.decode(additional_params["chain"])
+    program = tools["stick_layout"]
+    expand = tools["stick_expand"]
+    variant = additional_inputs["variant"]
+    children = additional_inputs["children"]
+    for name, files in sorted(_subcells_of(input_directories["subcells"], level).items()):
+        callees = sorted([f.removeprefix("call.") for f in files if f.startswith("call.")])
+        if callees:
+            # The front end refuses a call inside a subcell at the block's
+            # depth, so a callee here is a fault of Ledare's.
+            fail("the subcell %s of level %d calls %s, but no level of the build is below it" % (name, level, ", ".join(callees)))
+        source = files["source.stk"]
+        declarations = files["declarations.binpb"]
+        statements = files["rows_statements.binpb"]
+        part = files["part.binpb"]
+        common = chain["common"] + ["--diagram=" + source.path, "--part=" + part.path]
+        rows = template_ctx.declare_file(name + "/rows.binpb", directory = output_directories["work"])
+        template_ctx.run(
+            executable = tools["place_rows"],
+            inputs = depset([declarations, statements, part], transitive = [variant, children]),
+            outputs = [rows],
+            arguments = chain["rows"] + [
+                # The block's diagram, named, never read: its name is in what
+                # a refusal says, beside the declarations' sources, which name
+                # the subcell and a line of its derived source.
+                "--diagram=" + chain["diagram"],
+                "--declarations=" + declarations.path,
+                "--statements=" + statements.path,
+                "--part=" + part.path,
+                "--output=" + rows.path,
+            ],
+            progress_message = "Placing the rows of the subcell %s of %%{label}" % name,
+        )
+        expanded = template_ctx.declare_file(name + "/expanded.binpb", directory = output_directories["work"])
+        text = template_ctx.declare_file(name + "/expanded.txt", directory = output_directories["work"])
+        template_ctx.run(
+            executable = program,
+            tools = [expand],
+            inputs = depset([source, rows, part], transitive = [variant]),
+            outputs = [expanded, text],
+            arguments = ["expand"] + common + [
+                "--stick-expand=" + expand.executable.path,
+                "--rows=" + rows.path,
+                "--output=" + expanded.path,
+                "--text=" + text.path,
+            ],
+            progress_message = "Expanding the subcell %s of %%{label} on its rows" % name,
+        )
+        cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
+        drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
+        template_ctx.run(
+            executable = program,
+            inputs = depset([source, declarations, statements, rows, expanded, part], transitive = [variant, children]),
+            outputs = [cells, drawing],
+            arguments = ["draw"] + common + chain["children"] + [
+                "--declarations=" + declarations.path,
+                "--statements=" + statements.path,
+                "--rows=" + rows.path,
+                "--expanded=" + expanded.path,
+                "--cells=" + cells.path,
+                "--drawing=" + drawing.path,
+            ],
+            progress_message = "Drawing the subcell %s of %%{label} from its stick diagram" % name,
+        )
+
 def _stick_actions(ctx, info, pdk, drawn):
     """The actions that draw a block's layout from its stick diagram.
 
@@ -188,6 +307,24 @@ def _stick_actions(ctx, info, pdk, drawn):
     front end nor the expansion reads them, as the placed rows carry the
     cells' pins.
 
+    The front end writes each subcell's files, `level_<k>/<def>/` of its
+    directory, and the block's own declarations of its derived source
+    (stick_format.md, "Subcells"), which every later step of the block
+    reads in the diagram's place: named as the diagram where it is the
+    diagram itself, as a diagram without subcells is, else `layout`, so
+    that no step names the diagram at a line of the derived source's
+    (ledare/layout/stick/diagram.py, `declarations`). Each level,
+    from the block's `subcell_depth` up to 1, is a `map_directory`
+    template, which chains each of its subcells' rows, expansion and
+    drawing, each on the subcell's own files and the variant's
+    (`_subcells_level`). The block's rows, expansion and drawing then read
+    level 1's subcells: their parts, which the front end writes apart
+    from the rest of its directory, so that an edit of a subcell that
+    changes neither its part nor its cells reruns none of the block's
+    steps, and the cells that their drawings drew. A diagram without
+    subcells has empty levels, which run nothing, and whose directories a
+    step reads as none.
+
     Args:
       ctx: The rule's context.
       info: The block's LedareBlockInfo, whose `diagram` is set.
@@ -195,8 +332,9 @@ def _stick_actions(ctx, info, pdk, drawn):
       drawn: The File of the drawn GDS, which the fill action fills.
 
     Returns:
-      The Files of what the steps before the drawing wrote, which the
-      layout's `stick` output group gives.
+      The Files of what the steps before the drawing wrote, the subcells'
+      directories among them, which the layout's `stick` output group
+      gives.
     """
     diagram = info.diagram
     prefix = ctx.label.name.removesuffix("_layout") + "_stick_"
@@ -205,6 +343,14 @@ def _stick_actions(ctx, info, pdk, drawn):
     rows = ctx.actions.declare_file(prefix + "rows.binpb")
     expanded = ctx.actions.declare_file(prefix + "expanded.binpb")
     text = ctx.actions.declare_file(prefix + "expanded.txt")
+
+    # The directory of the block's own layout's derived source, whose one
+    # file's name its sources and diagnostics name: the diagram's where it
+    # is the diagram itself, as a diagram without subcells or a note is,
+    # the front end refusing a formula that nothing reads; else `layout`.
+    source = ctx.actions.declare_directory(prefix + "source")
+    subcells = ctx.actions.declare_directory(prefix + "subcells")
+    parts = ctx.actions.declare_directory(prefix + "parts")
     parameters_text = info.parameters_files[pdk]
     parameters = ctx.file.parameters_binary
     circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
@@ -214,7 +360,6 @@ def _stick_actions(ctx, info, pdk, drawn):
         "--block=" + info.block,
         "--variant=" + info.block.rpartition(":")[2],
         "--pdk=" + pdk,
-        "--diagram=" + diagram.file.path,
         "--descriptors=" + diagram.descriptors.path,
         "--pdks=" + ",".join(diagram.pdks),
         "--pdk-descriptors=" + ctx.file._pdk_descriptors.path,
@@ -231,43 +376,90 @@ def _stick_actions(ctx, info, pdk, drawn):
     # twice, as by two fields that hold one child.
     children = _children_cells(info, pdk)
     cells = [c for _, _, c in children]
+    child_cells = [
+        # Each child's target, which errors name, and its cells.
+        "--child-cells=%s|%s" % (child.block, c.path)
+        for _, child, c in children
+    ]
+    rows_variant = [
+        "--block=" + info.block,
+        "--pdk=" + pdk,
+        "--descriptors=" + diagram.descriptors.path,
+        "--parameters-text=" + parameters_text.path,
+        "--parameters=" + parameters.path,
+        "--circuit=" + circuit.path,
+        "--pdk-descriptor=" + descriptor.path,
+    ] + ["--cells=" + c.path for c in cells]
     program = ctx.attr._stick_layout[DefaultInfo].files_to_run
     declare = ctx.attr._stick_declarations[DefaultInfo].files_to_run
     expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
+    place_rows = ctx.attr._place_rows[DefaultInfo].files_to_run
     ctx.actions.run(
         executable = program,
         tools = [declare],
         arguments = ["declarations"] + common + [
+            "--diagram=" + diagram.file.path,
             "--stick-declarations=" + declare.executable.path,
             "--output=" + declarations.path,
             "--statements=" + statements.path,
+            "--subcell-depth=%d" % diagram.subcell_depth,
+            "--subcells=" + subcells.path,
+            "--parts=" + parts.path,
+            "--source=" + source.path,
         ],
         inputs = [diagram.file] + variant,
-        outputs = [declarations, statements],
+        outputs = [declarations, statements, source, subcells, parts],
         mnemonic = "LedareStickDeclarations",
         progress_message = "Reading the stick diagram of %{label} in its variant",
     )
+
+    # Each level's chains, deepest first, each subcell's on its own files
+    # alone. Their number is the block's, fixed at analysis; a level that no
+    # subcell reaches expands to no action.
+    levels = []
+    for level in range(diagram.subcell_depth, 0, -1):
+        made = struct(
+            work = ctx.actions.declare_directory(prefix + "level_%d_work" % level),
+            cells = ctx.actions.declare_directory(prefix + "level_%d_cells" % level),
+            drawings = ctx.actions.declare_directory(prefix + "level_%d_drawings" % level),
+        )
+        ctx.actions.map_directory(
+            input_directories = {"subcells": subcells},
+            output_directories = {"cells": made.cells, "drawings": made.drawings, "work": made.work},
+            tools = {"place_rows": place_rows, "stick_expand": expand, "stick_layout": program},
+            additional_inputs = {"children": depset(cells), "variant": depset(variant)},
+            additional_params = {
+                "chain": json.encode(struct(common = common, rows = rows_variant, children = child_cells, diagram = diagram.file.path)),
+                "level": level,
+            },
+            # With the PATH that genrules have, as the block's drawing: a
+            # level's three steps share it, as they share the mnemonic.
+            use_default_shell_env = True,
+            mnemonic = "LedareSubcellsLevel%d" % level,
+            implementation = _subcells_level,
+        )
+        levels.insert(0, made)
+
+    # The block's own steps read its derived source and level 1's subcells:
+    # their parts, and the cells that their drawings drew.
+    common = common + ["--diagram=" + source.path]
+    called = ["--subcells=" + parts.path]
+    drawn_cells = ["--subcell-cells=" + levels[0].cells.path]
     placed = ["--declarations=" + declarations.path, "--statements=" + statements.path]
     ctx.actions.run(
         # A program of Rust's, place_rows (ledare/layout/rows/place_rows.rs),
         # which runs no Python: an edit of the layout's Python places no
         # rows again.
-        executable = ctx.attr._place_rows[DefaultInfo].files_to_run,
-        arguments = [
-            "--block=" + info.block,
-            "--pdk=" + pdk,
-            # Named, never read: its name is in what a refusal says.
+        executable = place_rows,
+        arguments = rows_variant + [
+            # Named, never read: its name is in what a refusal says, beside
+            # the declarations' sources, which name its derived source.
             "--diagram=" + diagram.file.path,
-            "--descriptors=" + diagram.descriptors.path,
-            "--parameters-text=" + parameters_text.path,
-            "--parameters=" + parameters.path,
-            "--circuit=" + circuit.path,
-            "--pdk-descriptor=" + descriptor.path,
             "--output=" + rows.path,
-        ] + placed + ["--cells=" + c.path for c in cells],
+        ] + placed + called + drawn_cells,
         # Not the diagram, which it doesn't read: an edit of the diagram
         # that declares the same rows places none again.
-        inputs = [declarations, statements, diagram.descriptors, parameters_text, parameters, circuit, descriptor] + cells,
+        inputs = [declarations, statements, diagram.descriptors, parameters_text, parameters, circuit, descriptor, parts, levels[0].cells] + cells,
         outputs = [rows],
         mnemonic = "LedareStickRows",
         progress_message = "Placing the rows of the stick diagram of %{label}",
@@ -275,20 +467,20 @@ def _stick_actions(ctx, info, pdk, drawn):
     ctx.actions.run(
         executable = program,
         tools = [expand],
-        arguments = ["expand"] + common + [
+        arguments = ["expand"] + common + called + [
             "--stick-expand=" + expand.executable.path,
             "--rows=" + rows.path,
             "--output=" + expanded.path,
             "--text=" + text.path,
         ],
-        inputs = [diagram.file, rows] + variant,
+        inputs = [source, rows, parts] + variant,
         outputs = [expanded, text],
         mnemonic = "LedareStickExpand",
         progress_message = "Expanding the stick diagram of %{label} on its rows",
     )
     ctx.actions.run(
         executable = program,
-        arguments = ["draw"] + common + placed + [
+        arguments = ["draw"] + common + placed + called + drawn_cells + [
             "--rows=" + rows.path,
             "--expanded=" + expanded.path,
             "--gds=" + drawn.path,
@@ -296,19 +488,22 @@ def _stick_actions(ctx, info, pdk, drawn):
             "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
-        ] + [
-            # Each child's target, which errors name, and its cells.
-            "--child-cells=%s|%s" % (child.block, c.path)
-            for _, child, c in children
-        ],
-        inputs = [diagram.file, declarations, statements, rows, expanded] + variant + cells,
+        ] + child_cells,
+        # Every subcell's cells, so that every subcell's chain runs, as an
+        # expanded action runs only where an output that is asked for needs
+        # it.
+        inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
         outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
         # With the PATH that genrules have, as a Python layout's action.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its stick diagram",
     )
-    return [declarations, statements, rows, expanded, text]
+    return [declarations, statements, source, subcells, parts, rows, expanded, text] + [
+        directory
+        for made in levels
+        for directory in (made.work, made.cells, made.drawings)
+    ]
 
 def _script_actions(ctx, info, pdk, drawn):
     """The actions that draw a block's layout from its procedural layout.

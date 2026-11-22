@@ -294,20 +294,25 @@ layout(
   depends on its scope and those formulas alone, so a line inserted elsewhere,
   or a note's edit, leaves it as it is. The steps after the front end read a
   scope's derived source, and name the subcell and a line of it in what they
-  say, `compensation:4`; `stick_check`, the formatter and the track edits read
-  the whole file and give its own lines. `stick_check` and `stick_expand` read a
-  derived source that `stick_declarations` wrote, given a subcell's part,
-  `--part=<part.binpb>`, or, for the block's own layout's, the directory of its
-  subcells, `--subcells=<dir>`.
-- **Not drawn yet.** A block's build refuses a diagram with a subcell at its
-  first action, `stick_declarations`, at each `def`: subcells aren't drawn yet.
-  `stick_check`, the formatter and the track edits read and check such a diagram
-  whole. Given a directory,
-  `stick_declarations --subcells=<dir> --source=<file>` writes what the build's
-  steps of each subcell will read, each subcell's derived source, rows'
-  declarations and statements, and part, under `<dir>/level_1/<def>/`, and the
-  block's own from its derived source (decisions/routing.md, "A subcell's part
-  is a cut of its block's circuit, ...").
+  say, `compensation:4`, and the block's own layout's as `layout`, `layout:15`,
+  as its lines aren't the file's; a diagram without subcells or a note is its
+  own derived source, whose steps name the file at its own lines. `stick_check`,
+  the formatter and the track edits read the whole file and give its own lines.
+  `stick_check` and `stick_expand` read a derived source that
+  `stick_declarations` wrote, given a subcell's part, `--part=<part.binpb>`, or,
+  for the block's own layout's, the directory of its subcells,
+  `--subcells=<dir>`.
+- **Drawn by the build.** `stick_declarations --subcells=<dir> --source=<file>`
+  writes what the build's steps of each subcell read, each subcell's derived
+  source, rows' declarations and statements, and part, under
+  `<dir>/level_1/<def>/`, and the block's own from its derived source; the build
+  then draws each subcell by a chain of its own, and the block's layout places
+  its cells ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A
+  subcell's part is a cut of its block's circuit, ..." and "A diagram's subcells
+  are drawn by chains of their own, ..."). Without `--subcells`, as a tool that
+  draws a diagram in its process runs it, it refuses a diagram with a subcell at
+  each `def`; `stick_check`, the formatter and the track edits read and check
+  such a diagram whole.
 
 ## Notes
 

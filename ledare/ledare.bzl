@@ -708,6 +708,15 @@ def _block_impl(ctx):
     if ctx.file.script and not (ctx.file.script_descriptors and ctx.attr.parameters_type):
         fail("%s: a block whose schematic is a file needs the descriptor set of its protos, `script_descriptors`, and its parameters message's full name, `parameters_type`" % ctx.label)
 
+    # The levels of the diagram's subcells, whose chains its layout targets
+    # declare at analysis (layout.bzl, `_stick_actions`): a level more
+    # draws nothing where no subcell is that deep, but a subcell inside a
+    # subcell isn't drawn yet. A variant's are its block's.
+    if ctx.attr.subcell_depth < 1:
+        fail("%s: subcell_depth = %d, but a stick diagram's subcells have one level at least, 1 where a subcell calls none" % (ctx.attr.block, ctx.attr.subcell_depth))
+    if ctx.attr.subcell_depth > 1:
+        fail("%s: subcell_depth = %d, but nesting isn't built yet: a subcell inside a subcell isn't drawn, so a block's subcell_depth is 1 (stick_format.md, \"Subcells\")" % (ctx.attr.block, ctx.attr.subcell_depth))
+
     if base:
         shared = base
     else:
@@ -725,6 +734,7 @@ def _block_impl(ctx):
             descriptors = ctx.file.diagram_descriptors,
             pdks = tuple(ctx.attr.processes),
             block = ctx.attr.block,
+            subcell_depth = ctx.attr.subcell_depth,
             declarations = ctx.executable._stick_declarations,
             expand = ctx.executable._stick_expand,
             pdk_descriptors = ctx.file._pdk_descriptors,
@@ -908,6 +918,10 @@ _block = rule(
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
+        # The levels of the stick diagram's subcells, `subcell_depth` of
+        # `ledare_block`, which a variant takes from its block, as its
+        # diagram.
+        "subcell_depth": attr.int(default = 1),
         # Dict from process to `transient_figures` there, as json.encode
         # gives it, as `known_violations` (a block's or a variant's own,
         # never its block's).
@@ -1938,7 +1952,8 @@ def ledare_block(
         shard_count = 1,
         simulations = None,
         visibility = None,
-        layout_golden = None):
+        layout_golden = None,
+        subcell_depth = None):
     """An IC block: its code, and tests that check it against its spec.
 
     Creates:
@@ -2768,6 +2783,12 @@ def ledare_block(
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Only
         with a `layout` or a `layout_py`.
+      subcell_depth: The levels of subcells that the block's stick diagram
+        may nest (stick_format.md, "Subcells"), each a `def` of the diagram
+        that a row of cells calls: 1, the default, where a subcell calls
+        none. The build declares the chains of that many levels on each
+        process, a variant's as its block's, which shares it; only with a
+        stick diagram's `layout`, and only 1 until nesting is built.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -2856,6 +2877,12 @@ def ledare_block(
     check_transient_figures(name, processes, transient_figures, layout = has_layout)
     if layout_golden != None and not has_layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
+
+    # The levels of a stick diagram's subcells, which its layout targets'
+    # chains declare (`_block`, which refuses any but 1 until nesting is
+    # built).
+    if subcell_depth != None and not diagram:
+        fail("subcell_depth: %s's layout is no stick diagram, whose subcells it would bound: give it with `layout = \"<block>.stk\"` alone" % name)
 
     required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
     if required and required != sorted(processes):
@@ -3045,6 +3072,7 @@ def ledare_block(
         process = process or "",
         layout = layout_reference if layout_py else "",
         diagram = diagram,
+        subcell_depth = subcell_depth if subcell_depth != None else 1,
         layout_script = layout_script,
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
         script = schematic,

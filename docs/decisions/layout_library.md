@@ -1183,19 +1183,28 @@ checks), places no pins (`pins_at`) and reads none of the block's stated pins,
 nor do the stick diagram's steps (`place`, `draw`). Of a port's net in pieces,
 it finds no open where each piece overlaps a pin of that net on its own layer
 (`connectivity.check`'s `exports`), as its placer joins them; shorts and
-floating pieces stay checked. No file holds a subcell's own drawing or its cell,
-which is marked a subcell as its drawing makes it: `generate.write` refuses
-either, `gds.write` a subcell's cell, alone or placed, and a golden drawing a
-cell that places one, which no finished cell does, as `finish` flattens it last
-(next entry); its cells' Library, which its placer reads, is made as any cell's.
-*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
-would hide from the checks that their own fill needs); its native rows checked
-again by the placer (its own drawing checked them, and the placer's rows don't
-hold its devices); a subcell's drawing held to the block's edges and its opens
-(its pins stand at no edge, and its placer joins its pieces); the block's ports
-as a subcell's lowering's exports (a net inside the block that crosses the cut
-is one that the subcell pins); the root's opens relaxed alike (nothing joins
-them after it).
+floating pieces stay checked. No layout's file holds a subcell's own drawing or
+its cell, which is marked a subcell as its drawing makes it (`Cell.subcell`,
+`Geometry.subcell` in its Library): `generate.write` refuses either, `gds.write`
+a subcell's cell, alone or placed, and a golden drawing a cell that places one,
+which no finished cell does, as `finish` flattens it last (next entry). The
+build writes them as intermediate files alone, a subcell's drawing step its
+cells' Library and its Drawing (`generate.write_cells`, into its level's `cells`
+and `drawings` directories; routing.md, "A diagram's subcells are drawn by
+chains of their own, ..."), of which its placer's steps read the cells and the
+`_stick` group shows both: never a GDS, a netlist or a circuit. **A subcell is
+never exported as a block:** no target gives its cells to another block or
+outside its placer's layout target (no `name_<pdk>_gds`, no LedareCellsInfo),
+and nothing checks or golden-tests it apart, as its placer's flattened cell is
+what its checks, golden and parents read; a part of a block that others are to
+place is a block of its own, a child. *Rejected:* a subcell skipped by the
+fill's checks (the blocks that it places would hide from the checks that their
+own fill needs); its native rows checked again by the placer (its own drawing
+checked them, and the placer's rows don't hold its devices); a subcell's drawing
+held to the block's edges and its opens (its pins stand at no edge, and its
+placer joins its pieces); the block's ports as a subcell's lowering's exports (a
+net inside the block that crosses the cut is one that the subcell pins); the
+root's opens relaxed alike (nothing joins them after it).
 
 **A layout flattens each subcell of its stick diagram as `finish`'s last step,
 after its checks and before `freeze`, so that its block is one cell; each record

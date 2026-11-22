@@ -72,7 +72,10 @@ _PARENT_DECLINES = {
 proto_library(
     name = "drawn_proto",
     srcs = ["drawn.proto"],
-    visibility = ["//ledare/layout/stick:__pkg__"],
+    visibility = [
+        "//ledare/layout/stick:__pkg__",
+        "//ledare/tests/subcell_test:__pkg__",
+    ],
     deps = ["//ledare:units_proto"],
 )
 
@@ -292,13 +295,15 @@ fails_to_build_test(
 # The block at its own size leaving m4 and m5 open (`open`), as a parent
 # that routes over it needs: `parent_drawn`'s child, whose tracks lie over
 # it on m4 and land on its pins, which a block that fills m4 would refuse
-# (decisions/layout_library.md, "A block carries its own fill, ...").
+# (decisions/layout_library.md, "A block carries its own fill, ..."); and
+# the child that ledare/tests/subcell_test's `cut` places in a subcell.
 ledare_variant(
     name = "drawn_opened",
     block = ":drawn",
     guideline_declines = _GUIDELINE_DECLINES,
     parameters = {pdk: {"open": True} for pdk in ("gf180mcuD", "sky130A")},
     unchecked = _UNCHECKED,
+    visibility = ["//ledare/tests/subcell_test:__pkg__"],
 )
 
 # A block drawn from its stick diagram that places another block,
@@ -487,7 +492,14 @@ layout_action_test(
     executable = "ledare/layout/stick/stick_layout",
     files = ["--child-cells=//ledare/tests/stick_block_test:drawn_opened|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb"],
     gds = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD.gds",
-    inputs = {"--diagram": "ledare/tests/stick_block_test/parent_drawn.stk"},
+    # The directory of the block's own layout's derived source, which the
+    # front end wrote (ledare/layout/layout.bzl, `_stick_actions`), and its
+    # subcells' parts and cells, none here.
+    inputs = {
+        "--diagram": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_source",
+        "--subcell-cells": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_level_1_cells",
+        "--subcells": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_parts",
+    },
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_cells.binpb",
@@ -524,7 +536,10 @@ layout_action_test(
             "LedareStickDeclarations",
             {
                 "--output": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_declarations.binpb",
+                "--parts": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_parts",
+                "--source": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_source",
                 "--statements": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_rows_statements.binpb",
+                "--subcells": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_stick_subcells",
             },
         ),
         (

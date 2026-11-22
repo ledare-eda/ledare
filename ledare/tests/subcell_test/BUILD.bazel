@@ -1,0 +1,281 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:layout_check_test.bzl", "layout_action_test")
+load("//ledare:ledare.bzl", "ledare_block", "rules_for_tests", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+
+package(default_testonly = True)
+
+# The checks that have nothing to read in it: its spec declares no DC state
+# and no activity.
+_UNCHECKED = {
+    check: "a fixture of the subcells' chains, which simulates nothing: its spec declares no DC state and no activity"
+    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
+}
+
+# Its single cuts, which its diagram and its subcells state of every net,
+# its own and its child's alike, by net and cut layer, on each PDK; and on
+# gf180mcuD the guidelines that `ringed` falls short of: M1, its two fingers
+# a source at each end of its row, which no tap butts, and its ring, as
+# narrow as the rows draw a ring's, with room beside its right side, as
+# turned_checks lists its own (ledare/tests/stick_block_test). The ring's
+# name is its subcell's scope's, `ringed/ring_top`, as the sign-off reads it
+# in that frame.
+_SINGLE = "a fixture of the subcells' chains, which states every net's cuts single"
+
+_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: %s" % (net, layer): {
+            "at_most": cuts,
+            "why": _SINGLE,
+        }
+        for net, by_layer in (
+            (
+                "d",
+                (
+                    (contact, 2),
+                    ("via1", 2),
+                    ("via2", 2),
+                    ("via3", 4),
+                ),
+            ),
+            (
+                "g",
+                (
+                    (contact, 1),
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 4),
+                ) if gate_contact else (
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 4),
+                ),
+            ),
+            (
+                "s",
+                (
+                    (contact, 3),
+                    ("via1", 3),
+                    ("via2", 3),
+                    ("via3", 4),
+                ),
+            ),
+        )
+        for layer, cuts in by_layer
+    }} | extra
+    for pdk, contact, gate_contact, extra in (
+        (
+            "gf180mcuD",
+            "contact",
+            # Its gate's contact keeps two cuts there.
+            False,
+            {
+                "butted_taps": {"M1": {"why": "its two fingers put a source at each end of its row, where no tap butts it; the guard ring around it ties its body instead"}},
+                "guard_rings": {
+                    "ringed/ring_top: %s width" % side: {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
+                    for side in ("bottom", "left", "right")
+                } | {
+                    "ringed/ring_top: right room": {"why": "the ring has room for another row of contacts beside its right side, which the fixture leaves"},
+                },
+            },
+        ),
+        (
+            "sky130A",
+            "mcon",
+            True,
+            {},
+        ),
+    )
+}
+
+proto_library(
+    name = "cut_proto",
+    srcs = ["cut.proto"],
+    deps = [
+        "//ledare:units_proto",
+        "//ledare/tests/stick_block_test:drawn_proto",
+    ],
+)
+
+py_proto_library(
+    name = "cut_py_pb2",
+    deps = [":cut_proto"],
+)
+
+# The descriptors of cut's messages and the condition's, which its spec of
+# data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "cut_descriptors",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Ledare's fixture of subcells (stick_format.md, "Subcells"): a block drawn
+# from its stick diagram, cut.stk, cut into two subcells, `ringed`, a
+# transistor of two fingers in a guard ring whose lower side is its tap rail, and
+# `held`, which places the block drawn from its own diagram, `drawn_opened`,
+# in a row of cells. Each subcell is drawn by a chain of its own, which the
+# build expands from what the front end writes (ledare/layout/layout.bzl,
+# `_subcells_level`), and placed alone in a row of cells of the block's own
+# layout, whose drawing flattens it, so that its layout's checks, DRC and
+# LVS among them, its golden and its spec read one cell, as any block's.
+ledare_block(
+    name = "cut",
+    srcs = [
+        "cut.py",
+    ],
+    children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
+    generator = "cut:cut",
+    guideline_declines = _DECLINES,
+    layout = "cut.stk",
+    # Two fingers, each as wide as stick_block_test's transistors: twice
+    # gf180mcuD's least channel length, and sky130A's least width of a core
+    # NMOS's finger.
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 1120}},
+        "sky130A": {"w": {"nm": 840}},
+    },
+    spec = spec_of_data(
+        bench = "cut.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# The front end's action writes what each subcell's chain reads, the parts
+# apart, and the directory of the block's own layout's derived source, at
+# the block's depth (ledare/layout/layout.bzl, `_stick_actions`); and the
+# block's drawing reads that source, the parts and level 1's cells,
+# each subcell's chain expanded from the front end's directory at execution
+# (`_subcells_level`), which no analysis sees.
+layout_action_test(
+    name = "cut_declarations_test",
+    arguments = [
+        "declarations",
+        "--subcell-depth=1",
+    ],
+    block = "//ledare/tests/subcell_test:cut",
+    environment = {},
+    executable = "ledare/layout/stick/stick_layout",
+    inputs = {"--diagram": "ledare/tests/subcell_test/cut.stk"},
+    mnemonic = "LedareStickDeclarations",
+    outputs = {
+        "--output": "ledare/tests/subcell_test/cut_gf180mcuD_stick_declarations.binpb",
+        "--parts": "ledare/tests/subcell_test/cut_gf180mcuD_stick_parts",
+        "--source": "ledare/tests/subcell_test/cut_gf180mcuD_stick_source",
+        "--statements": "ledare/tests/subcell_test/cut_gf180mcuD_stick_rows_statements.binpb",
+        "--subcells": "ledare/tests/subcell_test/cut_gf180mcuD_stick_subcells",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":cut_gf180mcuD_layout",
+)
+
+layout_action_test(
+    name = "cut_drawing_test",
+    arguments = ["draw"],
+    block = "//ledare/tests/subcell_test:cut",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ledare/layout/stick/stick_layout",
+    files = ["--child-cells=//ledare/tests/stick_block_test:drawn_opened|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb"],
+    gds = "ledare/tests/subcell_test/cut_gf180mcuD.gds",
+    inputs = {
+        "--diagram": "ledare/tests/subcell_test/cut_gf180mcuD_stick_source",
+        "--subcell-cells": "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_cells",
+        "--subcells": "ledare/tests/subcell_test/cut_gf180mcuD_stick_parts",
+    },
+    mnemonic = "LedareLayout",
+    outputs = {
+        "--cells": "ledare/tests/subcell_test/cut_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/subcell_test/cut_gf180mcuD_circuit.binpb",
+        "--drawing": "ledare/tests/subcell_test/cut_gf180mcuD_drawing.binpb",
+        "--gds": "ledare/tests/subcell_test/cut_gf180mcuD_drawn.gds",
+        "--spice": "ledare/tests/subcell_test/cut_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":cut_gf180mcuD_layout",
+    # Nothing of a subcell's but its part and its cells, nor the diagram,
+    # whose derived source it reads: a change of a subcell's text or of its
+    # Drawing alone reruns no step of the block's.
+    unread = [
+        "ledare/tests/subcell_test/cut.stk",
+        "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_drawings",
+        "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_work",
+        "ledare/tests/subcell_test/cut_gf180mcuD_stick_subcells",
+    ],
+)
+
+# What `cut` says where a step of its own layout fails after its front end
+# (cut_diagnostics_test.py): the build names its own layout's derived source
+# `layout`, which holds none of cut.stk's lines where they stand there, and
+# the expansion's refusal of a wire of its own layout names that and the
+# line, quoting it, never cut.stk at a line of a subcell's. Small: its two
+# steps take about a second.
+py_test(
+    name = "cut_diagnostics_test",
+    size = "small",
+    srcs = ["cut_diagnostics_test.py"],
+    args = [
+        "--diagram=$(rlocationpath cut.stk)",
+        "--descriptors=$(rlocationpath :cut_parameters_descriptors)",
+        "--parameters-text=$(rlocationpath :cut_gf180mcuD_parameters)",
+        "--parameters=$(rlocationpath :cut_gf180mcuD_parameters.binpb)",
+        "--circuit=$(rlocationpath :cut_gf180mcuD_schematic_circuit.binpb)",
+        "--images=$(rlocationpath :cut_gf180mcuD_net_images.binpb)",
+        "--pdk-descriptor=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--stick",
+        "$(rlocationpaths :cut_gf180mcuD_stick)",
+    ],
+    data = [
+        "cut.stk",
+        ":cut_gf180mcuD_net_images.binpb",
+        ":cut_gf180mcuD_parameters",
+        ":cut_gf180mcuD_parameters.binpb",
+        ":cut_gf180mcuD_schematic_circuit.binpb",
+        ":cut_gf180mcuD_stick",
+        ":cut_parameters_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    deps = [
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:stick_layout_lib",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The block's `name` with `subcell_depth = 2`, which fails to build, saying
+# that nesting isn't built yet: its `name` alone, made by the rule that a
+# block's is.
+rules_for_tests.block(
+    name = "nested",
+    block = "//ledare/tests/subcell_test:nested",
+    diagram = "cut.stk",
+    diagram_descriptors = ":cut_parameters_descriptors",
+    parameters_files = {"gf180mcuD": ":cut_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    subcell_depth = 2,
+    tags = ["manual"],
+    deps = [":cut_code"],
+)
+
+fails_to_build_test(
+    name = "nested_test",
+    message = "//ledare/tests/subcell_test:nested: subcell_depth = 2, but nesting isn't built yet",
+    target_under_test = ":nested",
+)

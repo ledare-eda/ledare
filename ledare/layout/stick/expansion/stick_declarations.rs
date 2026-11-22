@@ -33,7 +33,11 @@
 //!
 //! A level that no subcell reaches has no directory. The block's own
 //! declarations and statements, `--output` and `--statements`, are then its
-//! derived source's, written to `--source`, whose name its sources give.
+//! derived source's, written to `--source`, which their sources and what is
+//! refused of it name as the diagram where it is the diagram itself, byte
+//! for byte, and as `layout` where it isn't, as in a diagram with subcells,
+//! decided before it is declared, so that nothing cites the file at a line
+//! of the derived source's.
 //! Without `--subcells`, a diagram with subcells is refused at each `def`:
 //! the build doesn't draw subcells yet, and gives none.
 //!
@@ -164,6 +168,22 @@ struct Subcell {
 /// A diagnostic, with the name and the text that it is at.
 type At = (Diagnostic, String, String);
 
+/// The name of the block's own layout's derived source where it isn't the
+/// diagram itself, as a subcell's is its def's name: a format's word, which
+/// no subcell may take, and no file of the block's
+/// (ledare/layout/stick/diagram.py's `ROOT`, which names its file alike).
+const ROOT: &str = "layout";
+
+/// What the block's own layout's derived source `own` is named in its
+/// declarations' sources and in what is refused of it, decided before it is
+/// declared: the diagram's own name, `name`, where it is the diagram's
+/// `text` itself, byte for byte, as a diagram without subcells or a note
+/// is, so that its lines are the file's; else `ROOT`, so that nothing cites
+/// the file at a line of the derived source's.
+fn root_name<'a>(name: &'a str, text: &str, own: &str) -> &'a str {
+    if own == text { name } else { ROOT }
+}
+
 fn run() -> Result<bool, String> {
     let args = args()?;
     let pool = Arc::new(
@@ -201,11 +221,7 @@ fn run() -> Result<bool, String> {
         pdk: Pdk::new(pdk),
         facts: &facts,
     };
-    let source_name = args.source.as_ref().map(|path| {
-        path.file_name()
-            .map_or(path.display().to_string(), |n| n.to_string_lossy().into())
-    });
-    match given.found(name, &text, args.subcells.is_some(), source_name.as_deref()) {
+    match given.found(name, &text, args.subcells.is_some(), args.source.is_some()) {
         Ok((declared, subcells)) => {
             write_file(
                 Path::new(&args.output),
@@ -245,7 +261,7 @@ struct Given<'a> {
 impl Given<'_> {
     /// The diagram `text`, the file `name`, in the variant: the block's
     /// declarations and statements, of the file itself where `source` is
-    /// `None`, else of its own layout's derived source, named `source`, and
+    /// false, else of its own layout's derived source (`root_name`), and
     /// each subcell's that the block's layout calls; where `subcells`, the
     /// build's directory of them, isn't given, a diagram with subcells is
     /// refused. Or each diagnostic of why it fails, at its place.
@@ -254,7 +270,7 @@ impl Given<'_> {
         name: &str,
         text: &str,
         subcells: bool,
-        source: Option<&str>,
+        source: bool,
     ) -> Result<(Declared, Vec<Subcell>), Vec<At>> {
         let at_file = |diagnostics: Vec<Diagnostic>| at(diagnostics, name, text);
         let document = read(text, self.schema).map_err(at_file)?;
@@ -264,11 +280,11 @@ impl Given<'_> {
         let evaluated = evaluate(&document, self.values, self.pdk.clone()).map_err(at_file)?;
         let switches = switches(&document, self.values, self.pdk.clone());
         let resolved = resolve(&document, &switches, &evaluated, self.facts).map_err(at_file)?;
-        let Some(source) = source else {
+        if !source {
             // Today's build: the block's declarations of the file itself.
             let declared = declared(&resolved, name, text, None).map_err(at_file)?;
             return Ok((declared, Vec::new()));
-        };
+        }
         let mut found = Vec::new();
         for subcell in &resolved.subcells {
             let text = derived(&document, Some(&subcell.name)).expect("a subcell of the file");
@@ -280,8 +296,9 @@ impl Given<'_> {
             });
         }
         let parts: Vec<Part> = resolved.subcells.iter().map(|s| s.part.clone()).collect();
-        let text = derived(&document, None).expect("the block's own layout");
-        let declared = self.derived_declared(&text, source, Scope::Block(&parts))?;
+        let own = derived(&document, None).expect("the block's own layout");
+        let declared =
+            self.derived_declared(&own, root_name(name, text, &own), Scope::Block(&parts))?;
         Ok((declared, found))
     }
 

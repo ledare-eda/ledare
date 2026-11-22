@@ -72,6 +72,7 @@ py_library(
         "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",

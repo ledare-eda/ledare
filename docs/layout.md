@@ -141,7 +141,8 @@ parents: two RCs joined over their capacitors, an RC beside the parent's own
 resistor, and two diodes, whose extraction `passives_check_test` reads.
 
 The framework draws the diagram on each of the block's processes, and each
-variant's at the variant's own parameters, in four build actions
+variant's at the variant's own parameters, in four build actions, and a chain of
+its own for each of its subcells ([Subcells](#subcells))
 (`ledare/layout/stick/diagram.py`;
 [decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams)):
 
@@ -233,6 +234,54 @@ gf180mcuD and two on sky130A, and the buck stage
 gf180mcuD where its parameters ask, and the power switch
 (`blocks/power_switch/power_switch.stk`) its substrate's tie, a rail of a ground
 port that no transistor's bulk is.
+
+### Subcells
+
+A diagram may draw parts of its block apart, as subcells, each a `def` of the
+diagram that a row of cells of its `layout(...)` calls alone in its row,
+`cells(name())` ([stick_format.md, Subcells](stick_format.md#subcells)). A
+subcell has no target, schematic or module of its own: its part is a cut of the
+block's circuit, and its BUILD names nothing of it. The build draws, of each
+variant on each process:
+
+1. **declarations**, the front end on the whole diagram, which checks its call
+   tree and writes, for each subcell that the variant's layout calls, its
+   derived source, its rows' declarations and statements and its part, under
+   `<block>_<pdk>_stick_subcells/level_1/<def>/`, the parts apart under
+   `<block>_<pdk>_stick_parts/`, and the block's own declarations, of its own
+   layout's derived source, in `<block>_<pdk>_stick_source/`, named `layout` as
+   it isn't the diagram, which the block's later steps read in the diagram's
+   place;
+2. each subcell's **rows**, **expand** and **draw**, a chain on its own files
+   alone, which a `map_directory` template of the build expands once the front
+   end has written them, one template per level of the block's `subcell_depth`,
+   1 by default: its rows placed of its part, its expansion, and its drawing, of
+   the block's whole circuit masked by its part, which writes its cells, under
+   `<block>_<pdk>_stick_level_1_cells/<def>/`, and its Drawing, under
+   `..._level_1_drawings/`, and nothing else;
+3. the block's own **rows**, **expand** and **draw**, given the subcells' parts
+   and cells, its rows of cells placing each subcell's cell as a child's, its
+   drawing holding it placed through `finish`'s checks and flattening it as
+   their last step, so that its GDS, LVS, extraction, golden and checks read one
+   cell, with none of a subcell's.
+
+An edit of a subcell reruns its own chain, and the block's steps where its part
+or its cells change; an edit of a note reruns the front end alone; the other
+subcells stay cached. `bazel build :<block>_<pdk>_stick` shows what each step
+wrote, a subcell's among it. A subcell's steps fail at its derived source's
+lines, naming the subcell, `ringed:12:9`, and the block's own steps at its own
+layout's derived source's, `layout:15:49`, the expansion and the drawing quoting
+the line: in a diagram with subcells, whose defs stand above its layout, its
+layout's lines aren't the file's, so no step names the file there
+(`cut_diagnostics_test`); in a diagram without them, its derived source is the
+diagram itself, and its steps name the file at its own lines, as before.
+Ledare's fixture is `ledare/tests/subcell_test`'s `cut`, drawn on both PDKs
+through DRC, LVS and sign-off: `ringed`, a transistor of two fingers in a guard
+ring whose lower side is its tap rail, and `held`, which places `drawn_opened`
+in a row of cells of its own and passes its pins through, each subcell leaving
+m4 open for the block's tracks that join its pins. A subcell inside a subcell
+isn't drawn yet: a block's `name` with `subcell_depth = 2` fails, saying so
+(`nested_test`).
 
 ## Rows
 

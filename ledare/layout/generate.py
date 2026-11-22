@@ -41,7 +41,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare import parameters
-from ledare.layout import child_cells, dummies, gds, golden, turned
+from ledare.layout import cell_pb2, child_cells, dummies, gds, golden, turned
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout, LayoutGenerator
 from ledare.layout.tech import Tech
@@ -132,12 +132,7 @@ def write(layout: Layout, outputs: Outputs) -> None:
             '(stick_format.md, "Subcells")'
         )
     gds.write(cell, Tech(pdk), outputs.gds)
-    library = cell.library(pdk.name)
-    Path(outputs.cells).write_bytes(library.SerializeToString(deterministic=True))
-    drawing = golden.cell_drawing(
-        cell, layout.drawn, layout.describe(), layout.completed
-    )
-    Path(outputs.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
+    library = write_cells(layout, outputs.cells, outputs.drawing)
     Path(outputs.spice).write_text(
         dummies.netlist(
             block.package,
@@ -149,6 +144,22 @@ def write(layout: Layout, outputs: Outputs) -> None:
     Path(outputs.circuit).write_bytes(
         block.package.SerializeToString(deterministic=True)
     )
+
+
+def write_cells(layout: Layout, cells: str, drawing: str) -> cell_pb2.Library:
+    """Writes the finished `layout`'s cells, a binary Library, to `cells`,
+    and the golden test's Drawing of it to `drawing`, as `write` writes
+    them; alone, of a subcell's own drawing (stick_format.md, "Subcells";
+    ledare/layout/stick/stick_layout.py), which its placer's row of cells
+    places, and which no GDS, netlist or circuit holds apart. Gives the
+    Library."""
+    library = layout.cell.library(layout.pdk.name)
+    Path(cells).write_bytes(library.SerializeToString(deterministic=True))
+    drawn = golden.cell_drawing(
+        layout.cell, layout.drawn, layout.describe(), layout.completed
+    )
+    Path(drawing).write_bytes(drawn.SerializeToString(deterministic=True))
+    return library
 
 
 if __name__ == "__main__":
