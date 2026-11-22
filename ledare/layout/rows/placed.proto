@@ -193,9 +193,11 @@ message Object {
   // it stands for; a row of cells' bound, on each metal and cut of the
   // routing that it stands for, the largest seam's space between a layer
   // that its cells fill and that one (rows/seams.rs), less how far within
-  // the bound its cells' shapes on that layer come nearest an edge, where
-  // that is more than the layer's least space, which an order keeps from a
-  // bound anyway; a capacitor row's bound its bottom plate's.
+  // the bound its cells' shapes on that layer come nearest an edge, but of
+  // the routing's own metal what each of the cells' shapes there asks by
+  // its piece, the wide metal's from wide metal alone, less its own inset,
+  // where that is more than the layer's least space, which an order keeps
+  // from a bound anyway; a capacitor row's bound its bottom plate's.
   repeated Space spaces = 4;
   // Of a native row's: the row that holds it, "" for none.
   string row = 5;

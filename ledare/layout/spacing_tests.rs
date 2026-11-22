@@ -26,6 +26,12 @@ fn sky130(change: impl FnOnce(&mut Pdk)) -> Tech {
     Tech::new(pdk).expect("it has layout rules")
 }
 
+fn gf180(change: impl FnOnce(&mut Pdk)) -> Tech {
+    let mut pdk = descriptor("gf180mcuD");
+    change(&mut pdk);
+    Tech::new(pdk).expect("it has layout rules")
+}
+
 fn shape<'a>(layer: &'a str, x0: i64, y0: i64, x1: i64, y1: i64, net: &'a str) -> Shape<'a> {
     Shape {
         layer,
@@ -301,4 +307,273 @@ fn a_clearance_past_64_bits_is_an_overflow_and_a_width_is_not() {
     let found = obstacles_of(&tech, &wide, LeastRows::default()).expect("known layers");
     let spaces: Vec<i64> = found.iter().map(|o| o.space).collect();
     assert_eq!(spaces, [140, 280]);
+}
+
+#[test]
+fn a_stub_of_a_wide_plate_keeps_the_wide_space_where_the_decks_hold_the_plate_whole() {
+    // gf180mcuD's m5, MT.2b: wide from 10.005 um both ways, 0.6 um from
+    // other metal, a short stub of a wide plate too (`wide_stubs: WHOLE`).
+    // A 12 um plate of p, a 1 um stub of it, and q's narrow strip beyond
+    // the stub's end.
+    let tech = gf180(|_| {});
+    let plate = shape("m5", 0, 0, 12_000, 12_000, "p");
+    let stub = shape("m5", 12_000, 5500, 13_000, 6500, "p");
+    let strip = |gap: i64, net| shape("m5", 13_000 + gap, 5250, 13_600 + gap, 6750, net);
+    let shapes = [plate, stub, strip(520, "q")];
+    assert_eq!(
+        wide_stubs(&tech, &shapes).unwrap(),
+        [WideStub {
+            stub: 1,
+            wide: 0,
+            other: 2,
+            squared: 520 * 520,
+            space: 600,
+            reading: WideStubs::Whole,
+        }]
+    );
+    assert_eq!(
+        wide_stub_problems(&tech, &shapes).unwrap(),
+        [
+            "m5 (12, 5.5)-(13, 6.5) um (p) is of a wide piece of p's merged metal, with m5 \
+          (0, 0)-(12, 12) um among it, which the decks hold wide whole, a short stub of it \
+          too (`Layer.wide_stubs`), and stands 0.520 um from m5 (13.52, 5.25)-(14.12, \
+          6.75) um (q), under the wide metal's space, 0.6 um, which DRC finds"
+        ]
+    );
+    // At MT.2b's 0.6 um, nothing; nor 10 nm short of it.
+    assert_eq!(
+        wide_stubs(&tech, &[plate, stub, strip(600, "q")]).unwrap(),
+        []
+    );
+    assert_eq!(
+        wide_stubs(&tech, &[plate, stub, strip(590, "q")])
+            .unwrap()
+            .len(),
+        1
+    );
+    // The whole stub, however far it runs from the plate: a stub 3 um long.
+    let long = shape("m5", 12_000, 5500, 15_000, 6500, "p");
+    let past = shape("m5", 15_520, 5250, 16_120, 6750, "q");
+    assert_eq!(wide_stubs(&tech, &[plate, long, past]).unwrap().len(), 1);
+    // A diagonal neighbour, nearer than the space by the euclidean distance
+    // alone: 0.4 um across and 0.4 up, 0.566 um apart.
+    let diagonal = shape("m5", 13_400, 6900, 14_000, 8000, "q");
+    assert_eq!(
+        wide_stubs(&tech, &[plate, stub, diagonal]).unwrap().len(),
+        1
+    );
+    // The stub alone, and with a plate 10.000 um wide, which the decks hold
+    // narrow ("wider than 10 um"): its piece holds no wide metal.
+    assert_eq!(wide_stubs(&tech, &[stub, strip(520, "q")]).unwrap(), []);
+    let ten = shape("m5", 2000, 0, 12_000, 12_000, "p");
+    assert_eq!(
+        wide_stubs(&tech, &[ten, stub, strip(520, "q")]).unwrap(),
+        []
+    );
+    // Metal of p's own net that isn't of the piece is another shape too,
+    // as the decks space polygons whatever their nets.
+    assert_eq!(
+        wide_stubs(&tech, &[plate, stub, strip(520, "p")])
+            .unwrap()
+            .len(),
+        1
+    );
+    // The plate itself near q's metal is DRC's, as any wide shape's space
+    // is, and a shape that touches the stub is a short, which `finish`
+    // names apart.
+    let beside = shape("m5", 12_300, 0, 12_900, 3000, "q");
+    assert_eq!(wide_stubs(&tech, &[plate, beside]).unwrap(), []);
+    let touching = shape("m5", 13_000, 5250, 13_600, 6750, "q");
+    assert_eq!(wide_stubs(&tech, &[plate, stub, touching]).unwrap(), []);
+    // Where the decks space the opened wide region alone, as gf180mcuD's
+    // M1.2b to M4.2b do, a stub keeps the layer's space: nothing on m4,
+    // nor on a descriptor that reads m5 so.
+    let m4 = |s: Shape<'static>| Shape { layer: "m4", ..s };
+    assert_eq!(
+        wide_stubs(&tech, &[m4(plate), m4(stub), m4(strip(280, "q"))]).unwrap(),
+        []
+    );
+    let unread = gf180(|pdk| {
+        for layer in &mut pdk.layout.get_or_insert_default().layers {
+            layer.wide_stubs = Default::default();
+        }
+    });
+    assert_eq!(wide_stubs(&unread, &shapes).unwrap(), []);
+}
+
+#[test]
+fn a_stub_of_huge_metal_keeps_the_wide_space_within_its_halo() {
+    // sky130A's m3, m3.3c: a stub of HugeM, at least 3 um wide both ways,
+    // within 0.4 um of it keeps 0.4 um from other metal (`wide_stubs:
+    // HALO`), as the DRC package's own deck holds it and its fixture draws
+    // it (drc/sky130A/fixtures.py's `huge`, own_test.py's `huge_cases`): a
+    // 4 um plate, a 1 um wide stub reaching 0.4 um past it, and an island
+    // across a gap from the stub's end.
+    let tech = sky130(|_| {});
+    let plate = shape("m3", -4000, -2000, 0, 2000, "p");
+    let stub = |reach: i64| shape("m3", -500, -500, reach, 500, "p");
+    let island = |from: i64| shape("m3", from, -500, from + 1000, 500, "q");
+    let found = wide_stubs(&tech, &[plate, stub(400), island(795)]).unwrap();
+    assert_eq!(
+        found,
+        [WideStub {
+            stub: 1,
+            wide: 0,
+            other: 2,
+            squared: 395 * 395,
+            space: 400,
+            reading: WideStubs::Halo,
+        }]
+    );
+    assert_eq!(
+        wide_stub_problems(&tech, &[plate, stub(400), island(795)]).unwrap(),
+        [
+            "m3 (-0.5, -0.5)-(0.4, 0.5) um (p) is of a wide piece of p's merged metal, with \
+          m3 (-4, -2)-(0, 2) um among it, whose metal within 0.4 um of its wide region the \
+          decks hold to its space (`Layer.wide_stubs`), and stands 0.395 um from m3 \
+          (0.795, -0.5)-(1.795, 0.5) um (q), under the wide metal's space, 0.4 um, which \
+          DRC finds"
+        ]
+    );
+    // At 0.4 um, nothing; a stub 1 um long, whose end is past the halo, at
+    // 0.395 um from its end, nothing, as the deck finds; nor where the plate
+    // is 2.995 um wide, narrow; at 3.000 um, inclusive, found.
+    assert_eq!(
+        wide_stubs(&tech, &[plate, stub(400), island(800)]).unwrap(),
+        []
+    );
+    assert_eq!(
+        wide_stubs(&tech, &[plate, stub(1000), island(1395)]).unwrap(),
+        []
+    );
+    for (width, held) in [(2995, false), (3000, true)] {
+        let plate = shape("m3", -width, -2000, 0, 2000, "p");
+        let found = wide_stubs(&tech, &[plate, stub(400), island(795)]).unwrap();
+        assert_eq!(found.len(), usize::from(held), "{width}");
+    }
+    // m1, m1.3a, within 0.28 um: found at 0.275, nothing at 0.28.
+    let m1 = |s: Shape<'static>| Shape { layer: "m1", ..s };
+    let short = shape("m1", -500, -500, 280, 500, "p");
+    for (gap, held) in [(275, true), (280, false)] {
+        let island = m1(island(280 + gap));
+        let found = wide_stubs(&tech, &[m1(plate), short, island]).unwrap();
+        assert_eq!(found.len(), usize::from(held), "m1 {gap}");
+    }
+}
+
+#[test]
+fn a_wide_region_is_the_merged_metals_however_it_is_drawn_in_pieces() {
+    // The decks open the merged metal (sky130A's own.drc:36 to 44), so a
+    // wide region drawn in pieces is wide whole: a 4.5 um m3 plate, drawn
+    // whole, or as a 4 um plate and a flush, full-height 0.5 um strip, or
+    // as four quarters and the strip, none of them 3 um wide both ways
+    // alone but the first; a 1 um stub reaching 0.4 um past it, whose tip
+    // m3.3c holds within the plate's halo, and an island 0.395 um beyond
+    // the tip, which the deck finds, as DRC of each found it, and nothing at
+    // 0.4 um.
+    let tech = sky130(|_| {});
+    let stub = shape("m3", -500, -500, 900, 500, "p");
+    let island = |from: i64| shape("m3", from, -500, from + 1000, 500, "q");
+    let whole = vec![shape("m3", -4000, -2000, 500, 2000, "p")];
+    let split = vec![
+        shape("m3", -4000, -2000, 0, 2000, "p"),
+        shape("m3", 0, -2000, 500, 2000, "p"),
+    ];
+    let quarters = vec![
+        shape("m3", -4000, -2000, -2000, 0, "p"),
+        shape("m3", -2000, -2000, 0, 0, "p"),
+        shape("m3", -4000, 0, -2000, 2000, "p"),
+        shape("m3", -2000, 0, 0, 2000, "p"),
+        shape("m3", 0, -2000, 500, 2000, "p"),
+    ];
+    for (name, plate) in [("whole", whole), ("split", split), ("quarters", quarters)] {
+        for (gap, held) in [(395, true), (400, false)] {
+            let mut shapes = plate.clone();
+            shapes.extend([stub, island(900 + gap)]);
+            let found = wide_stubs(&tech, &shapes).unwrap();
+            assert_eq!(found.len(), usize::from(held), "{name} {gap}");
+            if held {
+                assert_eq!(
+                    (found[0].stub, found[0].squared),
+                    (plate.len(), 395 * 395),
+                    "{name}"
+                );
+            }
+        }
+    }
+    // On gf180mcuD's m5, held whole, a 12 um plate as two 6 um halves, none
+    // wide alone: its stub found at 0.52 um, as of the plate whole.
+    let gf = gf180(|_| {});
+    let halves = [
+        shape("m5", 0, 0, 6000, 12_000, "p"),
+        shape("m5", 6000, 0, 12_000, 12_000, "p"),
+        shape("m5", 12_000, 5500, 13_000, 6500, "p"),
+        shape("m5", 13_520, 5250, 14_120, 6750, "q"),
+    ];
+    assert_eq!(wide_stubs(&gf, &halves).unwrap().len(), 1);
+}
+
+#[test]
+fn a_stubs_edges_are_held_within_the_halo_not_a_face_where_it_ends() {
+    // A centred 1 um stub reaching 0.45 um past a 4 um m3 plate, and a
+    // centred 0.5 um island 0.31 um beyond its tip: the deck holds the
+    // stub's edges within 0.4 um of the plate, its sides from the plate to
+    // 0.4 um, which stand 0.438 um from the island, and not its tip, past
+    // the halo, whose 0.31 um keeps m3's ordinary space; DRC finds nothing.
+    // A rectangle clipped at the halo would measure 0.36 um from its face
+    // at 0.4 um, which no metal has.
+    let tech = sky130(|_| {});
+    let shapes = [
+        shape("m3", -4000, -2000, 0, 2000, "p"),
+        shape("m3", -500, -500, 450, 500, "p"),
+        shape("m3", 760, -250, 1260, 250, "q"),
+    ];
+    assert_eq!(wide_stubs(&tech, &shapes).unwrap(), []);
+    // An island above and right of the tip, its corner 0.374 um from the
+    // top side's end at 0.4 um, which m3.3c holds, and 0.326 um from the
+    // tip, past the halo, at m3's ordinary space: found, at the held side.
+    let above = [shapes[0], shapes[1], shape("m3", 760, 600, 1260, 1100, "q")];
+    let found = wide_stubs(&tech, &above).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].stub, found[0].squared),
+        (1, 360 * 360 + 100 * 100)
+    );
+}
+
+#[test]
+fn other_metal_is_measured_outside_the_pdks_halo_as_the_deck_does() {
+    // sky130A's deck measures a stub's held edges from other metal's edges
+    // outside the PDK's own halo, its strict opening's grown by 0.4 um
+    // (drc/sky130A/sections/huge_metal.drc:16 to 20), which the wide
+    // region's own rule spaces: a 4 um m3 plate ending at (0, 0), drawn as
+    // two 2 x 4 um halves, a stub from (0, -0.5) to (0.45, 0), and an island
+    // from (0.095, 0.39) to (0.395, 1.39), whose bottom edge is within the
+    // halo's corner and its other edges 0.4 um from the stub or more: the
+    // deck finds nothing (KLayout's m3.3c). With the island's right edge at
+    // 0.405, the stretch of its bottom edge past the halo stands 0.39 um
+    // from the stub's top: m3.3c finds it, and so does this.
+    let tech = sky130(|_| {});
+    let shapes = |right: i64| {
+        [
+            shape("m3", -4000, -4000, -2000, 0, "p"),
+            shape("m3", -2000, -4000, 0, 0, "p"),
+            shape("m3", 0, -500, 450, 0, "p"),
+            shape("m3", 95, 390, right, 1390, "q"),
+        ]
+    };
+    assert_eq!(wide_stubs(&tech, &shapes(395)).unwrap(), []);
+    let found = wide_stubs(&tech, &shapes(405)).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].stub, found[0].squared), (2, 390 * 390));
+    // Metal exactly 3.000 um wide, which the PDK's strict opening doesn't
+    // keep, has no PDK halo: the island's every edge is measured, and its
+    // bottom 0.39 um from the stub's top is found, as DRC of the case finds
+    // it (m3.3c).
+    let exact = [
+        shape("m3", -3000, -3000, 0, 0, "p"),
+        shape("m3", 0, -500, 450, 0, "p"),
+        shape("m3", 95, 390, 395, 1390, "q"),
+    ];
+    assert_eq!(wide_stubs(&tech, &exact).unwrap().len(), 1);
 }

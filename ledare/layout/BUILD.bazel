@@ -606,8 +606,14 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":spacing_rust",
-    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
-    env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
     deps = [
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

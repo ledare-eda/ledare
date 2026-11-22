@@ -735,26 +735,34 @@ meets has no array, as before widths, so a width changes no other via.
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any other.
 An order keeps the layer's wide-metal space from a segment at least the layer's
-wide width (`LayoutRules`' `wide_width_nm`, 3.005 um on sky130A, 10.005 um on
-gf180mcuD), as its length is free, from another shape of its layer and from an
-object that stands for that layer, alone, as a child's shape on a layer that the
-child leaves open does, or among others, as a row's bound does; an object keeps
-its own space (`Object.spaces`), a child's shape the wide metal's where it is
-wide, and a row of cells' bound, on each metal and cut of the routing that it
-stands for, the largest space any rule asks between a layer that its cells fill
-and that one, as at a seam between two cells, less that layer's inset from the
-bound's edge; and the proof measures the shapes as drawn. Where the wider wires
-need more room between native rows, the lowering's solve widens the gaps that
-are `auto` or `at_least` as far as they need, and `lower` places the rows again
-there, as for any construction; where a gap is pinned, or no gaps would do, the
-constraints contradict, and the conflict's lines say what the widths make of
-their items: a segment's width (`wire.mid.A-B 1.5 um wide by width supplies`), a
-via at the end of one (`at the end of a wire 1.5 um wide by ...`) or its arrays'
-pads (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths
-are stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's
-pin window `in a rail 0.33 um tall`), as a rail's height is native placement's,
-or how wide a cell's rail pin that stands upright is (`0.34 um wide`), as its
-width is the child's.
+wide width (`LayoutRules`' `wide_width_nm`, 3.000 um on sky130A, inclusive, as
+its sign-off deck holds HugeM, and 10.005 um on gf180mcuD), as its length is
+free, from another shape of its layer and from an object that stands for that
+layer, alone, as a child's shape on a layer that the child leaves open does, or
+among others, as a row's bound does; an object keeps its own space
+(`Object.spaces`), a child's shape the wide metal's where it is wide, and a row
+of cells' bound, on each metal and cut of the routing that it stands for, the
+largest space any rule asks between a layer that its cells fill and that one, as
+at a seam between two cells, less that layer's inset from the bound's edge, but
+on the routing's own metal what each of the cells' shapes there asks by its
+piece, the wide metal's from wide metal alone, less its own inset; two cells
+across a seam, side by side or one above the other, still keep the seam's
+table's space whatever their metal's width. The proof measures the shapes as
+drawn, each rectangle by its own width; a stub of a wide plate whose metal the
+decks hold to the wide metal's space, within its halo on sky130A (m3.3c and its
+siblings) or whole on gf180mcuD's m5 (MT.2b), `finish` refuses where that metal
+stands nearer another shape than the space. Where the wider wires need more room
+between native rows, the lowering's solve widens the gaps that are `auto` or
+`at_least` as far as they need, and `lower` places the rows again there, as for
+any construction; where a gap is pinned, or no gaps would do, the constraints
+contradict, and the conflict's lines say what the widths make of their items: a
+segment's width (`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end
+of one (`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
+(`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
+stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's pin
+window `in a rail 0.33 um tall`), as a rail's height is native placement's, or
+how wide a cell's rail pin that stands upright is (`0.34 um wide`), as its width
+is the child's.
 
 The lowering refuses a width without a unique name, of no net, of a net that
 nothing in the graph, its pins or what is drawn before it has, of a net that

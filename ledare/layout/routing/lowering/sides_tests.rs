@@ -210,7 +210,7 @@ fn shape(edges: [i64; 4]) -> Footprint {
 }
 
 /// The rules of sky130A, no spacing stated and no arrays' rule; and m1's
-/// least space, 140 nm, which keeps a pad from a shape under 3005 nm wide.
+/// least space, 140 nm, which keeps a pad from a shape under 3000 nm wide.
 fn sky130a() -> (Tech, i128) {
     let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
     let space = spacing::layer_space(&tech, "m1", "m1").expect("m1's space");
@@ -333,7 +333,7 @@ fn a_stated_side_holds_each_pad_apart_from_each_shape_by_the_choices_space() {
     // the space above the shape's top, so v.y - $zero >= 150 + space over
     // the narrow one (top 100) and 4050 + space over the wide one (top
     // 4000); the space m1's 140 from the narrow shape, and from the wide
-    // one, at least 3005 nm wide both ways, the wide metal's 280, as the
+    // one, at least 3000 nm wide both ways, the wide metal's 280, as the
     // choice of that side keeps it (`gap`), not the layer's least alone.
     // Each names the statement, which a conflict that it is among then
     // names.

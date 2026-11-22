@@ -72,6 +72,17 @@ def plate_problems(tech: Tech, shapes: Sequence[Shape]) -> list[str]:
     return _core.plate_problems(tech._core, shapes)
 
 
+def wide_stub_problems(tech: Tech, shapes: Sequence[Shape]) -> list[str]:
+    """The narrow shapes of a piece of one net's metal that holds a shape
+    wide both ways, on a layer whose decks hold a stub of wide metal to the
+    wide metal's space (`Layer.wide_stubs`: within a halo, sky130A's m1.3a,
+    m2.3a, m3.3c and m4.5a; whole, gf180mcuD's MT.2b), whose metal so held
+    stands nearer another shape of the layer than that space, each in words
+    that name it, the wide shape and the other shape (spacing.rs,
+    `wide_stubs`)."""
+    return _core.wide_stub_problems(tech._core, shapes)
+
+
 def capacitor_spaces(tech: Tech, shapes: Sequence[Shape]) -> dict[Shape, int]:
     """Bottom plates' spacing to unrelated metal on their layer."""
     return {shapes[i]: space for i, space in _core.capacitor_spaces(tech._core, shapes)}

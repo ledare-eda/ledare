@@ -591,13 +591,14 @@ class RailWidthTest(unittest.TestCase):
 
     def test_a_wide_rail_keeps_the_wide_metals_space_from_the_row(self) -> None:
         # With no gap, the rail's m1 and the row's set the rows' distance:
-        # the layer's space below its wide width, the wide space from it. On
-        # the widths' switch, whose rail is longer than the wide width too,
-        # so wide both ways, as a short row's, a mirror's, isn't.
+        # the layer's space below its wide width, the wide space from it,
+        # from 3.000 um on sky130A, inclusive, as its sign-off deck holds
+        # HugeM. On the widths' switch, whose rail is longer than the wide
+        # width too, so wide both ways, as a short row's, a mirror's, isn't.
         tech = testing.tech("sky130A")
         devices = _switch(tech.pdk)
         apart: dict[int, int] = {}
-        for width in (3000, 3010):
+        for width in (2990, 3000):
             placed = testing.place(
                 tech,
                 (
@@ -619,10 +620,10 @@ class RailWidthTest(unittest.TestCase):
             )
             apart[width] = lowest - rail.shape.rect.y1
         m1 = tech.layer("m1")
-        self.assertGreater(3010, m1.wide_width_nm)
-        self.assertGreaterEqual(apart[3000], tech.space("m1"))
-        self.assertLess(apart[3000], m1.wide_space_nm)
-        self.assertGreaterEqual(apart[3010], m1.wide_space_nm)
+        self.assertEqual(m1.wide_width_nm, 3000)
+        self.assertGreaterEqual(apart[2990], tech.space("m1"))
+        self.assertLess(apart[2990], m1.wide_space_nm)
+        self.assertGreaterEqual(apart[3000], m1.wide_space_nm)
 
     def test_rows_placed_again_wider_keep_their_rail_widths(self) -> None:
         # Placed again at a wider gap, as a lowering that widens the rows

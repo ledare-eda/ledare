@@ -1806,22 +1806,28 @@ fn route_layers(tech: &Tech) -> Result<Vec<&str>> {
 /// seam's space between that layer and the routing's ([`seams::space`]),
 /// the largest that any rule asks between them, whatever widths, nets or
 /// merging, with `drawn` the layers that the row's cells draw, less how far
-/// within the bound the cells' shapes on that layer come nearest an edge,
-/// and of a bottom plate's space on its layer, less how far within the
-/// bound its metal comes nearest an edge: so that a
-/// route outside the bound keeps from each of the cells' shapes what any
-/// rule may ask between their layers, as a cell beside the row would, a
-/// stub of a wide plate too, a MIM top plate's 0.5 um from m3 on sky130A
-/// (capm.11) and its 0.4 um from via4 on gf180mcuD among them; and none on
-/// a layer where that is no more than the least that an order keeps a
-/// shape of the layer from a bound that stands for it, the layer's space
-/// against itself (`spacing::layer_space`, its least space, not its drawn
-/// space, as no relaxed space holds against a bound, which has no layer of
-/// its own). A cut of the routing takes nothing of the cells' cuts of its
-/// own layer here, which the proof holds by the cut's space and the arrays'
-/// rule by the arrays', as both read the cells' shapes among those drawn
-/// before the routing; the seam's space would hold an ordinary via4 on
-/// gf180mcuD the 0.5 um that a top plate's cuts, on its GDS layer, ask.
+/// within the bound the cells' shapes on that layer come nearest an edge;
+/// but on the routing's own metal, what each of the cells' shapes there
+/// asks by its piece of metal ([`stacking::own_spaces`]: its drawn space, a
+/// wide piece's wide space, a stub of a wide plate too, and a bottom
+/// plate's space), less how far within the bound that shape comes nearest
+/// an edge, and what the seam's table holds of the layer beyond what a
+/// shape's piece decides ([`seams::beyond_pieces`]), less how far within
+/// the bound the layer's shapes come: so that a route outside the bound
+/// keeps from each of the cells' shapes what any rule may ask between
+/// their layers, as a cell beside the row would, a MIM top plate's 0.5 um
+/// from m3 on sky130A (capm.11) and its 0.4 um from via4 on gf180mcuD among
+/// them, and a wide metal's space only from wide metal, as the stacking
+/// holds it; and none on a layer where that is no more than the least that
+/// an order keeps a shape of the layer from a bound that stands for it, the
+/// layer's space against itself (`spacing::layer_space`, its least space,
+/// not its drawn space, as no relaxed space holds against a bound, which
+/// has no layer of its own). A cut of the routing takes nothing of the
+/// cells' cuts of its own layer here, which the proof holds by the cut's
+/// space and the arrays' rule by the arrays', as both read the cells'
+/// shapes among those drawn before the routing; the seam's space would
+/// hold an ordinary via4 on gf180mcuD the 0.5 um that a top plate's cuts,
+/// on its GDS layer, ask.
 fn bound_spaces(
     tech: &Tech,
     least: LeastRows,
@@ -1830,11 +1836,14 @@ fn bound_spaces(
     bbox: &Rect,
     stands: &[String],
 ) -> Result<Vec<(String, i64)>> {
+    let shapes: Vec<Shape> = filled.iter().map(|(s, _)| s.clone()).collect();
+    let own = own_spaces(tech, least, &shapes)?;
     let mut nearest: BTreeMap<&str, i64> = BTreeMap::new();
-    // On each layer, the most that its bottom plate metal asks of other
-    // metal past the bound's edge.
-    let mut plates: BTreeMap<&str, i64> = BTreeMap::new();
-    for (s, plate) in filled {
+    // On each layer, the most that its shapes ask of other metal of the
+    // layer past the bound's edge, each by its own piece: a wide piece's
+    // space, a bottom plate's, or the layer's drawn space.
+    let mut pieces: BTreeMap<&str, i64> = BTreeMap::new();
+    for ((s, plate), own) in filled.iter().zip(own) {
         let r = &s.rect;
         let within = (r.x0 - bbox.x0)
             .min(bbox.x1 - r.x1)
@@ -1843,10 +1852,8 @@ fn bound_spaces(
             .max(0);
         let at = nearest.entry(s.layer.as_str()).or_insert(within);
         *at = (*at).min(within);
-        if *plate > 0 {
-            let asked = plates.entry(s.layer.as_str()).or_insert(0);
-            *asked = (*asked).max(plate.saturating_sub(within));
-        }
+        let asked = pieces.entry(s.layer.as_str()).or_insert(0);
+        *asked = (*asked).max(own.max(*plate).saturating_sub(within));
     }
     let mut found: BTreeMap<&str, i64> = BTreeMap::new();
     for route in route_layers(tech)? {
@@ -1855,13 +1862,19 @@ fn bound_spaces(
         }
         let mut asked = 0;
         for (&layer, &within) in &nearest {
-            if layer == route && tech.is_cut(route) {
+            if layer == route {
+                if tech.is_cut(route) {
+                    continue;
+                }
+                let beyond = seams::beyond_pieces(tech, least, layer, drawn)?;
+                asked = asked
+                    .max(beyond.saturating_sub(within))
+                    .max(pieces.get(layer).copied().unwrap_or(0));
                 continue;
             }
             let space = seams::space(tech, least, layer, route, drawn)?;
             asked = asked.max(space.saturating_sub(within));
         }
-        asked = asked.max(plates.get(route).copied().unwrap_or(0));
         if asked > spacing::layer_space(tech, route, route)? {
             found.insert(route, asked);
         }

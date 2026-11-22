@@ -588,6 +588,22 @@ mod _core {
         ))
     }
 
+    /// The narrow shapes of a piece of one net's wide metal that stand
+    /// nearer another shape of their layer than the wide metal's space, on
+    /// a layer whose decks hold the piece wide whole
+    /// (`spacing::wide_stub_problems`). The rules' errors are the `Tech`'s.
+    #[pyfunction]
+    fn wide_stub_problems(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let tech = tech.get();
+        let read = read(shapes)?;
+        let found = spacing::wide_stub_problems(&tech.tech, &self::shapes(&read));
+        tech.check(py, found)
+    }
+
     /// Bottom plates' spacing to unrelated metal on their layer, by the
     /// index of each shape (`spacing::capacitor_spaces`).
     #[pyfunction]

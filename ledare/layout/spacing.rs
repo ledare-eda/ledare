@@ -10,7 +10,8 @@
 //! bits is computed in 128, as Python's integers would hold it.
 
 use geometry::Rect;
-use tech::{Error, LeastRows, Tech};
+use std::collections::BTreeMap;
+use tech::{Error, LeastRows, Tech, WideStubs};
 
 /// A rectangle on a layer, part of `net` (Python's `Shape`, of which the
 /// spacing reads these).
@@ -349,6 +350,574 @@ fn apart(
         }
     }
     i64::try_from(need).map_err(|_| Error::Overflow)
+}
+
+/// A shape of a piece of one net's metal that holds wide metal, whose
+/// metal that the decks hold to the wide metal's space stands nearer
+/// another shape of its layer than that (`wide_stubs`): the shape, a shape
+/// of the piece that its wide region is of, and the other shape, by their
+/// indices among the shapes given, with the square of the distance between
+/// the held metal and the other, in nm², the space that they lack, and how
+/// the decks hold it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WideStub {
+    pub stub: usize,
+    pub wide: usize,
+    pub other: usize,
+    pub squared: u128,
+    pub space: i64,
+    pub reading: WideStubs,
+}
+
+/// A shape's piece of wide metal (`wide_pieces`): the piece, by the index
+/// of one of its shapes among those given; a shape of it that its wide
+/// region is of; whether the shape is wide both ways itself; the space
+/// that the decks hold wide metal to from the layer's other metal; and how
+/// they hold a stub (`Tech::wide_stubs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WidePiece {
+    pub piece: usize,
+    pub wide: usize,
+    pub own: bool,
+    pub space: i64,
+    pub reading: WideStubs,
+}
+
+/// A stretch of a boundary, along x where `along_x`, at `at` across it,
+/// from `lo` to `hi` along it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Edge {
+    along_x: bool,
+    at: i64,
+    lo: i64,
+    hi: i64,
+}
+
+impl Edge {
+    /// The edge as a rectangle of no area, which `Rect::squared_distance`
+    /// measures from.
+    fn rect(&self) -> Rect {
+        if self.along_x {
+            Rect::new(self.lo, self.at, self.hi, self.at)
+        } else {
+            Rect::new(self.at, self.lo, self.at, self.hi)
+        }
+    }
+}
+
+/// The rectangle with its axes swapped.
+fn swapped(r: &Rect) -> Rect {
+    Rect::new(r.y0, r.x0, r.y1, r.x1)
+}
+
+/// `spans`, intervals, merged where they overlap or touch, in order.
+fn merged(mut spans: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    spans.sort_unstable();
+    let mut found: Vec<(i64, i64)> = Vec::new();
+    for (lo, hi) in spans {
+        match found.last_mut() {
+            Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
+            _ => found.push((lo, hi)),
+        }
+    }
+    found
+}
+
+/// A band of a union along y (`bands`): its bottom and top, and the
+/// union's intervals along x across it, merged, in order.
+type Band = (i64, i64, Vec<(i64, i64)>);
+
+/// The union of `rects` as bands along y: each band's bottom and top, the
+/// coordinates of the rectangles' edges in turn, with the union's intervals
+/// along x across it, merged, in order; a band that nothing covers holds
+/// none.
+fn bands(rects: &[Rect]) -> Vec<Band> {
+    let mut ys: Vec<i64> = rects
+        .iter()
+        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
+        .flat_map(|r| [r.y0, r.y1])
+        .collect();
+    ys.sort_unstable();
+    ys.dedup();
+    ys.windows(2)
+        .map(|w| {
+            let spans = rects
+                .iter()
+                .filter(|r| r.x0 < r.x1 && r.y0 <= w[0] && w[1] <= r.y1)
+                .map(|r| (r.x0, r.x1))
+                .collect();
+            (w[0], w[1], merged(spans))
+        })
+        .collect()
+}
+
+/// The union of `rects` with each of its intervals along x moved by
+/// `change` at both ends, outward where positive: grown along x, or shrunk,
+/// an interval that shrinks to nothing gone; as rectangles, band by band.
+fn along_x(rects: &[Rect], change: i64) -> Vec<Rect> {
+    let mut found = Vec::new();
+    for (y0, y1, spans) in bands(rects) {
+        let moved: Vec<(i64, i64)> = spans
+            .into_iter()
+            .map(|(lo, hi)| (lo.saturating_sub(change), hi.saturating_add(change)))
+            .filter(|(lo, hi)| lo < hi)
+            .collect();
+        found.extend(
+            merged(moved)
+                .into_iter()
+                .map(|(x0, x1)| Rect::new(x0, y0, x1, y1)),
+        );
+    }
+    found
+}
+
+/// `along_x`, along y.
+fn along_y(rects: &[Rect], change: i64) -> Vec<Rect> {
+    let turned: Vec<Rect> = rects.iter().map(swapped).collect();
+    along_x(&turned, change).iter().map(swapped).collect()
+}
+
+/// The wide region of `rects`' union, one net's merged metal on a layer:
+/// the metal that a square `least` across, axis-aligned, reaches inside
+/// it, as the decks open the merged layer (sky130A's own.drc:36 to 44,
+/// sized in by 1.5 um less a grid unit and out again, so that metal
+/// exactly 3.000 um wide is wide; gf180mcuD's sections/metal.drc:3, its
+/// core, which a polygon of more than 10 um holds), shrunk by
+/// `(least - 1) / 2` along x and y and grown back as much, the square's
+/// opening; as rectangles. However the metal is drawn in pieces, the same.
+fn opening(rects: &[Rect], least: i64) -> Vec<Rect> {
+    opened(rects, (least - 1) / 2)
+}
+
+/// `rects`' union shrunk by `by` along x and y and grown back as much, the
+/// opening of a square `2 * by` across that only a wider square survives.
+fn opened(rects: &[Rect], by: i64) -> Vec<Rect> {
+    let core = along_y(&along_x(rects, -by), -by);
+    if core.is_empty() {
+        return Vec::new();
+    }
+    along_x(&along_y(&core, by), by)
+}
+
+/// The edges of `rects`' union along x, each a stretch between two bands
+/// where one of them covers it and the other doesn't.
+fn edges_along_x(rects: &[Rect]) -> Vec<Edge> {
+    let bands = bands(rects);
+    let mut found = Vec::new();
+    let none: Vec<(i64, i64)> = Vec::new();
+    for k in 0..=bands.len() {
+        let below = if k > 0 { &bands[k - 1].2 } else { &none };
+        let above = if k < bands.len() { &bands[k].2 } else { &none };
+        let at = if k < bands.len() {
+            bands[k].0
+        } else if let Some(last) = bands.last() {
+            last.1
+        } else {
+            continue;
+        };
+        for (lo, hi) in differing(below, above) {
+            found.push(Edge {
+                along_x: true,
+                at,
+                lo,
+                hi,
+            });
+        }
+    }
+    found
+}
+
+/// The edges of `rects`' union, along x and along y.
+fn edges(rects: &[Rect]) -> Vec<Edge> {
+    let mut found = edges_along_x(rects);
+    let turned: Vec<Rect> = rects.iter().map(swapped).collect();
+    found.extend(edges_along_x(&turned).into_iter().map(|e| Edge {
+        along_x: false,
+        ..e
+    }));
+    found
+}
+
+/// The stretches that one of `a` and `b`, each merged intervals in order,
+/// covers and the other doesn't.
+fn differing(a: &[(i64, i64)], b: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut found = less(a, b);
+    found.extend(less(b, a));
+    merged(found)
+}
+
+/// The stretches of `a` that `b` doesn't cover, each merged intervals in
+/// order.
+fn less(a: &[(i64, i64)], b: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut found = Vec::new();
+    for &(lo, hi) in a {
+        let mut from = lo;
+        for &(blo, bhi) in b {
+            if bhi <= from || blo >= hi {
+                continue;
+            }
+            if blo > from {
+                found.push((from, blo));
+            }
+            from = from.max(bhi);
+        }
+        if from < hi {
+            found.push((from, hi));
+        }
+    }
+    found
+}
+
+/// Of `edges`, the stretches that no edge of `of` lies along: the merged
+/// metal's edges but its wide region's own.
+fn edges_less(edges: &[Edge], of: &[Edge]) -> Vec<Edge> {
+    let mut found = Vec::new();
+    for e in edges {
+        let on: Vec<(i64, i64)> = merged(
+            of.iter()
+                .filter(|o| o.along_x == e.along_x && o.at == e.at)
+                .map(|o| (o.lo, o.hi))
+                .collect(),
+        );
+        for (lo, hi) in less(&[(e.lo, e.hi)], &on) {
+            found.push(Edge { lo, hi, ..*e });
+        }
+    }
+    found
+}
+
+/// Of `edge`, the stretches within `rects`, each an edge.
+fn clipped(edge: &Edge, rects: &[Rect]) -> Vec<Edge> {
+    let mut spans = Vec::new();
+    for r in rects {
+        let (across, along) = if edge.along_x {
+            ((r.y0, r.y1), (r.x0, r.x1))
+        } else {
+            ((r.x0, r.x1), (r.y0, r.y1))
+        };
+        if across.0 <= edge.at && edge.at <= across.1 {
+            let (lo, hi) = (edge.lo.max(along.0), edge.hi.min(along.1));
+            if lo < hi {
+                spans.push((lo, hi));
+            }
+        }
+    }
+    merged(spans)
+        .into_iter()
+        .map(|(lo, hi)| Edge { lo, hi, ..*edge })
+        .collect()
+}
+
+/// A piece of wide metal as the decks read it (`wide_reading`): its
+/// shapes, by their indices; a shape of it that its wide region is of; the
+/// stretches of its merged metal's edges that the decks hold to the wide
+/// metal's space, its wide region's own left out, which the wide region's
+/// own rules space; and within a halo, the PDK's halo (`pdk_halo`), inside
+/// which sky130A's deck measures no other metal's edges.
+struct Read {
+    members: Vec<usize>,
+    wide: usize,
+    held: Vec<Edge>,
+    pdk_halo: Vec<Rect>,
+}
+
+/// The four edges of `r`.
+fn edges_of(r: &Rect) -> [Edge; 4] {
+    [
+        Edge {
+            along_x: true,
+            at: r.y0,
+            lo: r.x0,
+            hi: r.x1,
+        },
+        Edge {
+            along_x: true,
+            at: r.y1,
+            lo: r.x0,
+            hi: r.x1,
+        },
+        Edge {
+            along_x: false,
+            at: r.x0,
+            lo: r.y0,
+            hi: r.y1,
+        },
+        Edge {
+            along_x: false,
+            at: r.x1,
+            lo: r.y0,
+            hi: r.y1,
+        },
+    ]
+}
+
+/// Of `edge`, the stretches outside `rects`, on none of their edges either,
+/// each an edge.
+fn outside(edge: &Edge, rects: &[Rect]) -> Vec<Edge> {
+    let inside: Vec<(i64, i64)> = clipped(edge, rects).iter().map(|e| (e.lo, e.hi)).collect();
+    less(&[(edge.lo, edge.hi)], &inside)
+        .into_iter()
+        .map(|(lo, hi)| Edge { lo, hi, ..*edge })
+        .collect()
+}
+
+/// Of `shapes`, on each layer whose sign-off decks hold a stub of wide
+/// metal to the wide metal's space (`Tech::wide_stubs`), each piece of wide
+/// metal, with that layer's space and reading: a piece is one net's shapes
+/// on the layer that touch (`Rect::touches`), as they join, and it is wide
+/// metal where its merged metal has a wide region, the metal that a square
+/// `wide_width_nm` across reaches inside it (`opening`), however it is
+/// drawn in pieces. Held within a halo (sky130A's m1.3a, m2.3a, m3.3c and
+/// m4.5a, drc/sky130A/sections/huge_metal.drc), its merged metal's edges,
+/// but the wide region's, within the space of the wide region, as the deck
+/// clips the attached features' edges, not a shape's rectangle; held whole
+/// (gf180mcuD's MT.2b, drc/gf180mcuD/sections/metal.drc), every such edge.
+fn wide_reading(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<(Read, i64, WideStubs)>, Error> {
+    let mut found = Vec::new();
+    let mut layers: Vec<&str> = Vec::new();
+    for s in shapes {
+        if !layers.contains(&s.layer) {
+            layers.push(s.layer);
+        }
+    }
+    for layer in layers {
+        let reading = tech.wide_stubs(layer)?;
+        if reading == WideStubs::Region {
+            continue;
+        }
+        let rules = tech.layer(layer)?;
+        let (least, space) = (rules.wide_width_nm, rules.wide_space_nm);
+        let on: Vec<usize> = (0..shapes.len())
+            .filter(|&i| shapes[i].layer == layer && !shapes[i].net.is_empty())
+            .collect();
+        let piece = same_net_pieces(shapes, &on);
+        let mut by_piece: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, &i) in on.iter().enumerate() {
+            by_piece.entry(on[piece[k]]).or_default().push(i);
+        }
+        let w = i128::from;
+        for members in by_piece.into_values() {
+            let rects: Vec<Rect> = members.iter().map(|&i| shapes[i].rect).collect();
+            // A piece whose box spans less than a wide square holds none.
+            let Some(boxed) = Rect::bounding(rects.iter().copied()) else {
+                continue;
+            };
+            if w(boxed.x1) - w(boxed.x0) < w(least) || w(boxed.y1) - w(boxed.y0) < w(least) {
+                continue;
+            }
+            let region = opening(&rects, least);
+            let Some(&wide) = members
+                .iter()
+                .find(|&&i| region.iter().any(|r| shared(r, &shapes[i].rect).is_some()))
+            else {
+                continue;
+            };
+            let mut held = edges_less(&edges(&rects), &edges(&region));
+            let grown = |region: &[Rect]| -> Vec<Rect> {
+                region
+                    .iter()
+                    .filter_map(|r| r.grown(space, space).ok())
+                    .collect()
+            };
+            let mut pdk_halo = Vec::new();
+            if reading == WideStubs::Halo {
+                held = held
+                    .iter()
+                    .flat_map(|e| clipped(e, &grown(&region)))
+                    .collect();
+                // The deck measures the held edges from other metal's edges
+                // outside the PDK's own halo, its strict opening's, by 1.5
+                // um on sky130A, which metal exactly 3.000 um wide doesn't
+                // survive (huge_metal.drc:16 to 20).
+                pdk_halo = grown(&opened(&rects, least / 2));
+            }
+            found.push((
+                Read {
+                    members,
+                    wide,
+                    held,
+                    pdk_halo,
+                },
+                space,
+                reading,
+            ));
+        }
+    }
+    Ok(found)
+}
+
+/// The rectangle that `a` and `b` share, of some area, None where they
+/// share none.
+fn shared(a: &Rect, b: &Rect) -> Option<Rect> {
+    let (x0, y0, x1, y1) = (
+        a.x0.max(b.x0),
+        a.y0.max(b.y0),
+        a.x1.min(b.x1),
+        a.y1.min(b.y1),
+    );
+    (x0 < x1 && y0 < y1).then(|| Rect::new(x0, y0, x1, y1))
+}
+
+/// Of `shapes`, each one's piece of wide metal, None where it is of none,
+/// on each layer whose sign-off decks hold a stub of wide metal to the
+/// wide metal's space (`Tech::wide_stubs`: within a halo, as sky130A's
+/// m1.3a, m2.3a, m3.3c and m4.5a, drc/sky130A/sections/huge_metal.drc; or
+/// whole, as gf180mcuD's MT.2b, drc/gf180mcuD/sections/metal.drc): a piece
+/// is one net's shapes on the layer that touch, and it is wide metal where
+/// its merged metal has a wide region, as the decks open the merged layer,
+/// however it is drawn in pieces (`wide_reading`). The one reading of it
+/// that `finish` (`wide_stubs`) and the routing's lowering share.
+pub fn wide_pieces(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<Option<WidePiece>>, Error> {
+    let mut found: Vec<Option<WidePiece>> = vec![None; shapes.len()];
+    for (read, space, reading) in wide_reading(tech, shapes)? {
+        let least = tech.layer(shapes[read.wide].layer)?.wide_width_nm;
+        for &i in &read.members {
+            let r = &shapes[i].rect;
+            let w = i128::from;
+            found[i] = Some(WidePiece {
+                piece: read.members[0],
+                wide: read.wide,
+                own: w(r.x1) - w(r.x0) >= w(least) && w(r.y1) - w(r.y0) >= w(least),
+                space,
+                reading,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Of `shapes`, each piece of wide metal's held metal (`wide_reading`)
+/// that stands nearer a shape of its layer that isn't of the piece than
+/// the wide metal's space, by the euclidean distance of the decks'
+/// separation from the metal's edges, and isn't touching it (two nets that
+/// touch are a short, which `finish` names apart): the stub that a pair of
+/// rectangles, each at its own width, misses, where the wide region's own
+/// space is DRC's, as the deck leaves it to the wide region's own rules;
+/// named by the piece's shape whose edge it is, the nearest where several
+/// are. Metal within a halo nearer the wide region itself than the space,
+/// which sky130A's deck leaves to the wide region's own rule, breaks that
+/// rule too. In the shapes' order, the stub's, then the other's, each pair
+/// once, at its least distance.
+pub fn wide_stubs(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<WideStub>, Error> {
+    let mut found: BTreeMap<(usize, usize), WideStub> = BTreeMap::new();
+    for (read, space, reading) in wide_reading(tech, shapes)? {
+        let least_squared = u128::from(space.unsigned_abs()).pow(2);
+        let layer = shapes[read.wide].layer;
+        for (j, other) in shapes.iter().enumerate() {
+            if other.layer != layer || read.members.contains(&j) {
+                continue;
+            }
+            // The other metal as the deck measures it: within a halo, its
+            // edges outside the PDK's halo, which the wide region's own rule
+            // spaces; else its rectangle.
+            let theirs: Vec<Rect> = if reading == WideStubs::Halo {
+                edges_of(&other.rect)
+                    .iter()
+                    .flat_map(|e| outside(e, &read.pdk_halo))
+                    .map(|e| e.rect())
+                    .collect()
+            } else {
+                vec![other.rect]
+            };
+            for edge in &read.held {
+                let Some(squared) = theirs
+                    .iter()
+                    .filter_map(|t| edge.rect().squared_distance(t))
+                    .min()
+                else {
+                    continue;
+                };
+                if squared == 0 || squared >= least_squared {
+                    continue;
+                }
+                // The piece's shape whose rectangle the edge lies along.
+                let along = edge.rect();
+                let Some(&stub) = read
+                    .members
+                    .iter()
+                    .filter(|&&i| shapes[i].rect.squared_distance(&along) == Some(0))
+                    .min_by_key(|&&i| shapes[i].rect.squared_distance(&other.rect))
+                else {
+                    continue;
+                };
+                let kept = found.entry((stub, j)).or_insert(WideStub {
+                    stub,
+                    wide: read.wide,
+                    other: j,
+                    squared,
+                    space,
+                    reading,
+                });
+                if squared < kept.squared {
+                    kept.squared = squared;
+                }
+            }
+        }
+    }
+    Ok(found.into_values().collect())
+}
+
+/// Of `members`, indices of `shapes` on one layer, each one's piece, by its
+/// root's place among `members`: those of one net that touch join, as do
+/// those that join one of a piece.
+fn same_net_pieces(shapes: &[Shape<'_>], members: &[usize]) -> Vec<usize> {
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..members.len()).collect();
+    let rect = |k: usize| &shapes[members[k]].rect;
+    let mut order: Vec<usize> = (0..members.len()).collect();
+    order.sort_by_key(|&k| rect(k).x0);
+    for (n, &a) in order.iter().enumerate() {
+        for &b in &order[n + 1..] {
+            if rect(b).x0 > rect(a).x1 {
+                break;
+            }
+            if shapes[members[a]].net == shapes[members[b]].net && rect(a).touches(rect(b)) {
+                let (x, y) = (root(&mut parent, a), root(&mut parent, b));
+                parent[x] = y;
+            }
+        }
+    }
+    (0..members.len()).map(|k| root(&mut parent, k)).collect()
+}
+
+/// What `wide_stubs` finds of `shapes`, each in words that name the stub,
+/// the wide shape of its piece and the shape that it stands near.
+pub fn wide_stub_problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, Error> {
+    Ok(wide_stubs(tech, shapes)?
+        .into_iter()
+        .map(|f| {
+            let (stub, wide, other) = (&shapes[f.stub], &shapes[f.wide], &shapes[f.other]);
+            let held = match f.reading {
+                WideStubs::Halo => format!(
+                    "whose metal within {} um of its wide region the decks hold to its space",
+                    f.space as f64 / 1000.0
+                ),
+                _ => "which the decks hold wide whole, a short stub of it too".to_string(),
+            };
+            format!(
+                "{} {} ({}) is of a wide piece of {}'s merged metal, with {} {} among it, \
+                 {held} (`Layer.wide_stubs`), and stands {:.3} um from {} {} ({}), under the \
+                 wide metal's space, {} um, which DRC finds",
+                stub.layer,
+                stub.rect,
+                stub.net,
+                stub.net,
+                wide.layer,
+                wide.rect,
+                (f.squared as f64).sqrt() / 1000.0,
+                other.layer,
+                other.rect,
+                other.net,
+                f.space as f64 / 1000.0,
+            )
+        })
+        .collect())
 }
 
 #[cfg(test)]

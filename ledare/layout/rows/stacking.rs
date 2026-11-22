@@ -213,18 +213,19 @@ pub(crate) fn wide_metal(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> {
 }
 
 /// The least width, both ways, at which a row of cells takes `layer`'s
-/// metal for wide ([`wide_metal`]): a grid step under the descriptor's
-/// `wide_width_nm`, the least on the grid past the rule's "wider than", as
-/// Magic's deck holds sky130A's metal of exactly 3.000 um wide
-/// (drc/sky130A/sections/magic_metal.drc), and gf180mcuD's of exactly
-/// 10 um, which its decks hold narrow, so too: more than they ask, never
-/// less. None for a layer that isn't metal or has no wide-metal rule.
+/// metal for wide ([`wide_metal`]): the descriptor's `wide_width_nm`, the
+/// least width that the sign-off decks hold wide, as the lowering's orders
+/// and its proof read it (`Tech::wide_space`): on sky130A 3.000 um,
+/// inclusive, as the DRC package's own deck reads the manual's HugeM
+/// (drc/sky130A/sections/magic_metal.drc), and on gf180mcuD 10.005 um, the
+/// least on the grid past its "wider than 10 um". None for a layer that
+/// isn't metal or has no wide-metal rule.
 pub(crate) fn wide_from(tech: &Tech, layer: &str) -> Result<Option<i64>> {
     if !tech.is_metal(layer) {
         return Ok(None);
     }
     let width = tech.layer(layer)?.wide_width_nm;
-    Ok((width > 0).then_some(width - tech.grid()))
+    Ok((width > 0).then_some(width))
 }
 
 /// Of `shapes`, a cell's, the space that other shapes keep from each one,
