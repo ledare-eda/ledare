@@ -1202,17 +1202,20 @@ metal): there, a parent's metal stands within one of the row's pins on that
 layer, as a column on a pin, a via's pad at a pin and a continued rail do, or
 not at all. A cell that leaves the layer open reserves nothing there, though its
 neighbour fills it, and a subcell's box reserves nothing of its own: the blocks
-inside it are what fill. Between two cells of the row, beside their boxes, a
-wire may stand only where what else the diagram states already holds it there,
-as a continued rail's piece between two rail pins, or a column whose joins stand
-it in the seam: the lowering offers a wire's side against the whole row alone,
-left of it, right of it, above or below. A wire that nothing in the text keeps
-off the cells, and that the lowering can stand beside the row, it does, on a
-side that its solve chooses; one that its joins hold over a cell, as a column
-that `over` stands on a contact above the row and runs across a cell, it
-refuses, naming the wire, the row and the cell; and a via that rises from a pin
-through a layer that the cell fills stands its pad over the cell, which it
-refuses too.
+inside it are what fill, each reserving what of its own box its fill may reach,
+on the layers that it fills, where the subcell stands it, at any depth, so that
+a wire may cross the subcell between its blocks, or over one that leaves the
+layer open, and is refused over another, naming that block. Between two cells of
+the row, beside their boxes, a wire may stand only where what else the diagram
+states already holds it there, as a continued rail's piece between two rail
+pins, or a column whose joins stand it in the seam: the lowering offers a wire's
+side against the whole row alone, left of it, right of it, above or below. A
+wire that nothing in the text keeps off the cells, and that the lowering can
+stand beside the row, it does, on a side that its solve chooses; one that its
+joins hold over a cell, as a column that `over` stands on a contact above the
+row and runs across a cell, it refuses, naming the wire, the row and the cell;
+and a via that rises from a pin through a layer that the cell fills stands its
+pad over the cell, which it refuses too.
 
 A column written outside a row of cells' ends is ordered against its bound, as
 against a row of transistors' (see [Row ends](#row-ends)). One that is unordered

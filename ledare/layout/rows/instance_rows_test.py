@@ -742,12 +742,129 @@ class SubcellTest(unittest.TestCase):
             {"cells.chain.in", "cells.chain.out"}, {p for p in found.pins}
         )
         self.assertEqual(found.pins["cells.chain.in"].net, "in")
-        # A subcell's box is no block's, so its row's bound gives no cell,
-        # where X4's row gives X4.
-        self.assertEqual(found.object_cells.get("row.cells", ()), ())
+        # A subcell's box is no block's, so its row's bound gives the blocks
+        # that it places, X1 and X2, where X4's row gives X4.
+        self.assertEqual(
+            [i for i, _, _ in found.object_cells["row.cells"]], ["X1", "X2"]
+        )
         self.assertEqual([i for i, _, _ in found.object_cells["row.wide"]], ["X4"])
         with self.assertRaisesRegex(RowsError, "chain is no instance of the schematic"):
             placed([])
+
+    def _reserved(
+        self,
+        subcell: placement_pb2.Subcell,
+        mirrored: Sequence[str] = (),
+        turned: dict[str, int] | None = None,
+    ) -> tuple[native.NativeRows, Transform]:
+        """``subcell`` placed alone in a row of cells of top, mirrored and
+        turned as given: the rows, and the transform that stands its cell."""
+        tech = testing.tech("sky130A")
+        top = _modules()["top"]
+        name = subcell.part.name
+        found = inputs.place(
+            tech,
+            top,
+            (),
+            rows=(
+                native.instances(
+                    name, name="cells", mirrored=list(mirrored), turned=turned or {}
+                ),
+            ),
+            cells=_libraries(tech.pdk.name),
+            children=inputs.modules(_package(), top),
+            subcells=[subcell],
+        )
+        assert found.placed is not None
+        (placement,) = found.placed.placed_rows[0].placements
+        self.assertEqual(placement.name, name)
+        return found, Transform(
+            placement.x, placement.y, placement.rotation, placement.mirror
+        )
+
+    def test_a_subcells_row_reserves_the_blocks_that_it_places_where_they_stand(
+        self,
+    ) -> None:
+        # chain, of X1 at its origin and X2 2500 nm to its right, each a
+        # unit, 2000 by 2400 nm, that fills m1 and m2 and leaves m3 and m4
+        # open: upright, mirrored and turned 180, its row's bound gives X1
+        # and X2, each its unit's box at its placement composed with
+        # chain's, and its unit's layers; not chain's box, whose seam
+        # between them, 500 nm, and its own m4 wire over both reserve
+        # nothing, so that a route there stays open to the lowering, as
+        # `finish` reads the blocks alone over the assembled cell.
+        unit = Rect(0, 0, 2000, 2400)
+        for mirrored, turned in (((), {}), (("chain",), {}), ((), {"chain": 180})):
+            with self.subTest(mirrored=mirrored, turned=turned):
+                found, t = self._reserved(_chain(), mirrored, turned)
+                cells = found.object_cells["row.cells"]
+                self.assertEqual([i for i, _, _ in cells], ["X1", "X2"])
+                boxes = {i: r for i, r, _ in cells}
+                self.assertEqual(boxes["X1"], t.rect(unit))
+                self.assertEqual(boxes["X2"], t.rect(unit.moved(2500, 0)))
+                bound = found.objects["row.cells"]
+                left, right = sorted(boxes.values(), key=lambda r: r.x0)
+                self.assertEqual(right.x0 - left.x1, 500)
+                self.assertTrue(
+                    bound.x0 <= left.x0 and right.x1 <= bound.x1, (bound, boxes)
+                )
+                for _, _, layers in cells:
+                    self.assertIn("m2", layers)
+                    self.assertNotIn("m3", layers)
+                    self.assertNotIn("m4", layers)
+                if mirrored or turned:
+                    self.assertGreater(boxes["X1"].x0, boxes["X2"].x0)
+
+    def test_a_subcells_subcell_reserves_its_blocks_at_their_composed_place(
+        self,
+    ) -> None:
+        # outer, of level 1, whose own drawing flattened chain into its cell,
+        # X1 and X2 placed at chain's composed transform, turned 180 there:
+        # its row's bound gives X1 and X2 where they stand in the block,
+        # through both transforms, upright and mirrored.
+        outer = _chain()
+        outer.part.name = "outer"
+        outer.part.subcells[:] = ["chain"]
+        (cell,) = [c for c in outer.cells.cells if c.name == "top/chain"]
+        cell.name = "top/outer"
+        outer.cells.top = "top/outer"
+        inner = Transform(4500, 2800, 180)
+        for p in cell.geometry.placements:
+            moved = inner.rect(Rect(p.x, p.y, p.x + 2000, p.y + 2400))
+            p.x, p.y, p.rotation = moved.x1, moved.y1, 180
+        unit = Rect(0, 0, 2000, 2400)
+        for mirrored in ((), ("outer",)):
+            with self.subTest(mirrored=mirrored):
+                found, t = self._reserved(outer, mirrored)
+                boxes = {i: r for i, r, _ in found.object_cells["row.cells"]}
+                self.assertEqual(
+                    boxes,
+                    {
+                        "X1": inner.then(t).rect(unit),
+                        "X2": inner.then(t).rect(unit.moved(2500, 0)),
+                    },
+                )
+
+    def test_each_block_of_a_subcell_reserves_the_layers_that_it_fills_alone(
+        self,
+    ) -> None:
+        # chain's X2 a unit that leaves m2 open too, X1 one that fills it:
+        # its row's bound gives X1 m2 and X2 none, as each block reads its
+        # own cell's open layers, as `finish`'s `open_over_blocks` does.
+        chain = _chain()
+        (unit,) = [c for c in chain.cells.cells if c.name == "unit"]
+        opened = chain.cells.cells.add()
+        opened.CopyFrom(unit)
+        opened.name = "unit_open"
+        opened.geometry.open_layers[0].layers.append("m2")
+        (cell,) = [c for c in chain.cells.cells if c.name == "top/chain"]
+        (x2,) = [p for p in cell.geometry.placements if p.name == "X2"]
+        x2.cell = "unit_open"
+        found, _ = self._reserved(chain)
+        layers = {i: ls for i, _, ls in found.object_cells["row.cells"]}
+        self.assertIn("m2", layers["X1"])
+        self.assertNotIn("m2", layers["X2"])
+        self.assertIn("m1", layers["X2"])
 
     def test_a_subcells_pairs_are_checked_through_its_part(self) -> None:
         # latch's pair drawn by core, alone in its row: with an axis, its

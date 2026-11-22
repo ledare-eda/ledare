@@ -983,6 +983,51 @@ mod subcells {
     }
 
     #[test]
+    fn a_placed_subcell_carries_its_blocks_where_they_stand_and_no_block_carries_any() {
+        // chain, its units X1 at its origin and X2 2500 nm right of it, each
+        // 2000 by 2400 nm and leaving m3 and m4 open: placed upright,
+        // mirrored, turned 180 and turned a quarter either way, its cell
+        // carries X1 and X2, each its
+        // unit's box at its placement composed with the row's, and its
+        // unit's open layers, from which its row gives the blocks' entries
+        // (`native::instance_row`); X4, a block's cell, carries none.
+        let pdk = "sky130A";
+        let unit = Rect::new(0, 0, 2000, 2400);
+        for (mirrored, turned) in [
+            (&[][..], &[][..]),
+            (&["chain"][..], &[][..]),
+            (&[][..], &[("chain", 180)][..]),
+            (&[][..], &[("chain", 90)][..]),
+            (&["chain"][..], &[("chain", 270)][..]),
+        ] {
+            let found = among(
+                pdk,
+                "top",
+                &[chain(pdk)],
+                &cells_row(&["chain"], mirrored, turned),
+            )
+            .expect("placed");
+            let placed = &found.cells[0];
+            let t = placed.transform;
+            let boxes: Vec<(&str, Rect)> = placed
+                .blocks
+                .iter()
+                .map(|b| (b.instance.as_str(), b.bbox))
+                .collect();
+            assert_eq!(
+                boxes,
+                [("X1", t.rect(&unit)), ("X2", t.rect(&unit.moved(2500, 0)))],
+                "{mirrored:?} {turned:?}"
+            );
+            for block in &placed.blocks {
+                assert!(block.opened.contains("m3") && !block.opened.contains("m2"));
+            }
+        }
+        let wide = among(pdk, "top", &[], &cells_row(&["X4"], &[], &[])).expect("placed");
+        assert!(wide.cells[0].blocks.is_empty());
+    }
+
+    #[test]
     fn a_subcell_mirrored_or_turned_half_stands_as_its_image() {
         // chain mirrored left to right, a mirror about x and a half turn,
         // and turned 180, each its cell's image, of the same box, its in

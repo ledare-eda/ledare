@@ -224,7 +224,9 @@ impl Side {
 /// own edges where its placement puts them), at which a neighbour that
 /// abuts it too stands edge to edge with it; and the `exclude_fill` group
 /// of its instance, by its index among the layout's (`fill_groups`), whose
-/// cells' fill markers the layout merges over the gaps between them.
+/// cells' fill markers the layout merges over the gaps between them; and,
+/// of a subcell's cell, the blocks that it places ([`Inner`]), where they
+/// stand, none of a block's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub instance: String,
@@ -237,6 +239,23 @@ pub struct Placed {
     pub opened: BTreeSet<String>,
     pub abutting: BTreeSet<Side>,
     pub fill: Option<usize>,
+    pub blocks: Vec<Inner>,
+}
+
+/// A block that a subcell's cell places (stick_format.md, "Subcells"), at
+/// any depth, as the subcell's own drawing flattened those of its callees
+/// into its cell, each a placement of the cell at its own path: its
+/// instance, its box where it stands, at its placement's transform composed
+/// with each that stands it, and the layers that it leaves open, as its own
+/// cell states them, cuts between two of them among them ([`open_layers`]).
+/// The fill that a parent's metal may not stand over is the block's, not
+/// the subcell's, whose box reserves nothing of its own
+/// (`native::instance_row`, placed.proto's `Object.cells`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inner {
+    pub instance: String,
+    pub bbox: Rect,
+    pub opened: BTreeSet<String>,
 }
 
 impl Placed {
@@ -260,6 +279,14 @@ impl Placed {
                 .map(|o| Open {
                     shape: moved(&o.shape, dx, dy),
                     ..o.clone()
+                })
+                .collect(),
+            blocks: self
+                .blocks
+                .iter()
+                .map(|b| Inner {
+                    bbox: b.bbox.moved(dx, dy),
+                    ..b.clone()
                 })
                 .collect(),
             ..self.clone()
@@ -761,7 +788,8 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
 
 /// A cell of the row in its own coordinates, its module's name, its shapes
 /// at every depth on the layout's nets, its pins with their ports, its box
-/// and the layers that it leaves open, as it states them.
+/// and the layers that it leaves open, as it states them; and, of a
+/// subcell's cell, the blocks that it places, in its coordinates.
 struct Own {
     cell: String,
     shapes: Vec<Shape>,
@@ -769,6 +797,7 @@ struct Own {
     bbox: Rect,
     opened: BTreeSet<String>,
     abutting: BTreeSet<Side>,
+    blocks: Vec<Inner>,
 }
 
 /// A rectangle of a cell's message, or what is wrong with it: unset or
@@ -990,6 +1019,11 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         .iter()
         .filter_map(|e| e.as_known().and_then(Side::of))
         .collect();
+    let blocks = if subcell.is_some() {
+        inner_blocks(tech, children, library, module, geometry)?
+    } else {
+        Vec::new()
+    };
     Ok(Own {
         cell: module.clone(),
         shapes: found.shapes,
@@ -997,7 +1031,72 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         bbox,
         opened,
         abutting,
+        blocks,
     })
+}
+
+/// The blocks that the subcell's cell `module`, of `library`, whose
+/// geometry is `geometry`, places, in its coordinates ([`Inner`]): each
+/// placement of its cell, a block's, as its own drawing's flatten leaves
+/// none of a subcell's, at its own path; its box where the placement stands
+/// it, the rectangles of its cell's shapes and pins at every depth, as
+/// [`own`] takes a block's; and the layers that its cell leaves open, as
+/// that cell states them. Or what is wrong with them.
+fn inner_blocks(
+    tech: &Tech,
+    children: &Children<'_>,
+    library: &Library,
+    module: &str,
+    geometry: &cell_rust_proto::ledare::Geometry,
+) -> std::result::Result<Vec<Inner>, String> {
+    let mut found = Vec::with_capacity(geometry.placements.len());
+    for p in &geometry.placements {
+        let inner = Transform {
+            x: p.x,
+            y: p.y,
+            rotation: turn_of(p.rotation, &format!("{module}'s {}", p.name))?,
+            mirror: p.mirror,
+        };
+        let mut flattened = Flattening {
+            library,
+            modules: children.modules,
+            path: vec![module.to_string()],
+            shapes: Vec::new(),
+            rects: Vec::new(),
+        };
+        flat(
+            &mut flattened,
+            &p.cell,
+            &|r: &Rect| inner.rect(r),
+            &|n: &str| n.to_string(),
+        )?;
+        let Some(bbox) = Rect::bounding(flattened.rects.iter().copied()) else {
+            return Err(format!(
+                "its cell places {}, whose cell, {}, draws nothing",
+                repr(&p.name),
+                repr(&p.cell)
+            ));
+        };
+        let stated: BTreeSet<String> = library
+            .cells
+            .iter()
+            .find_map(|c| match (&c.body, c.name == p.cell) {
+                (Some(cell::Body::Geometry(g)), true) => Some(
+                    g.open_layers
+                        .iter()
+                        .flat_map(|o| o.layers.iter().cloned())
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default();
+        found.push(Inner {
+            instance: p.name.clone(),
+            bbox,
+            opened: open_layers(tech, &stated),
+        });
+    }
+    Ok(found)
 }
 
 /// Whether `module` declares pairs, symmetric or mirrored: a block whose
@@ -1097,6 +1196,14 @@ impl Standing {
             opened: own.opened.clone(),
             abutting: own.abutting.iter().map(|s| s.placed(&transform)).collect(),
             fill: self.fill,
+            blocks: own
+                .blocks
+                .iter()
+                .map(|b| Inner {
+                    bbox: transform.rect(&b.bbox),
+                    ..b.clone()
+                })
+                .collect(),
         }
     }
 
@@ -2621,6 +2728,19 @@ pub fn met_no_cuts(
         rows[r].drawn.cells[c].pins[p].no_cuts = found;
     }
     Ok(())
+}
+
+/// The layers that a cell that leaves `opened` open reserves, sorted: each
+/// conductor and cut of the PDK's but those, as [`bound_layers`] takes a
+/// cell's, which a block that a subcell places gives too ([`Inner`]).
+pub fn reserved_layers(tech: &Tech, opened: &BTreeSet<String>) -> Vec<String> {
+    let cuts = tech.pdk().layout.cuts.iter().map(|c| c.name.as_str());
+    let found: BTreeSet<&str> = tech
+        .conducting()
+        .chain(cuts)
+        .filter(|layer| !opened.contains(*layer))
+        .collect();
+    found.into_iter().map(str::to_string).collect()
 }
 
 /// The layers that a row of cells' bound stands for (`row.<name>`) by

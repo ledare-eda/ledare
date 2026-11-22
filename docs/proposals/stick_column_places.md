@@ -728,22 +728,22 @@ or proves, and wait for it to land.
    edge, and none of a cell under twice the ring across, the rows' placement
    giving each cell with the bound, its instance, its box and the layers that it
    fills (`Object.cells`), but a subcell, whose box is no block's; the blocks
-   inside a subcell are to give entries of their own, which Hierarchical Stick
-   adds after this. Over it a shape stands within one of the row's pins on its
-   layer, but on each side where the pin reaches the region's edge, or the proof
-   refuses it, `By::Reserved`; the drawing checks it again as drawn, and the
-   completion offers the shape's relations to the bound where the differences
-   prove neither, a choice via's at every way of its cuts. Two readings differ
-   from the step's words: the region is each cell's, not the bound's, as a rail
-   continued from one cell to the next crosses the seam between them, which no
-   cell's fill reaches (the expansion's `cells_lowered`), and on gf180mcuD the
-   fixtures' small cells have no fill on a metal, where `finish` takes their
-   landings through layers that they fill; and "within the pad of a via that
-   lands on one" is the via's pad on the pin's layer, within which its cut
-   stands, on a layer that no fill reaches, not a stack's pad on a filled layer
-   between, which stands over the cell, as `finish` refuses on sky130A. The
-   expansion's refusal is removed, and `cells_unordered_filled.stk` and
-   `cells_unordered_over.stk` now expand; the acceptance's two columns are
+   inside a subcell give entries of their own, each where it stands, which
+   Hierarchical Stick added after this. Over it a shape stands within one of the
+   row's pins on its layer, but on each side where the pin reaches the region's
+   edge, or the proof refuses it, `By::Reserved`; the drawing checks it again as
+   drawn, and the completion offers the shape's relations to the bound where the
+   differences prove neither, a choice via's at every way of its cuts. Two
+   readings differ from the step's words: the region is each cell's, not the
+   bound's, as a rail continued from one cell to the next crosses the seam
+   between them, which no cell's fill reaches (the expansion's `cells_lowered`),
+   and on gf180mcuD the fixtures' small cells have no fill on a metal, where
+   `finish` takes their landings through layers that they fill; and "within the
+   pad of a via that lands on one" is the via's pad on the pin's layer, within
+   which its cut stands, on a layer that no fill reaches, not a stack's pad on a
+   filled layer between, which stands over the cell, as `finish` refuses on
+   sky130A. The expansion's refusal is removed, and `cells_unordered_filled.stk`
+   and `cells_unordered_over.stk` now expand; the acceptance's two columns are
    `cells_unordered_beside.stk`, drawn left of X5 on both PDKs by an order on m3
    that the completion took, and `cells_unordered_across.stk`, refused on both,
    naming the column's run, `row.wide` and X5, every relation ruled out; both

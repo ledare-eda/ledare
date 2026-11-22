@@ -877,12 +877,16 @@ py_test(
         "--gf180mcuD=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "--sky130A=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
         "--library=$(rlocationpath fixtures/library.txtpb)",
+        "--subcell_reserved=$(rlocationpath testdata/subcell_reserved.stk)",
+        "--subcell_mixed=$(rlocationpath testdata/subcell_mixed.stk)",
     ] + [
         "--%s=$(rlocationpath fixtures/%s.stk)" % (fixture, fixture)
         for fixture in _LOWERED
     ],
     data = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
         "fixtures/library.txtpb",
+        "testdata/subcell_mixed.stk",
+        "testdata/subcell_reserved.stk",
         ":expansion_test_descriptors",
         ":stick_declarations",
         ":stick_expand",
@@ -903,6 +907,7 @@ py_test(
         "//ledare/layout/routing",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",

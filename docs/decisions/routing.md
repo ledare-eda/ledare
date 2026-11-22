@@ -4632,26 +4632,44 @@ edge (`FillLayer.edge_nm`, 5 nm on sky130A, 6 um on gf180mcuD's metals), none of
 a cell no wider or no taller than twice the ring, which has no fill on the
 layer; the seam between two cells is no cell's, which a rail continued from one
 cell's rail pin to the next crosses ("A wire or a strap on a cell's rail pin's
-own layer continues the rail from its ends, ..."). A subcell's cell gives no
-entry: its box is no block's, and the blocks that it places inside it are what
-fill, so a route through the empty space between them stays open to the
-lowering. A shape stands on a pin where the pin holds what of it stands over the
-region: within the pin on each side but where the pin reaches the region's edge,
-or past it (`proofs::on_pin`), so that a column standing on a pin that reaches
-the cell's edge goes on beyond it, a via's pad on the pin's layer stands within
-the pin as its window holds it, and a wire that continues a rail pin stands
-within it across, its start within its end. "Within the pad of a via that lands
-on one", the step's words, is that pad: its cut stands within it, on a layer
-that no fill reaches, and a via that rises from a pin through a filled layer
-stands its pad there over the cell, which `finish` refuses on sky130A, and no
-exemption covers. The proof (`proofs::reserved`, in `lacks`) takes each routing
-shape on such a layer and each region, and asks the differences, where the solve
-put the shape, to prove it either clear of the region, touching it at least, or
-on one of the row's pins on its layer (`proofs::over_cell`), the pins and
-regions fixed where the drawing request places the rows, as the proof holds the
-shapes drawn before the routing, and moved with the rows where the decide pass
-widened a gap (`row_places::moved_again`); else it lacks the shape and the
-bound, `By::Reserved`, an Unproven naming both and the cell's instance
+own layer continues the rail from its ends, ..."). A subcell's cell gives an
+entry for each block that it places, at any depth, and none of its own box: its
+box is no block's, and the blocks inside it are what fill, as `finish` reads
+them over the cell assembled with the subcell (`_assembled`; fill_exclusion.py's
+`over_reserved` and `open_over_blocks`). The rows read them from the subcell's
+cell, whose own drawing flattened what it calls into it, each placement of it a
+block's at its own path, and give each its box where it stands, its placement
+composed with the subcell's, mirrored or turned as the row stands it, and the
+layers that the block's own cell doesn't leave open, its neighbour's and the
+subcell's own aside (`instances::Inner`, `native::instance_row`): so a route
+through the subcell's empty space beside its blocks, or over a block of it that
+leaves the layer open, stays open to the lowering, and one over a block's
+reserved interior is refused, naming the block, as over a block that the row
+places itself. The regions are `finish`'s, and the exemption the lowering's own,
+one of the row's pins, which is stricter ("Where the proof is stricter than
+`finish`", below). *Rejected:* an entry of the subcell's own box (it would
+reserve the room between its blocks, which `finish` leaves to the parent); the
+bound's layers for the blocks inside (a block that leaves a layer open would
+reserve it, as the subcell's `leave_open`, a claim to its placer, would be read
+for its blocks); reading the blocks' boxes in the lowering (the lowering looks
+inside no cell, and the rows read the cells already). A shape stands on a pin
+where the pin holds what of it stands over the region: within the pin on each
+side but where the pin reaches the region's edge, or past it (`proofs::on_pin`),
+so that a column standing on a pin that reaches the cell's edge goes on beyond
+it, a via's pad on the pin's layer stands within the pin as its window holds it,
+and a wire that continues a rail pin stands within it across, its start within
+its end. "Within the pad of a via that lands on one", the step's words, is that
+pad: its cut stands within it, on a layer that no fill reaches, and a via that
+rises from a pin through a filled layer stands its pad there over the cell,
+which `finish` refuses on sky130A, and no exemption covers. The proof
+(`proofs::reserved`, in `lacks`) takes each routing shape on such a layer and
+each region, and asks the differences, where the solve put the shape, to prove
+it either clear of the region, touching it at least, or on one of the row's pins
+on its layer (`proofs::over_cell`), the pins and regions fixed where the drawing
+request places the rows, as the proof holds the shapes drawn before the routing,
+and moved with the rows where the decide pass widened a gap
+(`row_places::moved_again`); else it lacks the shape and the bound,
+`By::Reserved`, an Unproven naming both and the cell's instance
 (`Unseparated.cell`). The drawing checks the same again on its final geometry,
 the cuts that it fills after the solve among it (assembly.rs's
 `declared_checked`). So the promise holds whatever the solve prefers ("The
@@ -4672,10 +4690,11 @@ of. Where the proof is stricter than `finish`: `finish` takes a parent's metal
 over a cell that the union of the cell's own shapes and pins on the layer
 covers, and passes over G13's relaxed strips, where the proof takes only the
 row's pins, one at a time, and every shape of the routing's, which no layout has
-needed otherwise; and it is looser over a subcell, whose blocks inside give no
-entry, which `finish` checks at their composed places as before. *Known limit:*
-those blocks are to give entries of their own, at their places in the subcell,
-which Hierarchical Stick adds after this, so that the lowering holds them too.
+needed otherwise. Over a block that a subcell places, the region is the one that
+`finish` reserves, but the row's pins are the subcell's, which it exports: a
+parent's shape over the block's metal that the subcell exports on another layer,
+or not at all, passes `finish`, which the block's own metal covers, and the
+proof refuses it, `By::Reserved`, as it takes no metal but the row's pins.
 Measured: of the 61 drawings of the blocks and of Ledare's fixtures that place
 rows of cells, 60 draw byte for byte, and the expansion's lowered fixtures as
 before. The 61st is `chain_fixture`'s `vias` on sky130A, whose m5 column below

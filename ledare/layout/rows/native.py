@@ -730,7 +730,8 @@ class NativeRows:
     # A row of cells' bound's cells, left to right, each (instance, box,
     # the layers that it doesn't leave open), over which the lowering holds
     # the routing's metal off those layers where the PDK fills them, but on
-    # the row's pins; none of a subcell (placed.proto's `Object.cells`).
+    # the row's pins; of a subcell, the blocks that it places instead
+    # (placed.proto's `Object.cells`).
     object_cells: Mapping[str, tuple[tuple[str, Rect, tuple[str, ...]], ...]] = (
         MappingProxyType({})
     )

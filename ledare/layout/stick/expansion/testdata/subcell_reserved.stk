@@ -1,0 +1,53 @@
+"""
+    A column of bias on m3, standing on XK's pin on m3, which XK leaves open, by a strap on the pin,
+    unordered against the row below it, which places the subcell `held`, and run down across it to
+    the bottom edge: `held` places X5, which fills m3, so its `over` holds the column over X5's
+    middle, where no shape of X5's contests it, and the lowering refuses it, naming the column, the
+    row and X5, as it refuses the column across X5 placed by the block itself
+    (fixtures/cells_unordered_across.stk).
+"""
+
+
+def held():
+    """X5, placed apart, its pins passed through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(x5),
+                    right_end(x5),
+                ],
+                rows = [
+                    x5 := cells("X5"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(x5),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(planks, wide),
+                c := column(
+                    "bias",
+                    over = contact_set(planks, "bias"),
+                    unordered = [wide],
+                    to = "bottom",
+                ),
+                right_end(planks, wide),
+            ],
+            rows = [
+                planks := cells("XK"),
+                wide := cells(held()),
+            ],
+            straps = [
+                strap("bias", [contacts(planks, "bias"), c], layer = "m3"),
+            ],
+        ),
+    ],
+)

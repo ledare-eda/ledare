@@ -390,6 +390,92 @@ class SubcellTest(unittest.TestCase):
                 self.assertNotIn(placed.cell.name, cell.cells())
                 self.assertEqual(sorted(p.net for p in cell.pins), ["a", "b", "mid"])
 
+    def test_a_nested_subcells_row_reserves_its_blocks_where_the_assembled_cell_has_them(
+        self,
+    ) -> None:
+        # The unit made asymmetric, its box from (200, 200) to (3800, 1800) by
+        # a longer piece of q, so that every turn stands it elsewhere: X1
+        # turned 90 in `first`'s own drawing; `first`, its cell flattened,
+        # mirrored and turned 180 in `outer`'s, beside X2, so that `outer`'s
+        # cell places X1 mirrored at a quarter turn; and `outer`, X1 and X2
+        # flattened into its cell, mirrored and turned 90 in the block's row.
+        # The row's entries for the lowering (`object_cells`) are X1 and X2,
+        # each at the box that the block's cell assembled with `outer` holds
+        # it at, as `finish` reads the blocks inside a subcell (`_assembled`),
+        # through every level's turn; and nothing of `outer`'s or `first`'s
+        # own.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                chain = _Chain(pdk_lib.load(name))
+                (unit,) = chain.children
+                (cell,) = unit.library.cells
+                cell.geometry.shapes.add(
+                    layer="m2",
+                    net="q",
+                    rect=cell_pb2.Rect(x0=200, y0=200, x1=3800, y1=600),
+                )
+                first = part_pb2.Part(
+                    name="first", instances=["X1"], ports=["a", "mid"]
+                )
+                drawing = Layout(chain.block, chain.pdk, chain.children, part=first)
+                rows = drawing.place_rows(
+                    native.instances("X1", name="one", turned={"X1": 90})
+                )
+                _pinned(drawing, rows, {"one.X1.p": "a", "one.X1.q": "mid"})
+                inner = placement_pb2.Subcell(
+                    part=first, cells=drawing.finish().library(chain.pdk.name)
+                )
+                part = part_pb2.Part(
+                    name="outer",
+                    instances=["X1", "X2"],
+                    subcells=["first"],
+                    ports=["a", "b", "mid"],
+                )
+                drawing = Layout(
+                    chain.block, chain.pdk, chain.children, subcells=[inner], part=part
+                )
+                rows = drawing.place_rows(
+                    native.instances(
+                        "first", name="sub", mirrored=["first"], turned={"first": 180}
+                    ),
+                    native.instances("X2", name="stages"),
+                )
+                _pinned(
+                    drawing,
+                    rows,
+                    {
+                        "sub.first.a": "a",
+                        "sub.first.mid": "mid",
+                        "stages.X2.p": "mid",
+                        "stages.X2.q": "b",
+                    },
+                )
+                outer = placement_pb2.Subcell(
+                    part=part, cells=drawing.finish().library(chain.pdk.name)
+                )
+                (x1,) = (
+                    p
+                    for c in outer.cells.cells
+                    if c.HasField("geometry")
+                    for p in c.geometry.placements
+                    if p.name == "X1"
+                )
+                self.assertEqual((x1.mirror, x1.rotation % 180), (True, 90), x1)
+                layout = Layout(
+                    chain.block, chain.pdk, chain.children, subcells=[outer]
+                )
+                rows = layout.place_rows(
+                    native.instances(
+                        "outer", name="top", mirrored=["outer"], turned={"outer": 90}
+                    )
+                )
+                boxes = {i: r for i, r, _ in rows.object_cells["row.top"]}
+                assembled = {i.name: i.bbox for i in layout._assembled().instances}
+                self.assertEqual(sorted(boxes), ["X1", "X2"])
+                self.assertEqual(boxes, {n: assembled[n] for n in ("X1", "X2")})
+                for box in boxes.values():
+                    self.assertEqual(sorted((box.width, box.height)), [1600, 3600], box)
+
     def test_the_rows_placed_again_place_the_subcell_again(self) -> None:
         # The gap between the two rows widened by 2 um, as a lowering widens
         # one: the subcell's row moves up with it, the subcell in it.
