@@ -16,17 +16,22 @@
     covers its own drawing alone.
 
     What that costs, as the specimen measured it: its pins stand on m4, which a parent reaches with
-    m5, the top metal, 6.0 to 11.3 um from the axis, where the block's stand on m3 within 4 um of
-    it; the subcells' own m3 pins passed through instead, drawn so but not checked, are 12 pieces at
-    the same area, vdd's and out's on each subcell, and inn's, inp's, vss's and ibias's over
-    nmos_fold's height alone. The straps cross MB2's and M0's gates, which nmos_fold's same_metal
-    holds its own metal off and to alone. And bp couples 0.128 fF more to inn than to inp, where the
-    block's differ by 0.007 fF: the input crossing, a half turn, stands inn's long run 0.56 um
-    nearer bp's track than inp's, in both, but nmos_fold's own solve draws those runs 11.86 um long,
-    where the block's are 7.05, and the crossing's free ends below them, mirror images, 1.74 um
-    long, where the block's are 4.33, so that bp sees more of the half turn's difference: no
-    statement holds the crossing's runs' lengths, its free ends' being the lowering's
-    (folded_cascode_cut_test holds the difference to what it was measured at).
+    m5, the top metal, 6.015 to 12.835 um from the axis, where the block's stand on m3 within 4 um
+    of it; the subcells' own m3 pins passed through instead, drawn so but not checked, are 12 pieces
+    at the same area, vdd's and out's on each subcell, and inn's, inp's, vss's and ibias's over
+    nmos_fold's height alone. This layout states same_metal of MB1 and MB2 at "none", as nmos_fold
+    does, every drawing's metal counted, so that its straps stand off MB2's gates, which adds 0.338
+    fF of bp's coupling to each input, 0.676 fF over the two, a loading that no spec of the specimen
+    measures. It states none of MB3 and M0 at "equal": its straps cross M0's gates, and the lowering
+    refuses to place them, with its wires' vias' pads on nmos_fold's pins of ibias, inn and inp, so
+    that they cross MB3's gates as much; nmos_fold's same_metal holds its own metal alone, and the
+    BUILD lists the shortfall. And bp couples 0.128 fF more to inn than to inp, where the block's
+    differ by 0.007 fF: the input crossing, a half turn, stands inn's long run 0.56 um nearer bp's
+    track than inp's, in both, but nmos_fold's own solve draws those runs 11.86 um long, where the
+    block's are 7.05, and the crossing's free ends below them, mirror images, 1.74 um long, where
+    the block's are 4.33, so that bp sees more of the half turn's difference: no statement holds the
+    crossing's runs' lengths, its free ends' being the lowering's (folded_cascode_cut_test holds the
+    difference to what it was measured at).
 """
 
 
@@ -573,6 +578,14 @@ layout(
     ],
     statements = [
         width(["vdd", "vss"], p().supply_width),
+        same_metal(
+            ["MB1", "MB2"],
+            coverage = "none",
+            why = """
+                this layout's straps on m4 stand off MB2's gates in nmos_fold, every drawing's metal
+                counted, as nmos_fold's own statement holds its own metal alone
+            """,
+        ),
         allow_unrelated_conductors(
             ["M1", "M2"],
             why = """
