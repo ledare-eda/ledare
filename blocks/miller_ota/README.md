@@ -669,16 +669,31 @@ column instead, by `left_of`, moved both comparisons past their tolerance (106 %
 to 314 %): the mirror images hold what the picture's drawing did, where orders
 against one column don't.
 
-**Sizes it can't draw.** A sweep of the input pair's or the bias devices' sizes
-doesn't draw from the diagram: it writes the inputs' columns within the tail
-row's ends and `vdd`'s beyond them, which holds where the tail row is as wide as
-at the parameters' sizes, and no lowering can draw where a wider pair or tail
-row orders the rows' ends the other way (proposals/done/stick.md, "Open
-questions", "A column between two bands' ends, whose order the rows' placement
-decides"). Of the size variants that framework_tests draws, the pictures drew 11
-of 24 and the diagram draws 3, gf180mcuD's driver's: a follow-up of Stick's
-(proposals/stick_blocks.md, step 5). The user accepted the narrower coverage
-(2026-11-20).
+**The columns that only pass a row are unordered against it.** `columns` would
+order each column against the end of every band whose height it reaches, and a
+side that holds at the parameters' sizes is false where a wider pair or tail row
+places the ends the other way. So the columns that pass a row, joining nothing
+of it, or that stand on its gates where their vias put them, are `unordered`
+against it (proposals/stick_column_places.md, step 2): `vdd`'s against the tail,
+the input row, the substrate's and the ground's rails, and on sky130A the source
+row; the inputs' against the tail, and on sky130A the source row; and on sky130A
+`out`'s against the source row and the five rails that it passes. Every column
+stays outside the mirror and the driver, and `out`'s outside the input row,
+which `clear(input)` and `clear(load)` keep to their own nets. gf180mcuD's cell
+is the same, byte for byte; sky130A's is the same but `y_lane`, `y`'s m4 lane,
+45 nm to the right, where the lowering's objective is indifferent between the
+two places.
+
+**Sizes it can't draw.** Of the size variants that framework_tests draws, the
+pictures drew 11 of 24, and the diagram draws 11: the input pair's and the bias
+devices' at twice their fingers or their length on both PDKs, and gf180mcuD's
+driver's three, where it drew those three alone before. Of the others, an odd
+finger count can't be split between a mirrored row's halves, and the load or the
+driver at twice its fingers or length is wider than the rails that `vdd`'s
+columns join, `top` and `well`, so that the columns' side of those rails' ends,
+which `unordered` doesn't free, as a column's side of a rail that it joins is
+how the two join, is written the other way round. The user accepted the narrower
+coverage (2026-11-20).
 
 ### The pictures
 

@@ -1241,7 +1241,9 @@ layout_golden_test(
 
 layout_golden_test(
     name = "miller_ota_size_variants_golden",
-    # Its longest shard took 23 to 46 s at a low load (above).
+    # Its longest shard took 72.8 s in a run of 160 tests at a load of about
+    # 30 on 32 cores (2026-11-22), with 11 of its 24 variants drawing since its
+    # columns are unordered against the bands that they only pass: medium.
     size = "medium",
     block = "//blocks/miller_ota",
     changes = _SIZE_CHANGES,
@@ -1350,12 +1352,15 @@ layout_golden_test(
 # least whose timeout ...", by their longest shards' times in two runs of 165
 # and 243 tests that started at a low load: the OTA's, the fast OTA's and the
 # preamplifier's took 12 to 15 s, so they are small; the
-# StrongARM's 51 s, the Miller OTA's and the low-offset OTA's 54 s, the mirror
+# StrongARM's 51 s, the low-offset OTA's 54 s, the mirror
 # bank's picture's 55 s (from its diagram, 16 s at a low load, 2026-11-19),
 # the four tracks' 59 s and the resistor preamplifier's 60 s, so
 # they are medium; and the double tail's 78 s and the current DAC's picture's
 # 199 s (from its diagram, 37 s at a low load, 2026-11-19), so they are
-# large.
+# large. The Miller OTA's took 54 s there, and 91.6 s in a run of 160 tests at
+# a load of about 30 on 32 cores (2026-11-22), with 11 of its 24 variants
+# drawing since its columns are unordered against the bands that they only
+# pass: large.
 [
     py_test(
         name = layout + "_proof_soundness_test",
@@ -1387,7 +1392,7 @@ layout_golden_test(
     for layout, (block, processes, size, shards) in {
         "current_dac": ("//blocks/current_dac", _PDKS, "large", 3),
         "double_tail": ("//blocks/double_tail:double_tail", _PDKS, "large", 2),
-        "miller_ota": ("//blocks/miller_ota", _PDKS, "medium", 4),
+        "miller_ota": ("//blocks/miller_ota", _PDKS, "large", 4),
         "mirror_bank": ("//blocks/mirror_bank", _PDKS, "medium", 1),
         "ota": ("//blocks/ota", _PDKS, "small", 1),
         "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "small", 1),

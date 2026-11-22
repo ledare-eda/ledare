@@ -2513,7 +2513,7 @@ picture's run from `vss`'s column to RZ's tap was `m4`: a strap that lists a
 rail of each frame lands on the ground rail's end by a stack of its own, and an
 `m1` to `m4` stack there left `out`'s `m3` column no room within the rail.
 `vdd`'s columns stand beyond the tail's ends, as the rows place the tail
-narrower than the pair. And on sky130A it states
+narrower than the pair, and are unordered against it. And on sky130A it states
 `same_metal(["M3", "M4"], coverage = "equal")`, which the picture's drawing held
 without a statement: without it the lowering stood `x`'s track over M3's gates'
 ends, the same metal 85 % of its tolerance apart. And in both cores it states
@@ -2525,37 +2525,40 @@ of the tolerance apart, and to `vss` on gf180mcuD 90 %, where with them they are
 room of DMF.5's end pads; the picture's 12.5 % and 59 %); orders of the step
 columns and the free ends against `ibias`'s column moved both past their
 tolerance, and a `mirror_x` over all four tracks contradicts the geometry (the
-README's "The stick diagram"). And it draws fewer sizes than its pictures did
-(accepted by the user, 2026-11-20): it writes the inputs' columns within the
-tail row's ends and `vdd`'s beyond them, which no lowering can draw where a
-wider pair or tail row orders the rows' ends the other way, so of the size
-variants its pictures drew 11 of 24 and its diagram the three of gf180mcuD's
-driver, and a sweep of the pair's or the bias devices' sizes doesn't draw
-(proposals/done/stick.md, "Open questions", "A column between two bands' ends,
-whose order the rows' placement decides"), a follow-up of Stick's
-(proposals/stick_blocks.md, step 5). The constructions are
-proposals/done/composition.md's section 3 pictures (decisions 1 and 5): on
-gf180mcuD the core, the second stage in a well of its own and the compensation,
-aligned at their bottom rails (below); on sky130A one stack, the second stage
-split across its axis, and the compensation beside it, aligned at the ground
-rail and the resistor's tap's (`align=("ground", "rz")`), so that one `vss` run
-lands on both. The core's declarations hold its frame (`frame="core"`), and the
-pair and the mirror are kept clear. Where the paper drew otherwise: M8 and M3
-are diode-connected in their rows (`ibias.sd+g`, `x.sd+g`), so that no column
-but `y`'s, held on the axis, crosses the mirror; and sky130A's `y` lane passes
-the capacitor's lines as well as the resistor's, which orders it left of the
-capacitor at any resistor length. `stage_gap` keeps the wells as far apart as
-the rows engine's frames did; `compensation_gap` is the spacing sweep's least
-that passes the symmetry test. The README's "Layout" gives the figures.
-*Rejected:* one construction for both PDKs (it redraws a qualified layout:
-routing.md's entry above); the paper's access to M8's drain on the axis (`draw`
-can't order its escape against the gates' access); `x`'s column across the
-mirror (over one of M3's gates on sky130A, which same metal refuses); `y`'s
-column off the axis (nothing holds it over a contact); `y`'s lane beside the
-resistor alone (unproven against the capacitor at short resistors); the ground
-rail drawn taller to meet the resistor's (`rail_widths`, a number for one PDK's
-implant); a step between the two rails' lines or a `vss` track below them (a
-column shorter than a spacing, or a track's height); `stage_gap` at the rows
+README's "The stick diagram"). The columns that only pass a row, or stand on its
+gates, are `unordered` against it, `vdd`'s, the inputs' and sky130A's `out`'s,
+but never against the mirror or the driver, nor `out`'s against the input row,
+which `clear` keeps to their own nets: the side of a band's end that `columns`
+would state follows from the rows' widths, which the sizes change, and written
+so the diagram drew 3 of the 24 size variants, gf180mcuD's driver's, where its
+pictures drew 11 (proposals/stick_column_places.md, step 2). Freed, it draws 11,
+the pair's and the bias devices' at twice their fingers or length too,
+gf180mcuD's cell the same and sky130A's but `y_lane`, 45 nm away at equal
+levels. It still draws fewer than its pictures in kind (accepted by the user,
+2026-11-20): a load or driver wider than the rails that `vdd`'s columns join
+reverses their side of those rails' ends, which a column's `unordered` doesn't
+free. The constructions are proposals/done/composition.md's section 3 pictures
+(decisions 1 and 5): on gf180mcuD the core, the second stage in a well of its
+own and the compensation, aligned at their bottom rails (below); on sky130A one
+stack, the second stage split across its axis, and the compensation beside it,
+aligned at the ground rail and the resistor's tap's (`align=("ground", "rz")`),
+so that one `vss` run lands on both. The core's declarations hold its frame
+(`frame="core"`), and the pair and the mirror are kept clear. Where the paper
+drew otherwise: M8 and M3 are diode-connected in their rows (`ibias.sd+g`,
+`x.sd+g`), so that no column but `y`'s, held on the axis, crosses the mirror;
+and sky130A's `y` lane passes the capacitor's lines as well as the resistor's,
+which orders it left of the capacitor at any resistor length. `stage_gap` keeps
+the wells as far apart as the rows engine's frames did; `compensation_gap` is
+the spacing sweep's least that passes the symmetry test. The README's "Layout"
+gives the figures. *Rejected:* one construction for both PDKs (it redraws a
+qualified layout: routing.md's entry above); the paper's access to M8's drain on
+the axis (`draw` can't order its escape against the gates' access); `x`'s column
+across the mirror (over one of M3's gates on sky130A, which same metal refuses);
+`y`'s column off the axis (nothing holds it over a contact); `y`'s lane beside
+the resistor alone (unproven against the capacitor at short resistors); the
+ground rail drawn taller to meet the resistor's (`rail_widths`, a number for one
+PDK's implant); a step between the two rails' lines or a `vss` track below them
+(a column shorter than a spacing, or a track's height); `stage_gap` at the rows
 engine's value between envelopes (the wells nearer); `compensation_extra_gap`
 kept as an addition (the lowering derives the room).
 
