@@ -221,6 +221,233 @@ ledare_block(
     deps = [":cut_py_pb2"],
 )
 
+# cut_turned's single cuts, which its diagram and its subcells state of every
+# net, by net and cut layer, on each PDK, its contacts' first; and on
+# gf180mcuD what `ringed` falls short of as cut's does, its ring named
+# `ringed/ring_top`, its scope's, and read in its frame, where it stands as
+# it stands upright, and M2's and M3's sources on n, which stand as far from
+# their subcells' taps, the turned one's and the upright one's alike, as the
+# rows stand a tap rail below a row with a track between.
+_TURNED_SINGLE = "a fixture of subcells turned a quarter, which states every net's cuts single"
+
+_TURNED_DECLINES = {
+    pdk: {"redundant_cuts": {
+        "%s: %s" % (net, layer): {
+            "at_most": cuts,
+            "why": _TURNED_SINGLE,
+        }
+        for net, by_layer in (
+            (
+                "d",
+                (
+                    (contact, 1),
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 2),
+                ),
+            ),
+            (
+                "d1",
+                drain_contacts + (
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 2),
+                ),
+            ),
+            (
+                "d2",
+                drain_contacts + (
+                    ("via1", 1),
+                    ("via2", 1),
+                    ("via3", 2),
+                ),
+            ),
+            (
+                "g",
+                (
+                    (contact, g_contacts),
+                    ("via1", 3),
+                    ("via2", 3),
+                    ("via3", 8),
+                ),
+            ),
+            (
+                "n",
+                source_contacts + (
+                    ("via1", 2),
+                    ("via2", 2),
+                    ("via3", 4),
+                ),
+            ),
+            (
+                "s",
+                (
+                    (contact, 2),
+                    ("via1", 4),
+                    ("via2", 4),
+                    ("via3", s_via3),
+                ),
+            ),
+        )
+        for layer, cuts in by_layer
+    }} | extra
+    for pdk, contact, drain_contacts, source_contacts, g_contacts, s_via3, extra in (
+        (
+            "gf180mcuD",
+            "contact",
+            # The drains' and the sources' contacts on M2 and M3 keep two
+            # cuts.
+            (),
+            (),
+            2,
+            5,
+            {
+                "butted_taps": {"M1": {"why": "its two fingers put a source at each end of its row, where no tap butts it; the guard ring around it ties its body instead"}},
+                "guard_rings": {
+                    "ringed/ring_top: %s width" % side: {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
+                    for side in ("bottom", "left", "right")
+                } | {
+                    "ringed/ring_top: right room": {"why": "the ring has room for another row of contacts beside its right side, which the fixture leaves"},
+                },
+                "source_tap_distance": {
+                    device: {"why": "a fixture of subcells turned a quarter, whose source on n stands below the track over its row, its tap rail below that"}
+                    for device in ("M2", "M3")
+                },
+            },
+        ),
+        (
+            "sky130A",
+            "mcon",
+            (("mcon", 1),),
+            (("mcon", 2),),
+            3,
+            6,
+            {},
+        ),
+    )
+}
+
+# What cut_turned falls short of, on each PDK: its matched group, M2 and M3,
+# stands in two subcells, `first` turned 270 and `second` upright, so that
+# M2's gate runs across where M3's runs up, which the matching test finds;
+# cut_turned_test holds that it finds it, and nothing else of the group.
+_TURNED_VIOLATIONS = {
+    pdk: {"matching": {"M3/M2: gate direction": {"why": "a fixture of subcells turned a quarter, whose matched group stands in two of them, one turned, so that its gates run two ways"}}}
+    for pdk in ("gf180mcuD", "sky130A")
+}
+
+# Ledare's fixture of subcells turned a quarter (stick_format.md,
+# "Subcells"), drawn from cut_turned.stk, cut into three subcells, each
+# alone in a row of cells of the block's own layout: `ringed`, M1 in a
+# guard ring of s whose lower side is its tap rail, turned 90; `first`, M2
+# above a tap rail of s, turned 270; and `second`, M3, M2's like, upright.
+# Each turned subcell's pins lie across at its sides, where the block's
+# tracks join them on m4. Its checks read the turned subcells where their
+# placements put them (cut_turned_test.py): the guard rings' and the source
+# taps' checks each subcell's records in its frame, and the matching test
+# M2's gates across, beside M3's.
+ledare_block(
+    name = "cut_turned",
+    srcs = [
+        "cut_turned.py",
+    ],
+    generator = "cut_turned:cut_turned",
+    guideline_declines = _TURNED_DECLINES,
+    known_violations = _TURNED_VIOLATIONS,
+    layout = "cut_turned.stk",
+    # Two fingers, each as wide as cut's.
+    parameters = {
+        "gf180mcuD": {"w": {"nm": 1120}},
+        "sky130A": {"w": {"nm": 840}},
+    },
+    spec = spec_of_data(
+        bench = "cut_turned.bench",
+        descriptors = ":cut_descriptors",
+        parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "cut_turned.spec",
+        types = [],
+    ),
+    unchecked = _UNCHECKED,
+    deps = [":cut_py_pb2"],
+)
+
+# `cut_turned` drawn in the test's process, as `cut` is, each subcell first
+# and then the block, which cut_turned_goldens_alike_test holds to its
+# build's drawing.
+layout_golden_test(
+    name = "cut_turned_drawn_golden",
+    block = ":cut_turned",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+# cut_turned's two golden files hold the same entries, as cut's do.
+py_test(
+    name = "cut_turned_goldens_alike_test",
+    size = "small",
+    srcs = ["cut_goldens_alike_test.py"],
+    args = [
+        "--build=$(rlocationpath cut_turned_layout_golden.txtpb)",
+        "--drawn=$(rlocationpath cut_turned_drawn_golden.txtpb)",
+    ],
+    data = [
+        "cut_turned_drawn_golden.txtpb",
+        "cut_turned_layout_golden.txtpb",
+    ],
+    main = "cut_goldens_alike_test.py",
+    deps = [
+        "//ledare/layout:golden",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What cut_turned's checks read of its subcells turned a quarter, on both
+# PDKs (cut_turned_test.py): each scope's placement, the source taps' check
+# measuring M2 and M3 against their subcells' taps where the turn puts them,
+# the matching test's group across the turned cut falling short of gate
+# direction alone, the expansion's `mirror_x` listing `first`'s turned pins
+# of n and g without images, and on gf180mcuD the guard rings' check
+# reading `ringed`'s ring in its scope's frame. Small: it reads the build's
+# outputs.
+py_test(
+    name = "cut_turned_test",
+    size = "small",
+    srcs = ["cut_turned_test.py"],
+    args = [
+        "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
+            "cut_turned_%s_cells.binpb" % pdk,
+            "cut_turned_%s_circuit.binpb" % pdk,
+            "cut_turned_%s_matching_report" % pdk,
+        )])
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "$(rlocationpaths :cut_turned_%s_stick)" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":cut_turned_%s_%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("cells.binpb", "circuit.binpb", "matching_report", "stick")
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/signoff/guard_rings",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "//ledare/signoff/source_taps",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # `cut_paired` drawn in the test's process, as `cut` is, each subcell first
 # and then the block, which cut_paired_goldens_alike_test holds to its
 # build's drawing.

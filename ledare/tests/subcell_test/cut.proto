@@ -23,3 +23,9 @@ message CutParameters {
 message CutPairedParameters {
   ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// The parameters of the block cut into subcells turned a quarter,
+// cut_turned: its transistors' width, each split between its two fingers.
+message CutTurnedParameters {
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+}

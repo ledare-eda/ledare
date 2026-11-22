@@ -730,7 +730,14 @@ class FillReachTest(unittest.TestCase):
 
 # The orientations of a subcell under which its records are flattened: turned
 # 180, and mirrored, each moved.
-_TURNS = (Transform(5000, 3000, 180, False), Transform(5000, 3000, 0, True))
+# A subcell's placements: turned 180, mirrored, and turned a quarter, as a
+# child block's cell turns, mirrored or not.
+_TURNS = (
+    Transform(5000, 3000, 180, False),
+    Transform(5000, 3000, 0, True),
+    Transform(5000, 3000, 90, False),
+    Transform(5000, 3000, 270, True),
+)
 
 
 def _records(cell: Cell, cut: Shape, via: Shape) -> None:
@@ -839,7 +846,9 @@ class FlattenTest(unittest.TestCase):
         module = circuit_pb2.Module()
         module.netlist.devices.add(name="M1")
         module.netlist.instances.add(name="X1")
-        self.assertEqual(subcells_lib.flatten(top, module), ["first"])
+        self.assertEqual(
+            subcells_lib.flatten(top, module, {"first": ("M1",)}), ["first"]
+        )
         return top, sub, block
 
     def test_the_subcells_contents_are_the_cells_where_it_stood(self) -> None:
@@ -877,10 +886,14 @@ class FlattenTest(unittest.TestCase):
                     [sub.g13_outcomes[0].line.transformed(turn)],
                 )
                 self.assertEqual(
-                    [(o.cut, o.scope, o.cut.scope) for o in top.end_pad_outcomes],
+                    [
+                        (o.cut, o.along, o.scope, o.cut.scope)
+                        for o in top.end_pad_outcomes
+                    ],
                     [
                         (
                             sub.end_pad_outcomes[0].cut.transformed(turn),
+                            "y" if turn.rotation % 180 else "x",
                             "first",
                             "first",
                         )
@@ -891,10 +904,11 @@ class FlattenTest(unittest.TestCase):
                 self.assertEqual(top.no_matched_enclosures, sub.no_matched_enclosures)
 
     def test_an_end_has_one_outcome_the_cells(self) -> None:
-        # The subcell's outcome at its cut on m1 along y, which the cell's
-        # finishing judged again where the cell's metal lands on it: the
-        # cell's alone. An end along x on m1, perpendicular, is another
-        # end, the subcell's kept.
+        # The cell's outcome at the subcell's cut on m1 along y, which its
+        # finishing judged again where its metal lands on it: the cell's
+        # alone. The subcell's own, along x on m1, is another end, kept,
+        # where the subcell stands upright or turned 180; turned a quarter,
+        # it runs along y, the cell's end, which the cell's alone holds.
         for turn in _TURNS:
             with self.subTest(turn=turn):
                 moved = Shape("via1", Rect(100, 100, 360, 360), "n").transformed(turn)
@@ -912,7 +926,11 @@ class FlattenTest(unittest.TestCase):
                         if o.cut == moved
                     ),
                     [
-                        ("m1", "x", False, "first"),
+                        *(
+                            [("m1", "x", False, "first")]
+                            if turn.rotation % 180 == 0
+                            else []
+                        ),
                         ("m1", "y", True, ""),
                         ("m2", "y", False, ""),
                     ],
@@ -980,9 +998,10 @@ class FlattenTest(unittest.TestCase):
 
     def test_a_subcell_that_turns_a_device_stands_upright(self) -> None:
         # Its record of a quarter-turned device moves where it stood it,
-        # upright, and is refused turned 180 or mirrored, whose turn its
-        # placer doesn't compose yet.
+        # upright, and is refused turned or mirrored, a placement that the
+        # flatten doesn't compose with the record.
         module = circuit_pb2.Module()
+        module.netlist.devices.add(name="C1", pdk_capacitor=circuit_pb2.PdkCapacitor())
         for turn, refused in ((Transform(500, 0), False), *((t, True) for t in _TURNS)):
             with self.subTest(turn=turn):
                 sub = Cell("top/first")
@@ -994,17 +1013,85 @@ class FlattenTest(unittest.TestCase):
                 sub.freeze()
                 top = Cell("top")
                 top.place("first", sub).transform = turn
+                # Turned a quarter, it is refused for drawing C1 before its
+                # record is read; turned 180 or mirrored, for its record.
+                words = (
+                    f"is turned {turn.rotation}, but draws C1"
+                    if turn.rotation % 180
+                    else "turns C1 a quarter"
+                )
                 if refused:
                     with self.assertRaisesRegex(
-                        LayoutError, "the subcell first turns C1 a quarter"
+                        LayoutError, f"the subcell first {words}"
                     ):
-                        subcells_lib.flatten(top, module)
+                        subcells_lib.flatten(top, module, {"first": ("C1",)})
                     continue
-                subcells_lib.flatten(top, module)
+                subcells_lib.flatten(top, module, {"first": ("C1",)})
                 self.assertEqual(
                     top.turned,
                     [TurnedDeviceRecord("C1", 90, False, (Rect(500, 0, 550, 50),))],
                 )
+
+    def test_a_subcell_turned_a_quarter_that_draws_passives_is_refused(self) -> None:
+        # Its part's MIM capacitor or resistor, which the turn would turn a
+        # quarter, unrecorded; its transistor turns as a child's would, and
+        # a half turn leaves its passives' records as they are.
+        module = circuit_pb2.Module()
+        module.netlist.devices.add(name="M1", mosfet=circuit_pb2.Mosfet())
+        module.netlist.devices.add(name="C1", pdk_capacitor=circuit_pb2.PdkCapacitor())
+        module.netlist.devices.add(name="R1", pdk_resistor=circuit_pb2.PdkResistor())
+        for rotation, owned, refused in (
+            (90, ("M1", "C1"), True),
+            (270, ("R1",), True),
+            (90, ("M1",), False),
+            (180, ("C1", "R1"), False),
+        ):
+            with self.subTest(rotation=rotation, owned=owned):
+                sub = Cell("top/first")
+                sub.add("m1", Rect(0, 0, 100, 200), "n")
+                sub.subcell = True
+                sub.freeze()
+                top = Cell("top")
+                top.place("first", sub).transform = Transform(0, 0, rotation)
+                if refused:
+                    with self.assertRaisesRegex(
+                        LayoutError,
+                        f"the subcell first is turned {rotation}, but draws "
+                        f"{', '.join(sorted(set(owned) - {'M1'}))}, whose quarter turn",
+                    ):
+                        subcells_lib.flatten(top, module, {"first": owned})
+                    continue
+                subcells_lib.flatten(top, module, {"first": owned})
+                self.assertEqual(
+                    [s.rect for s in top.shapes],
+                    [Transform(0, 0, rotation).rect(Rect(0, 0, 100, 200))],
+                )
+
+    def test_a_subcell_turned_a_quarter_needs_its_parts_devices(self) -> None:
+        # Its cell records no device that it draws upright, so without its
+        # part's devices the flatten can't tell whether the turn would turn
+        # a passive: refused, by name, where it's turned a quarter alone.
+        module = circuit_pb2.Module()
+        module.netlist.devices.add(name="R1", pdk_resistor=circuit_pb2.PdkResistor())
+        for rotation, owned in ((90, None), (270, {"other": ("R1",)}), (180, None)):
+            with self.subTest(rotation=rotation, owned=owned):
+                sub = Cell("top/first")
+                sub.add("m1", Rect(0, 0, 100, 200), "n")
+                sub.subcell = True
+                sub.freeze()
+                top = Cell("top")
+                top.place("first", sub).transform = Transform(0, 0, rotation)
+                if rotation == 180:
+                    self.assertEqual(
+                        subcells_lib.flatten(top, module, owned), ["first"]
+                    )
+                    continue
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    f"the subcell first is turned {rotation}, but the flatten isn't "
+                    "given the devices that its part owns",
+                ):
+                    subcells_lib.flatten(top, module, owned)
 
     def test_a_cell_that_places_no_subcell_is_left_as_it_was(self) -> None:
         top = Cell("top")

@@ -1,7 +1,7 @@
 """
     A subcell with an axis that draws no pair, M0's two fingers about it, `"M0 | M0"`, turned a
-    quarter: refused for its turn alone, which isn't built yet, never for the pair that a subcell
-    that draws one mirrors about its axis.
+    quarter: it stands turned, as a child block's cell does, never refused for the pair that a
+    subcell that draws one mirrors about its axis.
 """
 
 

@@ -302,12 +302,25 @@ layout(
     whose pattern has a `|`, or a row of cells that calls a subcell with one,
     not turned a quarter, which the row stands on its own axis, so that a
     callee's axis is its caller's, level by level up to the block's;
-  - a subcell states no `pins_at`, and no row of cells, the block's or a
-    subcell's, turns one 90 or 270, which isn't built yet; one that draws a pair
-    of the schematic's, itself or through its callees, is refused a quarter turn
-    for good, as the turn would lay the axis that it mirrors the pair about
-    across the row's, where it stands with that axis on the row's; one with an
-    axis and no pair, `"M0 | M0"`, isn't refused so;
+  - a subcell states no `pins_at`;
+  - a subcell turned 90 or 270, in a row of cells of the block's or of a
+    subcell's, stands as a turned child block does: its pins, its bound and the
+    layers that it leaves open turn with it, so its pins lie across where they
+    stood upright, at its sides, and a parent's tracks land on them there, and a
+    rail pin that the turn stands upright is crossed by a wire and continued by
+    nothing, as a turned cell's is (see [Rows of cells](#rows-of-cells)); its
+    axis, if it has one, lies across, so it stands by its box's middle, and a
+    `mirror_x` of its placer lists those of its pins that have no image, which
+    may be some or none, as pins that stand at each other's mirror places still
+    pair. Its rows, taps and rings are checked where the turn puts them. Two are
+    refused a quarter turn, by what they draw themselves or through their
+    callees: one that draws a pair of the schematic's, for good, as the turn
+    would lay the axis that it mirrors the pair about across the row's, where it
+    stands with that axis on the row's (one with an axis and no pair,
+    `"M0 | M0"`, isn't refused so); and one that draws a MIM capacitor or a
+    resistor, as the cell records each such device's quarter turn for LVS and
+    the extraction, a record that a subcell's placer doesn't compose with the
+    subcell's turn yet;
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
     draws whole itself. A group that several diagrams draw, a subcell and one
     that it calls among them, is the block's own layout's to waive, as matching

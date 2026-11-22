@@ -304,6 +304,12 @@ fn run(
         .map(|path| decoded(path))
         .collect::<Result<_, _>>()?;
     let part: Option<Part> = flags.get("--part").map(|p| decoded(p)).transpose()?;
+    // The subcells' parts and cells, which the placement places as the
+    // declarations say. It refuses a paired subcell turned a quarter
+    // (`instances::PAIRED_TURN`), but not one that draws a MIM capacitor or a
+    // resistor: the front end refuses that, before the declarations that
+    // this reads are written, and the drawing's flatten again, so a
+    // declarations file written by hand gets that far before it fails.
     let subcells = match (flags.get("--subcells"), flags.get("--subcell-cells"), &part) {
         (Some(directory), Some(cells), _) => subcells_of(Path::new(directory), Path::new(cells))?,
         (_, _, Some(part)) => callees_of(part, callees)?,

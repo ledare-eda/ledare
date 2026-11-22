@@ -61,6 +61,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
+from ledare.layout.geometry import Transform
 from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.routing import lowered
@@ -801,6 +802,56 @@ class ReferenceTest(unittest.TestCase):
             deeper.cell.library("gf180mcuD").SerializeToString(deterministic=True),
             flat.cell.library("gf180mcuD").SerializeToString(deterministic=True),
         )
+
+    def test_a_mirrored_subcell_under_one_turned_a_quarter_composes_both(
+        self,
+    ) -> None:
+        """`single` mirrored in `held`, which the block's own layout turns a
+        quarter, drawn in process at a depth of 2: the flat cell keeps
+        `held`'s scope turned 90 and `single`'s, `held/single`, mirrored and
+        turned as the two compose, its transistor row's diffusion, which
+        its scope records in its own frame, standing where that composed
+        placement puts it, on the diffusion that `single` drew."""
+        layout = _layout("nested_turned")
+        pdk = _gf180()
+        block = drawn(_DRAWN, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+            found = diagram.drawn_with_subcells(
+                layout.programs,
+                layout.diagram,
+                variant,
+                block,
+                pdk,
+                None,
+                _DRAWN,
+                work,
+                2,
+            )
+        cell = found.layout.cell
+        scopes = {s.path: s for s in cell.subcells}
+        self.assertEqual(sorted(scopes), ["held", "held/single"])
+        held, single = scopes["held"], scopes["held/single"]
+        self.assertEqual((held.transform.rotation, held.transform.mirror), (90, False))
+        # Mirrored left to right, a mirror about x and a half turn, then
+        # turned a quarter more.
+        self.assertEqual(
+            (single.transform.rotation, single.transform.mirror), (270, True)
+        )
+        (row,) = single.transistor_rows
+        active = single.transform.rect(row.active)
+        diffusion = [
+            s.rect
+            for s in cell.shapes
+            if s.scope == "held/single" and s.layer == "diff" and s.net
+        ]
+        self.assertTrue(diffusion)
+        self.assertTrue(all(active.contains(d) for d in diffusion), (active, diffusion))
+        # Placed as `held` alone stands it, unturned, its row would lie
+        # elsewhere: the check reads the composed turn.
+        lost = Transform(single.transform.x, single.transform.y)
+        self.assertFalse(all(lost.rect(row.active).contains(d) for d in diffusion))
 
     def test_a_variant_that_drops_a_nested_call_draws_no_level_of_it(self) -> None:
         """A variant whose `when` drops its one call of level 2, `held`'s of

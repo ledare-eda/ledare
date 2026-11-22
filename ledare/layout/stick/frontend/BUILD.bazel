@@ -250,6 +250,8 @@ _SUBCELL_BLOCKS = {
     "subcells_nested": "pair",
     "subcells_pair_no_axis": "pair",
     "subcells_paired_turned": "pair",
+    "subcells_passives_nested": "rc",
+    "subcells_passives_quarter": "rc",
     "subcells_passives_turned": "rc",
     "subcells_passives_turned_refused": "divider",
     "subcells_pin_internal": "pair",
@@ -259,7 +261,7 @@ _SUBCELL_BLOCKS = {
     "subcells_shadowed": "pair",
     "subcells_split_pair": "pair",
     "subcells_switches": "ota",
-    "subcells_turned": "pair",
+    "subcells_turned_mirror_x": "pair",
     "subcells_unpinned": "pair",
 }
 

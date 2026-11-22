@@ -788,10 +788,11 @@ mod rows_of_cells {
 
 mod subcells {
     //! A row of cells that places a subcell of the layout's stick diagram
-    //! (stick_format.md, "Subcells"): placed, mirrored and turned half, as
-    //! its cell, transparent, of the layout's nets and with the blocks that
-    //! it places at their own paths; on its axis where its part has one;
-    //! refused where it turns a quarter or its names would mean two things;
+    //! (stick_format.md, "Subcells"): placed, mirrored, turned half and
+    //! turned a quarter, as its cell, transparent, of the layout's nets and
+    //! with the blocks that it places at their own paths; on its axis where
+    //! its part has one and it isn't turned a quarter; refused where it
+    //! draws a pair and turns a quarter, or its names would mean two things;
     //! and placed again at a widened gap.
 
     use super::*;
@@ -985,8 +986,9 @@ mod subcells {
     fn a_subcell_mirrored_or_turned_half_stands_as_its_image() {
         // chain mirrored left to right, a mirror about x and a half turn,
         // and turned 180, each its cell's image, of the same box, its in
-        // pin then on its right; a quarter turn is refused, as its
-        // scopes' frames don't turn a quarter yet.
+        // pin then on its right; and turned a quarter, as a child block's
+        // cell turns, its box's width its height upright, its pins turned
+        // with it, and, of no axis, centred by its box.
         let pdk = "sky130A";
         let placed = |row: &Instances| among(pdk, "top", &[chain(pdk)], row);
         let upright = placed(&cells_row(&["chain"], &[], &[])).expect("placed");
@@ -1010,17 +1012,24 @@ mod subcells {
             assert!(pin(&found, "in").x0 > pin(&found, "out").x0, "{row:?}");
         }
         assert!(pin(&upright, "in").x0 < pin(&upright, "out").x0);
+        let height = |d: &Drawn| d.cells[0].bbox.y1 - d.cells[0].bbox.y0;
         for turn in [90, 270] {
-            let words = placed(&cells_row(&["chain"], &[], &[("chain", turn)]))
-                .expect_err("a quarter turn is refused");
-            assert_eq!(
-                words,
-                format!(
-                    "cut.stk:3: instances('chain', name='cells', turned={{'chain': {turn}}}): \
-                     the subcell chain is turned {turn}: a subcell is turned 180, or not at all, \
-                     as its quarter turns aren't built yet"
-                )
-            );
+            let found = placed(&cells_row(&["chain"], &[], &[("chain", turn)])).expect("placed");
+            let t = found.cells[0].transform;
+            assert_eq!((i64::from(t.rotation), t.mirror), (turn, false));
+            assert_eq!(width(&found), height(&upright), "{turn}");
+            assert_eq!(height(&found), width(&upright), "{turn}");
+            assert!(!found.axis);
+            let bbox = found.cells[0].bbox;
+            assert!((bbox.x0 + bbox.x1).abs() <= 10, "{bbox:?}");
+            for net in ["in", "out"] {
+                let (a, b) = (pin(&upright, net), pin(&found, net));
+                assert_eq!(
+                    (b.x1 - b.x0, b.y1 - b.y0),
+                    (a.y1 - a.y0, a.x1 - a.x0),
+                    "{net} turned {turn}"
+                );
+            }
         }
     }
 
@@ -1136,10 +1145,9 @@ mod subcells {
         // core, which owns latch's pair, M1 and M2, with its part's axis,
         // turned 90 or 270, mirrored or not: refused for the pair that it
         // mirrors about its axis, which the turn would lay across the
-        // row's, a refusal that outlasts the one of every subcell's quarter
-        // turns (proposals/stick_hierarchy.md, "Symmetry across a cut").
-        // chain, with an axis too but no pair of top's, is refused for its
-        // turn alone, which Q6 lifts.
+        // row's (proposals/stick_hierarchy.md, "Symmetry across a cut").
+        // chain, with an axis too but no pair of top's, isn't refused: it
+        // stands turned, as a child block's cell does.
         let pdk = "sky130A";
         let unpaired = subcell(
             "chain",
@@ -1162,16 +1170,14 @@ mod subcells {
                     "{words}"
                 );
             }
+            // Its axis lies across, so it stands by its box's middle, and
+            // its row has none.
             let row = cells_row(&["chain"], &[], &[("chain", turn)]);
-            let words = among(pdk, "top", std::slice::from_ref(&unpaired), &row)
-                .expect_err("a quarter turn of a subcell isn't built yet");
-            assert!(
-                words.ends_with(&format!(
-                    "the subcell chain is turned {turn}: a subcell is turned 180, or not at \
-                     all, as its quarter turns aren't built yet"
-                )),
-                "{words}"
-            );
+            let found = among(pdk, "top", std::slice::from_ref(&unpaired), &row)
+                .expect("an unpaired subcell turned a quarter is placed");
+            assert!(!found.axis);
+            let bbox = found.cells[0].bbox;
+            assert!((bbox.x0 + bbox.x1).abs() <= 10, "{bbox:?}");
         }
     }
 

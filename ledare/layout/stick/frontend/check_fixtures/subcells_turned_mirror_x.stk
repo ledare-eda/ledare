@@ -1,4 +1,8 @@
-"""A subcell turned a quarter, which isn't built yet."""
+"""
+    A subcell turned a quarter under a `mirror_x` within its band: the statement compares its pins,
+    which its part's ports give the row of cells as contacts, bias and vss, each listed without an
+    image, as is each column that the block's tracks join them to.
+"""
 
 
 def tail_source():
@@ -28,12 +32,26 @@ layout(
         frame(
             columns = [
                 left_end(sources, pair),
+                bias_col := column("bias", to = "bottom", pin = "bottom"),
+                vss_col := column("vss", to = "bottom", pin = "bottom"),
                 right_end(sources, pair),
             ],
             rows = [
-                sources := cells(tail_source(), turned = {"tail_source": 90}),
+                sources := cells(
+                    tail_source(),
+                    turned = {"tail_source": 90},
+                    above = [
+                        t_b := track(
+                            wire("bias", contacts(sources, "bias"), bias_col, layer = "m4"),
+                        ),
+                        t_v := track(wire("vss", contacts(sources, "vss"), vss_col, layer = "m4")),
+                    ],
+                ),
                 t_tail := track(wire("tail", [contacts(sources, "tail"), contacts(pair, "tail")])),
                 pair := row("M1 | M2", sd = "up"),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), within = [sources, sources]),
             ],
         ),
     ],

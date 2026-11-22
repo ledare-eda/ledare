@@ -3508,7 +3508,8 @@ class Layout:
         # of each device that their parts own counted as drawn in it.
         parts = {s.part.name: s.part for s in self.subcells}
         devices = {d.name: d for d in self.schematic.module.netlist.devices}
-        for path in subcells_lib.flatten(self.cell, self.schematic.module):
+        owned = {name: part.devices for name, part in parts.items()}
+        for path in subcells_lib.flatten(self.cell, self.schematic.module, owned):
             for device in parts[path].devices:
                 drawn = _fingers(devices[device])
                 self._drawn[device] = self._drawn.get(device, 0) + drawn

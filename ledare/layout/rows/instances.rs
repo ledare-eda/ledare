@@ -1759,18 +1759,12 @@ pub fn drawn_in(
             .map_or(0, |(_, d)| *d);
         // A subcell that draws a pair, turned a quarter, would lay the axis
         // that it mirrors the pair about across the row's, so it is refused
-        // for good (proposals/stick_hierarchy.md, "Symmetry across a cut"),
-        // and any other subcell's quarter turn until its scopes' frames turn
-        // a quarter.
+        // for good (proposals/stick_hierarchy.md, "Symmetry across a cut");
+        // any other subcell turns a quarter as a child block's cell does,
+        // its pins, its bound and its open layers with it.
         if children.subcells.get(name).is_some_and(|s| s.paired) && turn % 180 != 0 {
             return Err(refused(format!(
                 "the subcell {name} is turned {turn}, {PAIRED_TURN}"
-            )));
-        }
-        if children.subcells.contains_key(name) && turn % 180 != 0 {
-            return Err(refused(format!(
-                "the subcell {name} is turned {turn}: a subcell is turned 180, or not at all, \
-                 as its quarter turns aren't built yet"
             )));
         }
         // The layers that it leaves open, cuts between two of them among

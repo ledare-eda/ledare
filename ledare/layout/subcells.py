@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import (
@@ -56,16 +56,52 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Transform
 
 
-def flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
+def flatten(
+    cell: Cell,
+    module: circuit_pb2.Module,
+    owned: Mapping[str, Collection[str]] | None = None,
+) -> list[str]:
     """Flattens each subcell that `cell`, a placer's unfinished cell, whose
     module is `module`, places (`Cell.subcell`), in the order of their
     paths, as this module says; the subcells' paths, none where it places
-    none, which leaves the cell as it was. A LayoutError for a subcell that
-    turns a device a quarter and stands turned 180 or mirrored, whose record
-    of the turn isn't composed yet."""
+    none, which leaves the cell as it was. A subcell turned a quarter stands
+    so, its shapes, its records' places and its scope's frame turned with
+    it, as a child block's cell does. A LayoutError for a subcell whose
+    passives' turns the cell records per device (`Cell.turned`), a record
+    that the flatten doesn't compose with the subcell's placement: one that
+    turns a MIM capacitor or a resistor a quarter and stands turned or
+    mirrored, and one turned a quarter that draws one, of the devices that
+    its part owns, by its path (`owned`), and one turned a quarter whose
+    part's devices `owned` doesn't give, as its cell records no device that
+    it draws upright."""
     placed = sorted((i for i in cell.instances if i.cell.subcell), key=_name)
     if not placed:
         return []
+    kinds = {d.name: d.WhichOneof("kind") for d in module.netlist.devices}
+    for instance in placed:
+        if instance.transform.rotation % 180 == 0:
+            continue
+        if owned is None or instance.name not in owned:
+            raise LayoutError(
+                f"{cell.name}: the subcell {instance.name} is turned "
+                f"{instance.transform.rotation}, but the flatten isn't given "
+                "the devices that its part owns, which say whether it draws a "
+                "MIM capacitor or a resistor that the turn would turn a "
+                "quarter, which its cell records nowhere"
+            )
+        passives = sorted(
+            d
+            for d in owned[instance.name]
+            if kinds.get(d) in ("pdk_capacitor", "pdk_resistor")
+        )
+        if passives:
+            raise LayoutError(
+                f"{cell.name}: the subcell {instance.name} is turned "
+                f"{instance.transform.rotation}, but draws {', '.join(passives)}, "
+                "whose quarter turn the cell records per device for LVS and the "
+                "extraction (`Cell.turned`), a record that its placer doesn't "
+                "compose with a subcell's turn: turn it 180, or not at all"
+            )
     taken = {d.name for d in module.netlist.devices}
     taken |= {i.name for i in module.netlist.instances}
     taken |= {d.name for d in cell.dummies}
@@ -95,8 +131,9 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
         raise LayoutError(
             f"{cell.name}: the subcell {path} turns "
             f"{', '.join(r.device for r in sub.turned)} a quarter and stands "
-            "turned 180 or mirrored, whose turns its placer doesn't compose yet: "
-            "place it upright"
+            "turned or mirrored, but the cell records each such turn per device "
+            "for LVS and the extraction (`Cell.turned`), a record that its placer "
+            "doesn't compose with a subcell's placement: place it upright"
         )
     cell.instances.remove(instance)
     cell.shapes.extend(

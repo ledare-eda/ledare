@@ -1603,10 +1603,7 @@ strap_width_refused.stk:27:17: this strap is a diode, 400 nm wide: its pieces ar
 passes on: gf180mcuD, sky130A
 
 == subcells_axis_turned.stk
-passes on: 
-subcells_axis_turned.stk:38:17: the subcell `tail_source` is turned 90: a subcell is turned 180, or not at all, as its quarter turns aren't built yet (in gf180mcuD, sky130A)
-                sources := cells(tail_source(), turned = {"tail_source": 90}),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+passes on: gf180mcuD, sky130A
 
 == subcells_contacts_refused.stk
 passes on: 
@@ -1655,6 +1652,18 @@ passes on:
 subcells_paired_turned.stk:48:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all (in gf180mcuD, sky130A)
                 pairs := cells(pair(), turned = {"pair": 90}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_passives_nested.stk
+passes on: 
+subcells_passives_nested.stk:66:17: the subcell `wrap` is turned 90, but draws C1, a capacitor; R1, a resistor: a quarter turn would turn its passives a quarter, which the cell records per device for LVS and the extraction (`Cell.turned`), and its placer doesn't compose that record with a subcell's turn, so turn it 180, or not at all (in gf180mcuD, sky130A)
+                wrapped := cells(wrap(), turned = {"wrap": 90}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_passives_quarter.stk
+passes on: 
+subcells_passives_quarter.stk:46:17: the subcell `network` is turned 90, but draws C1, a capacitor; R1, a resistor: a quarter turn would turn its passives a quarter, which the cell records per device for LVS and the extraction (`Cell.turned`), and its placer doesn't compose that record with a subcell's turn, so turn it 180, or not at all (in gf180mcuD, sky130A)
+                net_row := cells(network(), turned = {"network": 90}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_passives_turned.stk
 passes on: gf180mcuD, sky130A
@@ -1716,11 +1725,20 @@ subcells_split_pair.stk:30:13: `allow_unrelated_conductors` in the subcell `half
 == subcells_switches.stk
 passes on: gf180mcuD, sky130A
 
-== subcells_turned.stk
-passes on: 
-subcells_turned.stk:34:17: the subcell `tail_source` is turned 90: a subcell is turned 180, or not at all, as its quarter turns aren't built yet (in gf180mcuD, sky130A)
-                sources := cells(tail_source(), turned = {"tail_source": 90}),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+== subcells_turned_mirror_x.stk
+passes on: gf180mcuD, sky130A
+listed: subcells_turned_mirror_x.stk:45:42: "bias" at `sources`'s contacts of "bias" on `t_b` has no image under the symmetry statement at line 54 that compares it (in gf180mcuD, sky130A)
+                            wire("bias", contacts(sources, "bias"), bias_col, layer = "m4"),
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: subcells_turned_mirror_x.stk:45:69: "bias" at `bias_col` on `t_b` has no image under the symmetry statement at line 54 that compares it (in gf180mcuD, sky130A)
+                            wire("bias", contacts(sources, "bias"), bias_col, layer = "m4"),
+                                                                    ^^^^^^^^
+listed: subcells_turned_mirror_x.stk:47:50: "vss" at `sources`'s contacts of "vss" on `t_v` has no image under the symmetry statement at line 54 that compares it (in gf180mcuD, sky130A)
+                        t_v := track(wire("vss", contacts(sources, "vss"), vss_col, layer = "m4")),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+listed: subcells_turned_mirror_x.stk:47:76: "vss" at `vss_col` on `t_v` has no image under the symmetry statement at line 54 that compares it (in gf180mcuD, sky130A)
+                        t_v := track(wire("vss", contacts(sources, "vss"), vss_col, layer = "m4")),
+                                                                           ^^^^^^^
 
 == subcells_unpinned.stk
 passes on: 
