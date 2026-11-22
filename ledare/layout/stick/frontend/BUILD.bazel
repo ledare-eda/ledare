@@ -529,9 +529,8 @@ _EDIT_CASES = {
     "left_of": [
         "merge t1 t2 --order=upper,lower",
     ],
-    # A diagram that lists a statement that pairs none and two free ends
-    # that no statement places, which an edit that keeps every image keeps
-    # listed, and passes.
+    # A diagram that lists two free ends that no statement places, which an
+    # edit that keeps every image keeps listed, and passes.
     "listed_before": [
         "move t_tail --above=t_in",
     ],

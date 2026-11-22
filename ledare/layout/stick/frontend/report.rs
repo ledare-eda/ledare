@@ -136,23 +136,6 @@ fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic
                     point.point,
                     lines.join(", "),
                 ),
-                Listed::PairsNone(compares) => format!(
-                    "this {} pairs none of the {compares} point{} that it compares, so it holds \
-                     nothing: none has an image, a point of the partner net at its mirror \
-                     place, on the same layers, with metal leaving it in the mirrored \
-                     directions{}",
-                    point.point,
-                    if compares == 1 { "" } else { "s" },
-                    if point.point == "mirror_x" {
-                        String::new()
-                    } else {
-                        format!(
-                            " (a {} turns up into down: metal that leaves a point downward \
-                             leaves its image upward)",
-                            point.point
-                        )
-                    }
-                ),
             };
             Diagnostic::new(point.range, said).in_variant(name)
         })

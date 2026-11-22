@@ -2,19 +2,33 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(pair, ground),
-                right_end(pair, ground),
+                left_end(top, upper, lower, bottom),
+                outn_up := column("outn", to = "top"),
+                outp_down := column("outp", to = "bottom"),
+                outp_up := column("outp", to = "top"),
+                outn_down := column("outn", to = "bottom"),
+                right_end(top, upper, lower, bottom),
             ],
             rows = [
-                pair := row("M1 | M2", sd = "up"),
-                ground := rail("vss"),
+                top := rail("vss"),
+                t_upper := track(
+                    wire("outn", [contacts(left(upper), "outn"), outn_up]),
+                    wire("outp", [contacts(right(upper), "outp"), outp_up]),
+                ),
+                upper := row("M1 | M2", sd = "up"),
+                lower := row("M2 | M1", sd = "down"),
+                t_lower := track(
+                    wire("outp", [contacts(left(lower), "outp"), outp_down]),
+                    wire("outn", [contacts(right(lower), "outn"), outn_down]),
+                ),
+                bottom := rail("vss"),
             ],
             symmetry = [
                 half_turn(
-                    nets = {"outn": "outp"},
+                    columns = {outn_up: outn_down, outp_up: outp_down},
                     about = [
-                        inner(contact_set(left(pair), "outn"), 99),
-                        inner(contact_set(right(pair), "outp"), 99),
+                        inner(contact_set(right(upper), "outp"), 99),
+                        inner(contact_set(left(lower), "outp"), 99),
                     ],
                 ),
             ],

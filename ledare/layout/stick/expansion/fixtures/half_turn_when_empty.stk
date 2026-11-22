@@ -1,0 +1,32 @@
+"""
+    A `mirror_x` over a track whose wires and columns exist only where `count` is 3: in the
+    fixture's variant, where it is 2, the track holds nothing, so the statement compares no point
+    and pairs none, and is accepted, as a variant's `when` may leave a statement so. Where the text
+    or the placed rows give its points no image, it is refused.
+"""
+
+routed = p().count == 3
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_up := column("outn", to = "top", when = routed),
+                outp_up := column("outp", to = "top", when = routed),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_upper := track(
+                    wire("outn", [contacts(left(pair), "outn"), outn_up], when = routed),
+                    wire("outp", [contacts(right(pair), "outp"), outp_up], when = routed),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"outn": "outp"}, within = [t_upper, t_upper]),
+            ],
+        ),
+    ],
+)

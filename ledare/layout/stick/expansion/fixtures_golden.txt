@@ -1211,6 +1211,27 @@ unpaired pins:
   axis.XT.c under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:21:9
 provenance:
 
+== cells_passed_within.stk
+nodes:
+segments:
+accesses:
+passes through:
+  inn: lone.X7.q
+  inp: lone.X7.p
+  outn: lone.X7.r
+  outp: lone.X7.l
+  inn: other.X9.q
+  inp: other.X9.p
+  outn: other.X9.r
+  outp: other.X9.l
+  bias: axis.XT.c
+unpaired pins:
+  lone.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:25:9
+  lone.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:25:9
+  other.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:26:9
+  other.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:26:9
+provenance:
+
 == cells_pin_terminal.stk
 nodes:
   boundary b_left.top on m3 side TOP
@@ -3962,154 +3983,30 @@ provenance:
   native.bottom.rail: half_turn.stk:24:17: the rail of `bottom`, as the rows place it
 
 == half_turn_row_track.stk
-nodes:
-  boundary tail_col.bottom on m3 side BOTTOM
-  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
-  via t_tail.tail/pair.tail.sd.4.via m1 to m2
-  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
-  via t_tail.tail/pair.tail.sd.5.via m1 to m2
-  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
-  via t_tail.tail/pair.tail.sd.6.via m1 to m2
-  via tail_col@t_tail m2 to m3 on t_tail.tail/pair.tail.sd.4.via t_tail.tail/pair.tail.sd.6.via
-segments:
-  tail_col/bottom-t_tail on m3: tail_col.bottom up to tail_col@t_tail
-  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
-  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t_tail.tail/pair.tail.sd.5.via
-  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
-  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to t_tail.tail/pair.tail.sd.5.via
-  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t_tail.tail/pair.tail.sd.5.via right to t_tail.tail/pair.tail.sd.6.via
-accesses:
-  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at t_tail.tail/pair.tail.sd.5.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-orders:
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
-withins:
-  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
-provenance:
-  tail_col.bottom: half_turn_row_track.stk:12:17: the end of `tail_col` at the cell's bottom edge
-  pair.tail.sd.4: half_turn_row_track.stk:17:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.4.via: half_turn_row_track.stk:17:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.5: half_turn_row_track.stk:17:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.5.via: half_turn_row_track.stk:17:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.6: half_turn_row_track.stk:17:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6.via: half_turn_row_track.stk:17:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  tail_col@t_tail: half_turn_row_track.stk:17:71: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
-  tail_col/bottom-t_tail: half_turn_row_track.stk:12:17: a piece of `tail_col`
-  t_tail.tail/pair.tail.sd.4.escape: half_turn_row_track.stk:17:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.5.escape: half_turn_row_track.stk:17:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.6.escape: half_turn_row_track.stk:17:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: half_turn_row_track.stk:17:33: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: half_turn_row_track.stk:17:33: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.4: half_turn_row_track.stk:17:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.5: half_turn_row_track.stk:17:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6: half_turn_row_track.stk:17:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: half_turn_row_track.stk:17:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: half_turn_row_track.stk:17:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
-  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: half_turn_row_track.stk:12:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
-  row.ground: half_turn_row_track.stk:18:17: the bound of `ground`, as the rows place it
-  row.pair: half_turn_row_track.stk:16:17: the bound of `pair`, as the rows place it
+doesn't resolve: half_turn_row_track.stk:21:17: this half_turn pairs none of the 8 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it
+                half_turn(columns = {tail_col: tail_col}, within = [pair, t_tail]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== half_turn_swapped_refused.stk
+refused: half_turn_swapped_refused.stk:28:17: this half_turn pairs no node as the rows are placed, though the text gives its points 5 images, so it would hold nothing: no point of the partner net stands at a mirror place, as the rows place them: `upper.outn.sd.2` at -1135…-905 nm on m1 has its mirror place at 905…1135 nm, where no contact of "outp" stands (`lower.outp.sd.3` at -1135…-905 nm); state it over points whose contacts the rows place at mirror places, or drop it
+                half_turn(nets = {"outp": "outn"}, within = [t_upper, t_lower]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == half_turn_track.stk
-nodes:
-  boundary tail_col.bottom on m3 side BOTTOM
-  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
-  via t_tail.tail/pair.tail.sd.4.via m1 to m2
-  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
-  via t_tail.tail/pair.tail.sd.5.via m1 to m2
-  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
-  via t_tail.tail/pair.tail.sd.6.via m1 to m2
-  via tail_col@t_tail m2 to m3 on t_tail.tail/pair.tail.sd.4.via t_tail.tail/pair.tail.sd.6.via
-segments:
-  tail_col/bottom-t_tail on m3: tail_col.bottom up to tail_col@t_tail
-  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
-  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t_tail.tail/pair.tail.sd.5.via
-  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
-  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to t_tail.tail/pair.tail.sd.5.via
-  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t_tail.tail/pair.tail.sd.5.via right to t_tail.tail/pair.tail.sd.6.via
-accesses:
-  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at t_tail.tail/pair.tail.sd.5.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-orders:
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
-withins:
-  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
-provenance:
-  tail_col.bottom: half_turn_track.stk:13:17: the end of `tail_col` at the cell's bottom edge
-  pair.tail.sd.4: half_turn_track.stk:18:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.4.via: half_turn_track.stk:18:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.5: half_turn_track.stk:18:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.5.via: half_turn_track.stk:18:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.6: half_turn_track.stk:18:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6.via: half_turn_track.stk:18:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  tail_col@t_tail: half_turn_track.stk:18:71: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
-  tail_col/bottom-t_tail: half_turn_track.stk:13:17: a piece of `tail_col`
-  t_tail.tail/pair.tail.sd.4.escape: half_turn_track.stk:18:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.5.escape: half_turn_track.stk:18:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.6.escape: half_turn_track.stk:18:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: half_turn_track.stk:18:33: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: half_turn_track.stk:18:33: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.4: half_turn_track.stk:18:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.5: half_turn_track.stk:18:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6: half_turn_track.stk:18:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: half_turn_track.stk:18:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: half_turn_track.stk:18:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
-  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: half_turn_track.stk:13:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
-  row.ground: half_turn_track.stk:19:17: the bound of `ground`, as the rows place it
-  row.pair: half_turn_track.stk:17:17: the bound of `pair`, as the rows place it
+doesn't resolve: half_turn_track.stk:23:17: this half_turn pairs none of the 2 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it
+                half_turn(columns = {tail_col: tail_col}, within = [t_tail, t_tail]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == half_turn_track_nets.stk
+doesn't resolve: half_turn_track_nets.stk:20:17: this half_turn pairs none of the 2 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a half_turn turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it
+                half_turn(
+                ^^^^^^^^^^
+
+== half_turn_when_empty.stk
 nodes:
-  boundary tail_col.bottom on m3 side BOTTOM
-  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
-  via t_tail.tail/pair.tail.sd.4.via m1 to m2
-  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
-  via t_tail.tail/pair.tail.sd.5.via m1 to m2
-  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
-  via t_tail.tail/pair.tail.sd.6.via m1 to m2
-  via tail_col@t_tail m2 to m3 on t_tail.tail/pair.tail.sd.4.via t_tail.tail/pair.tail.sd.6.via
 segments:
-  tail_col/bottom-t_tail on m3: tail_col.bottom up to tail_col@t_tail
-  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
-  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t_tail.tail/pair.tail.sd.5.via
-  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
-  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to t_tail.tail/pair.tail.sd.5.via
-  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t_tail.tail/pair.tail.sd.5.via right to t_tail.tail/pair.tail.sd.6.via
 accesses:
-  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at t_tail.tail/pair.tail.sd.5.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
-orders:
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
-withins:
-  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
-  tail_col.bottom: half_turn_track_nets.stk:11:17: the end of `tail_col` at the cell's bottom edge
-  pair.tail.sd.4: half_turn_track_nets.stk:16:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.4.via: half_turn_track_nets.stk:16:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.5: half_turn_track_nets.stk:16:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.5.via: half_turn_track_nets.stk:16:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  pair.tail.sd.6: half_turn_track_nets.stk:16:47: one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6.via: half_turn_track_nets.stk:16:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
-  tail_col@t_tail: half_turn_track_nets.stk:16:71: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
-  tail_col/bottom-t_tail: half_turn_track_nets.stk:11:17: a piece of `tail_col`
-  t_tail.tail/pair.tail.sd.4.escape: half_turn_track_nets.stk:16:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.5.escape: half_turn_track_nets.stk:16:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.6.escape: half_turn_track_nets.stk:16:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: half_turn_track_nets.stk:16:33: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: half_turn_track_nets.stk:16:33: a piece of the wire of "tail" on `t_tail`
-  t_tail.tail/pair.tail.sd.4: half_turn_track_nets.stk:16:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.5: half_turn_track_nets.stk:16:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  t_tail.tail/pair.tail.sd.6: half_turn_track_nets.stk:16:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: half_turn_track_nets.stk:16:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: half_turn_track_nets.stk:16:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
-  left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: half_turn_track_nets.stk:11:17: the hold of `tail_col` within the width of `ground`, as `columns` writes it between the band's ends
-  row.ground: half_turn_track_nets.stk:17:17: the bound of `ground`, as the rows place it
-  row.pair: half_turn_track_nets.stk:15:17: the bound of `pair`, as the rows place it
 
 == half_turns.stk
 nodes:
@@ -7593,18 +7490,18 @@ provenance:
   row.pair: part_about.stk:21:17: the bound of `pair`, as the rows place it
 
 == part_about_oversized.stk
-refused: part_about_oversized.stk:16:25: `inner` takes the 99 nearest the frame's axis of `pair`'s contacts of "outn" in its left half, of which it is given 1 as the rows are placed
-                        inner(contact_set(left(pair), "outn"), 99),
-                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-refused: part_about_oversized.stk:17:25: `inner` takes the 99 nearest the frame's axis of `pair`'s contacts of "outp" in its right half, of which it is given 1 as the rows are placed
-                        inner(contact_set(right(pair), "outp"), 99),
+refused: part_about_oversized.stk:30:25: `inner` takes the 99 nearest the frame's axis of `upper`'s contacts of "outp" in its right half, of which it is given 1 as the rows are placed
+                        inner(contact_set(right(upper), "outp"), 99),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+refused: part_about_oversized.stk:31:25: `inner` takes the 99 nearest the frame's axis of `lower`'s contacts of "outp" in its left half, of which it is given 1 as the rows are placed
+                        inner(contact_set(left(lower), "outp"), 99),
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == part_about_oversized_when.stk
-refused: part_about_oversized_when.stk:28:25: `inner` takes the 99 nearest the frame's axis of `pair`'s contacts of "outn" in its left half, of which it is given 1 as the rows are placed
+refused: part_about_oversized_when.stk:31:25: `inner` takes the 99 nearest the frame's axis of `pair`'s contacts of "outn" in its left half, of which it is given 1 as the rows are placed
                         inner(contact_set(left(pair), "outn"), 99),
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-refused: part_about_oversized_when.stk:29:25: `inner` takes the 99 nearest the frame's axis of `pair`'s contacts of "outp" in its right half, of which it is given 1 as the rows are placed
+refused: part_about_oversized_when.stk:32:25: `inner` takes the 99 nearest the frame's axis of `pair`'s contacts of "outp" in its right half, of which it is given 1 as the rows are placed
                         inner(contact_set(right(pair), "outp"), 99),
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -8777,7 +8674,10 @@ provenance:
   native.bottom.rail: pinned_images.stk:21:17: the rail of `bottom`, as the rows place it
 
 == pinned_images_differ.stk
-refused: pinned_images_differ.stk:24:9: the symmetry statements keep the gap between `lower` and `bottom` and the gap between `top` and `upper` each other's images, but the rows place them 200 nm and 300 nm apart, which the layout pins: state both 300 nm, or each at least that
+refused: pinned_images_differ.stk:19:17: this mirror_y pairs no node as the rows are placed, though the text gives its points 3 images, so it would hold nothing: no two of the points that it pairs make nodes that a correspondence holds, as a row's own contacts, and a contact that a wire takes on its own metal, make none; state it over points that wires, straps or columns join through vias, or drop it
+                mirror_y(within = [upper, lower]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+refused: pinned_images_differ.stk:25:9: the symmetry statements keep the gap between `lower` and `bottom` and the gap between `top` and `upper` each other's images, but the rows place them 200 nm and 300 nm apart, which the layout pins: state both 300 nm, or each at least that
         exact_gap(lower, bottom, 200),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

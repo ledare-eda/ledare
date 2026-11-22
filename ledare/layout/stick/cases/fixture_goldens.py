@@ -164,7 +164,7 @@ def listed_points(printed: str) -> str:
 
 # What `stick_check` prints before the points that the symmetry statements
 # give no image, which a line of the variants that pass follows.
-_UNPAIRED = "What the symmetry statements list: the points that none gives an image, the free ends that none places, and the statements that pair none:\n"
+_UNPAIRED = "What the symmetry statements list: the points that none gives an image and the free ends that none places:\n"
 
 
 @dataclass(frozen=True)

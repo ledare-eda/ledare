@@ -1,8 +1,9 @@
 """
     own_image_set.stk's pair and tail track under a `half_turn` over the tail track alone:
     tail_col's join reaches down to the cell's edge and the contacts' joins up to the row, and a
-    half turn turns up into down, so no point has an image, and the statement, which holds nothing,
-    is listed; `mirror_x`, own_image_set.stk's, keeps up and down and holds tail_col on the axis.
+    half turn turns up into down, so no point has an image, and the statement, which would hold
+    nothing, is refused; `mirror_x`, own_image_set.stk's, keeps up and down and holds tail_col on
+    the axis.
 """
 
 layout(

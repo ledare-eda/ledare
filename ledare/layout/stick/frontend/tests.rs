@@ -1526,14 +1526,14 @@ fn a_track_alones_centre_is_a_lone_cells_not_a_row_of_several_without_halves() {
     assert!(several.is_empty(), "{several:?}");
 }
 
+/// A symmetry statement's images of its points (`Judged::images`).
+type Images = Vec<(variant::Point, variant::Point)>;
+
 /// Two mirrored rows of cells, `upper` and `lower`, each a pin of p and of
 /// n in each half, joined by a strap of p on `p_layer` and its image, a
 /// strap of n on `n_layer` that names each row's halves in the opposite
-/// order: the `mirror_x`'s images, resolved.
-fn strap_rows_images(
-    p_layer: &str,
-    n_layer: &str,
-) -> (Variant, Vec<(variant::Point, variant::Point)>) {
+/// order: the `mirror_x`'s images, resolved, or what refuses it.
+fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), Vec<Diagnostic>> {
     let instance = || Device {
         kind: DeviceKind::Instance,
         terminals: [("a", "p"), ("b", "n")]
@@ -1596,19 +1596,20 @@ fn strap_rows_images(
     let pdk = Pdk::new("sky130A");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
     let switches = switches(&document, &unset(), pdk);
-    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let variant = resolve(&document, &switches, &values, &facts)?;
     let images = variant.frame(variant.frames[0]).symmetry[0]
         .judged
         .images
         .clone();
-    (variant, images)
+    Ok((variant, images))
 }
 
 /// A strap between rows holds its layer at every set that it lands on,
 /// each row's halves named in either order: a strap of p on m3 and its
 /// image, a strap of n on m4 that names the halves the other way round,
-/// pair none of their sets, as their vias differ; on one layer, each set
-/// with its image.
+/// pair none of their sets, as their vias differ, so that the `mirror_x`,
+/// which would hold nothing, is refused; on one layer, each set with its
+/// image.
 #[test]
 fn a_strap_between_rows_holds_its_layer_at_each_set_that_it_lands_on() {
     use variant::{Half, Line, Of, Place, Point, Set};
@@ -1630,7 +1631,7 @@ fn a_strap_between_rows_holds_its_layer_at_each_set_that_it_lands_on() {
         let (a, b) = (on(half, "p"), on(half.other(), "n"));
         if a <= b { (a, b) } else { (b, a) }
     };
-    let (v, alike) = strap_rows_images("m3", "m3");
+    let (v, alike) = strap_rows_images("m3", "m3").unwrap();
     for row in ["upper", "lower"] {
         for half in [Half::Left, Half::Right] {
             assert!(
@@ -1639,15 +1640,15 @@ fn a_strap_between_rows_holds_its_layer_at_each_set_that_it_lands_on() {
             );
         }
     }
-    let (v, apart) = strap_rows_images("m3", "m4");
-    for row in ["upper", "lower"] {
-        for half in [Half::Left, Half::Right] {
-            assert!(
-                !apart.contains(&pair(&v, row, half)),
-                "{row} {half:?}: {apart:?}"
-            );
-        }
-    }
+    let Err(refused) = strap_rows_images("m3", "m4") else {
+        panic!("a mirror_x that pairs none of its points resolved");
+    };
+    assert!(
+        refused.iter().any(|d| d
+            .message
+            .starts_with("this mirror_x pairs none of the 8 points")),
+        "{refused:?}"
+    );
 }
 
 /// The block of the row of cells' statements' tests: a comparator XC on

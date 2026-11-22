@@ -242,9 +242,10 @@ states them:
   towards the other's as near as the layout draws two nets apart;
 - own_image_set.stk: a column paired with itself and a set's middle
   contact, each its own image, on the rows' axis;
-- half_turn_track.stk: own_image_set.stk's rows under a `half_turn` over
-  the tail track alone, which pairs none of its points, as a half turn
-  turns up into down, and holds nothing: its column stands off the axis;
+- half_turn_swapped_refused.stk: a `half_turn` that swaps outn and outp
+  over two rows whose drains, as placed, are their own nets' images, which
+  the front end pairs by net and the expansion refuses, as it pairs no node
+  on the placed rows;
 - frames_mirrored.stk: two frames side by side, each with its own
   mirror_x, each pairing its own frame's points about its own axis;
 - frames_mirror_y.stk: a mirror_y in the second of two frames, which holds
@@ -1484,17 +1485,28 @@ class LoweredTest(unittest.TestCase):
                     self.assertEqual(points[own][0], 0)
                 self.assertEqual(points["tail_col.bottom"][0], 0)
 
-    def test_a_half_turn_that_pairs_nothing_holds_nothing(self) -> None:
-        # own_image_set's rows under a half_turn over the tail track alone:
-        # tail_col's join reaches down and the contacts' joins up, and a half
-        # turn turns up into down, so it pairs none of them, writes no
-        # correspondence, and nothing puts the column on the axis, where
-        # own_image_set's mirror_x holds it.
+    def test_a_statement_that_placement_pairs_nothing_is_refused(self) -> None:
+        # The front end pairs upper's outn with lower's outp by their nets,
+        # but as placed each contact of outn in upper mirrors onto one of
+        # outn in lower: the statement pairs no node, so `stick_expand`, the
+        # build's expand step, refuses it at its place and says that the
+        # placement pairs nothing, naming a contact and its mirror place.
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _, points = self.lowered("half_turn_track", pdk, mirrored=True)
-                self.assertEqual(list(graph.correspondences), [])
-                self.assertNotEqual(points["tail_col@t_tail"][0], 0)
+                layout, native = self.placed(
+                    "half_turn_swapped_refused", pdk, mirrored=True
+                )
+                with tempfile.TemporaryDirectory() as work:
+                    ran = expand(
+                        "half_turn_swapped_refused", pdk, layout, native, Path(work)
+                    )
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertIn(
+                    "half_turn_swapped_refused.stk:28:17: this half_turn pairs no node "
+                    "as the rows are placed",
+                    ran.stdout,
+                )
+                self.assertIn('where no contact of "outp" stands', ran.stdout)
 
     def test_free_ends_reach_towards_their_images(self) -> None:
         # Each free end's wire reaches towards the other's, its image, as
@@ -2830,7 +2842,7 @@ def main() -> None:
         "--pinned_images",
         "--ends",
         "--own_image_set",
-        "--half_turn_track",
+        "--half_turn_swapped_refused",
         "--frames_mirrored",
         "--frames_mirror_y",
         "--image_gaps",

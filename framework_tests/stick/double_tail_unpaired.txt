@@ -1,4 +1,4 @@
-# What double_tail.stk's symmetry statements list, the points that none gives an image, the free ends that none places and the statements that pair none, in the variants that pass, as stick_diagrams_test writes them.
+# What double_tail.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 double_tail.stk:54:40: the free end of a wire on "outp" on `high` is placed by no symmetry statement: the statement at line 154 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in double_tail on gf180mcuD, double_tail on sky130A)
                     wire("outp", o, t, end(), layer = "m4"),
                                        ^^^^^

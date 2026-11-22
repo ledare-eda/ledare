@@ -9,8 +9,8 @@
 //! cells' fixtures name cells_circuit.txtpb's; and the PDK's layers,
 //! check_fixtures/pdk.txtpb, a `ledare.Pdk`, all of which the build encodes
 //! in binary. Where every variant passes, the golden file holds what the
-//! symmetry statements list: the points that none gives an image, the free
-//! ends that none places, and the statements that pair none; else each
+//! symmetry statements list: the points that none gives an image and the
+//! free ends that none places; else each
 //! diagnostic at its place, with the variants that it holds in.
 //!
 //! `bazel run //ledare/layout/stick/frontend:check_fixtures_test -- --update`
