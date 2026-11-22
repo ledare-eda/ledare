@@ -85,6 +85,20 @@ fn the_plan_writes_each_subcells_part_and_its_calls_at_its_level() {
             ("level_2/inner/part.binpb".to_string(), 7),
         ]
     );
+    // Level 1's parts apart, at the same paths, and nothing else of the
+    // plan's, as Stick's declarations step copies a diagram's.
+    let parts: Vec<(String, Vec<u8>)> = plan
+        .parts()
+        .into_iter()
+        .map(|(path, bytes)| (path.display().to_string(), bytes))
+        .collect();
+    assert_eq!(
+        parts,
+        [(
+            "level_1/outer/part.binpb".to_string(),
+            plan.subcells[0].1.encode_to_vec()
+        )]
+    );
 }
 
 /// What a run of `inputs` gives, its first error's place and words, or
@@ -256,4 +270,108 @@ fn a_layout_names_a_group_of_a_block_that_it_or_its_subcells_place() {
     let mut other = crate::recorder::Recorder::new(Vec::new());
     other.rows.push(taken("arrays", &["XP", "XN"], None));
     assert!(unplaced("same_metal", &blocks, &other, &subcell).is_some());
+}
+
+#[test]
+fn a_subcells_path_is_the_names_of_those_that_place_it_and_its_own() {
+    let part = |name: &str, subcells: &[&str]| Part {
+        name: name.to_string(),
+        subcells: subcells.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    };
+    let paths = subcell_paths(&[
+        (2, part("pair", &[])),
+        (1, part("outer", &["pair"])),
+        (1, part("tail", &[])),
+    ]);
+    assert_eq!(
+        paths.into_iter().collect::<Vec<_>>(),
+        [
+            ("outer".to_string(), "outer".to_string()),
+            ("pair".to_string(), "outer/pair".to_string()),
+            ("tail".to_string(), "tail".to_string()),
+        ]
+    );
+}
+
+/// A single cuts' statement of `nets` that names the vias `at`.
+fn cut_at(nets: &[&str], at: &[&str]) -> (Stated, String) {
+    (
+        Stated::SingleCuts(statements::SingleCuts {
+            nets: nets.iter().map(|n| n.to_string()).collect(),
+            why: "why".to_string(),
+            at: at.iter().map(|a| a.to_string()).collect(),
+        }),
+        "single_cuts".to_string(),
+    )
+}
+
+/// The vias that each single cuts' statement of `stated` names, or "whole"
+/// for one of its nets whole.
+fn named(stated: &[(Stated, String)]) -> Vec<String> {
+    stated
+        .iter()
+        .map(|(statement, _)| match statement {
+            Stated::SingleCuts(cuts) if cuts.at.is_empty() => "whole".to_string(),
+            Stated::SingleCuts(cuts) => cuts.at.join(" "),
+            _ => "other".to_string(),
+        })
+        .collect()
+}
+
+#[test]
+fn each_drawing_states_the_single_cuts_of_its_own_vias_alone() {
+    let paths: BTreeSet<&str> = ["outer", "outer/pair", "upper"].into_iter().collect();
+    // A via of the block's, unqualified; and one of `upper`'s and of
+    // `pair`'s, inside `outer`, each by its path, `pair`'s by the whole of
+    // it, as a script's names hold no `/`.
+    let stated = vec![
+        cut_at(&["vss"], &[]),
+        cut_at(
+            &["vss", "xn"],
+            &["vss_above", "upper/vss_landing", "outer/pair/xn_foot"],
+        ),
+        cut_at(&["xn"], &["upper/xn_foot"]),
+    ];
+    let own = |drawing: &str| named(&own_statements(stated.clone(), drawing, &paths).unwrap());
+    assert_eq!(own(""), ["whole", "vss_above"]);
+    assert_eq!(own("upper"), ["whole", "vss_landing", "xn_foot"]);
+    assert_eq!(own("outer/pair"), ["whole", "xn_foot"]);
+    // A subcell that owns none of a statement's vias doesn't state it, but
+    // a statement of nets whole.
+    assert_eq!(own("outer"), ["whole"]);
+}
+
+#[test]
+fn an_entry_whose_path_names_no_subcell_of_the_variant_is_refused() {
+    // `lower`, which a variant whose parameters change its call tree doesn't
+    // draw, and `pair`, which stands inside `outer`, not at the top.
+    let paths: BTreeSet<&str> = ["outer", "outer/pair", "upper"].into_iter().collect();
+    for entry in ["lower/xn_foot", "pair/xn_foot", "outer/pairs/xn_foot"] {
+        let stated = vec![cut_at(&["xn"], &["vss_above", entry])];
+        let refused = own_statements(stated, "", &paths).unwrap_err();
+        assert!(
+            refused.contains(&format!("the via `{entry}`"))
+                && refused.contains("a stale entry")
+                && refused.contains("outer, outer/pair, upper"),
+            "{refused}"
+        );
+    }
+    // In a variant that draws no subcell at all.
+    let none = BTreeSet::new();
+    let refused = own_statements(vec![cut_at(&["xn"], &["upper/xn_foot"])], "", &none);
+    assert!(
+        refused
+            .unwrap_err()
+            .contains("its subcells' paths being none")
+    );
+    // An entry without a path is the block's, by its whole name.
+    assert_eq!(
+        owner_of("vss_above", &paths),
+        Ok((String::new(), "vss_above"))
+    );
+    assert_eq!(
+        owner_of("outer/pair/xn_foot", &paths),
+        Ok(("outer/pair".to_string(), "xn_foot"))
+    );
 }

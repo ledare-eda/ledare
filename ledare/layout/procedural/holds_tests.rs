@@ -32,7 +32,7 @@ column = segment(\"column\", foot, top, layer = \"m3\", direction = \"up\")";
 /// beyond it.
 const STRAP: &str = "\
 pin = terminal(\"strap.pin\", source = \"ground.rail\")
-landing = via(\"strap/ground\", bottom = \"m1\", top = \"m2\", at = pin)
+landing = via(\"strap_ground\", bottom = \"m1\", top = \"m2\", at = pin)
 beyond = junction(\"beyond\", layer = \"m2\")
 segment(\"strap\", landing, beyond, layer = \"m2\", direction = \"right\")";
 
@@ -72,7 +72,7 @@ fn the_holds_refuse_their_arguments_in_their_words() {
         ),
         (
             format!("{STRAP}\nwithin(landing, rail_bound(\"ground\"), layers = [\"m3\"])"),
-            "`layers` names m3, where the via `strap/ground` has no shape, its own being on `m1` \
+            "`layers` names m3, where the via `strap_ground` has no shape, its own being on `m1` \
              and `m2`: a within holds an item's own shapes on its layers",
         ),
         (
@@ -225,9 +225,9 @@ fn a_column_is_held_within_a_rows_bound_by_its_points_and_a_landing_at_a_rails_e
         withins.starts_with(
             "withins:\n  within(\"column\", \"row.loads\", points = True): column within \
              row.loads, by its points, labelled within(\"column\", \"row.loads\", points = \
-             True)\n  within(\"strap/ground\", \"native.ground.rail\", end = \"right\", layers = \
-             [\"m1\"]): strap/ground within native.ground.rail, at its right end on m1, \
-             labelled within(\"strap/ground\", \"native.ground.rail\", end = \"right\", layers = \
+             True)\n  within(\"strap_ground\", \"native.ground.rail\", end = \"right\", layers = \
+             [\"m1\"]): strap_ground within native.ground.rail, at its right end on m1, \
+             labelled within(\"strap_ground\", \"native.ground.rail\", end = \"right\", layers = \
              [\"m1\"])\n"
         ),
         "{withins}"
@@ -237,8 +237,8 @@ fn a_column_is_held_within_a_rows_bound_by_its_points_and_a_landing_at_a_rails_e
     for line in [
         "  within(\"column\", \"row.loads\", points = True): test.stk.star:8:5: the hold of \
          `column` within `row.loads`, by its points, as `within` states it\n",
-        "  within(\"strap/ground\", \"native.ground.rail\", end = \"right\", layers = [\"m1\"]): \
-         test.stk.star:13:5: the hold of `strap/ground` within `native.ground.rail` on m1, \
+        "  within(\"strap_ground\", \"native.ground.rail\", end = \"right\", layers = [\"m1\"]): \
+         test.stk.star:13:5: the hold of `strap_ground` within `native.ground.rail` on m1, \
          flush with its right edge, as `within` states it\n",
         "  row.loads: test.stk.star:2:44: the bound of the row `loads`, as the rows place it\n",
         "  native.ground.rail: test.stk.star:2:143: the rail of the row `ground`, as the rows \

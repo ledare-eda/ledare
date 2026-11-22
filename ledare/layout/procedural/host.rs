@@ -328,7 +328,8 @@ pub(crate) fn images_problem(
 /// Refused at no place of the script's: a message with two fields of
 /// either, a statement that its own check refuses, or one that the
 /// layout's check refuses. The plan states them before each cut's
-/// function too (plan.rs).
+/// function too (plan.rs), whole; a run that draws states its own
+/// drawing's alone (plan.rs, `drawn_statements`).
 pub(crate) fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagnostic> {
     let mut stated: Vec<Stated> = Vec::new();
     let mut fields: Vec<String> = Vec::new();
@@ -419,6 +420,9 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
         None => None,
     };
     let stated = parameters_statements(inputs).map_err(|error| vec![error])?;
+    // Of a script with subcells, the run's own drawing's: a single cuts'
+    // statement that names vias stated where they are drawn alone.
+    let stated = crate::plan::drawn_statements(inputs, stated, planned.as_ref())?;
     let mut recorder = evaluate(inputs, stated, MAX_STEPS)
         .0
         .map_err(|error| vec![error])?;

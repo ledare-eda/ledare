@@ -383,9 +383,9 @@ action of the block).
 **A block's layout is its stick diagram, its procedural layout or Python, one of
 them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
 framework's build actions draw with no Python of the block's, or `layout_py`
-with `layout_py_srcs`; a diagram places its children and its subcells too, the
-levels of which `subcell_depth` bounds, a script its children, and nothing of
-the block's Python stays beside either (proposals/done/stick_blocks.md, step 3;
+with `layout_py_srcs`; a diagram or a script places its children and its
+subcells too, the levels of which `subcell_depth` bounds, and nothing of the
+block's Python stays beside either (proposals/done/stick_blocks.md, step 3;
 proposals/done/procedural_layouts.md, step 4; proposals/stick_hierarchy.md,
 steps 5 and 11, and Phase 3; the repo owner's direction on !685).**
 `ledare_block`'s `layout` names the diagram or the script in the block's
@@ -405,16 +405,20 @@ layout is drawn by two build actions, ..."). A diagram places its subcells too,
 which no BUILD names: the build learns them from the front end's output, at
 execution, and draws each by a chain of its own, one `map_directory` template
 per level (routing.md, "A diagram's subcells are drawn by chains of their own,
-..."). Bazel must know the number of levels at analysis, before the diagram is
-read, so the block states it, `ledare_block(subcell_depth = ...)`, 1 by default,
-where a subcell calls none, 2 where one calls a subcell that calls none, and so
-on; LedareBlockInfo's `diagram` holds it, and a variant draws as many levels as
-its block, sharing it as it shares the diagram. Its BUILD file fails to load
-where `subcell_depth` is given without a diagram's `layout`, and its `name` at
-analysis for a depth below 1, saying so; a depth too small for the diagram's
-calls fails its front end's action, at the call that would nest deeper, naming
-the depth that the block needs, as only that action reads the diagram
-(routing.md, "A subcell's part is a cut of its block's circuit, ..."); a level
+..."); a script places its own alike, functions of its top level that its rows
+of cells place (procedural_layouts.md, "Subcells"), which the build learns from
+its host's plan. Bazel must know the number of levels at analysis, before the
+diagram or the script is read, so the block states it,
+`ledare_block(subcell_depth = ...)`, 1 by default, where a subcell calls none, 2
+where one calls a subcell that calls none, and so on; LedareBlockInfo's
+`diagram`, or its `layout_script`, holds it, and a variant draws as many levels
+as its block, sharing it as it shares the layout. Its BUILD file fails to load
+where `subcell_depth` is given without a diagram's or a script's `layout`, and
+its `name` at analysis for a depth below 1, saying so; a depth too small for the
+layout's calls fails its front end's action, or its host's plan, at the call
+that would nest deeper, naming the depth that the block needs, as only that
+action reads the layout (routing.md, "A subcell's part is a cut of its block's
+circuit, ..." and "A script's subcell is a top-level function ..."); a level
 that no subcell reaches expands to no action, so a deeper block costs only its
 analysis. A block that needs Python beside its diagram or its script, passives,
 other direct drawing, or routing lowered together with theirs, stays on

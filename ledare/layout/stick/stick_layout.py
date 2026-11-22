@@ -21,6 +21,8 @@ place_rows.rs), which runs no Python:
         --cells=<out.binpb> --drawing=<out.binpb> [--choices=<out.txtpb>]
         [--child-cells=<a child's target>|<its cells.binpb> ...]
         [--callee=<part.binpb>|<cells.binpb> ...]
+    stick_layout draw SCRIPT ... (either of the two `draw`s above, but for
+        --choices)
 
 where COMMON is what every step reads of the diagram and the variant:
 
@@ -30,6 +32,9 @@ where COMMON is what every step reads of the diagram and the variant:
     --parameters-text=<the built parameters> --parameters=<in binary>
     --circuit-in=<the schematic's circuit> --images=<its nets' images>
     --pdk-descriptor=<the PDK's descriptor, binary>
+
+and SCRIPT is COMMON with `--script=<block>.stk.star` for `--diagram`, and
+neither `--pdk-descriptors` nor `--images`.
 
 `draw` writes what a Python layout's action writes (generate.py, `write`),
 and, given `--choices`, what its lowering chose, in the diagram's names, as
@@ -75,9 +80,15 @@ that reads the layout can then be built.
 `draw` with `--script=<the script>` in place of `--diagram=` draws a
 procedural layout, from what its host wrote, by its script mode
 (ledare/layout/procedural/script_layout.py, `drawn_from`), needing
-neither `--pdk-descriptors` nor `--images`; a parent's given each child's
-cells, a `--child-cells` each, as a diagram's is, which the host is given
-too (`--cells`).
+neither `--pdk-descriptors` nor `--images`, and writing no `--choices`,
+which are a diagram's names; a parent's given each child's cells, a
+`--child-cells` each, as a diagram's is, which the host is given too
+(`--cells`). A script's subcells (procedural_layouts.md, "Subcells") are
+drawn as a diagram's derived sources are, from what the host's subcell's
+run wrote: a subcell's `draw` given its part (`--part`) and its callees'
+parts and cells (`--callee`), writing its cells and its Drawing alone, and
+the block's own given level 1's parts and their cells (`--subcells`,
+`--subcell-cells`), the `--parts` of the host's plan.
 """
 
 from __future__ import annotations
@@ -96,6 +107,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
@@ -241,6 +253,33 @@ def _placed(
     # needs nothing else of the PDK's.
     pdk = Pdk(pdk_pb2.Pdk.FromString(variant.descriptor.read_bytes()))
     package = circuit_pb2.Package.FromString(variant.circuit.read_bytes())
+    layout = Layout(
+        Block.of_package(package),
+        pdk,
+        children_of(args.child_cells),
+        _subcells_given(args, part),
+        part=part,
+    )
+    native = diagram.place(
+        layout,
+        parameters,
+        Declarations.FromString(Path(declared).read_bytes()),
+        Statements.FromString(Path(statements).read_bytes()),
+        diagram_.block,
+        diagram_.subcell,
+    )
+    return layout, parameters, native
+
+
+def _subcells_given(
+    args: argparse.Namespace, part: part_pb2.Part | None
+) -> list[placement_pb2.Subcell]:
+    """The subcells that `draw` is given, their parts and cells, which its
+    rows of cells place: the block's own layout's, of the directories of
+    level 1's parts and of their cells (`--subcells`, `--subcell-cells`,
+    `diagram.subcells`), given together, or a subcell's callees, a
+    `--callee` each (`diagram.callees`), which must be those that its
+    part, `part`, names."""
     if (args.subcells is None) != (args.subcell_cells is None):
         raise SystemExit(
             "stick_layout draw: give --subcells and --subcell-cells together"
@@ -257,28 +296,32 @@ def _placed(
             "--callee each, but those given are of "
             f"{', '.join(s.part.name for s in subcells) or 'none'}"
         )
-    layout = Layout(
-        Block.of_package(package),
-        pdk,
-        children_of(args.child_cells),
-        subcells,
-        part=part,
-    )
-    native = diagram.place(
-        layout,
-        parameters,
-        Declarations.FromString(Path(declared).read_bytes()),
-        Statements.FromString(Path(statements).read_bytes()),
-        diagram_.block,
-        diagram_.subcell,
-    )
-    return layout, parameters, native
+    return subcells
+
+
+def _written_alone(args: argparse.Namespace) -> None:
+    """Refuses the block's own files of a subcell's drawing (`--part`),
+    which writes its cells and its Drawing alone, as its placer's file
+    holds it."""
+    written = [f for f in ("gds", "spice", "circuit") if getattr(args, f) is not None]
+    if written:
+        raise SystemExit(
+            "stick_layout draw: a subcell's drawing writes its cells and its "
+            "Drawing alone, as its placer's file holds it: give no "
+            + ", ".join("--" + f for f in written)
+            + " with --part"
+        )
 
 
 def _script(args: argparse.Namespace) -> None:
     """`draw` of a procedural layout's script, from what its host wrote,
     given its children's cells (`--child-cells`), which its rows of cells
-    place, as a diagram's `draw` is."""
+    place, as a diagram's `draw` is; and of a script with subcells, given
+    them as a diagram's derived sources are: the block's own layout its
+    subcells' parts and cells (`--subcells`, `--subcell-cells`), and a
+    subcell's own drawing its part (`--part`) and its callees' (`--callee`),
+    which writes its cells and its Drawing alone, as a diagram's subcell's
+    drawing does (`_subcell_drawn`)."""
     if args.step != "draw":
         raise SystemExit(
             f"stick_layout {args.step}: a procedural layout's host writes what "
@@ -289,20 +332,14 @@ def _script(args: argparse.Namespace) -> None:
             "stick_layout draw: the choices are a stick diagram's, in its "
             "names: give no --choices with --script"
         )
-    declared, statements, rows, expanded, gds, cells, drawing, spice, circuit = (
-        _required(
-            args,
-            "declarations",
-            "statements",
-            "rows",
-            "expanded",
-            "gds",
-            "cells",
-            "drawing",
-            "spice",
-            "circuit",
-        )
+    part = _part(args)
+    if part is not None:
+        _written_alone(args)
+    declared, statements, rows, expanded, cells, drawing = _required(
+        args, "declarations", "statements", "rows", "expanded", "cells", "drawing"
     )
+    # The block's own files, which no subcell's drawing writes.
+    files = _required(args, "gds", "spice", "circuit") if part is None else []
     layout = script_layout.drawn_from(
         diagram.Diagram(
             Path(args.script),
@@ -319,7 +356,13 @@ def _script(args: argparse.Namespace) -> None:
             Path(declared), Path(statements), Path(rows), Path(expanded)
         ),
         children_of(args.child_cells),
+        _subcells_given(args, part),
+        part,
     )
+    if part is not None:
+        generate.write_cells(layout, cells, drawing)
+        return
+    gds, spice, circuit = files
     generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
 
 
@@ -338,6 +381,17 @@ def _subcells(args: argparse.Namespace) -> diagram.Subcells | None:
 
 def run(args: argparse.Namespace) -> None:
     """The step that `args` name, which raises what fails."""
+    if args.part is not None and args.subcells is not None:
+        raise SystemExit(
+            f"stick_layout {args.step}: --part and --subcells: a drawing is a "
+            "subcell's or the block's own layout's, a subcell's callees given a "
+            "--callee each"
+        )
+    if args.callee and args.part is None:
+        raise SystemExit(
+            f"stick_layout {args.step}: --callee without --part: a callee is "
+            "given to the subcell that calls it"
+        )
     if args.script is not None:
         _script(args)
         return
@@ -353,17 +407,6 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit(
             "stick_layout declarations: the front end reads the whole diagram, "
             "and writes each subcell's part: give --part to `expand` and `draw`"
-        )
-    if args.part is not None and args.subcells is not None:
-        raise SystemExit(
-            f"stick_layout {args.step}: --part and --subcells: a derived source "
-            "is a subcell's or the block's own layout's, a subcell's callees "
-            "given a --callee each"
-        )
-    if args.callee and args.part is None:
-        raise SystemExit(
-            f"stick_layout {args.step}: --callee without --part: a callee is "
-            "given to the subcell that calls it"
         )
     part = _part(args)
     diagram_ = diagram.Diagram(
@@ -466,14 +509,7 @@ def _subcell_drawn(
     rows, expanded, cells, drawing = _required(
         args, "rows", "expanded", "cells", "drawing"
     )
-    written = [f for f in ("gds", "spice", "circuit") if getattr(args, f) is not None]
-    if written:
-        raise SystemExit(
-            "stick_layout draw: a subcell's drawing writes its cells and its "
-            "Drawing alone, as its placer's file holds it: give no "
-            + ", ".join("--" + f for f in written)
-            + " with --part"
-        )
+    _written_alone(args)
     layout, parameters, native = _placed(args, diagram_, variant, part)
     _same_rows(args, native, rows)
     drawn_from = expansion_pb2.Expanded.FromString(Path(expanded).read_bytes())

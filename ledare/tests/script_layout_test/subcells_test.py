@@ -15,7 +15,12 @@ first, then the block's own layout, placing its level 1's cells.
   `subcell_depth` of 2, at a schematic like drawn's whose matched group asks
   for the same metal too (`matched`), it draws the cell's pins where
   drawn_cut's stand and records the same metal, and at 1 the plan refuses
-  it, naming the depth that the block needs.
+  it, naming the depth that the block needs;
+- cut_across.stk.star, at its block's schematic on gf180mcuD, states the
+  parameters' single cuts of each via in the drawing that draws it, a
+  subcell's by its path, refuses an unknown via in the drawing that its
+  entry names, and refuses an entry whose path names no subcell that it
+  draws as stale.
 
     subcells_test --host=<rlocation> --descriptors=<rlocation>
         --script=<rlocation> ... --parameters=<pdk>=<rlocation> ...
@@ -31,6 +36,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
@@ -45,6 +51,7 @@ from ledare.schematic.schematic import (
     inout,
     inp,
 )
+from ledare.tests.script_layout_test.cut_across import cut_across
 from ledare.tests.script_layout_test.drawn import drawn
 from ledare.tests.script_layout_test.drawn_pb2 import DrawnParameters
 
@@ -174,6 +181,105 @@ class SubcellsTest(unittest.TestCase):
             str(raised.exception),
         )
         self.assertIn("needs `subcell_depth = 2` on the block", str(raised.exception))
+
+
+def _across(*at: str) -> DrawnParameters:
+    """cut_across's parameters on gf180mcuD, as its BUILD states them, with
+    the single cuts of vss at the vias `at`."""
+    parameters = text_format.Parse("w { um: 1.76 } fingers: 2", DrawnParameters())
+    parameters.single_cuts.add(nets=["vss"], at=list(at), why="a regression")
+    return parameters
+
+
+class SingleCutsTest(unittest.TestCase):
+    """The parameters' single cuts of a script with subcells, each via of
+    `at` stated in the drawing that draws it alone, a subcell's by its path
+    and the block's by its name (procedural_layouts.md, "Subcells"), drawn
+    from cut_across.stk.star, whose block lands on its subcells' ground
+    columns by `vss_above`, and whose subcell `upper` lands its tap's rail
+    on its ground column by `vss_landing`."""
+
+    def _drawn(self, *at: str) -> Layout:
+        return (
+            _layout("cut_across", schematic=cut_across)
+            .drawn(_across(*at), pdk_lib.load("gf180mcuD"))
+            .layout
+        )
+
+    @staticmethod
+    def _stated(layout: Layout) -> dict[str, list[tuple[str, ...]]]:
+        """The vias that each drawing's statements name, by its scope, ""
+        for the block's own."""
+        found = {"": [s.at for s in layout.cell.single_cuts]}
+        for scope in layout.cell.subcells:
+            found[scope.path] = [s.at for s in scope.single_cuts]
+        return found
+
+    def test_a_blocks_via_is_stated_in_the_blocks_drawing_alone(self) -> None:
+        stated = self._stated(self._drawn("vss_above", "right.vss_above"))
+        self.assertEqual(
+            stated,
+            {"": [("right.vss_above", "vss_above")], "upper": [], "lower": []},
+        )
+
+    def test_a_subcells_via_is_stated_in_its_drawing_alone_by_its_path(
+        self,
+    ) -> None:
+        # Both subcells' landings, of one name in each, which each subcell's
+        # drawing states of its own alone; both, so that their ground
+        # columns stand alike, where the block joins them straight down.
+        stated = self._stated(
+            self._drawn(
+                "upper/vss_landing",
+                "upper/right.vss_landing",
+                "lower/vss_landing",
+                "lower/right.vss_landing",
+                "vss_above",
+                "right.vss_above",
+            )
+        )
+        landings = [("right.vss_landing", "vss_landing")]
+        self.assertEqual(
+            stated,
+            {
+                "": [("right.vss_above", "vss_above")],
+                "upper": landings,
+                "lower": landings,
+            },
+        )
+
+    def test_an_unknown_via_is_refused_by_the_drawing_that_its_entry_names(
+        self,
+    ) -> None:
+        # Each drawing told by the rows that it describes: `upper`'s pair, or
+        # the block's own rows of cells.
+        for at, drawing in (
+            ("upper/nonesuch", 'row("M1 | M2"'),
+            ("nonesuch", "instances('upper'"),
+        ):
+            with self.subTest(at=at):
+                with self.assertRaises(LayoutError) as raised:
+                    self._drawn(at)
+                # The statement as the drawing that refuses it states it,
+                # its via by its name there.
+                via = at.removeprefix("upper/")
+                said = str(raised.exception)
+                self.assertIn(f'at="{via}"', said)
+                self.assertIn(f"{via} is no routing object of the layout", said)
+                self.assertIn(drawing, said)
+
+    def test_an_entry_whose_path_names_no_subcell_is_refused_as_stale(
+        self,
+    ) -> None:
+        """A via named by the path of a subcell that the variant doesn't
+        draw, as a variant whose parameters change its call tree may leave
+        out, is a stale parameter, which the host refuses before anything
+        draws, rather than a via of another drawing's."""
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            self._drawn("outer/vss_landing")
+        said = str(raised.exception)
+        self.assertIn("the via `outer/vss_landing`, of the subcell `outer`", said)
+        self.assertIn("its subcells' paths being lower, upper: a stale entry", said)
 
 
 def main() -> None:

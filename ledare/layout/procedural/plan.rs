@@ -109,6 +109,163 @@ impl Plan {
         }
         files
     }
+
+    /// The parts of the subcells that the block's own layout places, level
+    /// 1's, at the paths that [`Plan::files`] gives them,
+    /// `level_1/<def>/part.binpb`, and nothing else: what the block's own
+    /// steps read of its subcells beside their cells, apart from the rest,
+    /// as Stick's declarations step copies a diagram's apart
+    /// (stick/diagram.py, `called_parts`). A variant whose layout places no
+    /// subcell writes none.
+    pub fn parts(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        (self.subcells.iter())
+            .filter(|(level, _)| *level == 1)
+            .map(|(_, part)| {
+                let at = PathBuf::from("level_1").join(&part.name);
+                (at.join("part.binpb"), part.encode_to_vec())
+            })
+            .collect()
+    }
+}
+
+/// The path of each subcell of `parts`, each a subcell's level and its part,
+/// by its name: the names of the subcells that place it, from the block's
+/// own layout down, and its own, joined by `/`, as the block's cell scopes
+/// its drawing once it is flattened (`Shape.scope`), `outer/pair` for the
+/// subcell `pair` that `outer` places.
+pub(crate) fn subcell_paths(parts: &[(usize, Part)]) -> BTreeMap<String, String> {
+    let mut by_level: Vec<&(usize, Part)> = parts.iter().collect();
+    by_level.sort_by_key(|(level, _)| *level);
+    let mut paths: BTreeMap<String, String> = BTreeMap::new();
+    for (level, part) in by_level {
+        if *level == 1 {
+            paths.insert(part.name.clone(), part.name.clone());
+        }
+        let Some(path) = paths.get(&part.name).cloned() else {
+            continue;
+        };
+        for callee in &part.subcells {
+            paths.insert(callee.clone(), format!("{path}/{callee}"));
+        }
+    }
+    paths
+}
+
+/// The drawing that owns the via that `entry` of a single cuts' `at` names,
+/// of a script whose subcells stand at `paths`, and the via's name in it: a
+/// subcell's path, all of `entry` before its last `/`, and the rest, as a
+/// script's names hold no `/` (routing.rs, `new_name`); else the block's
+/// own layout, `""`, and `entry` whole. Refused, as a stale parameter,
+/// where the path names no subcell that the variant draws, as a variant
+/// whose parameters change its call tree may draw none there.
+pub(crate) fn owner_of<'a>(
+    entry: &'a str,
+    paths: &BTreeSet<&str>,
+) -> Result<(String, &'a str), String> {
+    let Some((path, via)) = entry.rsplit_once('/') else {
+        return Ok((String::new(), entry));
+    };
+    if !paths.contains(path) {
+        let drawn = if paths.is_empty() {
+            "none".to_string()
+        } else {
+            paths.iter().copied().collect::<Vec<_>>().join(", ")
+        };
+        return Err(format!(
+            "the parameters' single cuts name the via `{entry}`, of the subcell `{path}`, but \
+             the variant draws no subcell there, its subcells' paths being {drawn}: a stale \
+             entry, which names a via by its subcell's path, then `/`, as the sign-off shows \
+             it; remove it from the variant's parameters, or name the subcell that draws the \
+             via"
+        ));
+    }
+    Ok((path.to_string(), via))
+}
+
+/// The parameters' statements, `stated`, as the drawing at `own` states them,
+/// `""` the block's own layout's and a subcell's path its own, of a script
+/// whose subcells stand at `paths`: each single cuts' statement of nets
+/// whole in every drawing, as each holds its own cuts of those nets; one
+/// that names vias (`at`) in the drawing of each via that it names alone,
+/// by its name there ([`owner_of`]), and in no drawing that owns none of
+/// them, so that each drawing's finish checks its own vias and a via that
+/// none draws is refused where its entry points. Refused where an entry's
+/// path names no subcell of `paths`.
+pub(crate) fn own_statements(
+    stated: Vec<(Stated, String)>,
+    own: &str,
+    paths: &BTreeSet<&str>,
+) -> Result<Vec<(Stated, String)>, String> {
+    let mut found = Vec::new();
+    for (statement, field) in stated {
+        let Stated::SingleCuts(cuts) = statement else {
+            found.push((statement, field));
+            continue;
+        };
+        if cuts.at.is_empty() {
+            found.push((Stated::SingleCuts(cuts), field));
+            continue;
+        }
+        let mut at = Vec::new();
+        for entry in &cuts.at {
+            let (owner, via) = owner_of(entry, paths)?;
+            if owner == own {
+                at.push(via.to_string());
+            }
+        }
+        if at.is_empty() {
+            continue;
+        }
+        at.sort();
+        found.push((
+            Stated::SingleCuts(statements::SingleCuts { at, ..cuts }),
+            field,
+        ));
+    }
+    Ok(found)
+}
+
+/// The parameters' statements, `stated`, that the run of `inputs` states:
+/// those of its own drawing ([`own_statements`]), a subcell's, planned as
+/// `planned`, or the block's own layout's, whose run plans the tree only
+/// where an entry of `at` names a subcell's via, one with a `/`; refused,
+/// at no place of the script's, where an entry's path names no subcell of
+/// the variant's tree.
+pub(crate) fn drawn_statements(
+    inputs: &Inputs,
+    stated: Vec<(Stated, String)>,
+    planned: Option<&(Planned, usize)>,
+) -> Result<Vec<(Stated, String)>, Vec<Diagnostic>> {
+    let named = |slashed: bool| {
+        stated.iter().any(|(statement, _)| {
+            matches!(statement, Stated::SingleCuts(cuts)
+                if cuts.at.iter().any(|entry| !slashed || entry.contains('/')))
+        })
+    };
+    let (paths, own) = match planned {
+        Some((planned, index)) => {
+            if !named(false) {
+                return Ok(stated);
+            }
+            let paths = subcell_paths(&planned.parts);
+            let own = paths[&planned.parts[*index].1.name].clone();
+            (paths, own)
+        }
+        None => {
+            if !named(true) {
+                return Ok(stated);
+            }
+            (subcell_paths(&planned_parts(inputs)?), String::new())
+        }
+    };
+    let paths: BTreeSet<&str> = paths.values().map(String::as_str).collect();
+    own_statements(stated, &own, &paths).map_err(|words| vec![Diagnostic::nowhere(words)])
+}
+
+/// The subcells of the plan of the script of `inputs`, each its level and
+/// its part.
+fn planned_parts(inputs: &Inputs) -> Result<Vec<(usize, Part)>, Vec<Diagnostic>> {
+    Ok(planned(inputs)?.parts)
 }
 
 /// The plan of the script of `inputs` in its variant ([`Plan`]), or why

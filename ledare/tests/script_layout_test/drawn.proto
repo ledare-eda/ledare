@@ -25,4 +25,9 @@ message DrawnParameters {
   // (`abut`), keeping its other shapes their margins from them, as a parent
   // that stands it edge to edge with another, their pins meeting, needs.
   bool abut = 4;
+
+  // Whether a script with subcells draws its pair in its own layout instead,
+  // placing none, so that its call tree changes with its parameters: the
+  // variant `drawn_nested_flat`, whose build's levels draw nothing.
+  bool flat = 5;
 }

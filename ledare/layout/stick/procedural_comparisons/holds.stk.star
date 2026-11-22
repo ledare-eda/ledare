@@ -21,7 +21,7 @@ def layout():
     # The ground rail's right end strapped on m2 to a column beyond it,
     # its landing flush with that end on the rail's metal.
     pin = terminal("vss_strap.pin", source = "ground.rail")
-    landing = via("vss_strap/ground", bottom = "m1", top = "m2", at = pin)
+    landing = via("vss_strap_ground", bottom = "m1", top = "m2", at = pin)
     within(landing, rail_bound("ground"), end = "right", layers = ["m1"])
     foot = via("vss_foot", bottom = "m2", top = "m3")
     segment("vss_strap", landing, foot, layer = "m2", direction = "right")

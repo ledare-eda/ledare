@@ -56,6 +56,7 @@ def _block_info_test_impl(ctx):
         asserts.equals(env, tuple(info.processes), info.layout_script.pdks, "a script is evaluated on its block's processes")
         asserts.true(env, info.layout_script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a script's parameters are read by its block's descriptor set")
         asserts.equals(env, "script_layout", info.layout_script.host.basename, "a script's block draws through the host")
+        asserts.equals(env, ctx.attr.subcell_depth, info.layout_script.subcell_depth, "the levels of a script's subcells, its block's")
     asserts.equals(env, bool(ctx.attr.layout) and not ctx.attr.diagram and not ctx.attr.layout_script, info.layout_generator != None, "a block has a layout generator if it has a layout of Python's")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")

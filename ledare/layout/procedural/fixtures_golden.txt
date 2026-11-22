@@ -1114,17 +1114,17 @@ pins:
   ground.rail vss on m1 at -2220 -10 2220 370
 nodes:
   pin strap.pin source ground.rail native_area off
-  via strap/ground m1 to m2 at strap.pin
+  via strap_ground m1 to m2 at strap.pin
   via foot m2 to m3
   boundary edge on m3 side TOP
 segments:
-  strap on m2: strap/ground right to foot
+  strap on m2: strap_ground right to foot
   column on m3: foot up to edge
 accesses:
 orders:
   left_of(native.pair.outp.sd.3, column, own = True): native.pair.outp.sd.3 left of column, own, labelled 
 withins:
-  within("strap/ground", "native.ground.rail", end = "right", layers = ["m1"]): strap/ground within native.ground.rail, at its right end on m1, labelled within("strap/ground", "native.ground.rail", end = "right", layers = ["m1"])
+  within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"]): strap_ground within native.ground.rail, at its right end on m1, labelled within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"])
   within("column", "row.tail", points = True): column within row.tail, by its points, labelled within("column", "row.tail", points = True)
   within("column", "row.pair", points = True): column within row.pair, by its points, labelled within("column", "row.pair", points = True)
   within("column", "row.loads", points = True): column within row.loads, by its points, labelled within("column", "row.loads", points = True)
@@ -1134,13 +1134,13 @@ statements:
 top to bottom: the drawing is its own image top to bottom as a whole
 provenance:
   strap.pin: holds.stk.star:17:11: the terminal `strap.pin`, at the rows' pin `ground.rail`
-  strap/ground: holds.stk.star:18:15: the via `strap/ground`, m1 to m2, at `strap.pin`
+  strap_ground: holds.stk.star:18:15: the via `strap_ground`, m1 to m2, at `strap.pin`
   foot: holds.stk.star:20:12: the via `foot`, m2 to m3
   edge: holds.stk.star:22:12: the boundary `edge` on m3, at the cell's top edge
-  strap: holds.stk.star:21:5: the segment `strap` on m2, from `strap/ground` right to `foot`
+  strap: holds.stk.star:21:5: the segment `strap` on m2, from `strap_ground` right to `foot`
   column: holds.stk.star:23:14: the segment `column` on m3, from `foot` up to `edge`
   left_of(native.pair.outp.sd.3, column, own = True): holds.stk.star:27:5: the order `left_of(native.pair.outp.sd.3, column, own = True)` of `native.pair.outp.sd.3` and `column`, left to right, of their own shapes
-  within("strap/ground", "native.ground.rail", end = "right", layers = ["m1"]): holds.stk.star:19:5: the hold of `strap/ground` within `native.ground.rail` on m1, flush with its right edge, as `within` states it
+  within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"]): holds.stk.star:19:5: the hold of `strap_ground` within `native.ground.rail` on m1, flush with its right edge, as `within` states it
   within("column", "row.tail", points = True): holds.stk.star:25:9: the hold of `column` within `row.tail`, by its points, as `within` states it
   within("column", "row.pair", points = True): holds.stk.star:25:9: the hold of `column` within `row.pair`, by its points, as `within` states it
   within("column", "row.loads", points = True): holds.stk.star:25:9: the hold of `column` within `row.loads`, by its points, as `within` states it
@@ -2506,6 +2506,11 @@ most_gap_under_zero.stk.star:30:5: `length` is -10 nm: a distance is at least 0 
 name_lowerings.stk.star:4:5: `name` is "$corner": a name that begins with `$` is the lowering's own
     junction("$corner", layer = "m2")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== name_slash.stk.star
+name_slash.stk.star:4:5: `name` is "strap/ground": a name holds no `/`, which separates a subcell's path from the name of a via of its own where the block's parameters name it, as `upper/vss_landing` in `single_cuts`' `at`
+    junction("strap/ground", layer = "m2")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == name_twice.stk.star
 name_twice.stk.star:14:5: the name `reach.via`, the access `reach`'s via, is given twice, first at line 12

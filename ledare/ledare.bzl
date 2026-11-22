@@ -702,13 +702,18 @@ def _block_impl(ctx):
     if ctx.file.script and not (ctx.file.script_descriptors and ctx.attr.parameters_type):
         fail("%s: a block whose schematic is a file needs the descriptor set of its protos, `script_descriptors`, and its parameters message's full name, `parameters_type`" % ctx.label)
 
-    # The levels of the diagram's subcells, whose chains its layout targets
-    # declare at analysis (layout.bzl, `_stick_actions`): a level more
-    # draws nothing where no subcell is that deep, and the front end refuses
-    # a call deeper than the levels given, naming the depth that it needs
-    # (stick_format.md, "Subcells"). A variant's are its block's.
+    # The levels of the diagram's or the script's subcells, whose chains its
+    # layout targets declare at analysis (layout.bzl, `_stick_actions`,
+    # `_script_actions`): a level more draws nothing where no subcell is
+    # that deep, and the front end or the host's plan refuses a call deeper
+    # than the levels given, naming the depth that it needs (stick_format.md
+    # and procedural_layouts.md, "Subcells"). A variant's are its block's.
     if ctx.attr.subcell_depth < 1:
-        fail("%s: subcell_depth = %d, but a stick diagram's subcells have one level at least, 1 where a subcell calls none" % (ctx.attr.block, ctx.attr.subcell_depth))
+        fail("%s: subcell_depth = %d, but a %s's subcells have one level at least, 1 where a subcell calls none" % (
+            ctx.attr.block,
+            ctx.attr.subcell_depth,
+            "procedural layout" if ctx.file.layout_script else "stick diagram",
+        ))
 
     if base:
         shared = base
@@ -737,6 +742,7 @@ def _block_impl(ctx):
             descriptors = ctx.file.diagram_descriptors,
             pdks = tuple(ctx.attr.processes),
             block = ctx.attr.block,
+            subcell_depth = ctx.attr.subcell_depth,
             host = ctx.executable._script_layout,
         ) if ctx.file.layout_script else None
         script = struct(
@@ -911,9 +917,9 @@ _block = rule(
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
-        # The levels of the stick diagram's subcells, `subcell_depth` of
-        # `ledare_block`, which a variant takes from its block, as its
-        # diagram.
+        # The levels of the stick diagram's or the procedural layout's
+        # subcells, `subcell_depth` of `ledare_block`, which a variant takes
+        # from its block, as its layout.
         "subcell_depth": attr.int(default = 1),
         # Dict from process to `transient_figures` there, as json.encode
         # gives it, as `known_violations` (a block's or a variant's own,
@@ -1325,7 +1331,8 @@ def _drawer_reference(info, path):
     (ledare/layout/references.py; ledare/layout/stick/diagram.py,
     `DiagramLayout.of`). A block's procedural layout is `script:` and its
     pairs alike: its schematic generator, its label, its script's and its
-    descriptor set's paths, its PDKs and the host's path
+    descriptor set's paths, its PDKs, the host's path and its
+    `subcell_depth`, the levels of its script's subcells
     (ledare/layout/procedural/script_layout.py, `ScriptLayout.of`).
 
     Args:
@@ -1349,6 +1356,7 @@ def _drawer_reference(info, path):
                 "descriptors=" + path(script.descriptors),
                 "pdks=" + ",".join(script.pdks),
                 "host=" + path(script.host),
+                "subcell_depth=%d" % script.subcell_depth,
             ]),
             files = [script.file, script.descriptors, script.host],
         )
@@ -2742,13 +2750,16 @@ def ledare_block(
         name_layout_golden.txtpb); may include a subdirectory. Only
         with a `layout` or a `layout_py`.
       subcell_depth: The levels of subcells that the block's stick diagram
-        may nest (stick_format.md, "Subcells"), each a `def` of the diagram
-        that a row of cells calls: 1, the default, where a subcell calls
+        or procedural layout may nest (stick_format.md and
+        procedural_layouts.md, "Subcells"), each a `def` of the diagram
+        that a row of cells calls, or a function of the script's top level
+        that a row of cells places: 1, the default, where a subcell calls
         none, 2 where one does, and so on: a subcell of level k + 1 is one
         that a subcell of level k calls. The build declares the chains of
         that many levels on each process, a variant's as its block's, which
-        shares it, and the front end refuses a call deeper, naming the
-        depth that it needs; only with a stick diagram's `layout`.
+        shares it, and the front end or the host's plan refuses a call
+        deeper, naming the depth that it needs; only with a stick diagram's
+        or a procedural layout's `layout`.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -2837,10 +2848,11 @@ def ledare_block(
     if layout_golden != None and not has_layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
-    # The levels of a stick diagram's subcells, which its layout targets'
-    # chains declare (`_block`, which refuses a depth below 1).
-    if subcell_depth != None and not diagram:
-        fail("subcell_depth: %s's layout is no stick diagram, whose subcells it would bound: give it with `layout = \"<block>.stk\"` alone" % name)
+    # The levels of a stick diagram's or a procedural layout's subcells,
+    # which its layout targets' chains declare (`_block`, which refuses a
+    # depth below 1).
+    if subcell_depth != None and not diagram and not layout_script:
+        fail("subcell_depth: %s's layout is no stick diagram or procedural layout, whose subcells it would bound: give it with `layout = \"<block>.stk\"` or `layout = \"<block>.stk.star\"` alone" % name)
 
     required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
     if required and required != sorted(processes):
