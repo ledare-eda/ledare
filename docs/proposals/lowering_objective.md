@@ -615,8 +615,12 @@ requalified once on a lowering that draws what it decides.
 7. **The objective, changed,** as questions 4 and 5 decided it: the lengths one
    level at K = 100, the line ends kept. One MR for the contract and one a
    block. Each block is requalified against its unchanged spec, and drops the
-   statement that it no longer needs, as the mirror bank's contact orders, the
-   voltage divider's `two_y` and the resistor preamp's four `left_of`s.
+   statement that it no longer needs, as the voltage divider's `two_y` and the
+   resistor preamp's four `left_of`s, unless the solve needs it as a hint. The
+   mirror bank's contact orders stay, as hints for the solve, by the user's
+   decision of 2026-11-22 (!974, closed): without them its decide passes take
+   19.7 units of work against 10.6 for the same cell (decisions/routing.md, "A
+   statement that the lowering would meet unstated may stay, ...").
    *Acceptance:* every block's suite passes; each MR says what moved of the area
    and the figures.
 8. **Crossed stacks,** in the end pads' room, released by `no_end_pads`.
@@ -757,7 +761,10 @@ OTA 10 nm for 330 nm and the StrongARM with four tracks 10 nm for 480 nm.
   10, 100 and 1,000, node for node, on both PDKs. It doesn't keep today's
   levels, as the study expected with the span alone: with the box's width, the
   stated cell on sky130A moves too, 400 nm narrower and 180 nm taller for 600 nm
-  more wire, and the free copy with it. The contact orders can go.
+  more wire, and the free copy with it. The contact orders could go, but they
+  stay, as hints for the solve, by the user's decision of 2026-11-22: without
+  them its decide passes take 19.7 units of work against 10.6, and
+  `mirror_bank_stick_test` 177 s alone against 88.6 (!974, closed).
 - **The voltage divider without `two_y` draws the stated cell,** 3,610 by 24,290
   nm, at every K, node for node: its 10.4 % growth stops, and `two_y` can go.
 - **The resistor preamp's steps stand by the axis unstated at K = 10 and 100,**

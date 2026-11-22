@@ -112,18 +112,28 @@ layout(
                     within = [r3, r2],
                     about = [contact_set(r3, "outa"), contact_set(r2, "outb")],
                 ),
-                half_turn(
-                    nets = {"outa": "outb"},
-                    columns = {outb_left: outa_right, outa_left: outb_right},
-                    within = [r3, r2],
-                    about = [contact_set(r3, "outa"), contact_set(r2, "outa")],
-                ),
             ],
         ),
     ],
     statements = [
-        left_of(outa_left, inner(contact_set(left(r3), "vss"))),
-        left_of(inner(contact_set(right(r3), "vss")), outb_right),
+        left_of(
+            outa_left,
+            inner(contact_set(left(r3), "vss")),
+            why = """
+                a hint for the solve: the lowering stands the crossing's columns beside their own
+                contacts unstated too, but without this order and its mirror's its decide passes
+                take 19.7 units of work against 10.6, drawing the same cell on both PDKs (!974)
+            """,
+        ),
+        left_of(
+            inner(contact_set(right(r3), "vss")),
+            outb_right,
+            why = """
+                a hint for the solve: the lowering stands the crossing's columns beside their own
+                contacts unstated too, but without this order and its mirror's its decide passes
+                take 19.7 units of work against 10.6, drawing the same cell on both PDKs (!974)
+            """,
+        ),
         shield("ibias", by = "vss"),
         spacing(["ibias"], ["outa", "outb"], times = 2),
         require(

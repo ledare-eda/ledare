@@ -513,13 +513,14 @@ py_test(
 # The mirror bank, which draws from its own stick diagram: the counterparts
 # on Stick of what its picture's test held (mirror_bank_stick_test.py),
 # each draw in the test's process, of its diagram or of a copy changed in
-# memory. Medium: its eight lowerings took 30 s at a low load (2026-11-19),
-# which a loaded machine's slower draws could take past small's 60 s. See
+# memory. Large: its eight lowerings took 30 s at a low load (2026-11-19),
+# but 88.6 s alone (2026-11-21) and 135 s in a run of 164 tests under load
+# (2026-11-22), over medium's 75 s by the size rule. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
     name = "mirror_bank_stick_test",
-    size = "medium",
+    size = "large",
     srcs = ["mirror_bank_stick_test.py"],
     args = [
         "--diagram=$(rlocationpath //blocks/mirror_bank:mirror_bank_diagram)",
@@ -1256,6 +1257,9 @@ layout_golden_test(
 
 layout_golden_test(
     name = "mirror_bank_size_variants_golden",
+    # Medium: it took 33.8 s in a run of 164 tests under load (2026-11-22),
+    # over small's 15 s by the size rule.
+    size = "medium",
     block = "//blocks/mirror_bank",
     changes = _SIZE_CHANGES,
     golden = "golden/mirror_bank_size_variants_golden.txtpb",
