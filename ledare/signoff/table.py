@@ -185,12 +185,12 @@ _INTRO = (
     "reports and the PDK's answers to what sign-off checks, with what the "
     "block accepts, and why. A check is OK where it identified no issue; Not "
     "OK where a rule's check identified one, also one that the block accepts "
-    "in its BUILD.bazel; Not followed where a guideline's check identified "
+    "in its exceptions file; Not followed where a guideline's check identified "
     "one, including cuts its parameters state remain single and declined "
-    "guidelines, with their reason and exact finding pin in BUILD.bazel; "
+    "guidelines, with their reason and exact finding pin in its exceptions file; "
     "Unchecked "
     "where the block leaves it unchecked, as its "
-    "BUILD.bazel lists, or as it has no layout or no spec, and a guideline "
+    "exceptions file lists, or as it has no layout or no spec, and a guideline "
     "that only a limit of its spec can hold where the spec states none; and "
     "Unsupported "
     "where Ledare can't check it yet in what the block has, as "
@@ -408,12 +408,12 @@ class Reports:
 # (decided by the user, 2026-10-30, proposals/done/signoff.md, decision 9,
 # and 2026-11-22, proposals/done/exceptions_file.md, decisions 4 and 5):
 # OK where the check identified no issue; Not OK where a rule's check
-# identified one, also one that the block accepts in its BUILD.bazel, or
+# identified one, also one that the block accepts in its exceptions file, or
 # that leaves the block unfinished; Not followed where a guideline's check
 # identified one, declined or undeclined (including cuts its parameters
 # state remain single), so that Not OK counts broken rules alone;
 # Unchecked where the block leaves it unchecked, as it could change: what
-# its BUILD.bazel's `unchecked` lists (which a block without a
+# its exceptions file's `unchecked` lists (which a block without a
 # spec, or whose spec declares no DC state and no activity, must, as its
 # tests fail it until then), a block without a spec or a layout, and a
 # guideline that only a limit of its spec can hold where the spec states
@@ -684,17 +684,19 @@ def _listing(
 
 def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
     """The line `name` of `check`, which has nothing to read: the block's
-    reason, as its BUILD.bazel lists it in `unchecked`, said so, Unchecked;
+    reason, as its exceptions file lists it in `unchecked`, said so, Unchecked;
     else the report's own, `unchecked`, alone, Unlisted. Each test fails
     a block with nothing to read of its own (no spec, a spec that declares
-    no DC state and no activity) that its BUILD.bazel doesn't list, so the
+    no DC state and no activity) that its exceptions file doesn't list, so the
     report's own reason here is the PDK's, that it answers the hazard
     unchecked (`pool_measuring.unchecked`); `lines` reads it for every
     hazard that the PDK answers so, and `_unanswered_line` gives that
     hazard's line in its place."""
     why = listed.why_unchecked(check)
     if why:
-        return Line(name, "", f"Unchecked, as its BUILD.bazel lists: {why}", UNCHECKED)
+        return Line(
+            name, "", f"Unchecked, as its exceptions file lists: {why}", UNCHECKED
+        )
     return Line(name, "", unchecked, UNLISTED)
 
 
@@ -1812,8 +1814,8 @@ def _stated(report: report_pb2.SignoffReport, listed: Listed) -> list[str]:
     `via.E.sink1+3`): ..." (decisions/verification.md, "The redundant cuts
     hold every connection to two cuts ..."). The reason is the statement's,
     or for a block on a stick diagram, or one that places such a block,
-    whose cells state theirs without one of their own, its BUILD's entry's
-    for the item (`listed.diagram`): an item that the BUILD doesn't list
+    whose cells state theirs without one of their own, its exceptions file's
+    entry's for the item (`listed.diagram`): an item that the file doesn't list
     keeps the statement's, which the test fails."""
     entries = listed.entries("redundant_cuts") if listed.diagram else {}
     by_why: dict[str, list[str]] = {}
@@ -3222,7 +3224,7 @@ def _short(
 ) -> list[str]:
     """Each expectation of `holding`, by its test and label, that falls short
     in a report of `checked`, each by when it was checked, as an item, with
-    why the block accepts it where its BUILD.bazel lists it after layout."""
+    why the block accepts it where its exceptions file lists it after layout."""
     known = spec_reading.expectations_of(listed.entries(_POSTLAYOUT))
     found = []
     for when, report in checked:
@@ -3234,7 +3236,7 @@ def _short(
             why = known.get(key, "") if after else ""
             found.append(
                 f"{_code(spec_reading.item(*key))} falls short {when}"
-                + (f", which its BUILD.bazel accepts: {why}" if why else "")
+                + (f", which its exceptions file accepts: {why}" if why else "")
             )
     return found
 
@@ -3778,9 +3780,7 @@ def _g13_line(
         for why, count in sorted(explained.items())
     ]
     if unexplained and "G13" in accepted:
-        parts.append(
-            f"Accepts guideline_declines ({unexplained}): {accepted['G13'][1]}"
-        )
+        parts.append(f"Accepts guideline_decline ({unexplained}): {accepted['G13'][1]}")
     elif unexplained:
         parts.append(
             f"{unexplained} {one if unexplained == 1 else many} "

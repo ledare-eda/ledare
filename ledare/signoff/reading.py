@@ -344,6 +344,15 @@ def _drops(
     return next((rule for rule in group.rules if rule.rule == mirror_rules.DROPS), None)
 
 
+# What a drops opt-out's refusal asks of the target's exceptions file,
+# which several targets may share, an entry without `target` being each of
+# theirs.
+_REMOVE_DROPS = (
+    "remove it from the target's exceptions file, or, where the file's other "
+    "targets keep it, narrow its entry's `target` to them"
+)
+
+
 def drops_opt_out_problem(
     report: verification_pb2.SymmetryReport, no_drops: str
 ) -> str | None:
@@ -353,19 +362,22 @@ def drops_opt_out_problem(
     `no_operating_point`; `check.symmetry_report`): the check needs it where
     a group asks for the drops and the spec declares no DC state, or the
     block has no spec, and refuses it where the spec declares one, or no
-    group asks for them, so that it can't go stale."""
+    group asks for them, so that it can't go stale. Its advice holds for
+    an exceptions file that several targets share, where an entry without
+    `target` is each of theirs: the entry that it gives names the target,
+    which the report doesn't name, and the one that it would have removed
+    may stay for the others."""
     asking = [group.group for group in report.groups if _drops(group) is not None]
     names = f"unchecked names {DROPS} ({no_drops!r})"
     if no_drops and report.typical_state:
         return (
             f"{names}, but the block's spec declares {report.typical_state}, at "
-            "which the check takes the drops: remove it from the target's "
-            "BUILD.bazel"
+            "which the check takes the drops: " + _REMOVE_DROPS
         )
     if no_drops and not asking:
         return (
             f"{names}, but no matched group of {report.cell} asks for the same "
-            "drops: remove it from the target's BUILD.bazel"
+            "drops: " + _REMOVE_DROPS
         )
     if not no_drops and asking and not report.typical_state:
         why = (
@@ -376,8 +388,8 @@ def drops_opt_out_problem(
         )
         return (
             f"{why}, so the drops of {', '.join(asking)} have nothing to read: its "
-            "target says so, with why, in its BUILD.bazel: "
-            f'unchecked = {{"{DROPS}": "why"}}'
+            "target says so, with why, in its exceptions file: "
+            f'unchecked {{ check: "{DROPS}" target: "<target>" why: "<why>" }}'
         )
     return None
 

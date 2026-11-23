@@ -128,7 +128,7 @@ def as_taken(report: _Report, taken: listing.Taken) -> list[str]:
 def rule_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[str]:
     """What fails `report` as its rule holds it, which no block accepts a
     shortfall of: each diode over its figure, and each entry that `known`
-    lists for the check, which the BUILD file refuses too
+    lists for the check, which the exceptions file's extraction refuses too
     (ledare/listing.bzl, `CHECKS`)."""
     problems = [
         f"the target lists {item} for {CHECK}, a rule whose shortfall "

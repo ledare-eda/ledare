@@ -1997,7 +1997,8 @@ class GroupReportTest(unittest.TestCase):
             [
                 "unchecked names drops ('it is clocked'), but the block's spec "
                 f"declares {_TYPICAL}, at which the check takes the drops: remove "
-                "it from the target's BUILD.bazel",
+                "it from the target's exceptions file, or, where the file's other "
+                "targets keep it, narrow its entry's `target` to them",
                 "M1/M2 falls short of the same drops, which known_violations "
                 "doesn't list for drops on gf180mcuD",
             ],
@@ -2035,8 +2036,8 @@ class GroupReportTest(unittest.TestCase):
             [
                 "the block's spec declares no DC state (no_operating_point='it is "
                 "clocked'), so the drops of M1/M2 have nothing to read: its target "
-                'says so, with why, in its BUILD.bazel: unchecked = {"drops": '
-                '"why"}'
+                "says so, with why, in its exceptions file: unchecked { check: "
+                '"drops" target: "<target>" why: "<why>" }'
             ],
         )
         self.assertEqual(reading.drops_problems(clocked, {}, "a clocked mirror"), [])
@@ -2072,7 +2073,8 @@ class GroupReportTest(unittest.TestCase):
             [
                 "unchecked names drops ('clocked'), but no matched group of "
                 f"{minimal.name} asks for the same drops: remove it from the "
-                "target's BUILD.bazel"
+                "target's exceptions file, or, where the file's other targets keep "
+                "it, narrow its entry's `target` to them"
             ],
         )
         self.assertEqual(

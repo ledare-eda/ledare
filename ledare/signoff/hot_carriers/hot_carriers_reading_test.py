@@ -392,7 +392,10 @@ class OptOutTest(unittest.TestCase):
             mosfets=1,
         )
         problems = reading.judge(report, "//t", "", {})
-        self.assertIn('unchecked = {"hot_carriers": "why"}', problems[0])
+        self.assertIn(
+            'unchecked { check: "hot_carriers" target: "t" why: "<why>" }',
+            problems[0],
+        )
         self.assertEqual(reading.judge(report, "//t", "nothing to read", {}), [])
 
     def test_a_block_without_a_mosfet(self) -> None:

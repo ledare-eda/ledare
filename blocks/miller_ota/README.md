@@ -1916,8 +1916,8 @@ the load's taps set the rails' width, and the solver finds the right-hand
 landing 0.565 µm past the rail's end. The tail's row, M5, stands beside the
 input pair's, PMOS beside PMOS, which a butted row may not, and the second
 stage's source rows, M7, butted, made the picture's cell 1.5 % larger (2234
-against 2202 µm²), which the block declines (BUILD.bazel). sky130A answers LU.8
-unchecked.
+against 2202 µm²), which the block declines (its exceptions file). sky130A
+answers LU.8 unchecked.
 
 ### Single cuts
 
@@ -1983,7 +1983,7 @@ sets the offset without mismatch (Design): on gf180mcuD it is 0.5 µm long where
 the mirror is 1 µm, so they aren't of one unit.
 
 What the layout meets (`:miller_ota_<pdk>_matching`; the rules that each group
-falls short of are those that `known_violations` in `BUILD.bazel` lists):
+falls short of are those that `known_violation` in its exceptions file lists):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |

@@ -96,7 +96,8 @@ class OptOutTest(unittest.TestCase):
             _problem(declaring, "logic"),
             "//t:block's unchecked names voltages ('logic'), but its spec "
             "declares the DC state typical, at which the check reads its nets: "
-            "remove it from its BUILD.bazel",
+            "remove it from its exceptions file, or, where the file's other "
+            "targets keep it, narrow its entry's `target` to them",
         )
         self.assertIsNone(_problem(declaring, ""))
 
@@ -106,7 +107,8 @@ class OptOutTest(unittest.TestCase):
             "//t:block has a spec that declares no DC state and no activity "
             "(no_operating_point='clocked', no_activity='idle'), so the "
             "voltages check has nothing to read: its target says so, with why, "
-            'in its BUILD.bazel: unchecked = {"voltages": "why"}',
+            'in its exceptions file: unchecked { check: "voltages" target: "block" '
+            'why: "<why>" }',
         )
         problem = _problem(_report(), "")
         assert problem is not None
@@ -201,7 +203,8 @@ class OptOutTest(unittest.TestCase):
                     "device on sky130A: remove it",
                     "//t:block's unchecked names voltages ('a test block'), but "
                     "block has no device, which the check would hold: remove it "
-                    "from its BUILD.bazel",
+                    "from its exceptions file, or, where the file's other "
+                    "targets keep it, narrow its entry's `target` to them",
                 ],
             )
             self.assertEqual(report.unchecked, "")
@@ -245,10 +248,14 @@ class SubjectTest(unittest.TestCase):
                 refused,
                 f"//t:block's unchecked names {check} ('a test block'), but "
                 f"block has no {subject}, which the check would hold: remove it "
-                "from its BUILD.bazel",
+                "from its exceptions file, or, where the file's other targets "
+                "keep it, narrow its entry's `target` to them",
             )
         (needed,) = verdict(1, [], "")
-        self.assertIn(f'unchecked = {{"{check}": "why"}}', needed)
+        self.assertIn(
+            f'unchecked {{ check: "{check}" target: "block" why: "<why>" }}',
+            needed,
+        )
         self.assertEqual(verdict(1, [], "a test block"), [])
 
     def test_mosfets(self) -> None:

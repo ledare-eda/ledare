@@ -175,7 +175,7 @@ both PDKs, which the diagram states
 (`same_metal(["M1", "M2"], coverage = "equal")`): no metal over either member's
 gates on gf180mcuD, and on sky130A the rows' own li over 11.8 to 14.4 % of each.
 It falls short of two rules on both PDKs, and of the same wiring on sky130A,
-which `known_violations` in `BUILD.bazel` lists:
+which `known_violation` in its exceptions file lists:
 
 - **Dummies.** M2's two outer fingers end the row's diffusion. The rows can draw
   a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
@@ -210,13 +210,13 @@ which `known_violations` in `BUILD.bazel` lists:
   so M2's gates are 51.2 ohms a finger from the pin against M1's 44.5, 13.1 %
   apart, against a limit of 10 %, where the contacts on poly are most of a
   gate's wiring. No DC current crosses the gates. Every variant falls short too,
-  by 11.9 to 20.4 %; `BUILD.bazel` gives each its numbers. On gf180mcuD the
-  gates' wiring is within the limit since the diagram pins `iin` on its column
-  (with the picture's pin on the diode's m1 strap, 14.2 % apart), and `vss`'s is
-  the nearest it: M2's sources 2.59 ohms a finger from `vss`'s pin against M1's
-  2.36, 8.94 % apart, and 8.26 to 9.22 % in the variants, 83 to 92 % of the
-  limit, but for the unity-ratio mirror's, whose gates' wiring on `iin` is its
-  nearest, 7.3 % apart; no change of the diagram's that we tried moves it
+  by 11.9 to 20.4 %; its exceptions file gives each its numbers. On gf180mcuD
+  the gates' wiring is within the limit since the diagram pins `iin` on its
+  column (with the picture's pin on the diode's m1 strap, 14.2 % apart), and
+  `vss`'s is the nearest it: M2's sources 2.59 ohms a finger from `vss`'s pin
+  against M1's 2.36, 8.94 % apart, and 8.26 to 9.22 % in the variants, 83 to 92
+  % of the limit, but for the unity-ratio mirror's, whose gates' wiring on `iin`
+  is its nearest, 7.3 % apart; no change of the diagram's that we tried moves it
   further.
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`) compares M1's

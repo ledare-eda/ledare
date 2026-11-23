@@ -17,7 +17,7 @@ use python_format::{format_g, format_general, format_percent, signed, splitlines
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ExpectationSummary, SpecReport};
 
-/// The key of the spec after layout in `known_violations`.
+/// The key of the spec after layout in an exceptions file's `known_violation`.
 pub const POSTLAYOUT: &str = "postlayout";
 
 /// What the target lists for `postlayout`: why it accepts each
@@ -655,7 +655,7 @@ pub fn failures(report: &SpecReport) -> Result<Vec<String>, Fault> {
     Ok(found)
 }
 
-/// An expectation as `known_violations` lists it for `postlayout`, and the
+/// An expectation as `known_violation` lists it for `postlayout`, and the
 /// qualification table names its row: its test, the spec's method without
 /// `test_`, and its label, "delay: energy".
 pub fn item(test: &str, label: &str) -> String {
@@ -702,8 +702,8 @@ pub fn problems(
             .filter(|s| after && !s.passed && !listed.contains_key(&key(&s.test, &s.label)))
             .map(|s| {
                 format!(
-                    "{} falls short at {} of {} condition(s), which known_violations doesn't \
-                     list for {POSTLAYOUT} on {}",
+                    "{} falls short at {} of {} condition(s), which the target's exceptions file \
+                     doesn't list for {POSTLAYOUT} on {}",
                     item(&s.test, &s.label),
                     s.failures,
                     s.evaluations,
@@ -722,7 +722,7 @@ pub fn problems(
             continue;
         }
         let lists = format!(
-            "known_violations lists {} for {POSTLAYOUT}",
+            "the target's exceptions file lists {} for {POSTLAYOUT}",
             item(test, label)
         );
         match summaries.get(&(test.as_str(), label.as_str())) {

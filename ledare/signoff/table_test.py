@@ -895,7 +895,7 @@ class LinesTest(unittest.TestCase):
         )
         for line in found:
             self.assertEqual(line.status, table.UNCHECKED)
-            self.assertIn("as its BUILD.bazel lists: no spec yet", line.result)
+            self.assertIn("as its exceptions file lists: no spec yet", line.result)
         # Adding a transistor makes its two terminal rows applicable too.
         child.netlist.devices.add(name="M1").mosfet.SetInParent()
         found = [
@@ -1440,7 +1440,13 @@ class LinesTest(unittest.TestCase):
             stated=[report_pb2.StatedSingleCuts(item="vdd: via1", cuts=2, why="room")],
         )
         unlisted = table.signoff_line("redundant_cuts", answer, found, _listed())
-        self.assertIn("use guideline_declines", unlisted.result)
+        self.assertIn(
+            "decline them with that count in the target's exceptions file: "
+            'guideline_decline { check: "redundant_cuts" pdk: "gf180mcuD" '
+            'target: "<target>" why: "<why>" '
+            'item { name: "vdd: via1" at_most: 2 } }',
+            unlisted.result,
+        )
         changed = table.signoff_line(
             "redundant_cuts",
             answer,
@@ -2049,16 +2055,16 @@ class LinesTest(unittest.TestCase):
             table.Line(
                 "Drops",
                 "",
-                "Unchecked, as its BUILD.bazel lists: a clocked comparator",
+                "Unchecked, as its exceptions file lists: a clocked comparator",
                 table.UNCHECKED,
             ),
         )
 
     def test_what_the_block_leaves_unchecked_is_its_own(self) -> None:
-        """Unchecked, as the block could change it: what its BUILD.bazel's
+        """Unchecked, as the block could change it: what its exceptions file's
         `unchecked` lists, as the drops above, also where the report says
         why the check had nothing to read, a spec that declares no DC state
-        and no activity, whose test needs the BUILD.bazel to list it
+        and no activity, whose test needs the exceptions file to list it
         (`_opted_out`); and a block without a spec, or without a layout."""
         reports = _reports()
         reports.electromigration = verification_pb2.ElectromigrationReport(
@@ -2075,7 +2081,7 @@ class LinesTest(unittest.TestCase):
             table.Line(
                 "Electromigration",
                 "",
-                "Unchecked, as its BUILD.bazel lists: a fixture",
+                "Unchecked, as its exceptions file lists: a fixture",
                 table.UNCHECKED,
             ),
         )
@@ -2310,7 +2316,7 @@ class LinesTest(unittest.TestCase):
 
     def test_a_report_s_own_reason_is_the_pdk_s(self) -> None:
         """A check's report that says why it had nothing to read, which the
-        block's BUILD.bazel doesn't list, and its test passes: the PDK's
+        block's exceptions file doesn't list, and its test passes: the PDK's
         reason, that it answers the hazard unchecked, alone, Unlisted."""
         reports = _reports()
         voltages = reports.voltages
@@ -2377,7 +2383,7 @@ class LinesTest(unittest.TestCase):
         """Rated by whether the block could change it: the resistor currents
         of a spec that refuses DC states, whose activities no figure holds,
         Unchecked, as a DC state would hold them; a hazard that the PDK
-        answers unchecked, which the block's BUILD.bazel lists too,
+        answers unchecked, which the block's exceptions file lists too,
         Unlisted, as nothing the block or Ledare did would check it."""
         reports = _reports()
         resistor_currents = reports.resistor_currents
@@ -2418,7 +2424,7 @@ class LinesTest(unittest.TestCase):
         """A block without what a check holds, as a block of capacitors
         without a spec, its line OK, as nothing is at risk, saying so, by
         the count that found it, not the hazard's source, whose figure held
-        nothing; and Not OK where its BUILD.bazel names the check in
+        nothing; and Not OK where its exceptions file names the check in
         `unchecked`, which the check's test refuses."""
         rule = high_voltage_well_rule_pb2.HighVoltageWellRule(
             well="nwell", above=Quantity(value=1.8, unit="V"), marker="hvi"
@@ -4115,6 +4121,30 @@ class MainTest(unittest.TestCase):
         self.assertIn("| Tap distance: OK | Worst 0.32 of 15 µm, `M3` | ", text)
         self.assertNotIn(table.UNLISTED, text)
 
+    def test_the_introduction_sends_the_reader_to_the_exceptions_file(
+        self,
+    ) -> None:
+        """What the block accepts of a rule, declines of a guideline and
+        leaves unchecked is in its exceptions file, as the introduction
+        says; what its BUILD.bazel leaves out of the spec's tests is there."""
+        _, text = self._main()
+        self.assertIn(
+            "Not OK where a rule's check identified one, also one that the "
+            "block accepts in its exceptions file;",
+            text,
+        )
+        self.assertIn(
+            "declined guidelines, with their reason and exact finding pin in "
+            "its exceptions file;",
+            text,
+        )
+        self.assertIn(
+            "Unchecked where the block leaves it unchecked, as its exceptions "
+            "file lists,",
+            text,
+        )
+        self.assertIn("Unchecked where the block's BUILD.bazel leaves the rest", text)
+
     def test_rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines(
         self,
     ) -> None:
@@ -4529,7 +4559,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
             signoff, {"G13": ({"G13_m3": 1}, "measured load")}, 10, _G13_SOURCE
         )
         self.assertEqual(
-            declined.result, "Accepts guideline_declines (1): measured load"
+            declined.result, "Accepts guideline_decline (1): measured load"
         )
         self.assertEqual(declined.status, table.NOT_FOLLOWED)
         signoff.g13_lines[0].statement = "least_widths"
@@ -5188,8 +5218,8 @@ class SpecHeldTest(unittest.TestCase):
         self.assertEqual(found["Top metal"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Top metal"].result,
-            "`drop: drop_budget` falls short after layout, which its BUILD.bazel "
-            "accepts: a long feed",
+            "`drop: drop_budget` falls short after layout, which its exceptions "
+            "file accepts: a long feed",
         )
 
     def test_a_limit_must_hold_at_every_stage_and_condition(self) -> None:

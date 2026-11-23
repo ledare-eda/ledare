@@ -440,12 +440,15 @@ def signoff_problems(
         if entry is None:
             problems.append(
                 f"redundant_cuts: {item} has {count} stated single cuts; "
-                f"use guideline_declines on {report.pdk}"
+                "decline them with that count in the target's exceptions file: "
+                f'guideline_decline {{ check: "redundant_cuts" pdk: "{report.pdk}" '
+                'target: "<target>" why: "<why>" '
+                f'item {{ name: "{item}" at_most: {count} }} }}'
             )
         elif entry.at_most != count:
             problems.append(
                 f"redundant_cuts: {item} has {count} stated single cuts, "
-                f"not the {entry.at_most} pinned by guideline_declines"
+                f"not the {entry.at_most} that its guideline_decline pins"
             )
     for (hazard, item), f in short.items():
         entry = known.get(hazard, {}).get(item)
@@ -466,7 +469,7 @@ def signoff_problems(
                     f"{hazard}: {f.item} has {count} {COUNTED[hazard]}"
                     f"{'' if count == 1 else 's'}, not the "
                     f"{'none' if entry.at_most is None else round(entry.at_most)} "
-                    "pinned by guideline_declines"
+                    "that its guideline_decline pins"
                 )
         elif entry.at_most is not None and f.ratio > entry.at_most:
             problems.append(
