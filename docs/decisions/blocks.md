@@ -211,9 +211,14 @@ or `postlayout_tests`, expands each block package's implicit tagged suite. The
 macros declare that suite once; Bazel collects matching tests after the package
 loads, including later variants. The aggregate discovers block packages, so
 adding a block or variant needs no second list. It selects tests without
-analyzing an unfinished block's unusable `name`. *Rejected:* lists of variants
+analyzing an unfinished block's unusable `name`. The aggregates are `manual`:
+named, each still expands; but `bazel test //blocks:all`, and `//blocks/...`'s
+root package, run only that package's own tests, as `//...` and `//blocks/...`
+reach each block's tests through its own package. *Rejected:* lists of variants
 or PDKs maintained beside their declarations, or a `cquery` of every package's
-`:all` that fails on those unusable targets.
+`:all` that fails on those unusable targets; the aggregates in a package of
+their own (it would need a second list of the blocks, as a package's
+`subpackages` finds only its own).
 
 **A test or binary reads a block's parameters and requirements from its
 parameters library, `:<name>_parameters`.** `ledare_block` and `ledare_variant`

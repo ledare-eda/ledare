@@ -2228,7 +2228,9 @@ bazel test //blocks:spec_tests //blocks:postlayout_tests
 ```
 
 The suites include later variant declarations and select tests without analyzing
-an unfinished block's unusable `name` target.
+an unfinished block's unusable `name` target. They are `manual`, so
+`bazel test //blocks:all` runs only `//blocks`'s own tests: name a suite to run
+it.
 
 Each block/PDK has one schematic spec check and, with a layout, one post-layout
 check. A check is a build action, `:inverter_sky130A_report`, which holds the
