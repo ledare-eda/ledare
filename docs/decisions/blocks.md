@@ -2217,19 +2217,20 @@ receiver's range, half the supply, at each output, with the same resistance in
 the independent final DC point. The loaded static case prevents that target from
 hiding code-dependent DC drops. The block stays three bits; its schematic's
 `bits` parameter, three by default and stated by no parameters file, exists for
-Ledare's specimen of a script's array of subcells in framework_tests, which
-draws five, as the specimen is drawn over the block's own circuit rather than a
-copy, which would drift from it ("Tests of Ledare that need real blocks are in
-framework_tests", above). Its bench, spec and diagram are written for three,
-which the diagram's `require` holds, naming `bits`. At another count, the bits
-that it keeps keep their names, a further bit takes the next source's name and
-letter (M4 and `e` for the fourth), and the dummy LSB is always the source after
-the bits', `M<bits+1>`, on `xd` with MD, so that the bits' letters skip `d`; its
-generator refuses a count outside 1 to 8, the field's range, however it is
-called. Ideal current clamps exposed trapezoidal ringing in GF180MCU, which
-interpolation at one sample could hide; the last-excursion and raw-sample checks
-caught it. A finite input impedance defines the receiver boundary without
-claiming its bandwidth or a closed-loop TIA response.
+Ledare's specimen of a script's array of subcells
+(`//framework_tests:current_dac_bits`), which draws five, as the specimen is
+drawn over the block's own circuit rather than a copy, which would drift from it
+("Tests of Ledare that need real blocks are in framework_tests", above). Its
+bench, spec and diagram are written for three, which the diagram's `require`
+holds, naming `bits`. At another count, the bits that it keeps keep their names,
+a further bit takes the next source's name and letter (M4 and `e` for the
+fourth), and the dummy LSB is always the source after the bits', `M<bits+1>`, on
+`xd` with MD, so that the bits' letters skip `d`; its generator refuses a count
+outside 1 to 8, the field's range, however it is called. Ideal current clamps
+exposed trapezoidal ringing in GF180MCU, which interpolation at one sample could
+hide; the last-excursion and raw-sample checks caught it. A finite input
+impedance defines the receiver boundary without claiming its bandwidth or a
+closed-loop TIA response.
 
 The six controls and the permanently high gate of MD, the dummy LSB's switch,
 have 100-ohm drivers. Their supply cost is charged separately from the 45 µA DC

@@ -1070,6 +1070,45 @@ py_test(
     ],
 )
 
+# The current DAC at five bits, Ledare's specimen of a script's array of
+# subcells (procedural_layouts.md, "Subcells"): the block's own schematic
+# and parameters on both PDKs, `bits` set to five over them, drawn by a
+# script of its own (current_dac_bits.stk.star), each bit a call of
+# `bit(i)`, its switches above its source, the five calls side by side in
+# one row of cells, and the sources' precise group split across them and
+# the block's own rows. gf180mcuD exercises the split statements, each
+# slice stating its part at "none" and the block the group whole; sky130A,
+# whose matched li straps reach over the gates, which "none" refuses there,
+# states neither and exercises the split group's default hold. The block
+# joins the slices' pins in its own channel above them, landing on each
+# within its slice and rising on m4. The block's diagram, written for three
+# bits, refuses five, and the block doesn't draw this. It has no spec, as
+# the DAC's bench measures three bits, so no simulation runs: its layout's
+# checks are its evidence, `Layout.finish`, DRC, LVS, sign-off, matching,
+# parasitic symmetry and golden. What they find of the sliced arrangement,
+# beside the block's common centroid, is in
+# current_dac_bits_exceptions.txtpb.
+ledare_block(
+    name = "current_dac_bits",
+    srcs = ["current_dac_bits.py"],
+    exceptions = "current_dac_bits_exceptions.txtpb",
+    generator = "current_dac_bits:current_dac_bits",
+    layout = "current_dac_bits.stk.star",
+    layout_golden = "golden/current_dac_bits_layout_golden.txtpb",
+    parameters = {
+        pdk: {"bits": 5}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    parameters_files = {
+        pdk: "//blocks/current_dac:current_dac_%s_parameters" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    deps = [
+        "//blocks/current_dac",
+        "//blocks/current_dac:current_dac_py_pb2",
+    ],
+)
+
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in

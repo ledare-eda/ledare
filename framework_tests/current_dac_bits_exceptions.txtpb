@@ -1,0 +1,179 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "current_dac_bits"
+
+unchecked {
+  check: "electromigration"
+  why: "Ledare's specimen of a script's array of subcells, which simulates "
+       "nothing: it has no spec, which would declare its DC states and its "
+       "activity"
+}
+
+unchecked {
+  check: "drops"
+  why: "Ledare's specimen of a script's array of subcells, which simulates "
+       "nothing: it has no spec, which would declare its DC states and its "
+       "activity"
+}
+
+# What the sliced arrangement falls short of where the block's diagram's
+# common centroid meets it: each bit's source is one row of its own slice,
+# beside the others, as an array of subcells draws it.
+known_violation {
+  check: "matching"
+  why: "each bit's source stands whole in its own slice, the slices side by "
+       "side and M0 and the dummy LSB in the block's rows above them, so the "
+       "members' centroids stand apart, 854 um along x on gf180mcuD and 822 "
+       "um on sky130A, where the block's diagram stands them on one point"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: common centroid" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the block's reference row draws M0 on both sides of the dummy LSB, "
+       "M0 M6 M0, but the bits' sources stand in the slices' rows, apart from "
+       "that row by the block's channel and the slices' switches: the "
+       "members' centroids stand 10.6 um apart along y on gf180mcuD and 8.04 "
+       "um on sky130A, the group's whole extent there, where the block's "
+       "diagram interleaves every member's rows"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the slices' switch rows, tap rows and pins stand between the "
+       "members, the bits' switches among the group's fingers, its widest "
+       "gaps 22.4 um in a row and 8.62 um between rows on gf180mcuD and "
+       "19.6 and 6.04 um on sky130A"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: compactness" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "neighbouring slices' sources stand a slice's pins and its row's ends "
+       "apart: M1's and M2's nearest fingers 22.4 um apart"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: distance" }
+}
+
+known_violation {
+  check: "matching"
+  why: "each bit's switches stand in its own slice, beside its source, and "
+       "MD in the block's row above them: MD's and MFp's nearest fingers 266 "
+       "um apart on gf180mcuD and 262 um on sky130A"
+  item { name: "MAn/MAp/MBn/MBp/MCn/MCp/MD/MEn/MEp/MFn/MFp: distance" }
+}
+
+# What the block's diagram falls short of too, for the same cause, at other
+# figures.
+known_violation {
+  check: "matching"
+  why: "each source's fingers are one run of a row, of 4 to 64 fingers, so "
+       "that its own centre fingers' diffusion runs on far beyond them and "
+       "its end fingers' doesn't: 1/(SA + L/2) + 1/(SB + L/2) from 0.0151 "
+       "per um for M5 to 0.0912 for M1 on gf180mcuD, 148 % apart, and alike "
+       "on sky130A; the block's diagram lists the item for its outer pairs"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: same diffusion lengths" }
+}
+
+known_violation {
+  check: "matching"
+  why: "each source stands at a place of its own along x, so their second "
+       "moments differ by 335 % of the group's mean squared distance from "
+       "its centroid on gf180mcuD and 332 % on sky130A; the block's diagram "
+       "lists the item for its centre and outer fingers"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: dispersion" }
+}
+
+known_violation {
+  check: "matching"
+  why: "ibias reaches each slice's gates by the slice's own column at its "
+       "row's end, so a bit's wiring to the pin per finger grows with its "
+       "row's length, from M1's 11.5 ohms to M5's 79.4 on gf180mcuD, and M0 "
+       "and the dummy LSB, which the block's column at the array's left "
+       "reaches across its channel, have the most, 131 and 128 ohms, 91.2 % "
+       "of the largest apart, and on sky130A 36.4 to 525 ohms, 93.1 %; no "
+       "current crosses the gates, and the block's diagram lists the item "
+       "too"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "no layout of it states the group's same metal on sky130A, whose "
+       "matched li straps reach 65 nm over the gates beside them, which "
+       "\"none\" refuses where the block keeps the figure, as the DAC's "
+       "parameters can't decline it (decisions/rows.md); so each slice's "
+       "lowering holds its source to no unrelated conductors alone, and "
+       "keeps its own drain's metal on it: the collectors' escape pads and "
+       "the drain column's foot of each bit, xd's of the block's, m2 over "
+       "3.84 % of M1's gate area to 11 % of M6's"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: same metal" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "each source's drain is wired by the drawing that draws it, each "
+       "bit's by its own slice and the dummy LSB's, xd, by the block's rows, "
+       "its collector over the reference row beside M0's drains, which are "
+       "ibias, the check leaving out M0, whose drain is ibias itself: per "
+       "finger to ibias, M1's xa 0.2831 fF, over 4 fingers, and the dummy's "
+       "xd 0.4326 fF, over 4, 0.149 fF apart against 0.0143; the block's "
+       "diagram lists the item too, its worst its drains' coupling to vss, "
+       "not to ibias"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: same coupling" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "sky130A"
+  why: "each bit's slice routes its own drain and its own ibias, each as "
+       "long as its rows: its drain from its switches' collector down its "
+       "column, across the tap row, to its source's collector over its row, "
+       "and ibias from its source's gate collector below its row to its "
+       "column at the row's left end; so xa, the LSB's, 4 fingers, couples "
+       "1.355 fF to ibias and xe, the fourth bit's, 32 fingers, 13.839 fF, "
+       "0.3389 and 0.4325 fF a finger, 0.0936 fF apart against 0.0143, the "
+       "check leaving out M0, whose drain is ibias itself; the block's "
+       "diagram lists the item too, its worst its drains' coupling to vss, "
+       "1.664 fF, not to ibias"
+  item { name: "M0/M1/M2/M3/M4/M5/M6: same coupling" }
+}
+
+# The switches whose sources, off their body, stand further from their tap
+# rows than the rows would stack one (GF180MCU's 14.3.4 item 3), as in the
+# block's diagram, and what stands between.
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "each slice's switches' row turns its gates down to its tap row "
+       "below it, and the gate collectors of its control and complement "
+       "stand in the gap, which the lowering widens for them, as in the "
+       "block's diagram; GF180MCU's latch-up tap distance (LU.3 and LU.4, "
+       "DF.13 and DF.14) still holds every point of its diffusion, which "
+       "tap_distance checks"
+  item { name: "MAn" }
+  item { name: "MAp" }
+  item { name: "MBn" }
+  item { name: "MBp" }
+  item { name: "MCn" }
+  item { name: "MCp" }
+  item { name: "MEn" }
+  item { name: "MEp" }
+  item { name: "MFn" }
+  item { name: "MFp" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "MD's row turns its sources and drains down to the tap row below it, "
+       "and xd's and outn's collectors stand in the gap, which the lowering "
+       "widens for them; GF180MCU's latch-up tap distance (LU.3 and LU.4, "
+       "DF.13 and DF.14) still holds every point of its diffusion, which "
+       "tap_distance checks"
+  item { name: "MD" }
+}

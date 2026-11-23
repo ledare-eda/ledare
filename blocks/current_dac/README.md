@@ -32,7 +32,8 @@ and `e` for the fourth); and the dummy LSB is always the source after the bits',
 `e`, ...). At three, the circuit, the layout and the tables are the same, byte
 for byte, as before `bits` was. Its bench and spec measure three bits, and its
 diagram refuses another count, naming `bits`. The count is for Ledare's specimen
-of a script's array of subcells, in framework_tests, which draws five
+of a script's array of subcells, `//framework_tests:current_dac_bits`, which
+draws five
 ([decisions/blocks.md](../../docs/decisions/blocks.md#current-steering-dac)).
 
 ## Circuit and interface

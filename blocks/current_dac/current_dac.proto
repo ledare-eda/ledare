@@ -33,9 +33,9 @@ message CurrentDacParameters {
   // the one before and its pair of switches. The block is three bits, the
   // default, which no parameters file states: its bench and spec measure
   // three, and its diagram refuses another count. Another count is for
-  // Ledare's specimen of a script's array of subcells, in framework_tests,
-  // which draws five. At most eight, as many as the
-  // letters that the schematic names the bits' nets by.
+  // Ledare's specimen of a script's array of subcells,
+  // //framework_tests:current_dac_bits, which draws five. At most eight, as
+  // many as the letters that the schematic names the bits' nets by.
   int32 bits = 7 [
     default = 3,
     (ledare.at_least) = 1,
