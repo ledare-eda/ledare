@@ -160,6 +160,7 @@ fn outline_triangle_matches_proposal_ota_example() {
             ("inn".into(), "-".into()),
             ("out".into(), String::new()),
         ]),
+        label: None,
         art: None,
     };
 
@@ -225,6 +226,7 @@ fn outline_box_with_none_slot_custom_size_and_art_overlay() {
         bottom: vec![],
         size: Some((8, 10)),
         names: BTreeMap::new(),
+        label: None,
         art: Some(r#"<circle cx="0" cy="0" r="0.5" class="mark"/><text x="0" y="0" text-anchor="middle">BUF</text>"#.into()),
     };
     let sym = build_outline(&spec, &ports).expect("box outline valid");
@@ -302,6 +304,7 @@ fn outline_trapezoid_and_default_box() {
             bottom: vec![Some("sel".into())],
             size: None,
             names: BTreeMap::new(),
+            label: None,
             art: None,
         },
         &mux_ports,
@@ -597,6 +600,7 @@ fn differential_triangle_keeps_box_footprint_and_non_crossing_stubs() {
         bottom: vec![Some("ibias".into()), Some("vss".into())],
         size: None,
         names: BTreeMap::new(),
+        label: None,
         art: None,
     };
 
@@ -711,6 +715,7 @@ fn differential_triangle_keeps_box_footprint_and_non_crossing_stubs() {
         bottom: vec![Some("ibias".into()), Some("vss".into())],
         size: None,
         names: BTreeMap::new(),
+        label: None,
         art: None,
     };
     let tall_sym = build_outline(&tall_spec, &tall_ports).expect("6x10 mixed-stub triangle builds");
@@ -910,4 +915,116 @@ fn validate_symbol_refuses_corrupt_proto_payloads() {
             .iter()
             .any(|e| e.message.contains("non-finite"))
     );
+}
+
+#[test]
+fn outline_interior_label_builds_and_validates() {
+    let ports = vec![
+        PortSpec::new("a", PortDirection::Input, PortRole::Signal),
+        PortSpec::new("y", PortDirection::Output, PortRole::Signal),
+    ];
+    let box_sym = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Box,
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            label: Some("BUF".into()),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .expect("box with label builds");
+    assert_eq!(box_sym.texts.len(), 1);
+    assert_eq!(box_sym.texts[0].text, "BUF");
+    assert_eq!(box_sym.texts[0].css_class, "label");
+    assert_eq!(box_sym.texts[0].x, 0.0);
+
+    let tri_sym = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Triangle,
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            size: Some((6, 6)),
+            label: Some("A".into()),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .expect("triangle with label builds");
+    assert_eq!(tri_sym.texts.len(), 1);
+    assert_eq!(tri_sym.texts[0].text, "A");
+    assert!((tri_sym.texts[0].x + 0.4).abs() < 1e-9);
+
+    let blank = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Box,
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            label: Some("   ".into()),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(blank.iter().any(|e| e.message.contains("label")));
+
+    let newline = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Box,
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            label: Some("A\nB".into()),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(newline.iter().any(|e| e.message.contains("control")));
+
+    // XML 1.0 non-characters (such as U+FFFF) must be refused on outline
+    // label, outline pin display names, and raw SymbolText / SymbolPin text.
+    let bad_label = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Box,
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            label: Some("A\u{ffff}B".into()),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(bad_label.iter().any(|e| e.message.contains("XML 1.0")));
+
+    let bad_pin_name = build_outline(
+        &OutlineSpec {
+            kind: OutlineKind::Box,
+            left: vec![Some("a".into())],
+            right: vec![Some("y".into())],
+            names: BTreeMap::from([("a".into(), "in\u{ffff}".into())]),
+            ..Default::default()
+        },
+        &ports,
+    )
+    .unwrap_err();
+    assert!(bad_pin_name.iter().any(|e| e.message.contains("XML 1.0")));
+
+    let mut bad_raw = box_sym.clone();
+    bad_raw.texts[0].text = "BAD\u{ffff}".to_string();
+    let err = validate_symbol(&bad_raw, None).unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("XML 1.0")));
+
+    let mut bad_raw_pin = box_sym.clone();
+    bad_raw_pin.pins[0].has_label = true;
+    bad_raw_pin.pins[0].label = "P\u{fffe}".to_string();
+    let err = validate_symbol(&bad_raw_pin, None).unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("XML 1.0")));
+
+    // Hidden pin labels (`has_label = false`) are also validated so a symbol
+    // accepted here can never fail SVG XML checks downstream.
+    let mut bad_hidden_pin = box_sym;
+    bad_hidden_pin.pins[0].has_label = false;
+    bad_hidden_pin.pins[0].label = "P\u{ffff}".to_string();
+    let err = validate_symbol(&bad_hidden_pin, None).unwrap_err();
+    assert!(err.iter().any(|e| e.message.contains("XML 1.0")));
 }

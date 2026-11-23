@@ -7,9 +7,11 @@
 //! it takes; the format's own are those that a drawn schematic's file needs
 //! and a script doesn't, or states otherwise: `schematic`, `instance` and
 //! `child`, which a part's key and the drawing make other than a script's,
-//! `sheet`, a part of the drawing, `p`, `preset_match` and `require`. The
-//! keywords `when` and `doc` are the format's too, which a script states
-//! with an `if` and a comment.
+//! `sheet`, a part of the ASCII drawing, `wire`, `label`, `port`, `x` and `y`
+//! for geometry drawings, `box`, `triangle`, `trapezoid`, `drawn` and `pin`
+//! for block symbols, `p`, `preset_match` and `require`. The keywords `when`
+//! and `doc` are the format's too, which a script states with an `if` and a
+//! comment.
 //!
 //! What a keyword whose value is a literal is where a call leaves it out is
 //! its table's default ([`Keyword::default`]), which the reader fills in
@@ -95,6 +97,16 @@ pub(crate) const OWN: &[&str] = &[
     "p",
     "preset_match",
     "require",
+    "wire",
+    "label",
+    "port",
+    "x",
+    "y",
+    "box",
+    "triangle",
+    "trapezoid",
+    "drawn",
+    "pin",
 ];
 
 /// A call's word.
@@ -102,7 +114,7 @@ pub(crate) const OWN: &[&str] = &[
 pub(crate) enum Word {
     /// `schematic(...)`, the file's one call.
     Schematic,
-    /// `sheet(r"""...""", when = ..., doc = ...)`, a sheet of the drawing.
+    /// `sheet(r"""...""", when = ..., doc = ...)`, a sheet of the ASCII drawing.
     Sheet,
     /// A port's word, `inp`.
     Port(&'static PortWord),
@@ -125,6 +137,26 @@ pub(crate) enum Word {
     Require,
     /// `p()`, the parameters, which a formula and a path read.
     P,
+    /// `wire(net, steps, when = ..., doc = ...)`.
+    Wire,
+    /// `label(net, at = ..., side = ..., when = ..., doc = ...)`.
+    Label,
+    /// `port("name")`, a wire step referencing a port flag.
+    PortRef,
+    /// `x(n)`, a vertical routing track step in a wire.
+    TrackX,
+    /// `y(n)`, a horizontal routing track step in a wire.
+    TrackY,
+    /// `box(...)`, rectangular block symbol outline.
+    SymbolBox,
+    /// `triangle(...)`, amplifier triangle block symbol outline.
+    SymbolTriangle,
+    /// `trapezoid(...)`, multiplexer/converter trapezoid block symbol outline.
+    SymbolTrapezoid,
+    /// `drawn(box = ..., pins = ..., art = ...)`, custom block symbol.
+    SymbolDrawn,
+    /// `pin((x, y), "dir")`, a pin inside `drawn(pins = {...})`.
+    SymbolPin,
 }
 
 /// An intent's word but a group property's, by what it states.
@@ -200,6 +232,16 @@ impl Word {
             "p" => Some(Word::P),
             "preset_match" => Some(Word::PresetMatch),
             "require" => Some(Word::Require),
+            "wire" => Some(Word::Wire),
+            "label" => Some(Word::Label),
+            "port" => Some(Word::PortRef),
+            "x" => Some(Word::TrackX),
+            "y" => Some(Word::TrackY),
+            "box" => Some(Word::SymbolBox),
+            "triangle" => Some(Word::SymbolTriangle),
+            "trapezoid" => Some(Word::SymbolTrapezoid),
+            "drawn" => Some(Word::SymbolDrawn),
+            "pin" => Some(Word::SymbolPin),
             _ => None,
         };
         own.or_else(|| PortWord::named(name).map(Word::Port))
@@ -232,6 +274,16 @@ impl Word {
             Word::PresetMatch => "preset_match",
             Word::Require => "require",
             Word::P => "p",
+            Word::Wire => "wire",
+            Word::Label => "label",
+            Word::PortRef => "port",
+            Word::TrackX => "x",
+            Word::TrackY => "y",
+            Word::SymbolBox => "box",
+            Word::SymbolTriangle => "triangle",
+            Word::SymbolTrapezoid => "trapezoid",
+            Word::SymbolDrawn => "drawn",
+            Word::SymbolPin => "pin",
         }
     }
 }

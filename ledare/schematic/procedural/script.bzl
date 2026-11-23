@@ -310,20 +310,41 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
       images: The File of the images of its nets, a binary NetImages.
 
     Returns:
-      The File of the declarations.
+      A struct of `declarations` (the File of the declarations), `scene` (the
+      File of the resolved `ledare.schematic.Scene` for `.schi` files, else
+      None), and `symbol` (the File of the block's `ledare.schematic.Symbol`
+      for `.schi` files, else None).
     """
     script = info.script
     extension = schematic_kind(script.file.basename)
     kind = SCHEMATIC_KINDS[extension]
-    declarations = ctx.actions.declare_file(ctx.label.name.removesuffix("_schematic_circuit") + "_declarations.binpb")
+    stem = ctx.label.name.removesuffix("_schematic_circuit")
+    declarations = ctx.actions.declare_file(stem + "_declarations.binpb")
     children = []
+    child_symbol_args = []
+    child_symbol_files = []
     for field, child in sorted(info.children.items()):
         check_process(child, pdk)
         if pdk not in child.circuits:
             fail("%s: its child in `%s`, %s, gives no circuit on %s, which its %s reads" % (ctx.label, field, child.block, pdk, kind.noun))
         children.append((field, child.circuits[pdk]))
+        if extension == ".schi" and pdk in child.symbols:
+            child_symbol_args.append("--child-symbol=%s=%s" % (field, child.symbols[pdk].path))
+            child_symbol_files.append(child.symbols[pdk])
     child_args = ["--child=%s=%s" % (field, file.path) for field, file in children]
     child_files = [file for _, file in children]
+    scene = None
+    symbol = None
+    front_end_extra_args = []
+    front_end_outputs = [declarations]
+    if extension == ".schi":
+        scene = ctx.actions.declare_file(stem + "_scene.binpb")
+        symbol = ctx.actions.declare_file(stem + "_symbol.binpb")
+        front_end_extra_args = child_symbol_args + [
+            "--scene=" + scene.path,
+            "--symbol=" + symbol.path,
+        ]
+        front_end_outputs = [declarations, scene, symbol]
     ctx.actions.run(
         executable = front_ends[extension],
         arguments = [
@@ -332,13 +353,16 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
             "--descriptors=" + script.descriptors.path,
             "--message=" + script.parameters_type,
             "--parameters=" + parameters.path,
-        ] + child_args + ["--output=" + declarations.path],
-        inputs = [script.file, script.descriptors, parameters] + child_files,
-        outputs = [declarations],
+        ] + child_args + ["--output=" + declarations.path] + front_end_extra_args,
+        inputs = [script.file, script.descriptors, parameters] + child_files + child_symbol_files,
+        outputs = front_end_outputs,
         mnemonic = kind.mnemonic,
         progress_message = kind.progress_message,
     )
 
+    # Note: `scene`, `symbol`, and child symbols are never inputs to the
+    # finish action (`script_circuit`), so layout/picture-only edits do not
+    # rebuild the circuit or downstream simulations if declarations are unchanged.
     ctx.actions.run(
         executable = finish,
         arguments = [
@@ -354,7 +378,11 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
         mnemonic = "LedareScriptCircuit",
         progress_message = "Finishing the schematic of %{label}",
     )
-    return declarations
+    return struct(
+        declarations = declarations,
+        scene = scene,
+        symbol = symbol,
+    )
 
 def _rlocationpath(ctx, file):
     """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""

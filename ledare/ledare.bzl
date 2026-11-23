@@ -119,10 +119,12 @@ _block_cells = rule(
 _SchematicCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, which
 `name_<pdk>_schematic_circuit` writes, for its `name_schematic_circuits`
-(`_block_circuits`).""",
+(`_block_circuits`) and `name_<pdk>_schematic_render` (`_schematic_render`).""",
     fields = {
         "circuit": "The File of the circuit, a binary Package.",
         "pdk": "The process.",
+        "scene": "The File of the resolved Scene (`name_<pdk>_scene.binpb`) for a `.schi` block, or None.",
+        "symbol": "The File of the block's Symbol (`name_<pdk>_symbol.binpb`) for a `.schi` block, or None.",
     },
 )
 
@@ -135,6 +137,10 @@ whose schematic files place it (`_children_circuits`).""",
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "circuits": """Dict from each of the block's processes to the File
 of its circuit there, a binary Package.""",
+        "symbols": """Dict from each of the block's processes to the File
+of its schematic Symbol there (for `.schi` blocks; empty otherwise). Never
+carries `scene`, so editing a child's internal drawing does not rebuild a
+parent.""",
     },
 )
 
@@ -143,6 +149,7 @@ def _block_circuits_impl(ctx):
     return [_BlockCircuitsInfo(
         block = ctx.attr.block[LedareBlockInfo].block,
         circuits = {circuit.pdk: circuit.circuit for circuit in found},
+        symbols = {circuit.pdk: circuit.symbol for circuit in found if circuit.symbol},
     )]
 
 # A block's circuit from its schematic on each of its processes,
@@ -197,6 +204,7 @@ def _children_of(targets, cells = [], circuits = []):
     """
     drawn = {found.block: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
     built = {found.block: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
+    built_symbols = {found.block: found.symbols for found in [target[_BlockCircuitsInfo] for target in circuits]}
     children = {}
     for field, target in targets.items():
         info = target[LedareBlockInfo]
@@ -216,6 +224,7 @@ def _children_of(targets, cells = [], circuits = []):
             spec = info.spec,
             spec_file = info.spec_file,
             spec_libraries = info.spec_libraries,
+            symbols = built_symbols.get(info.block, {}),
             unchecked = info.unchecked,
         )
     return children
@@ -483,10 +492,6 @@ def _schematic_circuit_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     files = [ctx.outputs.circuit, ctx.outputs.images]
-    provided = [
-        DefaultInfo(files = depset(files), data_runfiles = ctx.runfiles(files = files)),
-        _SchematicCircuitInfo(pdk = pdk, circuit = ctx.outputs.circuit),
-    ]
 
     # A schematic file's, a script's or a drawn schematic's: its front
     # end's action and the finish's, from the parameters in binary,
@@ -494,7 +499,7 @@ def _schematic_circuit_impl(ctx):
     if info.script:
         if not ctx.file.parameters_binary or not ctx.file.pdk_descriptor:
             fail("%s: a schematic file's circuit takes the parameters in binary, `parameters_binary`, and the PDK's descriptor, `pdk_descriptor`" % ctx.label)
-        declarations = script_circuit_actions(
+        out = script_circuit_actions(
             ctx,
             info,
             pdk,
@@ -508,7 +513,21 @@ def _schematic_circuit_impl(ctx):
             circuit = ctx.outputs.circuit,
             images = ctx.outputs.images,
         )
-        return provided + [OutputGroupInfo(declarations = depset([declarations]))]
+        groups = {"declarations": depset([out.declarations])}
+        if out.scene:
+            groups["scene"] = depset([out.scene])
+        if out.symbol:
+            groups["symbol"] = depset([out.symbol])
+        return [
+            DefaultInfo(files = depset(files), data_runfiles = ctx.runfiles(files = files)),
+            _SchematicCircuitInfo(
+                pdk = pdk,
+                circuit = ctx.outputs.circuit,
+                scene = out.scene,
+                symbol = out.symbol,
+            ),
+            OutputGroupInfo(**groups),
+        ]
     parameters_file = info.parameters_files[pdk]
     single_cpu_action(
         ctx,
@@ -526,7 +545,15 @@ def _schematic_circuit_impl(ctx):
         mnemonic = "LedareSchematicCircuit",
         progress_message = "Building the schematic of %{label}",
     )
-    return provided
+    return [
+        DefaultInfo(files = depset(files), data_runfiles = ctx.runfiles(files = files)),
+        _SchematicCircuitInfo(
+            pdk = pdk,
+            circuit = ctx.outputs.circuit,
+            scene = None,
+            symbol = None,
+        ),
+    ]
 
 # A block's or a variant's circuit on a process from its schematic alone,
 # `name_<pdk>_schematic_circuit.binpb` (a binary Package): its generator
@@ -572,6 +599,97 @@ _schematic_circuit = rule(
         ),
         "_script_declarations": attr.label(
             default = SCHEMATIC_KINDS[".schi.star"].front_end,
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _schematic_render_impl(ctx):
+    circ = ctx.attr.circuit[_SchematicCircuitInfo]
+    if not circ.scene or not circ.symbol:
+        fail("%s: schematic rendering requires a `.schi` block (no Scene/Symbol produced for %s)" % (ctx.label, ctx.attr.circuit.label))
+    info = ctx.attr.block[LedareBlockInfo]
+    stem = ctx.label.name.removesuffix("_schematic_render")
+    module = info.script.file.basename.removesuffix(".schi")
+    schematic_svg = ctx.actions.declare_file(stem + "_schematic.svg")
+    schematic_png = ctx.actions.declare_file(stem + "_schematic.png")
+    symbol_svg = ctx.actions.declare_file(stem + "_symbol.svg")
+    symbol_png = ctx.actions.declare_file(stem + "_symbol.png")
+
+    ctx.actions.run(
+        executable = ctx.executable._schematic_svg,
+        arguments = [
+            "--scene=" + circ.scene.path,
+            "--out=" + schematic_svg.path,
+        ],
+        inputs = [circ.scene],
+        outputs = [schematic_svg],
+        mnemonic = "LedareSchematicSvg",
+        progress_message = "Rendering schematic SVG of %{label}",
+    )
+    ctx.actions.run(
+        executable = ctx.executable._schematic_png,
+        arguments = [
+            "--scene=" + circ.scene.path,
+            "--out=" + schematic_png.path,
+        ],
+        inputs = [circ.scene],
+        outputs = [schematic_png],
+        mnemonic = "LedareSchematicPng",
+        progress_message = "Rendering schematic PNG of %{label}",
+    )
+    ctx.actions.run(
+        executable = ctx.executable._schematic_svg,
+        arguments = [
+            "--symbol=" + circ.symbol.path,
+            "--module=" + module,
+            "--out=" + symbol_svg.path,
+        ],
+        inputs = [circ.symbol],
+        outputs = [symbol_svg],
+        mnemonic = "LedareSymbolSvg",
+        progress_message = "Rendering symbol SVG of %{label}",
+    )
+    ctx.actions.run(
+        executable = ctx.executable._schematic_png,
+        arguments = [
+            "--svg=" + symbol_svg.path,
+            "--out=" + symbol_png.path,
+        ],
+        inputs = [symbol_svg],
+        outputs = [symbol_png],
+        mnemonic = "LedareSymbolPng",
+        progress_message = "Rendering symbol PNG of %{label}",
+    )
+    outputs = [schematic_svg, schematic_png, symbol_svg, symbol_png]
+    return [
+        DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
+        OutputGroupInfo(
+            schematic_svg = depset([schematic_svg]),
+            schematic_png = depset([schematic_png]),
+            symbol_svg = depset([symbol_svg]),
+            symbol_png = depset([symbol_png]),
+        ),
+    ]
+
+# Manual render target (`name_<pdk>_schematic_render`) for a `.schi` block or
+# variant: renders `<name>_<pdk>_schematic.svg`, `<name>_<pdk>_schematic.png`,
+# `<name>_<pdk>_symbol.svg`, and `<name>_<pdk>_symbol.png` from the resolved
+# Scene and Symbol produced by `name_<pdk>_schematic_circuit`. Fails cleanly
+# if run on an unported ASCII `.schi` block (whose Scene is empty).
+_schematic_render = rule(
+    implementation = _schematic_render_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "circuit": attr.label(mandatory = True, providers = [_SchematicCircuitInfo]),
+        "_schematic_png": attr.label(
+            default = "//ledare/schematic/render:schematic_png",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_schematic_svg": attr.label(
+            default = "//ledare/schematic/render:schematic_svg",
             executable = True,
             cfg = "exec",
         ),
@@ -3105,6 +3223,7 @@ def ledare_block(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
+        schematic_render = bool(schematic and schematic.endswith(".schi")),
     )
 
     # The circuit that a schematic file's generated module builds from the
@@ -3425,6 +3544,7 @@ def ledare_variant(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
+        schematic_render = True,
     )
 
 def _requirements(name, spec, processes, requirements_files, requirements, spec_files = [], spec_deps = []):
@@ -5287,7 +5407,8 @@ def _block_checks(
         measurement_types = None,
         unsimulated = {},
         declined_estimates = {},
-        estimate_overrides = {}):
+        estimate_overrides = {},
+        schematic_render = False):
     """Every check of a block, its sweep and its parameters library.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -5346,6 +5467,9 @@ def _block_checks(
         why, which its qualification table says, as the reports don't.
       estimate_overrides: The block's own figures in place of Ledare's
         estimates, by process, with why, as `declined_estimates`.
+      schematic_render: Whether to declare the manual
+        `<name>_<pdk>_schematic_render` target on each process (true for
+        `.schi` blocks and variants).
     """
 
     _package_check_suites()
@@ -5434,6 +5558,14 @@ def _block_checks(
             pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
             visibility = visibility,
         )
+        if schematic_render:
+            _schematic_render(
+                name = name + "_" + pdk + "_schematic_render",
+                block = block,
+                circuit = ":" + name + "_" + pdk + "_schematic_circuit",
+                tags = ["manual"],
+                visibility = visibility,
+            )
 
     # That the circuit's library in Rust answers its circuit from its
     # schematic on each process as the Python does, made again by its PDK's

@@ -14,13 +14,15 @@ use std::fmt::{self, Write as _};
 use std::io;
 use std::ops::Bound::Excluded;
 
+use buffa::{EnumValue, MessageField};
 use scene_rust_proto::ledare::schematic::{
-    LabelKind, PortDirection, Scene, SceneFlag, SceneJunction, SceneLabel, ScenePart, SceneWire,
-    StyleNote, StyleNoteKind,
+    LabelKind, NamedSymbol, PinRef, PortDirection, ResolvedPin, Scene, SceneFlag, SceneJunction,
+    SceneLabel, ScenePart, SceneWire, StyleNote, StyleNoteKind,
 };
 use schematic_geometry::{
     Direction, FloatBox, GridBox, GridPoint, LabelLayout, PartPinLabel, Point, TextAnchor,
     Transform, Turn, WIRE_BRIDGE_RADIUS_GRID, display_device_class, layout_label, layout_part_text,
+    validate_symbol,
 };
 use symbol_rust_proto::ledare::schematic::{
     self as symbol_proto, Symbol, SymbolPin, path_segment, shape,
@@ -269,6 +271,142 @@ pub fn report_style_notes(scene: &Scene, out: &mut impl io::Write) -> io::Result
         writeln!(out, "{}", format_style_note(&scene.source_path, note))?;
     }
     Ok(())
+}
+
+/// Returns true if `scene` is completely empty (as produced for an unported
+/// ASCII `drawing` `.schi` block that has no geometry scene).
+pub fn is_empty_scene(scene: &Scene) -> bool {
+    scene.module.is_empty()
+        && scene.parts.is_empty()
+        && scene.wires.is_empty()
+        && scene.labels.is_empty()
+        && scene.flags.is_empty()
+}
+
+/// Wraps a standalone block [`Symbol`] into a single-part [`Scene`] suitable
+/// for rendering `<block>_<pdk>_symbol.svg` and `.png`
+/// (proposals/schematic_geometry.md, "The build").
+///
+/// The symbol is validated, placed cleanly on the positive grid at `turn = 0`
+/// and `flip = false` with the block's name above it. When none of the
+/// symbol's pins carry an interior outline label (as for custom `drawn(...)`
+/// symbols), external net labels are attached to each pin so every port name
+/// is visible in the preview.
+pub fn symbol_preview_scene(symbol: &Symbol, module: &str) -> Result<Scene, RenderError> {
+    if let Err(errs) = validate_symbol(symbol, None) {
+        let msgs: Vec<String> = errs.into_iter().map(|e| e.message).collect();
+        return Err(RenderError::new(format!(
+            "invalid symbol: {}",
+            msgs.join("; ")
+        )));
+    }
+    let display_name = if module.is_empty() { "symbol" } else { module };
+    let base_box = GridBox::from_proto(
+        symbol
+            .r#box
+            .as_option()
+            .ok_or_else(|| RenderError::new("symbol is missing `box`"))?,
+    );
+    let base_tr = GridBox::from_proto(
+        symbol
+            .text_room
+            .as_option()
+            .ok_or_else(|| RenderError::new("symbol is missing `text_room`"))?,
+    );
+    let min_x = base_box.min_x.min(base_tr.min_x);
+    let min_y = base_box.min_y.min(base_tr.min_y);
+    let at_x = 4i64.saturating_sub(i64::from(min_x)).max(4);
+    let at_y = 4i64.saturating_sub(i64::from(min_y)).max(4);
+    let at = GridPoint::new(
+        i32::try_from(at_x).map_err(|_| RenderError::new("symbol x overflows grid"))?,
+        i32::try_from(at_y).map_err(|_| RenderError::new("symbol y overflows grid"))?,
+    );
+    let tf = Transform::new(at, false, Turn::D0);
+    let box_world = tf
+        .apply_box(base_box)
+        .ok_or_else(|| RenderError::new("symbol box overflows grid"))?;
+    let tr_world = tf
+        .apply_box(base_tr)
+        .ok_or_else(|| RenderError::new("symbol text_room overflows grid"))?;
+
+    let show_external_pin_labels =
+        !symbol.pins.is_empty() && symbol.pins.iter().all(|pin| !pin.has_label);
+    let mut resolved_pins = Vec::with_capacity(symbol.pins.len());
+    let mut labels = Vec::new();
+    for pin in &symbol.pins {
+        let local_at = GridPoint::from_proto(
+            pin.at
+                .as_option()
+                .ok_or_else(|| RenderError::new(format!("pin `{}` is missing `at`", pin.name)))?,
+        );
+        let dir = pin
+            .direction
+            .as_known()
+            .and_then(Direction::from_proto)
+            .ok_or_else(|| RenderError::new(format!("pin `{}` has invalid direction", pin.name)))?;
+        let world_at = tf
+            .apply_grid(local_at)
+            .ok_or_else(|| RenderError::new(format!("pin `{}` overflows grid", pin.name)))?;
+        resolved_pins.push(ResolvedPin {
+            name: pin.name.clone(),
+            at: MessageField::some(world_at.to_proto()),
+            direction: EnumValue::from(dir.to_proto()),
+            net: pin.name.clone(),
+            ..Default::default()
+        });
+        if show_external_pin_labels {
+            let inside = box_world.strictly_contains(world_at);
+            let label_at = if inside {
+                box_world.ray_to_edge(world_at, dir)
+            } else {
+                world_at
+            };
+            labels.push(SceneLabel {
+                net: pin.name.clone(),
+                at: MessageField::some(label_at.to_proto()),
+                kind: EnumValue::from(LabelKind::NET),
+                side: EnumValue::from(dir.to_proto()),
+                pin: MessageField::some(PinRef {
+                    part: display_name.to_string(),
+                    pin: pin.name.clone(),
+                    ..Default::default()
+                }),
+                stub_from: if inside {
+                    MessageField::some(world_at.to_proto())
+                } else {
+                    MessageField::none()
+                },
+                has_stub: inside,
+                elbow: false,
+                ..Default::default()
+            });
+        }
+    }
+
+    let sym_id = format!("module:{display_name}");
+    Ok(Scene {
+        module: display_name.to_string(),
+        doc: format!("Symbol preview for `{display_name}`."),
+        symbols: vec![NamedSymbol {
+            id: sym_id.clone(),
+            symbol: MessageField::some(symbol.clone()),
+            ..Default::default()
+        }],
+        parts: vec![ScenePart {
+            name: display_name.to_string(),
+            kind: "instance".to_string(),
+            symbol_id: sym_id,
+            at: MessageField::some(at.to_proto()),
+            flip: false,
+            turn: 0,
+            r#box: MessageField::some(box_world.to_proto()),
+            text_room: MessageField::some(tr_world.to_proto()),
+            pins: resolved_pins,
+            ..Default::default()
+        }],
+        labels,
+        ..Default::default()
+    })
 }
 
 /// Renders `scene` into a deterministic, self-contained SVG document string.
@@ -3026,5 +3164,55 @@ mod tests {
         });
         let svg = render_svg(&scene, &SvgOptions::default()).expect("renders");
         assert!(svg.contains("flag:input") || svg.contains(r#"data-port="in""#));
+    }
+
+    #[test]
+    fn symbol_preview_scene_renders_outline_and_drawn_symbols() {
+        let ports = vec![
+            schematic_geometry::PortSpec::new(
+                "vin",
+                schematic_geometry::PortDirection::Input,
+                schematic_geometry::PortRole::Signal,
+            ),
+            schematic_geometry::PortSpec::new(
+                "vout",
+                schematic_geometry::PortDirection::Output,
+                schematic_geometry::PortRole::Signal,
+            ),
+        ];
+        let sym = schematic_geometry::default_box(&ports).expect("default box");
+        let preview = symbol_preview_scene(&sym, "stage").expect("preview scene");
+        assert!(!is_empty_scene(&preview));
+        assert!(is_empty_scene(&Scene::default()));
+        assert!(preview.labels.is_empty());
+        let svg = render_svg(&preview, &SvgOptions::default()).expect("renders outline preview");
+        assert!(svg.contains(r#"data-part="stage""#));
+        assert!(svg.contains("vin"));
+        assert!(svg.contains("vout"));
+
+        let drawn_sym = schematic_geometry::drawn(
+            GridPoint::new(-3, -2),
+            GridPoint::new(3, 2),
+            &[
+                schematic_geometry::SymbolPinSpec::new("a", GridPoint::new(-3, 0), "left"),
+                schematic_geometry::SymbolPinSpec::new("y", GridPoint::new(3, 0), "right"),
+                schematic_geometry::SymbolPinSpec::new("vdd", GridPoint::new(0, -1), "up"),
+            ],
+            r#"<polygon points="-2,-2 -2,2 2,0" class="outline"/>"#,
+            Some(&["a", "y", "vdd"]),
+        )
+        .expect("drawn sym");
+        let drawn_preview = symbol_preview_scene(&drawn_sym, "inv").expect("drawn preview");
+        assert_eq!(drawn_preview.labels.len(), 3);
+        assert!(
+            drawn_preview
+                .labels
+                .iter()
+                .any(|l| l.net == "vdd" && l.has_stub)
+        );
+        let drawn_svg =
+            render_svg(&drawn_preview, &SvgOptions::default()).expect("renders drawn preview");
+        assert!(drawn_svg.contains(r#"data-part="inv""#));
+        assert!(drawn_svg.contains("vdd"));
     }
 }

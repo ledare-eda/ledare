@@ -1,27 +1,19 @@
 //! Printing: a [`Document`]'s canonical text (proposals/done/schematic_format.md,
-//! "The front end", `schi_fmt`).
+//! "The front end", `schi_fmt`; proposals/schematic_geometry.md, "The formatter").
 //!
 //! The document becomes a tree of calls, lists, dicts and formulas, each of
 //! which is printed on one line where it fits in [`WIDTH`] characters, and
 //! else broken after its opening bracket, one element a line with a
 //! trailing comma. `schematic(...)` is always broken, and so are its
-//! `ports`, `parts`, `intents` and `requires`, the last two left out where
-//! they are empty.
+//! `ports`, `parts`, `wires`, `labels`, `intents` and `requires`, the optional
+//! ones left out where they are empty.
 //!
 //! The formulas come first, one a line, then a blank line, then
-//! `schematic(...)`, its keywords in the order `ports`, `drawing`, `parts`,
-//! `intents`, `requires`, `doc`; each word's keywords in its signature's
-//! order, the vocabulary's table's, then `when`, then `doc`, and a literal
-//! keyword whose value is its table's default left out, as it says nothing.
-//! `parts` and `intents` keep the author's order. A formula is printed as
-//! the crate `formulas` prints it, a table's keys in alphabetical order, and
-//! a `when` as the formula that it is written as; a string as JSON writes
-//! it, on one line however long; the drawing as it is, raw
-//! (`file_drawing::print`), one string where it is one sheet with neither a
-//! `when` nor a doc, and else a list of sheets, each `sheet(...)` always
-//! broken, as a drawing holds lines; and prose as a `"""` block wrapped at
-//! its words where it doesn't fit on its line or holds a paragraph break,
-//! and where the block reads back as the string exactly (prose.rs).
+//! `schematic(...)`, its keywords in the order `ports`, `symbol`, `drawing`,
+//! `parts`, `wires`, `labels`, `intents`, `requires`, `doc`; each word's
+//! keywords in its signature's order, the vocabulary's table's, then geometry
+//! keywords (`at`, `flip`, `turn`), then `when`, then `doc`, and a literal
+//! keyword whose value is its default left out, as it says nothing.
 
 use formulas::print::{Page, quote};
 use schematic_words::Keyword;
@@ -67,6 +59,35 @@ pub fn print(document: &Document) -> String {
     text
 }
 
+/// Canonical single-line formula text for a device's sizing (used for
+/// `ScenePart.size_formula`).
+pub(crate) fn sizing_formula(sizing: &Sizing) -> String {
+    match sizing {
+        Sizing::Keywords(sizes) => sizes
+            .iter()
+            .map(|(size, node)| format!("{} = {}", size.keyword(), formulas::print::text(node)))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Sizing::Size { size, copies } => {
+            let base = written(size, size.fields.len());
+            match copies {
+                Some(c) => format!("{base}, copies = {}", formulas::print::text(c)),
+                None => base,
+            }
+        }
+        Sizing::DummySwitch {
+            switch,
+            ratio: given,
+            ..
+        } => format!(
+            "{}({}, {})",
+            schematic_words::DUMMY_SWITCH_SIZE.word,
+            written(switch, switch.fields.len()),
+            flat(&ratio(given))
+        ),
+    }
+}
+
 /// What the printer lays out.
 enum P {
     /// `word(args, keyword = value)`, broken even where it fits if `force`.
@@ -78,8 +99,11 @@ enum P {
     },
     /// `[items]`, broken even where it fits if `force`.
     List { items: Vec<P>, force: bool },
-    /// `{key: value}`, always broken.
-    Dict(Vec<(String, P)>),
+    /// `{key: value}`, broken even where it fits if `force`.
+    Dict {
+        entries: Vec<(String, P)>,
+        force: bool,
+    },
     /// A formula.
     Formula(Node),
     /// A name, a literal or the drawing, which is never broken.
@@ -87,22 +111,59 @@ enum P {
     /// Prose: `"..."`, or a `"""` block where it is wrap-safe and doesn't fit
     /// on its line or holds a paragraph break.
     Prose(String),
+    /// SVG artwork: a `r"""..."""` block indented to its parent where lossless,
+    /// else `"..."`.
+    Art(String),
 }
 
 fn width(line: &str) -> usize {
     line.chars().count()
 }
 
-/// Whether `p` holds prose whose block is of paragraphs, which no line
-/// holds: so `p` is broken, as is everything that holds it.
-fn paragraphs(p: &P) -> bool {
+/// Whether `art` can be printed losslessly as an indented `r"""..."""` block
+/// that `read::dedent_art` recovers byte-for-byte.
+pub(crate) fn art_block_safe(art: &str) -> bool {
+    if art.is_empty()
+        || art.contains('\r')
+        || art.contains("\"\"\"")
+        || art.ends_with('"')
+        || art.ends_with('\\')
+    {
+        return false;
+    }
+    let lines: Vec<&str> = art.split('\n').collect();
+    let Some(first) = lines.first() else {
+        return false;
+    };
+    let Some(last) = lines.last() else {
+        return false;
+    };
+    if first.trim().is_empty() || last.trim().is_empty() {
+        return false;
+    }
+    // Every empty line must be strictly empty (no spaces), and at least one
+    // non-empty line must start at column 0 so dedenting recovers the exact
+    // leading indentation of all lines.
+    if lines.iter().any(|l| !l.is_empty() && l.trim().is_empty()) {
+        return false;
+    }
+    lines
+        .iter()
+        .filter(|l| !l.is_empty())
+        .any(|l| !l.starts_with([' ', '\t']))
+}
+
+/// Whether `p` holds multiline prose or artwork that no single line holds: so
+/// `p` is broken, as is everything that holds it.
+fn must_break(p: &P) -> bool {
     match p {
         P::Call { args, keywords, .. } => {
-            args.iter().any(paragraphs) || keywords.iter().any(|(_, value)| paragraphs(value))
+            args.iter().any(must_break) || keywords.iter().any(|(_, value)| must_break(value))
         }
-        P::List { items, .. } => items.iter().any(paragraphs),
-        P::Dict(entries) => entries.iter().any(|(_, value)| paragraphs(value)),
+        P::List { items, .. } => items.iter().any(must_break),
+        P::Dict { entries, .. } => entries.iter().any(|(_, value)| must_break(value)),
         P::Prose(value) => prose::wrap_safe(value) && value.contains("\n\n"),
+        P::Art(value) => art_block_safe(value),
         P::Formula(_) | P::Text(_) => false,
     }
 }
@@ -112,9 +173,9 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str, force: bool) -> Vec<Stri
     let force = force
         || matches!(
             p,
-            P::Call { force: true, .. } | P::List { force: true, .. } | P::Dict(_)
+            P::Call { force: true, .. } | P::List { force: true, .. } | P::Dict { force: true, .. }
         )
-        || paragraphs(p);
+        || must_break(p);
     let one = format!("{indent}{prefix}{}{suffix}", flat(p));
     if !force && width(&one) <= WIDTH {
         return vec![one];
@@ -145,7 +206,7 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str, force: bool) -> Vec<Stri
             lines.push(format!("{indent}]{suffix}"));
             lines
         }
-        P::Dict(entries) => {
+        P::Dict { entries, .. } => {
             let mut lines = vec![format!("{indent}{prefix}{{")];
             for (key, value) in entries {
                 lines.extend(fmt(value, &inner, &format!("{key}: "), ",", false));
@@ -158,7 +219,19 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str, force: bool) -> Vec<Stri
         // Prose that doesn't fit on its line or holds a paragraph break,
         // where its block reads back as it.
         P::Prose(value) if prose::wrap_safe(value) => prose::block(value, indent, prefix, suffix),
-        P::Text(_) | P::Prose(_) => vec![one],
+        P::Art(value) if art_block_safe(value) => {
+            let mut lines = vec![format!("{indent}{prefix}r\"\"\"")];
+            for line in value.split('\n') {
+                if line.is_empty() {
+                    lines.push(String::new());
+                } else {
+                    lines.push(format!("{inner}{line}"));
+                }
+            }
+            lines.push(format!("{indent}\"\"\"{suffix}"));
+            lines
+        }
+        P::Text(_) | P::Prose(_) | P::Art(_) => vec![one],
     }
 }
 
@@ -183,7 +256,7 @@ fn flat(p: &P) -> String {
             "[{}]",
             items.iter().map(flat).collect::<Vec<_>>().join(", ")
         ),
-        P::Dict(entries) => format!(
+        P::Dict { entries, .. } => format!(
             "{{{}}}",
             entries
                 .iter()
@@ -193,12 +266,20 @@ fn flat(p: &P) -> String {
         ),
         P::Formula(node) => formulas::print::text(node),
         P::Text(text) => text.clone(),
-        P::Prose(value) => quote(value),
+        P::Prose(value) | P::Art(value) => quote(value),
     }
 }
 
 fn string(value: &Spanned<String>) -> P {
     P::Text(quote(&value.value))
+}
+
+fn point(pt: Point) -> P {
+    P::Text(format!("({}, {})", pt.x, pt.y))
+}
+
+fn pin_ref(pin: &PinRef) -> P {
+    P::Text(quote(&format!("{}.{}", pin.part, pin.pin)))
 }
 
 fn names(names: &[Spanned<String>]) -> P {
@@ -271,27 +352,146 @@ fn path(path: &Path) -> P {
     P::Text(written(path, path.fields.len()))
 }
 
+fn outline_slots(slots: &[OutlineSlot]) -> P {
+    P::List {
+        items: slots
+            .iter()
+            .map(|slot| match &slot.port {
+                Some(name) => P::Text(quote(name)),
+                None => P::Text("None".to_string()),
+            })
+            .collect(),
+        force: false,
+    }
+}
+
+fn block_symbol(symbol: &BlockSymbol) -> P {
+    match symbol {
+        BlockSymbol::Outline(outline) => {
+            let mut keywords = Vec::new();
+            if !outline.left.is_empty() {
+                keywords.push(("left", outline_slots(&outline.left)));
+            }
+            if !outline.right.is_empty() {
+                keywords.push(("right", outline_slots(&outline.right)));
+            }
+            if !outline.top.is_empty() {
+                keywords.push(("top", outline_slots(&outline.top)));
+            }
+            if !outline.bottom.is_empty() {
+                keywords.push(("bottom", outline_slots(&outline.bottom)));
+            }
+            if let Some(size) = &outline.size {
+                keywords.push((
+                    "size",
+                    P::Text(format!("({}, {})", size.value.0, size.value.1)),
+                ));
+            }
+            if !outline.names.is_empty() {
+                keywords.push((
+                    "names",
+                    P::Dict {
+                        entries: outline
+                            .names
+                            .iter()
+                            .map(|(k, v)| (quote(&k.value), string(v)))
+                            .collect(),
+                        force: false,
+                    },
+                ));
+            }
+            if let Some(label) = &outline.label {
+                keywords.push(("label", string(label)));
+            }
+            if let Some(art) = &outline.art {
+                keywords.push(("art", P::Art(art.value.clone())));
+            }
+            P::Call {
+                word: outline.kind.word(),
+                args: Vec::new(),
+                keywords,
+                force: true,
+            }
+        }
+        BlockSymbol::Drawn(drawn) => {
+            let box_text = P::Text(format!(
+                "(({}, {}), ({}, {}))",
+                drawn.box_min.x, drawn.box_min.y, drawn.box_max.x, drawn.box_max.y
+            ));
+            let pins = P::Dict {
+                entries: drawn
+                    .pins
+                    .iter()
+                    .map(|pin| {
+                        (
+                            quote(&pin.name.value),
+                            call(
+                                "pin",
+                                vec![point(pin.at), string(&pin.direction)],
+                                Vec::new(),
+                            ),
+                        )
+                    })
+                    .collect(),
+                force: true,
+            };
+            P::Call {
+                word: "drawn",
+                args: Vec::new(),
+                keywords: vec![
+                    ("box", box_text),
+                    ("pins", pins),
+                    ("art", P::Art(drawn.art.value.clone())),
+                ],
+                force: true,
+            }
+        }
+    }
+}
+
 fn schematic(schematic: &Schematic) -> P {
-    let mut keywords = vec![
-        (
-            "ports",
+    let mut keywords = vec![(
+        "ports",
+        P::List {
+            items: schematic.ports.iter().map(port).collect(),
+            force: true,
+        },
+    )];
+    if let Some(symbol) = &schematic.symbol {
+        keywords.push(("symbol", block_symbol(symbol)));
+    }
+    if let Some(drawing) = &schematic.drawing {
+        keywords.push(("drawing", self::drawing(drawing)));
+    }
+    keywords.push((
+        "parts",
+        P::Dict {
+            entries: schematic
+                .parts
+                .iter()
+                .map(|part| (quote(&part.name.value), self::part(part)))
+                .collect(),
+            force: true,
+        },
+    ));
+    if !schematic.wires.is_empty() {
+        keywords.push((
+            "wires",
             P::List {
-                items: schematic.ports.iter().map(port).collect(),
+                items: schematic.wires.iter().map(wire).collect(),
                 force: true,
             },
-        ),
-        ("drawing", drawing(&schematic.drawing)),
-        (
-            "parts",
-            P::Dict(
-                schematic
-                    .parts
-                    .iter()
-                    .map(|part| (quote(&part.name.value), self::part(part)))
-                    .collect(),
-            ),
-        ),
-    ];
+        ));
+    }
+    if !schematic.labels.is_empty() {
+        keywords.push((
+            "labels",
+            P::List {
+                items: schematic.labels.iter().map(label).collect(),
+                force: true,
+            },
+        ));
+    }
     if !schematic.intents.is_empty() {
         keywords.push((
             "intents",
@@ -371,7 +571,14 @@ fn port(port: &Port) -> P {
             (keyword.name, value)
         })
         .collect();
-    let keywords = literals(port.word.keywords(), given);
+    let mut keywords = literals(port.word.keywords(), given);
+    if let Some(at) = &port.at {
+        let value = match at {
+            PortAt::Point(pt) => point(*pt),
+            PortAt::Pin(pin) => pin_ref(pin),
+        };
+        keywords.push(("at", value));
+    }
     call(
         port.word.word,
         vec![string(&port.name)],
@@ -379,10 +586,22 @@ fn port(port: &Port) -> P {
     )
 }
 
+fn push_placement(keywords: &mut Vec<(&'static str, P)>, placement: &Option<Placement>) {
+    if let Some(placement) = placement {
+        keywords.push(("at", point(placement.at)));
+        if placement.flip {
+            keywords.push(("flip", P::Text("True".to_string())));
+        }
+        if placement.turn != 0 {
+            keywords.push(("turn", P::Text(placement.turn.to_string())));
+        }
+    }
+}
+
 fn part(part: &Part) -> P {
     match &part.kind {
         PartKind::Device(device) => {
-            let keywords = match &device.sizing {
+            let mut keywords = match &device.sizing {
                 Sizing::Keywords(sizes) => sizes
                     .iter()
                     .map(|(size, node)| (size.keyword(), P::Formula(node.clone())))
@@ -408,18 +627,61 @@ fn part(part: &Part) -> P {
                     ),
                 )],
             };
+            push_placement(&mut keywords, &part.placement);
             call(
                 device.word.word,
                 vec![string(&device.class)],
                 with_when_and_doc(keywords, &part.when, &part.doc),
             )
         }
-        PartKind::Instance(instance) => call(
-            "instance",
-            vec![call("child", vec![string(&instance.child)], Vec::new())],
-            with_when_and_doc(Vec::new(), &part.when, &part.doc),
-        ),
+        PartKind::Instance(instance) => {
+            let mut keywords = Vec::new();
+            push_placement(&mut keywords, &part.placement);
+            call(
+                "instance",
+                vec![call("child", vec![string(&instance.child)], Vec::new())],
+                with_when_and_doc(keywords, &part.when, &part.doc),
+            )
+        }
     }
+}
+
+fn wire_step(step: &WireStep) -> P {
+    match step {
+        WireStep::Pin(pin) => pin_ref(pin),
+        WireStep::Port(name, _) => call("port", vec![string(name)], Vec::new()),
+        WireStep::Point(pt) => point(*pt),
+        WireStep::X(val, _) => call("x", vec![P::Text(val.value.to_string())], Vec::new()),
+        WireStep::Y(val, _) => call("y", vec![P::Text(val.value.to_string())], Vec::new()),
+    }
+}
+
+fn wire(wire: &Wire) -> P {
+    let steps = P::List {
+        items: wire.steps.iter().map(wire_step).collect(),
+        force: false,
+    };
+    call(
+        "wire",
+        vec![string(&wire.net), steps],
+        with_when_and_doc(Vec::new(), &wire.when, &wire.doc),
+    )
+}
+
+fn label(label: &Label) -> P {
+    let at = match &label.at {
+        LabelAt::Pin(pin) => pin_ref(pin),
+        LabelAt::Point(pt) => point(*pt),
+    };
+    let mut keywords = vec![("at", at)];
+    if let Some(side) = &label.side {
+        keywords.push(("side", P::Text(quote(side.value.as_str()))));
+    }
+    call(
+        "label",
+        vec![string(&label.net)],
+        with_when_and_doc(keywords, &label.when, &label.doc),
+    )
 }
 
 /// A preset's `electrical` and `without`, each where it says something.

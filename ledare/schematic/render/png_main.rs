@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use scene_rust_proto::ledare::schematic::Scene;
 use schematic_png::{DEFAULT_PNG_SIZE, PngOptions, render_scene_to_png, render_svg_to_png};
-use schematic_svg::{GridWindow, report_style_notes};
+use schematic_svg::{GridWindow, is_empty_scene, report_style_notes};
 
 const USAGE: &str = "\
 usage: schematic_png (--scene=<in.binpb> | --svg=<in.svg>) --out=<out.png> \
@@ -89,6 +89,14 @@ fn main() -> ExitCode {
                     return ExitCode::from(1);
                 }
             };
+            if is_empty_scene(&scene) {
+                eprintln!(
+                    "schematic_png: `{}` has no schematic geometry — this block still uses an \
+                     ASCII `drawing`; port it to geometry to render its schematic",
+                    path.display()
+                );
+                return ExitCode::from(1);
+            }
             match render_scene_to_png(
                 &scene,
                 &PngOptions {

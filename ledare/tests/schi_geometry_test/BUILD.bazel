@@ -1,0 +1,245 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_testonly = True)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+proto_library(
+    name = "schi_geometry_proto",
+    srcs = ["schi_geometry.proto"],
+    visibility = ["//ledare/tests/schi_geometry_test/ascii:__pkg__"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "schi_geometry_py_pb2",
+    visibility = ["//ledare/tests/schi_geometry_test/ascii:__pkg__"],
+    deps = [":schi_geometry_proto"],
+)
+
+ledare_block(
+    name = "stage",
+    parameters = {
+        pdk: {
+            "input": {
+                "l": {"nm": 500},
+                "w": {"um": 2},
+            },
+            "load_length": {"um": 10},
+        }
+        for pdk in _PDKS
+    },
+    parameters_type = "ledare.tests.schi_geometry_test.StageParameters",
+    schematic = "stage.schi",
+    spec = spec_of_data(
+        bench = "stage.bench",
+        descriptors = ":stage_descriptors",
+        parameters_type = "ledare.tests.schi_geometry_test.StageParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "stage.spec",
+        types = [],
+    ),
+    deps = [
+        ":schi_geometry_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "stage_long",
+    block = ":stage",
+    has_layout = False,
+    parameters = {pdk: {"load_length": {"um": 20}} for pdk in _PDKS},
+)
+
+ledare_block(
+    name = "chain",
+    children = {"stage": ":stage"},
+    parameters = {pdk: {} for pdk in _PDKS},
+    parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
+    schematic = "chain.schi",
+    spec = spec_of_data(
+        bench = "chain.bench",
+        descriptors = ":chain_descriptors",
+        parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "chain.spec",
+        types = [],
+    ),
+    deps = [":schi_geometry_py_pb2"],
+)
+
+block_info_test(
+    name = "chain_block_info_test",
+    block = "//ledare/tests/schi_geometry_test:chain",
+    children = {"stage": "//ledare/tests/schi_geometry_test:stage"},
+    children_circuits = {"stage": [
+        "%s=ledare/tests/schi_geometry_test/stage_%s_schematic_circuit.binpb" % (pdk, pdk)
+        for pdk in _PDKS
+    ]},
+    generator = "ledare.tests.schi_geometry_test.chain:chain",
+    parameters_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
+    processes = _PDKS,
+    requirements_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    script = "ledare/tests/schi_geometry_test/chain.schi",
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ledare/tests/schi_geometry_test/chain.py",
+        "ledare/tests/schi_geometry_test/stage.py",
+    ],
+    spec = "ledare.spec.data_spec:_main/ledare/tests/schi_geometry_test/chain_hooks_spec.binpb",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":chain",
+)
+
+filegroup(
+    name = "stage_sky130A_symbol",
+    srcs = [":stage_sky130A_schematic_circuit"],
+    output_group = "symbol",
+)
+
+filegroup(
+    name = "stage_sky130A_scene",
+    srcs = [":stage_sky130A_schematic_circuit"],
+    output_group = "scene",
+)
+
+filegroup(
+    name = "chain_sky130A_scene",
+    srcs = [":chain_sky130A_schematic_circuit"],
+    output_group = "scene",
+)
+
+descriptor_set(
+    name = "stage_descriptors",
+    deps = [
+        ":schi_geometry_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+descriptor_set(
+    name = "chain_descriptors",
+    deps = [
+        ":schi_geometry_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+py_test(
+    name = "geometry_test",
+    size = "small",
+    srcs = ["geometry_test.py"],
+    args = [
+        "--stage-geom-schi=$(rlocationpath stage.schi)",
+        "--stage-ascii-schi=$(rlocationpath //ledare/tests/schi_geometry_test/ascii:stage_schi)",
+        "--chain-geom-schi=$(rlocationpath chain.schi)",
+        "--chain-ascii-schi=$(rlocationpath //ledare/tests/schi_geometry_test/ascii:chain_schi)",
+        "--stage-descriptors=$(rlocationpath :stage_descriptors)",
+        "--chain-descriptors=$(rlocationpath :chain_descriptors)",
+        "--stage-sky130A-params=$(rlocationpath :stage_sky130A_parameters.binpb)",
+        "--chain-sky130A-params=$(rlocationpath :chain_sky130A_parameters.binpb)",
+        "--sky130A-pdk-descriptor=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--stage-sky130A-symbol=$(rlocationpath :stage_sky130A_symbol)",
+        "--stage-sky130A-scene=$(rlocationpath :stage_sky130A_scene)",
+        "--chain-sky130A-scene=$(rlocationpath :chain_sky130A_scene)",
+        "--ascii-stage-sky130A-scene=$(rlocationpath //ledare/tests/schi_geometry_test/ascii:stage_sky130A_scene)",
+        "--schi-convert=$(rlocationpath //ledare/schematic/format:schi_convert)",
+        "--schi-declarations=$(rlocationpath //ledare/schematic/format:schi_declarations)",
+        "--schi-fmt=$(rlocationpath //ledare/schematic/format:schi_fmt)",
+        "--schi-places=$(rlocationpath //ledare/schematic/format:schi_places)",
+        "--schi-shift=$(rlocationpath //ledare/schematic/format:schi_shift)",
+        "--script-circuit=$(rlocationpath //ledare/schematic/procedural:script_circuit)",
+        "--schematic-svg=$(rlocationpath //ledare/schematic/render:schematic_svg)",
+        "--stage-render-files",
+        "$(rlocationpaths :stage_sky130A_schematic_render)",
+        "--stage-long-render-files",
+        "$(rlocationpaths :stage_long_sky130A_schematic_render)",
+        "--chain-render-files",
+        "$(rlocationpaths :chain_sky130A_schematic_render)",
+        "--golden-stage-svg=$(rlocationpath golden/stage_sky130A_schematic.svg)",
+        "--golden-stage-symbol-svg=$(rlocationpath golden/stage_sky130A_symbol.svg)",
+        "--golden-chain-svg=$(rlocationpath golden/chain_sky130A_schematic.svg)",
+        "--golden-chain-symbol-svg=$(rlocationpath golden/chain_sky130A_symbol.svg)",
+    ] + [
+        "--circuit-pair=stage:%s:$(rlocationpath :stage_%s_schematic_circuit.binpb):$(rlocationpath //ledare/tests/schi_geometry_test/ascii:stage_%s_schematic_circuit.binpb)" % (pdk, pdk, pdk)
+        for pdk in _PDKS
+    ] + [
+        "--images-pair=stage:%s:$(rlocationpath :stage_%s_net_images.binpb):$(rlocationpath //ledare/tests/schi_geometry_test/ascii:stage_%s_net_images.binpb)" % (pdk, pdk, pdk)
+        for pdk in _PDKS
+    ] + [
+        "--circuit-pair=chain:%s:$(rlocationpath :chain_%s_schematic_circuit.binpb):$(rlocationpath //ledare/tests/schi_geometry_test/ascii:chain_%s_schematic_circuit.binpb)" % (pdk, pdk, pdk)
+        for pdk in _PDKS
+    ] + [
+        "--images-pair=chain:%s:$(rlocationpath :chain_%s_net_images.binpb):$(rlocationpath //ledare/tests/schi_geometry_test/ascii:chain_%s_net_images.binpb)" % (pdk, pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = [
+        "chain.schi",
+        "golden/chain_sky130A_schematic.svg",
+        "golden/chain_sky130A_symbol.svg",
+        "golden/stage_sky130A_schematic.svg",
+        "golden/stage_sky130A_symbol.svg",
+        "stage.schi",
+        ":chain_descriptors",
+        ":chain_sky130A_parameters.binpb",
+        ":chain_sky130A_scene",
+        ":chain_sky130A_schematic_render",
+        ":stage_descriptors",
+        ":stage_long_sky130A_schematic_render",
+        ":stage_sky130A_parameters.binpb",
+        ":stage_sky130A_scene",
+        ":stage_sky130A_schematic_render",
+        ":stage_sky130A_symbol",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/schematic/format:schi_convert",
+        "//ledare/schematic/format:schi_declarations",
+        "//ledare/schematic/format:schi_fmt",
+        "//ledare/schematic/format:schi_places",
+        "//ledare/schematic/format:schi_shift",
+        "//ledare/schematic/procedural:script_circuit",
+        "//ledare/schematic/render:schematic_svg",
+        "//ledare/tests/schi_geometry_test/ascii:chain_schi",
+        "//ledare/tests/schi_geometry_test/ascii:stage_schi",
+        "//ledare/tests/schi_geometry_test/ascii:stage_sky130A_scene",
+    ] + [
+        ":%s_%s_%s" % (block, pdk, suffix)
+        for block in [
+            "chain",
+            "stage",
+        ]
+        for pdk in _PDKS
+        for suffix in [
+            "net_images.binpb",
+            "schematic_circuit.binpb",
+        ]
+    ] + [
+        "//ledare/tests/schi_geometry_test/ascii:%s_%s_%s" % (block, pdk, suffix)
+        for block in [
+            "chain",
+            "stage",
+        ]
+        for pdk in _PDKS
+        for suffix in [
+            "net_images.binpb",
+            "schematic_circuit.binpb",
+        ]
+    ],
+    deps = [
+        "@rules_python//python/runfiles",
+    ],
+)

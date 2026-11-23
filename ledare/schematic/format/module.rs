@@ -34,13 +34,13 @@ use crate::variant::Present;
 pub(crate) type Pins = Vec<Vec<(String, String)>>;
 
 /// `when` as written, `dummies and not wide`.
-fn written(when: &When) -> String {
+pub(crate) fn written_when(when: &When) -> String {
     formulas::print::text(&when.node())
 }
 
 /// `items` as a reader reads a list of them: "`a`", "`a` and `b`", "`a`,
 /// `b` and `c`".
-fn listed<S: AsRef<str>>(items: &[S]) -> String {
+pub(crate) fn listed<S: AsRef<str>>(items: &[S]) -> String {
     let quoted: Vec<String> = items
         .iter()
         .map(|item| format!("`{}`", item.as_ref()))
@@ -187,7 +187,7 @@ fn label_at(drawn: &Sheets, net: &str) -> Option<At> {
 
 /// `sheet` where it stands in the file `text`, as `file_drawing` places a
 /// drawing.
-fn placed<'s>(text: &str, sheet: &'s Sheet) -> Drawn<'s> {
+pub(crate) fn placed_sheet<'s>(text: &str, sheet: &'s Sheet) -> Drawn<'s> {
     let (line, column) = line_and_column(text, sheet.range.start as usize);
     Drawn {
         text: &sheet.text,
@@ -201,25 +201,25 @@ fn placed<'s>(text: &str, sheet: &'s Sheet) -> Drawn<'s> {
 }
 
 /// Why the part `part`, which exists, isn't in the variant's drawing: drawn
-/// on a sheet of `schematic` that doesn't exist, whose `when` it names, or
+/// on a sheet of `drawing` that doesn't exist, whose `when` it names, or
 /// drawn nowhere. Each sheet that doesn't exist is parsed alone, with
 /// `pin_names`, for its elements.
 fn undrawn(
     text: &str,
-    schematic: &Schematic,
+    drawing: &Drawing,
     present: &Present,
     pin_names: &PinNames,
     part: &Part,
 ) -> String {
     let name = &part.name.value;
-    let absent = schematic.drawing.sheets.iter().filter(|sheet| {
+    let absent = drawing.sheets.iter().filter(|sheet| {
         !present
             .sheets
             .iter()
             .any(|present| std::ptr::eq(*present, *sheet))
     });
     for sheet in absent {
-        let drawn = placed(text, sheet).parse(pin_names);
+        let drawn = placed_sheet(text, sheet).parse(pin_names);
         if let (Ok(drawn), Some(when)) = (drawn, &sheet.when)
             && drawn.elements.iter().any(|element| element.name == *name)
         {
@@ -227,7 +227,7 @@ fn undrawn(
                 "`{name}` is drawn on a sheet that doesn't exist in this variant, as its `when`, \
                  `{}`, fails: draw it on a sheet that exists wherever the part does, or give the \
                  part that `when` too",
-                written(when)
+                written_when(when)
             );
         }
     }
@@ -285,12 +285,15 @@ pub(crate) fn draw(
     if !failures.is_empty() {
         return Err(failures);
     }
-    let drawing = &schematic.drawing;
+    let drawing = schematic
+        .drawing
+        .as_ref()
+        .expect("module::draw is called on ASCII schematics with a `drawing`");
     let drawn = Sheets::new(
         present
             .sheets
             .iter()
-            .map(|sheet| placed(text, sheet))
+            .map(|sheet| placed_sheet(text, sheet))
             .collect(),
     );
     let connectivity = match drawn.parse(&pin_names) {
@@ -314,7 +317,7 @@ pub(crate) fn draw(
         if !elements.contains_key(part.name.value.as_str()) {
             failures.push(Diagnostic::new(
                 part.range,
-                undrawn(text, schematic, present, &pin_names, part),
+                undrawn(text, drawing, present, &pin_names, part),
             ));
         }
     }
@@ -347,7 +350,7 @@ pub(crate) fn draw(
                     "`{}` is drawn, and its part doesn't exist in this variant, as its `when`, \
                      `{}`, fails: draw it on a sheet of that `when`",
                     element.name,
-                    written(when)
+                    written_when(when)
                 ),
             ));
             continue;
@@ -431,7 +434,7 @@ pub(crate) fn draw(
         labelled: &labelled,
         elements: &elements,
     };
-    failures.extend(nets(schematic, present, &parsed, &pins, &absent));
+    failures.extend(nets(schematic, drawing, present, &parsed, &pins, &absent));
     failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
     if failures.is_empty() {
         Ok(pins)
@@ -463,6 +466,7 @@ struct Parsed<'a> {
 /// `absent`, with its `when`.
 fn nets(
     schematic: &Schematic,
+    drawing: &Drawing,
     present: &Present,
     drawn: &Parsed,
     pins: &Pins,
@@ -504,7 +508,7 @@ fn nets(
     };
     for (net, pins) in &on {
         if !ports.contains(net) && pins.len() == 1 {
-            let at = pins[0].at.map_or(schematic.drawing.range, range);
+            let at = pins[0].at.map_or(drawing.range, range);
             failures.push(Diagnostic::new(
                 at,
                 format!(
@@ -516,7 +520,6 @@ fn nets(
             ));
         }
     }
-    let drawing = &schematic.drawing;
     for label in drawn.labelled {
         if !ports.contains(label) && !on.contains_key(label) {
             let at = label_at(drawn.sheets, label).map_or(drawing.range, range);
@@ -551,6 +554,29 @@ fn nets(
             ));
         }
     }
+    failures.extend(check_intents(schematic, present, pins, absent));
+    failures
+}
+
+/// Checks that every part and net named by a present intent belongs to the
+/// module, with a `when` hint when a named part is absent in this variant.
+pub(crate) fn check_intents(
+    schematic: &Schematic,
+    present: &Present,
+    pins: &Pins,
+    absent: &BTreeMap<&str, &When>,
+) -> Vec<Diagnostic> {
+    let mut failures = Vec::new();
+    let ports: BTreeSet<&str> = schematic
+        .ports
+        .iter()
+        .map(|port| port.name.value.as_str())
+        .collect();
+    let connected: BTreeSet<&str> = pins
+        .iter()
+        .flat_map(|part_pins| part_pins.iter().map(|(_, net)| net.as_str()))
+        .chain(ports)
+        .collect();
     let parts: BTreeSet<&str> = present
         .parts
         .iter()
@@ -566,7 +592,7 @@ fn nets(
                     format!(
                         "`{word}` names `{name}`, which doesn't exist in this variant, as its \
                          `when`, `{}`, fails: give the intent that `when` too",
-                        written(when)
+                        written_when(when)
                     ),
                 ));
             } else if !parts.contains(name) {

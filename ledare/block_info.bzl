@@ -58,7 +58,9 @@ a parent with a layout, else empty; `circuits`, a dict from each of its
 processes to the File of its circuit from its schematic there, which the
 host's action of the parent's script reads (from the child's
 `name_<pdk>_schematic_circuit`), for a parent whose schematic is a script,
-else empty; its use, `spec`, `requirements_files`, `layout` and
+else empty; `symbols`, a dict from each of its processes to the File of
+its schematic symbol (`name_<pdk>_symbol.binpb`) where the child is a
+`.schi` block, else empty (never its `scene`); its use, `spec`, `requirements_files`, `layout` and
 `unchecked`, which the children test reads (`cooler`); and its
 `known_violations`, which the parent's electromigration test reads (its
 report action, the children alone, which say whose cells hold its wires);

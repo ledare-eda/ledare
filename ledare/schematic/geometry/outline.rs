@@ -66,6 +66,9 @@ pub struct OutlineSpec {
     pub size: Option<(i32, i32)>,
     /// Optional display-name overrides per port (`""` suppresses the label).
     pub names: BTreeMap<String, String>,
+    /// Optional bold interior block label (e.g. `"BUF"`, `"MUX"`, `"A"`),
+    /// centered inside the outline body.
+    pub label: Option<String>,
     /// Optional SVG artwork overlay placed relative to the outline's center.
     pub art: Option<String>,
 }
@@ -104,11 +107,27 @@ pub fn build_outline(
     let port_set: BTreeSet<&str> = port_names.iter().copied().collect();
 
     // Check `names` overrides refer only to declared ports.
-    for name in spec.names.keys() {
+    for (name, display) in &spec.names {
         if !port_set.contains(name.as_str()) {
             errors.push(SymbolError::new(format!(
                 "outline `names` entry `{name}` is not a port of the block"
             )));
+        }
+        if let Some(ch) = display
+            .chars()
+            .find(|&c| c.is_control() || !crate::symbols::is_valid_xml_char(c))
+        {
+            if ch.is_control() {
+                errors.push(SymbolError::new(format!(
+                    "outline `names` display text for `{name}` must not contain control characters"
+                )));
+            } else {
+                errors.push(SymbolError::new(format!(
+                    "outline `names` display text for `{name}` contains character U+{:04X}, which \
+                     is invalid in XML 1.0",
+                    ch as u32
+                )));
+            }
         }
     }
 
@@ -183,6 +202,29 @@ pub fn build_outline(
     } else {
         (4, 4)
     };
+
+    // Validate optional interior block label.
+    if let Some(label) = &spec.label {
+        if label.trim().is_empty() {
+            errors.push(SymbolError::new(
+                "outline `label` must not be empty or blank",
+            ));
+        } else if let Some(ch) = label
+            .chars()
+            .find(|&c| c.is_control() || !crate::symbols::is_valid_xml_char(c))
+        {
+            if ch.is_control() {
+                errors.push(SymbolError::new(
+                    "outline `label` must not contain control characters",
+                ));
+            } else {
+                errors.push(SymbolError::new(format!(
+                    "outline `label` contains character U+{:04X}, which is invalid in XML 1.0",
+                    ch as u32
+                )));
+            }
+        }
+    }
 
     // Parse optional artwork overlay.
     let parsed_art = match &spec.art {
@@ -432,12 +474,29 @@ pub fn build_outline(
     // Append optional artwork overlay on top of the outline.
     shapes.extend(parsed_art.shapes);
 
+    let mut texts = Vec::new();
+    if let Some(label) = &spec.label {
+        let label_x = match spec.kind {
+            OutlineKind::Box | OutlineKind::Trapezoid => 0.0,
+            OutlineKind::Triangle => clean_zero(-(hw_f - 1.0) * 0.2),
+        };
+        texts.push(proto::SymbolText {
+            x: label_x,
+            y: 0.0,
+            anchor: EnumValue::from(TextAnchor::Middle.to_proto()),
+            text: label.clone(),
+            css_class: "label".to_string(),
+            ..Default::default()
+        });
+    }
+    texts.extend(parsed_art.texts);
+
     let symbol = proto::Symbol {
         r#box: MessageField::some(grid_box.to_proto()),
         text_room: MessageField::some(text_room.to_proto()),
         pins,
         shapes,
-        texts: parsed_art.texts,
+        texts,
         ..Default::default()
     };
 

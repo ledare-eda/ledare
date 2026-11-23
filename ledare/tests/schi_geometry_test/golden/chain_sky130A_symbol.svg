@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 67.3 140 162.7" width="140" height="162.7">
+  <title>chain — Symbol preview for `chain`.</title>
+  <style>
+    .bg { fill: #ffffff; }
+    .grid-minor { fill: none; stroke: #f1f5f9; stroke-width: 0.75; }
+    .grid-major { fill: none; stroke: #cbd5e1; stroke-width: 1.05; }
+    .grid-label { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+    .wire { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .junction { fill: #111827; stroke: none; }
+    .outline { fill: none; stroke: #111827; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .inst-body { fill: #ffffff; stroke: #111827; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .pin { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .thin { fill: none; stroke: #111827; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .fill { fill: #111827; stroke: #111827; stroke-width: 0.6; stroke-linejoin: round; }
+    .mark { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .mark-bubble { fill: #ffffff; stroke: #111827; stroke-width: 1.75; }
+    .mark-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 13px; font-weight: 700; }
+    .art-label { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 12.5px; font-weight: 700; }
+    .pin-label { fill: #374151; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
+    .pin-sign { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 13.5px; font-weight: 700; }
+    .pin-hit { fill: none; stroke: none; pointer-events: all; }
+    .part-name { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 12px; font-weight: 700; }
+    .part-class { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+    .part-size { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
+    .part-module { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
+    .net-label { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11px; font-weight: 700; }
+    .supply-stem { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .supply-bar { fill: none; stroke: #111827; stroke-width: 2.6; stroke-linecap: round; }
+    .supply-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11px; font-weight: 700; }
+    .ground-stem { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .ground-bar { fill: none; stroke: #111827; stroke-width: 1.8; stroke-linecap: round; }
+    .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+    .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .ta-start { text-anchor: start; }
+    .ta-middle { text-anchor: middle; }
+    .ta-end { text-anchor: end; }
+  </style>
+  <rect class="bg" x="50" y="67.3" width="140" height="162.7"/>
+  <g class="parts">
+    <g class="part instance" data-part="chain">
+      <title>chain (instance)</title>
+      <rect class="inst-body" x="80" y="120" width="80" height="80"/>
+      <text class="pin-label ta-start" x="87" y="160" dy="0.35em">vin</text>
+      <text class="pin-label ta-end" x="153" y="160" dy="0.35em">vout</text>
+      <text class="pin-label ta-middle" x="120" y="131" dy="0.35em">vdd</text>
+      <text class="pin-label ta-middle" x="120" y="189" dy="0.35em">vss</text>
+      <g class="pin-target" data-pin="chain.vin" data-net="vin"><circle class="pin-hit" cx="80" cy="160" r="4"/><title>chain.vin (net: vin)</title></g>
+      <g class="pin-target" data-pin="chain.vout" data-net="vout"><circle class="pin-hit" cx="160" cy="160" r="4"/><title>chain.vout (net: vout)</title></g>
+      <g class="pin-target" data-pin="chain.vdd" data-net="vdd"><circle class="pin-hit" cx="120" cy="120" r="4"/><title>chain.vdd (net: vdd)</title></g>
+      <g class="pin-target" data-pin="chain.vss" data-net="vss"><circle class="pin-hit" cx="120" cy="200" r="4"/><title>chain.vss (net: vss)</title></g>
+      <text class="part-name ta-middle" x="120" y="104.9" dy="0.35em">chain</text>
+    </g>
+  </g>
+</svg>
