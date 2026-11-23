@@ -1590,10 +1590,9 @@ variants with their generator caches retained, direct and nested conflicts at
 `finish`, and a valid hierarchy after a failed one. *Rejected:* keeping a
 process-wide registry (the result depends on which variant ran first); clearing
 it per top-level call (nested calls and cached cells still need a hierarchy
-check); a worker process per variant (unnecessary isolation, incompatible with
-the sweep's fork pool through `max_tasks_per_child`, and no help to callers
-outside sweeps); naming cells after their layout as well (they would no longer
-pair with subcircuits by name).
+check); a worker process per variant (unnecessary isolation, a spawned process's
+start for every variant, and no help to callers outside sweeps); naming cells
+after their layout as well (they would no longer pair with subcircuits by name).
 
 **Cells drawn elsewhere are cells too, but no generator places one yet.** A cell
 in `cell.proto` is either geometry or `ExternalGds`: a GDS file's contents, the

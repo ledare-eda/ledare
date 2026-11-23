@@ -45,10 +45,11 @@ import traceback
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from multiprocessing import reduction
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import psutil
 from google.protobuf import text_format
@@ -72,6 +73,7 @@ from ledare.pdk import (
     estimate_part_pb2,
     estimated_figure_pb2,
     mismatch_estimates,
+    pdk_pb2,
     stress_estimates,
 )
 from ledare.pdk import estimates as estimates_lib
@@ -612,11 +614,20 @@ def check_variant(
     sweep: sweep_pb2.Sweep,
     variant: sweep_pb2.Variant,
     directory: Path,
+    pdk: pdk_lib.Pdk | None = None,
 ) -> sweep_pb2.VariantReport:
-    """Checks one variant, writing its files to `directory`."""
+    """Checks one variant on `pdk`, by default the sweep's PDK as
+    `pdk_lib.load` gives it, writing its files to `directory`."""
     report = sweep_pb2.VariantReport(name=variant.name)
     try:
-        _check_variant(block, sweep, variant, directory, report)
+        _check_variant(
+            block,
+            sweep,
+            variant,
+            directory,
+            pdk if pdk is not None else pdk_lib.load(sweep.pdk),
+            report,
+        )
     except Exception:  # noqa: BLE001 - reported per variant.
         report.error = traceback.format_exc()
     return report
@@ -627,10 +638,10 @@ def _check_variant(
     sweep: sweep_pb2.Sweep,
     variant: sweep_pb2.Variant,
     directory: Path,
+    pdk: pdk_lib.Pdk,
     report: sweep_pb2.VariantReport,
 ) -> None:
     directory.mkdir(parents=True, exist_ok=True)
-    pdk = pdk_lib.load(sweep.pdk)
     # Ledare's estimates of a mismatch that the PDK's models don't draw,
     # which the variants' samples deal, as the block's checks' do, but those
     # that the block or the sweep's file declines, by their own figures
@@ -743,9 +754,17 @@ def _check_variant(
     # other sizes, which no test of its own checks, is reported, not refused
     # (its instances in `undeclared`, above).
     sizes, sized_by = matching.checked_sizes(pdk)
+    # The PDK's layout rules and its Tech, as the check's action gives them,
+    # of the variant's PDK, which the report would otherwise load by name.
     report.matching.CopyFrom(
         matching.report(
-            cell, schematic.package, pdk.name, sizes=sizes, estimated=sized_by
+            cell,
+            schematic.package,
+            pdk.name,
+            sizes=sizes,
+            estimated=sized_by,
+            layout=pdk.descriptor.layout,
+            tech=Tech(pdk),
         )
     )
     with pool() as simulations:
@@ -973,23 +992,83 @@ def circuit_signoff(
 
 
 @dataclass(frozen=True)
-class _Sharing:
-    """How a variant shares its sessions' results with the others of its
-    run (session_cache.share): through the run's directory, `sessions`, as
-    the `rank`th of the `ranks` variants checked at once."""
+class _Task:
+    """What a worker process is given with each variant, beside the block
+    and the variant: how it shares its sessions' results with the others of
+    its run (session_cache.share), through the run's directory, `sessions`,
+    as the `rank`th of the `ranks` variants checked at once; and the PDK's
+    descriptor as the run loaded it, `pdk`, serialized, which the variant
+    is checked on, so that a worker's PDK is its run's, as a program that
+    calls the sweep with a PDK of its own makes it
+    (blocks/miller_ota/sky130_passive_sweep.py)."""
 
     sessions: Path
     rank: int
     ranks: int
+    pdk: bytes
+
+
+class _Passed(Protocol):
+    """A file descriptor of the pool's process as a spawned worker is given
+    it (`multiprocessing.reduction.DupFd`), which gives the worker's own."""
+
+    def detach(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class _PassedFile:
+    """An open file by a process's descriptor, `fd`: the pool's, which each
+    worker that the pool spawns is given as it starts, and which unpickles
+    in the worker as the worker's own descriptor of the same open file. Its
+    pickling, as the worker's process starts, has the process given it
+    (`multiprocessing.reduction.DupFd`), not sent once it runs, so the
+    worker has it whether the pool's process lives on or not."""
+
+    fd: int
+
+    def __reduce__(
+        self,
+    ) -> tuple[Callable[[_Passed], _PassedFile], tuple[_Passed]]:
+        return (_received, (reduction.DupFd(self.fd),))
+
+
+def _received(passed: _Passed) -> _PassedFile:
+    """The worker's own descriptor of what the pool passed it."""
+    return _PassedFile(passed.detach())
+
+
+def _start_worker(lock: _PassedFile, workers: int) -> None:
+    """Sets up a worker process of a run as it starts, the `initializer` of
+    the run's pool: what a worker holds for the run's whole length rather
+    than for one variant. A worker is spawned, so it inherits nothing of
+    its run's process but its environment, which holds BLAS and OpenMP to
+    one thread (main.py's `threads.run`), and what it is given: no module's
+    state, and no open file but `lock`, its descriptor of the run's file of
+    workers, which the pool's process locked shared and passed it
+    (`_check_in_pool`, `_PassedFile`), and which it keeps open as long as
+    it lives. A lock of a file is the open file's, so
+    it holds from before the worker starts until the last process that has
+    the file open ends, the run's or a worker: a second run into the output
+    is refused while a stopped run's worker may still write into it
+    (`_shared_sessions`), even one that its run's process queued a variant
+    for and died before it started. And it runs `workers` simulations at
+    once, as LEDARE_WORKERS says to ledare/parallel.py."""
+    _held.append(lock.fd)
+    os.environ["LEDARE_WORKERS"] = str(workers)
+
+
+# A worker process's descriptor of its run's file of workers, locked
+# (`_start_worker`), open as long as the worker lives.
+_held: list[int] = []
 
 
 def _check_serialized(
-    block: Block, sweep: bytes, variant: bytes, directory: Path, sharing: _Sharing
+    block: Block, sweep: bytes, variant: bytes, directory: Path, task: _Task
 ) -> bytes:
     """`check_variant` with serialized messages, for worker processes,
-    sharing its sessions' results as `sharing` says. What the variant's
-    checks print, including the tools' and libraries' output, goes to
-    `log.txt` in its directory."""
+    sharing its sessions' results and on the PDK as `task` says. What the
+    variant's checks print, including the tools' and libraries' output, goes
+    to `log.txt` in its directory."""
     directory.mkdir(parents=True, exist_ok=True)
     sys.stdout.flush()
     sys.stderr.flush()
@@ -997,13 +1076,14 @@ def _check_serialized(
     with (directory / "log.txt").open("w") as log:
         os.dup2(log.fileno(), 1)
         os.dup2(log.fileno(), 2)
-        session_cache.share(sharing.sessions, sharing.rank, sharing.ranks)
+        session_cache.share(task.sessions, task.rank, task.ranks)
         try:
             report = check_variant(
                 block,
                 sweep_pb2.Sweep.FromString(sweep),
                 sweep_pb2.Variant.FromString(variant),
                 directory,
+                pdk_lib.Pdk(pdk_pb2.Pdk.FromString(task.pdk)),
             )
         finally:
             session_cache.share(None)
@@ -1022,18 +1102,37 @@ def _check_in_pool(
     variants: Sequence[sweep_pb2.Variant],
     output: Path,
     jobs: int,
+    workers: int,
     finished: Callable[[str, sweep_pb2.VariantReport], None],
     sessions: Path,
+    pdk: pdk_lib.Pdk,
 ) -> bool:
-    """Checks `variants` in a pool of `jobs` worker processes, which share
-    their sessions' results through `sessions` (session_cache.py), each
-    variant the next of the `jobs` ranks, which the variants checked at once
-    then have each their own, calling `finished` with each report. False if
-    a worker process died, which loses the variants that hadn't finished."""
-    context = multiprocessing.get_context("fork")
-    with ProcessPoolExecutor(max_workers=jobs, mp_context=context) as pool:
-        futures: dict[Future[bytes], str] = {}
-        broken = False
+    """Checks `variants` on `pdk` in a pool of `jobs` worker processes, each
+    simulating `workers` conditions at once, which share their sessions'
+    results through `sessions` (session_cache.py), each variant the next of
+    the `jobs` ranks, which the variants checked at once then have each
+    their own, calling `finished` with each report. False if a worker
+    process died, which loses the variants that hadn't finished. The
+    workers are spawned, not forked, as a fork of a process that holds
+    threads, as the pool's own, may deadlock the child: each is given what
+    it needs as it starts (`_start_worker`), the run's file of workers that
+    this locks shared before any starts among it, and with each variant
+    (`_Task`)."""
+    context = multiprocessing.get_context("spawn")
+    descriptor = pdk.descriptor.SerializeToString()
+    futures: dict[Future[bytes], str] = {}
+    broken = False
+    with ExitStack() as held:
+        lock = held.enter_context((output / _WORKERS_LOCK).open("w"))
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        pool = held.enter_context(
+            ProcessPoolExecutor(
+                max_workers=jobs,
+                mp_context=context,
+                initializer=_start_worker,
+                initargs=(_PassedFile(lock.fileno()), workers),
+            )
+        )
         for index, variant in enumerate(variants):
             try:
                 future = pool.submit(
@@ -1042,7 +1141,7 @@ def _check_in_pool(
                     sweep.SerializeToString(),
                     variant.SerializeToString(),
                     output / variant.name,
-                    _Sharing(sessions, index % jobs, jobs),
+                    _Task(sessions, index % jobs, jobs, descriptor),
                 )
             except BrokenProcessPool:
                 broken = True
@@ -1059,15 +1158,16 @@ def _check_in_pool(
 
 
 def run(
-    block: Block, sweep: sweep_pb2.Sweep, output: Path, jobs: int, workers: int = 4
+    block: Block, sweep: sweep_pb2.Sweep, output: Path, jobs: int, workers: int
 ) -> sweep_pb2.SweepReport:
     """Checks every variant of `sweep`, `jobs` at a time, each simulating
     `workers` conditions at a time, the variants sharing their sessions'
     results through a directory of `output` of the run's own
-    (`_shared_sessions`). Writes each variant's files to its directory in
-    `output`, and the report so far to `report.txtpb` there whenever a
-    variant finishes. Prints progress. Raises SweepError where another
-    sweep is running into `output`."""
+    (`_shared_sessions`), on the sweep's PDK as `pdk_lib.load` gives it in
+    this process. Writes each variant's files to its directory in `output`,
+    and the report so far to `report.txtpb` there whenever a variant
+    finishes. Prints progress. Raises SweepError where another sweep is
+    running into `output`."""
     if sweep.pdk not in block.parameters_files:
         raise SweepError(
             f"{block.label} has no parameters for {sweep.pdk!r}; it has "
@@ -1129,7 +1229,7 @@ def run(
     todo = variants(sweep, child_lib.generator(block.generator, None).parameters_type)
     output.mkdir(parents=True, exist_ok=True)
     with _shared_sessions(output) as sessions:
-        return _run(block, sweep, todo, output, jobs, workers, sessions)
+        return _run(block, sweep, todo, output, jobs, workers, sessions, swept_pdk)
 
 
 # What the sweep reads and writes of the report of every check that reads the
@@ -1138,27 +1238,39 @@ def run(
 _POOL_REPORT_FIELDS = ("cell", "pdk", "error", "unchecked")
 
 # The prefix of a run's directory of shared sessions' results in its output,
-# and the file that a run locks in it.
+# the file that a run locks in it, and the file that its worker processes
+# lock, shared (`_start_worker`).
 _SESSIONS = ".ledare_sessions-"
 _LOCK = ".ledare_sweep.lock"
+_WORKERS_LOCK = ".ledare_sweep_workers.lock"
 
 
 @contextmanager
 def _shared_sessions(output: Path) -> Iterator[Path]:
     """A directory of `output` for a run's shared sessions' results, its
-    own, removed as it ends. The run locks `output` meanwhile, as do its
-    worker processes, which inherit the lock: a second run into it is
-    refused, and so the directories that runs before it left, which a
+    own, removed as it ends. The run locks `output` meanwhile, and its
+    pools hold its file of workers locked shared, from before each starts a
+    worker until the last of their workers ends (`_check_in_pool`,
+    `_start_worker`): a second run into it is refused while either is
+    held, and so the directories that runs before it left, which a
     stopped or killed sweep's could be, from another kernel, ngspice or
     models, are removed as it starts."""
+    refused = SweepError(
+        f"another sweep is running into {output}, or its worker processes "
+        "are: give this one another --out"
+    )
     with (output / _LOCK).open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise SweepError(
-                f"another sweep is running into {output}, or its worker "
-                "processes are: give this one another --out"
-            ) from None
+            raise refused from None
+        # No worker of a stopped run lives: while this run holds its lock,
+        # no other run starts any.
+        with (output / _WORKERS_LOCK).open("w") as workers:
+            try:
+                fcntl.flock(workers, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise refused from None
         for stale in output.glob(_SESSIONS + "*"):
             shutil.rmtree(stale, ignore_errors=True)
         sessions = Path(tempfile.mkdtemp(dir=output, prefix=_SESSIONS))
@@ -1176,8 +1288,10 @@ def _run(
     jobs: int,
     workers: int,
     sessions: Path,
+    pdk: pdk_lib.Pdk,
 ) -> sweep_pb2.SweepReport:
-    """`run`'s checks of the variants `todo`, sharing `sessions`."""
+    """`run`'s checks of the variants `todo` on `pdk`, sharing
+    `sessions`."""
     report = sweep_pb2.SweepReport(
         block=block.label,
         pdk=sweep.pdk,
@@ -1186,7 +1300,6 @@ def _run(
     )
     reports: dict[str, sweep_pb2.VariantReport] = {}
     start = time.monotonic()
-    os.environ["LEDARE_WORKERS"] = str(workers)
 
     def finished(name: str, variant_report: sweep_pb2.VariantReport) -> None:
         reports[name] = variant_report
@@ -1209,7 +1322,7 @@ def _run(
         pools = [pending] if jobs > 1 else [[variant] for variant in pending]
         for batch in pools:
             if not _check_in_pool(
-                block, sweep, batch, output, jobs, finished, sessions
+                block, sweep, batch, output, jobs, workers, finished, sessions, pdk
             ):
                 if jobs == 1:
                     finished(
@@ -1592,19 +1705,69 @@ _WORKER_GB = 0.5
 _SIMULATION_GB = 0.5
 
 
-def default_jobs(variants: int, workers: int) -> int:
-    """How many variants to check at once: as many as the CPUs allow, if
-    their simulations fit in three quarters of the available memory.
-    If the OS cannot report available memory, check one variant at a time.
-    """
-    cpus = os.cpu_count() or 1
+def available_cpus() -> int:
+    """The CPUs that this process may run on: its affinity where the OS
+    reports it (Linux), as `taskset` or a container's CPU set narrows it,
+    but not a CPU quota, or else the machine's."""
+    if hasattr(os, "sched_getaffinity"):
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
+
+
+def _available_gb() -> float | None:
+    """The memory available, in GB, by psutil's estimate; None where the OS
+    cannot report it."""
     try:
-        available_gb = psutil.virtual_memory().available / 2**30
+        return psutil.virtual_memory().available / 2**30
     except (OSError, psutil.Error, NotImplementedError):
+        return None
+
+
+def default_jobs(variants: int, workers: int) -> int:
+    """How many variants to check at once, each simulating `workers`
+    conditions at once: as many as the CPUs allow, if their simulations fit
+    in three quarters of the available memory. If the OS cannot report
+    available memory, check one variant at a time. Where the workers are
+    the default, they are those that the jobs leave (`default_workers`),
+    and this is given one."""
+    available_gb = _available_gb()
+    if available_gb is None:
         return 1
     per_job_gb = _WORKER_GB + workers * _SIMULATION_GB
     by_memory = int(0.75 * available_gb / per_job_gb)
-    return max(1, min(variants, cpus // workers, by_memory))
+    return max(1, min(variants, available_cpus() // workers, by_memory))
+
+
+def default_workers(jobs: int) -> int:
+    """How many conditions each of `jobs` variants checked at once
+    simulates at once: the CPUs that the jobs leave, an equal share each,
+    so that the run's simulations at once, `jobs` times as many, don't
+    outnumber the CPUs, each one thread (main.py holds BLAS and OpenMP to
+    one), if each job's share fits in three quarters of the available
+    memory, at least one, which more jobs than CPUs outnumber. If the OS
+    cannot report available memory, one. An estimate, of the affinity
+    (`available_cpus`) and psutil's available memory, which in a container
+    may be the host's: neither reads a container's CPU quota or memory
+    limit, which a sweep there states by its flags (docs/sweeps.md)."""
+    available_gb = _available_gb()
+    if available_gb is None:
+        return 1
+    by_memory = int((0.75 * available_gb / jobs - _WORKER_GB) / _SIMULATION_GB)
+    return max(1, min(available_cpus() // jobs, by_memory))
+
+
+def jobs_and_workers(
+    variants: int, jobs: int | None, workers: int | None
+) -> tuple[int, int]:
+    """How many of `variants` to check at once and how many conditions each
+    simulates at once, where the command line gives `jobs` and `workers`,
+    or None for either's default: the variants at once first, each as if
+    with one worker where `workers` is the default (`default_jobs`), as a
+    variant runs all its checks where its workers run only its simulations;
+    then the workers of each, of the CPUs that they leave
+    (`default_workers`)."""
+    jobs = jobs or default_jobs(variants, workers or 1)
+    return jobs, workers or default_workers(jobs)
 
 
 def layout_of(reference: str, generator: Generator[Message]) -> Drawer:
@@ -1652,13 +1815,17 @@ def parser() -> argparse.ArgumentParser:
         "--jobs",
         type=int,
         help="variants checked at once (default: as many as the CPUs and the "
-        "available memory allow)",
+        "available memory allow, with --workers if given, else one worker each; "
+        "a value given is kept, even past the CPUs)",
     )
     parser.add_argument(
         "--workers",
         type=int,
-        default=4,
-        help="simulations each variant runs at once (default: 4)",
+        help="simulations each variant runs at once (default: the CPUs that "
+        "the variants at once leave, the CPUs of the sweep's affinity divided "
+        "by --jobs, as available memory allows, at least one; on a shared "
+        "machine, or in a container with a CPU quota or memory limit, pass "
+        "both --jobs and --workers; a value given is kept, even past the CPUs)",
     )
     parser.add_argument(
         "--tests",
@@ -1800,12 +1967,12 @@ def main(argv: Sequence[str]) -> int:
     count = len(
         variants(sweep, child_lib.generator(block.generator, None).parameters_type)
     )
-    jobs = args.jobs or default_jobs(count, args.workers)
+    jobs, workers = jobs_and_workers(count, args.jobs, args.workers)
     print(
         f"Checking {count} variant(s) of {block.label} on {sweep.pdk}, {jobs} at "
-        f"once, each running {args.workers} simulations at once"
+        f"once, each running {workers} simulations at once"
     )
-    report = run(block, sweep, output, jobs, args.workers)
+    report = run(block, sweep, output, jobs, workers)
     print()
     print(table(report, block.pool_checks, block.transient_figures.get(sweep.pdk, {})))
     print(f"\nReport, parameters, layouts and netlists: {output}")

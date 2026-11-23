@@ -57,7 +57,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("sweep", type=Path, help="a Sweep textproto")
     parser.add_argument("--out", type=Path, help="output directory")
     parser.add_argument("--jobs", type=int, help="variant processes")
-    parser.add_argument("--workers", type=int, default=4, help="workers per variant")
+    parser.add_argument(
+        "--workers", type=int, help="workers per variant (default: the sweep's)"
+    )
     args, remaining = parser.parse_known_args(argv)
     original_load = pdk_lib.load
     selected = original_load("sky130A")
@@ -90,7 +92,9 @@ def main(argv: Sequence[str]) -> int:
         f"--requirements-file=sky130A={requirements}",
         *remaining,
     ]
-    remaining += [str(args.sweep), f"--out={output}", f"--workers={args.workers}"]
+    remaining += [str(args.sweep), f"--out={output}"]
+    if args.workers is not None:
+        remaining.append(f"--workers={args.workers}")
     if args.jobs is not None:
         remaining.append(f"--jobs={args.jobs}")
 
@@ -99,8 +103,10 @@ def main(argv: Sequence[str]) -> int:
             raise ValueError("this characterization is for sky130A")
         return selected
 
-    # The sweep owns loading the PDK and forking its variant processes. Keep
-    # this model selection local to the exploration tool, outside block code.
+    # The sweep loads the PDK in this process and gives it to its variants'
+    # processes with each variant (sweep.py's `_Task`), so that they
+    # simulate at this selection too. Keep it local to the exploration tool,
+    # outside block code.
     with patch.object(pdk_lib, "load", side_effect=load):
         return sweep.main(remaining)
 

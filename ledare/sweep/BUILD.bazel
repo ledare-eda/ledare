@@ -85,6 +85,7 @@ py_library(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:stress_estimates",
         "//ledare/pdk:pool_estimates_listed",
         # The PDKs' sign-off files, whose `matching` the matching report
@@ -147,6 +148,7 @@ py_test(
         "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
@@ -199,6 +201,8 @@ py_test(
     deps = [
         ":sweep",
         ":sweep_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",
     ],
 )

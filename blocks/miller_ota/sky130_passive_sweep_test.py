@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,8 +14,24 @@ from unittest.mock import patch
 from google.protobuf import text_format
 
 from blocks.miller_ota import sky130_passive_sweep as tool
+from ledare import threads
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+
+# The tool run through its binary's main module, which `threads_main`
+# writes, as `bazel run` runs it, asked only for its usage: what its
+# environment holds of the threads' caps as it exits, and whether it
+# imported numpy, which the sweep does.
+_PROBE = """\
+import atexit, json, os, runpy, sys
+from ledare import threads
+atexit.register(lambda: print(json.dumps({
+    "caps": {name: os.environ.get(name) for name in threads.CAPS},
+    "numpy": "numpy" in sys.modules,
+})))
+sys.argv = ["sky130_passive_sweep_run.py", "--help"]
+runpy.run_module("blocks.miller_ota.sky130_passive_sweep_run", run_name="__main__")
+"""
 
 
 def _pdk() -> pdk_lib.Pdk:
@@ -98,10 +117,13 @@ class PassiveSweepTest(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as directory,
             patch.object(pdk_lib, "load", return_value=_pdk()),
-            patch.object(tool.sweep, "main", return_value=0),
+            patch.object(tool.sweep, "main", return_value=0) as main,
         ):
             args = ["study.txtpb", f"--out={directory}"]
             tool.main(["--passives=ll", *args])
+            # Without --workers, the sweep's own default.
+            (forwarded,), _ = main.call_args
+            self.assertFalse(any(a.startswith("--workers") for a in forwarded))
             with self.assertRaisesRegex(ValueError, "another PDK"):
                 tool.main(["--passives=lh", *args])
 
@@ -114,6 +136,27 @@ class PassiveSweepTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "failed sweep"):
                 tool.main(["--passives=hl", "study.txtpb", f"--out={directory}"])
             self.assertIs(pdk_lib.load, loader)
+
+    def test_its_binary_holds_the_threads_to_one(self) -> None:
+        """Its binary's main module sets the caps before the tool imports
+        the sweep and numpy (threads.run refuses otherwise), so that the
+        variants' worker processes, which inherit them, each start one
+        thread for BLAS and OpenMP, in an environment that, as `bazel
+        run`'s, doesn't hold them."""
+        env = {k: v for k, v in os.environ.items() if k not in threads.CAPS}
+        env["PYTHONPATH"] = os.pathsep.join(sys.path)
+        done = subprocess.run(
+            [sys.executable, "-c", _PROBE],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("--passives", done.stdout)
+        printed = json.loads(done.stdout.splitlines()[-1])
+        self.assertEqual(printed["caps"], {name: "1" for name in threads.CAPS})
+        self.assertTrue(printed["numpy"])
 
 
 if __name__ == "__main__":

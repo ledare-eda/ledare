@@ -16,6 +16,8 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.sweep import sweep, sweep_pb2
 
 
@@ -69,7 +71,16 @@ class RecoveryTest(unittest.TestCase):
             contextlib.redirect_stdout(progress),
         ):
             output = Path(directory)
-            report = sweep._run(block, plan, plan.variants, output, 4, 1, output)
+            report = sweep._run(
+                block,
+                plan,
+                plan.variants,
+                output,
+                4,
+                1,
+                output,
+                pdk_lib.Pdk(pdk_pb2.Pdk(name="stub")),
+            )
             saved = text_format.Parse(
                 (output / "report.txtpb").read_text(), sweep_pb2.SweepReport()
             )

@@ -287,24 +287,40 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   unless `--out` says otherwise, the later over the earlier.
 - Worker processes check `--jobs` variants at a time, reusing each worker for
   several variants; with `--jobs=1`, each variant gets its own process. Each
-  variant simulates `--workers` conditions at a time (default 4). Layout
-  consistency is checked within each variant's hierarchy, so a worker may check
-  different layouts of the same circuit in separate variants. By default
-  `--jobs` is as many as the CPUs and three quarters of the available memory
-  allow, using psutil's available-memory estimate on Linux and macOS (one job if
-  the OS cannot report it): an ngspice session with SKY130's models takes about
-  0.8 GB. If a worker process dies (usually for lack of memory), whether while
-  submitting variants or collecting their results, the sweep keeps the completed
-  reports and retries variants without reports with half as many jobs, finally
-  each alone. A variant whose worker dies even alone reports it; lower `--jobs`
-  or `--workers`. Nested condition and sample evaluations share the worker
-  limit, including concurrent LVS and extraction when at least two workers are
-  available. A sweep runs outside Bazel's action scheduler: Bazel's `--jobs` and
-  `--local_resources` do not limit the binary after `bazel run` launches it. On
-  a busy machine, pass the sweep `--jobs=1 --workers=1` explicitly. The sweep
-  holds BLAS and OpenMP to one thread in each of its processes
-  (ledare/threads.py), as Bazel holds a test, so that numpy and scipy start no
-  threads beyond its jobs and workers.
+  variant simulates `--workers` conditions at a time. Layout consistency is
+  checked within each variant's hierarchy, so a worker may check different
+  layouts of the same circuit in separate variants. By default `--jobs` is as
+  many as the CPUs and three quarters of the available memory allow, with
+  `--workers` simulations each if given, else one, using psutil's
+  available-memory estimate on Linux and macOS (one job if the OS cannot report
+  it): an ngspice session with SKY130's models takes about 0.8 GB. By default
+  `--workers` is the CPUs that the variants at once leave: the CPUs that the
+  sweep may run on (its affinity on Linux, as `taskset` or a container's CPU set
+  narrows it) divided by `--jobs`, at least one, as long as each variant's share
+  of three quarters of the available memory holds them. So a sweep of one
+  variant simulates on every CPU, nine variants on 32 CPUs run 3 simulations
+  each, and the simulations at once don't outnumber the CPUs. Both defaults are
+  estimates from the affinity and psutil's available memory, which read neither
+  a container's CPU quota nor its memory limit: in a container that has 32 CPUs
+  in its set but a quota of 4, or that `/proc/meminfo` shows the host's memory,
+  pass both flags. A flag given is kept even where it exceeds the estimate, and
+  the other default fits it as it can, one at least: on 4 CPUs, `--jobs=8` runs
+  8 simulations at once, one a variant, and `--workers=8` runs 8 too, with
+  `--jobs` defaulting to one. The worker processes are spawned, not forked, and
+  each takes about 0.6 s to start, importing the sweep's code: once a run, but
+  once a variant with `--jobs=1`. If a worker process dies (usually for lack of
+  memory), whether while submitting variants or collecting their results, the
+  sweep keeps the completed reports and retries variants without reports with
+  half as many jobs, finally each alone. A variant whose worker dies even alone
+  reports it; lower `--jobs` or `--workers`. Nested condition and sample
+  evaluations share the worker limit, including concurrent LVS and extraction
+  when at least two workers are available. A sweep runs outside Bazel's action
+  scheduler: Bazel's `--jobs` and `--local_resources` do not limit the binary
+  after `bazel run` launches it, and its defaults take every CPU that it may run
+  on: on a shared or busy machine, pass it `--jobs` and `--workers` explicitly,
+  as `--jobs=1 --workers=1`. The sweep holds BLAS and OpenMP to one thread in
+  each of its processes (ledare/threads.py), as Bazel holds a test, so that
+  numpy and scipy start no threads beyond its jobs and workers.
 - Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file name>/`
   in the workspace. The report there is rewritten as each variant finishes, so a
   long sweep's results can be read before it ends.
