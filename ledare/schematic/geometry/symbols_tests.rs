@@ -9,7 +9,8 @@ use crate::outline::{OutlineKind, OutlineSpec, PortSpec, build_outline, default_
 use crate::symbols::{
     SymbolPinSpec, device_symbol, drawn, flag_symbol, implicit_bulk_symbol,
     implicit_bulk_symbol_id, nmos_implicit_bulk_symbol, nmos_symbol, npn_symbol,
-    pmos_implicit_bulk_symbol, pmos_symbol, pnp_symbol, resistor_symbol, validate_symbol,
+    pmos_implicit_bulk_symbol, pmos_symbol, pnp_symbol, resistor_implicit_body_symbol,
+    resistor_symbol, validate_symbol,
 };
 
 #[test]
@@ -1112,7 +1113,9 @@ fn mosfet_centered_arrows_and_implicit_bulk_symbols() {
     assert_arrow_metrics("npn", &expected_npn_arrow, (-1.1, 0.4), (0.0, 1.0));
     assert_arrow_metrics("pnp", &expected_pnp_arrow, (-1.1, -0.4), (0.0, -1.0));
 
-    // Implicit-bulk lookup helpers only apply to NMOS/PMOS.
+    // Implicit-bulk/body lookup helpers apply to NMOS, PMOS, and PDK resistors.
+    let res_3t = resistor_symbol();
+    let res_2t = resistor_implicit_body_symbol();
     assert_eq!(
         implicit_bulk_symbol_id(DeviceKind::Nmos),
         Some("device:nmos_3t")
@@ -1121,7 +1124,11 @@ fn mosfet_centered_arrows_and_implicit_bulk_symbols() {
         implicit_bulk_symbol_id(DeviceKind::Pmos),
         Some("device:pmos_3t")
     );
-    assert_eq!(implicit_bulk_symbol_id(DeviceKind::Resistor), None);
+    assert_eq!(
+        implicit_bulk_symbol_id(DeviceKind::Resistor),
+        Some("device:resistor_2t")
+    );
+    assert_eq!(implicit_bulk_symbol_id(DeviceKind::Capacitor), None);
     assert_eq!(
         implicit_bulk_symbol(DeviceKind::Nmos),
         Some(nmos_3t.clone())
@@ -1130,7 +1137,39 @@ fn mosfet_centered_arrows_and_implicit_bulk_symbols() {
         implicit_bulk_symbol(DeviceKind::Pmos),
         Some(pmos_3t.clone())
     );
+    assert_eq!(
+        implicit_bulk_symbol(DeviceKind::Resistor),
+        Some(res_2t.clone())
+    );
     assert_eq!(implicit_bulk_symbol(DeviceKind::Capacitor), None);
+
+    validate_symbol(&res_2t, Some(&["a", "b", "body"])).expect("2-terminal PDK resistor valid");
+    assert_eq!(
+        GridBox::from_proto(res_2t.r#box.as_option().unwrap()),
+        GridBox::new(-1, -2, 1, 2)
+    );
+    assert_eq!(
+        GridBox::from_proto(res_2t.text_room.as_option().unwrap()),
+        GridBox::new(1, -2, 5, 2)
+    );
+    assert_eq!(
+        res_2t.shapes.len() + 2,
+        res_3t.shapes.len(),
+        "2-terminal resistor omits only the body arrow polygon and pin stub"
+    );
+    let body_pin = res_2t
+        .pins
+        .iter()
+        .find(|p| p.name == "body")
+        .expect("body pin preserved for connectivity and tooltips");
+    assert_eq!(
+        GridPoint::from_proto(body_pin.at.as_option().unwrap()),
+        GridPoint::new(0, 0)
+    );
+    assert_eq!(
+        Direction::from_proto(body_pin.direction.as_known().unwrap()),
+        Some(Direction::Right)
+    );
 
     // Compact 3-terminal boxes, text rooms, omitted bulk stroke, and retained
     // `b` pin at (0, 0) dir Right.

@@ -81,25 +81,33 @@ pub struct PartTextLine {
     pub bounds: FloatBox,
 }
 
-/// Summary of a label or vertical pin wire entering a part's `text_room`, used
-/// by [`layout_part_text`] so part text avoids overlapping bulk supply/ground
-/// elbows, top/bottom supply bars, net labels drawn into the room, or vertical
-/// wires leaving pins across the room boundary.
+/// Summary of a label or finite orthogonal wire segment touching a part's
+/// `text_room`, used by [`layout_part_text`] so part text avoids overlapping
+/// bulk supply/ground elbows, top/bottom supply bars, net labels drawn into
+/// the room, or wire segments crossing the room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PartPinLabel {
-    /// World grid coordinate of the label attachment point (or the boundary
-    /// point where a vertical pin wire enters an above/below `text_room`).
+    /// World grid coordinate of the label attachment point (or the start
+    /// endpoint `a` of a wire segment when `wire_end` is `Some`).
     pub at: GridPoint,
     /// Outward direction of the pin the label attaches to, if known.
     pub pin_dir: Option<Direction>,
-    /// Direction the label or wire extends from `at` (rendered `side` for a
-    /// label, or `Up`/`Down` for a vertical wire entering a top/bottom room).
+    /// Direction the label extends from `at` (unused for wire segments).
     pub side: Option<Direction>,
-    /// Label kind (`NET`, `SUPPLY`, or `GROUND`).
+    /// Label kind (`NET`, `SUPPLY`, or `GROUND`; unused for wire segments).
     pub kind: LabelKind,
-    /// `true` when this obstacle represents a vertical wire leaving a pin into
-    /// an above/below `text_room` rather than a drawn label.
-    pub is_wire: bool,
+    /// Character length of the rendered label text (unused for wire segments),
+    /// used to match [`layout_label`]'s exact provisional bounds.
+    pub text_len: usize,
+    /// `true` when a sideways `SUPPLY` or `GROUND` label draws with a
+    /// horizontal elbow along `pin_dir` before turning upright (matching
+    /// `SceneLabel.elbow`).
+    pub elbow: bool,
+    /// `Some(b)` with `b != at` when this obstacle represents a finite
+    /// orthogonal wire segment `at..b` intersecting `text_room`; `Some(at)`
+    /// when it represents an upward semicircular crossing bridge of radius
+    /// [`WIRE_BRIDGE_RADIUS_GRID`] centered at `at`; `None` for a drawn label.
+    pub wire_end: Option<GridPoint>,
 }
 
 /// Returns the device class text displayed visibly beside a part.
@@ -128,6 +136,20 @@ pub fn part_text_lines<'a>(
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect()
+}
+
+/// Returns `true` when non-degenerate orthogonal segment `a..b` intersects
+/// `room` (including its boundary), used to collect wire obstacles for
+/// [`layout_part_text`].
+pub fn segment_intersects_box(a: GridPoint, b: GridPoint, room: GridBox) -> bool {
+    if a == b || (a.x != b.x && a.y != b.y) {
+        return false;
+    }
+    let min_x = a.x.min(b.x);
+    let max_x = a.x.max(b.x);
+    let min_y = a.y.min(b.y);
+    let max_y = a.y.max(b.y);
+    max_x >= room.min_x && min_x <= room.max_x && max_y >= room.min_y && min_y <= room.max_y
 }
 
 /// If orthogonal segment `a..b` runs vertically along `pin_at.x` and enters a
@@ -231,7 +253,10 @@ pub fn layout_part_text(
         let mut obstacle_y: Option<f64> = None;
 
         for lbl in attached_labels {
-            if lbl.is_wire || lbl.at.x != boundary_x || lbl.pin_dir != Some(expected_pin_dir) {
+            if lbl.wire_end.is_some()
+                || lbl.at.x != boundary_x
+                || lbl.pin_dir != Some(expected_pin_dir)
+            {
                 continue;
             }
             let ay = f64::from(lbl.at.y);
@@ -293,98 +318,399 @@ pub fn layout_part_text(
             None
         };
 
-        // Collect horizontal occupied intervals `[ox - hw, ox + hw]` along the
-        // room boundary for labels drawing into the room and vertical wires
-        // crossing into the room.
-        let obstacles: Vec<(f64, f64, bool)> = boundary_y
-            .map(|by| {
-                attached_labels
-                    .iter()
-                    .filter(|lbl| {
-                        lbl.at.y == by
-                            && expected_dir
-                                .is_none_or(|ed| lbl.side.or(lbl.pin_dir).is_none_or(|d| d == ed))
-                    })
-                    .map(|lbl| {
-                        let ox = f64::from(lbl.at.x);
-                        let hw = if lbl.is_wire { 0.10 } else { 0.60 };
-                        (ox - hw, ox + hw, lbl.is_wire)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        // Collect finite orthogonal wire segments, upward crossing bridges
+        // intersecting `text_room`, and boundary labels whose resolved
+        // `layout_label_for_len` bounds intrude vertically into `text_room`.
+        // Every candidate placement (unshifted or vertically shifted) is then
+        // scored against these exact 2D shapes.
+        let mut wire_segments: Vec<(GridPoint, GridPoint)> = Vec::new();
+        let mut bridge_points: Vec<GridPoint> = Vec::new();
+        let mut label_boxes: Vec<FloatBox> = Vec::new();
+        for lbl in attached_labels {
+            if let Some(end) = lbl.wire_end {
+                if end == lbl.at {
+                    bridge_points.push(lbl.at);
+                } else if segment_intersects_box(lbl.at, end, text_room) {
+                    wire_segments.push((lbl.at, end));
+                }
+                continue;
+            }
+            let Some(by) = boundary_y else {
+                continue;
+            };
+            let effective_side = match lbl.kind {
+                LabelKind::SUPPLY => Some(Direction::Up),
+                LabelKind::GROUND => Some(Direction::Down),
+                LabelKind::NET | LabelKind::LABEL_KIND_UNSPECIFIED => lbl.side.or(lbl.pin_dir),
+            };
+            if lbl.at.y != by
+                || !expected_dir.is_none_or(|ed| effective_side.is_none_or(|d| d == ed))
+            {
+                continue;
+            }
+            if let Some(dir) = expected_dir {
+                let lb = layout_label_for_len(
+                    lbl.at,
+                    lbl.text_len,
+                    lbl.kind,
+                    dir,
+                    lbl.pin_dir,
+                    lbl.elbow,
+                )
+                .bounds;
+                if (is_below && lb.max_y > f64::from(by)) || (is_above && lb.min_y < f64::from(by))
+                {
+                    label_boxes.push(lb);
+                }
+            }
+        }
 
-        let max_line_w = non_empty
+        let line_widths: Vec<f64> = non_empty
             .iter()
             .map(|line| (line.chars().count() as f64) * CHAR_WIDTH_GRID)
-            .fold(0.0_f64, f64::max);
+            .collect();
+        let max_line_w = line_widths.iter().copied().fold(0.0_f64, f64::max);
         let room_min = f64::from(text_room.min_x);
         let room_max = f64::from(text_room.max_x);
         let candidates = [
-            (
-                room_cx,
-                TextAnchor::Middle,
-                room_cx - max_line_w * 0.5,
-                room_cx + max_line_w * 0.5,
-            ),
-            (
-                room_min + 0.15,
-                TextAnchor::Start,
-                room_min + 0.15,
-                room_min + 0.15 + max_line_w,
-            ),
-            (
-                room_max - 0.15,
-                TextAnchor::End,
-                room_max - 0.15 - max_line_w,
-                room_max - 0.15,
-            ),
+            (room_cx, TextAnchor::Middle),
+            (room_min + 0.15, TextAnchor::Start),
+            (room_max - 0.15, TextAnchor::End),
         ];
 
-        let score_candidate = |c_min: f64, c_max: f64| -> (usize, usize, usize, i64) {
-            let overflows = usize::from(c_min < room_min - 1e-9 || c_max > room_max + 1e-9);
-            let mut wire_hits = 0usize;
-            let mut label_hits = 0usize;
-            let mut overlap_sum = 0.0_f64;
-            for &(o_min, o_max, is_wire) in &obstacles {
-                let ov = c_max.min(o_max) - c_min.max(o_min);
-                if ov > 1e-9 {
-                    if is_wire {
-                        wire_hits += 1;
-                    } else {
-                        label_hits += 1;
+        let total_h = (n - 1.0) * PART_LINE_STEP_GRID + TEXT_LINE_HEIGHT_GRID;
+        let room_min_y = f64::from(text_room.min_y);
+        let room_max_y = f64::from(text_room.max_y);
+        let default_cy = if is_above {
+            let desired_bottom = room_max_y - 0.48;
+            let desired_cy = desired_bottom - total_h * 0.5;
+            let min_cy = room_min_y + total_h * 0.5 + 0.15;
+            desired_cy.max(min_cy)
+        } else if is_below {
+            let desired_top = room_min_y + 0.48;
+            let desired_cy = desired_top + total_h * 0.5;
+            let max_cy = room_max_y - total_h * 0.5 - 0.15;
+            desired_cy.min(max_cy)
+        } else {
+            (room_min_y + room_max_y) * 0.5
+        };
+
+        let line_x_span = |cx: f64, anc: TextAnchor, w: f64| -> (f64, f64) {
+            match anc {
+                TextAnchor::Start => (cx, cx + w),
+                TextAnchor::Middle => (cx - w * 0.5, cx + w * 0.5),
+                TextAnchor::End => (cx - w, cx),
+            }
+        };
+
+        // Score any concrete `(cx, anc, cy)` placement against every line's
+        // final 2D bounding box, finite wire segments (`intersects_segment`,
+        // matching `TEXT_OVER_WIRE`), and resolved boundary label bounds.
+        let score_placement = |cx: f64,
+                               anc: TextAnchor,
+                               cy: f64,
+                               shifted: usize,
+                               align_rank: usize|
+         -> (usize, usize, usize, usize, usize, i64, usize) {
+            let mut overflows = 0usize;
+            let line_boxes: Vec<FloatBox> = line_widths
+                .iter()
+                .enumerate()
+                .map(|(i, &w)| {
+                    let (min_x, max_x) = line_x_span(cx, anc, w);
+                    let y = cy + ((i as f64) - (n - 1.0) * 0.5) * PART_LINE_STEP_GRID;
+                    let b = FloatBox::new(min_x, y - half_h, max_x, y + half_h);
+                    if b.min_x < room_min - 1e-9
+                        || b.max_x > room_max + 1e-9
+                        || b.min_y < room_min_y - 1e-9
+                        || b.max_y > room_max_y + 1e-9
+                    {
+                        overflows = 1;
                     }
-                    overlap_sum += ov;
+                    b
+                })
+                .collect();
+
+            let mut wire_crossings = 0usize;
+            let mut wire_near_hits = 0usize;
+            let mut overlap = 0.0_f64;
+            for &(a, b) in &wire_segments {
+                if line_boxes.iter().any(|lb| lb.intersects_segment(a, b)) {
+                    wire_crossings += 1;
+                }
+                let mut hit_near = false;
+                for lb in &line_boxes {
+                    let pad = FloatBox::new(
+                        lb.min_x - 0.10,
+                        lb.min_y - 0.10,
+                        lb.max_x + 0.10,
+                        lb.max_y + 0.10,
+                    );
+                    if pad.intersects_segment(a, b) {
+                        hit_near = true;
+                        if a.x == b.x {
+                            let ox = f64::from(a.x);
+                            overlap += (lb.max_x.min(ox + 0.10) - lb.min_x.max(ox - 0.10)).max(0.0);
+                        } else {
+                            let oy = f64::from(a.y);
+                            overlap += (lb.max_y.min(oy + 0.10) - lb.min_y.max(oy - 0.10)).max(0.0);
+                        }
+                    }
+                }
+                if hit_near {
+                    wire_near_hits += 1;
                 }
             }
+
+            let near_bridge_r = WIRE_BRIDGE_RADIUS_GRID + 0.10;
+            for &bp in &bridge_points {
+                if line_boxes
+                    .iter()
+                    .any(|lb| box_intersects_bridge_arc(*lb, bp, WIRE_BRIDGE_RADIUS_GRID))
+                {
+                    wire_crossings += 1;
+                }
+                let mut hit_near = false;
+                let bx = f64::from(bp.x);
+                let by = f64::from(bp.y);
+                for lb in &line_boxes {
+                    if box_intersects_bridge_arc(*lb, bp, near_bridge_r) {
+                        hit_near = true;
+                        let top_y = lb.max_y.min(by);
+                        let nx = bx.clamp(lb.min_x, lb.max_x);
+                        let ny = by.clamp(lb.min_y, top_y);
+                        let dist = ((nx - bx).powi(2) + (ny - by).powi(2)).sqrt();
+                        overlap += (near_bridge_r - dist).max(0.0);
+                    }
+                }
+                if hit_near {
+                    wire_near_hits += 1;
+                }
+            }
+
+            let mut label_hits = 0usize;
+            for &ob in &label_boxes {
+                let mut hit_lbl = false;
+                for lb in &line_boxes {
+                    let ov_x = lb.max_x.min(ob.max_x) - lb.min_x.max(ob.min_x);
+                    let ov_y = lb.max_y.min(ob.max_y) - lb.min_y.max(ob.min_y);
+                    if ov_x > 1e-9 && ov_y > 1e-9 {
+                        hit_lbl = true;
+                        overlap += ov_x;
+                    }
+                }
+                if hit_lbl {
+                    label_hits += 1;
+                }
+            }
+
             (
                 overflows,
-                wire_hits,
+                wire_crossings,
                 label_hits,
-                (overlap_sum * 1000.0).round() as i64,
+                shifted,
+                wire_near_hits,
+                (overlap * 1000.0).round() as i64,
+                align_rank,
             )
         };
 
-        let (x, anchor) = candidates
-            .into_iter()
-            .min_by_key(|&(_, _, c_min, c_max)| score_candidate(c_min, c_max))
-            .map(|(cx, anc, _, _)| (cx, anc))
-            .unwrap_or((room_cx, TextAnchor::Middle));
+        struct Placement {
+            score: (usize, usize, usize, usize, usize, i64, usize),
+            x: f64,
+            anchor: TextAnchor,
+            cy: f64,
+        }
+        let mut best: Option<Placement> = None;
+        let _ = max_line_w;
+        for (align_rank, (cx, anc)) in candidates.into_iter().enumerate() {
+            let unshifted_score = score_placement(cx, anc, default_cy, 0, align_rank);
+            if best.as_ref().is_none_or(|b| unshifted_score < b.score) {
+                best = Some(Placement {
+                    score: unshifted_score,
+                    x: cx,
+                    anchor: anc,
+                    cy: default_cy,
+                });
+            }
 
-        let total_h = (n - 1.0) * PART_LINE_STEP_GRID + TEXT_LINE_HEIGHT_GRID;
-        let cy = if is_above {
-            let desired_bottom = f64::from(text_room.max_y) - 0.48;
-            let desired_cy = desired_bottom - total_h * 0.5;
-            let min_cy = f64::from(text_room.min_y) + total_h * 0.5 + 0.15;
-            desired_cy.max(min_cy)
-        } else if is_below {
-            let desired_top = f64::from(text_room.min_y) + 0.48;
-            let desired_cy = desired_top + total_h * 0.5;
-            let max_cy = f64::from(text_room.max_y) - total_h * 0.5 - 0.15;
-            desired_cy.min(max_cy)
-        } else {
-            (f64::from(text_room.min_y) + f64::from(text_room.max_y)) * 0.5
-        };
+            // If this alignment crosses a wire or hits a boundary label at
+            // `default_cy`, evaluate candidate vertical shifts:
+            //   1. `shifted_cy_labels` (`±0.25` past horizontally-overlapping
+            //      labels, preserving tight spacing near the symbol on ties),
+            //   2. exact centers of every feasible gap in `cy`-space (computed
+            //      from the complement of per-line forbidden intervals for all
+            //      horizontally-overlapping labels and wires — both exact and
+            //      `±0.10` wire-padded — so any usable gap between obstacles
+            //      constraining different lines is found with maximal clearance).
+            if unshifted_score.1 > 0 || unshifted_score.2 > 0 {
+                let mut cand_cys: Vec<f64> = Vec::new();
+                let cy_lo = room_min_y + total_h * 0.5;
+                let cy_hi = room_max_y - total_h * 0.5;
+
+                let mut shifted_cy_labels: Option<f64> = None;
+                let mut hard_forbidden: Vec<(f64, f64)> = Vec::new();
+                let mut padded_forbidden: Vec<(f64, f64)> = Vec::new();
+                let mut wire_hard_forbidden: Vec<(f64, f64)> = Vec::new();
+                let mut wire_padded_forbidden: Vec<(f64, f64)> = Vec::new();
+
+                for &ob in &label_boxes {
+                    for (i, &w) in line_widths.iter().enumerate() {
+                        let (lx_min, lx_max) = line_x_span(cx, anc, w);
+                        if lx_max.min(ob.max_x) - lx_min.max(ob.min_x) <= 1e-9 {
+                            continue;
+                        }
+                        let y_offset = ((i as f64) - (n - 1.0) * 0.5) * PART_LINE_STEP_GRID;
+                        if is_above {
+                            let req_cy = (ob.min_y - 0.25) - half_h - y_offset;
+                            shifted_cy_labels =
+                                Some(shifted_cy_labels.map_or(req_cy, |p| p.min(req_cy)));
+                        } else if is_below {
+                            let req_cy = (ob.max_y + 0.25) + half_h - y_offset;
+                            shifted_cy_labels =
+                                Some(shifted_cy_labels.map_or(req_cy, |p| p.max(req_cy)));
+                        }
+                        let interval = (ob.min_y - half_h - y_offset, ob.max_y + half_h - y_offset);
+                        hard_forbidden.push(interval);
+                        padded_forbidden.push(interval);
+                    }
+                }
+                if let Some(cy) = shifted_cy_labels {
+                    cand_cys.push(cy);
+                }
+
+                for &(a, b) in &wire_segments {
+                    let seg_min_x = f64::from(a.x.min(b.x));
+                    let seg_max_x = f64::from(a.x.max(b.x));
+                    let seg_min_y = f64::from(a.y.min(b.y));
+                    let seg_max_y = f64::from(a.y.max(b.y));
+                    for (i, &w) in line_widths.iter().enumerate() {
+                        let (lx_min, lx_max) = line_x_span(cx, anc, w);
+                        let y_offset = ((i as f64) - (n - 1.0) * 0.5) * PART_LINE_STEP_GRID;
+                        if lx_max >= seg_min_x - 1e-9 && lx_min <= seg_max_x + 1e-9 {
+                            let interval =
+                                (seg_min_y - half_h - y_offset, seg_max_y + half_h - y_offset);
+                            hard_forbidden.push(interval);
+                            wire_hard_forbidden.push(interval);
+                        }
+                        if lx_max >= seg_min_x - 0.10 - 1e-9 && lx_min <= seg_max_x + 0.10 + 1e-9 {
+                            let interval = (
+                                seg_min_y - half_h - 0.10 - y_offset,
+                                seg_max_y + half_h + 0.10 - y_offset,
+                            );
+                            padded_forbidden.push(interval);
+                            wire_padded_forbidden.push(interval);
+                        }
+                    }
+                }
+
+                // Exact algebraic forbidden `cy` intervals for upward
+                // semicircular crossing bridges (`r` and `r + 0.10`).
+                let near_bridge_r = WIRE_BRIDGE_RADIUS_GRID + 0.10;
+                for &bp in &bridge_points {
+                    let bx = f64::from(bp.x);
+                    let by = f64::from(bp.y);
+                    for (i, &w) in line_widths.iter().enumerate() {
+                        let (lx_min, lx_max) = line_x_span(cx, anc, w);
+                        let dx = (bx - bx.clamp(lx_min, lx_max)).abs();
+                        let y_offset = ((i as f64) - (n - 1.0) * 0.5) * PART_LINE_STEP_GRID;
+                        if dx <= WIRE_BRIDGE_RADIUS_GRID {
+                            let dy_max = (WIRE_BRIDGE_RADIUS_GRID * WIRE_BRIDGE_RADIUS_GRID
+                                - dx * dx)
+                                .max(0.0)
+                                .sqrt();
+                            let interval =
+                                (by - dy_max - half_h - y_offset, by + half_h - y_offset);
+                            hard_forbidden.push(interval);
+                            wire_hard_forbidden.push(interval);
+                        }
+                        if dx <= near_bridge_r {
+                            let dy_max = (near_bridge_r * near_bridge_r - dx * dx).max(0.0).sqrt();
+                            let interval =
+                                (by - dy_max - half_h - y_offset, by + half_h - y_offset);
+                            padded_forbidden.push(interval);
+                            wire_padded_forbidden.push(interval);
+                        }
+                    }
+                }
+
+                let push_gap_centers = |mut intervals: Vec<(f64, f64)>, out: &mut Vec<f64>| {
+                    if cy_lo > cy_hi + 1e-9 {
+                        return;
+                    }
+                    intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let mut cursor = cy_lo;
+                    for (lo, hi) in intervals {
+                        if lo > cursor + 1e-9 {
+                            let gap_hi = lo.min(cy_hi);
+                            if gap_hi >= cursor - 1e-9 {
+                                out.push((cursor + gap_hi) * 0.5);
+                            }
+                        }
+                        if hi > cursor {
+                            cursor = hi;
+                        }
+                        if cursor > cy_hi + 1e-9 {
+                            break;
+                        }
+                    }
+                    if cursor <= cy_hi + 1e-9 {
+                        out.push((cursor + cy_hi) * 0.5);
+                    }
+                };
+                // Also sample every elementary cell of the 1D forbidden-interval
+                // arrangement (endpoints clamped to `[cy_lo, cy_hi]`) so even
+                // partial fallbacks visit every distinct `(wire_crossings,
+                // label_hits, wire_near_hits)` region in `[cy_lo, cy_hi]`.
+                let mut cell_stops: Vec<f64> = Vec::new();
+                if cy_lo <= cy_hi + 1e-9 {
+                    cell_stops.push(cy_lo);
+                    cell_stops.push(cy_hi);
+                    for &(lo, hi) in hard_forbidden.iter().chain(&padded_forbidden) {
+                        cell_stops.push(lo.clamp(cy_lo, cy_hi));
+                        cell_stops.push(hi.clamp(cy_lo, cy_hi));
+                    }
+                    cell_stops.sort_by(f64::total_cmp);
+                }
+
+                push_gap_centers(padded_forbidden, &mut cand_cys);
+                push_gap_centers(hard_forbidden, &mut cand_cys);
+                push_gap_centers(wire_padded_forbidden, &mut cand_cys);
+                push_gap_centers(wire_hard_forbidden, &mut cand_cys);
+                if cy_lo <= cy_hi + 1e-9 {
+                    cand_cys.push(cy_lo);
+                    cand_cys.push(cy_hi);
+                    for pair in cell_stops.windows(2) {
+                        if pair[1] - pair[0] > 1e-9 {
+                            cand_cys.push((pair[0] + pair[1]) * 0.5);
+                        }
+                    }
+                }
+
+                for cand_cy in cand_cys {
+                    if cand_cy - total_h * 0.5 >= room_min_y - 1e-9
+                        && cand_cy + total_h * 0.5 <= room_max_y + 1e-9
+                    {
+                        let shifted_score = score_placement(cx, anc, cand_cy, 1, align_rank);
+                        if best.as_ref().is_none_or(|b| shifted_score < b.score) {
+                            best = Some(Placement {
+                                score: shifted_score,
+                                x: cx,
+                                anchor: anc,
+                                cy: cand_cy,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        let Placement { x, anchor, cy, .. } = best.unwrap_or(Placement {
+            score: (0, 0, 0, 0, 0, 0, 0),
+            x: room_cx,
+            anchor: TextAnchor::Middle,
+            cy: default_cy,
+        });
 
         let first_y = cy - (n - 1.0) * PART_LINE_STEP_GRID * 0.5;
         (x, anchor, first_y, PART_LINE_STEP_GRID)
@@ -485,9 +811,20 @@ pub fn layout_label(
     elbow_dir: Option<Direction>,
     elbow: bool,
 ) -> LabelLayout {
+    layout_label_for_len(at, net.chars().count(), kind, side, elbow_dir, elbow)
+}
+
+fn layout_label_for_len(
+    at: GridPoint,
+    text_len: usize,
+    kind: LabelKind,
+    side: Direction,
+    elbow_dir: Option<Direction>,
+    elbow: bool,
+) -> LabelLayout {
     let ax = f64::from(at.x);
     let ay = f64::from(at.y);
-    let text_w = ((net.chars().count() as f64) * CHAR_WIDTH_GRID).max(CHAR_WIDTH_GRID);
+    let text_w = ((text_len as f64) * CHAR_WIDTH_GRID).max(CHAR_WIDTH_GRID);
     let half_h = TEXT_LINE_HEIGHT_GRID * 0.5;
     let elbow_sign = match elbow_dir {
         Some(Direction::Left) => -1.0,
@@ -601,13 +938,14 @@ fn make_note(
 /// Computes all style notes for a validated [`CheckedScene`].
 pub(crate) fn compute_notes(scene: &CheckedScene<'_>) -> Vec<scene_proto::StyleNote> {
     let mut notes = Vec::new();
+    let bridges = BridgeIndex::build(scene);
     check_current_flow(scene, &mut notes);
     check_pair_alignment(scene, &mut notes);
     check_signal_labels(scene, &mut notes);
     check_redundant_tracks(scene, &mut notes);
     check_four_way_junctions(scene, &mut notes);
-    check_text_over_wire(scene, &mut notes);
-    check_text_overflow(scene, &mut notes);
+    check_text_over_wire(scene, &bridges, &mut notes);
+    check_text_overflow(scene, &bridges, &mut notes);
     notes
 }
 
@@ -1148,7 +1486,11 @@ fn check_four_way_junctions(scene: &CheckedScene<'_>, notes: &mut Vec<scene_prot
 /// pins so [`layout_part_text`] reproduces the exact avoidance shifts drawn by
 /// `schematic_svg` (including top/bottom rail wires leaving an instance's
 /// `text_room` boundary).
-fn attached_pin_labels(scene: &CheckedScene<'_>, part_idx: usize) -> Vec<PartPinLabel> {
+fn attached_pin_labels(
+    scene: &CheckedScene<'_>,
+    part_idx: usize,
+    bridges: &BridgeIndex<'_>,
+) -> Vec<PartPinLabel> {
     let part = &scene.parts[part_idx];
     let mut obstacles: Vec<PartPinLabel> = scene
         .labels
@@ -1171,40 +1513,39 @@ fn attached_pin_labels(scene: &CheckedScene<'_>, part_idx: usize) -> Vec<PartPin
                 pin_dir: label.pin_dir,
                 side: Some(label.side),
                 kind,
-                is_wire: false,
+                text_len: label.net.chars().count(),
+                elbow: label.elbow,
+                wire_end: None,
             })
         })
         .collect();
 
-    for (pin_i, pin) in part.pins.iter().enumerate() {
-        if !pin.direction.is_vertical() {
-            continue;
-        }
-        let pin_net = scene.pin_nets[part_idx][pin_i].1.as_str();
-        let entry = scene.wires.iter().find_map(|w| {
-            if w.net != pin_net {
-                return None;
+    for w in &scene.wires {
+        for s in &w.segments {
+            if segment_intersects_box(s.a, s.b, part.text_room_world) {
+                obstacles.push(PartPinLabel {
+                    at: s.a,
+                    pin_dir: None,
+                    side: None,
+                    kind: LabelKind::NET,
+                    text_len: 0,
+                    elbow: false,
+                    wire_end: Some(s.b),
+                });
             }
-            w.segments.iter().find_map(|s| {
-                vertical_wire_room_entry(
-                    s.a,
-                    s.b,
-                    pin.at,
-                    pin.direction,
-                    part.box_world,
-                    part.text_room_world,
-                )
-            })
-        });
-        if let Some(entry_pt) = entry {
-            obstacles.push(PartPinLabel {
-                at: entry_pt,
-                pin_dir: Some(pin.direction),
-                side: Some(pin.direction),
-                kind: LabelKind::NET,
-                is_wire: true,
-            });
         }
+    }
+
+    for bp in bridges.points_in_box(part.text_room_world, WIRE_BRIDGE_RADIUS_GRID + 0.10) {
+        obstacles.push(PartPinLabel {
+            at: bp,
+            pin_dir: None,
+            side: None,
+            kind: LabelKind::NET,
+            text_len: 0,
+            elbow: false,
+            wire_end: Some(bp),
+        });
     }
 
     obstacles
@@ -1233,10 +1574,11 @@ fn intervals_contain_closed(spans: &[(i32, i32)], val: i32) -> bool {
     idx > 0 && val <= spans[idx - 1].1
 }
 
-/// Indexed horizontal and vertical wire spans used by `TEXT_OVER_WIRE` to query
-/// upward crossing bridges on demand inside each text box's local integer
-/// neighborhood, avoiding any `H * V` scan on dense crossing grids.
-struct BridgeIndex<'a> {
+/// Indexed horizontal and vertical wire spans used by `TEXT_OVER_WIRE`,
+/// [`layout_part_text`], and `schematic_svg` to query upward crossing bridges
+/// on demand inside a local integer neighborhood, avoiding any `H * V` scan on
+/// dense crossing grids.
+pub struct BridgeIndex<'a> {
     horiz_by_y: BTreeMap<i32, Vec<(&'a str, i32, i32)>>,
     vert_by_x: BTreeMap<i32, Vec<(&'a str, i32, i32)>>,
     vert_by_net_x: BTreeMap<(&'a str, i32), Vec<(i32, i32)>>,
@@ -1244,18 +1586,11 @@ struct BridgeIndex<'a> {
 }
 
 impl<'a> BridgeIndex<'a> {
-    fn build(scene: &'a CheckedScene<'_>) -> Self {
-        let mut raw_h = Vec::new();
-        let mut raw_v = Vec::new();
-        for w in &scene.wires {
-            for s in &w.segments {
-                if s.a.y == s.b.y && s.a.x != s.b.x {
-                    raw_h.push((w.net.as_str(), s.a.y, s.a.x.min(s.b.x), s.a.x.max(s.b.x)));
-                } else if s.a.x == s.b.x && s.a.y != s.b.y {
-                    raw_v.push((w.net.as_str(), s.a.x, s.a.y.min(s.b.y), s.a.y.max(s.b.y)));
-                }
-            }
-        }
+    fn from_raw(
+        raw_h: Vec<(&'a str, i32, i32, i32)>,
+        raw_v: Vec<(&'a str, i32, i32, i32)>,
+        junctions: BTreeSet<GridPoint>,
+    ) -> Self {
         let horiz_by_net_y = merge_intervals_by_key(raw_h);
         let vert_by_net_x = merge_intervals_by_key(raw_v);
 
@@ -1277,8 +1612,95 @@ impl<'a> BridgeIndex<'a> {
             horiz_by_y,
             vert_by_x,
             vert_by_net_x,
-            junctions: scene.junctions.iter().map(|j| j.at).collect(),
+            junctions,
         }
+    }
+
+    fn build(scene: &'a CheckedScene<'_>) -> Self {
+        let mut raw_h = Vec::new();
+        let mut raw_v = Vec::new();
+        for w in &scene.wires {
+            for s in &w.segments {
+                if s.a.y == s.b.y && s.a.x != s.b.x {
+                    raw_h.push((w.net.as_str(), s.a.y, s.a.x.min(s.b.x), s.a.x.max(s.b.x)));
+                } else if s.a.x == s.b.x && s.a.y != s.b.y {
+                    raw_v.push((w.net.as_str(), s.a.x, s.a.y.min(s.b.y), s.a.y.max(s.b.y)));
+                }
+            }
+        }
+        Self::from_raw(raw_h, raw_v, scene.junctions.iter().map(|j| j.at).collect())
+    }
+
+    /// Builds a bridge index directly from serialized `Scene` wires and
+    /// junctions so `schematic_svg` discovers the exact same crossing bridges
+    /// as `TEXT_OVER_WIRE`.
+    pub fn from_scene_wires(
+        wires: &'a [scene_proto::SceneWire],
+        junctions: &[scene_proto::SceneJunction],
+    ) -> Self {
+        let mut raw_h = Vec::new();
+        let mut raw_v = Vec::new();
+        for w in wires {
+            for pair in w.points.windows(2) {
+                let a = GridPoint::from_proto(&pair[0]);
+                let b = GridPoint::from_proto(&pair[1]);
+                if a.y == b.y && a.x != b.x {
+                    raw_h.push((w.net.as_str(), a.y, a.x.min(b.x), a.x.max(b.x)));
+                } else if a.x == b.x && a.y != b.y {
+                    raw_v.push((w.net.as_str(), a.x, a.y.min(b.y), a.y.max(b.y)));
+                }
+            }
+        }
+        let jset = junctions
+            .iter()
+            .filter_map(|j| j.at.as_option().map(GridPoint::from_proto))
+            .collect();
+        Self::from_raw(raw_h, raw_v, jset)
+    }
+
+    /// Returns all upward crossing bridge centers whose semicircle of `radius`
+    /// can intersect `room`.
+    pub fn points_in_box(&self, room: GridBox, radius: f64) -> Vec<GridPoint> {
+        let b = FloatBox::new(
+            f64::from(room.min_x),
+            f64::from(room.min_y),
+            f64::from(room.max_x),
+            f64::from(room.max_y),
+        );
+        let y_lo = (b.min_y.floor() as i64).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        let y_hi = ((b.max_y + radius).ceil() as i64)
+            .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        let x_lo = ((b.min_x - radius).floor() as i64)
+            .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        let x_hi = ((b.max_x + radius).ceil() as i64)
+            .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        if y_lo > y_hi || x_lo > x_hi {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (&by, row_spans) in self.horiz_by_y.range(y_lo..=y_hi) {
+            for (&bx, col_spans) in self.vert_by_x.range(x_lo..=x_hi) {
+                let at = GridPoint::new(bx, by);
+                if self.junctions.contains(&at) || !box_intersects_bridge_arc(b, at, radius) {
+                    continue;
+                }
+                let is_crossing = row_spans.iter().any(|&(h_net, h_lo, h_hi)| {
+                    h_lo < bx
+                        && bx < h_hi
+                        && !self
+                            .vert_by_net_x
+                            .get(&(h_net, bx))
+                            .is_some_and(|spans| intervals_contain_closed(spans, by))
+                        && col_spans
+                            .iter()
+                            .any(|&(v_net, v_lo, v_hi)| v_net != h_net && v_lo < by && by < v_hi)
+                });
+                if is_crossing {
+                    out.push(at);
+                }
+            }
+        }
+        out
     }
 
     fn hit_net(&self, b: FloatBox, radius: f64) -> Option<&'a str> {
@@ -1341,9 +1763,11 @@ fn box_intersects_bridge_arc(b: FloatBox, at: GridPoint, radius: f64) -> bool {
 /// Label or part text lying over a wire (including upward crossing bridges),
 /// using the shared per-line placement and provisional text bounding boxes
 /// ([`layout_part_text`], [`label_text_bounds`]).
-fn check_text_over_wire(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::StyleNote>) {
-    let bridges = BridgeIndex::build(scene);
-
+fn check_text_over_wire(
+    scene: &CheckedScene<'_>,
+    bridges: &BridgeIndex<'_>,
+    notes: &mut Vec<scene_proto::StyleNote>,
+) {
     for (idx, part) in scene.parts.iter().enumerate() {
         let part_in = &scene.input.parts[idx];
         let shown_class = display_device_class(part.kind.as_str(), part_in.device_class.as_str());
@@ -1353,7 +1777,7 @@ fn check_text_over_wire(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::S
             part_in.size_text.as_str(),
             part_in.child_module.as_str(),
         );
-        let attached = attached_pin_labels(scene, idx);
+        let attached = attached_pin_labels(scene, idx, bridges);
         let placed = layout_part_text(part.box_world, part.text_room_world, &lines, &attached);
         if placed.is_empty() {
             continue;
@@ -1431,7 +1855,11 @@ fn check_text_over_wire(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::S
 /// Text extending outside its `text_room`, evaluated with the exact same
 /// per-line placement and provisional bounds ([`layout_part_text`]) used by
 /// [`check_text_over_wire`] and the renderer.
-fn check_text_overflow(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::StyleNote>) {
+fn check_text_overflow(
+    scene: &CheckedScene<'_>,
+    bridges: &BridgeIndex<'_>,
+    notes: &mut Vec<scene_proto::StyleNote>,
+) {
     for (idx, part) in scene.parts.iter().enumerate() {
         let room = part.text_room_world;
         let room_min_x = f64::from(room.min_x);
@@ -1452,7 +1880,7 @@ fn check_text_overflow(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::St
         .filter(|(_, text)| !text.is_empty())
         .collect();
         let texts: Vec<&str> = entries.iter().map(|(_, text)| *text).collect();
-        let attached = attached_pin_labels(scene, idx);
+        let attached = attached_pin_labels(scene, idx, bridges);
         let placed = layout_part_text(part.box_world, room, &texts, &attached);
 
         for ((role, text), line) in entries.into_iter().zip(placed) {

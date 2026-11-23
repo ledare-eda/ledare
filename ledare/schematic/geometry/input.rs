@@ -590,13 +590,16 @@ pub(crate) fn default_bulk_nets<'a>(
     (default_pmos, default_nmos)
 }
 
-/// Identifies the indices in `parts` of MOSFETs eligible for Ledare's compact
-/// 3-terminal implicit-bulk symbol (`device:nmos_3t` / `device:pmos_3t`).
+/// Identifies the indices in `parts` of devices eligible for Ledare's compact
+/// implicit-bulk/body symbols (`device:nmos_3t`, `device:pmos_3t`, and
+/// `device:resistor_2t`).
 ///
-/// A MOSFET qualifies iff it carries no custom `symbol` / `symbol_id`, its
-/// polarity has an unambiguous default rail, its `b` pin has no attached wire
-/// or port flag, and every `LabelAt::Pin` label on its `b` pin (at least one)
-/// names that default rail.
+/// A MOSFET (`b` pin) or PDK resistor (`body` pin) qualifies iff it carries no
+/// custom `symbol` / `symbol_id`, its kind has an unambiguous default rail
+/// (single `Supply` for PMOS, single `Ground` or bench `ground_net` for NMOS
+/// and PDK resistors), its bulk/body pin has no attached wire or port flag, and
+/// every `LabelAt::Pin` label on that pin (at least one) names that default
+/// rail.
 pub(crate) fn implicit_bulk_part_indices(
     ports: &[PortInput],
     parts: &[PartInput],
@@ -609,31 +612,31 @@ pub(crate) fn implicit_bulk_part_indices(
         return BTreeSet::new();
     }
 
-    let mut bulk_wired_or_flagged: BTreeSet<&str> = BTreeSet::new();
+    let mut pin_wired_or_flagged: BTreeSet<(&str, &str)> = BTreeSet::new();
     for port in ports {
         if let Some(PortAt::Pin(pr)) = &port.at
-            && pr.pin == "b"
+            && matches!(pr.pin.as_str(), "b" | "body")
         {
-            bulk_wired_or_flagged.insert(pr.part.as_str());
+            pin_wired_or_flagged.insert((pr.part.as_str(), pr.pin.as_str()));
         }
     }
     for wire in wires {
         for step in &wire.steps {
             if let WireStep::Pin(pr) = step
-                && pr.pin == "b"
+                && matches!(pr.pin.as_str(), "b" | "body")
             {
-                bulk_wired_or_flagged.insert(pr.part.as_str());
+                pin_wired_or_flagged.insert((pr.part.as_str(), pr.pin.as_str()));
             }
         }
     }
 
-    let mut bulk_label_nets: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut pin_label_nets: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
     for label in labels {
         if let LabelAt::Pin(pr) = &label.at
-            && pr.pin == "b"
+            && matches!(pr.pin.as_str(), "b" | "body")
         {
-            bulk_label_nets
-                .entry(pr.part.as_str())
+            pin_label_nets
+                .entry((pr.part.as_str(), pr.pin.as_str()))
                 .or_default()
                 .push(label.net.as_str());
         }
@@ -644,18 +647,19 @@ pub(crate) fn implicit_bulk_part_indices(
         if part.symbol.is_some() || part.symbol_id.is_some() {
             continue;
         }
-        let default_rail = match part.kind {
-            PartKind::Device(DeviceKind::Nmos) => default_nmos,
-            PartKind::Device(DeviceKind::Pmos) => default_pmos,
-            _ => None,
+        let (bulk_pin, default_rail) = match part.kind {
+            PartKind::Device(DeviceKind::Nmos) => ("b", default_nmos),
+            PartKind::Device(DeviceKind::Pmos) => ("b", default_pmos),
+            PartKind::Device(DeviceKind::Resistor) => ("body", default_nmos),
+            _ => continue,
         };
         let Some(rail) = default_rail else {
             continue;
         };
-        if bulk_wired_or_flagged.contains(part.name.as_str()) {
+        if pin_wired_or_flagged.contains(&(part.name.as_str(), bulk_pin)) {
             continue;
         }
-        let Some(nets) = bulk_label_nets.get(part.name.as_str()) else {
+        let Some(nets) = pin_label_nets.get(&(part.name.as_str(), bulk_pin)) else {
             continue;
         };
         if !nets.is_empty() && nets.iter().all(|&n| n == rail) {

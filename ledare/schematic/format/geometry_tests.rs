@@ -391,7 +391,7 @@ fn declare_geometry_matches_ascii_including_pmos_pin_order() {
     assert_eq!(geom_scene.scene.labels.len(), 2);
     assert_eq!(
         geom_scene.scene.legend,
-        vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)", "W/L in µm",]
+        vec!["Bulk: PMOS = vdd, NMOS = vss", "W/L in µm",]
     );
     assert_eq!(geom_scene.symbol.pins.len(), 4);
 
@@ -426,23 +426,27 @@ schematic(
 )
 "#;
     let children = BTreeMap::new();
-    // Variant with doubled = false: C1, its wire, and its label are excluded.
+    // Variant with doubled = false: C1, its wire, and its label are excluded,
+    // and R1's default-ground `body = vss` label is implicit (`device:resistor_2t`).
     let p_off = empty_parameters();
     let in_off = Inputs::new("blocks/rc/rc.schi", text.to_string(), p_off, &children).unwrap();
     let decl_off = declare_with_scene(&in_off).expect("off variant declares");
     assert_eq!(decl_off.declarations.parts.len(), 1);
     assert_eq!(decl_off.scene.wires.len(), 2);
-    assert_eq!(decl_off.scene.labels.len(), 1);
+    assert_eq!(decl_off.scene.labels.len(), 0);
+    assert_eq!(decl_off.scene.parts[0].symbol_id, "device:resistor_2t");
+    assert_eq!(decl_off.scene.legend, vec!["Body: R = vss"]);
 
     // Variant with doubled = true (field 9, wire type 0 -> tag 0x48, value 1):
-    // C1, its wire, and its label are included.
+    // C1, its wire, and its label (`C1.b = vss`) are included, while R1's
+    // default-ground `body` remains implicit.
     let mut p_on = empty_parameters();
     p_on.merge(&[9 << 3, 1]).expect("set doubled = true");
     let in_on = Inputs::new("blocks/rc/rc.schi", text.to_string(), p_on, &children).unwrap();
     let decl_on = declare_with_scene(&in_on).expect("on variant declares");
     assert_eq!(decl_on.declarations.parts.len(), 2);
     assert_eq!(decl_on.scene.wires.len(), 3);
-    assert_eq!(decl_on.scene.labels.len(), 2);
+    assert_eq!(decl_on.scene.labels.len(), 1);
 }
 
 #[test]
@@ -623,10 +627,11 @@ fn mosfet_bare_um_sizing_passive_units_and_places_compact_box() {
     assert_eq!(by_name["M1"].size_text, "2/0.5 ×4");
     assert_eq!(by_name["M1"].symbol_id, "device:nmos_3t");
     assert_eq!(by_name["R1"].size_text, "L=10µ");
+    assert_eq!(by_name["R1"].symbol_id, "device:resistor_2t");
     assert_eq!(by_name["C1"].size_text, "2µ×2µ");
     assert_eq!(
         res.scene.legend,
-        vec!["Bulk: NMOS = vss (unless drawn)", "W/L in µm"]
+        vec!["Bulk: NMOS = vss, R = vss", "W/L in µm"]
     );
 
     let report = places(&inputs).expect("places succeeds");

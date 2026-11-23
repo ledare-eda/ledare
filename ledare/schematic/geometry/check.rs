@@ -85,6 +85,8 @@ pub(crate) struct CheckedScene<'a> {
     pub implicit_pmos_bulk: Option<String>,
     /// Default NMOS bulk rail name if at least one NMOS part hid its bulk.
     pub implicit_nmos_bulk: Option<String>,
+    /// Default ground rail name if at least one PDK resistor hid its body.
+    pub implicit_resistor_body: Option<String>,
 }
 
 /// Turn that rotates a base right-facing flag symbol to face `facing`.
@@ -1090,7 +1092,14 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
                 } else {
                     (pin.at, None)
                 };
-                let implicit = pin_ref.pin == "b" && implicit_parts.contains(&p_idx);
+                let implicit_pin = match parts[p_idx].kind {
+                    PartKind::Device(DeviceKind::Nmos | DeviceKind::Pmos) => "b",
+                    PartKind::Device(DeviceKind::Resistor) => "body",
+                    _ => "",
+                };
+                let implicit = !implicit_pin.is_empty()
+                    && pin_ref.pin == implicit_pin
+                    && implicit_parts.contains(&p_idx);
                 let (side, elbow) = match kind {
                     ResolvedLabelKind::Supply => (Direction::Up, pin.direction.is_horizontal()),
                     ResolvedLabelKind::Ground => (Direction::Down, pin.direction.is_horizontal()),
@@ -1248,11 +1257,13 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
 
     let mut any_pmos_implicit = false;
     let mut any_nmos_implicit = false;
+    let mut any_resistor_implicit = false;
     for &p_idx in &implicit_parts {
         if let Some(part) = parts.get(p_idx) {
             match part.kind {
                 PartKind::Device(DeviceKind::Pmos) => any_pmos_implicit = true,
                 PartKind::Device(DeviceKind::Nmos) => any_nmos_implicit = true,
+                PartKind::Device(DeviceKind::Resistor) => any_resistor_implicit = true,
                 _ => {}
             }
         }
@@ -1261,6 +1272,9 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
         .then(|| default_pmos_bulk.map(str::to_string))
         .flatten();
     let implicit_nmos_bulk = any_nmos_implicit
+        .then(|| default_nmos_bulk.map(str::to_string))
+        .flatten();
+    let implicit_resistor_body = any_resistor_implicit
         .then(|| default_nmos_bulk.map(str::to_string))
         .flatten();
 
@@ -1277,6 +1291,7 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
         used_symbols,
         implicit_pmos_bulk,
         implicit_nmos_bulk,
+        implicit_resistor_body,
     })
 }
 

@@ -564,5 +564,5 @@ flags {
   facing: LEFT
   box { min_x: 4 min_y: 16 max_x: 6 max_y: 18 }
 }
-legend: "Bulk: PMOS = vdd, NMOS = vss (unless drawn)"
+legend: "Bulk: PMOS = vdd, NMOS = vss"
 legend: "W/L in \302\265m"

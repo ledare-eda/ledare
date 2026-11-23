@@ -678,15 +678,16 @@ pub fn device_symbol(kind: DeviceKind) -> proto::Symbol {
     }
 }
 
-/// Canonical `symbol_id` for a built-in 3-terminal implicit-bulk MOSFET
-/// symbol, or `None` for non-MOSFET device kinds.
+/// Canonical `symbol_id` for a built-in implicit-bulk/body symbol
+/// (`device:nmos_3t`, `device:pmos_3t`, `device:resistor_2t`), or `None` for
+/// device kinds without an implicit bulk/body form.
 pub const fn implicit_bulk_symbol_id(kind: DeviceKind) -> Option<&'static str> {
     match kind {
         DeviceKind::Nmos => Some("device:nmos_3t"),
         DeviceKind::Pmos => Some("device:pmos_3t"),
+        DeviceKind::Resistor => Some("device:resistor_2t"),
         DeviceKind::Npn
         | DeviceKind::Pnp
-        | DeviceKind::Resistor
         | DeviceKind::Capacitor
         | DeviceKind::Diode
         | DeviceKind::Vsource
@@ -696,15 +697,15 @@ pub const fn implicit_bulk_symbol_id(kind: DeviceKind) -> Option<&'static str> {
     }
 }
 
-/// Returns the built-in 3-terminal implicit-bulk MOSFET symbol for `kind`, or
-/// `None` for non-MOSFET device kinds.
+/// Returns the built-in implicit-bulk/body symbol for `kind`, or `None` for
+/// device kinds without an implicit bulk/body form.
 pub fn implicit_bulk_symbol(kind: DeviceKind) -> Option<proto::Symbol> {
     match kind {
         DeviceKind::Nmos => Some(nmos_implicit_bulk_symbol()),
         DeviceKind::Pmos => Some(pmos_implicit_bulk_symbol()),
+        DeviceKind::Resistor => Some(resistor_implicit_body_symbol()),
         DeviceKind::Npn
         | DeviceKind::Pnp
-        | DeviceKind::Resistor
         | DeviceKind::Capacitor
         | DeviceKind::Diode
         | DeviceKind::Vsource
@@ -916,6 +917,30 @@ pub fn resistor_symbol() -> proto::Symbol {
         None,
     )
     .expect("built-in resistor symbol is valid")
+}
+
+/// Built-in 2-terminal implicit-body PDK resistor symbol (`device:resistor_2t`):
+/// identical zigzag geometry to [`resistor_symbol`] without the body arrow and
+/// stub, keeping `body` at `(0, 0)` in the pin table so electrical connectivity
+/// and interactive SVG pin tooltips preserve `body` and its net.
+pub fn resistor_implicit_body_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-1, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("b", GridPoint::new(0, 2), "down"),
+            SymbolPinSpec::new("body", GridPoint::new(0, 0), "right"),
+        ],
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-1.2" class="pin"/>
+            <polyline points="0,-1.2 0.45,-1 -0.45,-0.6 0.45,-0.2 -0.45,0.2 0.45,0.6 -0.45,1 0,1.2" class="outline"/>
+            <line x1="0" y1="1.2" x2="0" y2="2" class="pin"/>
+        "#,
+        None,
+    )
+    .expect("built-in implicit-body resistor symbol is valid")
 }
 
 /// Built-in 2-terminal capacitor symbol: `a(0,-2)` up, `b(0,2)` down,
