@@ -159,17 +159,17 @@ def _children_cells(info, pdk):
       pdk: The process.
 
     Returns:
-      A list of `(field, child, cells)`, each child's field, its struct, as
-      `_children_of` gives it, and the File of its cells on `pdk`, a
-      binary Library; failing, naming the child, where one has no layout
-      there.
+      A list of `(field, child, cells)`, each child's field, its
+      LedareBlockInfo, and the File of its cells on `pdk`, a binary
+      Library; failing, naming the child, where one has no layout there.
     """
     found = []
-    for field, child in info.children.items():
+    for field, placed in info.children.items():
+        child = placed.info
         check_process(child, pdk)
-        if pdk not in child.cells:
+        if pdk not in placed.cells:
             fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
-        found.append((field, child, child.cells[pdk]))
+        found.append((field, child, placed.cells[pdk]))
     return found
 
 def _subcells_of(directory, level):

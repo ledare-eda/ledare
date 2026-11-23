@@ -136,6 +136,9 @@ ledare_block(
         spec = "mismatched.spec",
         types = [],
     ),
+    # For ./elsewhere's test of its parent's variant, which holds that the
+    # variant's child is this target's LedareBlockInfo.
+    visibility = ["//ledare/tests/known_failure_test/elsewhere:__pkg__"],
 )
 
 # The tests of the block's checks, on the reports that its actions wrote,

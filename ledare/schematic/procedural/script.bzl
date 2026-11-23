@@ -324,9 +324,9 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
     child_symbol_args = []
     child_symbol_files = []
     for field, child in sorted(info.children.items()):
-        check_process(child, pdk)
+        check_process(child.info, pdk)
         if pdk not in child.circuits:
-            fail("%s: its child in `%s`, %s, gives no circuit on %s, which its %s reads" % (ctx.label, field, child.block, pdk, kind.noun))
+            fail("%s: its child in `%s`, %s, gives no circuit on %s, which its %s reads" % (ctx.label, field, child.info.block, pdk, kind.noun))
         children.append((field, child.circuits[pdk]))
         if extension == ".schi" and pdk in child.symbols:
             child_symbol_args.append("--child-symbol=%s=%s" % (field, child.symbols[pdk].path))

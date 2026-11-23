@@ -15,9 +15,20 @@ def _block_info_test_impl(ctx):
     target = analysistest.target_under_test(env)
     info = target[LedareBlockInfo]
     asserts.equals(env, ctx.attr.block, info.block)
-    asserts.equals(env, ctx.attr.children, {field: child.block for field, child in info.children.items()})
+    asserts.equals(
+        env,
+        {field: "//%s:%s" % (target.label.package, target.label.name) for field, target in ctx.attr.children.items()},
+        {field: child.info.block for field, child in info.children.items()},
+    )
     for field, child in info.children.items():
-        asserts.equals(env, info.processes, [pdk for pdk in info.processes if pdk in child.parameters_files], "%s's child %s has parameters on each of its processes" % (info.block, field))
+        # The child's own LedareBlockInfo, whole, as its target returns it,
+        # not a copy of some of its fields.
+        asserts.true(
+            env,
+            field in ctx.attr.children and child.info == ctx.attr.children[field][LedareBlockInfo],
+            "%s's child %s holds its target's LedareBlockInfo" % (info.block, field),
+        )
+        asserts.equals(env, info.processes, [pdk for pdk in info.processes if pdk in child.info.parameters_files], "%s's child %s has parameters on each of its processes" % (info.block, field))
     if ctx.attr.children_cells:
         asserts.equals(
             env,
@@ -141,8 +152,9 @@ block_info_test = analysistest.make(
         # checked.
         "binaries": attr.string_dict(),
         "block": attr.string(mandatory = True),
-        # Dict from a field to its child's label, for a parent.
-        "children": attr.string_dict(),
+        # Dict from a field to its child's target, for a parent, whose
+        # LedareBlockInfo the parent's child holds.
+        "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
         # Dict from a field to the cells that its child's layout actions
         # drew, each "<pdk>=<short path>", which a parent with a layout
         # places, from the child's `name_cells`; not checked if empty.
