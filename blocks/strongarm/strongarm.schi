@@ -3,6 +3,7 @@ schematic(
         inp(
             "inp",
             edge = "bottom",
+            at = (20, 26),
             doc = """
                 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at its bottom
                 edge.
@@ -11,6 +12,7 @@ schematic(
         inp(
             "inn",
             edge = "bottom",
+            at = (40, 26),
             doc = """
                 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at its bottom
                 edge.
@@ -20,6 +22,7 @@ schematic(
             "clk",
             edge = "top",
             complement = "clkb",
+            at = (25, 34),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its clock at its top edge.
             """,
@@ -35,6 +38,7 @@ schematic(
         out(
             "outp",
             edge = "top",
+            at = (56, 13),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its outputs at its top edge.
             """,
@@ -42,6 +46,7 @@ schematic(
         out(
             "outn",
             edge = "top",
+            at = (4, 13),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its outputs at its top edge.
             """,
@@ -49,66 +54,115 @@ schematic(
         supply("vdd", doc = "In a SAR ADC, the supplies join anywhere."),
         ground("vss", doc = "In a SAR ADC, the supplies join anywhere."),
     ],
-    drawing = r"""
-        [vdd]             [vdd]                                           [vdd]             [vdd]
-         |                 |                                               |                 |
-         s                 s                                               s                 s
-  [clk]-gM7b-[vdd] [outp]-gM5b-[vdd]                                [clk]-gM8b-[vdd] [outn]-gM6b-[vdd]
-         d                 d                                               d                 d
-         |                 |                                               |                 |
-         *-----------------*---[outn]                                      *-----------------*---[outp]
-         |                                                                 |
-         d                                                                 d
- [outp]-gM3b-[vss]                                                 [outn]-gM4b-[vss]
-         s                                                                 s
-         |                                                                 |
-         *-----------------*--------------------*------------*             *-----------------*--------------------*------------*
-         |                 |                    |            |             |                 |                    |            |
-         d                 d                    d            |             d                 d                    d            |
-  [inp]-gM1b-[vss]  [clk]-gM9b-[vdd]    [clkb]-gMD9b-[vdd]   |      [inn]-gM2b-[vss]  [clk]-gM10b-[vdd]   [clkb]-gMD10b-[vdd]  |
-         s                 s                    s            |             s                 s                    s            |
-         |                 |                    |            |             |                 |                    |            |
-        [tail]            [vdd]                 *------------*            [tail]            [vdd]                 *------------*
-
-          [outn]                    [outp]
-            |                         |
-            d                         d
-  [clkb]-gMD7b-[vdd]        [clkb]-gMD8b-[vdd]
-            s                         s
-            |                         |
-          [outn]                    [outp]
-
-                                     [tail]
-                                      |
-                                      d
-                               [clk]-gM0b-[vss]
-                                      s
-                                      |
-                                     [vss]
-""",
+    symbol = triangle(
+        left = ["inp", "clk", "inn"],
+        right = ["outp", "outn"],
+        top = ["vdd"],
+        bottom = ["clkb", "vss"],
+        size = (8, 8),
+        names = {"inp": "+", "inn": "−", "clk": ""},
+        art = r"""
+            <polyline points="-3,-0.45 -2.2,0 -3,0.45" class="mark"/>
+            <polyline points="-1.1,0.5 -0.45,0.5 -0.15,-0.5 0.55,-0.5" class="thin"/>
+            <polyline points="-0.75,0.5 -0.1,0.5 0.2,-0.5 0.9,-0.5" class="thin"/>
+        """,
+    ),
     parts = {
-        "M0": nmos("core", size = p().tail),
-        "M1": nmos("core", size = p().input),
-        "M2": nmos("core", size = p().input),
-        "M3": nmos("core", size = p().latch_n),
-        "M4": nmos("core", size = p().latch_n),
-        "M5": pmos("core", size = p().latch_p),
-        "M6": pmos("core", size = p().latch_p),
-        "M7": pmos("core", size = p().reset),
-        "M8": pmos("core", size = p().reset),
-        "M9": pmos("core", size = p().internal_reset),
-        "M10": pmos("core", size = p().internal_reset),
-        "MD7": pmos("core", size = dummy_switch_size(p().reset, p().output_dummy_switches)),
-        "MD8": pmos("core", size = dummy_switch_size(p().reset, p().output_dummy_switches)),
+        "M0": nmos("core", size = p().tail, at = (30, 34)),
+        "M1": nmos("core", size = p().input, at = (25, 26)),
+        "M2": nmos("core", size = p().input, at = (35, 26), flip = True),
+        "M3": nmos("core", size = p().latch_n, at = (25, 18), flip = True),
+        "M4": nmos("core", size = p().latch_n, at = (35, 18)),
+        "M5": pmos("core", size = p().latch_p, at = (25, 8), flip = True),
+        "M6": pmos("core", size = p().latch_p, at = (35, 8)),
+        "M7": pmos("core", size = p().reset, at = (17, 8)),
+        "M8": pmos("core", size = p().reset, at = (43, 8), flip = True),
+        "M9": pmos("core", size = p().internal_reset, at = (17, 18)),
+        "M10": pmos("core", size = p().internal_reset, at = (43, 18), flip = True),
+        "MD7": pmos(
+            "core",
+            size = dummy_switch_size(p().reset, p().output_dummy_switches),
+            at = (8, 8),
+        ),
+        "MD8": pmos(
+            "core",
+            size = dummy_switch_size(p().reset, p().output_dummy_switches),
+            at = (52, 8),
+            flip = True,
+        ),
         "MD9": pmos(
             "core",
             size = dummy_switch_size(p().internal_reset, p().internal_dummy_switches),
+            at = (8, 18),
         ),
         "MD10": pmos(
             "core",
             size = dummy_switch_size(p().internal_reset, p().internal_dummy_switches),
+            at = (52, 18),
+            flip = True,
         ),
     },
+    wires = [
+        wire("vdd", ["M7.s", y(4), "M8.s"]),
+        wire("vdd", ["M5.s", y(4)]),
+        wire("vdd", ["M6.s", y(4)]),
+        wire("outn", ["M5.d", "M3.d"]),
+        wire("outn", [port("outn"), (25, 13)]),
+        wire("outn", ["M7.d", y(13)]),
+        wire("outn", ["MD7.d", y(13)]),
+        wire("outn", ["MD7.s", y(5), x(12), y(13)]),
+        wire("outn", ["M6.g", x(31), "M4.g"]),
+        wire("outn", [(25, 12), x(31)]),
+        wire("outp", ["M6.d", "M4.d"]),
+        wire("outp", [(35, 13), port("outp")]),
+        wire("outp", ["M8.d", y(13)]),
+        wire("outp", ["MD8.d", y(13)]),
+        wire("outp", ["MD8.s", y(5), x(48), y(13)]),
+        wire("outp", ["M5.g", x(29), "M3.g"]),
+        wire("outp", [(35, 14), x(29)]),
+        wire("M1.d", ["M3.s", "M1.d"]),
+        wire("M1.d", ["MD9.d", (25, 22)]),
+        wire("M1.d", ["M9.d", y(22)]),
+        wire("M1.d", ["MD9.s", y(15), x(12), y(22)]),
+        wire("M10.d", ["M4.s", "M2.d"]),
+        wire("M10.d", ["MD10.d", (35, 22)]),
+        wire("M10.d", ["M10.d", y(22)]),
+        wire("M10.d", ["MD10.s", y(15), x(48), y(22)]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", ["M2.g", port("inn")]),
+        wire("tail", ["M1.s", y(30), "M2.s"]),
+        wire("tail", ["M0.d", y(30)]),
+        wire("clk", [port("clk"), "M0.g"]),
+    ],
+    labels = [
+        label("vdd", at = (30, 4)),
+        label("vdd", at = "M9.s"),
+        label("vdd", at = "M10.s"),
+        label("clk", at = "M7.g"),
+        label("clk", at = "M8.g"),
+        label("clk", at = "M9.g"),
+        label("clk", at = "M10.g"),
+        label("clkb", at = "MD7.g"),
+        label("clkb", at = "MD8.g"),
+        label("clkb", at = "MD9.g"),
+        label("clkb", at = "MD10.g"),
+        label("vss", at = "M0.s"),
+        label("vdd", at = "M5.b"),
+        label("vdd", at = "M6.b"),
+        label("vdd", at = "M7.b"),
+        label("vdd", at = "M8.b"),
+        label("vdd", at = "M9.b"),
+        label("vdd", at = "M10.b"),
+        label("vdd", at = "MD7.b"),
+        label("vdd", at = "MD8.b"),
+        label("vdd", at = "MD9.b"),
+        label("vdd", at = "MD10.b"),
+        label("vss", at = "M0.b"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = "M3.b"),
+        label("vss", at = "M4.b"),
+    ],
     intents = [
         symmetric(
             "M1",
@@ -279,7 +333,5 @@ schematic(
         "Dummy switches"). The internal nodes' dummies are wider than their switches, as the input
         pair's channel, forming as the tail falls, draws its electrons from those nodes too, which
         kicks them up.
-
-        The latch's cross-coupled gates are drawn with labels rather than crossing wires.
     """,
 )
