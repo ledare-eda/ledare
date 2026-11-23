@@ -160,7 +160,7 @@ py_test(
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//ledare/sim:netlister",
+            "//ledare/sim:spice_writer",
             "//ledare/tests/passives_fixture:testing",
             "//ledare/tests/passives_fixture:two_diodes",
             "@rules_python//python/runfiles",

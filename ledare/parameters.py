@@ -434,17 +434,13 @@ def variant_origin(
     block: str,
     path: str | None,
     values: Mapping[str, object] | None,
-    variant: bool = True,
 ) -> str:
     """How a variant's built file names where it came from, after "The
     parameters of <the variant> on <the process>": its block's `kind`
     ("parameters" or "requirements") there, with the variant's file at
     `path` and its `values` merged over them, if it has them, as lines of a
-    textproto's header. Without `variant`, the file is no variant's but
-    the block's parameters at other sizes, for its tests
-    (`parameters_library` in ledare/ledare.bzl)."""
-    relation = "a variant of" if variant else "other sizes than"
-    origin = f", {relation} {block}:\n# its block's {kind} there"
+    textproto's header."""
+    origin = f", a variant of {block}:\n# its block's {kind} there"
     if path:
         origin += f", with {path} merged over them"
     if values:

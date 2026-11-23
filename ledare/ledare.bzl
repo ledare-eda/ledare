@@ -38,6 +38,10 @@ _DATA_SPEC_MODULE = "ledare.spec.data_spec"
 # measurement takes (`max_stages` in ledare/signoff/symmetry/calibration.py).
 _SYMMETRY_STAGES = 3
 
+# What a block's code may import of Ledare's, which every block's code
+# gets. No simulator: a block's code simulates nothing, as its benches and
+# specs are data and its measurement types' libraries are their own
+# (`ledare_measurement`), so that what draws its layout carries none of it.
 _FRAMEWORK_DEPS = [
     "//ledare:analysis",
     "//ledare:units",
@@ -47,7 +51,6 @@ _FRAMEWORK_DEPS = [
     "//ledare:units_py_pb2",
     "//ledare/schematic",
     "//ledare/schematic:parts",
-    "//ledare/sim:simulator",
     "//tools/python:protobuf",
     "@pypi//numpy",
 ]
@@ -4521,8 +4524,8 @@ def _matching_check(name, block, pdk, deps, drawn):
     py_binary(
         name = name + "_tool",
         testonly = True,
-        main_module = "ledare.signoff.matching.matching",
-        deps = ["//ledare/signoff/matching:matching", "//ledare/pdk:" + pdk + "_signoff"] + [
+        main_module = "ledare.signoff.matching.matching_run",
+        deps = ["//ledare/signoff/matching:matching_run", "//ledare/pdk:" + pdk + "_signoff"] + [
             # Ledare's estimates of the figures of the PDK's that it reads
             # that the PDK leaves out (`ESTIMATE_READERS`).
             "//ledare/pdk:%s_%s" % (pdk, estimate)
@@ -4567,8 +4570,10 @@ def _matching_check(name, block, pdk, deps, drawn):
 # layout action drew, the block's spec and the pool (decisions/
 # verification.md, "The checks that read the electromigration check's pool,
 # that check among them, share one pair of rules, ..."):
-# - `program`: the library of its program's main module, which
-#   `_layout_checks` makes a binary of with the block's code and its PDK;
+# - `program`: the library of its program, of which `_layout_checks` makes
+#   a binary with the block's code and its PDK, whose main module is the
+#   program's `<program>_run`, which holds BLAS and OpenMP to one thread
+#   (`threads_main`, ledare/threads.bzl);
 # - `plans`: whether its program plans the pool too, the electromigration
 #   check's, whose binary is `<block>_<pdk>_<check>_plan_tool` and the
 #   pool's runner; the others' are `<block>_<pdk>_<check>_tool`;
@@ -5014,7 +5019,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     private = ["//visibility:private"]
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
-    deps = [schematic, "//ledare/signoff/symmetry:check", "//ledare/pdk:" + pdk + "_descriptor"] + spec_libraries
+    deps = [schematic, "//ledare/signoff/symmetry:check_run", "//ledare/pdk:" + pdk + "_descriptor"] + spec_libraries
 
     # The hazards of the PDK's catalogue that Ledare's checks answer from the
     # cells and the circuit that the layout action drew, the tap distance and
@@ -5064,7 +5069,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     py_binary(
         name = planner,
         testonly = True,
-        main_module = "ledare.signoff.symmetry.check",
+        main_module = "ledare.signoff.symmetry.check_run",
         # With Ledare's estimates of a mismatch on the process, which the
         # units of a group of resistors or capacitors deal, each its
         # library, as a spec check's block under test's program has them.
@@ -5164,10 +5169,10 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         py_binary(
             name = tool,
             testonly = True,
-            main_module = _library_module(traits.program),
+            main_module = _library_module(traits.program + "_run"),
             deps = [
                 schematic,
-                traits.program,
+                traits.program + "_run",
                 "//ledare/pdk:" + pdk + "_descriptor",
             ] + spec_libraries + (["//ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + [
                 # Ledare's estimates of the check's figures that the PDK
@@ -5663,12 +5668,12 @@ def _children_test(name, block, pdk, spec_libraries = []):
         "children",
         name = name,
         size = "small",
-        main_module = "ledare.children",
+        main_module = "ledare.children_run",
         args = ["@$(rlocationpath :" + arguments + ")"],
         data = [":" + arguments],
         deps = [
             block,
-            "//ledare:children",
+            "//ledare:children_run",
             "//ledare/pdk:" + pdk + "_descriptor",
         ] + spec_libraries,
     )

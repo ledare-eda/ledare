@@ -15,7 +15,9 @@ code that drew it says it drew, so that the matching test, which measures
 fingers (ledare/signoff/matching/matching.py), doesn't trust the code it checks.
 
 With each finger come what that test measures: which side its source is
-on, the run of diffusion it is in, and the n-wells' edges near it. A finger
+on, the run of diffusion it is in, and the n-wells' edges near it; and the
+diffusion that its source's and its drain's current enter, which the
+electromigration check reads (ledare/signoff/electromigration). A finger
 of a placed block is found from its own cell's shapes, with its module's
 nets; its diffusion and wells are anyone's, as a parent's shapes beside a
 block's rows change them.
@@ -110,6 +112,14 @@ class Finger:
     # its length, both ways, as far as diffusion as wide as the channel
     # goes on.
     diffusion: Rect
+    # The diffusion that the device's source's current enters, and its
+    # drain's, by their indices among the cell's shapes flat, as
+    # `Cell.flat` gives them: of the finger's own cell's diffusion with a
+    # net, the first that touches the channel on the side of each, as the
+    # recognition finds their nets; where the source and drain are one net
+    # (`source` None), the source's on the left (below, for a gate along x).
+    source_diffusion: int
+    drain_diffusion: int
     # How the channel lies against the n-wells: in them, out of them, or
     # across an edge of one.
     well: Within
@@ -170,9 +180,10 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     diffusion = [(path, s.scope, s.rect) for path, s in flat if s.layer == "diff"]
     outline = edges(s.rect for _, s in flat if s.layer == "nwell")
     wells = Region(s.rect for _, s in flat if s.layer == "nwell")
-    by_path: dict[str, list[Shape]] = defaultdict(list)
-    for path, shape in flat:
-        by_path[path].append(shape)
+    # Each cell's shapes, by their indices among `flat`.
+    by_path: dict[str, list[int]] = defaultdict(list)
+    for k, (path, _) in enumerate(flat):
+        by_path[path].append(k)
     found: list[Finger] = []
     problems: list[str] = []
     for path, placed in cell.walk():
@@ -189,9 +200,12 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
             if d.WhichOneof("kind") == "mosfet"
         }
         dummies = {d.name: d.mosfet for d in placed.dummies}
-        shapes = by_path[path]
+        shapes = [flat[k][1] for k in by_path[path]]
         polys = [s for s in shapes if s.layer == "poly" and s.net]
-        regions = [s for s in shapes if s.layer == "diff" and s.net]
+        regions_at = [
+            k for k in by_path[path] if flat[k][1].layer == "diff" and flat[k][1].net
+        ]
+        regions = [flat[k][1] for k in regions_at]
         own: list[Finger] = []
         recognition = _core.Fingers(polys, regions, mosfets | dummies, dummies)
         for drawn in (s for s in shapes if s.layer == "diff" and not s.net):
@@ -200,7 +214,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
             if recognised is None:
                 problems.append(f"{where}: channel at {channel}{wrong}")
                 continue
-            device, gate, end = recognised
+            device, gate, end, (source_at, drain_at) = recognised
             direction, source = cast(Direction, gate), cast(Side | None, end)
             # Its run in its own cell is its own drawing's, the cell's or a
             # flattened subcell's (`Shape.scope`): another drawing's
@@ -224,6 +238,8 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
                     direction=direction,
                     source=source,
                     diffusion=run,
+                    source_diffusion=regions_at[source_at],
+                    drain_diffusion=regions_at[drain_at],
                     well=well,
                     region=region,
                     wells=tuple(nearby),

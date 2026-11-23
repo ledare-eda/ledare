@@ -70,6 +70,14 @@ class NamesTest(unittest.TestCase):
             },
         )
 
+    def test_a_name_in_the_flat_netlist_by_its_path(self) -> None:
+        """A device or net of the top's own keeps its name; one inside
+        placed cells has each instance's subcircuit before it, the
+        outermost first."""
+        self.assertEqual(names.flat_name("", "M1"), "M1")
+        self.assertEqual(names.flat_name("X1", "mid"), "XX1.mid")
+        self.assertEqual(names.flat_name("X1/X3", "M1"), "XX1.XX3.M1")
+
     def test_names_of_the_schematic_pass(self) -> None:
         names.check(self._spice(*self._good()), self.block.package)
 

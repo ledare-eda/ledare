@@ -2,7 +2,8 @@
 //! (proposals/done/lowering_in_rust.md, "Helpers outside the package"): each
 //! channel's device among a module's MOSFETs, which way its gate runs and
 //! which side its source is on, or what is wrong with it (`_finger`), from
-//! the poly over it and the diffusion beside it (`_beside`); and the
+//! the poly over it and the diffusion beside it (`_beside`), and the
+//! diffusion that its source and drain enter (`diffusions`); and the
 //! channels among a cell's own shapes that are each a finger of one device
 //! (`channels`), which a statement of the same metal reads (the crate
 //! `statements`' `gates`), and latchup.py and techniques.py too. Canonical
@@ -246,10 +247,43 @@ pub fn finger(
 /// The nets of the diffusion `regions` that touch `channel` on `side`:
 /// reach its edge there from outside, along a stretch of it (`_beside`).
 pub fn beside<'a>(channel: &Rect, side: Side, regions: &[Shape<'a>]) -> BTreeSet<&'a str> {
+    beside_at(channel, side, regions)
+        .into_iter()
+        .map(|at| regions[at].net)
+        .collect()
+}
+
+/// The diffusion of `regions` that the current of the finger whose channel
+/// is `channel` enters at its source, and at its drain, each by its index
+/// among them: the first that touches the channel on the side of each, as
+/// [`finger`] recognised it, its gate running `direction` and its source on
+/// `source`; where its source and drain are one net (`source` None), the
+/// source's on its first end, left or below. None where a side has none,
+/// which [`finger`] refuses.
+pub fn diffusions(
+    channel: &Rect,
+    direction: Direction,
+    source: Option<Side>,
+    regions: &[Shape<'_>],
+) -> Option<(usize, usize)> {
+    let (first, second) = ends(direction);
+    let (s, d) = if source == Some(second) {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    let at = |side| beside_at(channel, side, regions).first().copied();
+    Some((at(s)?, at(d)?))
+}
+
+/// The diffusion `regions` that touch `channel` on `side`, as [`beside`]
+/// finds them, by their indices among them, in their order.
+fn beside_at(channel: &Rect, side: Side, regions: &[Shape<'_>]) -> Vec<usize> {
     let c = channel;
     regions
         .iter()
-        .filter(|shape| {
+        .enumerate()
+        .filter(|(_, shape)| {
             let r = &shape.rect;
             let (along, touches) = match side {
                 Side::Left | Side::Right => (
@@ -273,7 +307,7 @@ pub fn beside<'a>(channel: &Rect, side: Side, regions: &[Shape<'a>]) -> BTreeSet
             };
             along && touches
         })
-        .map(|shape| shape.net)
+        .map(|(at, _)| at)
         .collect()
 }
 

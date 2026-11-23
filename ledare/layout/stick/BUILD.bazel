@@ -108,6 +108,22 @@ no_dependency_test(
     why = "The program that draws a stick or procedural layout reads a child's generator alone (//ledare:child), never a child's use, whose spec and requirements children.py reads, so that an edit of the spec library, spec.py and bench.py, redraws no layout (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
 )
 
+# That the program carries neither the netlister, which deals a Monte
+# Carlo sample's values, nor the simulator: it writes a layout's reference
+# netlist with the SPICE writer alone (ledare/sim/spice_writer.py), so that
+# an edit of either redraws no layout. ledare/tests/passives_fixture holds
+# a Python layout generator to the same.
+no_dependency_test(
+    name = "stick_layout_simulation_imports_test",
+    size = "small",
+    forbidden = [
+        "ledare/sim/netlister.py",
+        "ledare/sim/simulator.py",
+    ],
+    programs = [":stick_layout"],
+    why = "The program that draws a stick or procedural layout writes its reference netlist with the SPICE writer (ledare/layout/dummies.py, ledare/sim/spice_writer.py), apart from the netlister's dealing of a sample's values and from the simulator, so that an edit of either redraws no layout",
+)
+
 # Its main, which a test runs as the actions run it.
 py_library(
     name = "stick_layout_lib",

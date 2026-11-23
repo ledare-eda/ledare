@@ -1,4 +1,4 @@
-"""The poly current check's command line, the main module of a block's
+"""The poly current check's command line, the program of a block's
 `:<block>_<pdk>_poly_currents_report` action (ledare/ledare.bzl):
 
     poly_currents report --cells=<path> --circuit=<path> --pdk=<pdk>

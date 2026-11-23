@@ -1083,6 +1083,7 @@ py_library(
         "cell.py",
         "connectivity.py",
         "geometry.py",
+        "indexing.py",
         "native_ports.py",
         "spacing.py",
         "tech.py",
@@ -1102,6 +1103,13 @@ py_test(
     name = "geometry_test",
     size = "small",
     srcs = ["geometry_test.py"],
+    deps = [":cells"],
+)
+
+py_test(
+    name = "indexing_test",
+    size = "small",
+    srcs = ["indexing_test.py"],
     deps = [":cells"],
 )
 
@@ -1380,6 +1388,7 @@ py_library(
         ":golden",
         ":layout",
         ":turned",
+        "//ledare:importing",
         "//ledare:parameters",
         "//ledare/pdk",
         "//tools/python:protobuf",
@@ -1650,12 +1659,12 @@ py_library(
         ":turned",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/sim:netlister",
+        "//ledare/sim:spice_writer",
     ],
 )
 
 # The dummies that a layout's cells report, read from their binary Library,
-# without the cells' code or the netlister, for the extraction's program.
+# without the cells' code or the SPICE writer, for the extraction's program.
 py_library(
     name = "reported_dummies",
     srcs = ["reported_dummies.py"],
@@ -1678,7 +1687,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
-        "//ledare/sim:netlister",
+        "//ledare/sim:spice_writer",
     ],
 )
 
@@ -1885,8 +1894,8 @@ no_dependency_test(
 # actions (decisions/verification.md, "LVS's program runs Magic and netgen
 # alone, ..."): DRC's no gdstk, numpy or DRC ledger, whose classifications
 # it reads from the DRC package's table; LVS's none of what extracts with
-# parasitics, nor the schematic, the netlister or the dummies; the
-# extraction's neither the netlister nor the cells' code. And what carries
+# parasitics, nor the schematic, the SPICE writer or the dummies; the
+# extraction's neither the SPICE writer nor the cells' code. And what carries
 # them, so that the tests can tell.
 _NOT_DRC = [
     "drc/gf180mcuD/rules.binpb",
@@ -1896,7 +1905,7 @@ _NOT_DRC = [
 _NOT_EXTRACT = [
     "ledare/layout/cell.py",
     "ledare/layout/dummies.py",
-    "ledare/sim/netlister.py",
+    "ledare/sim/spice_writer.py",
 ]
 
 _NOT_LVS = _NOT_EXTRACT + [
@@ -1933,7 +1942,7 @@ no_dependency_test(
     size = "small",
     forbidden = _NOT_EXTRACT,
     programs = [":extract"],
-    why = "The extraction's program reads the cells' dummies through reported_dummies.py, without the cells' code or the netlister (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    why = "The extraction's program reads the cells' dummies through reported_dummies.py, without the cells' code or the SPICE writer (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
@@ -2835,7 +2844,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/schematic",
             "//ledare/schematic:parts",
             "//ledare/signoff/drc:drc_check",
-            "//ledare/sim:netlister",
+            "//ledare/sim:spice_writer",
             "//ledare/spec",
             "//ledare/tests/chain_fixture:chain",
             "//ledare/tests/chain_fixture:stage",

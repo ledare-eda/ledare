@@ -28,8 +28,9 @@ import numpy.typing as npt
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
+from ledare.layout.indexing import Sets
 from ledare.signoff.electromigration.network import Exit, Network
-from ledare.signoff.electromigration.shapes import ElectromigrationError, Sets
+from ledare.signoff.electromigration.shapes import ElectromigrationError
 
 
 def components(network: Network) -> list[set[int]]:

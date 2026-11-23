@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:threads.bzl", "threads_main")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -45,7 +46,7 @@ py_library(
     ],
 )
 
-# The resistor current check's command line, the main module of blocks'
+# The resistor current check's command line, the program of blocks'
 # `<block>_<pdk>_resistor_currents_report` actions (see `_layout_checks` in
 # ledare/ledare.bzl).
 py_library(
@@ -60,8 +61,16 @@ py_library(
     ],
 )
 
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "resistor_currents_main_run",
+    module = "ledare.signoff.resistor_currents.resistor_currents_main",
+    program = ":resistor_currents_main",
+)
+
 # The command line of the check of the current that the PDK prefers, a
-# guideline, the main module of blocks'
+# guideline, the program of blocks'
 # `<block>_<pdk>_preferred_resistor_currents_report` actions: the resistor
 # current check's, given its hazard.
 py_library(
@@ -71,6 +80,14 @@ py_library(
         ":resistor_currents_main",
         "//ledare/signoff:pool",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "preferred_resistor_currents_main_run",
+    module = "ledare.signoff.resistor_currents.preferred_resistor_currents_main",
+    program = ":preferred_resistor_currents_main",
 )
 
 # The resistor current test's verdict on its check's report, apart from the

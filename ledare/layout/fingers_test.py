@@ -637,6 +637,8 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(
             (mb.diffusion, mb.sa, mb.sb), (Rect(3000, 0, 4000, 1700), 600, 600)
         )
+        # MB's source's diffusion is above its channel, its drain's below.
+        self.assertEqual((mb.source_diffusion, mb.drain_diffusion), (6, 4))
         self.assertEqual((ma.path, ma.module, ma.name), ("", block.name, "MA"))
         # The well's edges, nearest first: its left edge 1 um from MB, and
         # from MC 0.9 um its right edge, 1 um its bottom, 1.6 um its left
@@ -711,6 +713,11 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual((found["MA"].sa, found["MA"].sb), (600, 1700))
         self.assertEqual((found["MB"].sa, found["MB"].sb), (1700, 600))
         self.assertEqual((found["MA"].source, found["MB"].source), ("left", "right"))
+        # The diffusion that each's source and drain enter, by its index
+        # among the cell's shapes: the drain's, between them, is both's.
+        ma, mb = found["MA"], found["MB"]
+        self.assertEqual((ma.source_diffusion, ma.drain_diffusion), (0, 2))
+        self.assertEqual((mb.source_diffusion, mb.drain_diffusion), (5, 2))
 
     def test_a_run_is_its_own_drawings_in_its_cell(self) -> None:
         """Diffusion of vss against MA's source, drawn by a subcell that the
@@ -737,6 +744,8 @@ class ShapesTest(unittest.TestCase):
         cell.freeze()
         (ma,) = fingers_lib.fingers(cell, block.package)
         self.assertIsNone(ma.source)
+        # The source's diffusion is the one on the left.
+        self.assertEqual((ma.source_diffusion, ma.drain_diffusion), (0, 2))
 
 
 class ErrorTest(unittest.TestCase):
@@ -1100,6 +1109,11 @@ class PlacedTest(unittest.TestCase):
             ],
         )
         self.assertEqual(x1.well, "out")
+        # Each's source and drain enter its own cell's diffusion, by their
+        # indices among the parent's shapes flat: the parent's two, then
+        # X1's five and X2's.
+        self.assertEqual((x1.source_diffusion, x1.drain_diffusion), (2, 4))
+        self.assertEqual((x2.source_diffusion, x2.drain_diffusion), (7, 9))
 
 
 class EdgesTest(unittest.TestCase):

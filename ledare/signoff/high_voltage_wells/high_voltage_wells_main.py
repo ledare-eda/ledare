@@ -1,4 +1,4 @@
-"""The high-voltage wells' check's command line, the main module of a
+"""The high-voltage wells' check's command line, the program of a
 block's `:<block>_<pdk>_high_voltage_wells_report` action
 (ledare/ledare.bzl):
 

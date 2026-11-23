@@ -55,6 +55,7 @@ from ledare.sim import (
     readback,
     session_cache,
     session_pb2,
+    spice_writer,
 )
 from ledare.sim.gradient import Gradient, Place
 from ledare.sim.mismatch import SIGN, Dealer, Estimated, Unit
@@ -467,7 +468,7 @@ def pdk_diodes(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> bool:
     cells = {c.cell for c in pdk.diode_classes}
     for module in package.modules:
         if module.HasField("external_spice"):
-            spice = netlister.parsed(module.name, module.external_spice.spice, pdk)
+            spice = spice_writer.parsed(module.name, module.external_spice.spice, pdk)
             if any(card.kind in "XD" and card.cell in cells for card in spice.cards):
                 return True
             continue
@@ -603,19 +604,19 @@ class Lowered:
     documented matching (`MismatchCell.added`), as the descriptor names
     them; and of every simulation, what its netlist's modules of SPICE text
     have of Ledare's estimate of each finger's stress, the scale on each of
-    their MOSFETs' instances (`netlister.Stressed`), so that a spec's report
+    their MOSFETs' instances (`spice_writer.Stressed`), so that a spec's report
     can say what its sessions simulated; the name of the source by which it
     reads back what ngspice simulated of it after each seed's analyses
     (`readback.Source`), "" where it reads nothing back; and how many MOSFET
     instances its netlist writes, each module's times the times that it is
     placed, and of them, the fingers that the stress applies to
-    (`netlister.Mosfets`), to which the read-back holds ngspice's counts."""
+    (`spice_writer.Mosfets`), to which the read-back holds ngspice's counts."""
 
     request: session_pb2.SessionRequest
     shared: int
     estimates: frozenset[str] = frozenset()
     added: frozenset[str] = frozenset()
-    stressed: tuple[netlister.Stressed, ...] = ()
+    stressed: tuple[spice_writer.Stressed, ...] = ()
     read_back: str = ""
     mosfets: int = 0
     fingers: int = 0
@@ -636,7 +637,7 @@ class _Deck:
     seams: tuple[int, ...]
     dealer: Dealer | None
     read: list[session_pb2.Output]
-    mosfets: netlister.Mosfets
+    mosfets: spice_writer.Mosfets
 
 
 @dataclass(frozen=True)
@@ -741,7 +742,7 @@ class _Simulator:
         directory: Path,
         probes: Sequence[str],
         root: Path,
-        stressed: list[netlister.Stressed] | None = None,
+        stressed: list[spice_writer.Stressed] | None = None,
     ) -> _Deck:
         """The deck (`_Deck`): of one that `shares` its session with the
         decks of testbenches that differ from `bench` only in their own
@@ -760,7 +761,7 @@ class _Simulator:
         Carlo seeds, in its shared lines with them, after every analysis of
         the seed of every request that shares its session, as the negated
         circuit would move them; and the MOSFET instances that its netlist
-        writes (`netlister.Mosfets`). It includes the models from `root`,
+        writes (`spice_writer.Mosfets`). It includes the models from `root`,
         the copy of the PDK's models that it simulates with (`_root`), or
         the kernel's placeholder for it."""
         shares = self.shares(analyses)
@@ -829,7 +830,7 @@ class _Simulator:
                     "simulated separates it from the stress so: its models' own "
                     "draws it can't"
                 )
-        counted: list[netlister.Mosfets] = []
+        counted: list[spice_writer.Mosfets] = []
         circuit = netlister.circuit(
             package,
             descriptor,
@@ -1010,7 +1011,7 @@ class _Simulator:
         # The models' directory is the kernel's placeholder, which it puts
         # in the copy's place, so that planning, which lowers every request,
         # needs no copy of the models, only the descriptor.
-        stressed: list[netlister.Stressed] = []
+        stressed: list[spice_writer.Stressed] = []
         deck = self._deck(
             bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS), stressed
         )
@@ -1205,7 +1206,7 @@ def _check_noise_resistors(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> No
         if module is None:
             continue
         if module.HasField("external_spice"):
-            spice = netlister.parsed(module.name, module.external_spice.spice, pdk)
+            spice = spice_writer.parsed(module.name, module.external_spice.spice, pdk)
             for card in spice.cards:
                 if card.kind != "X":
                     continue
@@ -1261,7 +1262,7 @@ def _source_commands(bench: Block, sources: Mapping[str, float]) -> list[str]:
                 "not an independent voltage or current source"
             )
         commands.append(
-            f"alter {netlister.spice_name(device, None)} dc = {_number(value)}"
+            f"alter {spice_writer.spice_name(device, None)} dc = {_number(value)}"
         )
     return commands
 
@@ -1346,7 +1347,7 @@ def _saved(bench: Block, probes: Sequence[str], pdk: pdk_pb2.Pdk | None) -> list
     grounds = {p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND}
     vectors = [f"v({net})" for net in module.netlist.nets if net not in grounds]
     vectors += [
-        f"i({netlister.spice_name(device, None)})"
+        f"i({spice_writer.spice_name(device, None)})"
         for device in module.netlist.devices
         if device.WhichOneof("kind") == "voltage_source"
     ]
@@ -1358,7 +1359,7 @@ def _spice_nodes(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> set[str]:
     the grammar of what the netlister writes parses it
     (ledare/circuit/external_spice.py): its subcircuit's pins and its
     cards' nodes."""
-    parsed = netlister.parsed(module, spice, pdk)
+    parsed = spice_writer.parsed(module, spice, pdk)
     return {*parsed.pins, *(node for card in parsed.cards for node in card.nodes)}
 
 

@@ -23,7 +23,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.sim import netlister
+from ledare.sim import spice_writer
 
 _PDKS = ("gf180mcuD", "sky130A")
 _SUBCKT = re.compile(r"^\.subckt\s+(\S+)(.*)$", re.IGNORECASE)
@@ -160,7 +160,7 @@ def _written(descriptor: pdk_pb2.Pdk) -> dict[str, set[str]]:
     cell, by the cell's name in lower case."""
     cells = _cells(descriptor)
     written: dict[str, set[str]] = {}
-    for line in netlister.subcircuits(_package(descriptor), descriptor).splitlines():
+    for line in spice_writer.subcircuits(_package(descriptor), descriptor).splitlines():
         words = line.split()
         cell = next((w.lower() for w in words if w.lower() in cells), None)
         if cell is not None:

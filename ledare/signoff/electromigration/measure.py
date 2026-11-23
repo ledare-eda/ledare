@@ -16,7 +16,7 @@ import numpy.typing as npt
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
-from ledare.layout.tech import RESISTANCES, Tech
+from ledare.layout.tech import RESISTANCES, Resistances, Tech
 from ledare.quantity import quantity
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -36,7 +36,13 @@ from ledare.signoff.electromigration.figures import (
 from ledare.signoff.electromigration.mesh import MESH_ASPECT, MESH_SIZE
 from ledare.signoff.electromigration.network import Exit, Network, networks
 from ledare.signoff.electromigration.shapes import Flat
-from ledare.signoff.electromigration.solving import Feeds, components, exits, factor
+from ledare.signoff.electromigration.solving import (
+    Factored,
+    Feeds,
+    components,
+    exits,
+    factor,
+)
 from ledare.signoff.electromigration.worst import Worst, layers, record
 
 # How far the currents into a part of a net's metal that has no pin, or
@@ -267,52 +273,32 @@ def measure_entering(
                     # One factorization solves the DC states and the
                     # activities alike.
                     factored = factor(network, component, exit.nodes, conductances)
+                    solved = _Solved(
+                        factored,
+                        feeds.nodes,
+                        units,
+                        section_limits,
+                        cut_limits,
+                        resistances,
+                        exit.name,
+                    )
                     if dc_here:
-                        cuts, sections, kept, _ = factored.currents(
-                            feeds.nodes, into[:, dc_here]
-                        )
-                        sections, cuts = units.scaled(sections, cuts)
-                        # A state at a condition that repeats an earlier
-                        # one's currents into the component puts nothing
-                        # through it that the earlier one doesn't, which
-                        # the report names.
-                        record(
+                        _record_states(
                             worst,
-                            np.abs(sections),
-                            np.abs(cuts),
-                            section_limits[:, :1],
-                            cut_limits[:, :1],
-                            [
-                                (dc_ats[dc_here[k]], resistances, exit.name, FIGURES[0])
-                                for k in kept
-                            ],
+                            solved,
+                            [dc_ats[j] for j in dc_here],
+                            into[:, dc_here],
                         )
                     if active:
-                        cuts, sections, _, inverse = factored.currents(
-                            feeds.nodes, feeds.shares[:, here]
+                        _record_activities(
+                            worst,
+                            solved,
+                            feeds.shares[:, here],
+                            {
+                                at: (times, w[here])
+                                for at, (times, w, _) in active.items()
+                            },
                         )
-                        # A column for each region, as `here` takes them,
-                        # where two regions' units enter alike (none, where
-                        # all of a region's contacts are on the exit).
-                        sections, cuts = units.scaled(
-                            sections[:, inverse], cuts[:, inverse]
-                        )
-                        found = over_periods(
-                            np.vstack([sections, cuts]),
-                            [(w[here], times) for times, w, _ in active.values()],
-                        )
-                        for at, figures in zip(active, found):
-                            record(
-                                worst,
-                                figures[: len(sections)],
-                                figures[len(sections) :],
-                                section_limits,
-                                cut_limits,
-                                [
-                                    (at, resistances, exit.name, figure)
-                                    for figure in FIGURES
-                                ],
-                            )
         entry = report.nets.add(net=net, amperes=amperes)
         for layer, measured in sorted(
             layers(network, worst).items(),
@@ -320,6 +306,80 @@ def measure_entering(
         ):
             entry.layers.append(measured)
     return report, problems
+
+
+@dataclass(frozen=True)
+class _Solved:
+    """A piece of a net's network solved with an exit's nodes at 0 V, at a
+    set of resistances (`Factored`), for every current that enters it at
+    `nodes`, the nodes where the net's regions let theirs in (`Feeds`);
+    with what turns its currents into their units, the limits of its
+    cross-sections and cuts, a row each and a column for each of
+    `FIGURES`, and the resistances' and the exit's names, which a figure
+    that it keeps names."""
+
+    factored: Factored
+    nodes: npt.NDArray[np.int64]
+    units: Units
+    section_limits: npt.NDArray[np.float64]
+    cut_limits: npt.NDArray[np.float64]
+    resistances: Resistances
+    exit: str
+
+
+def _record_states(
+    worst: Worst,
+    solved: _Solved,
+    states: Sequence[At],
+    into: npt.NDArray[np.float64],
+) -> None:
+    """Keeps in `worst` the DC states' figures, `FIGURES`' first, of the
+    piece that `solved` solves: what enters its nodes at each of `states`,
+    a DC state at a condition, is a column of `into`."""
+    cuts, sections, kept, _ = solved.factored.currents(solved.nodes, into)
+    sections, cuts = solved.units.scaled(sections, cuts)
+    # A state at a condition that repeats an earlier one's currents into the
+    # component puts nothing through it that the earlier one doesn't, which
+    # the report names.
+    record(
+        worst,
+        np.abs(sections),
+        np.abs(cuts),
+        solved.section_limits[:, :1],
+        solved.cut_limits[:, :1],
+        [(states[k], solved.resistances, solved.exit, FIGURES[0]) for k in kept],
+    )
+
+
+def _record_activities(
+    worst: Worst,
+    solved: _Solved,
+    shares: npt.NDArray[np.float64],
+    activities: Mapping[At, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+) -> None:
+    """Keeps in `worst` the activities' figures, each of `FIGURES`, of the
+    piece that `solved` solves: `shares` gives each node's share of an
+    ampere into each of the piece's regions, a column each, and
+    `activities`, by an activity at a condition, the times of its period
+    and what enters each of those regions at each of them, a row each."""
+    cuts, sections, _, inverse = solved.factored.currents(solved.nodes, shares)
+    # A column for each region, as `shares` takes them, where two regions'
+    # units enter alike (none, where all of a region's contacts are on the
+    # exit).
+    sections, cuts = solved.units.scaled(sections[:, inverse], cuts[:, inverse])
+    found = over_periods(
+        np.vstack([sections, cuts]),
+        [(waves, times) for times, waves in activities.values()],
+    )
+    for at, figures in zip(activities, found):
+        record(
+            worst,
+            figures[: len(sections)],
+            figures[len(sections) :],
+            solved.section_limits,
+            solved.cut_limits,
+            [(at, solved.resistances, solved.exit, figure) for figure in FIGURES],
+        )
 
 
 @dataclass(frozen=True)

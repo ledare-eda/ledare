@@ -290,7 +290,7 @@ def check(
     none, with `cells`' coefficients, each of a MOSFET class's cell; and,
     of each seed, ngspice's count of BSIM4 instances to `mosfets`, and of
     those that the stress applies to, as ngspice has their sa, sb and nf, to
-    `fingers`, those that the netlist wrote (`netlister.Mosfets`): the list
+    `fingers`, those that the netlist wrote (`spice_writer.Mosfets`): the list
     is ngspice's, and the counts check that every finger that Ledare wrote
     reached ngspice with its geometry."""
     distinct = sorted(set(scales))

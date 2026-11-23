@@ -136,14 +136,30 @@ py_test(
     ],
 )
 
+# Writes a circuit's modules as SPICE, which the netlister writes a deck
+# with and a layout's action its reference netlist, apart from the
+# netlister's dealing of a Monte Carlo sample's values, so that what writes
+# a layout carries none of it (spice_writer.py).
+py_library(
+    name = "spice_writer",
+    srcs = ["spice_writer.py"],
+    deps = [
+        ":gradient",
+        ":stress",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
 py_library(
     name = "netlister",
     srcs = ["netlister.py"],
     deps = [
         ":gradient",
         ":mismatch",
-        ":stress",
-        "//ledare/circuit",
+        ":spice_writer",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk:pdk_py_pb2",
@@ -202,6 +218,7 @@ py_library(
         ":readback",
         ":session_cache",
         ":session_py_pb2",
+        ":spice_writer",
         ":tolerances",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
@@ -225,6 +242,7 @@ py_test(
     ],
     deps = [
         ":netlister",
+        ":spice_writer",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -263,7 +281,7 @@ py_test(
     size = "small",
     srcs = ["instance_parameters_test.py"],
     deps = [
-        ":netlister",
+        ":spice_writer",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",

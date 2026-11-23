@@ -95,15 +95,6 @@ def drawn(cell: Cell, package: circuit_pb2.Package) -> list[Place]:
     ]
 
 
-def _flat_name(finger: Finger) -> str:
-    """The name of the device of `finger` in a flat netlist (`XX1.M1` for
-    X1/M1; see `names.inside`)."""
-    name = finger.device
-    for instance in reversed(finger.path.split("/") if finger.path else []):
-        name = names.inside(instance, name)
-    return name
-
-
 def extracted(spice: Spice, cell: Cell, package: circuit_pb2.Package) -> list[Place]:
     """The places of the transistors of the extracted netlist `spice`,
     parsed (ledare/circuit/external_spice.py), each
@@ -158,7 +149,7 @@ def extracted(spice: Spice, cell: Cell, package: circuit_pb2.Package) -> list[Pl
             )
             continue
         taken[index] = name
-        expected = schematic[_flat_name(finger)]
+        expected = schematic[names.flat_name(finger.path, finger.device)]
         if device.key(mosfets) != expected.key(mosfets):
             problems.append(
                 f"{name} ({device.describe()}) is in the channel of {finger.name} "

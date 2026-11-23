@@ -49,7 +49,7 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.signoff.lvs import foundry_lvs_pb2, lvs_check
-from ledare.sim import netlister
+from ledare.sim import spice_writer
 
 PDK = ""
 FIXTURES = ""
@@ -434,7 +434,7 @@ class FoundryLvsTest(unittest.TestCase):
             options[variant.option.key] = variant.option.value
         matched, netlist = self._deck(directory, layout, cell.name, schematic, options)
         spice = directory / "circuit.spice"
-        spice.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        spice.write_text(spice_writer.subcircuits(block.package, self.pdk.descriptor))
         lvs = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, layout, spice, directory / "lvs"
         )

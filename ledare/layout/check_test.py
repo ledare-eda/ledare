@@ -61,7 +61,7 @@ from ledare.schematic.schematic import (
 from ledare.signoff import answers_reading, fixtures, reading, verification_pb2
 from ledare.signoff.drc import drc_check
 from ledare.signoff.symmetry import check, mirror, operating_point
-from ledare.sim import netlister
+from ledare.sim import spice_writer
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.spec import Spec
@@ -429,7 +429,7 @@ class CheckTest(unittest.TestCase):
         )
 
     def _reference(self, block: Block) -> str:
-        text = netlister.subcircuits(block.package, self.pdk.descriptor)
+        text = spice_writer.subcircuits(block.package, self.pdk.descriptor)
         return text.replace(block.name, self.block.name)
 
     def _drc(self, gds: Path) -> verification_pb2.DrcReport:
@@ -1043,7 +1043,9 @@ ext2spice -o small.spice small
         )
         self.assertEqual(cell, block.name)
         reference = self.directory / "chain_reference.spice"
-        reference.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        reference.write_text(
+            spice_writer.subcircuits(block.package, self.pdk.descriptor)
+        )
         result = eda.lvs(
             self.netgen,
             self.pdk,
@@ -1065,7 +1067,7 @@ ext2spice -o small.spice small
         netlist.add("X2", x2, a="a", y="y", vss="vss")
         wrong = netlist.build("chain", [inp("a"), out("y"), ground("vss")])
         reference.write_text(
-            netlister.subcircuits(wrong.package, self.pdk.descriptor).replace(
+            spice_writer.subcircuits(wrong.package, self.pdk.descriptor).replace(
                 wrong.name, block.name
             )
         )
@@ -1221,7 +1223,9 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "ext"
         )
         reference = self.directory / "chains_reference.spice"
-        reference.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        reference.write_text(
+            spice_writer.subcircuits(block.package, self.pdk.descriptor)
+        )
         result = eda.lvs(
             self.netgen,
             self.pdk,
@@ -1251,7 +1255,9 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "ext"
         )
         reference = self.directory / "pair_reference.spice"
-        reference.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        reference.write_text(
+            spice_writer.subcircuits(block.package, self.pdk.descriptor)
+        )
         result = eda.lvs(
             self.netgen,
             self.pdk,
@@ -1509,7 +1515,7 @@ ext2spice -o small.spice small
         )
         layout = _junctions(spice.read_text())
         schematic = _junctions(
-            netlister.subcircuits(block.package, self.pdk.descriptor)
+            spice_writer.subcircuits(block.package, self.pdk.descriptor)
         )
         self.assertEqual(sorted(layout), sorted(schematic))
         for net, (area, perimeter) in schematic.items():
@@ -1530,7 +1536,7 @@ ext2spice -o small.spice small
         self.assertFalse(result.properties_match)
 
     def test_lvs_finds_a_different_connection(self) -> None:
-        name = netlister.spice_name(
+        name = spice_writer.spice_name(
             self.block.module.netlist.devices[0], self.pdk.descriptor
         )
         reference = self._reference(self.block).replace(

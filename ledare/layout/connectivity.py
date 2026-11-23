@@ -35,10 +35,8 @@ from typing import NamedTuple
 from ledare.layout import _core
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect, Transform, covered, regions
+from ledare.layout.indexing import Index, Sets
 from ledare.layout.tech import Tech
-
-# The size of the squares the index sorts shapes into, in nm.
-_BUCKET = 2000
 
 # Layers whose shapes without a net are transistor channels.
 _CHANNEL_LAYERS = ("diff",)
@@ -46,47 +44,6 @@ _CHANNEL_LAYERS = ("diff",)
 # The layers that say which well or substrate a tap ties: the n-well, and
 # the implants of n-taps and p-taps.
 _WELL_LAYERS = ("nwell", "nplus", "pplus")
-
-
-class _Index:
-    """Shapes by the squares of a grid they overlap."""
-
-    def __init__(self) -> None:
-        self._buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
-
-    @staticmethod
-    def _squares(rect: Rect) -> Iterator[tuple[int, int]]:
-        for i in range(rect.x0 // _BUCKET, rect.x1 // _BUCKET + 1):
-            for j in range(rect.y0 // _BUCKET, rect.y1 // _BUCKET + 1):
-                yield i, j
-
-    def add(self, index: int, rect: Rect) -> None:
-        for square in self._squares(rect):
-            self._buckets[square].append(index)
-
-    def near(self, rect: Rect) -> set[int]:
-        found: set[int] = set()
-        for square in self._squares(rect):
-            found.update(self._buckets.get(square, ()))
-        return found
-
-
-class _Sets:
-    """Union-find over shape indices."""
-
-    def __init__(self, count: int) -> None:
-        self._parent = list(range(count))
-
-    def find(self, i: int) -> int:
-        while self._parent[i] != i:
-            self._parent[i] = self._parent[self._parent[i]]
-            i = self._parent[i]
-        return i
-
-    def union(self, a: int, b: int) -> None:
-        a, b = self.find(a), self.find(b)
-        if a != b:
-            self._parent[max(a, b)] = min(a, b)
 
 
 @dataclass(frozen=True)
@@ -127,8 +84,8 @@ def check(
             continue
         (cuts if cut else conductors).append(shape)
     everything = conductors + cuts
-    sets = _Sets(len(everything))
-    indices: dict[str, _Index] = defaultdict(_Index)
+    sets = Sets(len(everything))
+    indices: dict[str, Index] = defaultdict(Index)
     for i, shape in enumerate(conductors):
         indices[shape.layer].add(i, shape.rect)
     # The first pair of touching shapes of different nets, for each pair of
@@ -315,7 +272,7 @@ def floating(
             conductors.append(shape)
             if shape.layer in under or shape.layer in over:
                 marks[shape.layer].append(shape.rect)
-    marked: dict[str, _Index] = defaultdict(_Index)
+    marked: dict[str, Index] = defaultdict(Index)
     for layer, rects in marks.items():
         for i, rect in enumerate(rects):
             marked[layer].add(i, rect)
@@ -352,8 +309,8 @@ def floating(
         return any(rect.overlaps(p) for p in pinned.get((shape.net, layer), ()))
 
     everything = conductors + cuts
-    sets = _Sets(len(everything))
-    indices: dict[str, _Index] = defaultdict(_Index)
+    sets = Sets(len(everything))
+    indices: dict[str, Index] = defaultdict(Index)
     for i, shape in enumerate(conductors):
         indices[shape.layer].add(i, shape.rect)
     for i, shape in enumerate(conductors):
@@ -466,7 +423,7 @@ def notch_sites(
         space = tech.layer(layer).min_space_nm
         if not on or not space:
             continue
-        index = _Index()
+        index = Index()
         for i, shape in enumerate(on):
             index.add(i, shape.rect)
         width = tech.layer(layer).min_width_nm
@@ -718,7 +675,7 @@ def facing_gap(a: Rect, b: Rect, space: int) -> Facing | None:
     return None
 
 
-def _drawn(rects: Sequence[Rect], index: _Index, region: Rect) -> bool:
+def _drawn(rects: Sequence[Rect], index: Index, region: Rect) -> bool:
     """Whether ``rects``, which ``index`` holds by their places, cover
     ``region``."""
     near = [rects[k] for k in sorted(index.near(region))]

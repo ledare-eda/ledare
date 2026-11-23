@@ -741,7 +741,7 @@ py_test(
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/pdk:" + pdk + "_verification",
-            "//ledare/sim:netlister",
+            "//ledare/sim:spice_writer",
             "@rules_python//python/runfiles",
         ],
     )
@@ -2903,7 +2903,7 @@ py_library(
         "//ledare/signoff/lvs:lvs_check",
         "//ledare/signoff/matching",
         "//ledare/signoff/matching:matching_measures",
-        "//ledare/sim:netlister",
+        "//ledare/sim:spice_writer",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],

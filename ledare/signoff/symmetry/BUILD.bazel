@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare:threads.bzl", "threads_main")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -66,8 +67,7 @@ py_library(
         ":operating_point",
         ":symmetry_report_py_pb2",
         "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare:requirements",
+        "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/layout:eda",
@@ -76,12 +76,18 @@ py_library(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:estimates",
         "//ledare/pdk:mismatch_estimates",
-        "//ledare/schematic",
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
-        "@rules_python//python/runfiles",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "check_run",
+    module = "ledare.signoff.symmetry.check",
+    program = ":check",
 )
 
 # The operating point at which the symmetry test compares the drops of

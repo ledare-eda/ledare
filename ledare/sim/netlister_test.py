@@ -12,7 +12,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.sim import netlister
+from ledare.sim import netlister, spice_writer
 from ledare.sim.gradient import Gradient, Place
 from ledare.sim.mismatch import Dealer, Estimated, Unit
 
@@ -63,7 +63,7 @@ def _passives(pdk: pdk_pb2.Pdk, multiplier: int) -> str:
         ),
     )
     package = circuit_pb2.Package(top="passives", modules=[module])
-    return netlister.subcircuits(package, pdk)
+    return spice_writer.subcircuits(package, pdk)
 
 
 class NetlisterTest(unittest.TestCase):
@@ -103,7 +103,7 @@ class NetlisterTest(unittest.TestCase):
             )
             package = circuit_pb2.Package(top="diode", modules=[module])
             with self.subTest(pdk=name):
-                self.assertIn(line, netlister.subcircuits(package, pdk))
+                self.assertIn(line, spice_writer.subcircuits(package, pdk))
 
     def test_model_form(self) -> None:
         descriptor = pdk_pb2.Pdk()
@@ -175,7 +175,7 @@ class NetlisterTest(unittest.TestCase):
 
     def test_micrometers_are_exact(self) -> None:
         for nm, text in ((420, "0.42"), (1000, "1"), (5, "0.005"), (1260, "1.26")):
-            self.assertEqual(netlister._micrometers(nm), text)
+            self.assertEqual(spice_writer._micrometers(nm), text)
 
     def test_case_collisions_are_errors(self) -> None:
         package = _inverter()
@@ -760,17 +760,17 @@ class NetlisterTest(unittest.TestCase):
             ".ends inverter\n"
         )
         pdk = pdk_lib.load("gf180mcuD").descriptor
-        first = netlister.parsed("inverter", text, pdk)
-        self.assertIs(netlister.parsed("inverter", "".join(text), pdk), first)
+        first = spice_writer.parsed("inverter", text, pdk)
+        self.assertIs(spice_writer.parsed("inverter", "".join(text), pdk), first)
         copy = pdk_pb2.Pdk()
         copy.CopyFrom(pdk)
-        other = netlister.parsed("inverter", text, copy)
+        other = spice_writer.parsed("inverter", text, copy)
         self.assertIsNot(other, first)
         self.assertEqual(other, first)
-        self.assertIsNot(netlister.parsed("other", text, pdk), first)
+        self.assertIsNot(spice_writer.parsed("other", text, pdk), first)
         for _ in range(2):
             with self.assertRaises(netlister.NetlistError):
-                netlister.parsed("inverter", text + "$ a dollar\n", pdk)
+                spice_writer.parsed("inverter", text + "$ a dollar\n", pdk)
 
     def test_an_extracted_module_without_a_choice_is_refused(self) -> None:
         """On a PDK whose subcircuits take Ledare's estimate of the stress,
@@ -837,13 +837,13 @@ class NetlisterTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(netlister.NetlistError, "defines nfet_03v3"):
             netlister.circuit(package, pdk, stress_scales={"inverter": 1.0})
-        stressed: list[netlister.Stressed] = []
+        stressed: list[spice_writer.Stressed] = []
         module.external_spice.spice = f".subckt inverter a y vdd vss\n{finger}\n.ends\n"
         netlister.circuit(
             package, pdk, stress_scales={"inverter": 0.0}, stressed=stressed
         )
         self.assertEqual(
-            stressed, [netlister.Stressed("inverter", 1, 1, frozenset({0.0}))]
+            stressed, [spice_writer.Stressed("inverter", 1, 1, frozenset({0.0}))]
         )
         # Comments, also those that ngspice would run, and end comments,
         # aren't written; the cards are, with the scale.
@@ -1073,7 +1073,7 @@ class NetlisterTest(unittest.TestCase):
             pulse=circuit_pb2.Pulse(initial=0, pulsed=1, rise_s=1e-9, width_s=1e-6),
         )
         self.assertEqual(
-            netlister._source_value(source),
+            spice_writer._source_value(source),
             "DC 0.5 PULSE(0.0 1.0 0.0 1e-09 0.0 1e-06 0.0)",
         )
 

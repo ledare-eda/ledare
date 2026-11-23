@@ -350,7 +350,7 @@ message Simulation {
 // the models adds Ledare's estimate of the stress to the one and multiplies
 // it into the other, scaled by an instance parameter of its own, which the
 // netlister writes on each extracted finger, refusing one without it
-// (ledare/sim/stress.py, netlister.py). The copy fails to build where a
+// (ledare/sim/stress.py, spice_writer.py). The copy fails to build where a
 // subcircuit, its model's instance or either expression isn't as stated
 // here, or a subcircuit has a continuation line, so that a change of the
 // PDK's models stops the build rather than simulating otherwise.

@@ -119,7 +119,7 @@ py_proto_library(
             "//ledare/pdk:" + pdk + "_klayout_lvs",
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/schematic",
-            "//ledare/sim:netlister",
+            "//ledare/sim:spice_writer",
             "//tools/python:protobuf",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",

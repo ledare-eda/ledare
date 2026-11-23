@@ -9,7 +9,7 @@ threshold by `delvto` and its mobility by `mulu0` for its mismatch. In the
 subcircuit of the cell of each of the descriptor's MOSFET classes and
 polarities, the copy declares the instance parameter `stress.PARAMETER`,
 the scale of the estimate's coefficients, which the netlister writes on
-each extracted finger, refusing one without it (ledare/sim/netlister.py,
+each extracted finger, refusing one without it (ledare/sim/spice_writer.py,
 `_stress`), and 0 by default for a schematic's instances, whose
 `sa` and `sb` are 0, where the shift is none whatever the scale; assigns
 the shift and the factor of the

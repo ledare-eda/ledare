@@ -55,7 +55,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import arguments, listing, parameters
+from ledare import arguments, block_spec, listing, parameters
 from ledare import child as child_lib
 from ledare import children as children_lib
 from ledare import requirements as requirements_lib
@@ -399,25 +399,6 @@ def limits(block: Block, pdk: pdk_lib.Pdk) -> Limits:
     )
 
 
-def _import(reference: str) -> object:
-    module_name, _, attribute = reference.partition(":")
-    return getattr(importlib.import_module(module_name), attribute)
-
-
-def _generator(block: Block) -> Generator[Message]:
-    imported = _import(block.generator)
-    if not isinstance(imported, Generator):
-        raise TypeError(f"{block.generator} is not a schematic generator")
-    return imported
-
-
-def _spec_class(block: Block) -> type[spec_lib.Spec]:
-    imported = _import(block.spec)
-    if not (isinstance(imported, type) and issubclass(imported, spec_lib.Spec)):
-        raise TypeError(f"{block.spec} is not a Spec")
-    return imported
-
-
 def _data_spec(block: Block) -> data_spec_pb2.DataSpec:
     """The spec of data that `block`'s spec is, whose class declares its
     hooks alone and whose tests the runner's steps run (`data_run`). Raises
@@ -661,8 +642,8 @@ def _check_variant(
     declined, overrides = taken(block, sweep, [*estimated, *stressed])
     # The limits that the pool's checks hold, as the block's do.
     filled = limits(block, pdk)
-    generator = _generator(block)
-    spec_class = _spec_class(block)
+    generator = child_lib.generator(block.generator, None)
+    spec_class = block_spec.spec_class(block.spec)
     path = block.parameters_files[sweep.pdk]
     base = parameters.parse(path.read_text(), generator.parameters_type, str(path))
     params = merged(base, variant.parameters, f"variant {variant.name}", variant.clear)
@@ -1141,11 +1122,11 @@ def run(
     # Every variant reads the same requirements: a broken file is the
     # sweep's error, not each variant's.
     requirements_lib.read(
-        _spec_class(block),
+        block_spec.spec_class(block.spec),
         block.requirements_files.get(sweep.pdk),
         f"{block.label} on {sweep.pdk}",
     )
-    todo = variants(sweep, _generator(block).parameters_type)
+    todo = variants(sweep, child_lib.generator(block.generator, None).parameters_type)
     output.mkdir(parents=True, exist_ok=True)
     with _shared_sessions(output) as sessions:
         return _run(block, sweep, todo, output, jobs, workers, sessions)
@@ -1816,7 +1797,9 @@ def main(argv: Sequence[str]) -> int:
         workspace = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
         block_name = args.block.rpartition(":")[2]
         output = workspace / "scratch" / "sweeps" / f"{block_name}_{sweep_path.stem}"
-    count = len(variants(sweep, _generator(block).parameters_type))
+    count = len(
+        variants(sweep, child_lib.generator(block.generator, None).parameters_type)
+    )
     jobs = args.jobs or default_jobs(count, args.workers)
     print(
         f"Checking {count} variant(s) of {block.label} on {sweep.pdk}, {jobs} at "

@@ -108,7 +108,9 @@ def unchecked(
     records in `report` (`unanswered`), by which the test waives the
     target's opt-out. A block without what the check holds has nothing at
     risk, whatever its spec declares: the check measures nothing, and its
-    test refuses an opt-out (pool_reading.py's `opt_out_problem`)."""
+    test takes no exception to the target's opt-out, the electromigration
+    check's, which each check of the pool follows and which isn't the
+    check's own concern then (pool_reading.py's `opt_out_problem`)."""
     report.unanswered = answer.WhichOneof("answer") == "unchecked"
     if held and spec is None:
         return f"{target} has no spec"

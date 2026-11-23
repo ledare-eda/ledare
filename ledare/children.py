@@ -64,7 +64,6 @@ block, of its children and of the blocks that it depends on.
 from __future__ import annotations
 
 import argparse
-import importlib
 import sys
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -78,6 +77,7 @@ from python.runfiles import runfiles
 from ledare import arguments, listing, parameters
 from ledare import child as child_lib
 from ledare import requirements as requirements_lib
+from ledare.block_spec import spec_class
 from ledare.child import Child, Other
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import Lifetime
@@ -534,7 +534,7 @@ def with_uses(
             child,
             spec=found[child.field][0],
             requirements=requirements_lib.read(
-                spec_class(found[child.field][0]),
+                spec_class(found[child.field][0], "Class"),
                 locate(found[child.field][1]),
                 child.target,
             )
@@ -545,17 +545,6 @@ def with_uses(
         )
         for child in children
     ]
-
-
-def spec_class(reference: str) -> type[spec_lib.Spec[Any, Any]]:
-    """The spec class that `reference`, "module:Class", names."""
-    module_name, _, attribute = reference.partition(":")
-    if not attribute:
-        raise ValueError(f"expected module:Class, got {reference!r}")
-    imported = getattr(importlib.import_module(module_name), attribute)
-    if not (isinstance(imported, type) and issubclass(imported, spec_lib.Spec)):
-        raise TypeError(f"{reference} is not a Spec")
-    return imported
 
 
 def _runfile(path: str) -> Path:
@@ -621,7 +610,7 @@ def main(argv: Sequence[str]) -> int:
     roots = [("", schematic)]
     requirements: Message | None = None
     if args.spec:
-        made = spec_class(args.spec)
+        made = spec_class(args.spec, "Class")
         requirements = requirements_lib.read(
             made,
             _runfile(args.requirements_file) if args.requirements_file else None,

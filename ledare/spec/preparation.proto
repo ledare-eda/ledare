@@ -58,7 +58,7 @@ message PreparedSession {
   // How many MOSFET instances its netlist writes, each module's times the
   // times that it is placed, and of them, the fingers that Ledare's estimate
   // of each finger's stress applies to, sa and sb above 0 and nf 1
-  // (ledare/sim/netlister.py, `Mosfets`), to which a reader holds
+  // (ledare/sim/spice_writer.py, `Mosfets`), to which a reader holds
   // ngspice's counts of what it read back, so that a finger whose geometry
   // didn't reach ngspice fails.
   uint32 mosfets = 11;
@@ -69,7 +69,7 @@ message PreparedSession {
 // SPICE text, an extracted netlist's, have instances of the PDK's MOSFET
 // classes' cells: by its request's digest and its models, as
 // `PreparedSession` names it, what they have of Ledare's estimate of each
-// finger's stress, as the netlister wrote them (ledare/sim/netlister.py,
+// finger's stress, as the netlister wrote them (ledare/sim/spice_writer.py,
 // `Stressed`), each module by its name.
 message StressedSession {
   string digest = 1;

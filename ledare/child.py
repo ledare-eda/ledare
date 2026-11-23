@@ -24,7 +24,6 @@ its label, its declared generator and the modules of its sources
 
 from __future__ import annotations
 
-import importlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,7 +31,7 @@ from typing import Any
 
 from google.protobuf.message import Message
 
-from ledare import parameters
+from ledare import importing, parameters
 from ledare.schematic.schematic import Generator
 
 
@@ -64,12 +63,17 @@ class Child:
         return f"{self.field} ({self.target})"
 
 
-def generator(reference: str) -> Generator[Message]:
-    """The schematic generator that `reference`, "module:function", names."""
-    module_name, _, attribute = reference.partition(":")
-    if not attribute:
-        raise ValueError(f"expected module:function, got {reference!r}")
-    imported = getattr(importlib.import_module(module_name), attribute)
+def generator(reference: str, expected: str | None = "function") -> Generator[Message]:
+    """The schematic generator that `reference`, "module:function", names;
+    a reference without its function refused, ValueError, but with
+    `expected` None, as the checks' programs and the sweep take theirs
+    (`importing.imported`)."""
+    return as_generator(importing.imported(reference, expected), reference)
+
+
+def as_generator(imported: object, reference: str) -> Generator[Message]:
+    """`imported`, what `reference` names, as a schematic generator;
+    TypeError where it isn't one."""
     if not isinstance(imported, Generator):
         raise TypeError(f"{reference} is not a schematic generator")
     found: Generator[Message] = imported

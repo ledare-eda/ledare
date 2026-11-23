@@ -8,7 +8,8 @@ pool (`reader`), the pool's benches bound to its results, which must be its
 plan's, or, given no pool, as tests and scratch code run a check, simulated
 in process, so that no check simulates anything of its own; and one command
 line (`main`), which loads those objects from the files that the action
-names, the spec built from its generator, parameters and requirements, and
+names, the spec built from its generator, parameters and requirements
+(ledare/block_spec.py), and
 calls the check's function of them, its program's `measure`, which a sweep
 calls too, with the objects that its variant has. It holds no check's code,
 so that each program holds its own check's alone
@@ -21,7 +22,6 @@ rules, ...")."""
 from __future__ import annotations
 
 import argparse
-import importlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,15 +29,13 @@ from typing import Any, TypeVar
 
 from google.protobuf.message import Message
 
-from ledare import arguments, parameters
-from ledare import requirements as requirements_lib
+from ledare import arguments, block_spec
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.pdk import check_estimates, estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
-from ledare.schematic.schematic import Generator
 from ledare.signoff.electromigration.simulation import (
     Limits,
     catalog,
@@ -179,11 +177,6 @@ def planned_limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
     )
 
 
-def _import(reference: str) -> object:
-    module_name, _, attribute = reference.partition(":")
-    return getattr(importlib.import_module(module_name), attribute)
-
-
 def _circuit(args: argparse.Namespace) -> circuit_pb2.Package:
     """The circuit that the block's layout action drew."""
     return circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
@@ -198,39 +191,6 @@ def _cells(args: argparse.Namespace, package: circuit_pb2.Package) -> Cell:
             f"{args.cells} has the cells of {library.top}, not of {package.top}"
         )
     return from_library(library)
-
-
-def _spec_of(
-    args: argparse.Namespace, pdk: pdk_lib.Pdk, package: circuit_pb2.Package
-) -> Spec[Any, Any] | None:
-    """The block's spec, with its schematic under test, built from its
-    generator and parameters, which must give the circuit `package`, and
-    with its use's requirements; None for a block without one."""
-    if not args.spec:
-        return None
-    generator = _import(args.generator)
-    if not isinstance(generator, Generator):
-        raise TypeError(f"{args.generator} is not a schematic generator")
-    spec_class = _import(args.spec)
-    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
-        raise TypeError(f"{args.spec} is not a Spec")
-    params = parameters.parse(
-        Path(args.parameters_file).read_text(),
-        generator.parameters_type,
-        args.parameters_file,
-    )
-    schematic = generator(params, pdk)
-    if schematic.package != package:
-        raise ValueError(
-            f"{args.generator} doesn't build the circuit that was laid out, "
-            f"{package.top}, from {args.parameters_file}"
-        )
-    requirements = requirements_lib.read(
-        spec_class,
-        Path(args.requirements_file) if args.requirements_file else None,
-        f"{args.spec} on {pdk.name}",
-    )
-    return spec_class(schematic, pdk, params, requirements=requirements)
 
 
 def _simulations(args: argparse.Namespace) -> Simulations | None:
@@ -271,7 +231,7 @@ def main(
     args = arguments.parse(parser, argv)
     pdk = pdk_lib.load(args.pdk)
     package = _circuit(args)
-    spec = _spec_of(args, pdk, package)
+    spec = block_spec.from_arguments(args, pdk, package)
     covered = planned_limits(args, pdk)
     given = Given(
         target=args.block,

@@ -2,8 +2,9 @@
 //! a finger along y with its source either side, one along x, and each
 //! refusal, in the Python's words; a dummy of the parallel devices told
 //! apart by its size; poly past all four sides; diffusion that meets a
-//! channel at its corner alone; and the channels among a cell's shapes,
-//! from the bottom left, as the Python gives them.
+//! channel at its corner alone; the diffusion that a finger's source and
+//! drain enter, by its index; and the channels among a cell's shapes, from
+//! the bottom left, as the Python gives them.
 
 use super::*;
 
@@ -336,6 +337,41 @@ fn diffusion_beside_a_channel_reaches_its_edge_from_outside() {
     assert_eq!(nets(Side::Right), ["into", "right"]);
     assert_eq!(nets(Side::Bottom), ["bottom"]);
     assert_eq!(nets(Side::Top), ["top"]);
+}
+
+#[test]
+fn the_diffusion_that_a_fingers_source_and_drain_enter() {
+    // Two fingers along y that share the diffusion between them, at a
+    // row's two ends: each's source and drain enter the first region on
+    // its side, the shared one both. A finger along x, its source above.
+    // Where the source and drain are one net, the source's is on the left.
+    let regions = [
+        shape("diff", rect(-100, 0, 0, 100), "s"),
+        shape("diff", rect(100, 0, 200, 100), "d"),
+        shape("diff", rect(100, 0, 200, 50), "d"),
+        shape("diff", rect(300, 0, 400, 100), "s"),
+        shape("diff", rect(1000, -100, 1100, 0), "y"),
+        shape("diff", rect(1000, 100, 1100, 200), "x"),
+    ];
+    let left = rect(0, 0, 100, 100);
+    let right = rect(200, 0, 300, 100);
+    let across = rect(1000, 0, 1100, 100);
+    let y = Direction::Y;
+    assert_eq!(
+        diffusions(&left, y, Some(Side::Left), &regions),
+        Some((0, 1))
+    );
+    assert_eq!(
+        diffusions(&right, y, Some(Side::Right), &regions),
+        Some((3, 1))
+    );
+    assert_eq!(diffusions(&left, y, None, &regions), Some((0, 1)));
+    let x = Direction::X;
+    assert_eq!(
+        diffusions(&across, x, Some(Side::Top), &regions),
+        Some((5, 4))
+    );
+    assert_eq!(diffusions(&rect(500, 0, 600, 100), y, None, &regions), None);
 }
 
 #[test]

@@ -49,7 +49,7 @@ class Facts:
     voltage_figures: str | None
     # The letter of its SPICE name as a SPICE element, "X" where it is
     # always a subcircuit; a PDK's model may make a MOSFET or a diode a
-    # subcircuit (netlister.spice_name).
+    # subcircuit (spice_writer.spice_name).
     spice_prefix: str
     # The letters that its name begins with in an extracted netlist, as
     # Magic writes it: a subcircuit's, "X", or its element's; none for an
