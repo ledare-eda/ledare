@@ -1577,6 +1577,16 @@ impl Physical {
     }
 
     fn proof(&self, original: &[Footprint], fills: &[Footprint]) -> Vec<Lacked> {
+        self.proof_with_rooms(original, fills, &[])
+    }
+
+    /// `proof`, with `rooms`, the rooms of the end pads that G13 draws.
+    fn proof_with_rooms(
+        &self,
+        original: &[Footprint],
+        fills: &[Footprint],
+        rooms: &[Footprint],
+    ) -> Vec<Lacked> {
         let joints = native_joints(
             &self.tech,
             &self.graph,
@@ -1597,7 +1607,7 @@ impl Physical {
             &self.tech,
             &mut cs,
             &all,
-            &[],
+            rooms,
             &self.base,
             &joints,
             &[],
@@ -2186,6 +2196,55 @@ fn old_cuts_never_authorize_a_join_and_keep_the_selected_array_clearance() {
                     if u.one_net == same_net && u.by == if array { By::Array } else { By::None }
                     && u.gap == if array { required } else { 0 }));
             }
+        }
+    }
+}
+
+#[test]
+fn an_end_pads_room_keeps_the_grown_plates_space_from_its_own_net() {
+    // A gf180mcuD unit, 5 um square, its bottom plate of net b enclosing
+    // its top plate by 0.6 um and a leg 0.46 um long below it, whose foot
+    // stands where the decks' plate ends, 1.06 um past the top plate. A
+    // via's m4 pad of net b stands 1.275 um below the foot, past the
+    // capacitor's 1.2 um; the room of the end pads that G13 draws at its
+    // cuts reaches nearer, as G13's reading of two cuts side by side did
+    // (!1124's turned units). The proof holds the room as it holds the pad,
+    // the plate's own net too: 1.14 um short of it, 1.2 um not.
+    let mut scene = Physical::new("gf180mcuD");
+    scene.base = vec![
+        Shape::new("capm", Rect::new(0, 0, 5000, 5000), "t"),
+        Shape::new("m4", Rect::new(-600, -600, 5600, 5600), "b"),
+        Shape::new("m4", Rect::new(2360, -1060, 2640, -600), "b"),
+    ];
+    let foot = -1060;
+    let pad = fixed_box(
+        "v",
+        "m4",
+        "b",
+        (2050, foot - 1275 - 280, 2950, foot - 1275),
+        &[],
+    );
+    assert_eq!(
+        names(&scene.proof(std::slice::from_ref(&pad), &[])),
+        Vec::<Lack>::new()
+    );
+    for (gap, short) in [(1140, true), (1200, false)] {
+        let room = fixed_box(
+            "v",
+            "m4",
+            "b",
+            (2035, foot - gap - 550, 2965, foot - gap),
+            &[],
+        );
+        let found = scene.proof_with_rooms(std::slice::from_ref(&pad), &[], &[room]);
+        assert_eq!(
+            names(&found),
+            optional_lack(short, named_lack("v", "m4", UNHELD)),
+            "a room {gap} nm below the foot"
+        );
+        if short {
+            assert!(matches!(&found[0].1, Lacking::Unseparated(u)
+                if u.by == By::BottomPlate && u.gap == 1200));
         }
     }
 }

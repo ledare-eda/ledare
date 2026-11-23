@@ -1925,6 +1925,7 @@ pub fn lacks<S: Solver + Clone>(
         tech,
         constraints,
         footprints,
+        rooms,
         base_shapes,
         &base[..base_shapes.len()],
         &views,
@@ -2023,13 +2024,17 @@ pub fn lacks<S: Solver + Clone>(
 /// space holds, and no routed cut on it, on the cut's GDS layer, within
 /// the reach where MIMTM.2 asks 0.4 um of Metal4 around it
 /// (decisions/routing.md, "The proof holds a MIM capacitor's bottom plate
-/// as its decks grow it ..."). Each lack says the plate's space and reach,
-/// the second shape the plate's part, by the object that holds it.
+/// as its decks grow it ..."). Each room of an end pad (`rooms`) on a
+/// plate's layer is held so too, never as continuing a part, so that the
+/// pad that G13 draws in it keeps the plate's space where an order against
+/// a bound doesn't hold the room. Each lack says the plate's space and
+/// reach, the second shape the plate's part, by the object that holds it.
 #[allow(clippy::too_many_arguments)]
 fn deck_plates_lacked<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
+    rooms: &[Footprint],
     base_shapes: &[Shape],
     base: &[Footprint],
     views: &[spacing::Shape],
@@ -2061,15 +2066,19 @@ fn deck_plates_lacked<S: Solver + Clone>(
             .iter()
             .map(|(i, part, _)| footprint_of(*i, part))
             .collect();
-        for a in footprints.iter().filter(|f| f.layer == plate.layer) {
+        let routed = footprints.iter().map(|f| (f, false));
+        let roomed = rooms.iter().map(|f| (f, true));
+        for (a, room) in routed.chain(roomed).filter(|(f, _)| f.layer == plate.layer) {
             let r = at(a).map_err(Failed::Layout)?.rect;
-            // The reach of the part that the shape continues, if it does.
+            // The reach of the part that the shape continues, if it does:
+            // never a room's.
             let continued = plate
                 .parts
                 .iter()
                 .zip(&parts)
                 .find(|((_, part, reach), p)| {
-                    !vias.contains(a.owner.as_str())
+                    !room
+                        && !vias.contains(a.owner.as_str())
                         && one(a, p)
                         && spacing::continues(&r, part, reach)
                         && plate.piece.iter().any(|&j| base_shapes[j].rect.touches(&r))

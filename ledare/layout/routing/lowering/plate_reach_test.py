@@ -94,6 +94,22 @@ class PlateReachTest(unittest.TestCase):
         for pad in pads:
             self.assertGreaterEqual(edge - pad.rect.y1, 1200, pad)
 
+    def test_the_end_pads_rooms_are_steered_clear_too(self) -> None:
+        """0.46 um, held: the room that the lowering keeps for the end pad
+        that G13 draws at each via's cut on the plate's layer stands the
+        capacitor's space from the decks' plate too, whatever its net, so
+        that G13 has room for the pad where the deck passes it. Here the
+        unit's object holds each room off its box, as an order against an
+        object does; where nothing holds a room, the proof refuses it and the
+        completion offers the order (proofs_tests.rs, open_orders_tests.rs,
+        `an_end_pads_room_...`, `completion_holds_an_end_pads_room_...`)."""
+        case = build(GF180, leg=460, held=True)
+        edge = min(t.y0 for t in case.tops) - _reach(case)
+        rooms = [r for _, r in case.drawn.end_rooms if r.layer == case.bottom]
+        self.assertEqual(len(rooms), 2, case.drawn.end_rooms)
+        for room in rooms:
+            self.assertGreaterEqual(edge - room.rect.y1, 1200, room)
+
     def test_a_long_leg_is_accepted(self) -> None:
         """A leg as the CDAC draws one, its via the plate's space and more
         below the plate: drawn where it lands."""

@@ -4662,54 +4662,59 @@ once in the child's cell: "A row of cells places ..." rejects them among the
 rows').
 
 **The proof holds a MIM capacitor's bottom plate as its decks grow it from every
-routed shape of the plate's layer, whatever its net, and a cut on its plate
-cut's GDS layer the top plate's contact space; so a via that lands on the plate,
-or a pad too near a short leg, is steered off or refused, never drawn.** Where a
-capacitor states a reach (`plate_reach_nm`, pdks_and_tools.md, "A MIM capacitor
-whose decks read its bottom plate grown ..."), the decks' plate is each top
-plate grown by it, within the piece of metal of the bottom plate's layer that
-overlaps the top plate, drawn before the routing, the plate and its legs
-(`spacing::deck_plates`); and the proof holds each routed shape of that layer
-the capacitor's space from each part of it, of the plate's own net too, one
-conductor with it or not (proofs.rs's `deck_plates_lacked`), but a segment of
-the plate's net that runs on from a part out of the reach, within the part's
-width, from no further in than the part, as a run from a leg's foot does
-(`spacing::continues`), which is held out of the plate's other reaches alone:
-its edges meet the plate only across the reach's side. Never a via's pad: its
-cut would then stand within the reach. The order completion offers the same
-pairs, each part held by the object that holds its shape, a via's pad's even
-where the proof takes it as one conductor with the plate, a segment's only where
-it doesn't, as a segment that continues a leg would be ordered off what it
-continues. So a gf180mcuD leg with its pad 1.2 µm past its foot is refused 0.44
-µm long and drawn 0.46 µm long, as the deck fails the one and passes the other
-(plate_reach_test, plate_reach_check_test). A cut of the routing keeps the
-capacitor's contact space from a top plate drawn before it where the cut is on
-the plate cut's GDS layer (`spacing::shapes_space`, of `plate_cut_space`, the
-rule that a seam reads too, "An order keeps a shape's wide-metal space ..."):
-gf180mcuD's MIMTM.5, 0.4 µm between FuseTop and a Via4 on the bottom plate,
-which no rule between via4 and `capm` by name gives; and the cuts that the
-drawing fills keep it too, and stay out of every reach (cuts.rs's
-`plates_kept_off`). No routed cut stands where MIMTM.2 asks 0.4 µm of Metal4
-around a Via4 within the decks' plate: a via's pad stands the capacitor's space
-from the drawn plate, which encloses the top plate by the rules' 0.6 µm, so 1.8
-µm from FuseTop, past the reach's 1.06, which plate_reach_test pins of the
-figures; so the proof holds no enclosure for it. Without these, a via that
-landed on a gf180mcuD plate that was its terminal stood its cut 0.33 µm from
-FuseTop and its pad 0.05 µm past the plate's side: MIMTM.1, .2 and .5. sky130A
-states no reach, and its via on its plate is drawn where an object that holds
-the plate lets the order completion keep its cuts 0.4 µm from the top plate, its
-capacitor's contact space, which is Ledare's drawn figure, past capm.5's 0.14
-that its decks ask; where no object holds it, nothing steers the via, which is
-refused. *Rejected:* the rule in `layer_space` (every order, a row's clearance
-and a pin's refusals read it: a bound that stands for `capm` kept a via3 0.4 µm
-where its own spaces asked 0.2, and a row of cells' pins stopped refusing cuts
-that the seam's table holds them from); a space from the drawn plate alone, of
-the plate's own net (a leg shorter than the reach passes it and the deck fails
-it); every routed shape of the plate's net out of the reach (a run from a leg's
-foot within it, which the deck passes, would be refused); an enclosure check of
-MIMTM.2 (no routed cut reaches where it holds); the contact space by the deck's
-least on sky130A (the descriptor states none apart from the figure that its
-cells draw by, which the seam holds too).
+routed shape of the plate's layer and every room of an end pad on it, whatever
+its net, and a cut on its plate cut's GDS layer the top plate's contact space;
+so a via that lands on the plate, or a pad too near a short leg, is steered off
+or refused, never drawn.** Where a capacitor states a reach (`plate_reach_nm`,
+pdks_and_tools.md, "A MIM capacitor whose decks read its bottom plate grown
+..."), the decks' plate is each top plate grown by it, within the piece of metal
+of the bottom plate's layer that overlaps the top plate, drawn before the
+routing, the plate and its legs (`spacing::deck_plates`); and the proof holds
+each routed shape of that layer the capacitor's space from each part of it, of
+the plate's own net too, one conductor with it or not (proofs.rs's
+`deck_plates_lacked`), but a segment of the plate's net that runs on from a part
+out of the reach, within the part's width, from no further in than the part, as
+a run from a leg's foot does (`spacing::continues`), which is held out of the
+plate's other reaches alone: its edges meet the plate only across the reach's
+side. Never a via's pad: its cut would then stand within the reach. Nor a room
+of an end pad ("The lowering keeps the room of the end pad ..."), which the
+proof holds as it holds a pad, so that the pad that G13 draws in it keeps the
+plate's space where no order against a bound holds the room; the proof held a
+room from other nets' shapes alone before (proofs_tests.rs,
+`an_end_pads_room_keeps_the_grown_plates_space_...`). The order completion
+offers the same pairs, each part held by the object that holds its shape, a
+via's pad's even where the proof takes it as one conductor with the plate, a
+segment's only where it doesn't, as a segment that continues a leg would be
+ordered off what it continues, and a room's always. So a gf180mcuD leg with its
+pad 1.2 µm past its foot is refused 0.44 µm long and drawn 0.46 µm long, as the
+deck fails the one and passes the other (plate_reach_test,
+plate_reach_check_test). A cut of the routing keeps the capacitor's contact
+space from a top plate drawn before it where the cut is on the plate cut's GDS
+layer (`spacing::shapes_space`, of `plate_cut_space`, the rule that a seam reads
+too, "An order keeps a shape's wide-metal space ..."): gf180mcuD's MIMTM.5, 0.4
+µm between FuseTop and a Via4 on the bottom plate, which no rule between via4
+and `capm` by name gives; and the cuts that the drawing fills keep it too, and
+stay out of every reach (cuts.rs's `plates_kept_off`). No routed cut stands
+where MIMTM.2 asks 0.4 µm of Metal4 around a Via4 within the decks' plate: a
+via's pad stands the capacitor's space from the drawn plate, which encloses the
+top plate by the rules' 0.6 µm, so 1.8 µm from FuseTop, past the reach's 1.06,
+which plate_reach_test pins of the figures; so the proof holds no enclosure for
+it. Without these, a via that landed on a gf180mcuD plate that was its terminal
+stood its cut 0.33 µm from FuseTop and its pad 0.05 µm past the plate's side:
+MIMTM.1, .2 and .5. sky130A states no reach, and its via on its plate is drawn
+where an object that holds the plate lets the order completion keep its cuts 0.4
+µm from the top plate, its capacitor's contact space, which is Ledare's drawn
+figure, past capm.5's 0.14 that its decks ask; where no object holds it, nothing
+steers the via, which is refused. *Rejected:* the rule in `layer_space` (every
+order, a row's clearance and a pin's refusals read it: a bound that stands for
+`capm` kept a via3 0.4 µm where its own spaces asked 0.2, and a row of cells'
+pins stopped refusing cuts that the seam's table holds them from); a space from
+the drawn plate alone, of the plate's own net (a leg shorter than the reach
+passes it and the deck fails it); every routed shape of the plate's net out of
+the reach (a run from a leg's foot within it, which the deck passes, would be
+refused); an enclosure check of MIMTM.2 (no routed cut reaches where it holds);
+the contact space by the deck's least on sky130A (the descriptor states none
+apart from the figure that its cells draw by, which the seam holds too).
 
 **A via joined to a cell's pin on the pin's layer draws no cut that the pin
 refuses, which the placement names where a shape of the row's cells stands too
@@ -5564,23 +5569,29 @@ its options' rooms, so that an order keeps whichever the solve takes, the
 keep-off of matched gates and of the same metal, as routing metal, the cell's
 edges where a boundary reaches them, the room less its growth, so that the pad
 stays inside the box, and the proof, so that a room that no relation can keep
-fails, saying so. Where no boundary reaches a side, the cell's box that G13
-reads, and the extent of what is drawn that a later lowering reads, hold the
-room less its growth (`Layout._held`): the lowering reserved it as it reserves
-its pads, and G13's pad then grows the box no further than the room, where
-without it G13 left the pads of a lone run's ends out for the cell's boundary.
-An order against a placed object keeps a room off the object's box, whose nets
-it doesn't know, as it keeps a pad. But from a shape drawn before the routing
-that no placed object holds, which no order names ("Every layout completes its
-orders in the lowering's solve, ..."), a room is kept only as far as the solve
-happens to stand the two apart: a lack there would refuse a layout over a pad
-that G13 merely leaves out, which no statement but `no_end_pads` could answer. A
-shield and the net that it shields keep none from each other
-(`Asked::room_kept`): `shield` holds the shield's columns as near the net's as
-the rules let, which a room would push apart. No fill, cut or drawing reads a
-room; the drawing reports it (`Drawn.end_rooms`). A choice via's rooms are its
-options', with edges of the solve's own where they differ
-(`$room.<via>.<layer>.<edge>`), as its pads' are
+fails, saying so; and from a MIM capacitor's bottom plate as its decks grow it,
+of its own net too, at the capacitor's space ("The proof holds a MIM capacitor's
+bottom plate as its decks grow it ..."). Where no boundary reaches a side, the
+cell's box that G13 reads, and the extent of what is drawn that a later lowering
+reads, hold the room less its growth (`Layout._held`): the lowering reserved it
+as it reserves its pads, and G13's pad then grows the box no further than the
+room, where without it G13 left the pads of a lone run's ends out for the cell's
+boundary. An order against a placed object keeps a room off the object's box,
+whose nets it doesn't know, as it keeps a pad. But from a shape drawn before the
+routing that no placed object holds, which no order names ("Every layout
+completes its orders in the lowering's solve, ..."), a room is kept only as far
+as the solve happens to stand the two apart: a lack there would refuse a layout
+over a pad that G13 merely leaves out, which no statement but `no_end_pads`
+could answer. Not from a part of a MIM capacitor's bottom plate as its decks
+grow it, held or not: the proof holds the room the capacitor's space from it, of
+its own net too, and refuses a room that no order keeps there ("The proof holds
+a MIM capacitor's bottom plate as its decks grow it ..."), as G13's pad in it
+would break MIMTM.1, not merely be left out. A shield and the net that it
+shields keep none from each other (`Asked::room_kept`): `shield` holds the
+shield's columns as near the net's as the rules let, which a room would push
+apart. No fill, cut or drawing reads a room; the drawing reports it
+(`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the
+solve's own where they differ (`$room.<via>.<layer>.<edge>`), as its pads' are
 (`via_rows::choice_footprints`): no variable or kind of constraint of its own.
 
 The room holds the via stacked on its via to its own axis

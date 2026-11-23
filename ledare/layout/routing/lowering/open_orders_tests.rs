@@ -1307,6 +1307,80 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
     }
 }
 
+#[test]
+fn completion_holds_an_end_pads_room_off_the_grown_plate_whatever_its_net() {
+    // A leg's part of a gf180mcuD bottom plate as the decks grow it, of
+    // net b, held by `unit`, and a via's room of its end pads on m4, of net
+    // b too, below it: 1.14 um below, short of the capacitor's 1.2 um, the
+    // completion offers the order that keeps the room from the unit, as it
+    // offers one for a via's pad; 1.2 um below, none is needed.
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let part = placing::fixed(
+        "unit",
+        &Shape::new("m4", Rect::new(2360, -1060, 2640, -600), "b"),
+    );
+    let mut places = Places::default();
+    places.graph.insert("v".into(), 0);
+    for (gap, offered) in [(1140, true), (1200, false)] {
+        let room = placing::fixed(
+            "v",
+            &Shape::new(
+                "m4",
+                Rect::new(2035, -1060 - gap - 550, 2965, -1060 - gap),
+                "b",
+            ),
+        );
+        let relations = |lack: &Lack| {
+            Ok(vec![SpatialOrder {
+                direction: EnumValue::from(Direction::TOP_TO_BOTTOM),
+                items: vec![lack.second.clone(), lack.first.clone()],
+                ..Default::default()
+            }])
+        };
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let (forced, choices) = order_candidates(
+            &mut c,
+            &[],
+            &[room],
+            &[],
+            &Candidating {
+                tech: &tech,
+                ways: &Ordered::new(),
+                room_ways: &Ordered::new(),
+                spaced: &Asked::default(),
+                clustered: &Clusters::default(),
+                one: &|_, _| true,
+                given: &[],
+                relations: &relations,
+                run_ends: &Ordered::new(),
+                places: &places,
+                objects: &Ordered::new(),
+                extents: &Ordered::new(),
+                object_joints: &Ordered::new(),
+                reserving: &[],
+                widths: &PieceWidths::default(),
+                deck: &[(part.clone(), 1200)],
+                vias: &BTreeSet::from(["v".to_string()]),
+            },
+        )
+        .unwrap();
+        assert!(choices.is_empty());
+        let mut named: Vec<Vec<String>> = forced.iter().map(|o| o.items.clone()).collect();
+        for items in &mut named {
+            items.sort();
+        }
+        assert_eq!(
+            named,
+            if offered {
+                vec![vec!["unit".to_string(), "v".to_string()]]
+            } else {
+                vec![]
+            },
+            "a room {gap} nm below the leg's foot"
+        );
+    }
+}
+
 // The pairs whose every relation the differences rule out (`open_orders`,
 // `ruling`), on differences of A, B and two points between them, M and N,
 // on a 5 nm grid, each a row in grid steps:

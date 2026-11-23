@@ -19,7 +19,7 @@ from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.routing.graph import Graph, Pin, Segment, Via
-from ledare.layout.routing.lowered import apply_lowering
+from ledare.layout.routing.lowered import DrawnGraph, apply_lowering
 from ledare.layout.routing.lowering import Object
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
@@ -35,12 +35,13 @@ APART = 20000
 
 @dataclass(frozen=True)
 class Case:
-    """A case's layout, as the lowering left it, with its block, and the
-    rules' figures that the tests read: the bottom plate's layer, the cut
-    up from it, the stubs' and legs' width, and the units' bottom plates
-    and top plates."""
+    """A case's layout, as the lowering left it, with its block, what the
+    lowering drew (its end pads' rooms among it), and the rules' figures
+    that the tests read: the bottom plate's layer, the cut up from it, the
+    stubs' and legs' width, and the units' bottom plates and top plates."""
 
     layout: Layout
+    drawn: DrawnGraph
     block: Block
     bottom: str
     cut: str
@@ -126,5 +127,5 @@ def build(pdk: Pdk, leg: int, held: bool = False) -> Case:
     # A unit's top plate, which its bottom plate encloses by the rules'.
     enclosure = tech.enclosure(bottom, rules.plate).sides
     tops = tuple(p.grown(-enclosure, -enclosure) for p in plates)
-    apply_lowering(layout, _graph(bottom, above, wire), pins, objects or None)
-    return Case(layout, block, bottom, cut.name, wire, tuple(plates), tops)
+    drawn = apply_lowering(layout, _graph(bottom, above, wire), pins, objects or None)
+    return Case(layout, drawn, block, bottom, cut.name, wire, tuple(plates), tops)
