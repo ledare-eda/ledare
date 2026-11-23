@@ -1019,7 +1019,10 @@ for one version of a block. The framework's internal protos stay proto3.
 `[(ledare.at_least) = 1]` and `(ledare.at_most)` (parameters.proto) bound a
 number field of a block's parameters or requirements, and the framework refuses
 a value outside them, naming the field, wherever it checks required fields: a
-file read, a `ledare_variant`'s values, a sweep's variant. The voltage divider's
+file read, a `ledare_variant`'s values, a sweep's variant, and a generator's
+call, whatever made its parameters (`Generator._check`, which a test's or a
+parent's direct call reaches), so that the current DAC's `bits = 9` isn't drawn
+as its letters' eight nor 0 failed far from the field. The voltage divider's
 schematic read `top_units: 0` as one unit, so a 0 + 2 variant failed its spec
 before layout as if the circuit were wrong (33 % off a ratio of 1, against a
 limit of 0.1 %), far from the cause (!215). The range is the field's meaning,
@@ -2212,10 +2215,21 @@ SAR ADC. Static transfers cover ideal voltage clamps and the loaded receiver's
 complete transfer; updates see 100 ohms to an ideal source at the middle of the
 receiver's range, half the supply, at each output, with the same resistance in
 the independent final DC point. The loaded static case prevents that target from
-hiding code-dependent DC drops. Ideal current clamps exposed trapezoidal ringing
-in GF180MCU, which interpolation at one sample could hide; the last-excursion
-and raw-sample checks caught it. A finite input impedance defines the receiver
-boundary without claiming its bandwidth or a closed-loop TIA response.
+hiding code-dependent DC drops. The block stays three bits; its schematic's
+`bits` parameter, three by default and stated by no parameters file, exists for
+Ledare's specimen of a script's array of subcells in framework_tests, which
+draws five, as the specimen is drawn over the block's own circuit rather than a
+copy, which would drift from it ("Tests of Ledare that need real blocks are in
+framework_tests", above). Its bench, spec and diagram are written for three,
+which the diagram's `require` holds, naming `bits`. At another count, the bits
+that it keeps keep their names, a further bit takes the next source's name and
+letter (M4 and `e` for the fourth), and the dummy LSB is always the source after
+the bits', `M<bits+1>`, on `xd` with MD, so that the bits' letters skip `d`; its
+generator refuses a count outside 1 to 8, the field's range, however it is
+called. Ideal current clamps exposed trapezoidal ringing in GF180MCU, which
+interpolation at one sample could hide; the last-excursion and raw-sample checks
+caught it. A finite input impedance defines the receiver boundary without
+claiming its bandwidth or a closed-loop TIA response.
 
 The six controls and the permanently high gate of MD, the dummy LSB's switch,
 have 100-ohm drivers. Their supply cost is charged separately from the 45 µA DC
@@ -2270,7 +2284,10 @@ of one); claiming receiver settling from voltage-clamped outputs; loading the
 device models for every code despite an identical circuit and one correlated
 mismatch sample (eight times the SKY130 startup cost); declaring the switched
 LSB symmetric with the fixed dummy (their roles in the circuit differ); building
-gated pattern APIs before this second array can test their design.
+gated pattern APIs before this second array can test their design; a schematic
+of the five-bit specimen's own (a copy of the block's, which drifts from it);
+`bits` as a number whose 0 means three (the default is the field's, so that no
+parameters file states it and an unset field reads three).
 
 **The current DAC's layout crosses its sources' gates with vss's tracks alone,
 within the matching test's 1 %, and feeds M0 up ibias's column on the axis.**

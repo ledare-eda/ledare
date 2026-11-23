@@ -22,6 +22,7 @@ from typing import Any, Generic, Literal, TypeVar
 
 from google.protobuf.message import Message
 
+from ledare import parameters as parameters_lib
 from ledare.circuit import canonical, circuit_pb2, validate
 from ledare.circuit import intents as circuit_intents
 from ledare.pdk.pdk import Pdk
@@ -674,12 +675,18 @@ class Generator(Generic[P]):
                 f"not {type(params).__name__}"
             )
         # Parameter files are checked when they are read; parameters that a
-        # generator computes for another, here.
+        # generator computes for another, or that code passes it directly,
+        # here: their required fields, and their numbers against the ranges
+        # that their fields state, so that a value that the field doesn't
+        # mean is refused naming the field, never drawn as another.
         missing: list[str] = getattr(params, "FindInitializationErrors")()
         if missing:
             raise SchematicError(
                 f"{self.name}: required parameters are not set: {', '.join(missing)}"
             )
+        outside = parameters_lib.outside_ranges(params)
+        if outside:
+            raise SchematicError(f"{self.name}: {'; '.join(outside)}")
 
     def __call__(self, parameters: P, pdk: Pdk) -> Block:
         self._check(parameters)

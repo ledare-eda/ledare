@@ -23,6 +23,18 @@ bits' steering pairs and MD, at sizes that follow from `unit`, `steering` and
 `blocks.current_dac.current_dac`, which the layout and the tests import; a test
 that needs the sources' names reads them from the circuit.
 
+The block is three bits. Its schematic draws another count where its parameters'
+`bits` says, 1 to 8, the default being three, which no parameters file states.
+The bits that a count keeps keep their names; each further bit is a source of
+twice the units and its pair of switches, the next source's name and letter (M4
+and `e` for the fourth); and the dummy LSB is always the source after the bits',
+`M<bits+1>`, on `xd` with MD, so that the bits' letters skip `d` (`a`, `b`, `c`,
+`e`, ...). At three, the circuit, the layout and the tables are the same, byte
+for byte, as before `bits` was. Its bench and spec measure three bits, and its
+diagram refuses another count, naming `bits`. The count is for Ledare's specimen
+of a script's array of subcells, in framework_tests, which draws five
+([decisions/blocks.md](../../docs/decisions/blocks.md#current-steering-dac)).
+
 ## Circuit and interface
 
 M0 takes the reference current into its drain and common gate, `ibias`. M1, M2

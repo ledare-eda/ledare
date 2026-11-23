@@ -264,8 +264,8 @@ _SCRIPT_DATA = [
 # in the test's process from its script; that a diagram parent,
 # voltage_divider_parent.stk, reaches every pin from outside the
 # cell and finishes, drawn in the test's process from the cells that the
-# script drew, by Stick's programs; and that a leg without units is refused
-# at the script's line.
+# script drew, by Stick's programs; and that a leg without units is refused,
+# naming its field, before the script draws it.
 py_test(
     name = "voltage_divider_procedural_layout_test",
     size = "small",

@@ -1,9 +1,10 @@
 """The DAC's layout, drawn from its stick diagram (current_dac.stk), on
 both PDKs: the source array measured from the channels of the cells that
 its layout actions drew, a pin of each port, no m3 over the sources but
-ibias's, and other finger counts refused by the diagram before anything
-is placed; and the DC states that its spec of data declares
-(current_dac.spec).
+ibias's, and other finger and bit counts refused by the diagram before
+anything is placed; `bits` outside its range refused by the generator, and
+the bits kept keeping their names at five; and the DC states that its spec
+of data declares (current_dac.spec).
 
 What the layout draws is pinned by the block's layout golden. The tests of
 Ledare that use the DAC's diagram are in framework_tests.
@@ -36,6 +37,7 @@ from ledare.layout.fingers import Finger, fingers
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import SchematicError
 from ledare.spec import data_spec
 from ledare.spec.conditions import nominal
 from ledare.spec.spec import dc_states, typical_state
@@ -247,6 +249,73 @@ class LayoutTest(unittest.TestCase):
                         _Files.layout.draw(p, pdk)
                     self.assertEqual(raised.exception.stage, "declarations")
                     self.assertRegex(str(raised.exception), re.escape(refusal))
+
+    def test_refuses_other_bit_counts(self) -> None:
+        # The schematic draws any count of bits (`bits`), but the diagram's
+        # rows are written for three, which its `require` holds, naming the
+        # field.
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            for bits in (2, 5):
+                with self.subTest(pdk=name, bits=bits):
+                    p = _params(name)
+                    p.bits = bits
+                    with self.assertRaises(diagram.DiagramError) as raised:
+                        _Files.layout.draw(p, pdk)
+                    self.assertEqual(raised.exception.stage, "declarations")
+                    self.assertRegex(
+                        str(raised.exception),
+                        re.escape("written for three bits (`bits`)"),
+                    )
+
+
+class BitsTest(unittest.TestCase):
+    def test_a_direct_call_refuses_bits_outside_its_range(self) -> None:
+        # The generator, called with parameters that no file read, holds
+        # `bits` to its field's range, 1 to 8, naming it: 0 isn't drawn as
+        # no bits, nor 9 as the letters' eight.
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            for bits, refusal in (
+                (0, "bits is 0, but must be at least 1"),
+                (9, "bits is 9, but must be at most 8"),
+            ):
+                with self.subTest(pdk=name, bits=bits):
+                    p = _params(name)
+                    p.bits = bits
+                    with self.assertRaisesRegex(SchematicError, re.escape(refusal)):
+                        current_dac(p, pdk)
+
+    def test_the_bits_kept_keep_their_names(self) -> None:
+        # At five bits, the three bits' sources and switches keep their
+        # names and weights, the fourth and fifth take e and f, and the
+        # dummy LSB is M6, on xd, with MD.
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                p = _params(name)
+                p.bits = 5
+                devices = {
+                    d.name: d.mosfet
+                    for d in current_dac(p, pdk_lib.load(name)).module.netlist.devices
+                }
+                units = p.reference_units
+                drains = {"M0": "ibias", "M1": "xa", "M2": "xb", "M3": "xc"}
+                drains |= {"M4": "xe", "M5": "xf", "M6": "xd"}
+                weights = {"M0": 1, "M1": 1, "M2": 2, "M3": 4, "M4": 8, "M5": 16}
+                weights["M6"] = 1
+                for source, drain in drains.items():
+                    self.assertEqual(devices[source].d, drain)
+                    self.assertEqual(
+                        devices[source].multiplier * devices[source].fingers,
+                        units * weights[source] * p.unit.fingers,
+                    )
+                self.assertEqual((devices["MD"].s, devices["MD"].d), ("xd", "outn"))
+                self.assertEqual(
+                    sorted(n for n in devices if n.startswith("M") and n[1].isalpha()),
+                    sorted(
+                        ["MD"] + ["M%s%s" % (b, s) for b in "ABCEF" for s in ("p", "n")]
+                    ),
+                )
 
 
 class DcStatesTest(unittest.TestCase):

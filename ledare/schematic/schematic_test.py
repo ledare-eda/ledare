@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 import unittest
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from ledare import parameters_pb2, units, units_pb2
+from ledare import parameters_pb2, parameters_test_pb2, units, units_pb2
 from ledare.circuit import canonical, circuit_pb2, devices, symmetry
 from ledare.circuit import intents as circuit_intents
 from ledare.circuit.validate import CircuitError
@@ -234,6 +235,33 @@ class SchematicTest(unittest.TestCase):
         size = parameters_pb2.MosfetSize(w=units.um(1))
         with self.assertRaisesRegex(SchematicError, "required parameters.*: l"):
             mosfet(size, pdk_lib.load("sky130A"))
+
+    def test_parameters_outside_their_ranges(self) -> None:
+        # Parameters that code passes a generator directly are held to the
+        # ranges that their fields state, as parameter files are, each
+        # refusal naming the field, before the generator runs: a count of
+        # 0 or 9, where its field means 1 to 8, isn't drawn as another.
+        drawn: list[int] = []
+
+        @generator(
+            parameters=parameters_test_pb2.Count, ports=[ground("s", no_connect=True)]
+        )
+        def counted(p: parameters_test_pb2.Count, pdk: Pdk, netlist: Netlist) -> None:
+            drawn.append(p.n)
+
+        sky130 = pdk_lib.load("sky130A")
+        for n, refusal in (
+            (0, "counted: n is 0, but must be at least 1"),
+            (9, "counted: n is 9, but must be at most 8"),
+        ):
+            with self.subTest(n=n):
+                with self.assertRaisesRegex(SchematicError, re.escape(refusal)):
+                    counted(parameters_test_pb2.Count(n=n), sky130)
+                with self.assertRaisesRegex(SchematicError, re.escape(refusal)):
+                    counted.build_uncached(parameters_test_pb2.Count(n=n), sky130)
+        self.assertEqual(drawn, [])
+        counted(parameters_test_pb2.Count(n=8), sky130)
+        self.assertEqual(drawn, [8])
 
     def test_ports_from_parameters(self) -> None:
         # An array's ports can follow from its parameters.
