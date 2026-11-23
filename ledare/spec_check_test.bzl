@@ -16,9 +16,12 @@ def _absent(env, target, action, flags):
         asserts.equals(env, [], found, "%s's %s has no %s" % (target.label, action.mnemonic, flag))
 
 def _passed(argv, lead, path):
-    """The arguments of `argv` that pass the file at `path`, a short path,
-    after `lead`, a flag's `=` and any prefix included: by its path in the
-    execution root, a source file's, or under bazel-out."""
+    """The arguments of `argv` that pass the file at `path` after `lead`.
+
+    `path` is a short path, and `lead` a flag's `=` and any prefix included.
+    An argument passes the file by its path in the execution root, a source
+    file's, or under bazel-out.
+    """
     return [
         argument
         for argument in argv
@@ -26,27 +29,32 @@ def _passed(argv, lead, path):
     ]
 
 def _reads(env, target, action, flag, path):
-    """Asserts that `action` reads the file at `path`, a short path, or
-    "<prefix>|<short path>" for a flag that passes it after a prefix, as
-    `--type=<name>=` passes a type's description, and passes it once as
-    `flag`."""
+    """Asserts that `action` reads the file at `path` and passes it once as `flag`.
+
+    `path` is a short path, or "<prefix>|<short path>" for a flag that passes
+    it after a prefix, as `--type=<name>=` passes a type's description.
+    """
     prefix, _, path = path.rpartition("|")
     inputs = [file.short_path for file in action.inputs.to_list()]
     asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
     asserts.equals(env, 1, len(_passed(action.argv, flag + "=" + prefix, path)), "%s's %s passes %s as %s" % (target.label, action.mnemonic, path, flag))
 
 def _reads_hooks(env, target, action, path):
-    """Asserts that `action`, of a block whose spec is data, reads its
-    hooks' file, at `path`, a short path, and passes it as the spec,
-    `--spec=ledare.spec.data_spec:<its path>` (block_info.bzl,
-    `spec_arguments`)."""
+    """Asserts that `action` reads its hooks' file, at `path`, as the spec.
+
+    `action` is of a block whose spec is data, and `path` is a short path,
+    passed as `--spec=ledare.spec.data_spec:<its path>` (block_info.bzl,
+    `spec_arguments`).
+    """
     inputs = [file.short_path for file in action.inputs.to_list()]
     asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
     asserts.equals(env, 1, len(_passed(action.argv, "--spec=ledare.spec.data_spec:", path)), "%s's %s passes %s as its spec" % (target.label, action.mnemonic, path))
 
 def _one(env, target, actions, mnemonic):
-    """The one action of `actions` of `mnemonic`, or None, asserting that
-    there is one."""
+    """The one action of `actions` of `mnemonic`, or None.
+
+    Asserts that there is one.
+    """
     found = [action for action in actions if action.mnemonic == mnemonic]
     asserts.equals(env, 1, len(found), "%s has one %s" % (target.label, mnemonic))
     return found[0] if len(found) == 1 else None
