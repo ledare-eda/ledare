@@ -212,3 +212,149 @@ fn a_keyword_written_none_is_left_out() {
     }
     assert!(!shown.contains("statements:"), "{shown}");
 }
+
+#[test]
+fn a_via_lands_between_two_vias_or_on_one_alone() {
+    // A landing on the track between the outputs' vias, and one on the
+    // track of one via alone, as Stick's expansion lands a column among the
+    // sets in its brackets (graph.proto's `Via.on`).
+    let shown = graph(
+        "[outn] = contacts(\"pair\", \"outn\")\n\
+         [outp] = contacts(\"pair\", \"outp\")\n\
+         n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
+         p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
+         segment(\"w\", n.landing, p.landing, layer = \"m2\", direction = \"right\")\n\
+         via(\"lift\", bottom = \"m2\", top = \"m3\", on = (n.landing, p.landing))\n\
+         via(\"alone\", bottom = \"m2\", top = \"m3\", on = [n.landing, n.landing])",
+    );
+    for line in [
+        "  via lift m2 to m3 on n.via p.via",
+        "  via alone m2 to m3 on n.via n.via",
+        "  lift: test.stk.star:8:5: the via `lift`, m2 to m3, landing on the track between \
+         `n.via` and `p.via`",
+        "  alone: test.stk.star:9:5: the via `alone`, m2 to m3, landing on the track of `n.via` \
+         alone",
+    ] {
+        assert!(shown.lines().any(|l| l == line), "{line}\n{shown}");
+    }
+}
+
+#[test]
+fn a_landing_refuses_its_track_in_its_words() {
+    let before = "[outn] = contacts(\"pair\", \"outn\")\n\
+                  n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
+                  j = junction(\"j\", layer = \"m2\")\n\
+                  high = via(\"high\", bottom = \"m3\", top = \"m4\")\n";
+    for (routing, message) in [
+        (
+            "via(\"v\", bottom = \"m2\", top = \"m3\", on = n.landing)",
+            "`on` is a via: two vias, a tuple, the ends of the track that the via lands on, one \
+             via twice for a track of one",
+        ),
+        (
+            "via(\"v\", bottom = \"m2\", top = \"m3\", on = (n.landing, j))",
+            "`on` is the junction `j`: two vias, a tuple, the ends of the track that the via \
+             lands on, one via twice for a track of one",
+        ),
+        (
+            "via(\"v\", bottom = \"m2\", top = \"m3\", on = (n.landing, high))",
+            "`on` holds the via `high`, m3 to m4, which doesn't reach m2, the track's metal, \
+             the landing's bottom: the ends of a landing's track are vias on its metal",
+        ),
+        (
+            "via(\"v\", bottom = \"m2\", top = \"m3\", at = j, on = (n.landing, n.landing))",
+            "`via` is given `at` and `on`: a landing stands on a track between two of its vias, \
+             at no node, so give one or the other",
+        ),
+    ] {
+        assert_eq!(refusal(&format!("{before}{routing}")), message, "{routing}");
+    }
+}
+
+#[test]
+fn two_accesses_share_one_landing() {
+    // The loads' outn contact, escaping down, and the pair's, escaping up,
+    // which face each other, on one via, the upper one's, as Stick's
+    // expansion lands two facing gate straps; the lower one's lane shared
+    // with the landing (`envelope`).
+    let shown = graph(
+        "lo = contacts(\"loads\", \"outn\")[0]\n\
+         po = contacts(\"pair\", \"outn\")[0]\n\
+         down = access(\"down\", lo, layer = \"m2\", side = \"down\")\n\
+         up = access(\"up\", po, side = \"up\", landing = down.landing, envelope = \
+         [down.landing])\n\
+         fail(up.landing == down.landing)",
+    );
+    assert!(shown.contains(": fail: True"), "{shown}");
+    let shown = graph(
+        "lo = contacts(\"loads\", \"outn\")[0]\n\
+         po = contacts(\"pair\", \"outn\")[0]\n\
+         down = access(\"down\", lo, layer = \"m2\", side = \"down\")\n\
+         up = access(\"up\", po, side = \"up\", landing = down.landing, envelope = \
+         [down.landing])",
+    );
+    for line in [
+        "  down of loads.outn.sd.2 at down.via down, envelope []",
+        "  up of pair.outn.sd.2 at down.via up, envelope [down.via]",
+        "  up.escape on m1: pair.outn.sd.2 up to down.via",
+        "  up: test.stk.star:6:10: the access `up` of `pair.outn.sd.2`, up to the via \
+         `down.via`",
+    ] {
+        assert!(shown.lines().any(|l| l == line), "{line}\n{shown}");
+    }
+    assert!(!shown.contains("up.via"), "{shown}");
+}
+
+#[test]
+fn an_access_refuses_its_landing_and_envelope_in_its_words() {
+    let before = "[outn] = contacts(\"pair\", \"outn\")\n\
+                  [outp] = contacts(\"pair\", \"outp\")\n\
+                  n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
+                  j = junction(\"j\", layer = \"m2\")\n\
+                  high = via(\"high\", bottom = \"m2\", top = \"m3\")\n";
+    for (routing, message) in [
+        (
+            "access(\"p\", outp, side = \"up\", landing = n.landing, layer = \"m2\")",
+            "`access` is given `landing` and `layer`: a landing given is a via of its own word, \
+             which states its top and its cuts",
+        ),
+        (
+            "access(\"p\", outp, side = \"up\", landing = n.landing, cuts = \"two_x\")",
+            "`access` is given `landing` and `cuts`: a landing given is a via of its own word, \
+             which states its top and its cuts",
+        ),
+        (
+            "access(\"p\", outp, side = \"up\", landing = j)",
+            "`landing` is the junction `j`: a via, of `via(...)` or another access's `landing`, \
+             that the access's escape ends at",
+        ),
+        (
+            "access(\"p\", outp, side = \"up\", landing = high)",
+            "`landing` is the via `high`, m2 to m3, and the terminal `pair.outp.sd.3` is on m1: \
+             an access's escape runs on its terminal's metal to its landing, a via from that \
+             metal",
+        ),
+        (
+            "access(\"p\", outp, layer = \"m2\", side = \"up\", envelope = n.landing)",
+            "`envelope` is a via: a list of vias whose landings share the access's lane, as a \
+             collector's accesses share their track's",
+        ),
+        (
+            "access(\"p\", outp, layer = \"m2\", side = \"up\", envelope = [n.landing, j])",
+            "`envelope` holds the junction `j`: a list of vias whose landings share the \
+             access's lane, as a collector's accesses share their track's",
+        ),
+        (
+            "access(\"p\", outp, layer = \"m2\", side = \"up\", envelope = [n.landing, \
+             n.landing])",
+            "`envelope` holds the via `n.via` twice",
+        ),
+        (
+            "via(\"p.escape\", bottom = \"m1\", top = \"m2\")\n\
+             access(\"p\", outp, side = \"up\", landing = n.landing)",
+            "the name `p.escape`, the access `p`'s escape, is given twice, first at line 8",
+        ),
+    ] {
+        assert_eq!(refusal(&format!("{before}{routing}")), message, "{routing}");
+    }
+}

@@ -1,0 +1,223 @@
+//! Whether the gaps that a lowering derives could move a matched group's
+//! centroids apart (decisions/routing.md, "A group in several rows across a
+//! derived gap is declared symmetric top to bottom."): one implementation,
+//! which Stick's expansion reads
+//! of a diagram (expansion/symmetry.rs, `check_centroids`) and the
+//! procedural layouts' host of a script, each wording what it finds in its
+//! own words, as a diagram and a script say the remedy differently.
+//!
+//! A gap that widens moves the rows on one side of it against the others,
+//! and the members' centroids by each one's share of its places there,
+//! apart where the shares differ. Gaps that the layout holds equal, as each
+//! other's images (`Alike`), widen together, by the shares summed, and a
+//! pinned one holds its images. Where frames stand side by side, a gap
+//! between a frame's rows moves its rows away from its aligned row against
+//! every other frame's, and a gap between frames moves the frames right of
+//! it, where the lowering may widen it or any gap that moves it, as a
+//! pinned one is set again between the frames at their new heights.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{Align, aligned};
+
+/// The placed rows as the guard reads them.
+pub struct Placement<'a> {
+    /// The rows' names, top to bottom, frame by frame.
+    pub names: &'a [&'a str],
+    /// Each row's frame, "" where one frame is placed.
+    pub row_frames: &'a [&'a str],
+    /// Each row's places of each device: how many times its pattern holds
+    /// it.
+    pub places: &'a [BTreeMap<String, i64>],
+    /// The gaps between neighbouring rows of one frame (`adjacent`), each
+    /// its two rows, top first.
+    pub adjacent: &'a [(usize, usize)],
+    /// Whether each of `adjacent` is one that the lowering may widen, at
+    /// least a length rather than pinned.
+    pub free: &'a [bool],
+    /// The frames, left to right, none where one frame is placed.
+    pub frame_names: &'a [&'a str],
+    /// Whether each gap between neighbouring frames may widen.
+    pub frames_free: &'a [bool],
+    /// Where frames side by side are aligned.
+    pub align: Option<&'a Align>,
+    /// The sets of `adjacent`'s gaps, by their places among them, that move
+    /// together, each gap in one set.
+    pub together: &'a [Vec<usize>],
+}
+
+/// What a lowering may move between rows or frames.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mover {
+    /// The gap between frames `k` and `k + 1`.
+    Frames(usize),
+    /// The gap `adjacent[k]` between two rows of a frame.
+    Rows(usize),
+}
+
+/// A matched group whose centroids the derived gaps could move apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Uncentred {
+    /// Gaps between rows that move its members in unequal shares: the
+    /// members, joined by `/`; the first and the last row that holds one,
+    /// by their places among the rows; and the gaps, by their places among
+    /// `adjacent`, sorted.
+    Rows {
+        members: String,
+        top: usize,
+        bottom: usize,
+        gaps: Vec<usize>,
+    },
+    /// The gap between frames `frame` and `frame + 1`, which its members
+    /// stand on both sides of in unequal shares: the members, joined by
+    /// `/`; the first row that holds one; the gaps that a lowering may
+    /// widen that move it; and whether the lowering derives that gap
+    /// itself, else the rules between the frames set that pinned gap
+    /// again.
+    Frames {
+        members: String,
+        first: usize,
+        frame: usize,
+        movers: Vec<Mover>,
+        derived: bool,
+    },
+}
+
+/// Each of `groups`, the members of matched groups that ask for a common
+/// centroid or equal second moments, in their order, whose centroids the
+/// gaps that the lowering derives on `placement` could move apart; a group
+/// at most once, the gaps between its rows before those between frames.
+pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> {
+    let Placement {
+        names,
+        row_frames,
+        places,
+        adjacent,
+        free,
+        frame_names,
+        frames_free,
+        align,
+        together,
+    } = *placement;
+    let mut found = Vec::new();
+    if !free.iter().chain(frames_free).any(|&f| f) {
+        return found;
+    }
+    let rows = names.len();
+    let aligned: BTreeMap<&str, usize> = match align {
+        Some(align) if frame_names.len() > 1 => {
+            match aligned(frame_names, row_frames, names, Some(align)) {
+                Ok(held) => frame_names.iter().copied().zip(held).collect(),
+                Err(_) => BTreeMap::new(),
+            }
+        }
+        _ => BTreeMap::new(),
+    };
+    for members in groups {
+        let total =
+            |m: &str| -> i64 { places.iter().map(|p| p.get(m).copied().unwrap_or(0)).sum() };
+        let totals: Vec<i64> = members.iter().map(|m| total(m)).collect();
+        let with: Vec<usize> = (0..rows)
+            .filter(|&i| {
+                members
+                    .iter()
+                    .any(|m| places[i].get(m).is_some_and(|&n| n > 0))
+            })
+            .collect();
+        if with.len() < 2 || totals.contains(&0) {
+            continue;
+        }
+        // Each member's places in the rows that gap `k` moves against the
+        // others: those below it in its frame; where frames stand side by
+        // side, those away from its frame's aligned row, which stays where
+        // it is.
+        let away = |k: usize, m: &str| -> i64 {
+            let (upper, lower) = adjacent[k];
+            let frame = row_frames[upper];
+            let side: Vec<usize> = match aligned.get(frame) {
+                Some(&held) if held >= lower => (0..=upper).collect(),
+                _ => (lower..rows).collect(),
+            };
+            side.into_iter()
+                .filter(|&r| row_frames[r] == frame)
+                .map(|r| places[r].get(m).copied().unwrap_or(0))
+                .sum()
+        };
+        // Whether the members' shares, each `moved / total`, differ.
+        let unequal = |moved: &dyn Fn(&str) -> i64| -> bool {
+            let shares: Vec<(i64, i64)> = members
+                .iter()
+                .zip(&totals)
+                .map(|(m, &t)| (moved(m), t))
+                .collect();
+            shares
+                .windows(2)
+                .any(|w| w[0].0 * w[1].1 != w[1].0 * w[0].1)
+        };
+        let mut moving: Vec<usize> = together
+            .iter()
+            .filter(|set| set.iter().all(|&k| free[k]))
+            .filter(|set| unequal(&|m| set.iter().map(|&k| away(k, m)).sum()))
+            .flatten()
+            .copied()
+            .collect();
+        moving.sort();
+        let joined = members.join("/");
+        if !moving.is_empty() {
+            found.push(Uncentred::Rows {
+                members: joined,
+                top: with[0],
+                bottom: with[with.len() - 1],
+                gaps: moving,
+            });
+            continue;
+        }
+        // Across the frames: the members' shares right of each gap between
+        // frames.
+        for k in 0..frame_names.len().saturating_sub(1) {
+            let after: BTreeSet<&str> = frame_names[k + 1..].iter().copied().collect();
+            let right = |m: &str| -> i64 {
+                (0..rows)
+                    .filter(|&r| after.contains(row_frames[r]))
+                    .map(|r| places[r].get(m).copied().unwrap_or(0))
+                    .sum()
+            };
+            if !unequal(&right) {
+                continue;
+            }
+            // The gaps that a lowering may widen which move this one.
+            let mut movers: Vec<Mover> = (0..=k)
+                .filter(|&j| frames_free.get(j).copied().unwrap_or(false))
+                .map(Mover::Frames)
+                .collect();
+            let up_to: BTreeSet<&str> = frame_names[..(k + 2).min(frame_names.len())]
+                .iter()
+                .copied()
+                .collect();
+            movers.extend(
+                adjacent
+                    .iter()
+                    .zip(free)
+                    .enumerate()
+                    .filter(|&(_, (&(u, _), &loose))| loose && up_to.contains(row_frames[u]))
+                    .map(|(j, _)| Mover::Rows(j)),
+            );
+            if movers.is_empty() {
+                continue;
+            }
+            found.push(Uncentred::Frames {
+                members: joined,
+                first: with[0],
+                frame: k,
+                movers,
+                derived: frames_free.get(k).copied().unwrap_or(false),
+            });
+            break;
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+#[path = "centroids_tests.rs"]
+mod tests;

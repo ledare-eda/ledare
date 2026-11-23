@@ -23,7 +23,7 @@ use crate::host::Layout;
 use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
 use crate::stating::state_cuts;
 use crate::things::{
-    Access, Axis, Collector, Image, Kind, Segment, Thing, Transform, Via, contents,
+    Access, Axis, Collector, Image, Kind, On, Segment, Thing, Transform, Via, contents,
 };
 use crate::words::layout_call;
 
@@ -63,8 +63,8 @@ fn copy_of(
         },
         Kind::Via(v) => {
             let on = match &v.on {
-                Some(on) => match copies.get(&on.index) {
-                    Some(copy) => Some(copy.clone()),
+                Some(On::Track(on)) => match copies.get(&on.index) {
+                    Some(copy) => Some(On::Track(copy.clone())),
                     None => {
                         return Err(call.fail(format!(
                             "the via `{}` lands on the collector `{}`, which the image's \
@@ -73,6 +73,19 @@ fn copy_of(
                         )));
                     }
                 },
+                Some(On::Between(first, second)) => {
+                    let end = |via: &Arc<Thing>| {
+                        copies.get(&via.index).cloned().ok_or_else(|| {
+                            call.fail(format!(
+                                "the via `{}` lands between `{}` and `{}`, and the image's \
+                                 things don't hold `{}`: copy a landing with the vias that it \
+                                 lands between",
+                                thing.name, first.name, second.name, via.name
+                            ))
+                        })
+                    };
+                    Some(On::Between(end(first)?, end(second)?))
+                }
                 None => None,
             };
             Kind::Via(Via {

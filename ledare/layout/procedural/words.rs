@@ -11,8 +11,9 @@
 //!
 //! Here, what a script reads beside its rows: `pdk`, `rules` and
 //! `matched_nets`, which its top level may call too; the rows' words and
-//! `place_rows` are rows.rs', the rows of cells' cells.rs', the routing's
-//! routing.rs' and images.rs', the holds' holds.rs', and the statements'
+//! `place_rows` are rows.rs', `frame` frames.rs', the rows of cells'
+//! cells.rs', the routing's routing.rs', images.rs' and
+//! correspondences.rs', the holds' holds.rs', and the statements'
 //! stating.rs', each of
 //! which runs in `layout()` alone: `host_words` gives them as the program's
 //! words, refused at the top level before their arguments bind
@@ -135,16 +136,19 @@ fn reading_words(builder: &mut GlobalsBuilder) {
 
 /// Every word of the host's own: what a script reads beside its rows; and
 /// as the program's words, refused at the top level before their arguments
-/// bind (`program_words`), the rows' words (rows.rs), the rows of cells'
-/// (cells.rs), the routing's (routing.rs, images.rs), the holds' (holds.rs)
-/// and the statements' (stating.rs).
+/// bind (`program_words`), the rows' words (rows.rs, frames.rs), the rows
+/// of cells' (cells.rs), the routing's (routing.rs, images.rs,
+/// correspondences.rs), the holds' (holds.rs) and the statements'
+/// (stating.rs).
 pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
     reading_words(builder);
     for words in [
         crate::rows::rows_words,
+        crate::frames::frame_words,
         crate::cells::cells_words,
         crate::routing::routing_words,
         crate::images::image_words,
+        crate::correspondences::correspondence_words,
         crate::holds::hold_words,
         crate::stating::statement_words,
     ] {

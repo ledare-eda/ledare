@@ -68,6 +68,7 @@ use stick_frontend::variant::{
 use super::{Expander, origin};
 use crate::contacts::{self, window};
 use crate::gaps;
+use placed::centroids;
 
 /// What a join made of a point of the symmetry statements: of each contact
 /// or gate strap of a set, left to right as placed, what it made there
@@ -1129,163 +1130,113 @@ impl Expander<'_> {
             })
             .collect();
         let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
+        let names: Vec<&str> = placed.iter().map(|r| r.name.as_str()).collect();
         let Some((adjacent, together)) = self.placed_together(rows) else {
             return;
         };
         let frame_names: Vec<&str> = rows.frames.iter().map(|f| f.name.as_str()).collect();
-        let aligned: BTreeMap<&str, usize> = match rows.align.as_option() {
-            Some(align) if frame_names.len() > 1 => {
-                let names: Vec<&str> = placed.iter().map(|r| r.name.as_str()).collect();
-                match placed::aligned(&frame_names, &row_frames, &names, Some(&align_of(align))) {
-                    Ok(found) => frame_names.iter().copied().zip(found).collect(),
-                    Err(_) => BTreeMap::new(),
-                }
-            }
-            _ => BTreeMap::new(),
-        };
-        for group in facts
+        let align = rows.align.as_option().map(align_of);
+        let groups: Vec<&[String]> = facts
             .groups
             .iter()
             .filter(|g| g.common_centroid || g.equal_second_moments)
-        {
-            let members = &group.members;
-            let total =
-                |m: &str| -> i64 { places.iter().map(|p| p.get(m).copied().unwrap_or(0)).sum() };
-            let totals: Vec<i64> = members.iter().map(|m| total(m)).collect();
-            let with: Vec<usize> = (0..placed.len())
-                .filter(|&i| {
-                    members
+            .map(|g| g.members.as_slice())
+            .collect();
+        let placement = centroids::Placement {
+            names: &names,
+            row_frames: &row_frames,
+            places: &places,
+            adjacent: &adjacent,
+            free: &free,
+            frame_names: &frame_names,
+            frames_free: &frames_free,
+            align: align.as_ref(),
+            together: &together,
+        };
+        let range_of = |row: usize| {
+            bands
+                .get(&placed[row].name)
+                .map_or(Span::default(), |&b| variant.thing(b).range)
+        };
+        let mut refused: Vec<(Span, String)> = Vec::new();
+        for found in centroids::uncentred(&placement, &groups) {
+            match found {
+                centroids::Uncentred::Rows {
+                    members,
+                    top,
+                    bottom,
+                    gaps,
+                } => {
+                    let (top_name, bottom_name) = (&placed[top].name, &placed[bottom].name);
+                    let listed: Vec<String> = gaps
                         .iter()
-                        .any(|m| places[i].get(m).is_some_and(|&n| n > 0))
-                })
-                .collect();
-            if with.len() < 2 || totals.contains(&0) {
-                continue;
-            }
-            // Each member's places in the rows that gap `k` moves against
-            // the others: those below it in its frame; where frames stand
-            // side by side, those away from its frame's aligned row, which
-            // stays where it is.
-            let away = |k: usize, m: &str| -> i64 {
-                let (upper, lower) = adjacent[k];
-                let frame = row_frames[upper];
-                let side: Vec<usize> = match aligned.get(frame) {
-                    Some(&held) if held >= lower => (0..=upper).collect(),
-                    _ => (lower..placed.len()).collect(),
-                };
-                side.into_iter()
-                    .filter(|&r| row_frames[r] == frame)
-                    .map(|r| places[r].get(m).copied().unwrap_or(0))
-                    .sum()
-            };
-            // Whether the members' shares, each `moved / total`, differ.
-            let unequal = |moved: &dyn Fn(&str) -> i64| -> bool {
-                let shares: Vec<(i64, i64)> = members
-                    .iter()
-                    .zip(&totals)
-                    .map(|(m, &t)| (moved(m), t))
-                    .collect();
-                shares
-                    .windows(2)
-                    .any(|w| w[0].0 * w[1].1 != w[1].0 * w[0].1)
-            };
-            let mut moving: Vec<usize> = together
-                .iter()
-                .filter(|set| set.iter().all(|&k| free[k]))
-                .filter(|set| unequal(&|m| set.iter().map(|&k| away(k, m)).sum()))
-                .flatten()
-                .copied()
-                .collect();
-            moving.sort();
-            let words = members.join("/");
-            if !moving.is_empty() {
-                let (top, bottom) = (&placed[with[0]].name, &placed[with[with.len() - 1]].name);
-                let listed: Vec<String> = moving
-                    .iter()
-                    .map(|&k| {
+                        .map(|&k| {
+                            format!(
+                                "{} to {}",
+                                placed[adjacent[k].0].name, placed[adjacent[k].1].name
+                            )
+                        })
+                        .collect();
+                    let (which, those) = if gaps.len() == 1 {
+                        (format!("gap {}", listed[0]), "that gap")
+                    } else {
+                        (format!("gaps {}", listed.join(", ")), "those gaps")
+                    };
+                    refused.push((
+                        range_of(top),
                         format!(
-                            "{} to {}",
-                            placed[adjacent[k].0].name, placed[adjacent[k].1].name
-                        )
-                    })
-                    .collect();
-                let (which, those) = if moving.len() == 1 {
-                    (format!("gap {}", listed[0]), "that gap")
-                } else {
-                    (format!("gaps {}", listed.join(", ")), "those gaps")
-                };
-                let range = bands
-                    .get(top)
-                    .map_or(Span::default(), |&b| variant.thing(b).range);
-                self.fail(
-                    range,
-                    format!(
-                        "{words} stand in rows `{top}` to `{bottom}` in unequal shares, and the \
-                         lowering derives the {which}, which could move the members' centroids \
-                         apart, as no symmetry statement pairs each with an image that moves \
-                         them back: state {those} (`exact_gap`), or place each member alike in \
-                         each row and its image and state `mirror_y` (or `half_turn`) within \
-                         [{top}, {bottom}] over points drawn alike, which keeps the gaps that \
-                         it derives each other's images"
-                    ),
-                );
-                continue;
-            }
-            // Across the frames: the members' shares right of each gap
-            // between frames.
-            for k in 0..frame_names.len().saturating_sub(1) {
-                let after: BTreeSet<&str> = frame_names[k + 1..].iter().copied().collect();
-                let right = |m: &str| -> i64 {
-                    (0..placed.len())
-                        .filter(|&r| after.contains(row_frames[r]))
-                        .map(|r| places[r].get(m).copied().unwrap_or(0))
-                        .sum()
-                };
-                if !unequal(&right) {
-                    continue;
+                            "{members} stand in rows `{top_name}` to `{bottom_name}` in unequal \
+                             shares, and the lowering derives the {which}, which could move the \
+                             members' centroids apart, as no symmetry statement pairs each with \
+                             an image that moves them back: state {those} (`exact_gap`), or place \
+                             each member alike in each row and its image and state `mirror_y` (or \
+                             `half_turn`) within [{top_name}, {bottom_name}] over points drawn \
+                             alike, which keeps the gaps that it derives each other's images"
+                        ),
+                    ));
                 }
-                // The gaps that a lowering may widen which move this one.
-                let mut movers: Vec<String> = (0..=k)
-                    .filter(|&j| frames_free.get(j).copied().unwrap_or(false))
-                    .map(|j| format!("frames {} to {}", frame_names[j], frame_names[j + 1]))
-                    .collect();
-                let up_to: BTreeSet<&str> = frame_names[..(k + 2).min(frame_names.len())]
-                    .iter()
-                    .copied()
-                    .collect();
-                movers.extend(
-                    adjacent
+                centroids::Uncentred::Frames {
+                    members,
+                    first,
+                    frame: k,
+                    movers,
+                    derived,
+                } => {
+                    let movers: Vec<String> = movers
                         .iter()
-                        .zip(&free)
-                        .filter(|&(&(u, _), &loose)| loose && up_to.contains(row_frames[u]))
-                        .map(|(&(u, v), _)| format!("{} to {}", placed[u].name, placed[v].name)),
-                );
-                if movers.is_empty() {
-                    continue;
+                        .map(|m| match *m {
+                            centroids::Mover::Frames(j) => {
+                                format!("frames {} to {}", frame_names[j], frame_names[j + 1])
+                            }
+                            centroids::Mover::Rows(j) => format!(
+                                "{} to {}",
+                                placed[adjacent[j].0].name, placed[adjacent[j].1].name
+                            ),
+                        })
+                        .collect();
+                    let how = if derived {
+                        "the lowering derives that gap"
+                    } else {
+                        "the rules between the frames set that pinned gap again at the heights \
+                         where the lowering places them"
+                    };
+                    refused.push((
+                        range_of(first),
+                        format!(
+                            "{members} stand on both sides of the gap between frames {} and {} in \
+                             unequal shares, and {how}, which could move the members' centroids \
+                             apart: state as numbers the gaps that move it ({}), or place each \
+                             member's share of its places on each side of it alike",
+                            frame_names[k],
+                            frame_names[k + 1],
+                            movers.join(", ")
+                        ),
+                    ));
                 }
-                let how = if frames_free.get(k).copied().unwrap_or(false) {
-                    "the lowering derives that gap"
-                } else {
-                    "the rules between the frames set that pinned gap again at the heights \
-                     where the lowering places them"
-                };
-                let range = bands
-                    .get(&placed[with[0]].name)
-                    .map_or(Span::default(), |&b| variant.thing(b).range);
-                self.fail(
-                    range,
-                    format!(
-                        "{words} stand on both sides of the gap between frames {} and {} in \
-                         unequal shares, and {how}, which could move the members' centroids \
-                         apart: state as numbers the gaps that move it ({}), or place each \
-                         member's share of its places on each side of it alike",
-                        frame_names[k],
-                        frame_names[k + 1],
-                        movers.join(", ")
-                    ),
-                );
-                break;
             }
+        }
+        for (range, message) in refused {
+            self.fail(range, message);
         }
     }
 }

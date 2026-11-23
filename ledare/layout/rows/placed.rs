@@ -12,6 +12,9 @@
 //! - The records of the blocks that rows of cells place: their matched
 //!   groups with their members' gates ([`MatchedGroup`], [`MatchedMember`])
 //!   and their channels by provenance ([`PlacedChannels`]).
+//! - [`centroids`]: whether the gaps that a lowering derives could move a
+//!   matched group's centroids apart, which Stick's expansion and the
+//!   procedural layouts' host both refuse.
 //! - [`facing`]: which shapes of frames side by side face each other, and
 //!   the space that placement keeps between them across.
 //! - [`window`]: a pin's landing window on a row's metal.
@@ -21,6 +24,7 @@
 
 use std::fmt;
 
+pub mod centroids;
 pub mod facing;
 pub mod window;
 

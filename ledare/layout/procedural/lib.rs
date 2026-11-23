@@ -14,13 +14,14 @@
 //!   and checked by the rows' crate's own constructors and checks, as
 //!   Stick's expansion makes a diagram's, a row of cells' among them, and
 //!   the meets and the fill's groups of rows of cells (cells.rs);
-//!   `place_rows`, once, places them by the request that the rows' inputs'
-//!   crate derives (`rows_inputs::request`), with the children's cells, and
-//!   checks their pairs against the schematic's, and gives the placed rows,
-//!   a cell's pins among their pins; the routing's words make the
-//!   things of the routing IR on them, each written into the graph at its
-//!   call with its provenance, and give their handles (routing.rs,
-//!   images.rs, things.rs, handles.rs), and hold it to the rows' objects
+//!   `place_rows`, once, places them, as one frame or as frames side by
+//!   side (frames.rs), by the request that the rows' inputs' crate derives
+//!   (`rows_inputs::request`), with the children's cells, and checks their
+//!   pairs against the schematic's, and gives the placed rows, a cell's
+//!   pins among their pins; the routing's words make the things of the
+//!   routing IR on them, each written into the graph at its call with its
+//!   provenance, and give their handles (routing.rs, images.rs,
+//!   correspondences.rs, things.rs, handles.rs), and hold it to the rows' objects
 //!   (holds.rs); the statements' words state each
 //!   statement, checked at its call as `Layout.state` checks it
 //!   (stating.rs); then the checks after the run hold that the rows were
@@ -61,12 +62,16 @@
 #![deny(missing_docs)]
 
 mod cells;
+mod centroids;
 mod checks;
+mod correspondences;
 mod describe;
+mod frames;
 mod handles;
 mod holds;
 mod host;
 mod images;
+mod landings;
 mod matched;
 mod plan;
 mod recorder;

@@ -103,45 +103,32 @@ fn alias_of<'a>(alias: &'a Ordered<String, String>, name: &str) -> &'a str {
 }
 
 /// The graph's explicit, monotone, same-layer chains (`straight_runs`), as
-/// the crate `straight_runs` finds them: each segment that runs left or
-/// down turned to run right or up, its ends swapped, and each run in the
-/// graph's order of its first segment. RunCycle where some segments chain
-/// only in a cycle. Panics on an end that `alias` doesn't name, a bug:
-/// every end of a segment is a node, as the reading's check holds them.
+/// the crate `straight_runs` finds them (`chained`): each segment that runs
+/// left or down turned to run right or up, its ends swapped, and each run
+/// in the graph's order of its first segment. RunCycle where some segments
+/// chain only in a cycle. Panics on an end that `alias` doesn't name, a
+/// bug: every end of a segment is a node, as the reading's check holds
+/// them.
 pub fn straight_runs(
     segments: &[Segment],
     alias: &Ordered<String, String>,
 ) -> Result<Vec<Vec<Segment>>, RunCycle> {
-    let found = ::straight_runs::runs(segments, |name| alias.get(name).map(String::as_str));
-    let runs = match found {
-        Ok(runs) => runs,
-        Err(::straight_runs::Error::Cycle) => return Err(RunCycle),
+    match ::straight_runs::chained(segments, |name| alias.get(name).map(String::as_str)) {
+        Ok(runs) => Ok(runs),
+        Err(::straight_runs::Error::Cycle) => Err(RunCycle),
         Err(::straight_runs::Error::Unaliased(name)) => panic!("a node's alias: {name}"),
-    };
-    Ok(runs
-        .into_iter()
-        .map(|run| {
-            run.into_iter()
-                .map(|i| ::straight_runs::as_run(&segments[i]))
-                .collect()
-        })
-        .collect())
+    }
 }
 
-/// The track that a landing (`Via.on`) stands on (`Track`): its straight
-/// run, or None for a track of one via, which no run joins; and its two
-/// ends, the left one first.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Track {
-    pub run: Option<Vec<Segment>>,
-    pub ends: (String, String),
-}
+/// The track that a landing (`Via.on`) stands on, as the crate
+/// `straight_runs` finds it, which the procedural layouts' host reads too.
+pub use ::straight_runs::Track;
 
 /// The track that each landing of `landings` stands on (`tracks`): the
 /// horizontal run on its bottom layer through both of its ends, which are
 /// ordered along the run, as the graph may name them either way round, or
 /// None where its ends are one via; a LayoutError's words where no run
-/// joins them.
+/// joins them (`straight_runs::track`).
 pub fn tracks(
     landings: &Ordered<String, Via>,
     runs: &[Vec<Segment>],
@@ -150,52 +137,14 @@ pub fn tracks(
     let mut found = Ordered::new();
     for (name, landing) in landings.iter() {
         let on = landing.on.as_option().expect("a landing's track");
-        let (mut first, mut last) = (on.first.clone(), on.second.clone());
-        if first == last {
-            found.insert(
-                name.clone(),
-                Track {
-                    run: None,
-                    ends: (first, last),
-                },
-            );
-            continue;
-        }
-        let ends: BTreeSet<&str> = [alias_of(alias, &first), alias_of(alias, &last)].into();
-        let run = runs.iter().find(|r| {
-            let through: BTreeSet<&str> = r
-                .iter()
-                .flat_map(|s| [alias_of(alias, &s.start), alias_of(alias, &s.end)])
-                .collect();
-            horizontal(&r[0]) && r[0].layer == landing.bottom && ends.is_subset(&through)
-        });
-        let Some(run) = run else {
-            return Err(format!(
-                "{name}: lands on a track of {} from {first} to {last}, but no straight run \
-                 of {} joins them",
-                landing.bottom, landing.bottom
-            ));
-        };
-        // A run's segments run right, end to end (`straight_runs`).
-        let along: Vec<&str> = std::iter::once(alias_of(alias, &run[0].start))
-            .chain(run.iter().map(|s| alias_of(alias, &s.end)))
-            .collect();
-        let at = |point: &str| {
-            along
-                .iter()
-                .position(|&p| p == alias_of(alias, point))
-                .expect("an end along its run")
-        };
-        if at(&first) > at(&last) {
-            (first, last) = (last, first);
-        }
-        found.insert(
-            name.clone(),
-            Track {
-                run: Some(run.clone()),
-                ends: (first, last),
-            },
-        );
+        let track = ::straight_runs::track(
+            name,
+            &landing.bottom,
+            (&on.first, &on.second),
+            runs,
+            |point| alias_of(alias, point),
+        )?;
+        found.insert(name.clone(), track);
     }
     Ok(found)
 }

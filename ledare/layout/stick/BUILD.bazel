@@ -241,12 +241,32 @@ py_test(
 # on the rows' fixtures' DAC and its children's cells on sky130A, their
 # `Expanded`s' pins passed through, meets, fill's exclusions and graph too;
 # and each of Stick's expansion's fixtures' circuit, `image_*`, on each PDK,
-# as the others; and each of subcells, `subcells_*`, its subcells' parts byte
+# as the others; each of subcells, `subcells_*`, its subcells' parts byte
 # for byte and each leaf subcell's declarations and rows placed, neither
-# expansion nor drawing, which the build's chains of subcells draw (P4). Here, as this package may see Stick's
-# expansion and the host's may not (decisions/routing.md, "Stick's
-# expansion depends on its front end, never the reverse, ...").
+# expansion nor drawing, which the build's chains of subcells draw (P4);
+# and each of Stick's expansion's own fixtures, its script in
+# procedural_comparisons/fixtures/, on those fixtures' block, their graphs
+# item by item, the unpaired pins and the frames' names too. Here, as this
+# package may see Stick's expansion and the host's may not
+# (decisions/routing.md, "Stick's expansion depends on its front end, never
+# the reverse, ...").
 _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_comparisons/*.stk.star"])]
+
+# The expansion's own fixtures that a script writes the topology of, each
+# held to the fixture itself: facing terminals on one landing, a landing
+# between two vias, a correspondence that pairs nodes with themselves, one
+# that pairs a part of a row of cells' pins and lists the rest, frames side
+# by side, and a matched group across frames, refused where the gap
+# between them is derived and taken where it is pinned.
+_FIXTURE_COMPARISONS = [
+    "cells_landing_straddle_wide",
+    "cells_layers",
+    "centroids_frames_derived",
+    "centroids_frames_pinned",
+    "frames_mirror_y",
+    "gates_facing",
+    "gates_facing_mirrored",
+]
 
 rust_test(
     name = "procedural_comparisons_test",
@@ -271,9 +291,18 @@ rust_test(
         # each PDK, with the parameters' defaults: rows of one device in
         # two rows, about which a diagram's mirror_y pairs points.
         "--images=image_:$(rlocationpath //ledare/layout/stick/expansion:fixtures/circuit.binpb)",
+        # The cases of the expansion's own fixtures, on their block on
+        # gf180mcuD: its circuit, its nets' images and its child's cells.
+        "--fixtures=gf180mcuD:$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb):" +
+        "$(rlocationpath //ledare/layout/stick/expansion:fixtures/circuit.binpb):" +
+        "$(rlocationpath //ledare/layout/stick/expansion:fixtures/net_images.binpb):" +
+        "$(rlocationpath //ledare/layout/stick/expansion:fixtures/library.binpb)",
     ] + [
         "$(rlocationpath %s.stk.star):$(rlocationpath %s.stk)" % (case, case)
         for case in _COMPARISONS
+    ] + [
+        "$(rlocationpath procedural_comparisons/fixtures/%s.stk.star):$(rlocationpath //ledare/layout/stick/expansion:fixtures/%s.stk)" % (case, case)
+        for case in _FIXTURE_COMPARISONS
     ],
     data = [
         "//ledare/layout/procedural:circuits/dac.binpb",
@@ -283,13 +312,21 @@ rust_test(
         "//ledare/layout/procedural:fixtures/parameters.binpb",
         "//ledare/layout/procedural:procedural_layout_test_descriptors",
         "//ledare/layout/stick/expansion:fixtures/circuit.binpb",
+        "//ledare/layout/stick/expansion:fixtures/library.binpb",
+        "//ledare/layout/stick/expansion:fixtures/net_images.binpb",
     ] + [
         "//ledare/layout/procedural:circuits/%s.binpb" % pdk
         for pdk in PDKS
     ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + glob([
         "procedural_comparisons/*.stk.star",
         "procedural_comparisons/*.stk",
-    ]),
+    ]) + [
+        "procedural_comparisons/fixtures/%s.stk.star" % case
+        for case in _FIXTURE_COMPARISONS
+    ] + [
+        "//ledare/layout/stick/expansion:fixtures/%s.stk" % case
+        for case in _FIXTURE_COMPARISONS
+    ],
     use_libtest_harness = False,
     deps = [
         "//ledare/circuit:circuit_rust_proto",

@@ -231,10 +231,52 @@ pub(crate) struct Via {
     pub top: String,
     /// The node that it stands at.
     pub at: Option<Arc<Thing>>,
-    /// The collector whose track it lands on (`land`).
-    pub on: Option<Arc<Thing>>,
+    /// The track that it lands on (graph.proto's `Via.on`).
+    pub on: Option<On>,
     /// The axis of its two cuts, where a word states them (`cuts`).
     pub cuts: Option<Axis>,
+}
+
+/// The track that a landing stands on, between two of its vias
+/// (graph.proto's `Landing`).
+#[derive(Clone, Debug)]
+pub(crate) enum On {
+    /// A collector's, between its first tap and its last (`land`).
+    Track(Arc<Thing>),
+    /// The track between two vias that a script names, one via twice for
+    /// a track of one (`via(..., on = (first, second))`), as Stick's
+    /// expansion lands a column among the sets in its brackets.
+    Between(Arc<Thing>, Arc<Thing>),
+}
+
+impl On {
+    /// The things that it names: the collector, or the two vias.
+    pub fn things(&self) -> Vec<&Arc<Thing>> {
+        match self {
+            On::Track(collector) => vec![collector],
+            On::Between(first, second) => vec![first, second],
+        }
+    }
+
+    /// Its message: the collector's first tap and its last, or the two
+    /// vias, as named.
+    fn landing(&self) -> Landing {
+        let (first, second) = match self {
+            On::Track(on) => match &on.kind {
+                Kind::Collector(c) => (
+                    c.taps.first().map(|t| t.name.clone()).unwrap_or_default(),
+                    c.taps.last().map(|t| t.name.clone()).unwrap_or_default(),
+                ),
+                _ => (String::new(), String::new()),
+            },
+            On::Between(first, second) => (first.name.clone(), second.name.clone()),
+        };
+        Landing {
+            first,
+            second,
+            ..Default::default()
+        }
+    }
 }
 
 /// A straight segment between two points.
@@ -339,7 +381,14 @@ impl fmt::Debug for Thing {
 fn moved_parts(kind: Kind) -> Vec<Arc<Thing>> {
     match kind {
         Kind::Segment(s) => vec![s.start, s.end],
-        Kind::Via(v) => v.at.into_iter().chain(v.on).collect(),
+        Kind::Via(v) => {
+            v.at.into_iter()
+                .chain(v.on.into_iter().flat_map(|on| match on {
+                    On::Track(collector) => vec![collector],
+                    On::Between(first, second) => vec![first, second],
+                }))
+                .collect()
+        }
         Kind::Access(a) => [a.terminal, a.landing, a.escape]
             .into_iter()
             .chain(a.envelope)
@@ -587,14 +636,7 @@ impl Routing {
                 self.nodes.push(origin);
             }
             Kind::Via(v) => {
-                let on = v.on.as_ref().and_then(|on| match &on.kind {
-                    Kind::Collector(c) => Some(Landing {
-                        first: c.taps.first().map(|t| t.name.clone()).unwrap_or_default(),
-                        second: c.taps.last().map(|t| t.name.clone()).unwrap_or_default(),
-                        ..Default::default()
-                    }),
-                    _ => None,
-                });
+                let on = v.on.as_ref().map(On::landing);
                 self.graph
                     .nodes
                     .push(node(node::Kind::Via(Box::new(ViaMessage {

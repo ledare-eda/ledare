@@ -478,7 +478,8 @@ fn relation(relation: Option<ordered::Relation>) -> &'static str {
 /// spacings, widths, same metals, withins or distances share, a name of
 /// the graph without its provenance, or with two, and a provenance of a
 /// name that the graph doesn't hold, but a rows' object's, with its row
-/// (`Origin.row`), which the provenance traces whatever names it, once.
+/// (`Origin.row`), which the provenance traces whatever names it, once, and
+/// the offset of a frame that the index names (`$frame.<name>`).
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -694,11 +695,18 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             None => found.push(format!("{name:?} has no provenance")),
         }
     }
+    // The offsets of the frames that the index names, `$frame.<name>`, which
+    // a procedural layout's provenance places at its `frame`'s call, with its
+    // callers, where a diagram's index places a frame alone.
+    let frames: BTreeSet<String> = (expanded.frames.iter())
+        .filter(|f| !f.name.is_empty())
+        .map(|f| format!("$frame.{}", f.name))
+        .collect();
     for (name, &count) in &origins {
         if seen.contains(name) {
             continue;
         }
-        if !rows_objects.contains(name) {
+        if !rows_objects.contains(name) && !frames.contains(*name) {
             found.push(format!(
                 "the provenance names {name:?}, which the graph doesn't"
             ));

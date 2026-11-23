@@ -364,11 +364,11 @@ fn at_statement(nets: &[String], layers: &[String], why: &str, at: &[String]) ->
     }
 }
 
-/// Each via of `routing`'s graph, by name, with the nets of the terminals
-/// that it is joined to: through segments, a via's node, an access's
-/// terminal, landing and escape, and a collector's contacts and members,
-/// with a landing on the collector's track.
-fn via_nets(routing: &Routing) -> BTreeMap<String, BTreeSet<String>> {
+/// Each thing of `routing`'s graph, by its index, with the nets of the
+/// terminals that it is joined to: through segments, a via's node, an
+/// access's terminal, landing and escape, and a collector's contacts and
+/// members, with a landing on the collector's track or between two vias.
+pub(crate) fn thing_nets(routing: &Routing) -> Vec<BTreeSet<String>> {
     let things = &routing.things;
     let mut parent: Vec<usize> = (0..things.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
@@ -385,7 +385,11 @@ fn via_nets(routing: &Routing) -> BTreeMap<String, BTreeSet<String>> {
     for thing in things.iter().filter(|t| routing.holds(t)) {
         let joined: Vec<&Arc<Thing>> = match &thing.kind {
             Kind::Segment(s) => vec![&s.start, &s.end],
-            Kind::Via(v) => v.at.iter().chain(&v.on).collect(),
+            Kind::Via(v) => {
+                v.at.iter()
+                    .chain(v.on.iter().flat_map(|on| on.things()))
+                    .collect()
+            }
             Kind::Access(a) => vec![&a.terminal, &a.landing, &a.escape],
             Kind::Collector(c) => c.contacts.iter().chain(&c.members).collect(),
             _ => Vec::new(),
@@ -401,13 +405,23 @@ fn via_nets(routing: &Routing) -> BTreeMap<String, BTreeSet<String>> {
             nets.entry(r).or_default().insert(t.net.clone());
         }
     }
-    things
+    (0..things.len())
+        .map(|i| {
+            let r = root(&mut parent, i);
+            nets.get(&r).cloned().unwrap_or_default()
+        })
+        .collect()
+}
+
+/// Each via of `routing`'s graph, by name, with the nets of the terminals
+/// that it is joined to ([`thing_nets`]).
+fn via_nets(routing: &Routing) -> BTreeMap<String, BTreeSet<String>> {
+    let nets = thing_nets(routing);
+    routing
+        .things
         .iter()
         .filter(|t| matches!(t.kind, Kind::Via(_)))
-        .map(|t| {
-            let r = root(&mut parent, t.index);
-            (t.name.clone(), nets.get(&r).cloned().unwrap_or_default())
-        })
+        .map(|t| (t.name.clone(), nets[t.index].clone()))
         .collect()
 }
 

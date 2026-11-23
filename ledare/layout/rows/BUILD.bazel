@@ -162,6 +162,8 @@ buffa_rust_library(
 rust_library(
     name = "placed_rust",
     srcs = [
+        "centroids.rs",
+        "centroids_tests.rs",
         "facing.rs",
         "placed.rs",
         "placed_tests.rs",

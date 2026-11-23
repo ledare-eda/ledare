@@ -29,8 +29,14 @@ rust_library(
     srcs = [
         "cells.rs",
         "cells_tests.rs",
+        "centroids.rs",
+        "centroids_tests.rs",
         "checks.rs",
+        "correspondences.rs",
+        "correspondences_tests.rs",
         "describe.rs",
+        "frames.rs",
+        "frames_tests.rs",
         "handles.rs",
         "holds.rs",
         "holds_tests.rs",
@@ -38,6 +44,8 @@ rust_library(
         "host_tests.rs",
         "images.rs",
         "images_tests.rs",
+        "landings.rs",
+        "landings_tests.rs",
         "lib.rs",
         "matched.rs",
         "matched_tests.rs",
@@ -72,6 +80,7 @@ rust_library(
         "//ledare/layout:tech_rust",
         "//ledare/layout/cuts",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
@@ -155,8 +164,10 @@ descriptor_set(
 # the parameters' single cuts are stated, a refusal of the host's and a
 # conflict of the lowering's stand at the script's places with their
 # callers, the parameters' pins are held to the script's, a script draws a
-# leaf, and the reference reads (script_test.py). Small: its draws take a
-# few seconds.
+# leaf, facing gate straps land on one via and a self-paired landing stands
+# on the axis, two frames stand side by side, a conflict places a frame's
+# offset with its callers, and the reference reads (script_test.py).
+# Small: its draws take a few seconds.
 py_test(
     name = "script_test",
     size = "small",

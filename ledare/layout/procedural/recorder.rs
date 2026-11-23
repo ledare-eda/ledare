@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::OpenLayers;
-use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion, Meeting, Origin, PassedPin};
+use expansion_rust_proto::ledare::stick::{
+    Expanded, FillExclusion, FrameIndex, Meeting, Origin, PassedPin, UnpairedPin,
+};
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
 use placed_rust_proto::ledare::rows::object::Role;
@@ -99,6 +101,12 @@ pub(crate) struct Placed {
     /// Each meet with the rows' contacts of its two sets, as placed, which
     /// the drawing checks on the drawn cell (`Expanded.meets`).
     pub meetings: Vec<Meeting>,
+    /// Of frames side by side, each one's name and the place of its
+    /// `frame`, left to right, which a report of a lowering places its
+    /// offset by (`$frame.<name>`, diagram.py's `variables`): the frames'
+    /// index (`Expanded.frames`) without its tracks and columns, a
+    /// diagram's alone; none of the rows' one frame, which has no name.
+    pub frames: Vec<FrameIndex>,
 }
 
 /// Where a statement goes among the outputs.
@@ -265,6 +273,29 @@ pub(crate) struct Recorder {
     /// Where a plan's `place_rows` stopped the function, having taken its
     /// rows (`Declared::taken`); None where it didn't.
     pub planned: Option<Place>,
+    /// The cells' pins that a `correspondence` lists as having no image,
+    /// in the order of the calls (`Expanded.unpaired`).
+    pub unpaired: Vec<UnpairedPin>,
+    /// The frames that `frame` declared, in the order of its calls.
+    pub frames: Vec<FrameStated>,
+}
+
+/// A frame of rows as `frame` declared it, which states nothing until
+/// `place_rows` takes it with the frames beside it.
+#[derive(Clone, Debug)]
+pub(crate) struct FrameStated {
+    /// Its name, which the gaps between frames and `align`'s errors name.
+    pub name: String,
+    /// Its rows, from the top down, by their index among the rows that the
+    /// words declared (`Recorder::rows`).
+    pub rows: Vec<usize>,
+    /// The gaps between its rows, by their index among the gaps that the
+    /// words stated (`Recorder::gaps`).
+    pub gaps: Vec<usize>,
+    /// The call of `frame`.
+    pub place: Place,
+    /// Whether `place_rows` took it.
+    pub taken: bool,
 }
 
 impl Recorder {
@@ -308,6 +339,8 @@ impl Recorder {
             waivers: Vec::new(),
             same_metals: Vec::new(),
             planned: None,
+            unpaired: Vec::new(),
+            frames: Vec::new(),
         }
     }
 
@@ -366,6 +399,23 @@ impl Recorder {
         let mut provenance = self.routing.provenance();
         if let Some(placed) = &self.placed {
             provenance.extend(row_objects(&placed.rows, &self.rows));
+            // Of frames side by side, each frame's offset at its `frame`'s
+            // call, with its callers, which a report of a lowering places
+            // the offset by (`$frame.<name>`, diagram.py's `located`), as
+            // the frames' index places a diagram's.
+            if placed.declarations.frames.len() > 1 {
+                for frame in self.frames.iter().filter(|f| f.taken) {
+                    let what = format!(
+                        "the offset of the frame `{}`, as the rows place it",
+                        frame.name
+                    );
+                    provenance.push(origin(
+                        &format!("$frame.{}", frame.name),
+                        &frame.place,
+                        &what,
+                    ));
+                }
+            }
         }
         let placed = self.placed.unwrap_or_else(|| Placed {
             place: Place::end(""),
@@ -373,6 +423,7 @@ impl Recorder {
             rows: Rows::default(),
             checked: Vec::new(),
             meetings: Vec::new(),
+            frames: Vec::new(),
         });
         let fill_exclusions = self
             .fills
@@ -405,6 +456,8 @@ impl Recorder {
                 passed: self.passed,
                 meets: placed.meetings,
                 fill_exclusions,
+                frames: placed.frames,
+                unpaired: self.unpaired,
                 ..Default::default()
             },
         }

@@ -21,6 +21,14 @@ scripts of drawing/:
   (drawing/railed.stk.star);
 - a schematic that places blocks without its children's cells is refused,
   naming what to pass, as a diagram's is;
+- two mirrored rows' facing gate straps share one via, and a column
+  landed between it and a via left of the rows stands on the axis, its
+  own image under a `correspondence`, and left of it without that
+  (drawing/facing.stk.star, Stick's gates_facing_mirrored.stk);
+- two frames stand side by side, apart by their gap and aligned at their
+  bottoms (drawing/frames.stk.star, as Stick's frames_mirror_y.stk);
+- a conflict that a frame's offset takes part in places the offset at its
+  `frame`'s call and its caller (drawing/frames_conflict.stk.star);
 - what the host writes is read alone, without the drawing (`written`), and
   the drawing gives the `Expanded` that it lowered and what the lowering
   drew (`drawn`), for a tool that reads the routing or inspects the routes;
@@ -36,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -51,6 +60,7 @@ from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import (
     Generator,
     Netlist,
@@ -58,6 +68,7 @@ from ledare.schematic.schematic import (
     ground,
     inout,
     inp,
+    no_connect,
 )
 from ledare.tests.script_layout_test.drawn import drawn
 from ledare.units import nm
@@ -105,6 +116,42 @@ def stated(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
 def pinned(p: Pinned, pdk: Pdk, netlist: Netlist) -> None:
     """The transistor, at parameters that may state its pins' places."""
     _transistor(pdk, netlist)
+
+
+@generator(parameters=Stated, ports=[inp("bias"), ground("vss")])
+def facing(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """Two mirrored pairs of transistors, MA and MB above MC and MD, their
+    gates on bias, as Stick's gates_facing_mirrored.stk places them, of two
+    fingers each, as the expansion's lowered test sizes them: each pair's
+    sources on one net, which their row's own metal joins and whose
+    contact at the axis they share, so that the row's gate strap spans it,
+    and each drain left open."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=nm(2000), l=nm(500), fingers=2)
+    for name, source in (
+        ("MA", "up_s"),
+        ("MB", "up_s"),
+        ("MC", "low_s"),
+        ("MD", "low_s"),
+    ):
+        netlist.add(name, nmos, d=no_connect(), g="bias", s=source, b="vss")
+    netlist.add_intents(Symmetric(("MA", "MB")), Symmetric(("MC", "MD")))
+
+
+@generator(
+    parameters=Stated,
+    ports=[ground("vss"), inout("vdd"), inp("n_g"), inp("p_g")],
+)
+def framed(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
+    """An NMOS and a PMOS, each gate a port of its own and its drain and
+    source left open."""
+    core = pdk.device_class("core")
+    w, l = 2 * core.min_length_nm, core.min_length_nm
+    for name, device, gate, body in (
+        ("M1", core.nmos(w=w, l=l), "n_g", "vss"),
+        ("M2", core.pmos(w=w, l=l), "p_g", "vdd"),
+    ):
+        netlist.add(name, device, d=no_connect(), g=gate, s=no_connect(), b=body)
 
 
 @generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
@@ -337,6 +384,77 @@ class DrawTest(unittest.TestCase):
             {owner for owner, _ in drawn.lowered.shapes} - names,
         )
         self.assertIsNotNone(drawn.lowered.native)
+
+    def test_facing_gate_straps_share_one_via_on_the_axis(self) -> None:
+        """The two rows' facing gate straps escape to one via, the upper
+        one's, which the lower one's access lands on, which their lane holds
+        on the rows' axis; a column lands on the wire that runs to it from a
+        via held left of the rows, between the two; and the correspondence,
+        which pairs each via with itself, holds the column's on the axis,
+        x = 0, where the same script without it leaves the column left of
+        it."""
+        pdk = _gf180()
+        drawn = _layout("facing", facing).drawn(Stated(), pdk)
+        graph = drawn.expanded.graph
+        gates = [a for a in graph.accesses if a.name in ("shared", "lower_reach")]
+        self.assertEqual([a.landing for a in gates], ["shared.via", "shared.via"])
+        points = {name: (x, y) for name, x, y in drawn.lowered.points}
+        self.assertEqual(points["shared.via"][0], 0)
+        self.assertEqual(points["lift"][0], 0)
+        self.assertLess(points["end"][0], points["lift"][0])
+        self.assertEqual(sorted(p.net for p in drawn.layout.cell.pins), ["bias", "vss"])
+        text = _Files.scripts["facing"].read_text()
+        free = text[: text.index("    correspondence(")]
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "facing.stk.star"
+            path.write_text(free)
+            unpaired = script_layout.ScriptLayout(
+                facing,
+                diagram.Diagram(
+                    path, _Files.descriptors, ("gf180mcuD",), _BLOCK, script=True
+                ),
+                _Files.host,
+            ).drawn(Stated(), pdk)
+        moved = {name: (x, y) for name, x, y in unpaired.lowered.points}
+        self.assertLess(moved["end"][0], moved["lift"][0])
+        # Where the solve places it on gf180mcuD, the one PDK drawn here.
+        self.assertEqual(moved["lift"][0], -1090)
+
+    def test_frames_stand_side_by_side_aligned_at_their_bottoms(self) -> None:
+        """The left frame's rows stand left of the right frame's, their
+        boxes at least the stated gap apart, and the two frames' bottom
+        rows' boxes at one height, as `align = "bottom"` says."""
+        layout = _layout("frames", framed).draw(Stated(), _gf180())
+        native = layout.native_rows
+        assert native is not None
+        left, right = native.frames
+        self.assertEqual((left.name, right.name), ("left", "right"))
+        self.assertGreaterEqual(right.envelope.x0 - left.envelope.x1, 400)
+        self.assertEqual(left.envelope.y0, right.envelope.y0)
+        self.assertEqual(
+            sorted(p.net for p in layout.cell.pins), ["n_g", "p_g", "vdd", "vss"]
+        )
+
+    def test_a_conflict_places_a_frames_offset_with_its_callers(self) -> None:
+        """The PMOS's row ordered left of the NMOS's, which stands in the
+        frame left of it: the conflict's record of the right frame right of
+        the left one names its offset, which the report places among the
+        script's places, at the call of `frame` that declared it, in the
+        script's function, and the call of that function, `called here`."""
+        with self.assertRaises(ConstraintError) as raised:
+            _layout("frames_conflict", framed).draw(Stated(), _gf180())
+        said = str(raised.exception)
+        self.assertIn("  frame right right of frame left: $frame.right >= ", said)
+        call = 'right = _frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])'
+        self.assertIn(
+            "frames_conflict.stk.star:16:12: $frame.right: the offset of the frame `right`, "
+            "as the rows place it\n"
+            "    return frame(name, rows)\n"
+            f"           {'^' * len('frame(name, rows)')}\n"
+            "frames_conflict.stk.star:41:13: called here\n"
+            f"    {call}\n",
+            said,
+        )
 
     def test_the_cell_is_drawn_once(self) -> None:
         layout = _layout("transistor")
