@@ -104,9 +104,14 @@ py_test(
 # Each block package's implicit suites select every tagged check, including
 # variants declared later in its BUILD file. Discover packages rather than
 # keeping a second list of the blocks, variants or supported processes.
+# Manual, so that `bazel test //blocks:all`, and //blocks/...'s root package,
+# run only this package's own tests, each block's being in its own package;
+# named, a suite still runs every block's tests of its check. (`bazel query`
+# still expands a manual suite that a wildcard matches.)
 [
     test_suite(
         name = check + "_tests",
+        tags = ["manual"],
         tests = [
             "//blocks/%s:ledare_%s_tests" % (package, check)
             for package in subpackages(include = ["*"])
