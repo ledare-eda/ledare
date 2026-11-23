@@ -1,24 +1,39 @@
 schematic(
     ports = [
-        inout("iin"),
-        inout("iout"),
+        inout("iin", at = (8, 5)),
+        inout("iout", at = (16, 5)),
         ground("vss"),
     ],
-    drawing = r"""
-       [iin]          [iout]
-         |              |
-         *-----*        |
-         |     |        |
-         d     |        d
-  [vss]-bM1g---*------gM2b-[vss]
-         s              s
-         |              |
-       [vss]          [vss]
-""",
+    symbol = box(
+        left = ["iin"],
+        right = ["iout"],
+        bottom = ["vss"],
+        size = (6, 4),
+        label = "CM",
+    ),
     parts = {
-        "M1": nmos("core", w = p().w, l = p().l, fingers = p().fingers),
-        "M2": nmos("core", w = p().w, l = p().l, fingers = p().fingers, multiplier = p().ratio),
+        "M1": nmos("core", w = p().w, l = p().l, fingers = p().fingers, at = (8, 10), flip = True),
+        "M2": nmos(
+            "core",
+            w = p().w,
+            l = p().l,
+            fingers = p().fingers,
+            multiplier = p().ratio,
+            at = (16, 10),
+        ),
     },
+    wires = [
+        wire("iin", ["M1.d", port("iin")]),
+        wire("iin", ["M1.g", "M2.g"]),
+        wire("iin", [(8, 6), x(12), y(10)]),
+        wire("iout", ["M2.d", port("iout")]),
+        wire("vss", ["M1.s", y(14), "M2.s"]),
+    ],
+    labels = [
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = (12, 14)),
+    ],
     intents = [
         moderate_match(
             ["M1", "M2"],
