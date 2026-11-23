@@ -1155,6 +1155,84 @@ fn rows_of_cells_stack_by_their_shapes_where_they_face_but_a_meets_pins_join() {
 }
 
 #[test]
+fn a_capacitor_keeps_its_space_on_its_plate_s_layer_a_resistor_on_every_layer() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = tech.pdk().layout.capacitors[0].clone();
+        // A MIM capacitor's drawing: a top plate 2 um square, 0.6 um inside
+        // its bottom plate, which is its box; its clearance the plate's
+        // space from other metal of its layer.
+        let capacitor = Stacked::Drawing(Drawing {
+            shapes: vec![
+                Shape::new(&rules.bottom, r(-1600, 0, 1600, 3200), "b"),
+                Shape::new(&rules.plate, r(-1000, 600, 1000, 2600), "a"),
+            ],
+            terminals: Vec::new(),
+            turnable: true,
+            clearance: rules.space_nm,
+        });
+        // A resistor's of a marker alone, which every layer keeps its
+        // clearance from.
+        let resistor = Stacked::Drawing(Drawing {
+            shapes: vec![Shape::new("m1", r(-1600, 0, 1600, 3200), "")],
+            terminals: Vec::new(),
+            turnable: true,
+            clearance: 700,
+        });
+        // An NMOS row whose extent ends at its diffusion, its gate's poly
+        // 0.8 um past it either way, and `more` beside them.
+        let nmos = |more: Vec<Shape>| {
+            let mut shapes = vec![
+                Shape::new("diff", r(-500, 0, 500, 1000), ""),
+                Shape::new("poly", r(-100, -800, 100, 1800), ""),
+            ];
+            shapes.extend(more);
+            Stacked::Row(at(
+                "nmos",
+                r(-500, 0, 500, 1000),
+                shapes,
+                Some(0),
+                Some(1000),
+            ))
+        };
+        let offsets = |built: &[Stacked]| {
+            native_offsets(&tech, LeastRows::default(), built, &[0]).expect("placed")
+        };
+        // Over the row, the capacitor keeps no space from the layers that
+        // its own doesn't face; on sky130A, whose top plate mustn't straddle
+        // diffusion or poly (capm.10), the poly ends where the plate starts,
+        // 0.6 um into its box.
+        let clear = if rules.no_straddle.is_empty() { 0 } else { 200 };
+        assert_eq!(
+            offsets(&[nmos(Vec::new()), capacitor.clone()]),
+            [0, 1000 + clear],
+            "{pdk}"
+        );
+        // Under it, alike.
+        assert_eq!(
+            offsets(&[capacitor.clone(), nmos(Vec::new())]),
+            [0, 3200 + clear],
+            "{pdk}"
+        );
+        // Metal of the bottom plate's layer keeps the plate's space from the
+        // capacitor's box.
+        let metal = Shape::new(&rules.bottom, r(-500, 200, 500, 900), "x");
+        assert_eq!(
+            offsets(&[nmos(vec![metal]), capacitor.clone()]),
+            [0, 900 + rules.space_nm],
+            "{pdk}"
+        );
+        // A resistor keeps its clearance from the row's every shape, its
+        // poly 0.8 um past its extent.
+        assert_eq!(
+            offsets(&[nmos(Vec::new()), resistor]),
+            [0, 1800 + 700],
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
 fn a_rows_implant_and_well_stay_out_of_a_row_of_cells_box() {
     for pdk in PDKS {
         let tech = tech(pdk);

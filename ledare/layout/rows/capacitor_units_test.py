@@ -165,13 +165,15 @@ class PlacementTest(unittest.TestCase):
                 self.assertEqual(
                     result.object_spaces["row.upper"][rules.bottom], rules.space_nm
                 )
-                # The tie spans the rows of units, the plate's space below.
+                # The tie spans the rows of units below them. It draws
+                # nothing on the bottom plate's layer, so it keeps the rules
+                # between their shapes, not the plate's space.
                 assert tie.rail is not None
                 for row in (top, bottom):
                     self.assertLessEqual(tie.rail.shape.rect.x0, row.envelope.x0)
                     self.assertGreaterEqual(tie.rail.shape.rect.x1, row.envelope.x1)
-                self.assertGreaterEqual(
-                    bottom.envelope.y0 - tie.envelope.y1, rules.space_nm
+                self.assertIn(
+                    bottom.envelope.y0 - tie.envelope.y1, range(rules.space_nm)
                 )
 
     def test_what_the_rows_taken_refuse(self) -> None:

@@ -138,17 +138,16 @@ class CapacitorsTest(unittest.TestCase):
 
     def test_without_its_space_the_proof_refuses_unrelated_metal(self) -> None:
         # Without the row's own space, SKY130's unrelated m3 column is too
-        # close; gf180mcuD's nearest, a via's m4 pad on the plate's own net
-        # 0.355 um from the plate, which the deck's MIMTM.1 holds 1.2 um from
-        # the plate as it grows it, whatever the net (one MIMTM.1 violation
-        # where the lowering drew it).
+        # close; on gf180mcuD, the m4 pad of z's via down to RZ.b, in the
+        # gap below the capacitor, which its row stands the resistor's
+        # clearance above.
         expected = {
             "sky130A": r"\(m3, x\) and row\.cc \(m3, out\) lack a proven "
             "separation of 1.2 um from a MIM capacitor's bottom plate on "
             "another net",
-            "gf180mcuD": r"\(m4, out\) and row\.cc \(m4, out\) lack a proven "
-            "separation of 1.2 um from a MIM capacitor's bottom plate as the "
-            "decks grow it 1.06 um from its top plate, whatever the net",
+            "gf180mcuD": r"\(m4, z\) and row\.cc \(m4, out\) lack a proven "
+            "separation of 1.2 um from a MIM capacitor's bottom plate on "
+            "another net",
         }
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
@@ -159,8 +158,9 @@ class CapacitorsTest(unittest.TestCase):
     def test_the_plate_s_space_widens_a_gap(self) -> None:
         # On sky130A, CC.a's m4 run turning down at a via between the rows,
         # and an m3 column from it to RZ.b, put the via's m3 pad under the
-        # plate: the lowering widens the gap between the rows, 1.2 um as
-        # placed, until the pad stands the plate's space below it.
+        # plate: the lowering widens the gap between the rows, as placed the
+        # resistor's clearance, 0.84 um, until the pad stands the plate's
+        # space below it.
         layout, native, _ = prepared("capacitors", "over", "sky130A")
         graph = Graph(
             nodes=(
@@ -182,7 +182,7 @@ class CapacitorsTest(unittest.TestCase):
         final = drawn.native or native
         placed = native.rows[0].envelope.y0 - native.rows[1].envelope.y1
         gap = final.rows[0].envelope.y0 - final.rows[1].envelope.y1
-        self.assertEqual((placed, gap), (1200, 1385))
+        self.assertEqual((placed, gap), (840, 1385))
         plate = _plate(layout)
         others = [
             s.rect for s in layout.cell.shapes if s.layer == "m3" and s is not plate

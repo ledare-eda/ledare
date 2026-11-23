@@ -7,7 +7,8 @@ and a row of units are passive rows: one drawing, of matched resistors
 (`passives.resistors`), of a MIM capacitor (`passives.capacitor`) or of
 units of MIM capacitors, each on a bottom plate of its own with a leg
 (rows/units.rs), centred on the axis, which stacks among the other rows by
-the rules between their shapes and its drawing's clearance
+the rules between their shapes and its drawing's clearance, a
+capacitor's on its bottom plate's layer
 (rows/stacking.rs's `native_offsets`); its terminals, and a resistor row's
 tap's rail, are named contacts as a row's are. Tap rows among passive rows
 alone, or rows of cells, are substrate ties, which span them.
@@ -579,7 +580,9 @@ class NativeRow:
     where several stand side by side (`Layout.place_frames`), else "".
     ``clearance`` is a passive row's drawing's clearance
     (`passives.Drawing.clearance`), which other rows' shapes keep from its
-    envelope; 0 for other rows. ``metal`` names the row's boxes of one net's
+    envelope, a capacitor's those on its bottom plate's layer alone in its
+    frame (rows/stacking.rs's `drawings_clear`); 0 for other rows.
+    ``metal`` names the row's boxes of one net's
     "m1" among NativeRows.objects, and a row of cells' cells' shapes on the
     layers that they leave open, each with its net. ``plan`` is a
     transistor row's as planned, which the rows' crate draws
