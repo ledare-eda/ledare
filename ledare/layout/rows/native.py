@@ -1,13 +1,16 @@
 """Native row placement for authored routing: the rows placed, none of them routed.
 
 The rows are rows of transistors (`row`), of taps (`tap`), of resistors
-(`resistors`) and of a capacitor (`capacitors`), from the top down. A
-resistor row and a capacitor row are passive rows: one drawing, of
-matched resistors (`passives.resistors`) or of a MIM capacitor
-(`passives.capacitor`), centred on the axis, which stacks among the other
-rows by the rules between their shapes and its drawing's clearance
-(rows/stacking.rs's `native_offsets`); its terminals, and a resistor row's tap's
-rail, are named contacts as a row's are.
+(`resistors`), of a capacitor (`capacitors`) and of capacitor units
+(`capacitor_units`), from the top down. A resistor row, a capacitor row
+and a row of units are passive rows: one drawing, of matched resistors
+(`passives.resistors`), of a MIM capacitor (`passives.capacitor`) or of
+units of MIM capacitors, each on a bottom plate of its own with a leg
+(rows/units.rs), centred on the axis, which stacks among the other rows by
+the rules between their shapes and its drawing's clearance
+(rows/stacking.rs's `native_offsets`); its terminals, and a resistor row's
+tap's rail, are named contacts as a row's are. Tap rows among passive rows
+alone, or rows of cells, are substrate ties, which span them.
 
 A row of cells (`instances`) places the schematic's instances as the
 cells that their blocks' own layouts drew, which a request carries
@@ -228,6 +231,79 @@ def capacitors(
 
 
 @dataclass(frozen=True, repr=False)
+class CapacitorUnits(_Statement):
+    """A row of capacitor units, as the item `capacitor_units` writes it,
+    and where it was written (`source`): ``places``, left to right, at
+    each a capacitor of the schematic, of which it draws one unit, or "-",
+    an empty place; ``legs``, the side that each unit's leg leaves it
+    from, "down" or "up", towards a channel; and ``turned``, its
+    capacitors turned, by name, 90, 180 or 270, counterclockwise, every
+    unit of one about its own centre, its leg on the row's side whatever
+    the turn. Each unit is drawn as `Layout.capacitor_unit` draws one
+    (`passives.capacitor_unit`), a top plate on a bottom plate of its own,
+    with a leg of the bottom plate's metal centred under it, as wide as a
+    via's pad of one cut and as long as the PDK's decks take the bottom
+    plate to reach; the places at one pitch, the row centred on the axis by
+    them. Its terminals are each unit's pad over its top plate, a, and its
+    leg's foot, b, ``<row>.<capacitor>.<a or b>.<k>``, k counting the
+    capacitor's units in the row from the left. A row that isn't one is a
+    RowsError."""
+
+    places: tuple[str, ...]
+    name: str
+    legs: Literal["down", "up"]
+    turned: tuple[tuple[str, int], ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        crate.check_capacitor_units(self)
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Its capacitors, each once, in the order of their first places."""
+        return tuple(dict.fromkeys(p for p in self.places if p != "-"))
+
+    def images(self) -> dict[str, str]:
+        """None: a row of units has no axis."""
+        return {}
+
+    def __repr__(self) -> str:
+        return crate.capacitor_units_code(self)
+
+
+def capacitor_units(
+    pattern: str,
+    *,
+    name: str,
+    legs: Literal["down", "up"],
+    turned: Mapping[str, int] | None = None,
+) -> CapacitorUnits:
+    """A row of capacitor units for `Layout.place_rows`, as an item among
+    its rows: ``pattern``, its places left to right, separated by spaces, a
+    capacitor of the schematic at each, of which it draws one unit, or "-"
+    at an empty place, which keeps its pitch; ``legs``, the side that the
+    units' legs leave from, "down" or "up", which a row states as a row of
+    transistors states ``sd``; ``turned``, its capacitors' turns by name,
+    every unit of one turned about its centre, its leg on the row's side:
+    capacitor_units("C1 C2 C1 C2", name="units", legs="down"),
+    capacitor_units("C1 - C1", name="upper", legs="up", turned={"C1":
+    90}). A pattern with an axis or a mark, or no capacitor, legs on
+    neither side, and a turn of a capacitor that it doesn't name, of one
+    twice or of none of 90, 180 and 270, are a RowsError, after this call's
+    line. A capacitor's units stand in rows of units alone, as many as its
+    multiplier together, which `Layout.place_rows` checks."""
+    source = _caller()
+    places = crate.capacitor_units(pattern, name, legs, source)
+    return CapacitorUnits(
+        tuple(places),
+        name,
+        legs,
+        tuple((turned or {}).items()),
+        source=source,
+    )
+
+
+@dataclass(frozen=True, repr=False)
 class Instances(_Statement):
     """A row of cells (Stick's `cells`): the schematic's instances, each
     placed as the cell that its block's own layout drew, which the rows'
@@ -334,13 +410,13 @@ def instances(
     )
 
 
-# A native row's declaration: transistors, taps, resistors, a capacitor or
-# cells.
-Native = Transistors | Taps | Resistors | Capacitors | Instances
+# A native row's declaration: transistors, taps, resistors, a capacitor,
+# capacitor units or cells.
+Native = Transistors | Taps | Resistors | Capacitors | CapacitorUnits | Instances
 
 # A passive row's declaration, which native placement draws as one drawing
 # (`passives.Drawing`) and stacks among the rows.
-PassiveRow = Resistors | Capacitors
+PassiveRow = Resistors | Capacitors | CapacitorUnits
 
 
 @dataclass(frozen=True)
@@ -544,8 +620,10 @@ class NativeRow:
         )
 
     def terminal(self, device: str, terminal: str) -> NativeContact | None:
-        """Terminal ``terminal`` ("a" or "b") of passive device ``device``
-        of a passive row; None if the row has none such."""
+        """Terminal ``terminal`` ("a" or "b", and of a row of capacitor
+        units "a.<k>" or "b.<k>", of its kth unit from the left) of passive
+        device ``device`` of a passive row; None if the row has none
+        such."""
         name = f"{self.declaration.name}.{device}.{terminal}"
         return next(
             (c for c in self.contacts if c.kind == "terminal" and c.name == name),
@@ -666,8 +744,10 @@ class NativeRows:
     declarations carry their rail heights in `Taps.rail_width`.
     ``fingers`` are each transistor's fingers drawn, ``strips`` each
     resistor's strips (its multiplier) and ``plates`` each capacitor's top
-    plates (its multiplier). ``object_spaces`` gives a capacitor row's
-    bound the space that other shapes on its bottom plate's layer keep from
+    plates (its multiplier, the units that rows of units draw of it,
+    together). ``object_spaces`` gives a capacitor row's, or a row of
+    units', bound the space that other shapes on its bottom plate's layer
+    keep from
     it, its drawing's clearance (the capacitor rules' ``space_nm``), which
     is no rule between layers: an order keeps it as it keeps the rules'
     (see `lowered.lower`). It also gives the no-straddle layers zero
@@ -864,7 +944,7 @@ def tap_width(tech: Tech, declaration: Taps) -> int:
 # Python's classes of the declarations, of which the extension writes a
 # request's.
 _REQUESTS = _placement.Requests(
-    Taps, Transistors, Resistors, Capacitors, Instances, Frame, AtLeast
+    Taps, Transistors, Resistors, Capacitors, CapacitorUnits, Instances, Frame, AtLeast
 )
 
 

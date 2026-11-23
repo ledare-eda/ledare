@@ -59,8 +59,9 @@ package. This module re-exports what a block needs to declare its rows:
 either a `CellRow`, turned as `Sd` says), `DeclarationError`, which `row`
 raises for a row that isn't one; `ring`, a guard ring of taps around rows,
 which joins two tap rows' ends (`NativeRing`, as placed); `resistors`, a row of resistors for
-`place_rows` (`Resistors`), and `capacitors`, a row of a capacitor
-(`Capacitors`), any of them a `Native` row; `frame`, rows that
+`place_rows` (`Resistors`), `capacitors`, a row of a capacitor
+(`Capacitors`), and `capacitor_units`, a row of capacitor units
+(`CapacitorUnits`), any of them a `Native` row; `frame`, rows that
 `place_frames` places side by side with others (`Frame`), aligned as
 `Align` says; the gaps between rows and frames (`Gap`, `at_least`,
 `auto`, `AtLeast`); what they place (`NativeRows`, `NativeRow`,
@@ -155,6 +156,7 @@ from ledare.layout.rows.native import (
     Align,
     AtLeast,
     Capacitors,
+    CapacitorUnits,
     Frame,
     Gap,
     Instances,
@@ -168,6 +170,7 @@ from ledare.layout.rows.native import (
     Resistors,
     at_least,
     auto,
+    capacitor_units,
     capacitors,
     frame,
     resistors,
@@ -232,6 +235,8 @@ __all__ = [
     "resistors",
     "Capacitors",
     "capacitors",
+    "CapacitorUnits",
+    "capacitor_units",
     "Cell",
     "CellRow",
     "DeclarationError",
@@ -1503,11 +1508,12 @@ class Layout:
     ) -> NativeRows:
         """Draw native devices, taps and wells for explicitly authored routing.
 
-        Rows are named row(...), tap(...), resistors(...) and capacitors(...)
-        objects, and rows of cells, rows/native.py's instances(...), which a
-        stick diagram declares (`place_declarations`), from top to bottom.
-        Every transistor row states sd, and every capacitor row its
-        contacts. A resistor row draws
+        Rows are named row(...), tap(...), resistors(...), capacitors(...)
+        and capacitor_units(...) objects, and rows of cells, rows/native.py's
+        instances(...), which a stick diagram declares
+        (`place_declarations`), from top to bottom. Every transistor row
+        states sd, every capacitor row its contacts and every row of
+        capacitor units its legs. A resistor row draws
         the schematic's resistors that it names as matched resistors are
         drawn, side by side above a substrate tap whose rail is their body
         terminal, centred on the axis, x = 0, a mirrored one's halves
@@ -1515,7 +1521,12 @@ class Layout:
         places are on nets that are mirror images, its terminals' "m1" at
         least a via's pad either way. A capacitor row draws the schematic's
         MIM capacitor that it names as `capacitor` does, its top plates
-        centred on the axis. A row of cells places the schematic's
+        centred on the axis, and a row of capacitor units a unit of the
+        capacitor named at each place of its pattern, as `capacitor_unit`
+        does, with a leg of its bottom plate's metal, whose foot is its
+        terminal b (see docs/layout.md, "Rows of capacitor units"). A tap
+        row on a ground port among passive rows or rows of cells alone ties
+        the substrate. A row of cells places the schematic's
         instances that it names, each as the cell that its block's own
         layout drew, found among `children` by its module's name
         (`ChildCells.of_module`), mirrored and turned as the row says, side
@@ -2496,6 +2507,33 @@ class Layout:
         rows = self._native_rows
         for placed in rows.rows if rows else ():
             declaration = placed.declaration
+            if isinstance(declaration, native_rows.CapacitorUnits):
+                # Each capacitor's units by their pads, which stand over
+                # their top plates, its turned units alone, but every one in
+                # a subcell's drawing.
+                assert rows is not None
+                own = [
+                    shape.rect
+                    for shape, owner in rows.owners.items()
+                    if owner == declaration.name and shape.layer in plate_layers
+                ]
+                unit_turns = dict(declaration.turned)
+                for name in declaration.names:
+                    angle = unit_turns.get(name, 0)
+                    if name not in devices_by_name or not (angle % 180 or every):
+                        continue
+                    pads = [
+                        c.shape.rect
+                        for c in placed.contacts
+                        if c.name.startswith(f"{declaration.name}.{name}.a.")
+                    ]
+                    turn(
+                        name,
+                        angle,
+                        False,
+                        (r for r in own if any(r.overlaps(p) for p in pads)),
+                    )
+                continue
             if isinstance(declaration, native_rows.Resistors | native_rows.Capacitors):
                 angles = dict(declaration.turned)
                 if isinstance(declaration, native_rows.Capacitors):

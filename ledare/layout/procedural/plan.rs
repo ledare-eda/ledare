@@ -694,6 +694,7 @@ fn cut_of(
                 cut.axis |= r.right.is_some();
             }
             Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
+            Native::CapacitorUnits(u) => cut.devices.extend(items(u.names())),
             Native::Instances(cells) => {
                 // Its cells, the subcells among them each a call of the
                 // cut's, the rest the schematic's instances.

@@ -1112,8 +1112,9 @@ descriptor_set(
 
 # A block drawn from its stick diagram of one MIM capacitor, mim.stk, 5 um
 # wide and 8 um long, so that a reference with the two swapped is told
-# apart, and a dummy NMOS whose tap ties the substrate to s: `capped`'s
-# child, which it turns a quarter.
+# apart, and a rail below it that ties the substrate to s, among passive rows
+# alone (decisions/rows.md, "Taps are rows."): `capped`'s child, which it
+# turns a quarter.
 ledare_block(
     name = "mim",
     srcs = [

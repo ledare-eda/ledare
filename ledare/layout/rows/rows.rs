@@ -47,6 +47,8 @@
 //!   rows and rows of cells among them, their contacts, pins, objects and
 //!   bounds, the reaches, steps, least gaps and edges, and placing them
 //!   again at given gaps (rows/native.py).
+//! - [`units`]: a row of capacitor units drawn, each unit on a bottom
+//!   plate of its own with a leg on the row's side, at one pitch.
 //! - [`messages`]: the placement on messages, `place(PlaceRequest) ->
 //!   PlaceResult` (rows/placement.proto).
 //! - [`text`]: what these read of Python's text and values, so that their
@@ -71,6 +73,7 @@ pub mod seams;
 pub mod stacking;
 pub mod taps;
 pub mod text;
+pub mod units;
 
 /// Why a stage from [`building`] on fails: each the error that its Python
 /// raised.

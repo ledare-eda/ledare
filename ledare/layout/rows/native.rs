@@ -1,13 +1,16 @@
 //! The rows placed, none of them routed (rows/native.py's `place` and
 //! `place_frames`, which [`place`] and [`place_frames`] are): rows of
-//! transistors, of taps, of resistors and of a capacitor, from the top
-//! down, one frame about its axis, or frames side by side.
+//! transistors, of taps, of resistors, of a capacitor and of capacitor
+//! units, from the top down, one frame about its axis, or frames side by
+//! side.
 //!
 //! A row of transistors or taps goes through the stages before it: the
 //! rows' checks, the mirroring, the planning, the building, the stacking,
 //! the rings and the rows' taps. A passive row is one drawing of the
-//! devices' (`passives::resistors`, `passives::capacitor`), centred on the
-//! axis, which stacks among them. A row of cells (`instances`) is the
+//! devices' (`passives::resistors`, `passives::capacitor`, or units of
+//! capacitors, [`crate::units`]), centred on the axis, which stacks among
+//! them, and a tap row among passive rows alone is a substrate tie, which
+//! spans them. A row of cells (`instances`) is the
 //! cells that its blocks' own layouts drew, side by side, centred on the
 //! axis or mirror images about it, placed across by the meets between rows
 //! of cells, which join neighbouring rows across a pinned gap, their pins
@@ -43,24 +46,27 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    Capacitors, CellRow, Instances, Meet, Resistors, Taps, capacitors_repr, instances_repr,
-    located, meet_repr, resistor_images, resistors_repr,
+    CapacitorUnits, Capacitors, CellRow, Instances, Meet, Resistors, Taps, capacitor_units_repr,
+    capacitors_repr, instances_repr, located, meet_repr, resistor_images, resistors_repr,
+    unit_count, unit_turn,
 };
 use crate::instances::{self as cells, Children, Named, Pairs};
 use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
 use crate::text::{Value, set_order, tuple};
-use crate::{Error, Result, building, mirroring, rings, seams};
+use crate::{Error, Result, building, mirroring, rings, seams, units};
 
 /// A native row's declaration: transistors or taps, resistors, a
-/// capacitor, a row of cells, or any other item given among the rows, by
-/// the name that it has, which placement refuses (native.py's `Native`).
+/// capacitor, capacitor units, a row of cells, or any other item given
+/// among the rows, by the name that it has, which placement refuses
+/// (native.py's `Native`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Native {
     Cell(CellRow),
     Resistors(Resistors),
     Capacitors(Capacitors),
+    CapacitorUnits(CapacitorUnits),
     Instances(Instances),
     Other(Value),
 }
@@ -73,6 +79,7 @@ impl Native {
             Native::Cell(CellRow::Transistors(t)) => Value::Str(t.name.clone()),
             Native::Resistors(r) => r.name.clone(),
             Native::Capacitors(c) => c.name.clone(),
+            Native::CapacitorUnits(u) => u.name.clone(),
             Native::Instances(i) => i.name.clone(),
             Native::Other(name) => name.clone(),
         }
@@ -86,11 +93,13 @@ impl Native {
         }
     }
 
-    /// Its passive devices, a passive row's.
+    /// Its passive devices, a passive row's, each once: a row of units'
+    /// capacitors.
     fn passives(&self) -> Option<Vec<String>> {
         match self {
             Native::Resistors(r) => Some(r.names()),
             Native::Capacitors(c) => Some(c.names.clone()),
+            Native::CapacitorUnits(u) => Some(u.names()),
             _ => None,
         }
     }
@@ -100,7 +109,10 @@ impl Native {
     fn drawn_whole(&self) -> bool {
         matches!(
             self,
-            Native::Resistors(_) | Native::Capacitors(_) | Native::Instances(_)
+            Native::Resistors(_)
+                | Native::Capacitors(_)
+                | Native::CapacitorUnits(_)
+                | Native::Instances(_)
         )
     }
 
@@ -112,6 +124,7 @@ impl Native {
             Native::Cell(CellRow::Transistors(t)) => t.source.as_deref(),
             Native::Resistors(r) => r.source.as_deref(),
             Native::Capacitors(c) => c.source.as_deref(),
+            Native::CapacitorUnits(u) => u.source.as_deref(),
             Native::Instances(i) => i.source.as_deref(),
             Native::Other(_) => None,
         }
@@ -123,6 +136,7 @@ impl Native {
             Native::Cell(row) => row.code(),
             Native::Resistors(r) => resistors_repr(r),
             Native::Capacitors(c) => capacitors_repr(c),
+            Native::CapacitorUnits(u) => capacitor_units_repr(u),
             Native::Instances(i) => instances_repr(i),
             Native::Other(value) => value.repr(),
         }
@@ -1262,6 +1276,62 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
     Ok((drawn, rules.bottom.clone()))
 }
 
+/// A row of capacitor units drawn (`units::drawn`), each leg at the least
+/// length that the PDK allows, and its bottom plates' layer; its refusals
+/// after the row's source and code.
+fn units_row(given: &Given<'_>, declaration: &CapacitorUnits) -> Placing<(Drawing, String)> {
+    let code = located(&declaration.source, &capacitor_units_repr(declaration));
+    let drawing = units::drawn(given.tech, declaration, given.capacitors, None, &code)?;
+    let first = &given.capacitors[&declaration.names()[0]];
+    Ok((drawing, units::rules(given.tech, first)?.bottom.clone()))
+}
+
+/// Refuse rows of capacitor units, `rows`, whose units of a capacitor are
+/// not as many as its multiplier, together, or that turn a capacitor that
+/// isn't square a quarter in one row and not in another, as LVS compares
+/// one width and one length for all of a capacitor's units, which a unit
+/// turned a quarter has swapped; `what` naming the frame's call.
+fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Placing<()> {
+    let mut drawn: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
+    for row in rows {
+        for n in row.names() {
+            let entry = drawn.entry(n.clone()).or_default();
+            entry.0 += unit_count(row, &n);
+            entry.1.push(row.name.str().unwrap_or_default().to_string());
+        }
+    }
+    for (n, (count, named)) in &drawn {
+        let multiplier = given.capacitors[n].multiplier;
+        if i64::try_from(*count).expect("units within 64 bits") != multiplier {
+            return refused(format!(
+                "{what} draws {count} {} of {n} in rows {}, but the schematic's {n} has {multiplier}",
+                if *count == 1 { "unit" } else { "units" },
+                named.join(", ")
+            ));
+        }
+    }
+    for n in drawn.keys() {
+        let device = &given.capacitors[n];
+        if device.width == device.length {
+            continue;
+        }
+        let (quarter, upright): (Vec<&&CapacitorUnits>, Vec<&&CapacitorUnits>) = rows
+            .iter()
+            .filter(|r| unit_count(r, n) > 0)
+            .partition(|r| unit_turn(r, n) % 180 == 90);
+        if let (Some(q), Some(u)) = (quarter.first(), upright.first()) {
+            return refused(format!(
+                "{what}: {n} isn't square, but row {} turns its units a quarter and row {} \
+                 doesn't; turn them alike, as LVS compares one width and one length for all of \
+                 its units",
+                q.name.repr(),
+                u.name.repr()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// What a frame's placement builds beside its rows' records: the pins, the
 /// objects, the layers and anchors of each, and the shapes' owners.
 #[derive(Default)]
@@ -1343,7 +1413,12 @@ fn passive_row(
             scope: String::new(),
         });
     }
-    if rail.is_none() != matches!(declaration, Native::Capacitors(_)) {
+    if rail.is_none()
+        != matches!(
+            declaration,
+            Native::Capacitors(_) | Native::CapacitorUnits(_)
+        )
+    {
         return Err(Error::Assertion(String::new()));
     }
     for c in contacts.iter().chain(rail.iter()) {
@@ -2177,10 +2252,17 @@ fn place_frame(
         })
         .collect();
     let passive: Vec<&Native> = rows.iter().filter(|r| r.passives().is_some()).collect();
+    // A row of units draws some of a capacitor's units, and other rows of
+    // units the rest; every other passive row draws its devices whole.
+    let whole_passive: Vec<&Native> = passive
+        .iter()
+        .copied()
+        .filter(|r| !matches!(r, Native::CapacitorUnits(_)))
+        .collect();
     let mut twice: BTreeSet<String> = BTreeSet::new();
-    for r in &passive {
+    for r in &whole_passive {
         for n in r.passives().unwrap_or_default() {
-            let count = passive
+            let count = whole_passive
                 .iter()
                 .filter(|p| p.passives().unwrap_or_default().contains(&n))
                 .count();
@@ -2194,6 +2276,32 @@ fn place_frame(
         return refused(format!(
             "{what} draws {} in two passive rows; a resistor or a capacitor is drawn once",
             twice.join(", ")
+        ));
+    }
+    let unit_rows: Vec<&CapacitorUnits> = rows
+        .iter()
+        .filter_map(|r| match r {
+            Native::CapacitorUnits(u) => Some(u),
+            _ => None,
+        })
+        .collect();
+    let mut both: BTreeSet<String> = BTreeSet::new();
+    for u in &unit_rows {
+        for n in u.names() {
+            if whole_passive
+                .iter()
+                .any(|p| p.passives().unwrap_or_default().contains(&n))
+            {
+                both.insert(n);
+            }
+        }
+    }
+    if !both.is_empty() {
+        let both: Vec<String> = both.into_iter().collect();
+        return refused(format!(
+            "{what} draws {} in a row of its own and in rows of capacitor units; a capacitor is \
+             drawn whole or as units",
+            both.join(", ")
         ));
     }
     placed_once(rows, what)?;
@@ -2211,9 +2319,9 @@ fn place_frame(
             breaks.insert(seen);
         }
     }
-    // A frame of cells may hold tap rows and no transistors: each a
-    // substrate tie beside its cells.
-    let beside = rows.iter().any(|r| matches!(r, Native::Instances(_)));
+    // A frame of rows of cells or of passive rows may hold tap rows and no
+    // transistors: each a substrate tie beside them.
+    let beside = !whole.is_empty();
     if !cells.is_empty() || whole.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
         let problems =
@@ -2338,6 +2446,31 @@ fn place_frame(
     // A pin refuses what the pins that its meets join it to refuse.
     cells::met_no_cuts(tech, &mut instance_rows, meets, &pairs)?;
     neighbours(rows, meets, &stated, &stated_words)?;
+    // Each passive row's drawing, in its own coordinates, and of a row of a
+    // capacitor or of its units, its bound's spaces of its own.
+    let mut drawings: Vec<(String, Drawing)> = Vec::new();
+    let mut spaces: Vec<(String, Vec<(String, i64)>)> = Vec::new();
+    for r in &passive {
+        let (drawing, bottom) = match r {
+            Native::Resistors(declaration) => {
+                drawings.push((r.name(), resistor_row(given, declaration)?));
+                continue;
+            }
+            Native::Capacitors(declaration) => capacitor_row(given, declaration)?,
+            Native::CapacitorUnits(declaration) => units_row(given, declaration)?,
+            _ => continue,
+        };
+        let mut by: Vec<(String, i64)> = vec![(bottom, drawing.clearance)];
+        for o in spacing::plate_obstacles(tech, &spacing_shapes(&drawing.shapes)) {
+            match by.iter_mut().find(|(l, _)| l == o.layer) {
+                Some((_, v)) => *v = 0,
+                None => by.push((o.layer.to_string(), 0)),
+            }
+        }
+        spaces.push((r.name(), by));
+        drawings.push((r.name(), drawing));
+    }
+    units_counted(given, &unit_rows, what)?;
     let mut planned: Vec<planning::Row> = Vec::new();
     let mut built_cells: Vec<mos::Row> = Vec::new();
     let mut plans: Vec<(String, MosRow)> = Vec::new();
@@ -2378,15 +2511,30 @@ fn place_frame(
             }
         }
         let only: Vec<&mos::Row> = built.iter().filter(|r| r.rail.is_none()).collect();
-        // Tap rows span the rows of transistors, or in a frame of cells with
-        // none, the rows of cells.
-        let span: Vec<Rect> = if only.is_empty() {
-            instance_rows
-                .iter()
-                .map(|r| r.drawn.bbox())
-                .collect::<Result<_>>()?
+        // Tap rows span the rows of transistors, or in a frame with none,
+        // each tap a substrate tie, the rows of cells, or where there are
+        // none, the passive rows, on the frame's axis: as far either side
+        // of it as their farther edge, as a passive row stands centred by
+        // its own figures, not by its box (an empty place, a capacitor's
+        // cuts beside its top plates).
+        let (span, centred): (Vec<Rect>, bool) = if !only.is_empty() {
+            (Vec::new(), false)
+        } else if !instance_rows.is_empty() {
+            (
+                instance_rows
+                    .iter()
+                    .map(|r| r.drawn.bbox())
+                    .collect::<Result<_>>()?,
+                false,
+            )
         } else {
-            Vec::new()
+            (
+                drawings
+                    .iter()
+                    .map(|(_, d)| d.bbox())
+                    .collect::<std::result::Result<_, devices::Error>>()?,
+                true,
+            )
         };
         let only: Vec<&mos::Row> = if only.is_empty() {
             built.iter().collect()
@@ -2399,10 +2547,16 @@ fn place_frame(
                 crate::most(only.iter().map(|r| r.extent().x1))?,
             )
         } else {
-            (
+            let (left, right) = (
                 crate::least(span.iter().map(|r| r.x0))?,
                 crate::most(span.iter().map(|r| r.x1))?,
-            )
+            );
+            if centred {
+                let half = right.max(-left);
+                (-half, half)
+            } else {
+                (left, right)
+            }
         };
         let matched_nets: BTreeSet<String> = built
             .iter()
@@ -2434,28 +2588,6 @@ fn place_frame(
         columns = found.1;
     } else {
         columns = Vec::new();
-    }
-    let mut drawings: Vec<(String, Drawing)> = Vec::new();
-    let mut spaces: Vec<(String, Vec<(String, i64)>)> = Vec::new();
-    for r in &passive {
-        match r {
-            Native::Resistors(declaration) => {
-                drawings.push((r.name(), resistor_row(given, declaration)?));
-            }
-            Native::Capacitors(declaration) => {
-                let (drawing, bottom) = capacitor_row(given, declaration)?;
-                let mut by: Vec<(String, i64)> = vec![(bottom, drawing.clearance)];
-                for o in spacing::plate_obstacles(tech, &spacing_shapes(&drawing.shapes)) {
-                    match by.iter_mut().find(|(l, _)| l == o.layer) {
-                        Some((_, v)) => *v = 0,
-                        None => by.push((o.layer.to_string(), 0)),
-                    }
-                }
-                spaces.push((r.name(), by));
-                drawings.push((r.name(), drawing));
-            }
-            _ => {}
-        }
     }
     // Of each row of cells, the pins of it that each meet joins, by the
     // meet's index, whose metal keeps no space from the other row's.
@@ -2781,6 +2913,13 @@ fn place_frame(
             Native::Capacitors(d) => {
                 for n in &d.names {
                     plates.insert(n, given.capacitors[n].multiplier);
+                }
+            }
+            Native::CapacitorUnits(d) => {
+                for n in d.names() {
+                    let had = plates.get(&n).copied().unwrap_or(0);
+                    let drawn = i64::try_from(unit_count(d, &n)).expect("units within 64 bits");
+                    plates.insert(&n, had + drawn);
                 }
             }
             _ => {}

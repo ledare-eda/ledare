@@ -1420,14 +1420,16 @@ PMOS. On a ground port of the block that no transistor of the frame's rows has
 as its bulk, it is a substrate tie, the substrate's taps outside wells, which
 ties the substrate to `net`, where no NMOS transistor of the block has another
 bulk: so a block of PMOS alone states its substrate's tie, as the power switch's
-`vss_tie := rail("vss", pin = True)` does, its rail `vss`'s pin
-([decisions/rows.md](decisions/rows.md#rows), "Taps are rows. ..."). The rows'
-placement refuses a rail of any other net that is no transistor's bulk. A
-diagram draws nothing after the lowering, so a tap beside the rows is a rail.
-`contact_rows` and `width` are the tap's options of today (`contact_rows`,
-`rail_width`). A tap's own width (today's `tap(width=)`, a guard ring's) has no
-keyword yet ([proposals/done/stick.md](proposals/done/stick.md), "Open
-questions").
+`vss_tie := rail("vss", pin = True)` does, its rail `vss`'s pin, and a block of
+passive rows or rows of cells alone does beside them, the tap spanning them, as
+Ledare's fixture `mim.stk` ties its substrate below its capacitor with
+`tie := rail("s", pin = True)` ([decisions/rows.md](decisions/rows.md#rows),
+"Taps are rows. ..."). The rows' placement refuses a rail of any other net that
+is no transistor's bulk, and a frame of rails alone. A diagram draws nothing
+after the lowering, so a tap beside the rows is a rail. `contact_rows` and
+`width` are the tap's options of today (`contact_rows`, `rail_width`). A tap's
+own width (today's `tap(width=)`, a guard ring's) has no keyword yet
+([proposals/done/stick.md](proposals/done/stick.md), "Open questions").
 
 `ring` names another rail of the same net, above this one: the two are the top
 and the bottom of one ring of taps, which also run up both sides, at the two

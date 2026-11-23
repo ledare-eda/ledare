@@ -287,7 +287,10 @@ pub fn check_pairs_among(
         .filter(|row| {
             matches!(
                 row,
-                Native::Resistors(_) | Native::Capacitors(_) | Native::Instances(_)
+                Native::Resistors(_)
+                    | Native::Capacitors(_)
+                    | Native::CapacitorUnits(_)
+                    | Native::Instances(_)
             )
         })
         .collect();
@@ -409,6 +412,7 @@ pub fn check_pairs_among(
             }
             Native::Resistors(r) => r.names(),
             Native::Capacitors(c) => c.names.clone(),
+            Native::CapacitorUnits(u) => u.names(),
             Native::Instances(i) => i
                 .names()
                 .into_iter()

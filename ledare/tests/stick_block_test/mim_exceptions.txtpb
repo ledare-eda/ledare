@@ -9,23 +9,3 @@ unchecked {
   why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
        "spec declares no DC state and no activity"
 }
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "gf180mcuD"
-  why: "the dummy transistor, which only ties the substrate, and its column "
-       "hold one cut each"
-  item { name: "s: contact" at_most: 3 }
-  item { name: "s: via1" at_most: 2 }
-  item { name: "s: via2" at_most: 2 }
-}
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "sky130A"
-  why: "the dummy transistor, which only ties the substrate, and its column "
-       "hold one cut each"
-  item { name: "s: mcon" at_most: 3 }
-  item { name: "s: via1" at_most: 2 }
-  item { name: "s: via2" at_most: 2 }
-}

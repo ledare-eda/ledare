@@ -58,10 +58,11 @@ def _rows(
     | declarations_pb2.Taps
     | declarations_pb2.Resistors
     | declarations_pb2.Capacitors
+    | declarations_pb2.CapacitorUnits
     | declarations_pb2.Instances
 ]:
     """Each row of ``found`` that has a source: of transistors, of taps,
-    of resistors, of a capacitor and of cells."""
+    of resistors, of a capacitor, of capacitor units and of cells."""
     for frame in found.frames:
         for row in frame.rows:
             kind = row.WhichOneof("row")
@@ -73,6 +74,8 @@ def _rows(
                 yield row.resistors
             elif kind == "capacitors":
                 yield row.capacitors
+            elif kind == "capacitor_units":
+                yield row.capacitor_units
             elif kind == "instances":
                 yield row.instances
 
@@ -102,6 +105,7 @@ def _name(
     | declarations_pb2.Taps
     | declarations_pb2.Resistors
     | declarations_pb2.Capacitors
+    | declarations_pb2.CapacitorUnits
     | declarations_pb2.Instances,
 ) -> str:
     """A row's name, a passive row's or a row of cells' where it is a

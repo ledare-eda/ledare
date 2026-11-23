@@ -362,6 +362,76 @@ fn resistors_and_capacitors() {
 }
 
 #[test]
+fn a_row_of_units_names_a_capacitor_or_none_at_each_place() {
+    assert_eq!(
+        capacitor_units("C1 - C2 C1", &Value::from("down")),
+        Ok(strs(&["C1", "-", "C2", "C1"]))
+    );
+    assert_eq!(
+        capacitor_units("C1 | C1", &Value::from("down"))
+            .unwrap_err()
+            .0,
+        "its pattern holds '|'; a row of units names a capacitor or \"-\" at each place, with no \
+         axis or marks"
+    );
+    assert!(
+        capacitor_units("C1 ~ C1", &Value::from("up"))
+            .unwrap_err()
+            .0
+            .starts_with("its pattern holds '~'")
+    );
+    assert_eq!(
+        capacitor_units("- -", &Value::from("up")).unwrap_err().0,
+        "it names no capacitor; a row of units names a capacitor at one place at least, and \"-\" \
+         at an empty one"
+    );
+    assert_eq!(
+        capacitor_units("C1", &Value::from("left")).unwrap_err().0,
+        "legs is 'left'; its units' legs leave them \"down\" or \"up\", towards a channel"
+    );
+    let row = |turned: &[(&str, i64)]| CapacitorUnits {
+        places: strs(&["C1", "-", "C2", "C1"]),
+        name: Value::from("units"),
+        legs: Value::from("down"),
+        turned: turned.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
+        source: None,
+    };
+    assert_eq!(row(&[]).names(), strs(&["C1", "C2"]));
+    assert_eq!(
+        (unit_count(&row(&[]), "C1"), unit_count(&row(&[]), "-")),
+        (2, 1)
+    );
+    assert_eq!(unit_turn(&row(&[("C2", 270)]), "C2"), 270);
+    assert_eq!(unit_turn(&row(&[("C2", 270)]), "C1"), 0);
+    assert_eq!(
+        capacitor_units_repr(&row(&[("C1", 90)])),
+        "capacitor_units('C1 - C2 C1', name='units', legs='down', turned={'C1': 90})"
+    );
+    assert_eq!(
+        check_capacitor_units(&row(&[("C1", 90), ("C2", 180)])),
+        Ok(())
+    );
+    for (turned, words) in [
+        (vec![("C3", 90)], "turns C3, which it doesn't name"),
+        (vec![("-", 90)], "turns -, which it doesn't name"),
+        (
+            vec![("C1", 90), ("C1", 180)],
+            "turns C1 twice; give each capacitor that it turns one turn",
+        ),
+        (
+            vec![("C2", 45)],
+            "turns C2 45 degrees; a turn is counterclockwise, 90, 180 or 270",
+        ),
+    ] {
+        assert_eq!(
+            check_capacitor_units(&row(&turned)).unwrap_err().0,
+            words,
+            "{turned:?}"
+        );
+    }
+}
+
+#[test]
 fn a_row_of_cells_names_its_instances_and_how_each_stands() {
     assert_eq!(
         instances("X1 X2 | X3 X4"),

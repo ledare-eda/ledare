@@ -454,7 +454,9 @@ native = layout.place_rows(
   `vss`: substrate taps for NMOS, well taps for PMOS. A tap row on a ground port
   that no transistor of the rows has as its bulk is a substrate tie, where no
   NMOS transistor has another bulk: the substrate's taps, which tie it to the
-  port, as a block of PMOS alone needs (decisions/rows.md, "Taps are rows.
+  port, as a block of PMOS alone needs, and a block of passive rows or rows of
+  cells alone, beside which it spans them; tap rows alone, with no transistor,
+  passive row or row of cells, are refused (decisions/rows.md, "Taps are rows.
   ..."). Every transistor row needs a tap row of its bulk: in its well for PMOS,
   and without a well between them for NMOS. Each point of a row's diffusion must
   be within the PDK's latch-up distance of the nearest contact of a tap of its
@@ -514,11 +516,13 @@ native = layout.place_rows(
   refuses a layout where a group of a dummy switch's fingers shares no diffusion
   of its node with a finger of its switch. It is no dummy of `dummies=`: its
   gate is on a clock, not on the bulk.
-- `resistors("R1 | R2", name="loads")` and
-  `capacitors("CC", name="cc", contacts="left")` are rows of the schematic's
-  resistors and of a MIM capacitor among the others (see
-  [Resistors and capacitors](#resistors-and-capacitors) and
-  [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)).
+- `resistors("R1 | R2", name="loads")`,
+  `capacitors("CC", name="cc", contacts="left")` and
+  `capacitor_units("C1 C2 C1 C2", name="units", legs="down")` are rows of the
+  schematic's resistors, of a MIM capacitor and of MIM capacitors' units among
+  the others (see [Resistors and capacitors](#resistors-and-capacitors),
+  [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
+  and [Rows of capacitor units](#rows-of-capacitor-units)).
 - A row string holds nothing else: a comment is Python's, after the call; each
   row is a `row(...)` of its own; and a row of taps is `tap(...)`. A string that
   isn't a row (a second `|`, sides of different lengths, no names, several
@@ -543,18 +547,19 @@ its own ([Frames side by side](#frames-side-by-side)).
 row's diffusion is and the gaps between the rows, and the errors that `finish`
 raises end with the description.
 
-Block code imports `tap`, `row`, `resistors`, `capacitors`, `frame` and the gaps
-(`auto`, `at_least`) from `ledare.layout.layout`. The rows' tests write their
-corpora of rows as text, a line per row with `tap <net>` for a row of taps and
-`#` before a comment, which `rows/testing.py` reads into rows; blocks declare
-theirs with `row` and `tap`.
+Block code imports `tap`, `row`, `resistors`, `capacitors`, `capacitor_units`,
+`frame` and the gaps (`auto`, `at_least`) from `ledare.layout.layout`. The rows'
+tests write their corpora of rows as text, a line per row with `tap <net>` for a
+row of taps and `#` before a comment, which `rows/testing.py` reads into rows;
+blocks declare theirs with `row` and `tap`.
 
 Limits, for now:
 
 - Rows draw only core (thin-oxide) transistors.
-- A tap row must be the bulk net of NMOS or of PMOS transistors in the rows.
-  PMOS rows next to each other (or to well tap rows) are in one well, so they
-  share its bulk net, and all NMOS transistors share the substrate's.
+- A tap row must be the bulk net of NMOS or of PMOS transistors in the rows, or
+  a substrate tie (above). PMOS rows next to each other (or to well tap rows)
+  are in one well, so they share its bulk net, and all NMOS transistors share
+  the substrate's.
 - `place_rows` and `place_frames` draw one set of rows per cell.
 
 ### Dummies
@@ -844,7 +849,74 @@ down = capacitors("CC", name="cc", contacts="left", turned={"CC": 90})
   plate or enclosure of the whole plate.
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
-of transistors (see [Frames side by side](#frames-side-by-side)).
+of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
+ground port among passive rows alone is a substrate tie, centred on the axis and
+spanning them, as beside rows of cells: a capacitor ties no substrate, and a
+diagram's rail is such a tie as a tap row is (Ledare's `mim.stk` ties its
+substrate so beside its capacitor).
+
+### Rows of capacitor units
+
+A row of capacitor units, `capacitor_units(pattern, name=..., legs=...)` (from
+`ledare.layout.layout`), stands among the rows as a row of a capacitor does. At
+each place of its pattern it draws one unit of the schematic's capacitor named
+there, as `Layout.capacitor_unit` draws one, a top plate on a bottom plate of
+its own, with the PDK's markers and its own fill exclusion, and nothing at a
+`-`, for an array whose units are dealt over a grid, as a common centroid's are.
+A script writes it (proposals/expressivity_gaps.md, step 3); a diagram has no
+word for it yet:
+
+```python
+upper = capacitor_units("C1 CD", name="upper", legs="down")
+lower = capacitor_units("C0 C1", name="lower", legs="down", turned={"C0": 180})
+native = layout.place_rows(upper, lower, tap("vss", name="tie"))
+foot = native.row(lower).terminal("C1", "b.0")  # the leg's foot, kind "terminal"
+```
+
+- Its places stand at one pitch, the units' extent across as drawn and the
+  capacitor rules' space between bottom plates (1.2 µm), an empty place keeping
+  its pitch, and the row is centred on the axis by its places, so rows of as
+  many places stand column over column. A row's units are of one capacitor
+  class, which one rule draws, and of one extent as drawn, across and along, or
+  the placement refuses the row, naming two.
+- A capacitor may stand at many places, in several rows of units of one frame,
+  its units together as many as its multiplier, and in no row of its own
+  (`capacitors`): the placement refuses the rows otherwise, naming the
+  capacitor, its count and the rows, and `place_frames` refuses a capacitor's
+  units in two frames, as it refuses any passive device drawn in two.
+  `NativeRows.plates` gives each one's units, which `finish` counts.
+- Each unit has a leg of the bottom plate's metal, on the row's `legs` side,
+  "down" or "up", towards the channel that its net's track stands in: centred
+  under the unit, as wide as a via's pad of one cut between the bottom plate's
+  metal and the metal above, and as long as the PDK's decks take the bottom
+  plate to reach past its edge, at least as long as it is wide: 0.46 µm on
+  gf180mcuD (`CapacitorLayout.plate_reach_nm`, 1.06 µm from the top plate, less
+  the plate's 0.6 µm around it) and 0.32 µm on sky130A.
+- Its contacts are each unit's terminals, `"{row}.{capacitor}.a.{k}"`, the pad
+  over its top plate on the metal above the bottom plate, and
+  `"{row}.{capacitor}.b.{k}"`, the leg's foot, a window of the bottom plate's
+  metal as wide as the leg and as long, at its end; k counts the capacitor's
+  units in the row from the left. Route a bottom plate from its foot, never from
+  the plate: a stub on the plate's metal from the foot to a via in the channel.
+- Its bound, `row.<name>`, is the box of its conductors and cuts, the legs among
+  them, so it ends at the feet, and keeps other metal of the bottom plate's
+  layer the plate's space, whatever its net, as a row of a capacitor's does: as
+  the feet stand where the decks' plate ends, or beyond, a pad that an order
+  keeps beyond the bound stands the space from the plate as the decks take it.
+  Its envelope holds the legs too, so the gap to the next row, the channel, is
+  measured from the feet.
+- `turned` turns a capacitor's units, each about its own centre, 90, 180 or 270,
+  counterclockwise; its leg doesn't turn, and leaves on the row's side from the
+  edge that then faces it, as long as upright. A unit turned a quarter is as
+  high as it is wide; the pitch and the row's height follow the units as drawn.
+  A capacitor that isn't square has its units turned a quarter in every row of
+  units or in none, which the placement checks, as LVS compares one width and
+  length for all of its units; the cell records each unit turned a quarter with
+  its top plate, as it records a turned row of a capacitor, so that LVS compares
+  it swapped.
+- On gf180mcuD each unit's bottom plate keeps its own fill exclusion, which
+  `finish` refuses within 20 µm of another unmerged (DE.4), as it refuses
+  `capacitor_unit`'s: the rows merge none unasked.
 
 ### Rows of cells
 

@@ -2,7 +2,8 @@
 (rows/declarations.proto) as Python's API makes them, which
 `Layout.place_declarations` places as `place_rows` or `place_frames`
 places those that a layout writes: a row of transistors and of taps, a
-ring's taps, a row of resistors, of a capacitor or of cells, a frame, the
+ring's taps, a row of resistors, of a capacitor, of capacitor units or of
+cells, a frame, the
 gaps and the alignment; and the meets between rows of cells, which
 Python's declarations don't hold, as their messages, which
 `Layout.place_declarations` puts in the placement's request beside the
@@ -34,6 +35,7 @@ from ledare.layout.rows.declarations import (
 )
 from ledare.layout.rows.native import (
     Capacitors,
+    CapacitorUnits,
     Frame,
     Instances,
     Native,
@@ -159,6 +161,15 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             tuple((t.instance, t.degrees) for t in capacitors.turned),
             source=capacitors.source if capacitors.HasField("source") else None,
         )
+    if kind == "capacitor_units":
+        units = row.capacitor_units
+        return CapacitorUnits(
+            tuple(units.places),
+            _str(units.name, f"{where}'s name"),
+            _legs(units.legs, where),
+            tuple((t.instance, t.degrees) for t in units.turned),
+            source=units.source if units.HasField("source") else None,
+        )
     if kind == "instances":
         cells = row.instances
         return Instances(
@@ -246,6 +257,15 @@ def _side(value: declarations_pb2.Value, where: str) -> Literal["left", "right"]
     if found == "right":
         return "right"
     raise RowsError(f"{where}'s contacts is {found!r}, not 'left' or 'right'")
+
+
+def _legs(value: declarations_pb2.Value, where: str) -> Literal["down", "up"]:
+    found = _value(value)
+    if found == "down":
+        return "down"
+    if found == "up":
+        return "up"
+    raise RowsError(f"{where}'s legs is {found!r}, not 'down' or 'up'")
 
 
 def _gap(gap: declarations_pb2.StatedGap, where: str) -> Gap:

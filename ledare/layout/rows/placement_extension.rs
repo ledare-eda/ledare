@@ -9,7 +9,8 @@
 //! (rows/redrawing.py).
 //!
 //! A declaration crosses as Python's `Taps` or `Transistors`, or native.py's
-//! `Resistors`, `Capacitors` or `Instances`, whose fields this reads by
+//! `Resistors`, `Capacitors`, `CapacitorUnits` or `Instances`, whose fields
+//! this reads by
 //! their attributes; an argument that a check may find of the
 //! wrong type as a `rows::text::Value`, with its repr where it is none of
 //! Python's plain values. The circuit's MOSFETs cross as their messages'
@@ -44,7 +45,8 @@ mod _placement {
     use rows::building;
     use rows::checking::Devices;
     use rows::declarations::{
-        self as declared, Capacitors, CellRow, Instances, Item, Resistors, Taps, Transistors,
+        self as declared, CapacitorUnits, Capacitors, CellRow, Instances, Item, Resistors, Taps,
+        Transistors,
     };
     use rows::mirroring;
     use rows::native::{Native, StatedGap};
@@ -245,6 +247,18 @@ mod _placement {
             names: strs(obj, "names")?,
             name: attribute(obj, "name")?,
             contacts: attribute(obj, "contacts")?,
+            turned: obj.getattr("turned")?.extract()?,
+            source: source(obj)?,
+        })
+    }
+
+    /// A row of capacitor units, native.py's `CapacitorUnits`, by its
+    /// attributes.
+    fn read_capacitor_units(obj: &Bound<'_, PyAny>) -> PyResult<CapacitorUnits> {
+        Ok(CapacitorUnits {
+            places: strs(obj, "places")?,
+            name: attribute(obj, "name")?,
+            legs: attribute(obj, "legs")?,
             turned: obj.getattr("turned")?.extract()?,
             source: source(obj)?,
         })
@@ -480,6 +494,41 @@ mod _placement {
         /// A row of a capacitor as the code that makes it.
         fn capacitors_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
             Ok(declared::capacitors_repr(&read_capacitors(row)?))
+        }
+
+        /// The places of `capacitor_units(pattern, name=..., legs=...)`,
+        /// written at `source`, or its `RowsError`, after its source.
+        fn capacitor_units(
+            &self,
+            py: Python<'_>,
+            pattern: &str,
+            name: &Bound<'_, PyAny>,
+            legs: &Bound<'_, PyAny>,
+            source: Option<String>,
+        ) -> PyResult<Vec<String>> {
+            let (name, legs) = (value(name)?, value(legs)?);
+            declared::capacitor_units(pattern, &legs).map_err(|wrong| {
+                let call = declared::capacitor_units_call(pattern, &name, &legs);
+                self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
+            })
+        }
+
+        /// Refuse a row of capacitor units, `row`, that `CapacitorUnits`
+        /// refuses, after its source and its code.
+        fn check_capacitor_units(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<()> {
+            let row = read_capacitor_units(row)?;
+            declared::check_capacitor_units(&row).map_err(|wrong| {
+                let code = declared::capacitor_units_repr(&row);
+                self.rows_error(
+                    py,
+                    declared::located(&row.source, &format!("{code}: {wrong}")),
+                )
+            })
+        }
+
+        /// A row of capacitor units as the code that makes it.
+        fn capacitor_units_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
+            Ok(declared::capacitor_units_repr(&read_capacitor_units(row)?))
         }
 
         /// The sides of `instances(names, name=..., ...)`, written at
@@ -726,15 +775,17 @@ mod _placement {
     }
 
     /// Python's classes of the declarations that a placement's request
-    /// holds: rows of taps, of transistors, of resistors, of a capacitor
-    /// and of cells, a frame, and a gap at least a value; of which
-    /// `request` writes Python's declarations into their message.
+    /// holds: rows of taps, of transistors, of resistors, of a capacitor,
+    /// of capacitor units and of cells, a frame, and a gap at least a
+    /// value; of which `request` writes Python's declarations into their
+    /// message.
     #[pyclass(frozen)]
     struct Requests {
         taps: Py<PyType>,
         transistors: Py<PyType>,
         resistors: Py<PyType>,
         capacitors: Py<PyType>,
+        capacitor_units: Py<PyType>,
         instances: Py<PyType>,
         frame: Py<PyType>,
         at_least: Py<PyType>,
@@ -751,6 +802,8 @@ mod _placement {
                 Native::Resistors(read_resistors(item)?)
             } else if item.is_instance(self.capacitors.bind(py))? {
                 Native::Capacitors(read_capacitors(item)?)
+            } else if item.is_instance(self.capacitor_units.bind(py))? {
+                Native::CapacitorUnits(read_capacitor_units(item)?)
             } else if item.is_instance(self.instances.bind(py))? {
                 Native::Instances(read_instances(item)?)
             } else {
@@ -790,11 +843,13 @@ mod _placement {
     #[pymethods]
     impl Requests {
         #[new]
+        #[allow(clippy::too_many_arguments)]
         fn new(
             taps: Bound<'_, PyType>,
             transistors: Bound<'_, PyType>,
             resistors: Bound<'_, PyType>,
             capacitors: Bound<'_, PyType>,
+            capacitor_units: Bound<'_, PyType>,
             instances: Bound<'_, PyType>,
             frame: Bound<'_, PyType>,
             at_least: Bound<'_, PyType>,
@@ -804,6 +859,7 @@ mod _placement {
                 transistors: transistors.unbind(),
                 resistors: resistors.unbind(),
                 capacitors: capacitors.unbind(),
+                capacitor_units: capacitor_units.unbind(),
                 instances: instances.unbind(),
                 frame: frame.unbind(),
                 at_least: at_least.unbind(),
@@ -1365,7 +1421,7 @@ mod _placement {
         use pyo3::exceptions::PyValueError;
         use pyo3::prelude::*;
         use pyo3::types::PyTuple;
-        use rows::declarations::{Instances, Resistors, Taps, Transistors};
+        use rows::declarations::{CapacitorUnits, Instances, Resistors, Taps, Transistors};
 
         /// A mos.py `Group`, read as the extension reads one.
         struct G(Group);
@@ -1427,6 +1483,17 @@ mod _placement {
 
             fn extract(row: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
                 Ok(I(super::read_instances(&row)?))
+            }
+        }
+
+        /// A native.py `CapacitorUnits`, read as the extension reads one.
+        struct U(CapacitorUnits);
+
+        impl<'py> FromPyObject<'_, 'py> for U {
+            type Error = PyErr;
+
+            fn extract(row: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(U(super::read_capacitor_units(&row)?))
             }
         }
 
@@ -1620,6 +1687,8 @@ mod _placement {
                 => |row: R| row.0.names();
             rows::declarations::Instances::names as "Instances.names"
                 => |row: I| row.0.names();
+            rows::declarations::CapacitorUnits::names as "CapacitorUnits.names"
+                => |row: U| row.0.names();
             rows::declarations::Taps::on as "Taps(net, source=None)"
                 => |net: String| fields(Taps::on(&net));
             devices::mos::Group::flip as "Group.flip"

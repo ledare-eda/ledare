@@ -4,8 +4,8 @@
 // between the frames and the alignment (proposals/done/rows_in_rust.md, "The
 // messages"). The rows' crate (rows/declarations.rs) holds them so, and
 // checks them, as Python's `row`, `tap`, `ring`, `frame`, `resistors`,
-// `capacitors` and `instances` make them and the Stick front end reads a
-// diagram's.
+// `capacitors`, `capacitor_units` and `instances` make them and the Stick
+// front end reads a diagram's.
 //
 // A declaration holds an argument as it was given (`Value`), which the
 // rows' checks may find of the wrong type and write as the code that gave
@@ -92,6 +92,7 @@ message DeclaredRow {
     // it has, None where it has none.
     Value other = 5;
     Instances instances = 6;
+    CapacitorUnits capacitor_units = 7;
   }
 }
 
@@ -147,6 +148,26 @@ message Capacitors {
   optional string source = 4;
   // Its capacitor turned, 90, 180 or 270, once at most: its drawing turned
   // about its origin, `contacts`' side with it.
+  repeated Turn turned = 5;
+}
+
+// A row of capacitor units (`capacitor_units`): at each place of its
+// pattern, one unit of a capacitor of the schematic, a top plate on a
+// bottom plate of its own, with a leg of the bottom plate's metal on the
+// row's `legs` side, or nothing (`-`), every place at one pitch
+// (docs/layout.md, "Rows of capacitor units").
+message CapacitorUnits {
+  // Its places, left to right: a capacitor's name, or "-" for an empty
+  // place.
+  repeated string places = 1;
+  Value name = 2;
+  // The side that its units' legs leave from, as given: "down" or "up".
+  Value legs = 3;
+  // The place that wrote it, as a row of transistors' (`Transistors`).
+  optional string source = 4;
+  // Its capacitors turned, each once, 90, 180 or 270: every unit of one
+  // turned so about its own centre, its leg on the row's `legs` side
+  // whatever the turn.
   repeated Turn turned = 5;
 }
 
