@@ -721,24 +721,21 @@ class ConformanceTest(unittest.TestCase):
                 with self.subTest(item=finding.item):
                     self.assertGreater(finding.past.fraction, 0)
                     self.assertLessEqual(finding.past.fraction, 1)
-            held = voltages_report_pb2.VoltagesReport(
-                pdk=self.pdk.name, transients=transients
-            )
-            self.assertEqual(
-                voltages_reading.own_figures(
-                    held,
-                    {
-                        f.device_class: listing.TransientFigure(1e6, 1.0, "a test's")
-                        for f in transients
-                    },
-                    listing.Taken({}, {}, {}),
+            held = voltages_reading.hold(
+                voltages_report_pb2.VoltagesReport(
+                    pdk=self.pdk.name, transients=transients
                 ),
-                [],
+                listing.Taken({}, {}, {}),
+                {
+                    f.device_class: listing.TransientFigure(1e6, 1.0, "a test's")
+                    for f in transients
+                },
             )
+            self.assertEqual(held.figure_problems, ())
             self.assertEqual(
                 [
                     f.item
-                    for f in held.transients
+                    for f in held.report.transients
                     if f.over and voltages_reading.cause(f) == "overshoot"
                 ],
                 [],

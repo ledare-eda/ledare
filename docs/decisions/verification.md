@@ -3652,7 +3652,7 @@ statements of the block's modules, a placed block's by its instance's path,
 where the descriptor names the marker (`VoltagesReport.forward_biased`,
 `latchup_marked`). The reader holds them after the target's own figures and its
 overrides of estimates (signoff/voltages/voltages_reading.py, `held_statements`,
-at the end of `own_figures`), so that one figure decides both whether a junction
+the last step of `hold`), so that one figure decides both whether a junction
 needs its statement and whether a statement is stale:
 
 - a finding of a stated junction over its figure is the block's, `over` unset
@@ -3737,28 +3737,27 @@ voltage test, the sign-off table and the block's sweep
 (`--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`, listing.bzl's
 `transient_figure_arguments`), never the check's action, so that an edit of a
 figure reruns them alone. The test holds each finding of the class over its
-figure over a period to it (signoff/voltages/voltages_reading.py's
-`own_figures`): it meets it where its value beyond its tolerance is at most
-`peak` times its DC figure and its time past that figure at most `duty` of a
-period, and then needs no `known_violation` entry, so that a node's entry that
-covered it alone is stale; one that doesn't meet it stays over, and is listed as
-one at DC is ("A switching block lists each node that its activities kick past a
-rail, ..."). The figure doesn't hold an item whose figure the block gives its
-own in place of Ledare's estimate of (`estimate_overrides`), which is held to
-that, as the action measured its time past the estimate's figure; the class's
-other items it holds. A figure is refused where no item of its class is over its
-DC figure over the periods, or where none that it holds meets it, as nothing in
-the block rests on it; the BUILD file fails to load on a figure in a block
-without a layout, on a process that the block lacks, and on a peak or a duty out
-of its range or a blank why. Where the test fails, it prints the least figure
-for each class that would hold every one of its items over its DC figure, those
-that the block's figure meets among them, but those that an override of an
-estimate holds, which no such figure would, a peak as an `at_most` stands two
-tolerances above the worst ratio and a duty a point of a period above the
-longest time past, rounded up to a whole percent, a point above how far holding
-the logic blocks' items to three tolerances in place of one moved their times
-past (!380), or, where that duty reaches a whole period, that no figure holds
-them. *Rejected:*
+figure over a period to it (signoff/voltages/voltages_reading.py's `hold`): it
+meets it where its value beyond its tolerance is at most `peak` times its DC
+figure and its time past that figure at most `duty` of a period, and then needs
+no `known_violation` entry, so that a node's entry that covered it alone is
+stale; one that doesn't meet it stays over, and is listed as one at DC is ("A
+switching block lists each node that its activities kick past a rail, ..."). The
+figure doesn't hold an item whose figure the block gives its own in place of
+Ledare's estimate of (`estimate_overrides`), which is held to that, as the
+action measured its time past the estimate's figure; the class's other items it
+holds. A figure is refused where no item of its class is over its DC figure over
+the periods, or where none that it holds meets it, as nothing in the block rests
+on it; the BUILD file fails to load on a figure in a block without a layout, on
+a process that the block lacks, and on a peak or a duty out of its range or a
+blank why. Where the test fails, it prints the least figure for each class that
+would hold every one of its items over its DC figure, those that the block's
+figure meets among them, but those that an override of an estimate holds, which
+no such figure would, a peak as an `at_most` stands two tolerances above the
+worst ratio and a duty a point of a period above the longest time past, rounded
+up to a whole percent, a point above how far holding the logic blocks' items to
+three tolerances in place of one moved their times past (!380), or, where that
+duty reaches a whole period, that no figure holds them. *Rejected:*
 
 - a figure in `known_violation` for `voltages`, "core: transients" (an entry is
   an accepted shortfall, which rates the line Not OK);

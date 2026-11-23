@@ -53,18 +53,16 @@ def voltages(report: voltages_report_pb2.VoltagesReport, figures: Figures) -> li
     """The entries that the target would list for the voltage check to
     accept every item over its figure in `report`, each of a class that
     `figures` holds held to it, as the voltage test holds it
-    (`voltages_reading.own_figures`), of a copy, so that the sweep's record
-    keeps the report that the check measured: a node and a cause, "fn:
-    overshoot", a small set that covers the items that a node puts over
-    their figures, as `cover` chooses it, then, by its item, "M3: V_GS",
-    each item that no node puts there, or that is infinitely over its
-    figure, which no entry accepts. A figure that holds nothing counts no
-    entry: the test refuses it, and a variant whose items no longer fall
-    short of it has none to list."""
-    held = voltages_report_pb2.VoltagesReport()
-    held.CopyFrom(report)
-    voltages_reading.own_figures(held, figures, listing.Taken({}, {}, {}))
-    return [entry.key for entry in voltages_reading.entries(held)]
+    (`voltages_reading.hold`), which leaves `report` as the check measured
+    it, for the sweep's record: a node and a cause, "fn: overshoot", a
+    small set that covers the items that a node puts over their figures,
+    as `cover` chooses it, then, by its item, "M3: V_GS", each item that no
+    node puts there, or that is infinitely over its figure, which no entry
+    accepts. A figure that holds nothing counts no entry: the test refuses
+    it, and a variant whose items no longer fall short of it has none to
+    list."""
+    held = voltages_reading.hold(report, listing.Taken({}, {}, {}), figures)
+    return [entry.key for entry in voltages_reading.entries(held.report)]
 
 
 def resistor_currents(
