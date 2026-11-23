@@ -2519,6 +2519,7 @@ py_test(
         ":cell_py_pb2",
         ":cells",
         ":errors",
+        ":fingers",
         ":gds",
         ":generate",
         ":golden",

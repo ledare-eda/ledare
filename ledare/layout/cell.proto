@@ -58,7 +58,13 @@ message Geometry {
   // module's nets, its source and drain on one net and its gate on its
   // bulk, so that it conducts nothing and stays off; `fingers` of one
   // size and on one set of nets, multiplier 1, named by the layout
-  // (`dummy1`, ...; no device of the module has the name). LVS compares
+  // (`dummy1`, ...; no device of the module has the name), one a key, the
+  // subcells' that the cell flattened among them (`subcells`): a MOSFET but
+  // its fingers, its four nets, cell, class, polarity, finger's width and
+  // length and multiplier (layout/subcells.py, `_dummy_key`), so that the
+  // fingers' recognition tells them apart by their nets and size; but not
+  // an NMOS from a PMOS of one size on the same nets, which it refuses
+  // (decisions/layout_library.md). LVS compares
   // the cell with its module's subcircuit and these devices added to it,
   // and the checks that compare the cell's devices with the schematic's
   // take a device on a dummy's nets as one (see layout.md, "Checks").
@@ -156,8 +162,10 @@ message Geometry {
   // "Subcells"), by path: what each one's own drawing recorded and stated,
   // in its frame, which the checks read there. Its shapes and the blocks
   // that it placed are the cell's, each shape marked with its scope
-  // (`Shape.scope`), its dummies the cell's, renamed, and its records of
-  // geometry and statements of matched enclosures the cell's.
+  // (`Shape.scope`), its dummies the cell's, each joined to the cell's of
+  // its key or renamed, so that `dummies` holds one a key (`dummies`), and
+  // its records of geometry and statements of matched enclosures the
+  // cell's.
   repeated SubcellScope subcells = 23;
   // Whether the cell is a subcell's own drawing's (`Layout(..., part=...)`),
   // a cut of its block, which its placer places and flattens: no GDS holds

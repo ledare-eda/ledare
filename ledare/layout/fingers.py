@@ -25,7 +25,10 @@ cell, has its gate and its two nets, or more than one does: parallel
 devices on the same nets can't be told apart, whatever their polarity or
 cell (LVS merges those of one cell and length), and nor can a dummy and a
 device on its nets; dummies on one set of nets are told apart by their
-size, as the cell reports one per size. So is a device or a dummy of
+size, as the cell reports one per key (cell.proto's `dummies`), but for
+an NMOS and a PMOS dummy of one size on the same nets, which this refuses
+(decisions/layout_library.md, "A layout flattens each subcell ..."). So
+is a device or a dummy of
 which the cell has other than its fingers times its multiplier. The
 shapes of cells drawn elsewhere (external GDS) aren't known, so neither
 are their fingers.

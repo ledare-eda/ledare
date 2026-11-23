@@ -39,6 +39,7 @@ from ledare.layout import (
     relaxed_rules,
     switch_case,
 )
+from ledare.layout import fingers as fingers_lib
 from ledare.layout import subcells as subcells_lib
 from ledare.layout.cell import (
     AllowUnrelatedStatement,
@@ -969,10 +970,12 @@ def _records(cell: Cell, cut: Shape, via: Shape) -> None:
     ]
 
 
-def _dummy() -> circuit_pb2.Device:
-    """A dummy, as a cell's rows draw one, named `dummy1`."""
+def _dummy(length_nm: int = 0) -> circuit_pb2.Device:
+    """A dummy, as a cell's rows draw one, named `dummy1`, its gate
+    `length_nm` long."""
     return circuit_pb2.Device(
-        name="dummy1", mosfet=circuit_pb2.Mosfet(d="n", g="vss", s="n", b="vss")
+        name="dummy1",
+        mosfet=circuit_pb2.Mosfet(d="n", g="vss", s="n", b="vss", length_nm=length_nm),
     )
 
 
@@ -1003,7 +1006,8 @@ class FlattenTest(unittest.TestCase):
         ]
         sub.place("X1", block).move(200, 0)
         sub.pin("n", "m1", Rect(0, 0, 2000, 460))
-        sub.dummy(_dummy())
+        # Of another size than the cell's own, so a dummy of its own.
+        sub.dummy(_dummy(length_nm=500))
         sub.open_layers = [OpenLayersStatement(("m3",), "open")]
         sub.top_to_bottom = True
         sub.abutting = frozenset({"top"})
@@ -1106,7 +1110,8 @@ class FlattenTest(unittest.TestCase):
                 # Its shapes and its block where it stood it, each shape of
                 # its scope, its own or its inner's; not its pins, its open
                 # layers, its turn top to bottom or its abutting edges; its
-                # dummy renamed after the cell's own.
+                # dummy, of another size than the cell's, renamed after the
+                # cell's own.
                 ((name, placed),) = [(i.name, i) for i in top.instances]
                 self.assertEqual(name, "X1")
                 self.assertIs(placed.cell, block)
@@ -1335,6 +1340,127 @@ class FlattenTest(unittest.TestCase):
         self.assertEqual(subcells_lib.flatten(top, circuit_pb2.Module()), [])
         self.assertEqual(top.single_cuts, [SingleCutsStatement(("n",), "every one")])
         self.assertEqual([s.scope for s in top.shapes], [""])
+
+
+# A dummy finger's width and its gate's length, in nm.
+_W = 1000
+_L = 500
+
+
+def _vss_dummy(fingers: int, length: int = _L) -> circuit_pb2.Device:
+    """A dummy on vss, as a row's ends draw one, `fingers` of a gate
+    `length` long, named `dummy1`, as a drawing names its first."""
+    return circuit_pb2.Device(
+        name="dummy1",
+        mosfet=circuit_pb2.Mosfet(
+            d="vss",
+            g="vss",
+            s="vss",
+            b="vss",
+            finger_width_nm=_W,
+            length_nm=length,
+            fingers=fingers,
+            multiplier=1,
+        ),
+    )
+
+
+def _dummy_fingers(cell: Cell, xs: Sequence[int], length: int = _L) -> None:
+    """A dummy's finger on vss at each of `xs` in `cell`, its gate `length`
+    long, and the one dummy that its rows report of them."""
+    for x in xs:
+        cell.shapes += [
+            Shape("diff", Rect(x, 0, x + length, _W), ""),
+            Shape("diff", Rect(x - 300, 0, x, _W), "vss"),
+            Shape("diff", Rect(x + length, 0, x + length + 300, _W), "vss"),
+            Shape("poly", Rect(x, -200, x + length, _W + 200), "vss"),
+        ]
+    cell.dummy(_vss_dummy(len(xs), length))
+
+
+def _slice(path: str, xs: Sequence[int], length: int = _L) -> Cell:
+    """A subcell's own drawing's finished cell, at `path` in `top`, of a
+    dummy's finger at each of `xs`."""
+    sub = Cell(f"top/{path}")
+    _dummy_fingers(sub, xs, length)
+    sub.subcell = True
+    sub.freeze()
+    return sub
+
+
+class FlattenedDummiesTest(unittest.TestCase):
+    """A subcell's dummies, once its placer flattens it, joined to the
+    placer's of the same nets and size, at any depth, so that the cell
+    reports one a set of nets and a size, by which the fingers' recognition,
+    which the matching test, the tap distance and the tap contacts read,
+    tells their fingers apart."""
+
+    def _recognised(self, top: Cell) -> list[str]:
+        """The device of each finger of `top`, finished, from the left."""
+        top.freeze()
+        package = circuit_pb2.Package(modules=[circuit_pb2.Module(name="top")])
+        found = fingers_lib.fingers(top, package)
+        self.assertTrue(all(f.dummy for f in found))
+        return [f.device for f in sorted(found, key=lambda f: f.channel.x0)]
+
+    def test_two_subcells_dummies_of_one_kind_are_one(self) -> None:
+        # Each slice's row reports its dummy, of one size on vss: in the
+        # block, one dummy of their fingers, which the recognition finds.
+        top = Cell("top")
+        top.place("a", _slice("a", [0]))
+        top.place("b", _slice("b", [0, 2000])).move(4000, 0)
+        subcells_lib.flatten(top, circuit_pb2.Module())
+        self.assertEqual(
+            [(d.name, d.mosfet.fingers) for d in top.dummies], [("dummy1", 3)]
+        )
+        self.assertEqual(self._recognised(top), ["dummy1"] * 3)
+
+    def test_the_placers_own_dummy_takes_its_subcells(self) -> None:
+        # The block's own rows' dummy, dummy1, takes the slice's fingers, of
+        # its kind, under its own name.
+        top = Cell("top")
+        _dummy_fingers(top, [-4000])
+        top.place("a", _slice("a", [0]))
+        subcells_lib.flatten(top, circuit_pb2.Module())
+        self.assertEqual(
+            [(d.name, d.mosfet.fingers) for d in top.dummies], [("dummy1", 2)]
+        )
+        self.assertEqual(self._recognised(top), ["dummy1"] * 2)
+
+    def test_dummies_of_two_sizes_stay_two(self) -> None:
+        # The second slice's gates are twice as long: its dummy is another,
+        # renamed after the first, and the recognition tells their fingers
+        # apart by their size.
+        top = Cell("top")
+        top.place("a", _slice("a", [0]))
+        top.place("b", _slice("b", [0], length=2 * _L)).move(4000, 0)
+        subcells_lib.flatten(top, circuit_pb2.Module())
+        self.assertEqual(
+            [(d.name, d.mosfet.length_nm, d.mosfet.fingers) for d in top.dummies],
+            [("dummy1", _L, 1), ("dummy2", 2 * _L, 1)],
+        )
+        self.assertEqual(self._recognised(top), ["dummy1", "dummy2"])
+
+    def test_a_dummy_two_levels_down_joins_the_blocks(self) -> None:
+        # `inner`'s dummy joins `outer`'s at outer's flatten, and theirs the
+        # block's at the block's: one dummy of all their fingers.
+        outer = Cell("top/outer")
+        _dummy_fingers(outer, [0])
+        outer.place("inner", _slice("outer/inner", [0])).move(2000, 0)
+        subcells_lib.flatten(outer, circuit_pb2.Module())
+        outer.subcell = True
+        outer.freeze()
+        self.assertEqual(
+            [(d.name, d.mosfet.fingers) for d in outer.dummies], [("dummy1", 2)]
+        )
+        top = Cell("top")
+        _dummy_fingers(top, [-4000])
+        top.place("outer", outer)
+        subcells_lib.flatten(top, circuit_pb2.Module())
+        self.assertEqual(
+            [(d.name, d.mosfet.fingers) for d in top.dummies], [("dummy1", 3)]
+        )
+        self.assertEqual(self._recognised(top), ["dummy1"] * 3)
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("ca"), inout("cb")])

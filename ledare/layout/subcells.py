@@ -16,7 +16,11 @@ record of a drawing takes it, never by where it stands or how it is named:
   the blocks that it places, where it stood;
 - not its pins, its open layers, whether it is drawn top to bottom, nor the
   edges at which it abuts: claims to its placer, which the placer answered;
-- its dummies, renamed after the placer's own, against the whole module;
+- its dummies, each joined to the placer's of the same nets and size, its
+  fingers added, as one drawing's rows gather theirs, so that the cell
+  reports one dummy a set of nets and a size, by which the fingers'
+  recognition tells them apart; a dummy that the placer has none like
+  renamed after the placer's own, against the whole module;
 - its records of geometry, G13's findings and outcomes and the end pads'
   outcomes, where it stood, an outcome marked with its scope, one outcome
   an end, a cut's on a metal along a direction: the placer's, where its
@@ -96,9 +100,21 @@ def _name(instance: Instance) -> str:
     return instance.name
 
 
+def _dummy_key(mosfet: circuit_pb2.Mosfet) -> bytes:
+    """What makes two dummies one: their MOSFETs but their fingers, their
+    nets, cell, class, polarity and size, as the rows gather them
+    (rows/native.rs, `gathered`)."""
+    key = circuit_pb2.Mosfet()
+    key.CopyFrom(mosfet)
+    key.ClearField("fingers")
+    return key.SerializeToString(deterministic=True)
+
+
 def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
     """The subcell placed as `instance` in `cell` moved into it, as
-    `flatten` says, its dummies numbered by `numbers`."""
+    `flatten` says: each of its dummies joined to `cell`'s of the same key
+    (`_dummy_key`), its fingers added, or, of a key that `cell` has none
+    of, numbered by `numbers`."""
     sub = instance.cell
     t = instance.transform
     path = instance.name
@@ -123,6 +139,17 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
         cell.place(child.name, child.cell).transform = child.transform.then(t)
     counter = iter(numbers)
     for device in sub.dummies:
+        same = next(
+            (
+                d
+                for d in cell.dummies
+                if _dummy_key(d.mosfet) == _dummy_key(device.mosfet)
+            ),
+            None,
+        )
+        if same is not None:
+            same.mosfet.fingers += device.mosfet.fingers
+            continue
         renamed = circuit_pb2.Device()
         renamed.CopyFrom(device)
         renamed.name = f"dummy{next(counter)}"

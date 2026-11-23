@@ -650,7 +650,7 @@ PDK.
 | -- | -- |
 | Shapes, its real children's placements, its scopes | moved by its transform |
 | Pins, layers left open, top-to-bottom orders, abutting edges | dropped: claims to its placer |
-| Dummies | renamed after the placer's own, against the whole module |
+| Dummies | joined to the placer's of the same nets and size, their fingers added, as one drawing's rows gather theirs; one of another kind renamed after the placer's own, against the whole module |
 | Named cuts, the G13 lines and outcomes, the end pads' outcomes | moved: facts of geometry; each name, and each `at` that names it, qualified by its def, as two defs may reuse a local via label, by which the redundant cuts' reasons are keyed |
 | `single_cuts` and `no_end_pads` without `at` | scoped to the subcell's own cuts on the net; the block's net-wide waivers don't cover them either |
 | Transistor rows, tap rows, guard rings, least rows and widths, gaps alike, single-cut nets | kept in its frame, the subcell's path, transform and box; a ring reported as `<path>/<name>` |
