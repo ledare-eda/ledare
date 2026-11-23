@@ -96,9 +96,29 @@ fn planned(
         let _ = writeln!(shown, "{}", path.display());
     }
     for (level, part) in &found.subcells {
+        // The call that a part records, its function and its arguments,
+        // where it has some: none for a function of no parameters.
+        let called = if part.function.is_empty() {
+            String::new()
+        } else {
+            let arguments: Vec<String> = (part.arguments.iter())
+                .map(|argument| {
+                    let value = match argument.value.as_option().and_then(|v| v.kind.as_ref()) {
+                        Some(kind) => format!("{kind:?}"),
+                        None => "unset".to_string(),
+                    };
+                    match argument.name.as_str() {
+                        "" => value,
+                        name => format!("{name}={value}"),
+                    }
+                })
+                .collect();
+            format!(", calls {} with [{}]", part.function, arguments.join(", "))
+        };
         let _ = writeln!(
             shown,
-            "level {level}: {}: devices {:?}, instances {:?}, subcells {:?}, ports {:?}, axis {}",
+            "level {level}: {}: devices {:?}, instances {:?}, subcells {:?}, ports {:?}, axis \
+             {}{called}",
             part.name, part.devices, part.instances, part.subcells, part.ports, part.axis
         );
     }

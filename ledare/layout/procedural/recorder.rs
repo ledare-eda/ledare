@@ -18,6 +18,7 @@ use rows::native::{Native, StatedGap};
 use statements::Stated;
 use statements_rust_proto::ledare::{Statement, Statements, TwoCuts, statement, two_cuts};
 
+use crate::calls::Called;
 use crate::host::Outputs;
 use crate::stating::two_cuts;
 use crate::things::{Axis, Routing, origin};
@@ -37,9 +38,10 @@ pub(crate) struct Declared {
     pub place: Place,
     /// Whether `place_rows` took it.
     pub taken: bool,
-    /// Of a row of cells that places a subcell, the subcell's name, its
-    /// function's, which its declaration places as its one instance.
-    pub subcell: Option<String>,
+    /// Of a row of cells that places a subcell, its call (`Called`), whose
+    /// cut's name, its function's with its arguments, its declaration
+    /// places as its one instance.
+    pub subcell: Option<Called>,
 }
 
 /// A gap between two rows as its word stated it, which states nothing

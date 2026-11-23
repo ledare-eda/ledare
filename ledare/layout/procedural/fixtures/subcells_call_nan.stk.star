@@ -1,0 +1,15 @@
+"""A subcell called with a float that isn't finite, NaN, which equals
+nothing, its own replay's value not either: refused at `subcell`.
+"""
+
+def tail(scale):
+    """M0 over its tap.
+
+    Args:
+      scale: a float.
+    """
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+
+def layout():
+    """The tail's call."""
+    place_rows([cells("tails", subcell(tail, float("nan")))])

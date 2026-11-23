@@ -1,7 +1,8 @@
 //! The values that the layout's host gives a script, of its own types
 //! beside the parameters' that every host gives (`procedural_host`): a
-//! row's, a gap's and a frame's, which `place_rows` takes; a half of a row of cells
-//! and a set of its pins, which `meet` takes; and the PDK's rules, whose
+//! row's, a gap's and a frame's, which `place_rows` takes; a subcell's
+//! call, which `cells` takes; a half of a row of cells and a set of its
+//! pins, which `meet` takes; and the PDK's rules, whose
 //! methods are `rules.rs`' (proposals/done/procedural_layouts.md, "The
 //! interpreter"). Each holds Rust data, which a word reads back by
 //! downcasting the value that it is given, and lives on the module's heap.
@@ -14,7 +15,11 @@ use allocative::Allocative;
 use rows::declarations::Half;
 use starlark::starlark_simple_value;
 use starlark::values::starlark_value;
-use starlark::values::{NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue};
+use starlark::values::{
+    Heap, NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue, Value,
+};
+
+use crate::calls::Called;
 
 /// A row, as its word gives it: it states nothing until `place_rows`
 /// takes it.
@@ -86,6 +91,37 @@ impl fmt::Display for FrameValue {
 
 #[starlark_value(type = "frame")]
 impl<'v> StarlarkValue<'v> for FrameValue {}
+
+/// A subcell's call, as `subcell(fn, ...)` gives it, which a row of cells
+/// places (`cells`): its function bound to its arguments, a cut of its own,
+/// whose name, `slice(1)`, is its `name`, by which `mirrored` and `turned`
+/// name its cell.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct SubcellValue(pub Called);
+
+starlark_simple_value!(SubcellValue);
+
+impl fmt::Display for SubcellValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<subcell {}>", self.0.name)
+    }
+}
+
+#[starlark_value(type = "subcell")]
+impl<'v> StarlarkValue<'v> for SubcellValue {
+    fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
+        (attribute == "name").then(|| heap.alloc(self.0.name.as_str()))
+    }
+
+    fn has_attr(&self, attribute: &str, _heap: Heap<'v>) -> bool {
+        attribute == "name"
+    }
+
+    fn dir_attr(&self) -> Vec<String> {
+        vec!["name".to_string()]
+    }
+}
 
 /// A half of a mirrored row, as `left(row)` and `right(row)` give it, which
 /// `contact_set` takes in place of a whole row (Stick's halves).

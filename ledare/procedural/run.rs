@@ -15,12 +15,13 @@ use starlark::any::{AnyLifetime, ProvidesStaticType};
 use starlark::codemap::Span;
 use starlark::environment::{Globals, GlobalsBuilder, Module};
 use starlark::eval::Evaluator;
-use starlark::syntax::ast::{AstStmt, Stmt};
+use starlark::syntax::ast::{AstNoPayload, AstStmt, DefP, ParameterP, Stmt};
 use starlark::syntax::{AstModule, Dialect, DialectTypes};
 use starlark::values::dict::DictRef;
 use starlark::values::function::FUNCTION_TYPE;
 use starlark::values::{Value, ValueLike};
 
+use crate::calls::{Calling, Parameter};
 use crate::diagnostic::Diagnostic;
 use crate::place::Place;
 use crate::program::ProgramWord;
@@ -86,8 +87,8 @@ impl std::error::Error for Refused {}
 
 /// A function that the script's top level defines by a `def` of its own,
 /// the one binding of its name in the module, as the script's text states
-/// it: its name, the place of the name in the `def`, and the text of its
-/// parameters, None where it takes none.
+/// it: its name, the place of the name in the `def`, the text of its
+/// parameters, None where it takes none, and the parameters themselves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Defined {
     /// Its name.
@@ -96,6 +97,9 @@ pub struct Defined {
     pub at: Place,
     /// The text of its parameters, `a, b = 1`, None where it takes none.
     pub parameters: Option<String>,
+    /// Its parameters, in their order, which a call's arguments bind to
+    /// (`calls::bind`).
+    pub signature: Vec<Parameter>,
 }
 
 /// What a value that a word takes as a function is, as a host tells a
@@ -287,7 +291,42 @@ pub fn evaluate_calling<'a>(
     entry: &str,
     max_steps: u64,
 ) -> (Result<(), Diagnostic>, u64) {
+    let entry = Entry {
+        function: entry,
+        arguments: None,
+    };
     run(script, host_words, state, Some(entry), max_steps)
+}
+
+/// Evaluates `script` as [`evaluate_calling`] does, but calls the function
+/// of `calling` with its arguments, as a host calls a function of the
+/// script's own that the script gave it with arguments, as the layout's
+/// host calls a subcell's (`calls::Calling`): the module's own `def` at its
+/// top level, of any parameters, which Starlark binds the arguments to.
+/// Refuses, before the top level runs, a script that defines no such
+/// function or binds its name otherwise than by that `def`; and, once it has
+/// run, one that returns a value.
+pub fn evaluate_call<'a>(
+    script: &'a Script,
+    host_words: fn(&mut GlobalsBuilder),
+    state: &'a dyn AnyLifetime<'a>,
+    calling: &Calling,
+    max_steps: u64,
+) -> (Result<(), Diagnostic>, u64) {
+    let entry = Entry {
+        function: &calling.function,
+        arguments: Some(calling),
+    };
+    run(script, host_words, state, Some(entry), max_steps)
+}
+
+/// The function that a run calls once the script's top level has run: the
+/// script's program, of no parameters, called with none; or a function
+/// that a host calls with the arguments of a call ([`evaluate_call`]).
+#[derive(Clone, Copy)]
+struct Entry<'e> {
+    function: &'e str,
+    arguments: Option<&'e Calling>,
 }
 
 /// The bytes of the script that `span` covers.
@@ -296,15 +335,33 @@ fn bytes(span: Span) -> Range<usize> {
 }
 
 /// A binding of a name by the module's top level: a `def` of the top level
-/// itself, its name's bytes and its parameters', None where it has none; or
-/// any other, an assignment, a loop's variable or a `def` within an `if` or
-/// a `for`, at its bytes.
+/// itself, its name's bytes and its parameters', None where it has none,
+/// and the parameters; or any other, an assignment, a loop's variable or a
+/// `def` within an `if` or a `for`, at its bytes.
 enum Binding {
     Def {
         name: Range<usize>,
         parameters: Option<Range<usize>>,
+        signature: Vec<Parameter>,
     },
     Other(Range<usize>),
+}
+
+/// The parameters of `def`, as its text states them.
+fn signature_of(def: &DefP<AstNoPayload>) -> Vec<Parameter> {
+    def.params
+        .iter()
+        .map(|parameter| match &parameter.node {
+            ParameterP::Normal(name, _, default) => Parameter::Normal {
+                name: name.node.ident.clone(),
+                default: default.is_some(),
+            },
+            ParameterP::Slash => Parameter::Slash,
+            ParameterP::NoArgs => Parameter::NoArgs,
+            ParameterP::Args(name, _) => Parameter::Args(name.node.ident.clone()),
+            ParameterP::KwArgs(name, _) => Parameter::KwArgs(name.node.ident.clone()),
+        })
+        .collect()
 }
 
 /// The bindings of names that `statement` makes in the module's scope, each
@@ -332,6 +389,7 @@ fn bindings(statement: &AstStmt, direct: bool, found: &mut Vec<(String, Binding)
                         }
                         _ => None,
                     },
+                    signature: signature_of(def),
                 }
             } else {
                 Binding::Other(name)
@@ -371,6 +429,7 @@ fn defined_in(text: &str, found: &[(String, Binding)]) -> Vec<Defined> {
             Binding::Def {
                 name: at,
                 parameters,
+                signature,
             } => Some(Defined {
                 name: name.clone(),
                 at: Place {
@@ -378,6 +437,7 @@ fn defined_in(text: &str, found: &[(String, Binding)]) -> Vec<Defined> {
                     callers: Vec::new(),
                 },
                 parameters: parameters.clone().map(|range| text[range].to_string()),
+                signature: signature.clone(),
             }),
             Binding::Other(_) => None,
         })
@@ -443,9 +503,16 @@ pub fn function_of<'v>(eval: &Evaluator<'v, '_, '_>, value: Value<'v>) -> Functi
 /// `found`, the bindings of its module's scope (`bindings`): refused where
 /// the module binds no `entry`, binds it otherwise than by one `def` of its
 /// top level, at the first such binding, or where that `def` takes
-/// parameters, at its signature.
-fn program_form(text: &str, found: &[(String, Binding)], entry: &str) -> Result<(), Diagnostic> {
-    let form = format!("`def {entry}():`, a function of no parameters, which the host calls");
+/// parameters, at its signature, but where the host calls it with the
+/// arguments of a call ([`evaluate_call`]), which Starlark binds.
+fn program_form(text: &str, found: &[(String, Binding)], entry: Entry) -> Result<(), Diagnostic> {
+    let called = entry.arguments.is_some();
+    let entry = entry.function;
+    let form = if called {
+        format!("`def {entry}(...):`, which the host calls with the arguments that it was given")
+    } else {
+        format!("`def {entry}():`, a function of no parameters, which the host calls")
+    };
     let at = |call: Range<usize>, message: String| {
         Diagnostic::at(
             &Place {
@@ -478,9 +545,10 @@ fn program_form(text: &str, found: &[(String, Binding)], entry: &str) -> Result<
             Some(Binding::Def {
                 name,
                 parameters: Some(parameters),
+                ..
             }),
             None,
-        ) => Err(at(
+        ) if !called => Err(at(
             name.start..parameters.end,
             format!(
                 "`{entry}` takes parameters, `{entry}({})`: the host calls the script's program \
@@ -517,25 +585,48 @@ fn own_functions(
 
 /// Calls `entry`, the script's program, of the module that `eval`
 /// evaluates, whose top level has run and whose form `program_form` has
-/// checked, with no arguments, its top level done: found by its name
-/// whatever its visibility, as the module's top level reads it, and
-/// refused, at no place of the script's, where it returns a value.
+/// checked, with no arguments, or a function with the arguments of a call
+/// ([`evaluate_call`]), its top level done: found by its name whatever its
+/// visibility, as the module's top level reads it, and refused, at no place
+/// of the script's, where it returns a value.
 fn call_entry<'v>(
     eval: &mut Evaluator<'v, '_, '_>,
     globals: &Globals,
     host: &Host,
-    entry: &str,
+    entry: Entry,
 ) -> starlark::Result<()> {
     // `Module::get` sees the module's exported names alone, so the name is
     // read as the module's own code reads it.
-    let name = AstModule::parse("<program>", entry.to_string(), &dialect())?;
+    let name = AstModule::parse("<program>", entry.function.to_string(), &dialect())?;
     let function = eval.eval_module(name, globals)?;
     host.top_level.set(false);
-    let returned = eval.eval_function(function, &[], &[])?;
+    let heap = eval.heap();
+    let (positional, named): (Vec<Value>, Vec<(&str, Value)>) = match entry.arguments {
+        None => (Vec::new(), Vec::new()),
+        Some(calling) => (
+            calling
+                .positional
+                .iter()
+                .map(|value| value.alloc(heap))
+                .collect(),
+            (calling.named.iter())
+                .map(|(name, value)| (name.as_str(), value.alloc(heap)))
+                .collect(),
+        ),
+    };
+    let returned = eval.eval_function(function, &positional, &named)?;
     if !returned.is_none() {
+        let call = match entry.arguments {
+            None => format!("{}()", entry.function),
+            Some(calling) => calling.repr(),
+        };
+        let what = match entry.arguments {
+            None => "the script's program returns None",
+            Some(_) => "a function that the host calls returns None",
+        };
         return Err(host.refuse(Diagnostic::nowhere(format!(
-            "`{entry}()` returns {}: the script's program returns None, as the host reads what \
-             its words recorded, not what it returns",
+            "`{call}` returns {}: {what}, as the host reads what its words recorded, not what it \
+             returns",
             described(returned)
         ))));
     }
@@ -548,7 +639,7 @@ fn run<'a>(
     script: &'a Script,
     host_words: fn(&mut GlobalsBuilder),
     state: &'a dyn AnyLifetime<'a>,
-    entry: Option<&str>,
+    entry: Option<Entry>,
     max_steps: u64,
 ) -> (Result<(), Diagnostic>, u64) {
     let ast = match AstModule::parse(&script.path, script.text.clone(), &dialect()) {

@@ -1,0 +1,32 @@
+"""A call given values that a script writes as its function's defaults are
+written, but that are other values: a float that its default's text rounds
+to, and True beside the default 1. Neither binds as left out, so its own
+run sees each exactly, its row named after what it saw.
+"""
+
+def tail(scale = 1e30, unit = 1):
+    """M0 over its tap, its row named after its arguments' values.
+
+    Args:
+      scale: a float.
+      unit: an int, or another value.
+    """
+    seen = "exact" if scale != 1e30 else "rounded"
+    name = "tail_%s_%s" % (seen, type(unit))
+    place_rows([row(name, "M0", sd = "up"), rail("ground", "vss")])
+    for pin in gate(name, "bias"):
+        export("bias", pin)
+    for pin in contacts(name, "tail"):
+        export("tail", pin)
+    export("vss", terminal("ground_pin", source = "ground.rail"))
+
+def layout():
+    """The block's rows, the tail's call's row of cells among them."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        cells("tails", subcell(tail, 1.0000000000000002e30, True)),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+    ])

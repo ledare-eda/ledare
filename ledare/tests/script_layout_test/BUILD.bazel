@@ -813,6 +813,39 @@ ledare_block(
     deps = [":drawn_py_pb2"],
 )
 
+# Ledare's fixture of a script's subcells that are calls of functions with
+# arguments (sliced.stk.star; procedural_layouts.md, "Subcells"): three
+# transistors, each drawn by `unit(i)`, Mi over its tap, placed by
+# `slice(i)`, which the block's own layout places three times, one above the
+# other, the middle one mirrored, joining their grounds' pins on m4. Each
+# call is a cut of its own, named after its function and its arguments,
+# `slice(1)`, which its build draws by a chain of its own at its level, two
+# levels deep, three subcells at each, and its checks, DRC and LVS among
+# them, read the flat cell.
+ledare_block(
+    name = "sliced",
+    srcs = [
+        "sliced.py",
+    ],
+    exceptions = "exceptions.txtpb",
+    generator = "sliced:sliced",
+    layout = "sliced.stk.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "sliced.spec",
+        types = [],
+    ),
+    subcell_depth = 2,
+    deps = [":drawn_py_pb2"],
+)
+
 # Each block drawn in the test's process, as a sweep draws it, each level's
 # subcells first, the deepest first, and then the block (`ScriptLayout`,
 # `drawn_with_subcells`), at the depth that its reference gives; and its
@@ -827,7 +860,7 @@ ledare_block(
             "sky130A",
         ],
     )
-    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter")
+    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter", "sliced")
 ]
 
 [
@@ -849,7 +882,7 @@ ledare_block(
             "@rules_python//python/runfiles",
         ],
     )
-    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter")
+    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter", "sliced")
 ]
 
 # What drawn_nested's `name` returns of its script: its depth of 2, which

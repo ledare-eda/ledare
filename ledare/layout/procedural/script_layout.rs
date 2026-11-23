@@ -17,7 +17,7 @@
 //! 1. **the plan**, `--plan=<dir>`, which writes, in place of the outputs,
 //!    each subcell's part and its calls at its level, as
 //!    `stick_declarations --subcells` writes a diagram's,
-//!    `<dir>/level_<k>/<def>/part.binpb` and an empty `call.<callee>` for
+//!    `<dir>/level_<k>/<subcell>/part.binpb` and an empty `call.<callee>` for
 //!    each subcell that it places, which stands at the level below; given
 //!    the block's `--subcell-depth`, 1 where it is left out, beyond which a
 //!    placing is refused; and, given `--parts=<dir>`, level 1's parts

@@ -178,7 +178,10 @@ def _subcells_of(directory, level):
     `directory` is the front end's directory of the subcells, as a
     `map_directory` template sees it, whose files stand at
     `level_<level>/<def>/<file>` (ledare/layout/stick/expansion/
-    stick_declarations.rs); a level that no subcell reaches has none.
+    stick_declarations.rs), or a script's plan's, at the name of each
+    call's cut, `level_<level>/slice(1)/<file>` (procedural_layouts.md,
+    "Subcells"), which holds no `/`, `|` or `%`; a level that no subcell
+    reaches has none.
 
     Args:
       directory: The template's input directory.

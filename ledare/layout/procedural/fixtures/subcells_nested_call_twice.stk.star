@@ -1,0 +1,22 @@
+"""A call placed by two layouts, the block's own and a subcell's, refused
+in the plan at the second placing, naming the first's line.
+"""
+
+def tail(device):
+    """`device` over its tap.
+
+    Args:
+      device: the transistor.
+    """
+    place_rows([row("tail", device, sd = "up"), rail("ground", "vss")])
+
+def outer():
+    """The tail's call, placed again."""
+    place_rows([cells("tails", subcell(tail, "M0"))])
+
+def layout():
+    """The tail's call and `outer`, which places it too."""
+    place_rows([
+        cells("tails", subcell(tail, "M0")),
+        cells("outers", outer),
+    ])
