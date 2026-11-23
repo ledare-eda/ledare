@@ -54,6 +54,7 @@ pub(crate) fn row_kind(row: &Native) -> &'static str {
     match row {
         Native::Resistors(_) => "row of resistors",
         Native::Capacitors(_) => "row of a capacitor",
+        Native::CapacitorUnits(_) => "row of capacitor units",
         Native::Cell(CellRow::Taps(_)) => "row of taps",
         Native::Cell(CellRow::Transistors(_)) => "row of transistors",
         Native::Instances(_) => "row of cells",

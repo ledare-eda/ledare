@@ -1061,12 +1061,10 @@ class MisuseTest(unittest.TestCase):
             '    row("MN2", sd="down", name="driver"),  # frames[1].rows[3]\n'
             '    tap("vss", name="ground2"),  # frames[1].rows[4]',
         )
-        # A problem of a frame's rows as a whole is the frame's, by its name.
-        alone = native.frame(
-            "compensation",
-            native.capacitors("CC", name="cc", contacts="left"),
-            tap("vss", name="ground2"),
-        )
+        # A problem of a frame's rows as a whole is the frame's, by its name:
+        # a frame of tap rows alone, which stand beside no transistor and no
+        # passive row.
+        alone = native.frame("compensation", tap("vss", name="ground2"))
         with self.assertRaises(DeclarationError) as raised:
             testing.place_frames(
                 tech,
@@ -1084,8 +1082,7 @@ class MisuseTest(unittest.TestCase):
             "schematic's MOSFETs in rows\n"
             "\n"
             "Rows of frame('compensation', ...):\n"
-            "    capacitors('CC', name='cc', contacts='left'),  # frames[1].rows[0]\n"
-            '    tap("vss", name="ground2"),  # frames[1].rows[1]',
+            '    tap("vss", name="ground2"),  # frames[1].rows[0]',
         )
 
     def test_what_a_frame_refuses(self) -> None:

@@ -42,6 +42,7 @@ from ledare.layout.rows import _placement
 from ledare.layout.rows.declarations import Taps, Transistors
 from ledare.layout.rows.facing import Facing
 from ledare.layout.rows.native import (
+    CapacitorUnits,
     Instances,
     MosRow,
     NativeContact,
@@ -532,6 +533,14 @@ def _resistors() -> Iterator[tuple[Resistors]]:
             yield (Resistors(left, None, "r"),)
             right = tuple(f"{name}'" for name in left)
             yield (Resistors(left, right, "r", flipped=left[:1]),)
+
+
+def _capacitor_units() -> Iterator[tuple[CapacitorUnits]]:
+    for count in range(1, 4):
+        for places in itertools.product([*_NAMES[:4], "-"], repeat=count):
+            if all(p == "-" for p in places):
+                continue
+            yield (CapacitorUnits(places, "u", "down"),)
 
 
 def _instances() -> Iterator[tuple[Instances]]:
@@ -1026,6 +1035,11 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
         _instances,
         lambda r, f: _equal(f, list(r.names)),
     ),
+    "rows::declarations::CapacitorUnits::names": (
+        "CapacitorUnits.names",
+        _capacitor_units,
+        lambda r, f: _equal(f, list(r.names)),
+    ),
     "rows::declarations::Taps::on": ("Taps(net, source=None)", _nets, _taps_fields),
     "rows::native::Contact::obstacle": (
         "NativeContact.obstacle",
@@ -1142,7 +1156,7 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (74 methods, 30,536,979 calls). Six comparison
+# Per-method visit inventory (75 methods, 30,537,131 calls). Six comparison
 # methods replace LARGE pairs with complete order/conversion corpora; touches
 # retains its original random pairs. Every other path retains its old count.
 VISITS = {
@@ -1218,6 +1232,7 @@ VISITS = {
     "rows::declarations::Transistors::names": 340,
     "rows::declarations::Resistors::names": 312,
     "rows::declarations::Instances::names": 468,
+    "rows::declarations::CapacitorUnits::names": 152,
     "rows::declarations::Taps::on": 12,
     "devices::mos::Group::flip": 48,
 }
@@ -1600,8 +1615,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 30_536_979)
-        self.assertEqual(len(counts), 74)
+        self.assertEqual(sum(counts.values()), 30_537_131)
+        self.assertEqual(len(counts), 75)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,

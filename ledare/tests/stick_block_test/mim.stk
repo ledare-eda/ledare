@@ -5,24 +5,18 @@ layout(
         frame(
             columns = [
                 a_col := column("a", layer = top, to = ["top", "bottom"], pin = True),
-                left_end(cap, gate_tie, dummy, tie),
-                right_end(cap, gate_tie, dummy, tie),
-                s_col := column("s"),
+                left_end(cap, tie),
+                right_end(cap, tie),
                 b_col := column("b", layer = top, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 cap := capacitors("C1", contacts = "right"),
-                gate_tie := rail("s", gate(dummy, "s"), s_col),
-                dummy := row("M1", sd = "down"),
-                tie := rail("s", contacts(dummy, "s"), s_col, pin = True),
+                tie := rail("s", pin = True),
             ],
             straps = [
                 strap("a", a_col, contacts(cap, "a"), layer = top),
                 strap("b", contacts(cap, "b"), b_col, layer = top),
             ],
         ),
-    ],
-    statements = [
-        single_cuts(["s"]),
     ],
 )

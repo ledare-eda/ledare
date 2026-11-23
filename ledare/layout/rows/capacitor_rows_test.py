@@ -68,7 +68,13 @@ def _place(
 ) -> native.NativeRows:
     mosfets, resistors, capacitors = _block(tech.pdk, multiplier)
     return testing.place(
-        tech, rows, mosfets, resistors=resistors, capacitors=capacitors, gaps=gaps
+        tech,
+        rows,
+        mosfets,
+        resistors=resistors,
+        capacitors=capacitors,
+        gaps=gaps,
+        grounds=("vss",),
     )
 
 
@@ -401,11 +407,10 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(message=message):
                 with self.assertRaisesRegex(RowsError, message):
                     _place(tech, rows)
-        # A tap row with no transistors is no more placed beside a capacitor:
-        # a problem of the rows as a whole, which the error lists, the
-        # capacitor's row among them.
+        # Tap rows alone, with no transistors and no passive row: a problem
+        # of the rows as a whole, which the error lists.
         with self.assertRaises(DeclarationError) as raised:
-            _place(tech, (cc, tap("vss", name="ground")))
+            _place(tech, (tap("vss", name="ground"),))
         self.assertEqual([p.path for p in raised.exception.problems], [""])
         self.assertEqual(
             str(raised.exception),
@@ -413,9 +418,33 @@ class PlacementTest(unittest.TestCase):
             "MOSFETs in rows\n"
             "\n"
             "Rows:\n"
-            "    capacitors('CC', name='cc', contacts='left'),  # rows[0]\n"
-            '    tap("vss", name="ground"),  # rows[1]',
+            '    tap("vss", name="ground"),  # rows[0]',
         )
+
+    def test_a_tap_row_beside_a_capacitor_alone_ties_the_substrate(self) -> None:
+        """A tap row on a ground port that no transistor has as its bulk,
+        among passive rows alone, is a substrate tie, which spans them
+        (decisions/rows.md, "Taps are rows.")."""
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                (rules,) = tech.rules.capacitors
+                cc = native.capacitors("CC", name="cc", contacts="left")
+                result = _place(tech, (cc, tap("vss", name="ground")))
+                placed, ground = result.rows
+                assert ground.rail is not None
+                self.assertEqual(ground.rail.shape.net, "vss")
+                self.assertGreaterEqual(
+                    placed.envelope.y0 - ground.envelope.y1, rules.space_nm
+                )
+                for spans in (ground.active, ground.rail.shape.rect):
+                    self.assertLessEqual(spans.x0, placed.envelope.x0)
+                    self.assertGreaterEqual(spans.x1, placed.envelope.x1)
+                # One on a net of no ground is refused, as among transistors.
+                with self.assertRaisesRegex(
+                    DeclarationError, "vdd is the bulk of no transistor in the rows"
+                ):
+                    _place(tech, (cc, tap("vdd", name="top")))
 
     def test_a_rows_refusals_stand_after_its_line(self) -> None:
         """A row of a capacitor records the line that wrote it, as a row

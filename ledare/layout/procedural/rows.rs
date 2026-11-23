@@ -992,7 +992,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 kind: match native {
                     Native::Cell(CellRow::Transistors(_)) => RowKind::Transistors,
                     Native::Resistors(_) => RowKind::Resistors,
-                    Native::Capacitors(_) => RowKind::Capacitors,
+                    Native::Capacitors(_) | Native::CapacitorUnits(_) => RowKind::Capacitors,
                     // Of any other, a row of taps, as techniques.py's
                     // `row_kind` reads it: a row of cells among them, and
                     // an item of no declaration, which no word declares.

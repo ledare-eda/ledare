@@ -19,11 +19,11 @@
 //! transistors or taps, nor to another butted row; and each guard ring's
 //! taps around rows on its net, or around one ring alone.
 //!
-//! Native placement's passive rows, of resistors or of a capacitor, and
-//! its rows of cells, which aren't among the rows here, are outside wells,
-//! as NMOS rows are, and so end a well's run where they stand (`breaks`).
-//! Beside a row of cells, rows of no transistors are no problem: each of
-//! their tap rows is a substrate tie.
+//! Native placement's passive rows, of resistors, of a capacitor or of
+//! capacitor units, and its rows of cells, which aren't among the rows
+//! here, are outside wells, as NMOS rows are, and so end a well's run where
+//! they stand (`breaks`). Beside a passive row or a row of cells, rows of no
+//! transistors are no problem: each of their tap rows is a substrate tie.
 //!
 //! The taps and bulks are checked only once every row names devices, a
 //! mirrored row as many on each side, all core MOSFETs of the schematic, a
@@ -126,8 +126,8 @@ fn once<'a>(names: impl Iterator<Item = &'a String>) -> Vec<&'a String> {
 /// reach only the rows in their well, and a substrate tap the NMOS rows
 /// across them.
 ///
-/// `cells` says that the rows stand beside a row of cells, whose blocks'
-/// own rows a tap row may stand beside as a substrate tie: then rows of no
+/// `cells` says that the rows stand beside a passive row or a row of cells,
+/// which a tap row may stand beside as a substrate tie: then rows of no
 /// transistors are no problem, and each tap row of theirs is checked as a
 /// tie (decisions/rows.md, "Taps are rows.").
 pub fn native_problems(

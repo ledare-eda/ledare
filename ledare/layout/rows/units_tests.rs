@@ -1,0 +1,627 @@
+//! A row of capacitor units, drawn and placed: its leg, by each PDK's
+//! figures; its pitch, its places and its terminals; its turned units, the
+//! leg on the row's side whatever the turn; its refusals, of a leg shorter
+//! than the least among them; and among the rows, its bound and its
+//! spaces, the plates that it counts, the counts and turns that the rows
+//! taken together must keep, and a tap row beside passive rows alone, a
+//! substrate tie that spans them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use tech::LeastRows;
+
+use super::*;
+use crate::checking::Devices;
+use crate::declarations::{CapacitorUnits, Capacitors, CellRow, Taps};
+use crate::fixtures::tech;
+use crate::instances::Children;
+use crate::native::{self, Failure, Given, Native, Placement};
+use crate::text::Value;
+
+const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
+
+/// Each placement's own digest, so that none lends another its measures.
+static PLACED: AtomicU64 = AtomicU64::new(0);
+
+/// The schematic's capacitors, of `tech`'s MIM class: C1 and C2, 5 by 5
+/// um, two units each, from `top` to `b1` and `b2`; CL, 5 um wide and 8 um
+/// long, two units, from `top` to `bl`; and CS, 5 by 5 um, one unit, from
+/// `top` to `bs`.
+fn capacitors(tech: &Tech) -> BTreeMap<String, Capacitor> {
+    let cell = tech.pdk().layout.capacitors[0].cell.clone();
+    let capacitor = |b: &str, length: i64, multiplier: i64| Capacitor {
+        a: "top".into(),
+        b: b.into(),
+        cell: cell.clone(),
+        width: 5000,
+        length,
+        multiplier,
+    };
+    BTreeMap::from([
+        ("C1".to_string(), capacitor("b1", 5000, 2)),
+        ("C2".to_string(), capacitor("b2", 5000, 2)),
+        ("CL".to_string(), capacitor("bl", 8000, 2)),
+        ("CS".to_string(), capacitor("bs", 5000, 1)),
+    ])
+}
+
+/// A row of units named `name`, of `pattern`, its legs on `legs`, turning
+/// `turned`.
+fn units(name: &str, pattern: &str, legs: &str, turned: &[(&str, i64)]) -> CapacitorUnits {
+    CapacitorUnits {
+        places: pattern.split_whitespace().map(str::to_string).collect(),
+        name: Value::from(name),
+        legs: Value::from(legs),
+        turned: turned.iter().map(|(n, a)| (n.to_string(), *a)).collect(),
+        source: Some("units.stk.star:7".into()),
+    }
+}
+
+fn tap(name: &str, net: &str) -> Native {
+    Native::Cell(CellRow::Taps(Taps {
+        name: name.to_string(),
+        ..Taps::on(net)
+    }))
+}
+
+/// `rows` placed on `pdk` as one frame, of [`capacitors`] and no
+/// transistor, `vss` the module's ground.
+fn placed(pdk: &str, rows: &[Native]) -> std::result::Result<Placement, Failure> {
+    placed_among(
+        pdk,
+        rows,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+    )
+}
+
+/// `rows` placed as [`placed`] places them, rows of cells placing
+/// `instances`, drawn as `cells`, of `modules`.
+fn placed_among(
+    pdk: &str,
+    rows: &[Native],
+    instances: &BTreeMap<String, circuit_rust_proto::ledare::Instance>,
+    cells: &BTreeMap<String, cell_rust_proto::ledare::Library>,
+    modules: &BTreeMap<String, circuit_rust_proto::ledare::Module>,
+) -> std::result::Result<Placement, Failure> {
+    let tech = tech(pdk);
+    let found = capacitors(&tech);
+    let subcells = BTreeMap::new();
+    let given = Given {
+        tech: &tech,
+        least: LeastRows::default(),
+        devices: &Devices::new(),
+        grounds: &["vss".to_string()].into(),
+        resistors: &BTreeMap::new(),
+        capacitors: &found,
+        children: Children {
+            instances,
+            cells,
+            differing: &BTreeSet::new(),
+            modules,
+            subcells: &subcells,
+        },
+        matched: &BTreeSet::new(),
+        current: &[],
+        single: &[],
+        rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
+        fill_groups: &[],
+    };
+    native::place(&given, rows, &[], None, &[], &[])
+}
+
+/// The words of a placement's refusal.
+fn refusal(found: std::result::Result<Placement, Failure>) -> String {
+    match found {
+        Err(Failure::Error(Error::Rows(words))) => words,
+        other => panic!("a refusal: {other:?}"),
+    }
+}
+
+/// `row` drawn on `tech`, each leg `length` long, or the least.
+fn drawing(tech: &Tech, row: &CapacitorUnits, length: Option<i64>) -> Result<Drawing> {
+    drawn(
+        tech,
+        row,
+        &capacitors(tech),
+        length,
+        "units.stk.star:7: capacitor_units(...)",
+    )
+}
+
+/// The shapes of `drawing` on `layer`, left to right.
+fn on(drawing: &Drawing, layer: &str) -> Vec<Rect> {
+    let mut found: Vec<Rect> = drawing
+        .shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| s.rect)
+        .collect();
+    found.sort_by_key(|r| (r.x0, r.y0));
+    found
+}
+
+/// The rectangle of `drawing`'s terminal `name` of `device`.
+fn terminal(drawing: &Drawing, device: &str, name: &str) -> Rect {
+    drawing
+        .terminals
+        .iter()
+        .find(|t| t.device == device && t.name == name)
+        .unwrap_or_else(|| panic!("{device}'s {name}"))
+        .shape
+        .rect
+}
+
+#[test]
+fn a_leg_is_a_one_cut_pad_wide_and_reaches_as_far_as_the_decks_plate() {
+    // On gf180mcuD the decks' plate reaches 1.06 um from the top plate,
+    // which the bottom plate encloses by 0.6 um, so a leg is 0.46 um long;
+    // sky130A's decks don't grow the plate, and its leg is as long as it is
+    // wide. Either is a via4's or a via3's pad across.
+    for (pdk, width, least) in [("gf180mcuD", 280, 460), ("sky130A", 320, 320)] {
+        let tech = tech(pdk);
+        let rules = &tech.pdk().layout.capacitors[0];
+        assert_eq!(leg(&tech, rules), Ok(Leg { width, least }), "{pdk}");
+    }
+}
+
+#[test]
+fn units_stand_at_one_pitch_centred_by_their_places_each_with_its_leg() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = &tech.pdk().layout.capacitors[0];
+        let Leg { width, least } = leg(&tech, rules).expect("a leg");
+        let row = units("units", "C1 C2 - C1 C2", "down", &[]);
+        let found = drawing(&tech, &row, None).expect("drawn");
+        let plates = on(&found, &rules.plate);
+        let bottoms: Vec<Rect> = found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == rules.bottom && s.rect.height() > least)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!((plates.len(), bottoms.len()), (4, 4), "{pdk}");
+        // At one pitch, the bottom plates the capacitor rules' space apart,
+        // the empty place keeping its pitch.
+        let pitch = bottoms[0].width() + rules.space_nm;
+        let x0s: Vec<i64> = bottoms.iter().map(|b| b.x0 - bottoms[0].x0).collect();
+        assert_eq!(x0s, [0, pitch, 3 * pitch, 4 * pitch], "{pdk}");
+        // Centred on the axis by its places, the top plates' bottom at 0.
+        let span = bottoms[3].x1 + bottoms[0].x0;
+        assert!(span.abs() < 2 * tech.grid(), "{pdk} {span}");
+        assert!(plates.iter().all(|p| p.y0 == 0), "{pdk}");
+        // A leg below each bottom plate, centred under it, as wide as a
+        // one-cut pad and as long as the least, on its capacitor's net.
+        let mut legs: Vec<&Shape> = found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == rules.bottom && s.rect.height() == least)
+            .collect();
+        legs.sort_by_key(|s| s.rect.x0);
+        assert_eq!(legs.len(), 4, "{pdk}");
+        for ((leg, bottom), net) in legs.iter().zip(&bottoms).zip(["b1", "b2", "b1", "b2"]) {
+            assert_eq!(leg.net, net, "{pdk}");
+            assert_eq!(leg.rect.width(), width, "{pdk}");
+            assert_eq!(leg.rect.y1, bottom.y0, "{pdk}");
+            assert!((leg.rect.x0 + leg.rect.x1 - bottom.x0 - bottom.x1).abs() < 2 * tech.grid());
+        }
+        // Terminals by their units, from the left: the pad over the top
+        // plate, and the leg's foot, as wide as the leg and as long, at its
+        // end.
+        let names: Vec<String> = found
+            .terminals
+            .iter()
+            .map(|t| format!("{}.{}", t.device, t.name))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "C1.a.0", "C1.b.0", "C2.a.0", "C2.b.0", "C1.a.1", "C1.b.1", "C2.a.1", "C2.b.1"
+            ],
+            "{pdk}"
+        );
+        let foot = terminal(&found, "C1", "b.1");
+        assert_eq!(
+            foot,
+            Rect::new(
+                legs[2].rect.x0,
+                legs[2].rect.y0,
+                legs[2].rect.x1,
+                legs[2].rect.y0 + width
+            ),
+            "{pdk}"
+        );
+        let pad = terminal(&found, "C2", "a.0");
+        assert!(plates[1].contains(&pad) || pad.contains(&plates[1]) || pad.overlaps(&plates[1]));
+        assert_eq!(found.clearance, rules.space_nm, "{pdk}");
+    }
+}
+
+#[test]
+fn legs_up_leave_the_units_above() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = &tech.pdk().layout.capacitors[0];
+        let Leg { width, least } = leg(&tech, rules).expect("a leg");
+        let found = drawing(&tech, &units("units", "C1 C1", "up", &[]), None).expect("drawn");
+        let top = found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == rules.bottom && s.rect.height() > least)
+            .map(|s| s.rect.y1)
+            .max()
+            .expect("bottom plates");
+        let foot = terminal(&found, "C1", "b.0");
+        assert_eq!(
+            (foot.y0, foot.y1),
+            (top + least - width, top + least),
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn a_leg_one_grid_step_shorter_than_the_least_is_refused() {
+    let tech = tech("gf180mcuD");
+    let row = units("units", "C1 C1", "down", &[]);
+    assert!(drawing(&tech, &row, Some(460)).is_ok());
+    assert_eq!(
+        drawing(&tech, &row, Some(455)),
+        Err(Error::Rows(
+            "units.stk.star:7: capacitor_units(...): its units' legs are 0.455 um long, but on \
+             gf180mcuD a leg reaches at least 0.46 um from the bottom plate, so that its foot \
+             stands where the decks take the plate to end, or beyond"
+                .into()
+        ))
+    );
+}
+
+#[test]
+fn a_unit_turned_turns_about_its_centre_and_keeps_its_leg_on_the_rows_side() {
+    // CL, 5 um wide and 8 um long, turned a quarter, is 8 um across and 5
+    // um high; its leg leaves from the edge that then faces down, as long
+    // as an upright unit's, at the pitch of the units as drawn.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = &tech.pdk().layout.capacitors[0];
+        let Leg { least, .. } = leg(&tech, rules).expect("a leg");
+        let around = tech.enclosure(&rules.bottom, &rules.plate).expect("").sides;
+        for angle in [90, 270] {
+            let row = units("units", "CL CL", "down", &[("CL", angle)]);
+            let found = drawing(&tech, &row, None).expect("drawn");
+            let plates = on(&found, &rules.plate);
+            assert_eq!(
+                (plates[0].width(), plates[0].height()),
+                (8000, 5000),
+                "{pdk} {angle}"
+            );
+            let bottoms: Vec<Rect> = found
+                .shapes
+                .iter()
+                .filter(|s| s.layer == rules.bottom && s.rect.height() > least)
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(bottoms[0].width(), 8000 + 2 * around, "{pdk}");
+            assert_eq!(
+                bottoms[1].x0 - bottoms[0].x0,
+                8000 + 2 * around + rules.space_nm,
+                "{pdk}"
+            );
+            // The unit's own shapes, turned by `angle` about the origin and
+            // moved: the top plate's cuts and markers with it.
+            let unit =
+                passives::capacitor_unit(&tech, "CL", &capacitors(&tech)["CL"]).expect("a unit");
+            let mut own: Vec<(String, Rect)> = unit
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), turned(s.rect, angle).expect("turned")))
+                .collect();
+            let first = own
+                .iter()
+                .find(|(l, _)| *l == rules.plate)
+                .expect("a top plate")
+                .1;
+            let (dx, dy) = (plates[0].x0 - first.x0, plates[0].y0 - first.y0);
+            own = own.into_iter().map(|(l, r)| (l, r.moved(dx, dy))).collect();
+            for (layer, rect) in &own {
+                assert!(
+                    found
+                        .shapes
+                        .iter()
+                        .any(|s| s.layer == *layer && s.rect == *rect),
+                    "{pdk} {angle} {layer} {rect}"
+                );
+            }
+            let foot = terminal(&found, "CL", "b.0");
+            assert_eq!(foot.y0, bottoms[0].y0 - least, "{pdk} {angle}");
+        }
+        // A half turn of a square unit keeps the leg below it too.
+        let found = drawing(
+            &tech,
+            &units("units", "C1 C1", "down", &[("C1", 180)]),
+            None,
+        )
+        .expect("drawn");
+        let foot = terminal(&found, "C1", "b.1");
+        assert!(foot.y1 <= 0, "{pdk} {foot}");
+    }
+}
+
+#[test]
+fn a_row_of_two_extents_or_of_a_stranger_is_refused() {
+    let tech = tech("sky130A");
+    assert_eq!(
+        drawing(&tech, &units("units", "C1 CL", "down", &[]), None),
+        Err(Error::Rows(
+            "units.stk.star:7: capacitor_units(...): its units are of one extent as drawn, but \
+             C1's are 5.28 by 5.28 um and CL's 5.28 by 8.28 um, across by along"
+                .into()
+        ))
+    );
+    // Turned a quarter, CL is no more of C1's extent.
+    assert!(drawing(&tech, &units("units", "C1 CL", "down", &[("CL", 90)]), None).is_err());
+    assert_eq!(
+        drawing(&tech, &units("units", "C1 C9 C8", "down", &[]), None),
+        Err(Error::Rows(
+            "units.stk.star:7: capacitor_units(...): C9, C8 are no capacitors of the schematic"
+                .into()
+        ))
+    );
+}
+
+#[test]
+fn a_row_of_units_among_the_rows_bounds_its_legs_and_counts_its_plates() {
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = &tech.pdk().layout.capacitors[0];
+        let Leg { least, .. } = leg(&tech, rules).expect("a leg");
+        let found = placed(
+            pdk,
+            &[
+                Native::CapacitorUnits(units("units", "C1 C2 C1 C2", "down", &[])),
+                tap("tie", "vss"),
+            ],
+        )
+        .expect("placed");
+        let [row, tie] = found.rows.as_slice() else {
+            panic!("two rows");
+        };
+        assert_eq!(
+            found.plates.entries,
+            [("C1".to_string(), 2), ("C2".to_string(), 2)],
+            "{pdk}"
+        );
+        // Its contacts, left to right, each its unit's terminal.
+        let names: Vec<&str> = row.contacts.iter().map(|c| c.name.as_str()).collect();
+        for name in [
+            "units.C1.a.0",
+            "units.C1.b.0",
+            "units.C2.b.1",
+            "units.C2.a.1",
+        ] {
+            assert!(names.contains(&name), "{pdk} {names:?}");
+        }
+        let foot = row
+            .contacts
+            .iter()
+            .find(|c| c.name == "units.C1.b.0")
+            .expect("a foot");
+        assert_eq!((foot.kind, foot.shape.net.as_str()), ("terminal", "b1"));
+        // Its bound, the box of its conductors and cuts, ends at the feet,
+        // and keeps the plate's space on the bottom plate's layer.
+        let bound = found.objects.get("row.units").expect("its bound");
+        assert_eq!(bound.y0, foot.shape.rect.y0, "{pdk}");
+        let bottom = found
+            .shapes
+            .iter()
+            .find(|s| s.layer == rules.bottom && s.rect.height() > least);
+        assert_eq!(bound.y0, bottom.expect("a plate").rect.y0 - least, "{pdk}");
+        assert!(
+            found
+                .object_spaces
+                .get("row.units")
+                .expect("its spaces")
+                .contains(&(rules.bottom.clone(), rules.space_nm)),
+            "{pdk}"
+        );
+        // Its envelope holds its legs; the tie below it keeps the plate's
+        // space from it, and spans it.
+        assert_eq!(row.envelope.y0, bound.y0, "{pdk}");
+        assert!(row.envelope.y0 - tie.envelope.y1 >= rules.space_nm, "{pdk}");
+        let rail = tie.rail.as_ref().expect("its rail").shape.rect;
+        assert!(
+            rail.x0 <= row.envelope.x0 && row.envelope.x1 <= rail.x1,
+            "{pdk}"
+        );
+        assert!(tie.active.x0 <= row.envelope.x0 && row.envelope.x1 <= tie.active.x1);
+    }
+}
+
+#[test]
+fn rows_of_units_stand_column_over_column_and_count_together() {
+    let found = placed(
+        "sky130A",
+        &[
+            Native::CapacitorUnits(units("upper", "C1 C2 CS", "down", &[])),
+            Native::CapacitorUnits(units("lower", "C2 C1 -", "down", &[("C1", 90)])),
+        ],
+    )
+    .expect("placed");
+    assert_eq!(found.plates.get("C1"), Some(&2));
+    let plates = |row: &str| -> Vec<i64> {
+        let mut x: Vec<i64> = found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "capm" && found.owners.get(s) == Some(&row.to_string()))
+            .map(|s| s.rect.x0)
+            .collect();
+        x.sort();
+        x
+    };
+    let (upper, lower) = (plates("upper"), plates("lower"));
+    assert_eq!(upper[..2], lower[..], "{upper:?} {lower:?}");
+}
+
+#[test]
+fn a_capacitors_units_are_its_multiplier_turned_alike_where_it_isnt_square() {
+    assert_eq!(
+        refusal(placed(
+            "sky130A",
+            &[Native::CapacitorUnits(units(
+                "units",
+                "C1 C2 C1",
+                "down",
+                &[]
+            ))]
+        )),
+        "place_rows draws 1 unit of C2 in rows units, but the schematic's C2 has 2"
+    );
+    assert_eq!(
+        refusal(placed(
+            "gf180mcuD",
+            &[
+                Native::CapacitorUnits(units("upper", "CL", "down", &[("CL", 90)])),
+                Native::CapacitorUnits(units("lower", "CL", "down", &[])),
+            ]
+        )),
+        "place_rows: CL isn't square, but row 'upper' turns its units a quarter and row 'lower' \
+         doesn't; turn them alike, as LVS compares one width and one length for all of its units"
+    );
+    // A square capacitor's units may turn unalike, as they extract alike.
+    assert!(
+        placed(
+            "gf180mcuD",
+            &[
+                Native::CapacitorUnits(units("upper", "C1", "down", &[("C1", 90)])),
+                Native::CapacitorUnits(units("lower", "C1", "up", &[])),
+            ]
+        )
+        .is_ok()
+    );
+    // A capacitor drawn whole and as units.
+    let whole = Native::Capacitors(Capacitors {
+        names: vec!["C2".into()],
+        name: Value::from("whole"),
+        contacts: Value::from("left"),
+        turned: Vec::new(),
+        source: None,
+    });
+    assert_eq!(
+        refusal(placed(
+            "sky130A",
+            &[
+                whole,
+                Native::CapacitorUnits(units("units", "C1 C2 C1 C2", "down", &[]))
+            ]
+        )),
+        "place_rows draws C2 in a row of its own and in rows of capacitor units; a capacitor is \
+         drawn whole or as units"
+    );
+}
+
+#[test]
+fn a_tap_row_among_passive_rows_alone_is_a_tie_but_a_frame_of_taps_alone_isnt() {
+    let row = || Native::CapacitorUnits(units("units", "C1 C1", "down", &[]));
+    assert!(placed("gf180mcuD", &[tap("tie", "vss"), row()]).is_ok());
+    for rows in [vec![tap("tie", "vss")], vec![row(), tap("top", "vdd")]] {
+        let found = placed("sky130A", &rows);
+        let Err(Failure::Problems { problems, .. }) = found else {
+            panic!("refused: {found:?}");
+        };
+        assert!(
+            problems.iter().any(|p| p.wrong == "no row has transistors"
+                || p.wrong == "vdd is the bulk of no transistor in the rows"),
+            "{problems:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tie_beside_passive_rows_alone_stands_on_the_frames_axis() {
+    // A row whose first place is empty stands centred by its places, so its
+    // units' box stands off the axis, to its right; the tie spans them as
+    // far either side of the axis, as the frame's rows stand about it.
+    for pdk in PDKS {
+        let found = placed(
+            pdk,
+            &[
+                Native::CapacitorUnits(units("units", "- C1 C1", "down", &[])),
+                tap("tie", "vss"),
+            ],
+        )
+        .expect("placed");
+        let [row, tie] = found.rows.as_slice() else {
+            panic!("two rows");
+        };
+        let rail = tie.rail.as_ref().expect("its rail").shape.rect;
+        assert_eq!(rail.x0, -rail.x1, "{pdk} {rail}");
+        assert_eq!(tie.active.x0, -tie.active.x1, "{pdk}");
+        assert!(
+            row.envelope.x0 + row.envelope.x1 > 0,
+            "{pdk} {}",
+            row.envelope
+        );
+        assert!(
+            rail.x1 >= row.envelope.x1 && rail.x0 <= -row.envelope.x1,
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn a_tie_beside_rows_of_cells_spans_them_whatever_passive_row_stands_by() {
+    // A frame of a row of cells and a wider passive row, with no
+    // transistors: the tie spans the row of cells as it did before rows of
+    // units, not the passive row.
+    use crate::declarations::Instances;
+    use crate::fixtures::{cell_modules, libraries};
+    let modules = cell_modules();
+    let instances: BTreeMap<String, circuit_rust_proto::ledare::Instance> =
+        match &modules["top"].body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
+                .instances
+                .iter()
+                .map(|i| (i.name.clone(), i.clone()))
+                .collect(),
+            _ => panic!("top has a netlist"),
+        };
+    let cells_row = || {
+        Native::Instances(Instances {
+            left: vec!["X1".into()],
+            right: None,
+            name: Value::from("stages"),
+            mirrored: Vec::new(),
+            turned: Vec::new(),
+            source: None,
+        })
+    };
+    for pdk in PDKS {
+        let cells = libraries(pdk);
+        let rail = |rows: &[Native]| -> (Rect, Rect) {
+            let found = placed_among(pdk, rows, &instances, &cells, &modules).expect("placed");
+            let row = |name: &str| {
+                found
+                    .rows
+                    .iter()
+                    .find(|r| r.name == name)
+                    .expect("the row")
+                    .clone()
+            };
+            let (stages, tie) = (row("stages"), row("tie"));
+            (
+                tie.rail.as_ref().expect("its rail").shape.rect,
+                stages.envelope,
+            )
+        };
+        let (alone, stages) = rail(&[cells_row(), tap("tie", "vss")]);
+        let units = Native::CapacitorUnits(units("units", "C1 C2 C1 C2", "down", &[]));
+        let (beside, _) = rail(&[cells_row(), units, tap("tie", "vss")]);
+        assert_eq!((beside.x0, beside.x1), (alone.x0, alone.x1), "{pdk}");
+        assert!(
+            alone.x0 <= stages.x0 && stages.x1 <= alone.x1,
+            "{pdk} {alone} {stages}"
+        );
+    }
+}

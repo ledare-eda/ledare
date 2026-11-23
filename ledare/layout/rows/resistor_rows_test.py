@@ -456,9 +456,15 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(message=message):
                 with self.assertRaisesRegex(RowsError, message):
                     _place(tech, rows, multipliers)
-        # A tap row with no transistors is no more placed beside resistors.
-        with self.assertRaisesRegex(DeclarationError, "no row has transistors"):
+        # A tap row beside resistors alone is a substrate tie on a ground
+        # port of the module alone, and the module here has none; tap rows
+        # alone are no rows to tie (decisions/rows.md, "Taps are rows.").
+        with self.assertRaisesRegex(
+            DeclarationError, "vss is the bulk of no transistor in the rows"
+        ):
             _place(tech, (loads, tap("vss", name="ground")))
+        with self.assertRaisesRegex(DeclarationError, "no row has transistors"):
+            _place(tech, (tap("vss", name="ground"),))
 
     def test_a_rows_refusals_stand_after_its_line(self) -> None:
         """A row of resistors records the line that wrote it, as a row of

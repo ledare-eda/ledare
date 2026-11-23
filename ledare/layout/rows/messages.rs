@@ -23,7 +23,8 @@ use python_format::repr;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
-    self, Capacitors, CellRow, Half, Instances, Meet, Pins, Resistors, Taps, Transistors,
+    self, CapacitorUnits, Capacitors, CellRow, Half, Instances, Meet, Pins, Resistors, Taps,
+    Transistors,
 };
 use crate::instances::{Children, Subcell};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
@@ -387,7 +388,7 @@ pub fn rows_digest(request: &message::PlaceRequest) -> (u64, u64) {
 /// bottom, its gaps, then the frame (`Frame`), and the gaps between the
 /// frames; a row of taps as `Taps` refuses it (a `DeclarationError`), a row
 /// of resistors as `Resistors`, a row of a capacitor as `Capacitors`, a row
-/// of cells as `Instances`, a gap at least a length below 0 as `AtLeast`
+/// of capacitor units as `CapacitorUnits`, a row of cells as `Instances`, a gap at least a length below 0 as `AtLeast`
 /// and a frame as `Frame` (each a `RowsError`); and a gap that a statement
 /// states and the placement would refuse, at that statement
 /// (`StatedGap.source`), in the placement's words, as the statement says
@@ -483,6 +484,13 @@ fn declared_row(row: &Native) -> Result<(), Failure> {
             let code = declarations::capacitors_repr(c);
             refused(declarations::located(
                 &c.source,
+                &format!("{code}: {wrong}"),
+            ))
+        }),
+        Native::CapacitorUnits(u) => declarations::check_capacitor_units(u).map_err(|wrong| {
+            let code = declarations::capacitor_units_repr(u);
+            refused(declarations::located(
+                &u.source,
                 &format!("{code}: {wrong}"),
             ))
         }),
@@ -711,6 +719,13 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
             turned: turns_of(&c.turned),
             source: c.source.clone(),
         }),
+        Some(R::CapacitorUnits(u)) => Native::CapacitorUnits(CapacitorUnits {
+            places: u.places.clone(),
+            name: value_of(u.name.as_option()),
+            legs: value_of(u.legs.as_option()),
+            turned: turns_of(&u.turned),
+            source: u.source.clone(),
+        }),
         Some(R::Instances(i)) => Native::Instances(Instances {
             left: i.left.clone(),
             right: names_of(&i.right),
@@ -770,6 +785,14 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 contacts: value(&c.contacts),
                 turned: turns_message(&c.turned),
                 source: c.source.clone(),
+                ..Default::default()
+            })),
+            Native::CapacitorUnits(u) => R::CapacitorUnits(Box::new(message::CapacitorUnits {
+                places: u.places.clone(),
+                name: value(&u.name),
+                legs: value(&u.legs),
+                turned: turns_message(&u.turned),
+                source: u.source.clone(),
                 ..Default::default()
             })),
             Native::Instances(i) => R::Instances(Box::new(message::Instances {

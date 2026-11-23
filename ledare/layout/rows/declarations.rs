@@ -199,6 +199,53 @@ pub struct Capacitors {
     pub source: Source,
 }
 
+/// An empty place of a row of capacitor units' pattern, which keeps its
+/// pitch and draws nothing.
+pub const EMPTY_PLACE: &str = "-";
+
+/// A row of capacitor units, as native.py's `CapacitorUnits` holds it
+/// (declarations.proto's `CapacitorUnits`): its places, left to right, a
+/// capacitor's name at each or [`EMPTY_PLACE`]; the side that its units'
+/// legs leave from as given, "down" or "up"; and its capacitors turned, by
+/// name, counterclockwise, each unit of one about its own centre.
+/// Mirrored: `ledare.layout.rows.native.CapacitorUnits`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapacitorUnits {
+    pub places: Vec<String>,
+    pub name: Value,
+    pub legs: Value,
+    pub turned: Vec<(String, i64)>,
+    /// Where it was written, which its refusals stand after.
+    pub source: Source,
+}
+
+impl CapacitorUnits {
+    /// Its capacitors, each once, in the order of their first places.
+    pub fn names(&self) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for place in &self.places {
+            if place != EMPTY_PLACE && !found.contains(place) {
+                found.push(place.clone());
+            }
+        }
+        found
+    }
+}
+
+/// How many units of `capacitor` a row of units, `row`, draws.
+pub fn unit_count(row: &CapacitorUnits, capacitor: &str) -> usize {
+    row.places.iter().filter(|p| *p == capacitor).count()
+}
+
+/// The turn of `capacitor`'s units in a row of units, `row`, 0 where it
+/// turns none.
+pub fn unit_turn(row: &CapacitorUnits, capacitor: &str) -> i64 {
+    row.turned
+        .iter()
+        .find(|(n, _)| n == capacitor)
+        .map_or(0, |(_, a)| *a)
+}
+
 /// A row of cells, the schematic's instances by name, as native.py's
 /// `Instances` holds it (Stick's `cells`; declarations.proto's
 /// `Instances`): `left`, the whole row or a mirrored row's left half, and
@@ -621,6 +668,18 @@ pub fn capacitors_repr(row: &Capacitors) -> String {
         repr(&row.names.join(" ")),
         row.name.repr(),
         row.contacts.repr(),
+        turns_repr(&row.turned)
+    )
+}
+
+/// A row of capacitor units as the code that makes it,
+/// `capacitor_units(...)`.
+pub fn capacitor_units_repr(row: &CapacitorUnits) -> String {
+    format!(
+        "capacitor_units({}, name={}, legs={}{})",
+        repr(&row.places.join(" ")),
+        row.name.repr(),
+        row.legs.repr(),
         turns_repr(&row.turned)
     )
 }
@@ -1283,6 +1342,87 @@ pub fn contacts(contacts: &Value) -> Result<(), Wrong> {
         "contacts is {}; its bottom plate's cuts stand \"left\" or \"right\" of its top plates",
         contacts.repr()
     ))
+}
+
+/// What `capacitor_units(pattern, name=..., legs=...)` writes, as code.
+pub fn capacitor_units_call(pattern: &str, name: &Value, legs: &Value) -> String {
+    format!(
+        "capacitor_units({}, name={}, legs={})",
+        repr(pattern),
+        name.repr(),
+        legs.repr()
+    )
+}
+
+/// The places of `capacitor_units(pattern, name=..., legs=...)`
+/// (native.py), or what is wrong with them ([`unit_places`]), then with
+/// its legs ([`legs`]).
+pub fn capacitor_units(pattern: &str, legs: &Value) -> Result<Vec<String>, Wrong> {
+    let places = unit_places(pattern)?;
+    self::legs(legs)?;
+    Ok(places)
+}
+
+/// The places of a row of capacitor units' pattern, its words, or what is
+/// wrong with it: an axis or a mark, as a row of units has no axis and
+/// shares nothing, and no capacitor.
+pub fn unit_places(pattern: &str) -> Result<Vec<String>, Wrong> {
+    let words = split(pattern);
+    if let Some(glyph) = GLYPHS
+        .iter()
+        .find(|glyph| words.iter().any(|word| word.contains(**glyph)))
+    {
+        return wrong(format!(
+            "its pattern holds {}; a row of units names a capacitor or \"{EMPTY_PLACE}\" at each \
+             place, with no axis or marks",
+            repr(glyph)
+        ));
+    }
+    if words.iter().all(|word| *word == EMPTY_PLACE) {
+        return wrong(format!(
+            "it names no capacitor; a row of units names a capacitor at one place at least, and \
+             \"{EMPTY_PLACE}\" at an empty one"
+        ));
+    }
+    Ok(words.iter().map(|word| word.to_string()).collect())
+}
+
+/// What is wrong with legs on neither side of a row of units.
+pub fn legs(legs: &Value) -> Result<(), Wrong> {
+    if matches!(legs.str(), Some("down" | "up")) {
+        return Ok(());
+    }
+    wrong(format!(
+        "legs is {}; its units' legs leave them \"down\" or \"up\", towards a channel",
+        legs.repr()
+    ))
+}
+
+/// What is wrong with a row of capacitor units (`CapacitorUnits.__post_init__`):
+/// its places ([`unit_places`]), its legs ([`legs`]), then its turns: a
+/// capacitor that it doesn't name, one named twice, and a turn of none of
+/// [`TURNS`].
+pub fn check_capacitor_units(row: &CapacitorUnits) -> Result<(), Wrong> {
+    unit_places(&row.places.join(" "))?;
+    legs(&row.legs)?;
+    let names = row.names();
+    let (strays, twice) = strays_and_twice(&names, row.turned.iter().map(|(n, _)| n));
+    if !strays.is_empty() {
+        return wrong(format!(
+            "turns {}, which it doesn't name",
+            strays.join(", ")
+        ));
+    }
+    if !twice.is_empty() {
+        return wrong(format!(
+            "turns {} twice; give each capacitor that it turns one turn",
+            twice.join(", ")
+        ));
+    }
+    for (name, degrees) in &row.turned {
+        check_turn(name, *degrees)?;
+    }
+    Ok(())
 }
 
 /// What `frame(name)` writes, as code, as its errors name it.
