@@ -1,20 +1,18 @@
 unloaded = fixture(
-    drawing = r"""
-   [in]
-     |
-     p
-    VIN
-     n
-     |
-   [vss]
-
-      DUT([in] [out] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VIN": vsource(q("0 V"), ac = q("1 V")),
+        "DUT": dut(at = (6, 10)),
+        "VIN": vsource(q("0 V"), ac = q("1 V"), at = (18, 14)),
     },
+    wires = [
+        wire("in", ["DUT.in", "VIN.p"]),
+    ],
+    labels = [
+        label("in", at = (13, 9), side = "top"),
+        label("out", at = "DUT.out", side = "right"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VIN.n"),
+    ],
     doc = """
         The filter's input, in, driven by a source of 0 V and 1 V of AC, its output, out, unloaded.
     """,

@@ -1,21 +1,21 @@
 driven = fixture(
-    drawing = r"""
-   [vin]     [out]
-    |          |
-    p          p
-   VIN       VOUT
-    n          n
-    |          |
-  [vss]      [vss]
-
-      DUT([vin] [out] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VIN": vsource(condition().vdd, doc = "The chain's input at the supply."),
-        "VOUT": vsource(q("0 V"), doc = "Its output held at ground."),
+        "DUT": dut(at = (16, 8)),
+        "VIN": vsource(condition().vdd, at = (4, 12), doc = "The chain's input at the supply."),
+        "VOUT": vsource(q("0 V"), at = (26, 12), doc = "Its output held at ground."),
     },
+    wires = [
+        wire("vin", ["VIN.p", "DUT.vin"]),
+        wire("out", ["DUT.out", "VOUT.p"]),
+    ],
+    labels = [
+        label("vin", at = (9, 8), side = "top"),
+        label("out", at = (22, 8), side = "top"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VOUT.n"),
+    ],
     doc = "The chain across the supply, from its input to its output held at ground.",
 )
 

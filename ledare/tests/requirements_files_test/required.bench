@@ -1,21 +1,24 @@
 leveled = fixture(
-    drawing = r"""
-   [a]       [y]
-    |          |
-    p          p
-  LEVEL       VY
-    n          n
-    |          |
-  [gnd]      [gnd]
-
-      DUT([a] [y])
-""",
     ground = "gnd",
     elements = {
-        "DUT": dut(),
-        "LEVEL": vsource(r().level, doc = "The input at the level that the use requires."),
-        "VY": vsource(q("0 V"), doc = "The output held at ground."),
+        "DUT": dut(at = (16, 8)),
+        "LEVEL": vsource(
+            r().level,
+            at = (4, 12),
+            doc = "The input at the level that the use requires.",
+        ),
+        "VY": vsource(q("0 V"), at = (26, 12), doc = "The output held at ground."),
     },
+    wires = [
+        wire("a", ["LEVEL.p", "DUT.a"]),
+        wire("y", ["DUT.y", "VY.p"]),
+    ],
+    labels = [
+        label("a", at = (9, 8), side = "top"),
+        label("y", at = (22, 8), side = "top"),
+        label("gnd", at = "LEVEL.n"),
+        label("gnd", at = "VY.n"),
+    ],
     doc = "The block's input driven to its use's level, its output held at ground.",
 )
 

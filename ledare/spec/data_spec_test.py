@@ -584,7 +584,7 @@ class DataSpecTest(unittest.TestCase):
                 spec_class(_files(spec=shared))
             unchecked = Path(directory) / "unchecked.bench"
             unchecked.write_text(
-                bench.replace('"VA": vsource(level)', '"VA": vsource(depth)', 1)
+                bench.replace('"VA": vsource(level', '"VA": vsource(depth', 1)
             )
             made = _spec(self.pdk, _files(bench=unchecked))
             states = {state.name: state for state in dc_states(type(made))}
