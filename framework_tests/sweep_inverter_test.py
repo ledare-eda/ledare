@@ -281,7 +281,9 @@ class SweepInverterTest(unittest.TestCase):
                 pdk="gf180mcuD", variants=[{"name": name} for name in names]
             )
             with mock.patch.object(sweep, "_check_serialized", _check_or_die):
-                report = sweep.run(block, plan, Path(tempfile.mkdtemp()), jobs=jobs)
+                report = sweep.run(
+                    block, plan, Path(tempfile.mkdtemp()), jobs=jobs, workers=1
+                )
             errors = {variant.name: variant.error for variant in report.variants}
             self.assertEqual([v.name for v in report.variants], list(names))
             self.assertEqual({errors[n] for n in names if n != "dies"}, {""})
@@ -307,7 +309,7 @@ class SweepInverterTest(unittest.TestCase):
             pdk="gf180mcuD", tests=["test_nothing"], variants=[{"name": "a"}]
         )
         with self.assertRaisesRegex(sweep.SweepError, "no test test_nothing"):
-            sweep.run(block, plan, Path(tempfile.mkdtemp()), jobs=1)
+            sweep.run(block, plan, Path(tempfile.mkdtemp()), jobs=1, workers=1)
 
 
 if __name__ == "__main__":

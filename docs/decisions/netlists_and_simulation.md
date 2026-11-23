@@ -1246,7 +1246,7 @@ with `parallel_py_test` (next entry). The sweep's program, which runs outside
 Bazel's scheduler with the environment that `bazel run` gives it, holds BLAS and
 OpenMP to one thread itself: its main module, ledare/sweep/main.py, sets their
 variables and only then imports the sweep (`threads.run`), as the libraries read
-them when they load, and its worker processes, which it forks, inherit them;
+them when they load, and its worker processes, which it spawns, inherit them;
 without, a folded cascode sweep's workers took 47 to 78 threads each in numpy's
 and scipy's libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
 So do the binaries of a block's checks whose programs numpy or scipy reaches at

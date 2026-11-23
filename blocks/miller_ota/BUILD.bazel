@@ -1,10 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:threads.bzl", "threads_main")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
@@ -209,14 +211,10 @@ py_test(
 # Additional characterization with SKY130's independent passive corners,
 # each in place of the typical one. The block's ordinary spec names no
 # passive corner, so it measures with the typical ones.
-py_binary(
-    name = "sky130_passive_sweep",
+py_library(
+    name = "sky130_passive_sweep_lib",
     testonly = True,
     srcs = ["sky130_passive_sweep.py"],
-    # The block's own sweep's arguments, its layout's reference among them,
-    # which draws its diagram (ledare/layout/references.py), and its tools.
-    args = ["@$(rlocationpath :miller_ota_sweep_arguments)"],
-    data = [":miller_ota_sweep_arguments"],
     deps = [
         ":miller_ota",
         ":miller_ota_measurement_types",
@@ -230,12 +228,36 @@ py_binary(
     ],
 )
 
+# Its binary's main module, which holds BLAS and OpenMP to one thread
+# before the tool imports the sweep, as ledare/sweep/main.py does for a
+# block's sweep (ledare/threads.bzl): its variants' worker processes inherit
+# the caps with its environment.
+threads_main(
+    name = "sky130_passive_sweep_run",
+    testonly = True,
+    module = "blocks.miller_ota.sky130_passive_sweep",
+    program = ":sky130_passive_sweep_lib",
+)
+
+py_binary(
+    name = "sky130_passive_sweep",
+    testonly = True,
+    # The block's own sweep's arguments, its layout's reference among them,
+    # which draws its diagram (ledare/layout/references.py), and its tools.
+    args = ["@$(rlocationpath :miller_ota_sweep_arguments)"],
+    data = [":miller_ota_sweep_arguments"],
+    main_module = "blocks.miller_ota.sky130_passive_sweep_run",
+    deps = [":sky130_passive_sweep_run"],
+)
+
 py_test(
     name = "sky130_passive_sweep_test",
     size = "small",
     srcs = ["sky130_passive_sweep_test.py"],
     deps = [
-        ":sky130_passive_sweep",
+        ":sky130_passive_sweep_lib",
+        ":sky130_passive_sweep_run",
+        "//ledare:threads",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",
@@ -253,7 +275,7 @@ py_binary(
         ":miller_ota_measurement_types",
         ":miller_ota_parameters",
         ":miller_ota_py_pb2",
-        ":sky130_passive_sweep",
+        ":sky130_passive_sweep_lib",
         "//ledare:parameters",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
@@ -307,7 +329,7 @@ py_test(
         ":miller_ota_measurement_types",
         ":miller_ota_parameters",
         ":sky130_overlap_sensitivity",
-        ":sky130_passive_sweep",
+        ":sky130_passive_sweep_lib",
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:sky130A",

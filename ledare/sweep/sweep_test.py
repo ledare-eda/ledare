@@ -9,12 +9,17 @@ import dataclasses
 import fcntl
 import functools
 import importlib
+import multiprocessing
+import os
+import signal
 import tempfile
+import time
 import unittest
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from typing import NoReturn
+from unittest.mock import Mock, patch
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
@@ -25,7 +30,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import MosfetSize
 from ledare.parameters_test_pb2 import ExposedOneof
-from ledare.pdk import estimate_part_pb2, estimated_figure_pb2
+from ledare.pdk import estimate_part_pb2, estimated_figure_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
@@ -63,18 +68,59 @@ def _sweep(text: str) -> sweep_pb2.Sweep:
     return text_format.Parse(text, sweep_pb2.Sweep())
 
 
+@contextlib.contextmanager
+def _machine(cpus: int, available_gb: float) -> Iterator[None]:
+    """A process that may run on `cpus` CPUs, by its affinity, with
+    `available_gb` of memory available. Total memory is deliberately ample
+    even when available memory isn't."""
+    with (
+        patch.object(
+            sweep.os, "sched_getaffinity", return_value=set(range(cpus)), create=True
+        ),
+        patch.object(
+            sweep.psutil,
+            "virtual_memory",
+            return_value=SimpleNamespace(
+                total=128 * 2**30, available=available_gb * 2**30
+            ),
+        ),
+    ):
+        yield
+
+
+class AvailableCpusTest(unittest.TestCase):
+    def test_the_cpus_are_the_processs_affinity(self) -> None:
+        # Of a machine of 32, the 6 that taskset or a container leaves it.
+        with (
+            patch.object(
+                sweep.os,
+                "sched_getaffinity",
+                return_value={0, 1, 2, 3, 4, 5},
+                create=True,
+            ),
+            patch.object(sweep.os, "cpu_count", return_value=32),
+        ):
+            self.assertEqual(sweep.available_cpus(), 6)
+
+    def test_without_an_affinity_the_cpus_are_the_machines(self) -> None:
+        # As on macOS, whose os has no sched_getaffinity.
+        for cpus, expected in ((8, 8), (None, 1)):
+            without = SimpleNamespace(cpu_count=lambda cpus=cpus: cpus)
+            with self.subTest(cpus=cpus), patch.object(sweep, "os", without):
+                self.assertEqual(sweep.available_cpus(), expected)
+
+
 class DefaultJobsTest(unittest.TestCase):
     def test_jobs_fit_variants_cpus_and_three_quarters_of_available_memory(
         self,
     ) -> None:
         # GiB: a variant needs 0.5 for itself plus 0.5 per simulation.
-        # Total memory is deliberately ample even when available memory isn't.
         for cpus, variants, workers, available, expected in [
             (32, 20, 1, 4, 3),
             (32, 20, 3, 8, 3),
             (8, 20, 2, 64, 4),
             (32, 2, 1, 64, 2),
-            (None, 20, 1, 64, 1),
+            (1, 20, 1, 64, 1),
             (2, 20, 4, 64, 1),
             (32, 20, 1, 0, 1),
             (32, 20, 1, 1, 1),
@@ -84,14 +130,7 @@ class DefaultJobsTest(unittest.TestCase):
                 self.subTest(
                     cpus=cpus, variants=variants, workers=workers, available=available
                 ),
-                patch.object(sweep.os, "cpu_count", return_value=cpus),
-                patch.object(
-                    sweep.psutil,
-                    "virtual_memory",
-                    return_value=SimpleNamespace(
-                        total=128 * 2**30, available=available * 2**30
-                    ),
-                ),
+                _machine(cpus, available),
             ):
                 self.assertEqual(sweep.default_jobs(variants, workers), expected)
 
@@ -101,7 +140,12 @@ class DefaultJobsTest(unittest.TestCase):
         for fields in ({"cached": 60 * 2**30}, {"wired": 60 * 2**30}):
             with (
                 self.subTest(fields=fields),
-                patch.object(sweep.os, "cpu_count", return_value=32),
+                patch.object(
+                    sweep.os,
+                    "sched_getaffinity",
+                    return_value=set(range(32)),
+                    create=True,
+                ),
                 patch.object(
                     sweep.psutil,
                     "virtual_memory",
@@ -118,10 +162,61 @@ class DefaultJobsTest(unittest.TestCase):
         ):
             with (
                 self.subTest(error=error),
-                patch.object(sweep.os, "cpu_count", return_value=32),
+                patch.object(
+                    sweep.os,
+                    "sched_getaffinity",
+                    return_value=set(range(32)),
+                    create=True,
+                ),
                 patch.object(sweep.psutil, "virtual_memory", side_effect=error),
             ):
                 self.assertEqual(sweep.default_jobs(20, 1), 1)
+                self.assertEqual(sweep.default_workers(1), 1)
+
+
+class DefaultWorkersTest(unittest.TestCase):
+    def test_the_workers_are_the_cpus_that_the_jobs_leave(self) -> None:
+        # GiB, as for the jobs: each job's share of three quarters of the
+        # available memory holds 0.5 for the variant and 0.5 a simulation.
+        for cpus, jobs, available, expected in [
+            # One variant, as !304's two sweeps: every CPU, not 4.
+            (32, 1, 61, 32),
+            # The CPUs that taskset leaves the sweep, not the machine's.
+            (6, 1, 61, 6),
+            # Nine at once on 32: 3 each, 27 in all, never past 32.
+            (32, 9, 61, 3),
+            # As many variants as CPUs: one each.
+            (32, 32, 61, 1),
+            # More jobs than CPUs, as --jobs may ask: still one.
+            (4, 8, 61, 1),
+            # Memory: 0.75 * 8 = 6 GiB, less 0.5 for the variant, holds 11.
+            (32, 1, 8, 11),
+            # Two jobs share it: 3 GiB each, less 0.5, holds 5.
+            (32, 2, 8, 5),
+            # Too little for even one: still one.
+            (32, 4, 1, 1),
+        ]:
+            with (
+                self.subTest(cpus=cpus, jobs=jobs, available=available),
+                _machine(cpus, available),
+            ):
+                found = sweep.default_workers(jobs)
+                self.assertEqual(found, expected)
+                if available == 61:
+                    self.assertLessEqual(jobs * found, max(cpus, jobs))
+
+    def test_the_jobs_come_first_then_the_workers(self) -> None:
+        """Without either flag, the variants at once as if each had one
+        worker, then the workers that they leave; a flag given is kept, and
+        the other fits it."""
+        for jobs, workers, expected in [
+            (None, None, (9, 3)),
+            (None, 4, (8, 4)),
+            (2, None, (2, 16)),
+            (2, 1, (2, 1)),
+        ]:
+            with self.subTest(jobs=jobs, workers=workers), _machine(32, 61):
+                self.assertEqual(sweep.jobs_and_workers(9, jobs, workers), expected)
 
 
 class VariantsTest(unittest.TestCase):
@@ -659,15 +754,19 @@ class UndeclaredTest(unittest.TestCase):
         self.assertNotIn("undeclared", text_format.MessageToString(report))
 
 
-# A forked worker's simulations, one line each, of its request's digest and
-# its key in a sweep's shared sessions, which the test reads. The test
-# counts them by patching kernel.execute in its own process, which the
-# sweep's workers inherit as they fork.
+# The simulations of a variant's checks, in the test's process or a
+# sweep's worker, one line each, of its request's digest and its key in a
+# sweep's shared sessions, which the test reads. The test counts them by
+# patching kernel.execute where they run (`_counted`): in a worker, which
+# is spawned and so inherits no patch of the test's process, by checking
+# its variants with `_counting_check`.
 _SIMULATED = Path(tempfile.mkdtemp()) / "simulated.txt"
 _EXECUTE = kernel.execute
+_CHECK = sweep._check_serialized
 
 
-def _counted(
+def _counted_into(
+    log: Path,
     request: session_pb2.SessionRequest,
     model_root: Path,
     ngspice: str,
@@ -675,11 +774,109 @@ def _counted(
     *,
     timeout: int | None,
 ) -> session_pb2.SessionResult:
-    with _SIMULATED.open("a") as log:
-        log.write(
+    with log.open("a") as lines:
+        lines.write(
             f"{kernel.digest(request)} {session_cache.key(request, model_root)}\n"
         )
     return _EXECUTE(request, model_root, ngspice, environment, timeout=timeout)
+
+
+_counted = functools.partial(_counted_into, _SIMULATED)
+
+
+def _counting_check(
+    log: Path,
+    block: sweep.Block,
+    plan: bytes,
+    variant: bytes,
+    directory: Path,
+    task: sweep._Task,
+) -> bytes:
+    """The sweep's check of a variant in a worker process, which counts its
+    simulations into `log`, a file of the test's process, which the worker
+    is given with each variant in place of `sweep._check_serialized`."""
+    with patch.object(
+        kernel, "execute", side_effect=functools.partial(_counted_into, log)
+    ):
+        return _CHECK(block, plan, variant, directory, task)
+
+
+def _worker_state(
+    block: sweep.Block, plan: bytes, variant: bytes, directory: Path, task: sweep._Task
+) -> bytes:
+    """What a worker process has as it checks a variant, in place of
+    checking it, in the report's `parameters`: LEDARE_WORKERS, the PDK that
+    its task gives it, whether the kernel is the test's patch, the thread
+    caps of its environment, and whether it holds the run's lock of
+    workers."""
+    locked = False
+    with (directory.parent / sweep._WORKERS_LOCK).open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            locked = True
+    state = [
+        f"workers={os.environ.get('LEDARE_WORKERS')}",
+        f"pdk={pdk_pb2.Pdk.FromString(task.pdk).name}",
+        f"patched={isinstance(kernel.execute, Mock)}",
+        f"threads={os.environ.get('OMP_NUM_THREADS')}",
+        f"locked={locked and len(sweep._held) == 1}",
+    ]
+    return sweep_pb2.VariantReport(
+        name=sweep_pb2.Variant.FromString(variant).name, parameters=" ".join(state)
+    ).SerializeToString()
+
+
+def _gated_start(gate: Path, lock: sweep._PassedFile, workers: int) -> None:
+    """A worker's start that waits until the test creates `gate`, and only
+    then runs the sweep's own (`_start_worker`), which, before its pool's
+    process locked the file of workers, took the lock itself."""
+    deadline = time.monotonic() + 120
+    while not gate.exists():
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{gate} wasn't created")
+        time.sleep(0.01)
+    _START_WORKER(lock, workers)
+
+
+_START_WORKER = sweep._start_worker
+
+
+def _doomed_run(output: Path, pids: Path, gate: Path) -> None:
+    """A run's process, spawned by the test, that queues a variant for a
+    worker of its pool and, as soon as the pool has started the worker,
+    writes the pool's processes' pids into `pids` and dies, while the
+    worker waits, before its own start, until the test creates `gate`."""
+
+    def die(futures: object) -> NoReturn:
+        pids.write_text(" ".join(str(p.pid) for p in multiprocessing.active_children()))
+        os._exit(0)
+
+    with (
+        patch.object(sweep, "as_completed", die),
+        patch.object(sweep, "_start_worker", functools.partial(_gated_start, gate)),
+    ):
+        sweep._check_in_pool(
+            sweep.Block(
+                label="//test:stub",
+                generator="unused",
+                spec="unused",
+                layout=None,
+                parameters_files={},
+                requirements_files={},
+                magic=None,
+                netgen=None,
+                klayout=None,
+            ),
+            sweep_pb2.Sweep(pdk="stub"),
+            [sweep_pb2.Variant(name="v")],
+            output,
+            1,
+            1,
+            lambda _, __: None,
+            output,
+            pdk_lib.Pdk(pdk_pb2.Pdk(name="stub")),
+        )
 
 
 class SharedSessionsTest(unittest.TestCase):
@@ -706,7 +903,8 @@ class SharedSessionsTest(unittest.TestCase):
         _SIMULATED.unlink(missing_ok=True)
 
     def run_alike(self, jobs: int) -> sweep_pb2.SweepReport:
-        with patch.object(kernel, "execute", side_effect=_counted):
+        counting = functools.partial(_counting_check, _SIMULATED)
+        with patch.object(sweep, "_check_serialized", counting):
             return sweep.run(
                 self.block,
                 _sweep(
@@ -745,6 +943,130 @@ class SharedSessionsTest(unittest.TestCase):
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.assertRaisesRegex(sweep.SweepError, "another sweep is running"):
                 self.run_alike(1)
+
+    def test_a_run_is_refused_while_a_stopped_runs_workers_live(self) -> None:
+        """A worker of a run whose process was killed holds the file of
+        workers shared, as `_start_worker` keeps it, which refuses a run as
+        the run's own lock does."""
+        with (self.output / ".ledare_sweep_workers.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            with self.assertRaisesRegex(sweep.SweepError, "its worker processes"):
+                self.run_alike(1)
+        self.assertEqual(list(self.output.glob(".ledare_sessions-*")), [])
+
+    def test_a_worker_whose_run_died_before_it_started_refuses_a_run(
+        self,
+    ) -> None:
+        """A run's process that queues a variant and dies at once, before
+        its spawned worker has started, which waits before its start until
+        a run's admission has been tried, leaves the worker holding the file
+        of workers locked, as the pool's process locked it before the
+        worker started and passed it the open file: a run into the output
+        is refused until the worker ends, rather than started while the
+        worker may still write into it."""
+        pids = self.directory / "pids.txt"
+        gate = self.directory / "gate"
+        doomed = multiprocessing.get_context("spawn").Process(
+            target=_doomed_run, args=(self.output, pids, gate)
+        )
+        doomed.start()
+
+        def release() -> None:
+            # Whatever fails first, no process of this test outlives it: the
+            # gate opens and the orphaned workers are killed.
+            gate.touch()
+            if pids.exists():
+                for pid in (int(pid) for pid in pids.read_text().split()):
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(pid, signal.SIGKILL)
+
+        self.addCleanup(release)
+        doomed.join(timeout=120)
+        if doomed.is_alive():
+            doomed.kill()
+            doomed.join()
+        self.assertEqual(doomed.exitcode, 0)
+        orphans = [int(pid) for pid in pids.read_text().split()]
+        self.assertTrue(orphans)
+        try:
+            with (
+                self.assertRaisesRegex(sweep.SweepError, "its worker processes"),
+                sweep._shared_sessions(self.output),
+            ):
+                pass
+        finally:
+            gate.touch()
+            for pid in orphans:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+        # As the worker ends, its lock goes with it.
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                with sweep._shared_sessions(self.output):
+                    break
+            except sweep.SweepError:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+
+    def test_a_worker_checks_its_variant_on_its_runs_pdk(self) -> None:
+        """The variant's own check, in a spawned worker, builds its circuit
+        on the PDK that the run gave it, not on the one that `pdk_lib.load`
+        gives the worker: here one whose core MOSFETs are at least 100 um
+        long, which the stage's 500 nm falls short of."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
+        for device_class in descriptor.device_classes:
+            if device_class.name == "core":
+                device_class.nmos.min_length_nm = 100_000
+        reports: list[sweep_pb2.VariantReport] = []
+        done = sweep._check_in_pool(
+            self.block,
+            _sweep('pdk: "gf180mcuD"'),
+            [sweep_pb2.Variant(name="a")],
+            self.output,
+            1,
+            1,
+            lambda _, report: reports.append(report),
+            Path(tempfile.mkdtemp()),
+            pdk_lib.Pdk(descriptor),
+        )
+        self.assertTrue(done)
+        (report,) = reports
+        self.assertIn("500 nm is below the minimum 100000 nm", report.error)
+
+    def test_a_worker_is_spawned_and_given_its_state(self) -> None:
+        """A worker inherits nothing of the run's process but its
+        environment: not the test's patch of the kernel, nor the run's
+        LEDARE_WORKERS, which it is given as it starts, as it is the lock of
+        workers, which it holds, nor the PDK, which it is given with each
+        variant, as the run loaded it, here one of the test's own."""
+        own = pdk_lib.Pdk(pdk_pb2.Pdk(name="own"))
+        with (
+            patch.object(kernel, "execute", side_effect=_counted),
+            patch.object(sweep, "_check_serialized", _worker_state),
+            patch.dict(os.environ, {"LEDARE_WORKERS": "7"}),
+        ):
+            reports: list[sweep_pb2.VariantReport] = []
+            done = sweep._check_in_pool(
+                self.block,
+                _sweep('pdk: "gf180mcuD"'),
+                [sweep_pb2.Variant(name="a"), sweep_pb2.Variant(name="b")],
+                self.output,
+                2,
+                3,
+                lambda _, report: reports.append(report),
+                self.output,
+                own,
+            )
+        self.assertTrue(done)
+        self.assertEqual(
+            {report.parameters for report in reports},
+            {"workers=3 pdk=own patched=False threads=1 locked=True"},
+        )
+        # The workers have ended, and with them their lock.
+        with (self.output / ".ledare_sweep_workers.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 # The checks that read the electromigration check's pool beside it, as
@@ -1050,6 +1372,51 @@ class PoolChecksTest(unittest.TestCase):
             self.pool.plan(self.instance, Tech(self.pdk), self.block.label)
         self.assertEqual(self.pool.failure, "")
 
+    def test_a_variants_matching_reads_its_own_pdk(self) -> None:
+        """The variant's matching is given the layout rules and the Tech of
+        the PDK that the variant is checked on, as the check's action gives
+        them, not those that it would load by the PDK's name: here a copy of
+        gf180mcuD's with a resistor's layout of a cell that only it has."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        own_resistor = descriptor.layout.resistors.add()
+        own_resistor.CopyFrom(descriptor.layout.resistors[0])
+        own_resistor.cell = "only_the_variants"
+        own = pdk_lib.Pdk(descriptor)
+        received: dict[str, object] = {}
+
+        class Seen(Exception):
+            pass
+
+        def report(*args: object, **kwargs: object) -> NoReturn:
+            received.update(kwargs)
+            raise Seen
+
+        # With tools named, which nothing before the matching runs, as its
+        # fill and spec tests don't.
+        block = dataclasses.replace(
+            self.block, magic=Path("magic"), netgen=Path("netgen"), klayout=Path("k")
+        )
+        with (
+            patch.object(sweep, "spec_report"),
+            patch.object(sweep.fill, "fill"),
+            patch.object(sweep.matching, "report", side_effect=report),
+        ):
+            variant = sweep.check_variant(
+                block,
+                _sweep('pdk: "gf180mcuD"'),
+                sweep_pb2.Variant(name="v"),
+                Path(tempfile.mkdtemp()),
+                own,
+            )
+        self.assertIn("Seen", variant.error)
+        layout = received["layout"]
+        assert isinstance(layout, pdk_pb2.LayoutRules)
+        self.assertIn("only_the_variants", [r.cell for r in layout.resistors])
+        tech = received["tech"]
+        assert isinstance(tech, Tech)
+        self.assertIs(tech.pdk, own)
+
     def test_a_check_that_fails_is_its_reports_error(self) -> None:
         broken = sweep.PoolCheck.parse(
             f"voltages|{__name__}|ledare.signoff.shortfalls:voltages|"
@@ -1092,6 +1459,7 @@ class PoolChecksTest(unittest.TestCase):
                 _sweep('pdk: "gf180mcuD" variants { name: "v" }'),
                 Path(tempfile.mkdtemp()),
                 jobs=1,
+                workers=1,
             )
 
     def test_a_check_needs_a_field_of_the_record(self) -> None:
@@ -1108,6 +1476,7 @@ class PoolChecksTest(unittest.TestCase):
                 _sweep('pdk: "gf180mcuD" variants { name: "v" }'),
                 Path(tempfile.mkdtemp()),
                 jobs=1,
+                workers=1,
             )
         with self.assertRaisesRegex(sweep.SweepError, "<module>:<function>"):
             sweep.PoolCheck.parse("voltages|ledare.signoff.voltages.voltages_main||")
@@ -1125,6 +1494,7 @@ class PoolChecksTest(unittest.TestCase):
                 _sweep('pdk: "gf180mcuD" variants { name: "v" }'),
                 Path(tempfile.mkdtemp()),
                 jobs=1,
+                workers=1,
             )
 
 

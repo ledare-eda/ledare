@@ -4110,21 +4110,47 @@ and checks all the same (schematics.md, "A parent names its children's targets,
 and memory allow, and the report keeps every measurement; each process holds
 BLAS and OpenMP to one thread, as the sweep's program sets them before numpy
 loads (netlists_and_simulation.md, "Every Bazel action and test uses one CPU
-unless it declares more"). A variant's layout is held to the electromigration
-limits as the block's test holds it, at every DC state and over every activity's
-period at every condition (verification.md, "A layout's wires and cuts are held
-to the PDK's electromigration limits ..."), and its `em` column counts the nets'
-layers over their limits, as `match` counts the rules that the matched groups
-fall short of: a sweep reads neither the block's `known_violations` nor its
-target's `unchecked`, so it counts the block's listed shortfalls too, and a spec
-that declares no DC state and no activity reads `-`; a variant of a comparator
+unless it declares more"). By default each variant simulates on the CPUs that
+the variants at once leave, the CPUs that the sweep may run on (its affinity)
+divided by `--jobs`, so that a run's simulations at once don't outnumber them
+unless a flag given does, which is kept (on 4 CPUs, `--jobs=8` with one worker
+each, or `--workers=8` with one job), an estimate from the affinity and psutil's
+available memory, not a container's CPU quota or memory limit, which a sweep
+there states by its flags; the variants at once are counted first, as each runs
+all its checks where its workers run only its simulations. The processes are
+spawned, not forked: a fork of a process that holds threads, as a pool's own,
+may deadlock the child, which Python 3.12 warns of. So a worker inherits only
+its environment, and is given what else it needs as it starts or with each
+variant (sweep.py's `_start_worker` and `_Task`): the run's file of workers,
+which its pool's process locked before it started, so that a run's lock holds
+over a worker that outlives its run's process however soon that dies, its
+workers, and the PDK as the run loaded it; a later change that gives a worker
+state does so there, never by a module's state or a patch in the run's process,
+which no worker sees. A worker takes about 0.6 s to start (2026-11-23, at a load
+of 37 on 32 CPUs), once a run, or once a variant with `--jobs=1`. A variant's
+layout is held to the electromigration limits as the block's test holds it, at
+every DC state and over every activity's period at every condition
+(verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."), and its `em` column counts the nets' layers over
+their limits, as `match` counts the rules that the matched groups fall short of:
+a sweep reads neither the block's `known_violations` nor its target's
+`unchecked`, so it counts the block's listed shortfalls too, and a spec that
+declares no DC state and no activity reads `-`; a variant of a comparator
 simulates its activities' 60 transients, about 12.5 minutes of CPU on SKY130
 before !253, which a variant after it with the same schematic reads (next
 entry). *Rejected:* a sweep with its own conditions or figures of merit, which
 would drift from the spec; a Bazel target per variant, which builds one at a
 time and can't be generated from a grid; counting the wires and cuts over their
 limits (a net's layer that falls short would count once for each, where
-`known_violations` lists it once).
+`known_violations` lists it once); forked workers (the deadlock above; and what
+a worker inherited, a lock, a test's patch or a program's PDK, was nowhere
+stated); 4 workers a variant whatever the machine (two sweeps of one variant ran
+4 simulations at a time on 32 CPUs until restarted with `--workers=28`, !304);
+the CPUs and memory read from a container's cgroup (cgroup v1 and v2 state them
+differently, a limit may be an ancestor's, and a sweep in a container can state
+its flags); the workers counted first (fewer variants at once, whose layouts,
+DRC, LVS and extractions, one at a time in each, would leave CPUs idle between
+their simulations).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`, the
 checks of a variant's cell and circuit, and `volts`, the checks that read the
