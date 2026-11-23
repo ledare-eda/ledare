@@ -177,10 +177,7 @@ fn resolves_proposal_inverter_with_zero_errors_and_zero_notes() {
     assert_eq!(resolved.scene.parts[0].pins[3].net, "vdd");
     assert_eq!(resolved.scene.parts[1].pins[3].name, "b");
     assert_eq!(resolved.scene.parts[1].pins[3].net, "vss");
-    assert_eq!(
-        resolved.scene.legend,
-        vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)"]
-    );
+    assert_eq!(resolved.scene.legend, vec!["Bulk: PMOS = vdd, NMOS = vss"]);
 
     // Junctions: a at (8, 10) degree 3, y at (12, 10) degree 3.
     assert_eq!(resolved.scene.junctions.len(), 2);

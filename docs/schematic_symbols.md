@@ -27,19 +27,24 @@ geometry `.schi` files.
   same `0.62 × 0.50` filled arrowhead positioned along their emitter diagonals
   with balanced clearance from both the base bar and emitter elbow so transistor
   polarity reads unmistakably even in zoomed-out full-sheet views.
-- **Implicit default-rail MOSFET bulks + quiet corner legend.** When a module
-  declares **exactly one** `supply` port (for PMOS) or **exactly one** `ground`
-  port (for NMOS, or a single bench `ground_net`), every MOSFET whose `b` pin
-  has no attached wire or port flag and is labeled with that default rail
-  (`label("vdd", at = "M3.b")`, `label("vss", at = "M1.b")`) automatically
-  renders with a clean 3-terminal symbol (`device:pmos_3t` / `device:nmos_3t`)
-  and suppresses the repetitive bulk elbow label. Connectivity, pin tables, and
-  interactive SVG pin tooltips still preserve `"b"` and its net, and a quiet
-  bottom-left legend records the convention
-  (`Bulk: PMOS = vdd, NMOS = vss (unless drawn)`). Any MOSFET with a non-default
-  bulk net (isolated well, body-to-source tie, wired bulk, port flag on `b`, or
-  a multi-supply/multi-ground block) automatically stays 4-terminal with its
-  explicit bulk terminal drawn.
+- **Implicit default-rail MOSFET bulks and PDK resistor bodies + quiet corner
+  legend.** When a module declares **exactly one** `supply` port (for PMOS) or
+  **exactly one** `ground` port (for NMOS and PDK resistors, or a single bench
+  `ground_net`), every MOSFET whose `b` pin — and every PDK `resistor` whose
+  `body` pin — has no attached wire or port flag and is labeled with that
+  default rail (`label("vdd", at = "M3.b")`, `label("vss", at = "M1.b")`,
+  `label("vss", at = "R1.body")`) automatically renders without its substrate
+  terminal (`device:pmos_3t` / `device:nmos_3t` / `device:resistor_2t`) and
+  suppresses the repetitive substrate label. Connectivity, pin tables, and
+  interactive SVG pin tooltips still preserve `"b"` / `"body"` and its net, and
+  a quiet bottom-left legend records the convention
+  (`Bulk: PMOS = vdd, NMOS = vss`, `Bulk: PMOS = vdd, NMOS = vss, R = vss`, or
+  `Body: R = vss` when only resistors are implicit; appending `(unless drawn)`
+  only when at least one device of a listed kind draws its bulk/body
+  explicitly). Any MOSFET or resistor with a non-default substrate net (isolated
+  well, body-to-source tie, n-well shield, wired or flagged bulk/body, or a
+  multi-supply/multi-ground block) automatically keeps its explicit substrate
+  terminal drawn.
 - **Bare-µm MOSFET sizing + legend.** `.schi` MOSFET sizes display in bare
   micrometres without repetitive `µ` suffixes (`2/0.5`, `4/0.5 ×2`, `2/1 ×4`)
   paired with `W/L in µm` in the bottom-left legend, while SVG `<title>` hover
@@ -70,7 +75,8 @@ canonical downward-current orientation (`flip = False`, `turn = 0`):
 | `pmos` (implicit bulk, `device:pmos_3t`) | `s` `(0, -2)` up, `g` `(-2, 0)` left, `d` `(0, 2)` down, `b` `(0, 0)` right | `(-2, -2)..(0, 2)` | `(0, -2)..(3, 2)` | Default-rail bulk omitted from drawing; 3-step text room holds up to 10 chars |
 | `npn` | `c` `(0, -2)` up, `b` `(-2, 0)` left, `e` `(0, 2)` down | `(-2, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Circle-free analog IC style; outward lower emitter arrow |
 | `pnp` | `e` `(0, -2)` up, `b` `(-2, 0)` left, `c` `(0, 2)` down | `(-2, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Circle-free analog IC style; inward upper emitter arrow |
-| `resistor` | `a` `(0, -2)` up, `b` `(0, 2)` down, `body` `(1, 0)` right | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | 3-terminal PDK zigzag resistor |
+| `resistor` (3-terminal) | `a` `(0, -2)` up, `b` `(0, 2)` down, `body` `(1, 0)` right | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | 3-terminal PDK zigzag resistor; used when `body` is explicit |
+| `resistor` (implicit body, `device:resistor_2t`) | `a` `(0, -2)` up, `b` `(0, 2)` down, `body` `(0, 0)` right | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Default-ground `body` omitted from drawing; pin kept for tooltips |
 | `capacitor` | `a` `(0, -2)` up, `b` `(0, 2)` down | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Parallel-plate capacitor, `a` upper plate |
 | `diode` | `a` `(0, -2)` up, `c` `(0, 2)` down | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Conducts downward (`a -> c`) |
 | `vsource` | `p` `(0, -2)` up, `n` `(0, 2)` down | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Ideal voltage source; upright `+`/`−` across all orientations |

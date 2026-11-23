@@ -68,14 +68,12 @@
       <line class="pin" x1="200" y1="80" x2="200" y2="96"/>
       <polyline class="outline" points="200,96 209,100 191,108 209,116 191,124 209,132 191,140 200,144"/>
       <line class="pin" x1="200" y1="144" x2="200" y2="160"/>
-      <polygon class="fill" points="209.2,120 214.4,117 214.4,123"/>
-      <line class="pin" x1="214" y1="120" x2="220" y2="120"/>
       <g class="pin-target" data-pin="R1.a" data-net="vdd"><circle class="pin-hit" cx="200" cy="80" r="4"/><title>R1.a (net: vdd)</title></g>
       <g class="pin-target" data-pin="R1.b" data-net="vout"><circle class="pin-hit" cx="200" cy="160" r="4"/><title>R1.b (net: vout)</title></g>
-      <g class="pin-target" data-pin="R1.body" data-net="vss"><circle class="pin-hit" cx="220" cy="120" r="4"/><title>R1.body (net: vss)</title></g>
-      <text class="part-name ta-start" x="225.6" y="85.8" dy="0.35em">R1</text>
-      <text class="part-class ta-start" x="225.6" y="97" dy="0.35em">poly_high</text>
-      <text class="part-size ta-start" x="225.6" y="108.2" dy="0.35em">L=10µ</text>
+      <g class="pin-target" data-pin="R1.body" data-net="vss"><circle class="pin-hit" cx="200" cy="120" r="4"/><title>R1.body (net: vss)</title></g>
+      <text class="part-name ta-start" x="225.6" y="108.4" dy="0.35em">R1</text>
+      <text class="part-class ta-start" x="225.6" y="120" dy="0.35em">poly_high</text>
+      <text class="part-size ta-start" x="225.6" y="131.6" dy="0.35em">L=10µ</text>
     </g>
   </g>
   <g class="labels">
@@ -83,13 +81,6 @@
       <line class="supply-stem" x1="200" y1="80" x2="200" y2="67"/>
       <line class="supply-bar" x1="189.6" y1="67" x2="210.4" y2="67"/>
       <text class="supply-text ta-middle" x="200" y="58" dy="0.35em">vdd</text>
-    </g>
-    <g class="label ground" data-net="vss"><title>ground: vss</title>
-      <polyline class="ground-stem" points="220,120 234,120 234,129.6"/>
-      <line class="ground-bar" x1="225.2" y1="129.6" x2="242.8" y2="129.6"/>
-      <line class="ground-bar" x1="228.544" y1="133.6" x2="239.456" y2="133.6"/>
-      <line class="ground-bar" x1="231.624" y1="137.6" x2="236.376" y2="137.6"/>
-      <text class="ground-text ta-middle" x="234" y="144.8" dy="0.35em">vss</text>
     </g>
     <g class="label ground" data-net="vss"><title>ground: vss</title>
       <line class="ground-stem" x1="200" y1="320" x2="200" y2="331"/>
@@ -110,6 +101,6 @@
     </g>
   </g>
   <g class="legend">
-    <text class="legend-text ta-start" x="16.4" y="376.2" dy="0.35em">Bulk: NMOS = vss (unless drawn) · W/L in µm</text>
+    <text class="legend-text ta-start" x="16.4" y="376.2" dy="0.35em">Bulk: NMOS = vss, R = vss · W/L in µm</text>
   </g>
 </svg>

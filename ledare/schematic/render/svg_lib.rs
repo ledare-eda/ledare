@@ -20,9 +20,9 @@ use scene_rust_proto::ledare::schematic::{
     SceneLabel, ScenePart, SceneWire, StyleNote, StyleNoteKind,
 };
 use schematic_geometry::{
-    Direction, FloatBox, GridBox, GridPoint, LabelLayout, PartPinLabel, Point, TextAnchor,
-    Transform, Turn, WIRE_BRIDGE_RADIUS_GRID, display_device_class, layout_label, layout_part_text,
-    validate_symbol, vertical_wire_room_entry,
+    BridgeIndex, Direction, FloatBox, GridBox, GridPoint, LabelLayout, PartPinLabel, Point,
+    TextAnchor, Transform, Turn, WIRE_BRIDGE_RADIUS_GRID, display_device_class, layout_label,
+    layout_part_text, segment_intersects_box, validate_symbol,
 };
 use symbol_rust_proto::ledare::schematic::{
     self as symbol_proto, Symbol, SymbolPin, path_segment, shape,
@@ -428,10 +428,13 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     let pin_dirs = collect_pin_directions(scene);
 
     // Pre-compute part-text placements so viewport bounds match rendered text.
+    let bridges = BridgeIndex::from_scene_wires(&scene.wires, &scene.junctions);
     let part_placements: Vec<Vec<TextPlacement>> = scene
         .parts
         .iter()
-        .map(|part| compute_part_text_placements(part, &scene.labels, &scene.wires, &pin_dirs))
+        .map(|part| {
+            compute_part_text_placements(part, &scene.labels, &scene.wires, &bridges, &pin_dirs)
+        })
         .collect();
 
     let frame = compute_frame(scene, &symbols, &pin_dirs, &part_placements, options)?;
@@ -1149,6 +1152,7 @@ fn compute_part_text_placements(
     part: &ScenePart,
     labels: &[SceneLabel],
     wires: &[SceneWire],
+    bridges: &BridgeIndex<'_>,
     pin_dirs: &BTreeMap<(&str, &str), Direction>,
 ) -> Vec<TextPlacement> {
     let shown_class = display_device_class(part.kind.as_str(), part.device_class.as_str());
@@ -1203,45 +1207,41 @@ fn compute_part_text_placements(
                 pin_dir,
                 side,
                 kind,
-                is_wire: false,
+                text_len: lbl.net.chars().count(),
+                elbow: lbl.elbow,
+                wire_end: None,
             })
         })
         .collect();
 
-    for pin in &part.pins {
-        let Some(at) = pin.at.as_option().map(GridPoint::from_proto) else {
-            continue;
-        };
-        let Some(dir) = pin.direction.as_known().and_then(Direction::from_proto) else {
-            continue;
-        };
-        if !dir.is_vertical() {
-            continue;
-        }
-        let entry = wires.iter().find_map(|w| {
-            if !pin.net.is_empty() && !w.net.is_empty() && w.net != pin.net {
-                return None;
+    for w in wires {
+        for pair in w.points.windows(2) {
+            let a = GridPoint::from_proto(&pair[0]);
+            let b = GridPoint::from_proto(&pair[1]);
+            if segment_intersects_box(a, b, room) {
+                attached.push(PartPinLabel {
+                    at: a,
+                    pin_dir: None,
+                    side: None,
+                    kind: LabelKind::NET,
+                    text_len: 0,
+                    elbow: false,
+                    wire_end: Some(b),
+                });
             }
-            w.points.windows(2).find_map(|pair| {
-                vertical_wire_room_entry(
-                    GridPoint::from_proto(&pair[0]),
-                    GridPoint::from_proto(&pair[1]),
-                    at,
-                    dir,
-                    part_box,
-                    room,
-                )
-            })
-        });
-        if let Some(entry_pt) = entry {
-            attached.push(PartPinLabel {
-                at: entry_pt,
-                pin_dir: Some(dir),
-                side: Some(dir),
-                kind: LabelKind::NET,
-                is_wire: true,
-            });
         }
+    }
+
+    for bp in bridges.points_in_box(room, WIRE_BRIDGE_RADIUS_GRID + 0.10) {
+        attached.push(PartPinLabel {
+            at: bp,
+            pin_dir: None,
+            side: None,
+            kind: LabelKind::NET,
+            text_len: 0,
+            elbow: false,
+            wire_end: Some(bp),
+        });
     }
 
     let texts: Vec<&str> = entries.iter().map(|(_, t)| *t).collect();

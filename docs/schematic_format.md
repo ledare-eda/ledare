@@ -729,9 +729,10 @@ paths):
 
 - **`schi_places`** — prints the block's own symbol, ports, every present part's
   `at`/`flip`/`turn`, world `box`, world `text_room` (including compact
-  3-terminal boxes for implicit-bulk MOSFETs), and pin coordinates with nets,
-  plus each wire's resolved bends. Works even when wires fail checks, so you can
-  look up exact pin coordinates while routing:
+  3-terminal boxes for implicit-bulk MOSFETs and 2-terminal symbols for
+  implicit-body resistors), and pin coordinates with nets, plus each wire's
+  resolved bends. Works even when wires fail checks, so you can look up exact
+  pin coordinates while routing:
 
   ```text
   bazel run //ledare/schematic/format:schi_places -- \

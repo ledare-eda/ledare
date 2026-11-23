@@ -308,6 +308,6 @@
     </g>
   </g>
   <g class="legend">
-    <text class="legend-text ta-start" x="42" y="536.2" dy="0.35em">Bulk: PMOS = vdd, NMOS = vss (unless drawn) · W/L in µm</text>
+    <text class="legend-text ta-start" x="42" y="536.2" dy="0.35em">Bulk: PMOS = vdd, NMOS = vss · W/L in µm</text>
   </g>
 </svg>

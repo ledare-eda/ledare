@@ -62,7 +62,7 @@ fn checked_in_fixtures_match_resolved_showcases_and_have_clean_svg_styling() {
             );
             assert_eq!(
                 decoded.legend,
-                vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)", "W/L in µm",]
+                vec!["Bulk: PMOS = vdd, NMOS = vss", "W/L in µm",]
             );
         }
 

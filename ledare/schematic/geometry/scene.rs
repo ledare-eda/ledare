@@ -6,7 +6,9 @@ use buffa::{EnumValue, MessageField};
 use scene_rust_proto::ledare::schematic as scene_proto;
 
 use crate::check::{ResolvedLabelKind, check_connectivity, check_scene};
-use crate::input::{Connectivity, ConnectivityInput, GeometryError, SceneInput};
+use crate::input::{
+    Connectivity, ConnectivityInput, DeviceKind, GeometryError, PartKind, SceneInput,
+};
 use crate::notes::compute_notes;
 
 /// Validates and resolves pin connectivity from statements and electrical pin
@@ -175,24 +177,50 @@ pub fn resolve(input: &SceneInput) -> Result<Resolved, Vec<GeometryError>> {
 
     // Note: use `=` (present in bundled Roboto v2.138 Regular/Bold) rather than
     // U+2192 `→` (absent from Roboto v2.138, which would render as `.notdef` in
-    // `schematic_png`).
+    // `schematic_png`). Only append `(unless drawn)` when at least one device
+    // of a listed kind actually draws an explicit bulk/body terminal.
+    let has_explicit_pmos_bulk = checked
+        .parts
+        .iter()
+        .any(|p| p.kind == PartKind::Device(DeviceKind::Pmos) && p.symbol_id != "device:pmos_3t");
+    let has_explicit_nmos_bulk = checked
+        .parts
+        .iter()
+        .any(|p| p.kind == PartKind::Device(DeviceKind::Nmos) && p.symbol_id != "device:nmos_3t");
+    let has_explicit_resistor_body = checked.parts.iter().any(|p| {
+        p.kind == PartKind::Device(DeviceKind::Resistor) && p.symbol_id != "device:resistor_2t"
+    });
+    let has_drawn_bulk_exception = (checked.implicit_pmos_bulk.is_some() && has_explicit_pmos_bulk)
+        || (checked.implicit_nmos_bulk.is_some() && has_explicit_nmos_bulk)
+        || (checked.implicit_resistor_body.is_some() && has_explicit_resistor_body);
+    let exception_suffix = if has_drawn_bulk_exception {
+        " (unless drawn)"
+    } else {
+        ""
+    };
+
     let mut legend = Vec::new();
-    match (
-        checked.implicit_pmos_bulk.as_deref(),
-        checked.implicit_nmos_bulk.as_deref(),
-    ) {
-        (Some(p_net), Some(n_net)) => {
-            legend.push(format!(
-                "Bulk: PMOS = {p_net}, NMOS = {n_net} (unless drawn)"
-            ));
-        }
-        (Some(p_net), None) => {
-            legend.push(format!("Bulk: PMOS = {p_net} (unless drawn)"));
-        }
-        (None, Some(n_net)) => {
-            legend.push(format!("Bulk: NMOS = {n_net} (unless drawn)"));
-        }
-        (None, None) => {}
+    let mut bulk_entries = Vec::new();
+    if let Some(p_net) = checked.implicit_pmos_bulk.as_deref() {
+        bulk_entries.push(format!("PMOS = {p_net}"));
+    }
+    if let Some(n_net) = checked.implicit_nmos_bulk.as_deref() {
+        bulk_entries.push(format!("NMOS = {n_net}"));
+    }
+    if let Some(r_net) = checked.implicit_resistor_body.as_deref() {
+        bulk_entries.push(format!("R = {r_net}"));
+    }
+    if !bulk_entries.is_empty() {
+        let prefix = if checked.implicit_pmos_bulk.is_none() && checked.implicit_nmos_bulk.is_none()
+        {
+            "Body"
+        } else {
+            "Bulk"
+        };
+        legend.push(format!(
+            "{prefix}: {}{exception_suffix}",
+            bulk_entries.join(", ")
+        ));
     }
     if input.sizes_in_um {
         legend.push("W/L in µm".to_string());
