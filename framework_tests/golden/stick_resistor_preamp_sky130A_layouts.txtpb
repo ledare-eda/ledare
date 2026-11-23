@@ -12,4 +12,17 @@
 #   bazel run //ledare/layout:golden_update
 # See "Changing what layout code draws" in docs/layout.md.
 
-entries { name: "resistor_preamp sky130A" drawn { sha256: "86eac9e4f1c50679de54badf70c873e2fddbf4bda9115b5544b88e0aabeb9569" shapes: 3084 pins: 9 cells: 1 bbox { x0: -8.29 y0: -0.125 x1: 8.29 y1: 43.375 } description_sha256: "693aac429c20798a3ad637ce4cd658216a0c6a798ea858d7d7e7911e3fe8159d" pins_sha256: "446f6f49f836b324df2dededec72da34a581904bc69cfdf167edbe79bdb5f5e4" shapes_sha256: "cd666659420fbae408c22b7893f857c4feb48910c2c2bcd8ed99c8e1c6248aac" other_sha256: "a12ecc570f4accf53f24e8e0be78788918506699d117fed7112557ce07044a4b" } }
+entries {
+  name: "resistor_preamp sky130A"
+  drawn {
+    sha256: "86eac9e4f1c50679de54badf70c873e2fddbf4bda9115b5544b88e0aabeb9569"
+    shapes: 3084
+    pins: 9
+    cells: 1
+    bbox { x0: -8.29 y0: -0.125 x1: 8.29 y1: 43.375 }
+    description_sha256: "693aac429c20798a3ad637ce4cd658216a0c6a798ea858d7d7e7911e3fe8159d"
+    pins_sha256: "446f6f49f836b324df2dededec72da34a581904bc69cfdf167edbe79bdb5f5e4"
+    shapes_sha256: "cd666659420fbae408c22b7893f857c4feb48910c2c2bcd8ed99c8e1c6248aac"
+    other_sha256: "a12ecc570f4accf53f24e8e0be78788918506699d117fed7112557ce07044a4b"
+  }
+}
