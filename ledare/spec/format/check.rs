@@ -2441,19 +2441,29 @@ impl Checker<'_> {
                 }
             }
         }
-        let nets = self.drawing(fixture, &elements);
+        let nets = if fixture.drawing.is_set() {
+            self.drawing(fixture, &elements)
+        } else {
+            self.geometry(fixture)
+        };
         if let Some(nets) = &nets
             && !nets.contains(&fixture.ground.name)
         {
-            self.error(
-                file,
-                at(&fixture.ground.place),
+            let message = if fixture.drawing.is_set() {
                 format!(
                     "the drawing has no net {}: ground is one of its labelled nets, {}",
                     fixture.ground.name,
                     listed(&nets.iter().collect::<Vec<_>>())
-                ),
-            );
+                )
+            } else {
+                format!(
+                    "fixture {} has no net {}: ground is one of its nets, {}",
+                    fixture.name,
+                    fixture.ground.name,
+                    listed(&nets.iter().collect::<Vec<_>>())
+                )
+            };
+            self.error(file, at(&fixture.ground.place), message);
         }
         FixtureFacts {
             parameters,
@@ -2792,6 +2802,28 @@ impl Checker<'_> {
             }
         }
         Some(labelled)
+    }
+
+    /// The nets of `fixture` in geometry form, resolved through
+    /// `schematic_geometry::resolve_connectivity`, with pinless-net, SPICE
+    /// ground-name, and case-collision checking.
+    fn geometry(&mut self, fixture: &Fixture) -> Option<BTreeSet<String>> {
+        let input = crate::geometry::connectivity_input(fixture, &self.schema.ports);
+        let connectivity = match schematic_geometry::resolve_connectivity(&input) {
+            Ok(connectivity) => connectivity,
+            Err(errors) => {
+                self.diagnostics
+                    .extend(crate::geometry::map_geometry_errors(errors, fixture));
+                return None;
+            }
+        };
+        self.diagnostics
+            .extend(crate::geometry::validate_fixture_nets(
+                fixture,
+                &connectivity.pin_nets,
+                false,
+            ));
+        Some(connectivity.nets.keys().cloned().collect())
     }
 
     fn instance(

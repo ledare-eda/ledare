@@ -32,8 +32,9 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::expression;
 use crate::model::{
     Activity, Axis, Bench, ConditionOverride, Conditions, DcState, Element, Expectation,
-    Expression, Fixture, FixtureUse, Formula, Instance, Measure, Place, Reason, Source, Spec, Test,
-    argument, axis, element, expectation, formula, measure, source,
+    Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label, LabelSide, Measure,
+    Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element, expectation,
+    formula, label, measure, source, wire_step,
 };
 use crate::prose;
 use crate::read::{self, read_bench, read_spec};
@@ -283,7 +284,7 @@ fn charges(p: &P, charged: usize, found: &mut Vec<(Place, String)>) {
                 charges(value, charged + 1, found);
             }
         }
-        P::List(items) | P::Tuple(items) => {
+        P::List { items, .. } | P::Tuple(items) => {
             for item in items {
                 charges(item, charged + 1, found);
             }
@@ -502,8 +503,8 @@ enum P {
         keywords: Vec<(String, P)>,
         force: bool,
     },
-    /// `[items]`.
-    List(Vec<P>),
+    /// `[items]`, broken even where it fits if `force`.
+    List { items: Vec<P>, force: bool },
     /// `(items)`, a pair of a piecewise linear waveform's point.
     Tuple(Vec<P>),
     /// `{"key": value}`, its keys quoted, broken even where it fits if
@@ -566,7 +567,8 @@ fn forced(p: &P) -> bool {
                 || args.iter().any(forced)
                 || keywords.iter().any(|(_, value)| forced(value))
         }
-        P::List(items) | P::Tuple(items) => items.iter().any(forced),
+        P::List { items, force } => (*force && !items.is_empty()) || items.iter().any(forced),
+        P::Tuple(items) => items.iter().any(forced),
         P::Dict { entries, force } => {
             (*force && !entries.is_empty()) || entries.iter().any(|(_, value)| forced(value))
         }
@@ -614,7 +616,7 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
             lines.push(format!("{indent}){suffix}"));
             lines
         }
-        P::List(items) if !items.is_empty() => {
+        P::List { items, .. } if !items.is_empty() => {
             let mut lines = vec![format!("{indent}{prefix}[")];
             for item in items {
                 lines.extend(fmt(item, &inner, "", ","));
@@ -667,7 +669,7 @@ fn flat(p: &P) -> String {
             );
             format!("{word}({})", parts.join(", "))
         }
-        P::List(items) => format!(
+        P::List { items, .. } => format!(
             "[{}]",
             items.iter().map(flat).collect::<Vec<_>>().join(", ")
         ),
@@ -818,6 +820,12 @@ fn canonical(expression: &Expression) -> X {
     let parsed = ruff_python_parser::parse_parenthesized_expression_range(text, range)
         .expect("an expression that reads parses");
     x(parsed.expr()).expect("an expression that reads lays out")
+}
+
+/// The canonical single-line text of `expression`, used by fixture scenes to
+/// show an element's written value beside its symbol.
+pub fn canonical_expression(expression: &Expression) -> String {
+    flat_x(&canonical(expression))
 }
 
 /// The canonical text of `expr`, an expression that converts, on one line;
@@ -1047,6 +1055,10 @@ fn broken(word: &str, args: Vec<P>, keywords: Vec<(String, P)>) -> P {
     }
 }
 
+fn list(items: Vec<P>, force: bool) -> P {
+    P::List { items, force }
+}
+
 fn dict(entries: Vec<(String, P)>, force: bool) -> P {
     P::Dict { entries, force }
 }
@@ -1113,9 +1125,57 @@ fn fixture_use(used: &FixtureUse, file: File) -> P {
     )
 }
 
+fn grid_point(point: &GridPoint) -> P {
+    P::Text(format!("({}, {})", point.x, point.y))
+}
+
+fn wire_step(step: &WireStep) -> P {
+    match &step.kind {
+        Some(wire_step::Kind::Pin(pin)) => string(&format!("{}.{}", pin.part, pin.pin)),
+        Some(wire_step::Kind::Point(point)) => grid_point(point),
+        Some(wire_step::Kind::TrackX(v)) => P::Text(format!("x({v})")),
+        Some(wire_step::Kind::TrackY(v)) => P::Text(format!("y({v})")),
+        None => P::Text("None".to_string()),
+    }
+}
+
+fn wire(wire: &Wire) -> P {
+    call(
+        "wire",
+        vec![
+            string(&wire.net),
+            list(wire.steps.iter().map(wire_step).collect(), false),
+        ],
+        Keywords::new().doc(&wire.doc),
+    )
+}
+
+fn label(label: &Label) -> P {
+    let at = match &label.at {
+        Some(label::At::Pin(pin)) => string(&format!("{}.{}", pin.part, pin.pin)),
+        Some(label::At::Point(point)) => grid_point(point),
+        None => P::Text("None".to_string()),
+    };
+    let side = match label.side.as_known() {
+        Some(LabelSide::TOP) => Some(string("top")),
+        Some(LabelSide::BOTTOM) => Some(string("bottom")),
+        Some(LabelSide::LEFT) => Some(string("left")),
+        Some(LabelSide::RIGHT) => Some(string("right")),
+        Some(LabelSide::LABEL_SIDE_UNSPECIFIED) | None => None,
+    };
+    call(
+        "label",
+        vec![string(&label.net)],
+        Keywords::new()
+            .add("at", at)
+            .some("side", side)
+            .doc(&label.doc),
+    )
+}
+
 fn fixture(fixture: &Fixture) -> P {
     let parameters = (!fixture.parameters.is_empty()).then(|| {
-        P::List(
+        list(
             fixture
                 .parameters
                 .iter()
@@ -1125,6 +1185,7 @@ fn fixture(fixture: &Fixture) -> P {
                     P::Label(parameter.name.clone(), Box::new(declared))
                 })
                 .collect(),
+            false,
         )
     });
     let elements = fixture
@@ -1132,19 +1193,24 @@ fn fixture(fixture: &Fixture) -> P {
         .iter()
         .map(|drawn| (quote(&drawn.name), element(drawn)))
         .collect();
-    broken(
-        "fixture",
-        Vec::new(),
-        Keywords::new()
-            .some("parameters", parameters)
-            .add(
-                "drawing",
-                P::Text(file_drawing::print(&fixture.drawing.text)),
-            )
+    let keywords = Keywords::new().some("parameters", parameters);
+    let keywords = if let Some(drawing) = fixture.drawing.as_option() {
+        keywords
+            .add("drawing", P::Text(file_drawing::print(&drawing.text)))
             .add("ground", string(&fixture.ground.name))
             .add("elements", dict(elements, true))
-            .doc(&fixture.doc),
-    )
+    } else {
+        let wires = (!fixture.wires.is_empty())
+            .then(|| list(fixture.wires.iter().map(wire).collect(), true));
+        let labels = (!fixture.labels.is_empty())
+            .then(|| list(fixture.labels.iter().map(label).collect(), true));
+        keywords
+            .add("ground", string(&fixture.ground.name))
+            .add("elements", dict(elements, true))
+            .some("wires", wires)
+            .some("labels", labels)
+    };
+    broken("fixture", Vec::new(), keywords.doc(&fixture.doc))
 }
 
 fn element(element: &Element) -> P {
@@ -1194,7 +1260,15 @@ fn element(element: &Element) -> P {
         }
         None => return P::Text("None".to_string()),
     };
-    call(word, args, keywords.doc(&element.doc))
+    let keywords = keywords
+        .some("at", element.at.as_option().map(grid_point))
+        .some("flip", element.flip.then(|| P::Text("True".to_string())))
+        .some(
+            "turn",
+            (element.turn != 0).then(|| P::Text(element.turn.to_string())),
+        )
+        .doc(&element.doc);
+    call(word, args, keywords)
 }
 
 /// A source's keywords: its AC magnitude and its waveform in a transient,
@@ -1216,11 +1290,12 @@ fn source_keywords(source: &Source) -> Keywords {
         ),
         source::Transient::Pwl(pwl) => call(
             transient::PWL,
-            vec![P::List(
+            vec![list(
                 transient::pwl_points(pwl)
                     .into_iter()
                     .map(|(time, value)| P::Tuple(vec![expression(time), expression(value)]))
                     .collect(),
+                false,
             )],
             Vec::new(),
         ),
@@ -1239,11 +1314,12 @@ fn instance(instance: &Instance) -> P {
         let value = match &argument.value {
             Some(argument::Value::Expression(value)) => expression(value),
             Some(argument::Value::Reference(name)) => string(&name.name),
-            Some(argument::Value::References(names)) => {
-                P::List(names.names.iter().map(|name| string(&name.name)).collect())
-            }
+            Some(argument::Value::References(names)) => list(
+                names.names.iter().map(|name| string(&name.name)).collect(),
+                false,
+            ),
             Some(argument::Value::Expressions(values)) => {
-                P::List(values.values.iter().map(expression).collect())
+                list(values.values.iter().map(expression).collect(), false)
             }
             Some(argument::Value::Flag(flag)) => {
                 P::Text(if flag.value { "True" } else { "False" }.to_string())
@@ -1300,8 +1376,9 @@ fn activity(activity: &Activity) -> P {
     let steered = match &activity.steered[..] {
         [] => None,
         [port] => Some(string(&port.name)),
-        ports => Some(P::List(
+        ports => Some(list(
             ports.iter().map(|port| string(&port.name)).collect(),
+            false,
         )),
     };
     call(
@@ -1351,11 +1428,12 @@ fn test(test: &Test) -> P {
         P::Expression(x, place)
     });
     let measures = (!test.measures.is_empty()).then(|| {
-        P::List(
+        list(
             test.measures
                 .iter()
                 .map(|read| P::Label(read.name.clone(), Box::new(measure(read))))
                 .collect(),
+            false,
         )
     });
     broken(
@@ -1366,7 +1444,7 @@ fn test(test: &Test) -> P {
             .some("measures", measures)
             .add(
                 "expect",
-                P::List(test.expectations.iter().map(expectation).collect()),
+                list(test.expectations.iter().map(expectation).collect(), false),
             )
             .doc(&test.doc),
     )

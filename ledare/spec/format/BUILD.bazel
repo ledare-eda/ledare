@@ -34,6 +34,8 @@ rust_library(
         "expression.rs",
         "formulas.rs",
         "formulas_tests.rs",
+        "geometry.rs",
+        "geometry_tests.rs",
         "lib.rs",
         "names.rs",
         "print.rs",
@@ -51,11 +53,13 @@ rust_library(
     crate_name = "spec_format",
     deps = [
         ":format_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format/drawing",
         "//ledare/file_format/prose",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/geometry",
         "//ledare/schematic/parser",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -73,6 +77,69 @@ rust_binary(
     name = "spec_fmt",
     srcs = ["spec_fmt.rs"],
     deps = [":format"],
+)
+
+# Converts legacy ASCII `drawing` fixtures in a `.bench` file into a valid
+# geometry `.bench` starting point (proposals/schematic_geometry.md, Step 7).
+rust_binary(
+    name = "bench_convert",
+    srcs = ["bench_convert.rs"],
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/schematic/geometry",
+        "@crates//:buffa",
+    ],
+)
+
+# Prints resolved element boxes, pin coordinates and wire bends for geometry
+# fixtures in a `.bench` file (works even when wires fail checks).
+rust_binary(
+    name = "bench_places",
+    srcs = ["bench_places.rs"],
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/schematic/geometry",
+        "@crates//:buffa",
+    ],
+)
+
+# Shifts page coordinates >= from on --axis=x|y by --by=<int> in geometry
+# fixtures of a `.bench` file and prints the canonically formatted result.
+rust_binary(
+    name = "bench_shift",
+    srcs = ["bench_shift.rs"],
+    deps = [
+        ":format",
+    ],
+)
+
+# Checks every geometry fixture's picture in a `.bench` file against a block's
+# circuit (and optional symbol) and writes `<out-dir>/<fixture>.scene.binpb`
+# for each geometry fixture.
+rust_binary(
+    name = "bench_scenes",
+    srcs = ["bench_scenes.rs"],
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/schematic/geometry",
+        "@crates//:buffa",
+    ],
+)
+
+# Renders every `<fixture>.scene.binpb` in `--scenes-dir` into `<fixture>.svg`
+# and `<fixture>.png` in `--out-dir`.
+rust_binary(
+    name = "bench_render",
+    srcs = ["bench_render.rs"],
+    deps = [
+        "//ledare/schematic/geometry",
+        "//ledare/schematic/render:png",
+        "//ledare/schematic/render:svg",
+        "@crates//:buffa",
+    ],
 )
 
 # The parameters and requirements of the tests' own block.

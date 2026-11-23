@@ -245,9 +245,92 @@ measures its power at least.
 
 ### Fixtures
 
-A fixture is a testbench, drawn as one of Ledare's ASCII schematics
-([schematic_syntax.md](schematic_syntax.md)), with each drawn element's kind and
-value beside the drawing:
+A fixture is a testbench, stated in one of two mutually exclusive forms —
+**geometry** (the current form, sharing `.schi`'s grid, wires and labels;
+[schematic_format.md](schematic_format.md),
+[schematic_symbols.md](schematic_symbols.md)) or a legacy ASCII **`drawing`**
+([schematic_syntax.md](schematic_syntax.md)). A fixture must use one form or the
+other, never both and never neither; both forms are accepted while benches are
+ported and build identical testbench netlists.
+
+#### Geometry fixtures
+
+In geometry form, every element takes `at = (x, y)` on the schematic grid (with
+optional `flip = True|False` and `turn = 0|90|180|270`), and the fixture
+connects pins with `wires = [...]` and `labels = [...]`:
+
+```python
+follower = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (18, 4)),
+        "VIN": vsource(half_supply, ac = q("1 V"), at = (4, 18)),
+        "CL": capacitor(r().load, at = (32, 18)),
+    },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("out", ["DUT.out", "CL.a"]),
+        wire("out", [(26, 12), y(17), x(12), "DUT.inn"]),
+    ],
+    labels = [
+        label("out", at = (32, 12), side = "right"),
+        label("ibias", at = "IBIAS.n"),
+        label("ibias", at = "DUT.ibias"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "IBIAS.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "The OTA as a follower of half the supply.",
+)
+```
+
+- **Placement:** every element in `elements` takes `at = (x, y)` as a tuple of
+  non-negative integers (never a list `[x, y]`), and optional
+  `flip = True|False` (default `False`) and `turn = 0|90|180|270`
+  (counterclockwise degrees; default `0`). Canonical formatting omits default
+  `flip = False` and `turn = 0`. For `driver(dut(), at = (x, y))` or
+  `driver(dut("X1"), at = (x, y))`, placement keywords stand on `driver(...)`,
+  never on the inner `dut(...)` gate reference.
+- **Wires and labels:** `wire("net", [steps...], doc = ...)` connects element
+  pins (`"DUT.inp"`), grid points (`(x, y)`), and orthogonal tracks (`x(n)`,
+  `y(n)`). `label("net", at = ..., side = ..., doc = ...)` places a net label at
+  a pin (`at = "DUT.vdd"`) or grid point (`at = (32, 12)`), with optional
+  `side = "top"`, `"bottom"`, `"left"` or `"right"` for non-ground labels.
+  Because fixtures have no ports and no variants, `port(...)` steps and `when`
+  are refused. Single-pin labeled nets are allowed (testbenches may leave an
+  unused output labeled for probing), and labels on the fixture's `ground` net
+  draw as the ground symbol and take no `side`.
+- **Symbols and displayed values:** `dut()` draws with the block's declared
+  `Symbol` (or Ledare's default port box when the block has no schematic
+  symbol); `driver(...)` draws as a 6×6 triangle of pins `a` (left), `y`
+  (right), `vdd` (top) and `vss` (bottom); and `vsource`, `isource`, `resistor`,
+  `capacitor` and `inductor` draw with Ledare's built-in ideal symbols. Because
+  one fixture serves every condition, each ideal element displays its value as
+  the `.bench` file writes it (for example `condition().vdd`, `r().load`).
+- **Checking, rendering and tools:**
+  - `bazel test //<pkg>:<block>_bench_scenes_test` (and
+    `bazel build //<pkg>:<block>_<pdk>_bench_scenes`) validates every geometry
+    fixture's picture against the block's circuit and symbol.
+  - `bazel build //<pkg>:<block>_<pdk>_bench_render` (tagged `manual`) writes
+    `<fixture>.svg` and `<fixture>.png` for every geometry fixture under
+    `bazel-bin/<pkg>/<block>_<pdk>_bench_render/`.
+  - `//ledare/spec/format:bench_places` prints resolved element boxes, pin
+    coordinates and wire bends (even when wires fail checks);
+    `//ledare/spec/format:bench_shift` shifts coordinates `>= from` on `x` or
+    `y`; and `//ledare/spec/format:bench_convert` converts legacy ASCII fixtures
+    into a valid geometry starting point.
+
+#### Legacy ASCII `drawing` fixtures
+
+A fixture may still be written with a legacy ASCII schematic
+([schematic_syntax.md](schematic_syntax.md)) in `drawing = r"""..."""`, with no
+`wires`, no `labels` and no `at`/`flip`/`turn` on elements:
 
 ```python
 follower = fixture(
@@ -260,7 +343,9 @@ follower = fixture(
      |        |         |        |
    [vss]   [ibias]    [vss]    [vss]
 
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
+      DUT([inp] inn [out] [ibias] [vdd] [vss])
+                 |
+               [out]
 """,
     ground = "vss",
     elements = {
@@ -274,8 +359,10 @@ follower = fixture(
 )
 ```
 
-- Each element of the drawing has one entry in `elements`, and each entry is
-  drawn: `dut()`, the block under test, once, whose pins are its ports;
+#### Elements, ground and parameters
+
+- Each element has one entry in `elements`: `dut()`, the block under test, once,
+  whose pins are its ports;
   `vsource(dc, ac = ..., ac_phase = ..., transient = ...)` and `isource(...)`,
   pins `p` and `n`, in V and A, the AC drive's phase an angle, `q("180 deg")`,
   beside its magnitude alone, and a waveform in a transient their fixture's
@@ -284,16 +371,17 @@ follower = fixture(
   the block under test, a logic gate, or of a child of it by its instance's
   name, `driver(dut("X1"))`, which a driver's gate alone names, that drives a
   logic block's input in its activity, pins `a`, `y`, `vdd` and `vss`, a module
-  of its own that the runner builds, whose pins a drawing connects to other nets
-  by wires from its pin list, as `XDRIVER(a y [vdd] [vss])` with wires from `a`
-  to `[insource]` and from `y` to `[in]`. The entries' order is the netlist's.
-- `ground` is a labelled net of the drawing, the circuit's ground.
+  of its own that the runner builds. In a legacy ASCII drawing, every entry is
+  drawn and every drawn element has an entry; `driver` connects by wires from
+  its pin list, as `XDRIVER(a y [vdd] [vss])`. The entries' order is the
+  netlist's.
+- `ground` is a net of the fixture, the circuit's ground.
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own
   (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
   parameters and requirements, `p().x` and `r().x`, and the bench's formulas.
-- A drawing is a raw string, `r"""..."""`, as the formatter writes it; one that
-  isn't raw reads where it holds no `\`.
+- In legacy ASCII form, `drawing` is a raw string, `r"""..."""`, as the
+  formatter writes it; one that isn't raw reads where it holds no `\`.
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,
   `parameters = [common_mode := parameter("V")]`, and a use gives:
@@ -707,34 +795,45 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   one line, else it is broken after its opening bracket with one element per
   line and a trailing comma. `fixture(...)`, `bench(...)`, `spec(...)` and
   `test(...)` are always broken, and so are the dicts `elements`,
-  `measurements`, `dc_states`, `activities` and `tests`; a test's `measures` and
-  `expect` stay on one line where they fit.
+  `measurements`, `dc_states`, `activities` and `tests`, and the geometry lists
+  `wires` and `labels`; a test's `measures` and `expect` stay on one line where
+  they fit.
+
 - A file's formulas come first, one to a line, and a blank line after them, as
   Stick writes a diagram's; then a bench's fixtures, each bound to its name and
   followed by a blank line, then `bench(...)`; a spec's `spec(...)` follows its
   formulas.
+
 - A formula that doesn't fit on its line is broken before its outermost
   operators, as an expression is, in parentheses, which a statement at the top
   of a file needs to continue over lines, as Stick parenthesizes a broken
   formula: `budget = (` and the operands below it, then `)`. A call is broken
   after its own bracket, without them.
-- Keywords in the order of each word's signature: a fixture's `parameters`,
-  `drawing`, `ground` and `elements`; a spec's `dc_states`, `no_dc_state`,
-  `activities`, `no_activity`, `no_steering` and `tests`; a test's `conditions`,
-  `measures` and `expect`; a DC state's `typical` and `steered`; an activity's
-  `stop`, `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
-  `temperature` and `supply`; a source's `ac` and `transient`; a pulse's
-  `delay`, `rise`, `fall`, `width` and `period`; an expectation's `label`. An
-  instance's type's parameters stand in the model's order, as the formatter
-  knows no type's fields, and then `at`. `doc` is last.
-- What says nothing is left out: an empty `parameters`, `dc_states`,
-  `activities`, `conditions`, `measures` or `steered`, `typical = False`, and a
-  `testbench(...)` that gives no parameter. An activity's `steered` is a string
-  where it is one port, as a DC state's is, else a list.
+
+- Keywords in the order of each word's signature: a geometry fixture's
+  `parameters`, `ground`, `elements`, `wires` and `labels` (or a legacy ASCII
+  fixture's `parameters`, `drawing`, `ground` and `elements`); an element's
+  value keywords (`ac`, `ac_phase`, `transient`), then `at`, `flip` and `turn`;
+  a label's `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
+  `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`
+  and `expect`; a DC state's `typical` and `steered`; an activity's `stop`,
+  `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
+  `temperature` and `supply`; a pulse's `delay`, `rise`, `fall`, `width` and
+  `period`; an expectation's `label`. An instance's type's parameters stand in
+  the model's order, as the formatter knows no type's fields, and then `at`.
+  `doc` is last.
+
+- What says nothing is left out: an empty `parameters`, `wires`, `labels`,
+  `dc_states`, `activities`, `conditions`, `measures` or `steered`,
+  `flip = False`, `turn = 0`, `typical = False`, and a `testbench(...)` that
+  gives no parameter. An activity's `steered` is a string where it is one port,
+  as a DC state's is, else a list.
+
 - A dict or a list keeps the model's order and isn't sorted: an element's order
   is the netlist's, and a test's, a measure's and an expectation's the report's.
   A label stands before its value, `curve := bench().transfer_curve`, with a
   space on each side of `:=`.
+
 - An expression prints from the tree that Ruff's parser reads of it, so that its
   order of evaluation, and so the doubles that it gives, are kept: an operator
   between spaces, `q("1 V") + q("2 V")`, a sign against its operand, `-x`, and
@@ -746,12 +845,15 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   each other on a line of its own at the first's indent, which the brackets
   around it continue, or a call after its opening bracket; `q(...)` and a word's
   call, `p()`, are never broken.
+
 - A temperature of a condition that is a whole number is an integer,
   `temperatures(-40, 27, 125)`, and a supply's fraction a float,
   `supplies(0.9, 1.0, 1.1)`, `supply = 1.0`.
+
 - A string is written as JSON writes it, in double quotes with `"`, `\` and the
   control characters escaped, on one line, which may be longer for it; only
   prose is broken (below).
+
 - A drawing is written as it is, raw and triple-quoted, `r"""..."""`, or
   `r'''...'''` where it holds `"""`, so that its lines and columns are the
   file's.

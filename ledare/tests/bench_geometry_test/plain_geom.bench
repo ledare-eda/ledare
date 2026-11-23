@@ -1,0 +1,30 @@
+operating = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(condition().vdd / 2, at = (4, 16)),
+        "CL": capacitor(q("10 fF"), at = (32, 16)),
+    },
+    wires = [
+        wire("a", ["VIN.p", "DUT.a"]),
+        wire("y", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = (32, 10), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "Operating point fixture for a block with no explicit symbol (default_box fallback).",
+)
+
+bench(
+    measurements = {
+        "op": operating_point(operating, voltages = ["y"], currents = ["VDD"]),
+    },
+)

@@ -1,0 +1,188 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load(":pool_outputs.bzl", "pool_outputs")
+
+package(default_testonly = True)
+
+_PDKS = ["sky130A"]
+
+_PARAMS = {
+    pdk: {
+        "nmos": {
+            "l": {"nm": 150},
+            "w": {"um": 1},
+        },
+        "pmos": {
+            "l": {"nm": 150},
+            "w": {"um": 2},
+        },
+    }
+    for pdk in _PDKS
+}
+
+proto_library(
+    name = "inv_proto",
+    srcs = ["inv.proto"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "inv_py_pb2",
+    deps = [":inv_proto"],
+)
+
+descriptor_set(
+    name = "inv_descriptors",
+    deps = [
+        ":inv_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+ledare_block(
+    name = "inv_ascii",
+    parameters = _PARAMS,
+    parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+    schematic = "inv.schi",
+    spec = spec_of_data(
+        bench = "inv_ascii.bench",
+        descriptors = ":inv_descriptors",
+        parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "inv.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":inv_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_geom",
+    parameters = _PARAMS,
+    parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+    schematic = "inv.schi",
+    spec = spec_of_data(
+        bench = "inv_geom.bench",
+        descriptors = ":inv_descriptors",
+        parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "inv.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":inv_py_pb2"],
+)
+
+ledare_block(
+    name = "plain_geom",
+    parameters = _PARAMS,
+    parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+    schematic = "plain_inv.schi",
+    spec = spec_of_data(
+        bench = "plain_geom.bench",
+        descriptors = ":inv_descriptors",
+        parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "plain.spec",
+        types = ["//ledare/spec/measurements:operating_point"],
+    ),
+    deps = [":inv_py_pb2"],
+)
+
+filegroup(
+    name = "inv_geom_sky130A_symbol",
+    srcs = [":inv_geom_sky130A_schematic_circuit"],
+    output_group = "symbol",
+)
+
+pool_outputs(
+    name = "inv_ascii_pool_outputs",
+    simulations = ":inv_ascii_sky130A_simulations",
+)
+
+pool_outputs(
+    name = "inv_geom_pool_outputs",
+    simulations = ":inv_geom_sky130A_simulations",
+)
+
+filegroup(
+    name = "inv_ascii_manifest",
+    srcs = [":inv_ascii_pool_outputs"],
+    output_group = "manifest",
+)
+
+filegroup(
+    name = "inv_geom_manifest",
+    srcs = [":inv_geom_pool_outputs"],
+    output_group = "manifest",
+)
+
+filegroup(
+    name = "inv_block_under_test",
+    srcs = [":inv_ascii_pool_outputs"],
+    output_group = "block_under_test",
+)
+
+py_test(
+    name = "bench_geometry_test",
+    size = "small",
+    srcs = ["bench_geometry_test.py"],
+    args = [
+        "--ascii-bench=$(rlocationpath inv_ascii.bench)",
+        "--geom-bench=$(rlocationpath inv_geom.bench)",
+        "--spec=$(rlocationpath inv.spec)",
+        "--descriptors=$(rlocationpath :inv_descriptors)",
+        "--circuit=$(rlocationpath :inv_geom_sky130A_schematic_circuit.binpb)",
+        "--symbol=$(rlocationpath :inv_geom_sky130A_symbol)",
+        "--block-under-test=$(rlocationpath :inv_block_under_test)",
+        "--ascii-manifest=$(rlocationpath :inv_ascii_manifest)",
+        "--geom-manifest=$(rlocationpath :inv_geom_manifest)",
+        "--geom-data-spec=$(rlocationpath :inv_geom_data_spec)",
+        "--operating-point-desc=$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "--spec-runner=$(rlocationpath //ledare/spec/runner:spec_runner)",
+        "--hooks-spec=$(rlocationpath //ledare/spec/runner:hooks_spec)",
+        "--spec-fmt=$(rlocationpath //ledare/spec/format:spec_fmt)",
+        "--bench-convert=$(rlocationpath //ledare/spec/format:bench_convert)",
+        "--bench-places=$(rlocationpath //ledare/spec/format:bench_places)",
+        "--bench-shift=$(rlocationpath //ledare/spec/format:bench_shift)",
+        "--bench-scenes=$(rlocationpath //ledare/spec/format:bench_scenes)",
+        "--bench-render=$(rlocationpath //ledare/spec/format:bench_render)",
+        "--inv-render-dir=$(rlocationpath :inv_geom_sky130A_bench_render)",
+        "--plain-render-dir=$(rlocationpath :plain_geom_sky130A_bench_render)",
+        "--golden-operating-svg=$(rlocationpath golden/inv_operating.svg)",
+        "--golden-driven-svg=$(rlocationpath golden/inv_driven.svg)",
+        "--golden-plain-svg=$(rlocationpath golden/plain_operating.svg)",
+    ],
+    data = [
+        "golden/inv_driven.svg",
+        "golden/inv_operating.svg",
+        "golden/plain_operating.svg",
+        "inv.spec",
+        "inv_ascii.bench",
+        "inv_geom.bench",
+        ":inv_ascii_manifest",
+        ":inv_block_under_test",
+        ":inv_descriptors",
+        ":inv_geom_data_spec",
+        ":inv_geom_manifest",
+        ":inv_geom_sky130A_bench_render",
+        ":inv_geom_sky130A_schematic_circuit.binpb",
+        ":inv_geom_sky130A_symbol",
+        ":plain_geom_sky130A_bench_render",
+        "//ledare/spec/format:bench_convert",
+        "//ledare/spec/format:bench_places",
+        "//ledare/spec/format:bench_render",
+        "//ledare/spec/format:bench_scenes",
+        "//ledare/spec/format:bench_shift",
+        "//ledare/spec/format:spec_fmt",
+        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/runner:hooks_spec",
+        "//ledare/spec/runner:spec_runner",
+    ],
+    deps = [
+        "//ledare/spec:data_spec_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)

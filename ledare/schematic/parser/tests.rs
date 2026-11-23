@@ -2186,3 +2186,65 @@ X1(a [vdd])
         );
     }
 }
+
+mod inspect_elements_tests {
+    use super::*;
+
+    #[test]
+    fn reports_labeled_and_unlabeled_connections() {
+        let drawing = r"
+[vss]---U1---[out]
+
+[vss]--aU2b--[out]
+
+[vss]--aU3---[out]
+
+U4([inp] [out] [vdd] vss)
+                      |
+                     [vss]
+";
+        let elems = inspect_elements(drawing).expect("inspect succeeds");
+        assert_eq!(elems.len(), 4);
+        assert_eq!(elems[0].name, "U1");
+        assert!(elems[0].labeled_pins.is_empty());
+        assert!(elems[0].has_unlabeled);
+
+        assert_eq!(elems[1].name, "U2");
+        assert_eq!(elems[1].labeled_pins, vec!["a", "b"]);
+        assert!(!elems[1].has_unlabeled);
+
+        assert_eq!(elems[2].name, "U3");
+        assert_eq!(elems[2].labeled_pins, vec!["a"]);
+        assert!(elems[2].has_unlabeled);
+
+        assert_eq!(elems[3].name, "U4");
+        assert_eq!(elems[3].labeled_pins, vec!["inp", "out", "vdd", "vss"]);
+        assert!(!elems[3].has_unlabeled);
+    }
+
+    #[test]
+    fn deduplicates_multi_cell_adjacent_pin_labels_and_rejects_duplicates() {
+        let drawing = r"
+  [vdd]
+    |
+   vdd
+   DUT
+   vss
+    |
+  [vss]
+";
+        let elems = inspect_elements(drawing).expect("inspect succeeds");
+        assert_eq!(elems.len(), 1);
+        assert_eq!(elems[0].name, "DUT");
+        assert_eq!(elems[0].labeled_pins, vec!["vdd", "vss"]);
+        assert!(!elems[0].has_unlabeled);
+
+        let dup = "[a]--aDUTa--[b]";
+        let err = inspect_elements(dup).unwrap_err();
+        assert!(
+            err.message.contains("labeled more than once"),
+            "{}",
+            err.message
+        );
+    }
+}

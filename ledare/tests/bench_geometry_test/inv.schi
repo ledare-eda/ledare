@@ -1,0 +1,39 @@
+schematic(
+    ports = [
+        inp("a", at = (4, 10)),
+        out("y", at = (18, 10)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = drawn(
+        box = ((-3, -2), (3, 2)),
+        pins = {
+            "a": pin((-3, 0), "left"),
+            "y": pin((3, 0), "right"),
+            "vdd": pin((0, -1), "up"),
+            "vss": pin((0, 1), "down"),
+        },
+        art = r"""
+            <polygon points="-2,-2 -2,2 2,0"/>
+            <circle cx="2.3" cy="0" r="0.3"/>
+            <path d="M-3 0 H-2 M2.6 0 H3"/>
+        """,
+    ),
+    parts = {
+        "MP": pmos("core", size = p().pmos, at = (12, 6)),
+        "MN": nmos("core", size = p().nmos, at = (12, 14)),
+    },
+    wires = [
+        wire("a", ["MP.g", x(8), "MN.g"]),
+        wire("a", [port("a"), x(8)]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(12, 10), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+    doc = "CMOS inverter fixture with a drawn inverter symbol for bench geometry tests.",
+)

@@ -1,0 +1,10 @@
+edition = "2023";
+
+package ledare.tests.bench_geometry_test;
+
+import "ledare/parameters.proto";
+
+message InvParameters {
+  ledare.MosfetSize nmos = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize pmos = 2 [features.field_presence = LEGACY_REQUIRED];
+}

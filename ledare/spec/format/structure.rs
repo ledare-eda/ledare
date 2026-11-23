@@ -17,7 +17,7 @@ use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
     Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason, Spec,
-    argument, axis, expectation, formula, measure,
+    argument, axis, expectation, formula, label, measure, wire_step,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
@@ -423,11 +423,42 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     }
     for fixture in &bench.fixtures {
         structure.doc(&fixture.place, &fixture.doc);
-        // A file holds a drawing as it is, in a raw triple-quoted string,
-        // which the printer writes it in.
-        let drawing = &fixture.drawing;
-        if !file_drawing::quotable(&drawing.text) {
-            structure.error(&drawing.place, file_drawing::UNQUOTABLE);
+        let has_drawing = fixture.drawing.is_set();
+        if let Some(drawing) = fixture.drawing.as_option() {
+            // A file holds a drawing as it is, in a raw triple-quoted string,
+            // which the printer writes it in.
+            if !file_drawing::quotable(&drawing.text) {
+                structure.error(&drawing.place, file_drawing::UNQUOTABLE);
+            }
+            if !fixture.wires.is_empty() {
+                structure.error(
+                    &fixture.wires[0].place,
+                    format!(
+                        "fixture {} has both drawing and wires: use either drawing (ASCII) or geometry (at, wires, labels), not both",
+                        fixture.name
+                    ),
+                );
+            }
+            if !fixture.labels.is_empty() {
+                structure.error(
+                    &fixture.labels[0].place,
+                    format!(
+                        "fixture {} has both drawing and labels: use either drawing (ASCII) or geometry (at, wires, labels), not both",
+                        fixture.name
+                    ),
+                );
+            }
+        } else if fixture.elements.is_empty()
+            && fixture.wires.is_empty()
+            && fixture.labels.is_empty()
+        {
+            structure.error(
+                &fixture.place,
+                format!(
+                    "fixture {} needs drawing = ... or geometry (elements with at = (x, y))",
+                    fixture.name
+                ),
+            );
         }
         structure.keys(
             "a fixture's parameters",
@@ -462,6 +493,125 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
                 structure.error(
                     &element.place,
                     format!("element {} has no kind", element.name),
+                );
+            }
+            if has_drawing {
+                if element.at.is_set() || element.flip || element.turn != 0 {
+                    structure.error(
+                        &element.place,
+                        format!(
+                            "element {} sets at/flip/turn in fixture {}, which has drawing = ...: remove drawing or remove placement keywords",
+                            element.name, fixture.name
+                        ),
+                    );
+                }
+            } else {
+                match element.at.as_option() {
+                    None => structure.error(
+                        &element.place,
+                        format!(
+                            "element {} needs at = (x, y) in geometry fixture {}",
+                            element.name, fixture.name
+                        ),
+                    ),
+                    Some(at) if at.x < 0 || at.y < 0 => structure.error(
+                        &at.place,
+                        format!(
+                            "element {}'s at ({}, {}) has a negative coordinate: grid coordinates are non-negative",
+                            element.name, at.x, at.y
+                        ),
+                    ),
+                    Some(_) => {}
+                }
+                if !matches!(element.turn, 0 | 90 | 180 | 270) {
+                    structure.error(
+                        &element.place,
+                        format!(
+                            "element {}'s turn is {}: expected 0, 90, 180 or 270",
+                            element.name, element.turn
+                        ),
+                    );
+                }
+            }
+        }
+        for wire in &fixture.wires {
+            structure.doc(&wire.place, &wire.doc);
+            for step in &wire.steps {
+                match &step.kind {
+                    Some(wire_step::Kind::Pin(pin)) => {
+                        if pin.part.is_empty() || pin.part.contains('.') || pin.pin.is_empty() {
+                            structure.error(
+                                &pin.place,
+                                format!(
+                                    "wire step pin reference \"{}.{}\" needs non-empty element (without `.`) and pin names",
+                                    pin.part, pin.pin
+                                ),
+                            );
+                        }
+                    }
+                    Some(wire_step::Kind::Point(point)) => {
+                        if point.x < 0 || point.y < 0 {
+                            structure.error(
+                                &point.place,
+                                format!(
+                                    "wire step point ({}, {}) has a negative coordinate: grid coordinates are non-negative",
+                                    point.x, point.y
+                                ),
+                            );
+                        }
+                    }
+                    Some(wire_step::Kind::TrackX(v)) if *v < 0 => {
+                        structure.error(
+                            &step.place,
+                            format!(
+                                "track x({v}) has a negative coordinate: grid coordinates are non-negative"
+                            ),
+                        );
+                    }
+                    Some(wire_step::Kind::TrackY(v)) if *v < 0 => {
+                        structure.error(
+                            &step.place,
+                            format!(
+                                "track y({v}) has a negative coordinate: grid coordinates are non-negative"
+                            ),
+                        );
+                    }
+                    Some(wire_step::Kind::TrackX(_) | wire_step::Kind::TrackY(_)) => {}
+                    None => structure.error(&step.place, "a wire step has no kind"),
+                }
+            }
+        }
+        for label in &fixture.labels {
+            structure.doc(&label.place, &label.doc);
+            match &label.at {
+                Some(label::At::Pin(pin)) => {
+                    if pin.part.is_empty() || pin.part.contains('.') || pin.pin.is_empty() {
+                        structure.error(
+                            &pin.place,
+                            format!(
+                                "label pin reference \"{}.{}\" needs non-empty element (without `.`) and pin names",
+                                pin.part, pin.pin
+                            ),
+                        );
+                    }
+                }
+                Some(label::At::Point(point)) => {
+                    if point.x < 0 || point.y < 0 {
+                        structure.error(
+                            &point.place,
+                            format!(
+                                "label point ({}, {}) has a negative coordinate: grid coordinates are non-negative",
+                                point.x, point.y
+                            ),
+                        );
+                    }
+                }
+                None => structure.error(&label.place, "a label has no at"),
+            }
+            if label.side.as_known().is_none() {
+                structure.error(
+                    &label.side_place,
+                    "label's side is not a valid direction: expected top, bottom, left or right",
                 );
             }
         }

@@ -3232,6 +3232,28 @@ excitation is what it is, which every instance on it and its DC states share, as
 its DC values are); the phase in degrees as a number (a figure of a dimension is
 a quantity).
 
+**A fixture's picture uses `.schi`'s grid, wires and labels — `at`, `flip` and
+`turn` on each element and `wires` and `labels` on `fixture`, without `when` or
+`port(...)`, mutually exclusive per fixture with legacy ASCII `drawing` while
+benches are ported.** Reusing `schematic_geometry` gives `.bench` fixtures the
+same coordinate rules, track wires, pin/point labels, built-in ideal symbols,
+picture checks, SVG/PNG renderers and helper tools (`bench_places`,
+`bench_shift`, `bench_convert`) as `.schi` schematics. A fixture passes
+`check_nets_rule = false` (testbenches allow single-pin labeled nets for
+probing) and `ground_net = Some(ground)` (so ground labels render with the
+ground symbol and refuse `side`), draws `dut()` with the block's symbol or
+`default_box`, draws `driver(...)` as a 6×6 triangle of `a`, `y`, `vdd` and
+`vss`, and writes each ideal element's value expression as the `.bench` file
+writes it because one fixture picture serves every condition. Both `check_bench`
+and `testbench::built` resolve connectivity through
+`schematic_geometry::resolve_connectivity` without symbols or picture checks,
+producing the exact same canonical testbench `Package` bytes as the ASCII path.
+*Rejected:* a bench-specific diagram syntax or separate renderer (splits rules
+and maintenance from `.schi`); mixing ASCII `drawing` and geometry keywords in
+one fixture (ambiguous connectivity); requiring a block symbol to simulate
+(Python-generated blocks have no `.schi` symbol and rely on `default_box` for
+pictures only).
+
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list
 of strings as values, and keeping every expression a scalar for good.** The
@@ -3456,6 +3478,25 @@ request would not be the Python bench's, though SPICE reads the same nodes);
 `canonicalize` ported whole (its intents' merging is a schematic's, which a
 testbench has none of); no validation, as the checker types each value's
 dimension (a load of -1 F planned a request that `Netlist.build` refuses).
+
+**A geometry fixture's picture is checked and rendered by actions of its own
+(`<block>_<pdk>_bench_scenes`, `<block>_bench_scenes_test`, and manual
+`<block>_<pdk>_bench_render`) from `<block>_<pdk>_schematic_circuit` (and its
+optional symbol), leaving `BlockUnderTest` and the runner's simulation pool
+unchanged; and `hooks_spec` strips a geometry fixture's coordinates,
+orientations and wires into canonical pin-label form (`at = (0, 0)`, no wires,
+deterministic pin labels).** Checking and rendering pictures outside the runner
+keeps simulation planning independent of schematic symbols and visual layout:
+editing an element's `at`, a wire track, or a block's symbol reruns
+`<block>_<pdk>_bench_scenes` and never invalidates `BlockUnderTest` or solver
+actions. Stripping fixture geometry in `hooks_spec` preserves the same
+invariance for every sign-off check and tool that reads a spec's hooks: moving
+an element or rerouting a wire leaves `<block>_hooks_spec.binpb` byte-identical,
+while changing electrical connectivity updates it. *Rejected:* carrying the
+block's symbol in `BlockUnderTest` and validating fixture pictures inside
+`spec_runner plan` (couples solver planning to symbol artwork and reruns
+planning on layout tweaks); leaving coordinates and wires in `hooks_spec` (would
+rerun sign-off checks whenever a fixture drawing is rearranged).
 
 **The runner's pool is the Python pool's rounds, on the Python pool's merge,
 round copy and solver actions: each round, the runner writes each type's calls,

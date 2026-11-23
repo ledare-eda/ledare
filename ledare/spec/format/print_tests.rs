@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use buffa::{Inline, Message, MessageField};
+use buffa::{EnumValue, Inline, Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, Value};
 use file_drawing::holds;
@@ -20,9 +20,10 @@ use ruff_text_size::{TextRange, TextSize};
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
     Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, Instance, Keyed, Measure, MonteCarlo, Names, Numbers,
-    Passive, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
-    Sweep, Table, Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
+    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
+    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
+    Reference, References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument,
+    axis, element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -1573,6 +1574,33 @@ impl Maker {
         }
     }
 
+    fn grid_point(&mut self) -> GridPoint {
+        GridPoint {
+            x: self.below(80) as i32,
+            y: self.below(80) as i32,
+            place: self.place(),
+            ..Default::default()
+        }
+    }
+
+    fn pin_ref(&mut self, elements: &[Element]) -> PinRef {
+        let part = if !elements.is_empty() && self.chance(80) {
+            self.random.pick(elements).name.clone()
+        } else {
+            (*self.random.pick(&["DUT", "VDD", "VIN", "CL", "R1"])).to_string()
+        };
+        let pin = (*self
+            .random
+            .pick(&["a", "b", "p", "n", "y", "inp", "out", "vdd", "vss"]))
+        .to_string();
+        PinRef {
+            part,
+            pin,
+            place: self.place(),
+            ..Default::default()
+        }
+    }
+
     fn fixture(&mut self, names: &mut Vec<String>) -> Fixture {
         let mut parameter_names = Vec::new();
         let parameters = (0..self.below(3))
@@ -1586,31 +1614,117 @@ impl Maker {
                 ..Default::default()
             })
             .collect();
+        let geometry = self.chance(50);
         let mut element_names = Vec::new();
-        let elements = (0..self.below(5))
-            .map(|_| self.element(&mut element_names))
+        let elem_count = if geometry {
+            1 + self.below(4)
+        } else {
+            self.below(5)
+        };
+        let elements: Vec<Element> = (0..elem_count)
+            .map(|_| self.element(&mut element_names, geometry))
             .collect();
+        let (drawing, wires, labels) = if geometry {
+            let wires = (0..self.below(4))
+                .map(|_| {
+                    let net = if self.chance(80) {
+                        (*self
+                            .random
+                            .pick(&["inp", "out", "vdd", "vss", "n1", "DUT.y"]))
+                        .to_string()
+                    } else {
+                        self.string()
+                    };
+                    let steps = (0..self.below(5))
+                        .map(|_| {
+                            let kind = match self.below(4) {
+                                0 => wire_step::Kind::Pin(Box::new(self.pin_ref(&elements))),
+                                1 => wire_step::Kind::Point(Box::new(self.grid_point())),
+                                2 => wire_step::Kind::TrackX(self.below(80) as i32),
+                                _ => wire_step::Kind::TrackY(self.below(80) as i32),
+                            };
+                            WireStep {
+                                place: self.place(),
+                                kind: Some(kind),
+                                ..Default::default()
+                            }
+                        })
+                        .collect();
+                    Wire {
+                        net,
+                        place: self.place(),
+                        steps,
+                        doc: self.doc(),
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            let labels = (0..self.below(4))
+                .map(|_| {
+                    let net = if self.chance(80) {
+                        (*self.random.pick(&["inp", "out", "vdd", "vss", "mid"])).to_string()
+                    } else {
+                        self.string()
+                    };
+                    let at = if self.chance(50) {
+                        label::At::Pin(Box::new(self.pin_ref(&elements)))
+                    } else {
+                        label::At::Point(Box::new(self.grid_point()))
+                    };
+                    let side_kind = *self.random.pick(&[
+                        LabelSide::LABEL_SIDE_UNSPECIFIED,
+                        LabelSide::TOP,
+                        LabelSide::BOTTOM,
+                        LabelSide::LEFT,
+                        LabelSide::RIGHT,
+                    ]);
+                    let side_place = if side_kind == LabelSide::LABEL_SIDE_UNSPECIFIED {
+                        MessageField::none()
+                    } else {
+                        self.place()
+                    };
+                    Label {
+                        net,
+                        place: self.place(),
+                        at: Some(at),
+                        side: EnumValue::from(side_kind),
+                        side_place,
+                        doc: self.doc(),
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            (MessageField::none(), wires, labels)
+        } else {
+            (
+                Drawing {
+                    text: self.drawing(),
+                    place: self.place(),
+                    ..Default::default()
+                }
+                .into(),
+                Vec::new(),
+                Vec::new(),
+            )
+        };
         Fixture {
             name: self.name(names, &[]),
             place: self.place(),
             parameters,
-            drawing: Drawing {
-                text: self.drawing(),
-                place: self.place(),
-                ..Default::default()
-            }
-            .into(),
+            drawing,
             ground: {
                 let net = self.string();
                 self.reference(net).into()
             },
             elements,
+            wires,
+            labels,
             doc: self.doc(),
             ..Default::default()
         }
     }
 
-    fn element(&mut self, names: &mut Vec<String>) -> Element {
+    fn element(&mut self, names: &mut Vec<String>, geometry: bool) -> Element {
         let source = |maker: &mut Maker| {
             let dc = maker.expressions();
             let ac = if maker.chance(50) {
@@ -1681,11 +1795,23 @@ impl Maker {
                 ..Default::default()
             })),
         };
+        let (at, flip, turn) = if geometry {
+            (
+                MessageField::some(self.grid_point()),
+                self.chance(40),
+                *self.random.pick(&[0, 90, 180, 270]),
+            )
+        } else {
+            (MessageField::none(), false, 0)
+        };
         Element {
             name: self.element_name(names),
             place: self.place(),
             kind: Some(kind),
             doc: self.doc(),
+            at,
+            flip,
+            turn,
             ..Default::default()
         }
     }
@@ -2269,6 +2395,8 @@ fn bench_prose(bench: &Bench) -> Vec<String> {
     for fixture in &bench.fixtures {
         docs.push(&fixture.doc);
         docs.extend(fixture.elements.iter().map(|e| e.doc.as_str()));
+        docs.extend(fixture.wires.iter().map(|w| w.doc.as_str()));
+        docs.extend(fixture.labels.iter().map(|l| l.doc.as_str()));
     }
     docs.extend(bench.measurements.iter().map(|m| m.doc.as_str()));
     docs.into_iter()
