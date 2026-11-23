@@ -207,6 +207,12 @@ pub fn finger(
             .expect("a candidate is a MOSFET")
             .1
     };
+    // Dummies of one set of nets are told apart by their size, as a cell
+    // reports one a key (cell.proto, `dummies`). An NMOS and a PMOS dummy of
+    // one size on the same nets stay apart by that key, and are refused
+    // here, both candidates of each finger: telling them apart by the well
+    // that the finger stands in or out of would lift it
+    // (decisions/layout_library.md, "A layout flattens each subcell ...").
     if candidates.len() > 1 && candidates.iter().all(|c| dummies.contains(c)) {
         let (width, length) = match direction {
             Direction::Y => (channel.height(), channel.width()),

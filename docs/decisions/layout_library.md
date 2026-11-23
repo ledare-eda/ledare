@@ -1323,30 +1323,48 @@ into the cell where it stood them, each marked with its scope (`Shape.scope`:
 the subcell's path, or its path and that of a subcell that it flattened in turn;
 "" for the cell's own), and the blocks that it places; their nets and paths are
 already the block's. Its pins, open layers, image top to bottom and abutting
-edges, claims on its placer, are dropped. Its dummies are the cell's, renamed
-after the cell's own against the whole module. Its records of geometry, G13's
-findings and outcomes and the end pads' outcomes, move where it stood them, an
-outcome marked with its scope and with its line's direction, one outcome an end,
-a cut's on a metal along a direction: the cell's, where its finishing judged the
-end again where its metal lands on the subcell's cut. Its statements of matched
-enclosures, the block's parameters', which each drawing states, are the cell's
-once. The rest of what it recorded and stated stays in its frame, a scope
-(`Geometry.subcells`: its path, where it stood, its box): its transistor rows,
-tap rows and guard rings, its statements of the rows' least figures and gaps
-alike, and its statements of single cuts, end pads, least widths and unrelated
-conductors, with the cuts that its statements' vias drew, under their own names;
-and the scopes that it holds compose with it, so that each level flattens the
-one below. A statement covers what its own drawing drew alone: the cell's covers
-the cell's shapes of the scope "", a subcell's its own, so that a via's name
-means nothing across scopes and no name is made up. The cell's finishing, which
-pads a subcell's cut where its metal lands on it, covers none of the subcell's
-cuts by its statements, in its end pads, its fills and its findings alike
-(`relaxed_rules.covers`), by the scope that each shape of a subcell carries
-through it as its flatten will mark it, explains at a block's cut only the
-landing that its own metal draws (routing.md, "G13 finishes metal ..."), and
-says apart, member by member, a subcell's pad that its mirror image or its
-fill's partner, the cell's own, keeps out; its check of spaces leaves the pairs
-within a subcell to the subcell's drawing, which judged them by its own
+edges, claims on its placer, are dropped. Its dummies are the cell's: each joins
+the cell's dummy of the same key, its fingers added, as one drawing's rows
+gather theirs (rows/native.rs, `gathered`), at any depth, as each level flattens
+the one below; one of a key that the cell has none of is renamed after the
+cell's own against the whole module. The key is the dummy's MOSFET but its
+fingers (subcells.py, `_dummy_key`): its four nets, its cell (the model), its
+class, its polarity, its finger's width and length, and its multiplier, which
+the rows' `gathered` doesn't compare as they make every dummy of multiplier 1.
+So the cell reports one dummy a key, which the fingers' recognition (fingers.rs)
+needs to tell their fingers apart, and which the matching test, the tap
+distance, the tap contacts, LVS's reference and the extraction's names read
+alike; the five-bit current DAC's specimen of a script's array of subcells, each
+slice's row with its end dummies, drew six on vss of one size, whose fingers the
+recognition couldn't tell apart, so that none of those checks could measure it.
+A limit that this leaves, as it was before: an NMOS and a PMOS dummy of one size
+on the same nets, `vss` all four, stay two, rightly, as their keys differ, and
+pass LVS, but the recognition tells dummies of one set of nets apart by size
+alone, so it finds both for each finger and refuses it, and the tap distance and
+the tap contacts can't measure such a cell; telling the candidates apart by the
+well that a finger stands in or out of, as its polarity's, would lift it. Its
+records of geometry, G13's findings and outcomes and the end pads' outcomes,
+move where it stood them, an outcome marked with its scope and with its line's
+direction, one outcome an end, a cut's on a metal along a direction: the cell's,
+where its finishing judged the end again where its metal lands on the subcell's
+cut. Its statements of matched enclosures, the block's parameters', which each
+drawing states, are the cell's once. The rest of what it recorded and stated
+stays in its frame, a scope (`Geometry.subcells`: its path, where it stood, its
+box): its transistor rows, tap rows and guard rings, its statements of the rows'
+least figures and gaps alike, and its statements of single cuts, end pads, least
+widths and unrelated conductors, with the cuts that its statements' vias drew,
+under their own names; and the scopes that it holds compose with it, so that
+each level flattens the one below. A statement covers what its own drawing drew
+alone: the cell's covers the cell's shapes of the scope "", a subcell's its own,
+so that a via's name means nothing across scopes and no name is made up. The
+cell's finishing, which pads a subcell's cut where its metal lands on it, covers
+none of the subcell's cuts by its statements, in its end pads, its fills and its
+findings alike (`relaxed_rules.covers`), by the scope that each shape of a
+subcell carries through it as its flatten will mark it, explains at a block's
+cut only the landing that its own metal draws (routing.md, "G13 finishes metal
+..."), and says apart, member by member, a subcell's pad that its mirror image
+or its fill's partner, the cell's own, keeps out; its check of spaces leaves the
+pairs within a subcell to the subcell's drawing, which judged them by its own
 statements, as it leaves a block's. A cut is one drawing's: `finish` refuses one
 that two drawings draw at one place on one layer, the cell's and a subcell's or
 two subcells', before G13's finishing reads the cuts. The checks read each scope
@@ -1396,7 +1414,11 @@ find its fingers in the cell's rows); a cut that two drawings draw kept with
 both owners (one physical cut, which `_relax`'s records, the end pads' outcomes,
 the redundant cuts' count of a via's cuts and the DMF.5 reader each key by where
 it stands: each would have to resolve two owners by geometry, and the two
-drawings' outcomes of one end could disagree).
+drawings' outcomes of one end could disagree); each subcell's dummies kept as
+its own, renamed, as they were (parallel devices on the same nets, which the
+recognition can't tell apart, and LVS merges anyway); the recognition taking a
+finger of identical dummies as any of them (it would count each dummy's fingers
+wrong, and the dummies' check of counts would need a rule of its own for them).
 
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
