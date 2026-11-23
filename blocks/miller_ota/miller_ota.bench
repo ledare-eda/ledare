@@ -9,45 +9,78 @@ edge = r().max_settling_time * 0.01
 
 follower = fixture(
     parameters = [output_level := parameter("V")],
-    drawing = r"""
-   [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [inn]
-     |        |        |        |        |         |        |
-     p        p        p        a        p         a        a
-    VDD     IBIAS     VIN       CL     VSHIFT      LF       CF
-     n        n        n        b        n         b        b
-     |        |        |        |        |         |        |
-   [vss]    [vss]    [vss]    [vss]     [fb]     [inn]    [vss]
-
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (28, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "IBIAS": isource(
             p().bias_current,
+            at = (27, 20),
+            flip = True,
             doc = """
                 The bias current, drawn out of ibias into a sink, as a current-sink output of the
                 mirror bank would draw it.
             """,
         ),
-        "VIN": vsource(input_level, ac = q("1 V"), doc = "The inputs' common mode, the stage's."),
-        "CL": capacitor(r().load, doc = "The load: the SAR's capacitor array, with its wiring."),
+        "VIN": vsource(
+            input_level,
+            ac = q("1 V"),
+            at = (4, 16),
+            doc = "The inputs' common mode, the stage's.",
+        ),
+        "CL": capacitor(
+            r().load,
+            at = (42, 18),
+            doc = "The load: the SAR's capacitor array, with its wiring.",
+        ),
         "VSHIFT": vsource(
             output_level - input_level,
+            at = (34, 27),
+            turn = 270,
             doc = """
                 The level shift that holds the output at output_level, inn at the inputs' level.
             """,
         ),
         "LF": inductor(
             q("1e9 H"),
+            at = (22, 27),
+            turn = 270,
             doc = """
                 The DC feedback from the level shift to inn, which resonates with CF far below the
                 lowest frequency analysed, as the OTA's follower's does.
             """,
         ),
-        "CF": capacitor(q("1 F"), doc = "Holds inn at its DC level for the AC analysis."),
+        "CF": capacitor(
+            q("1 F"),
+            at = (15, 32),
+            flip = True,
+            doc = "Holds inn at its DC level for the AC analysis.",
+        ),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("ibias", ["DUT.ibias", "IBIAS.p"]),
+        wire("out", ["DUT.out", "CL.a"]),
+        wire("out", [(38, 12), "VSHIFT.p"]),
+        wire("fb", ["VSHIFT.n", "LF.a"]),
+        wire("inn", ["LF.b", x(15), "DUT.inn"]),
+        wire("inn", ["CF.a", y(27)]),
+    ],
+    labels = [
+        label("inp", at = (13, 11), side = "top"),
+        label("inn", at = (20, 13), side = "bottom"),
+        label("out", at = (42, 12), side = "right"),
+        label("fb", at = (28, 27), side = "top"),
+        label("ibias", at = (27, 16), side = "left"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IBIAS.n"),
+        label("vss", at = "CL.b"),
+        label("vss", at = "CF.b"),
+    ],
     doc = """
         The amplifier with its output fed back to inn through a level shift, so that it is held at
         output_level, the inputs at their common mode, as in the switched-capacitor stage: closed at
@@ -57,30 +90,23 @@ follower = fixture(
 )
 
 stage = fixture(
-    drawing = r"""
-   [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [step]   [step]   [inn]
-     |        |        |        |        |         |        |        |        |
-     p        p        p        a        p         a        p        a        a
-    VDD     IBIAS     VIN       CL     VSHIFT      RF     VSTEP      CS       CF
-     n        n        n        b        n         b        n        b        b
-     |        |        |        |        |         |        |        |        |
-   [vss]    [vss]    [vss]    [vss]     [fb]     [inn]    [vss]    [inn]    [out]
-
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IBIAS": isource(p().bias_current),
-        "VIN": vsource(input_level, ac = q("1 V")),
-        "CL": capacitor(r().load),
+        "DUT": dut(at = (36, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (35, 20), flip = True),
+        "VIN": vsource(input_level, ac = q("1 V"), at = (4, 15)),
+        "CL": capacitor(r().load, at = (50, 18)),
         "VSHIFT": vsource(
             output_low - input_level,
+            at = (42, 35),
+            turn = 270,
             doc = "Holds the output at the range's low end.",
         ),
         "RF": resistor(
             q("1e9 ohm"),
+            at = (30, 35),
+            turn = 270,
             doc = """
                 The DC feedback from the level shift to inn: its current flows through the feedback
                 capacitor, a time constant of 0.5 ms with 0.5 pF, which moves the output by 0.01 %
@@ -91,14 +117,54 @@ stage = fixture(
         ),
         "VSTEP": vsource(
             q("0 V"),
+            at = (4, 30),
             doc = """
                 The sampling capacitor's plate, which the step's type drives with its steps,
                 replacing this value.
             """,
         ),
-        "CS": capacitor(r().sampling_capacitance, doc = "The sampling capacitor, into inn."),
-        "CF": capacitor(r().feedback_capacitance, doc = "The feedback capacitor, from inn to out."),
+        "CS": capacitor(
+            r().sampling_capacitance,
+            at = (18, 27),
+            turn = 90,
+            doc = "The sampling capacitor, into inn.",
+        ),
+        "CF": capacitor(
+            r().feedback_capacitance,
+            at = (36, 27),
+            flip = True,
+            turn = 90,
+            doc = "The feedback capacitor, from inn to out.",
+        ),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("ibias", ["DUT.ibias", "IBIAS.p"]),
+        wire("step", ["VSTEP.p", "CS.a"]),
+        wire("inn", ["CS.b", "CF.a"]),
+        wire("inn", [(24, 27), "DUT.inn"]),
+        wire("inn", ["RF.b", x(26), y(27)]),
+        wire("fb", ["VSHIFT.n", "RF.a"]),
+        wire("out", ["DUT.out", "CL.a"]),
+        wire("out", [(46, 12), "VSHIFT.p"]),
+        wire("out", ["CF.b", x(46)]),
+    ],
+    labels = [
+        label("inp", at = (14, 11), side = "top"),
+        label("inn", at = (29, 13), side = "bottom"),
+        label("step", at = (10, 27), side = "top"),
+        label("fb", at = (36, 35), side = "top"),
+        label("out", at = (50, 12), side = "right"),
+        label("ibias", at = (35, 16), side = "left"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "VSTEP.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IBIAS.n"),
+        label("vss", at = "CL.b"),
+    ],
     doc = """
         The switched-capacitor stage in its amplifying phase, its output at the range's low end: the
         sampling capacitor from a stepped plate into inn, the feedback capacitor from inn to out and
@@ -109,26 +175,15 @@ stage = fixture(
 )
 
 stepping = fixture(
-    drawing = r"""
-   [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [step]   [step]   [inn]
-     |        |        |        |        |         |        |        |        |
-     p        p        p        a        p         a        p        a        a
-    VDD     IBIAS     VIN       CL     VSHIFT      RF     VSTEP      CS       CF
-     n        n        n        b        n         b        n        b        b
-     |        |        |        |        |         |        |        |        |
-   [vss]    [vss]    [vss]    [vss]     [fb]     [inn]    [vss]    [inn]    [out]
-
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IBIAS": isource(p().bias_current),
-        "VIN": vsource(input_level, ac = q("1 V")),
-        "CL": capacitor(r().load),
-        "VSHIFT": vsource(output_low - input_level),
-        "RF": resistor(q("1e9 ohm")),
+        "DUT": dut(at = (36, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (35, 20), flip = True),
+        "VIN": vsource(input_level, ac = q("1 V"), at = (4, 15)),
+        "CL": capacitor(r().load, at = (50, 18)),
+        "VSHIFT": vsource(output_low - input_level, at = (42, 35), turn = 270),
+        "RF": resistor(q("1e9 ohm"), at = (30, 35), turn = 270),
         "VSTEP": vsource(
             swing,
             transient = pulse(
@@ -140,15 +195,44 @@ stepping = fixture(
                 width = r().max_settling_time - edge,
                 period = 2 * r().max_settling_time,
             ),
+            at = (4, 30),
             doc = """
                 The plate stepping every phase, a settling time, down half a phase in and up a phase
                 later, each edge a hundredth of a phase, so that the output steps across its range
                 and back each period of two phases.
             """,
         ),
-        "CS": capacitor(r().sampling_capacitance),
-        "CF": capacitor(r().feedback_capacitance),
+        "CS": capacitor(r().sampling_capacitance, at = (18, 27), turn = 90),
+        "CF": capacitor(r().feedback_capacitance, at = (36, 27), flip = True, turn = 90),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("ibias", ["DUT.ibias", "IBIAS.p"]),
+        wire("step", ["VSTEP.p", "CS.a"]),
+        wire("inn", ["CS.b", "CF.a"]),
+        wire("inn", [(24, 27), "DUT.inn"]),
+        wire("inn", ["RF.b", x(26), y(27)]),
+        wire("fb", ["VSHIFT.n", "RF.a"]),
+        wire("out", ["DUT.out", "CL.a"]),
+        wire("out", [(46, 12), "VSHIFT.p"]),
+        wire("out", ["CF.b", x(46)]),
+    ],
+    labels = [
+        label("inp", at = (14, 11), side = "top"),
+        label("inn", at = (29, 13), side = "bottom"),
+        label("step", at = (10, 27), side = "top"),
+        label("fb", at = (36, 35), side = "top"),
+        label("out", at = (50, 12), side = "right"),
+        label("ibias", at = (35, 16), side = "left"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "VSTEP.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IBIAS.n"),
+        label("vss", at = "CL.b"),
+    ],
     doc = """
         The stage stepping without pause, as its use steps it at most: the stage, its plate a pulse.
     """,

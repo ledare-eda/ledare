@@ -1,27 +1,38 @@
 half_supply = condition().vdd / 2
 
 follower = fixture(
-    drawing = r"""
-   [vdd]    [vdd]     [inp]    [out]    [out]    [inn]
-     |        |         |        |        |        |
-     p        p         p        a        a        a
-    VDD     IBIAS      VIN       CL       LF       CF
-     n        n         n        b        b        b
-     |        |         |        |        |        |
-   [vss]   [ibias]    [vss]    [vss]    [inn]    [vss]
-
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IBIAS": isource(p().bias_current),
-        "VIN": vsource(half_supply, ac = q("1 V")),
-        "CL": capacitor(r().load),
-        "LF": inductor(q("1e9 H")),
-        "CF": capacitor(q("1 F")),
+        "DUT": dut(at = (26, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (22, 20), flip = True),
+        "VIN": vsource(half_supply, ac = q("1 V"), at = (4, 16)),
+        "CL": capacitor(r().load, at = (36, 18)),
+        "LF": inductor(q("1e9 H"), at = (26, 26), turn = 270),
+        "CF": capacitor(q("1 F"), at = (18, 30)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("ibias", ["IBIAS.n", y(23), "DUT.ibias"]),
+        wire("out", ["DUT.out", "CL.a"]),
+        wire("out", [(32, 12), "LF.a"]),
+        wire("inn", ["LF.b", x(14), "DUT.inn"]),
+        wire("inn", ["CF.a", y(26)]),
+    ],
+    labels = [
+        label("inp", at = (13, 11), side = "top"),
+        label("inn", at = (18, 13), side = "bottom"),
+        label("out", at = (36, 12), side = "right"),
+        label("ibias", at = (25, 19), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "IBIAS.p"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+        label("vss", at = "CF.b"),
+    ],
     doc = """
         The OTA as a follower of half the supply, closed at DC by LF and open at the frequencies
         that dc_gain analyses, CF holding inn at its DC level there. An inductor rather than a
@@ -30,26 +41,35 @@ follower = fixture(
 )
 
 in_use = fixture(
-    drawing = r"""
-   [vdd]    [vdd]     [inp]    [out]    [out]
-     |        |         |        |        |
-     p        p         p        a        p
-    VDD     IBIAS      VIN       CL      VFB
-     n        n         n        b        n
-     |        |         |        |        |
-   [vss]   [ibias]    [vss]    [vss]    [inn]
-
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IBIAS": isource(p().bias_current),
-        "VIN": vsource(half_supply, ac = q("1 V")),
-        "CL": capacitor(r().load),
-        "VFB": vsource(q("0 V")),
+        "DUT": dut(at = (26, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (22, 20), flip = True),
+        "VIN": vsource(half_supply, ac = q("1 V"), at = (4, 16)),
+        "CL": capacitor(r().load, at = (36, 18)),
+        "VFB": vsource(q("0 V"), at = (26, 26), turn = 270),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("ibias", ["IBIAS.n", y(23), "DUT.ibias"]),
+        wire("out", ["DUT.out", "CL.a"]),
+        wire("out", [(32, 12), "VFB.p"]),
+        wire("inn", ["VFB.n", x(14), "DUT.inn"]),
+    ],
+    labels = [
+        label("inp", at = (13, 11), side = "top"),
+        label("inn", at = (18, 13), side = "bottom"),
+        label("out", at = (36, 12), side = "right"),
+        label("ibias", at = (25, 19), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "IBIAS.p"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
     doc = """
         The OTA as the follower that it is in use, inn joined to out by a source of 0 V, driving the
         load, from half the supply.
@@ -58,25 +78,33 @@ in_use = fixture(
 
 open_loop = fixture(
     parameters = [common_mode := parameter("V")],
-    drawing = r"""
-   [vdd]    [vdd]     [inp]    [inn]
-     |        |         |        |
-     p        p         p        p
-    VDD     IBIAS      VIN      VCM
-     n        n         n        n
-     |        |         |        |
-   [vss]   [ibias]    [vss]    [vss]
-
-      DUT([inp] [inn] [out] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IBIAS": isource(p().bias_current),
-        "VIN": vsource(common_mode),
-        "VCM": vsource(common_mode),
+        "DUT": dut(at = (26, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (22, 22), flip = True),
+        "VIN": vsource(common_mode, at = (4, 15)),
+        "VCM": vsource(common_mode, at = (10, 20)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("inn", ["VCM.p", "DUT.inn"]),
+        wire("ibias", ["IBIAS.n", y(25), "DUT.ibias"]),
+        wire("out", ["DUT.out", (33, 12)]),
+    ],
+    labels = [
+        label("inp", at = (13, 11), side = "top"),
+        label("inn", at = (18, 13), side = "bottom"),
+        label("out", at = (33, 12), side = "right"),
+        label("ibias", at = (25, 19), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "IBIAS.p"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "VCM.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = """
         The OTA open loop and unloaded, each input at a source of the common mode, inp's the one
         that a DC sweep moves.

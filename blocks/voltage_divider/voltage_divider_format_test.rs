@@ -162,3 +162,21 @@ fn the_squares_scale_a_sheet_resistance_per_square() {
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].contains("can't add"), "{refused:?}");
 }
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    let bench = text("BENCH");
+    let old = "wire(\"vin\", [\"VIN.p\", \"DUT.vin\"]),";
+    assert!(bench.contains(old), "{old:?} is in the bench");
+    let refused = diagnostics(
+        &bench.replacen(old, "wire(\"vin\", [\"VIN.x\", \"DUT.vin\"]),", 1),
+        &text("SPEC"),
+    );
+    assert_eq!(
+        refused,
+        [
+            "voltage_divider.bench:5:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "voltage_divider.bench:8:9: wire for net `vin` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+        ]
+    );
+}
