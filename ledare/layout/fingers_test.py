@@ -40,11 +40,11 @@ from ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
-    inout,
     inp,
     out,
     supply,
 )
+from ledare.schematic.testing import fragment
 from ledare.tests.chain_fixture import testing as shared_chain
 from ledare.tests.chain_fixture.chain import chain
 
@@ -562,7 +562,7 @@ def _transistors(pdk: Pdk, *devices: tuple[str, str, str, str, bool]) -> Block:
             netlist.add(name, core.pmos(w=1000, l=500), d=d, g=g, s=s, b="vdd")
         else:
             netlist.add(name, core.nmos(w=1000, l=500), d=d, g=g, s=s, b="vss")
-    return netlist.build("shapes", [inout(net) for net in netlist.nets])
+    return fragment(netlist, "shapes")
 
 
 def _along_y(cell: Cell, x: int, left: str, gate: str, right: str) -> None:
@@ -923,7 +923,7 @@ class ErrorTest(unittest.TestCase):
         netlist.add(
             "MA", core.nmos(w=2000, l=500, fingers=2), d="y", g="a", s="vss", b="vss"
         )
-        block = netlist.build("shapes", [inout(net) for net in netlist.nets])
+        block = fragment(netlist, "shapes")
         cell = Cell(block.name)
         _along_y(cell, 0, "vss", "a", "y")
         self.assertEqual(
@@ -1063,7 +1063,7 @@ class PlacedTest(unittest.TestCase):
         netlist = Netlist()
         for i in (1, 2):
             netlist.add(f"X{i}", child, a=f"a{i}", vss="vss", y=f"y{i}")
-        block = netlist.build("parent", [inout(net) for net in netlist.nets])
+        block = fragment(netlist, "parent")
         drawn = Cell(child.name)
         _along_y(drawn, 0, "vss", "a", "y")
         own = Rect(3000, -1000, 5000, 3000)

@@ -15,6 +15,7 @@ from ledare.layout.layout import Devices, Layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
+from ledare.schematic.testing import fragment
 from ledare.signoff.passive_units import Unit, UnitError
 from ledare.signoff.passive_units import units as found_units
 
@@ -42,8 +43,7 @@ def _capacitors(pdk: Pdk, *devices: tuple[str, str, str, int]) -> Block:
             w=units.um(6), l=units.um(6), multiplier=multiplier
         )
         netlist.add(name, unit, a=a, b=b)
-    nets = sorted({net for _, a, b, _ in devices for net in (a, b)})
-    return netlist.build("capacitors", [inout(n) for n in nets])
+    return fragment(netlist, "capacitors")
 
 
 def _units(block: Block, cell: Cell, pdk: Pdk) -> list[Unit]:

@@ -214,6 +214,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//ledare/schematic:testing",
     ],
 )
 
@@ -730,6 +731,7 @@ py_library(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/schematic:testing",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
