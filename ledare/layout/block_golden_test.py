@@ -199,11 +199,13 @@ class _Drawn:
 
 
 class _Generator:
-    """Stands in for a layout generator; can't draw more than 2 fingers."""
+    """Stands in for a layout generator; can't draw more than 2 fingers,
+    and lists its rows after a blank line when it can't, as a diagram's
+    placement does."""
 
     def draw(self, parameters: Parameters, pdk: pdk_lib.Pdk) -> _Drawn:
         if parameters.input.fingers > 2:
-            raise LayoutError("M1 has too many fingers")
+            raise LayoutError('M1 has too many fingers\n\nRows:\n    row("M1")')
         return _Drawn(parameters)
 
 
@@ -300,6 +302,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(
             list(entries), [f"sky130A input {c}" for c in block_golden.CHANGES]
         )
+        # The error without the rows listed after it.
         self.assertEqual(
             entries["sky130A input fingers+1"].error,
             "LayoutError: M1 has too many fingers",
@@ -362,6 +365,39 @@ class EntriesTest(unittest.TestCase):
             ValueError, "sky130A's parameters have no ledare.MosfetSize field"
         ):
             list(block_golden.entries(generator, params, changes=["fingers+1"]))
+
+    def test_a_variants_error_is_pinned_without_its_rows(self) -> None:
+        """Without the listing of the rows that ends a placement's error,
+        "Rows:" or a frame's; a blank line elsewhere, as between a script's
+        `fail`'s paragraphs and its call, keeps what follows it."""
+        rows = 'E: no\n  a\n\nRows:\n    tap("vss"),  # rows[0]'
+        self.assertEqual(block_golden.without_listing(rows), "E: no\n  a")
+        framed = "E: no\n\nRows of frame('core', ...):\n    row(\"M1\")\n\na plan"
+        self.assertEqual(block_golden.without_listing(framed), "E: no")
+        paragraphs = (
+            "ValueError: x.schi.star: fail: no current.\n\nA bias needs one.\n"
+            "x.schi.star: called here"
+        )
+        self.assertEqual(block_golden.without_listing(paragraphs), paragraphs)
+        # A paragraph that begins as a frame's listing does, but isn't one.
+        interest = (
+            "ValueError: x.schi.star: fail: no current.\n\nRows of interest:\n"
+            "    the pair\nx.schi.star: called here"
+        )
+        self.assertEqual(block_golden.without_listing(interest), interest)
+        quoted = 'E: no\n\nRows of frame("it\'s", ...):\n    row("M1")'
+        self.assertEqual(block_golden.without_listing(quoted), "E: no")
+
+    def test_the_parameters_error_is_pinned_whole(self) -> None:
+        """Drawn without changes, an entry keeps its error's listing."""
+        generator = cast(LayoutGenerator[Message], _Generator())
+        params: dict[str, Message] = {
+            "sky130A": Parameters(input=_size(1000, fingers=3))
+        }
+        (entry,) = block_golden.entries(generator, params)
+        self.assertEqual(
+            entry.error, 'LayoutError: M1 has too many fingers\n\nRows:\n    row("M1")'
+        )
 
     def test_a_variant_that_cant_be_made_is_pinned_by_its_error(self) -> None:
         # 0.1500005 um isn't a whole number of nm, so twice it can't be made

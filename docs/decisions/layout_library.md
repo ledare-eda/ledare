@@ -2003,13 +2003,22 @@ dropped, the file's name, the messages and their values kept, so that a refused
 variant's `require` stays one entry however its `.schi` file's lines move
 (golden.py, `failed`); the front ends' own fixtures pin the rendering with its
 places. *Rejected:* the places pinned too (an edit of a `.schi` file that moved
-its lines changed the golden of a block's size variants). A failing test names
-each entry that changed and how (which facts did, or that the drawing or only
-the description differs, or how the error changed, on one line with its line
-breaks as `\n`, from where the errors first differ if that is past the 160
-characters shown), and writes the golden file it would write into its outputs,
-with every error in full. The summary, also when updating, names the entries
-that drew before and now fail, so accepting new errors doesn't hide lost
+its lines changed the golden of a block's size variants). A size variant's error
+is pinned without the listing of the rows that ends a placement's error, a line
+`Rows:` or `Rows of frame(...):` after a blank line and the rows to the end
+(block_golden.py, `without_listing`): every refused variant of a diagram on a
+PDK repeats it, so a change of its wording moved each with every hash the same.
+A blank line elsewhere, as between a script's `fail`'s paragraphs and its call,
+keeps what follows it, and an error of a target's own parameters keeps its
+listing. *Rejected:* the listing pinned (30 entries of nine goldens moved at
+!230 with every hash the same); cutting at the first blank line (an error of
+paragraphs would lose all but its first). A failing test names each entry that
+changed and how (which facts did, or that the drawing or only the description
+differs, or how the error changed, on one line with its line breaks as `\n`,
+from where the errors first differ if that is past the 160 characters shown),
+and writes the golden file it would write into its outputs, with every error as
+its entry pins it, not shortened. The summary, also when updating, names the
+entries that drew before and now fail, so accepting new errors doesn't hide lost
 coverage; `--dump` writes each entry's Drawing with a shape, pin or placement
 per line, so that a diff of two runs shows each one that changed whole, with its
 layer and net. `layout:golden_test`, `block_golden_test` and
