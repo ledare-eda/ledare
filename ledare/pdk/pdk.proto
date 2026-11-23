@@ -1050,7 +1050,9 @@ message CapacitorLayout {
   // Between the top plates of parallel devices (a multiplier), which share
   // a bottom plate.
   int64 plate_space_nm = 8;
-  // From the bottom plate to other nets' shapes on its metal.
+  // From the bottom plate to other nets' shapes on its metal; where
+  // `plate_reach_nm` is set, from the plate as the decks grow it to every
+  // other shape of its metal, its own net's included.
   int64 space_nm = 9;
   // The top plate must not straddle these layers: their shapes are
   // disjoint from it (abutment allowed), or enclose it, whatever their net.
@@ -1058,6 +1060,17 @@ message CapacitorLayout {
   // The marker that marks the capacitor's length for a foundry's LVS, on
   // each top plate, if the PDK has one (GF180MCU's MIM_L_MK, MIMTM.12).
   LengthMarker length_marker = 11;
+  // How far the decks' bottom plate reaches from the top plate, where they
+  // read the plate as grown from the drawn one, 0 where they don't: the
+  // plate is then the top plate grown by this much, within the metal of
+  // `bottom` that touches the top plate, the routing's and a leg's as well
+  // as the drawn plate, and `space_nm` holds every shape of `bottom` outside
+  // it from it, whatever its net, a piece of the plate's own metal too. So
+  // GF180MCU's MIMTM.1 reads its "virtual bottom plate", FuseTop sized 1.06
+  // um and Metal4 touching FuseTop (35_MIM2_88.csv, note 1; the PDK's
+  // mim_b.rb). The same plate bounds where MIMTM.2 asks 0.4 um of Metal4
+  // around a Via4.
+  int64 plate_reach_nm = 12;
 }
 
 // A strip inside a MIM capacitor's top plate, along its edge at the start

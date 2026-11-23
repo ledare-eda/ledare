@@ -33,6 +33,24 @@ reads. *Rejected:* writing Ledare's figure over the PDK's least (not the PDK's
 number; a pair that a block opts out, or that a second cut needs, couldn't then
 be drawn at the PDK's least).
 
+**A MIM capacitor whose decks read its bottom plate grown from the drawn one
+states how far it reaches, `plate_reach_nm`, and its space then holds the plate
+so grown from every shape of its metal, the plate's own net's too.** GF180MCU's
+MIMTM.1 holds 1.2 µm from its "virtual bottom plate", FuseTop sized 1.06 µm
+within the Metal4 that touches FuseTop (35_MIM2_88.csv, note 1; mim_b.rb),
+against all other Metal4, whatever its net: a pad on a leg of the plate's own
+metal stands 1.2 µm from where the leg leaves that plate, 1.66 µm from the drawn
+plate's edge, as a leg 0.44 µm long with its pad 1.2 µm past its foot is dirty
+and one 0.46 µm long clean. gf180mcuD states 1,060 nm, sky130A nothing: its
+capm.11 holds other nets' metal from the drawn plate, and a via3 landed on its
+plate is clean. One figure serves every reader, the lowering's proof and the
+rows that draw a capacitor's legs, and its presence says that the space holds
+the plate's own net. *Rejected:* a flag that the space holds the plate's own net
+(it measures from the drawn plate, which a leg shorter than the reach passes and
+the deck fails); the rule's 1.06 µm written as a larger `space_nm` (it would
+hold other nets' metal further from the drawn plate than the deck asks, and
+still not from a leg).
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by

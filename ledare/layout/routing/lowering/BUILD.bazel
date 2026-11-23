@@ -650,6 +650,60 @@ py_library(
     ],
 )
 
+# Two units of a MIM capacitor, each bottom plate left on its own metal,
+# from the plate or from a leg's foot (plate_reach_case.py): what the
+# lowering refuses and steers of them (plate_reach_test), and DRC of what
+# it accepts on each PDK (plate_reach_check_test).
+py_library(
+    name = "plate_reach_case",
+    testonly = True,
+    srcs = ["plate_reach_case.py"],
+    deps = [
+        ":lowering",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "plate_reach_test",
+    size = "small",
+    srcs = ["plate_reach_test.py"],
+    deps = [
+        ":lowering",
+        ":plate_reach_case",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+[
+    py_test(
+        name = "plate_reach_check_test_" + pdk,
+        size = "medium",
+        srcs = ["plate_reach_check_test.py"],
+        args = [pdk],
+        main = "plate_reach_check_test.py",
+        deps = [
+            ":plate_reach_case",
+            "//ledare/layout:gds",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/signoff/drc:drc_check",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
 py_test(
     name = "notch_test",
     size = "small",
@@ -2811,6 +2865,7 @@ py_library(
         ":lowering_py_pb2",
         ":message_edits",
         ":notch_case",
+        ":plate_reach_case",
         ":request_checks",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",

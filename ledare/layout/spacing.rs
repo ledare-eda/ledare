@@ -74,6 +74,59 @@ pub fn layer_space(tech: &Tech, a: &str, b: &str) -> Result<i64, Error> {
     Ok(found.into_iter().flatten().fold(0, i64::max))
 }
 
+/// The least space between a shape on `a` and one on `b`, as the decks
+/// read the two by their GDS layers: [`layer_space`], and a MIM
+/// capacitor's space between its top plate and a cut on its plate cut's
+/// GDS layer ([`plate_cut_space`]), which no rule between the two by name
+/// gives. What the lowering's proof holds between a routed shape and a
+/// shape drawn before the routing, and its order completion between their
+/// objects; an order and a row keep `layer_space`, a capacitor's bound its
+/// space of its own, and a seam its table's.
+pub fn shapes_space(tech: &Tech, a: &str, b: &str) -> Result<i64, Error> {
+    Ok(layer_space(tech, a, b)?.max(plate_cut_space(tech, a, b)))
+}
+
+/// Whether `a` and `b` are one layer to the decks: one name, or two of the
+/// descriptor's layers on one GDS layer, as gf180mcuD's via4 and a top
+/// plate's cut, `capm_via`; never two names where the descriptor gives
+/// either no GDS layer.
+pub fn one_gds(tech: &Tech, a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let gds = |name: &str| {
+        tech.pdk()
+            .layout
+            .layers
+            .iter()
+            .find(|l| l.name == name)
+            .and_then(|l| l.gds.as_option())
+            .map(|g| (g.layer, g.datatype))
+    };
+    gds(a).is_some() && gds(a) == gds(b)
+}
+
+/// The space that a MIM capacitor's rules ask between a shape on `a` and
+/// one on `b`, either way round, as the decks read layers, by their GDS
+/// layers ([`one_gds`]): the capacitor's contact space
+/// (`CapacitorLayout.contact_space_nm`) between its top plate and a cut on
+/// its plate cut's GDS layer, which the decks can't tell from the plate's
+/// own cuts, as gf180mcuD's MIMTM.5 holds a Via4 on the bottom plate's
+/// Metal4 0.4 um from FuseTop; 0 where no capacitor asks any. The one rule
+/// that a seam between cells (`rows::seams::space`) and the lowering's
+/// proof, through [`shapes_space`], read.
+pub fn plate_cut_space(tech: &Tech, a: &str, b: &str) -> i64 {
+    let mut best = 0;
+    for c in &tech.pdk().layout.capacitors {
+        let (plate, cut) = (c.plate.as_str(), c.plate_cut.as_str());
+        let pair = |x: &str, y: &str| one_gds(tech, x, plate) && one_gds(tech, y, cut);
+        if pair(a, b) || pair(b, a) {
+            best = best.max(c.contact_space_nm);
+        }
+    }
+    best
+}
+
 /// A capacitor's top plate as a keep-out on each no-straddle layer. These
 /// are constraints, never shapes to draw or connect.
 pub fn plate_obstacles<'a>(tech: &'a Tech, shapes: &[Shape<'a>]) -> Vec<Obstacle<'a>> {
@@ -148,6 +201,113 @@ pub fn capacitor_spaces(tech: &Tech, shapes: &[Shape<'_>]) -> Vec<(usize, i64)> 
         .into_iter()
         .map(|i| (i, spaces[i].expect("a found shape has a space")))
         .collect()
+}
+
+/// A MIM capacitor's bottom plate as its decks grow it from the drawn one
+/// (`CapacitorLayout.plate_reach_nm`, decisions/pdks_and_tools.md, "A MIM
+/// capacitor whose decks read its bottom plate grown ..."): one piece of
+/// metal of the capacitor's bottom layer that overlaps a top plate, its
+/// shapes that touch, transitively, whatever their nets, as the decks merge
+/// them, within each top plate that it overlaps grown by the reach.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeckPlate<'a> {
+    /// The bottom plate's layer.
+    pub layer: &'a str,
+    /// The capacitor's space, which every other shape of `layer` keeps
+    /// from `parts`, whatever its net.
+    pub space: i64,
+    /// How far the decks' plate reaches from a top plate.
+    pub reach: i64,
+    /// Each top plate that the piece overlaps, grown by the reach.
+    pub reaches: Vec<Rect>,
+    /// The piece within `reaches`: each of its shapes' index among those
+    /// given, with the part of it within one reach and that reach, once for
+    /// each reach that it overlaps.
+    pub parts: Vec<(usize, Rect, Rect)>,
+    /// The piece's shapes, by their indices among those given.
+    pub piece: Vec<usize>,
+}
+
+/// The bottom plates of `shapes` as the decks grow them ([`DeckPlate`]),
+/// of each capacitor whose descriptor gives a reach, in the order of each
+/// piece's first shape; none on a PDK whose capacitors give none.
+pub fn deck_plates<'a>(tech: &'a Tech, shapes: &[Shape<'a>]) -> Vec<DeckPlate<'a>> {
+    let mut found = Vec::new();
+    for rules in &tech.pdk().layout.capacitors {
+        if rules.plate_reach_nm <= 0 {
+            continue;
+        }
+        let tops: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| s.layer == rules.plate)
+            .map(|s| s.rect)
+            .collect();
+        if tops.is_empty() {
+            continue;
+        }
+        let bottoms: Vec<usize> = (0..shapes.len())
+            .filter(|&i| shapes[i].layer == rules.bottom)
+            .collect();
+        let rects: Vec<Rect> = bottoms.iter().map(|&i| shapes[i].rect).collect();
+        for group in geometry::regions(&rects) {
+            let piece: Vec<usize> = group.iter().map(|&k| bottoms[k]).collect();
+            let reaches: Vec<Rect> = tops
+                .iter()
+                .filter(|t| piece.iter().any(|&i| shapes[i].rect.overlaps(t)))
+                .filter_map(|t| t.grown(rules.plate_reach_nm, rules.plate_reach_nm).ok())
+                .collect();
+            if reaches.is_empty() {
+                continue;
+            }
+            let mut parts = Vec::new();
+            for &i in &piece {
+                for reach in &reaches {
+                    let r = &shapes[i].rect;
+                    if r.overlaps(reach) {
+                        parts.push((
+                            i,
+                            Rect::new(
+                                r.x0.max(reach.x0),
+                                r.y0.max(reach.y0),
+                                r.x1.min(reach.x1),
+                                r.y1.min(reach.y1),
+                            ),
+                            *reach,
+                        ));
+                    }
+                }
+            }
+            found.push(DeckPlate {
+                layer: &rules.bottom,
+                space: rules.space_nm,
+                reach: rules.plate_reach_nm,
+                reaches,
+                parts,
+                piece,
+            });
+        }
+    }
+    found
+}
+
+/// Whether `shape`, a rectangle of a deck plate's layer joined to it,
+/// continues `part`, a part of the plate ([`DeckPlate::parts`]), out of
+/// the plate's reach, `reach`, as a leg's metal runs on past where the
+/// decks' plate ends: `part` reaches a side of `reach`, and `shape` lies
+/// within `part`'s extent along that side, from no further in than `part`
+/// outwards, so that within the reach it is of `part`'s metal. Its edges
+/// then meet the plate's only across that side, which the decks' space
+/// doesn't measure: a run as wide as a gf180mcuD leg from the leg's foot,
+/// with its pad 1.2 um past where the leg leaves the decks' plate, passes
+/// MIMTM.1, and one from a leg that ends within the reach fails it, as
+/// `part` then reaches no side of the reach.
+pub fn continues(shape: &Rect, part: &Rect, reach: &Rect) -> bool {
+    let across_x = shape.x0 >= part.x0 && shape.x1 <= part.x1;
+    let across_y = shape.y0 >= part.y0 && shape.y1 <= part.y1;
+    (part.y0 == reach.y0 && across_x && shape.y1 <= part.y1)
+        || (part.y1 == reach.y1 && across_x && shape.y0 >= part.y0)
+        || (part.x0 == reach.x0 && across_y && shape.x1 <= part.x1)
+        || (part.x1 == reach.x1 && across_y && shape.x0 >= part.x0)
 }
 
 /// `shapes`, with the space other shapes on their layers keep from them,

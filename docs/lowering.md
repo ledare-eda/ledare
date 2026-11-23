@@ -1259,28 +1259,31 @@ capacitor's top plate, including on its own nets: a route is disjoint from a
 plate, or encloses the whole plate. Coincident edges and abutment are allowed,
 without a capm.10 margin. A capacitor row's bound stands for those layers, so
 orders against it can give a route room outside. As with the bottom plate's
-space, a missing proof fails; the lowering chooses no detour. Arbitrary polygon
-unions, one conductor's wide metal's space, general hierarchy, automatic layer
-selection, topology search and placement of grouped or composed row stacks
-remain outside this interface. Terminal windows and fixed-object bounds must
-describe the actual placed geometry. Inspect the finished cell and run the
-normal verification flow. A geometrically reflected route can still have unequal
-surroundings and parasitics.
+space, a missing proof fails; the lowering chooses no detour. Where a capacitor
+states how far its decks' bottom plate reaches (`plate_reach_nm`, gf180mcuD's
+1.06 µm), the proof holds every routed shape of the plate's layer the
+capacitor's space from the plate so grown, within the metal drawn before the
+routing that touches it, the plate's own net's and one conductor with it too,
+but a segment that runs on from a leg out of the reach within the leg's width;
+so a via on the plate itself, or a pad within 1.2 µm of where a leg leaves the
+decks' plate, is refused, or steered off where an object holds the plate. A
+routed cut keeps a top plate's contact space where it is on the plate cut's GDS
+layer, gf180mcuD's via4 0.4 µm from FuseTop (MIMTM.5), and sky130A's via3 0.4 µm
+from `capm` by its capacitor's figure, more than its decks ask
+(decisions/routing.md, "The proof holds a MIM capacitor's bottom plate as its
+decks grow it ..."). Arbitrary polygon unions, one conductor's wide metal's
+space, general hierarchy, automatic layer selection, topology search and
+placement of grouped or composed row stacks remain outside this interface.
+Terminal windows and fixed-object bounds must describe the actual placed
+geometry. Inspect the finished cell and run the normal verification flow. A
+geometrically reflected route can still have unequal surroundings and
+parasitics.
 
-Two limits that a client meets. Beside a row of cells the lowering offers a
-wire's side against the whole row alone, left, right, above or below it, so a
-wire stands in a seam between two cells, or beside a short cell within the row's
+A limit that a client meets: beside a row of cells the lowering offers a wire's
+side against the whole row alone, left, right, above or below it, so a wire
+stands in a seam between two cells, or beside a short cell within the row's
 height, only where its joins hold it there (stick_format.md, "Rows of cells"); a
-side within the row waits for a parent that needs a wire there. And the proof
-takes a MIM capacitor's bottom plate and a stub on its metal as one conductor,
-and holds the plate's space from other nets' metal alone, where gf180mcuD's deck
-holds it from the plate's own net's too (MIMTM.1), so a via of the plate's net
-may stand within the plate's space. A pin that is a bottom plate, with a stub
-from it on the plate's metal, drew its vias against the plate or on it, where
-they stood, in the proposal's probe: gf180mcuD's DRC found MIMTM.1, MIMTM.2 and
-MIMTM.5, the last two of a via on the plate, and sky130A's nothing. So no client
-gives a bottom plate as a pin, and none does; the fix, the space held against
-the plate's own net, is under way (proposals/expressivity_gaps.md, R66).
+side within the row waits for a parent that needs a wire there.
 
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing

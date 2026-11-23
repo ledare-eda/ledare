@@ -138,19 +138,22 @@ class CapacitorsTest(unittest.TestCase):
 
     def test_without_its_space_the_proof_refuses_unrelated_metal(self) -> None:
         # Without the row's own space, SKY130's unrelated m3 column is too
-        # close; gf180mcuD's nearest is on the plate's own net and may join.
+        # close; gf180mcuD's nearest, a via's m4 pad on the plate's own net
+        # 0.355 um from the plate, which the deck's MIMTM.1 holds 1.2 um from
+        # the plate as it grows it, whatever the net (one MIMTM.1 violation
+        # where the lowering drew it).
+        expected = {
+            "sky130A": r"\(m3, x\) and row\.cc \(m3, out\) lack a proven "
+            "separation of 1.2 um from a MIM capacitor's bottom plate on "
+            "another net",
+            "gf180mcuD": r"\(m4, out\) and row\.cc \(m4, out\) lack a proven "
+            "separation of 1.2 um from a MIM capacitor's bottom plate as the "
+            "decks grow it 1.06 um from its top plate, whatever the net",
+        }
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 layout, native, graph = prepared("capacitors", "over", pdk)
-                if pdk == "sky130A":
-                    with self.assertRaisesRegex(
-                        Unproven,
-                        r"\(m3, x\) and row\.cc \(m3, out\) lack a proven "
-                        "separation of 1.2 um from a MIM capacitor's bottom "
-                        "plate on another net",
-                    ):
-                        apply_lowering(layout, graph, native.pins, _spaceless(native))
-                else:
+                with self.assertRaisesRegex(Unproven, expected[pdk]):
                     apply_lowering(layout, graph, native.pins, _spaceless(native))
 
     def test_the_plate_s_space_widens_a_gap(self) -> None:
