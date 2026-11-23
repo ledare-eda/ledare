@@ -1,17 +1,19 @@
 # Proposal: closing the open Stick expressivity gaps
 
-Status: decided by the user on 2026-11-23
-([The user's decisions](#the-users-decisions)). Built: step 5, the RC low-pass
-drawn from its diagram. Written that day from a review of the ports' table of
-what a stick diagram can't say, read at 46367cda3, and from the user's answers
-to the review's questions. Probes were run for it at 121a1036f
+Status: built, every step on main. Decided by the user on 2026-11-23
+([The user's decisions](#the-users-decisions)), and built in its six steps: the
+limits where their writers meet them; rows of capacitor units and a script's
+word for them (!1110, !1124); the capacitor array drawn by its script, which
+replaced its Python layout (!1128), the user accepting the sign-off figures that
+it moved (decision 12); the RC low-pass drawn from its diagram; and Stick's
+cases (!1108). Written that day from a review of the ports' table of what a
+stick diagram can't say, read at 46367cda3, and from the user's answers to the
+review's questions. Probes were run for it at 121a1036f
 ([the appendix](#appendix-the-probes)). It was revised three times before the
 decisions, after its review, a re-check and the Stick thread's finding of R66's
 cause: the row's bound holds the clearance, the leg's length is the PDK's, the
 array's single cuts name their vias, the tie reaches `vss` by its rail
 continued, and the host's check of a stub's order says what the order must hold.
-Every step is work for now: when the last one merges, this file moves to
-`done/`.
 
 ## Why
 
@@ -27,7 +29,7 @@ against main:
 | Open | 30 |
 
 Of the 30 open rows, no block fails for any. A procedural layout
-([procedural_layouts.md](../procedural_layouts.md)) can say 13 of them today,
+([procedural_layouts.md](../../procedural_layouts.md)) can say 13 of them today,
 and the rest are small costs that the blocks' READMEs give, with one exception:
 **no row holds an array of capacitor units, and no tap row stands among passive
 rows alone, so neither a diagram nor a script can draw the capacitor array**
@@ -45,9 +47,9 @@ written at its place in the guide, with its trigger if it has one.
 Of 2026-11-23, on the review's questions:
 
 1. **The open rows move into the repository, but not into
-   [framework_feedback.md](framework_feedback.md),** which the user is working
-   to retire. They go into a proposal of their own that is finished in the
-   immediate future: this one.
+   [framework_feedback.md](../framework_feedback.md),** which the user is
+   working to retire. They go into a proposal of their own that is finished in
+   the immediate future: this one.
 2. **A free end's length stays the lowering's,** with no new statement now (R1,
    R22, R23).
 3. **Passive leaves are a real gap, and are closed now,** with a stacked CDAC to
@@ -77,6 +79,13 @@ ninth:
 11. **A diagram may state a tie among passive rows alone too.** The rows' rule
     is lifted for both front ends, and the fixture `mim.stk` loses its dummy
     NMOS ([What the rows gain](#what-the-rows-gain)).
+12. **The script replaces the Python with the sign-off figures that it moved,**
+    accepted by the user on 2026-11-23 ("Accept, replace Python"), after
+    decision 7's conditions were held: the spec passes on both PDKs, sky130A's
+    gain at 0.9714 against its 0.97, and each figure that moved further from
+    today's is within a rule that already fell short, compactness, same wiring
+    and same coupling, or outside its check's scope, CO.6iii
+    ([The proof](#the-proof-a-stacked-cdac)).
 
 ## Every open row
 
@@ -86,40 +95,41 @@ today.
 
 | Row | What a diagram can't say | Script | Disposition | Where it is written |
 | -- | -- | -- | -- | -- |
-| R1 | A crossing's runs' and free ends' lengths | an upper bound, `most_gap` | Accepted (decision 2). Reopens with R23 | [stick_format.md, Free ends](../stick_format.md#free-ends); a decision entry, step 1 |
-| R3 | One of a subcell's two pins of a net | yes | A script's (decision 4) | [Halves](../stick_format.md#halves); a sentence and a decision entry, step 1 |
+| R1 | A crossing's runs' and free ends' lengths | an upper bound, `most_gap` | Accepted (decision 2). Reopens with R23 | [stick_format.md, Free ends](../../stick_format.md#free-ends); a decision entry, step 1 |
+| R3 | One of a subcell's two pins of a net | yes | A script's (decision 4) | [Halves](../../stick_format.md#halves); a sentence and a decision entry, step 1 |
 | R6 | Two tracks held in y about a channel's centre | likely | Accepted, with R54 | The mirror bank's README, "The layout drawn"; a decision entry, step 1 |
-| R16 | A column rising from a contact on the track's own layer | yes | Limit | [Each variant checks](../stick_format.md#each-variant-checks); the script's word, step 1 |
+| R16 | A column rising from a contact on the track's own layer | yes | Limit | [Each variant checks](../../stick_format.md#each-variant-checks); the script's word, step 1 |
 | R17 | A run on a rail's own line, over the rail | yes | Limit, one block's cost | The OTA's README, "ota_low_offset" |
 | R18 | One pin for two rows' straps that land on a rail at one x | not applicable | Limit, one block's cost | The double tail's README, "The stick diagram" |
 | R20 | Two names for two wires of a net on one track from one column | yes | Limit, one block's cost | The `why` at the double tail's diagram's labelled vias |
-| R22 | A four-track crossing's ends without a `mirror_x` per end track | not applicable | The idiom | [Free ends](../stick_format.md#free-ends) |
-| R23 | A free end placed against a clearance | an upper bound | Waits: a block whose symmetry check fails on an unplaced end | [Free ends](../stick_format.md#free-ends); the decision entry of R1 names the trigger |
-| R28 | One contact of a row with no axis | yes | Limit | [Halves](../stick_format.md#halves); the power switch's README |
-| R30 | Two landing stacks on one terminal | likely | Limit | [decisions/blocks.md](../decisions/blocks.md), the voltage divider's port; a sentence in [Wires and joins](../stick_format.md#wires-and-joins), step 1 |
+| R22 | A four-track crossing's ends without a `mirror_x` per end track | not applicable | The idiom | [Free ends](../../stick_format.md#free-ends) |
+| R23 | A free end placed against a clearance | an upper bound | Waits: a block whose symmetry check fails on an unplaced end | [Free ends](../../stick_format.md#free-ends); the decision entry of R1 names the trigger |
+| R28 | One contact of a row with no axis | yes | Limit | [Halves](../../stick_format.md#halves); the power switch's README |
+| R30 | Two landing stacks on one terminal | likely | Limit | [decisions/blocks.md](../../decisions/blocks.md), the voltage divider's port; a sentence in [Wires and joins](../../stick_format.md#wires-and-joins), step 1 |
 | R33 | More than one via where a join lands on a terminal | likely | Waits: a terminal whose one via fails electromigration | The resistor preamp's README, "Electromigration", step 1 |
-| R38 | `over` on a gate strap | yes | Limit | [Columns](../stick_format.md#columns) |
-| R39 | A single cut at one of a row's own contacts, apart from its net's vias. A routing via's is named already, by `cuts = "one"` on its join | no: a script's `at` names routing vias alone | Waits: a redundant-cuts decline that the user won't accept | [Stating a choice](../stick_format.md#stating-a-choice) and [procedural_layouts.md, Statements](../procedural_layouts.md#statements), step 1: it has no text since framework_feedback.md was trimmed |
+| R38 | `over` on a gate strap | yes | Limit | [Columns](../../stick_format.md#columns) |
+| R39 | A single cut at one of a row's own contacts, apart from its net's vias. A routing via's is named already, by `cuts = "one"` on its join | no: a script's `at` names routing vias alone | Waits: a redundant-cuts decline that the user won't accept | [Stating a choice](../../stick_format.md#stating-a-choice) and [procedural_layouts.md, Statements](../../procedural_layouts.md#statements), step 1: it has no text since framework_feedback.md was trimmed |
 | R41 | Passive leaves: the capacitor array and the RC low-pass | the RC low-pass | **Closed here:** steps 2 to 5 | — |
-| R45 | A track order that follows the children's sizes | likely | Waits: a second parent whose order follows its children's sizes | The buffer's README and [Rows of cells](../stick_format.md#rows-of-cells), step 1 |
-| R46 | One of a child's several pins on a port | yes | A script's (decision 4). A diagram's form waits for the first diagram parent that needs one pin of several | [Rows of cells](../stick_format.md#rows-of-cells); the decision entry of R3 |
-| R47 | A track over a child's gates, within its extent | not probed | Limit: a parent reads its children's pins alone | A sentence in [Rows of cells](../stick_format.md#rows-of-cells), step 1 |
-| R50 | A track that lands on a child's edge pin on a filled layer and runs on over the cell | no | Limit of the lowering's | [Rows of cells](../stick_format.md#rows-of-cells), with its workaround |
-| R53 | Two tracks of a layer unordered where they don't overlap in x | yes | Limit | [What the order binds](../stick_format.md#what-the-order-binds); the script's word, step 1 |
-| R54 | A half turn of two rows' contacts that escape the same way | likely | Accepted, with R6 | The OTA's README; [decisions/blocks.md](../decisions/blocks.md); the decision entry of R6 |
-| R55 | Two columns on one pin, ordered both ways by a strap's brackets | yes | Limit, if step 1's probe still finds it | A sentence in [Straps](../stick_format.md#straps), step 1 |
-| R56 | A run or column that ends at a port alone | yes | Limit | [Edges and pins](../stick_format.md#edges-and-pins) |
-| R57 | `pass_through` of some of a port's pins | yes | A script's (decision 4) | [Rows of cells](../stick_format.md#rows-of-cells); the decision entry of R3 |
-| R58 | A track beside a row of cells, within its height | no | Waits: a parent that needs a wire in a seam or beside a short cell. The lowering's | [Rows of cells](../stick_format.md#rows-of-cells); [lowering.md](../lowering.md#lowering-boundary-and-limits), step 1 |
-| R59 | A strap of columns alone | yes | Limit | [Each variant checks](../stick_format.md#each-variant-checks) |
-| R60 | One pin for a rail that is continued on both sides of a cell | likely | Waits: the DAC comparator's first parent (decision 5). Probed | The DAC comparator's README and [Rows of cells](../stick_format.md#rows-of-cells), step 1 |
-| R61 | A stepped join, a via at one height and the next higher | yes | Limit | A sentence in [Wires and joins](../stick_format.md#wires-and-joins), step 1 |
+| R45 | A track order that follows the children's sizes | likely | Waits: a second parent whose order follows its children's sizes | The buffer's README and [Rows of cells](../../stick_format.md#rows-of-cells), step 1 |
+| R46 | One of a child's several pins on a port | yes | A script's (decision 4). A diagram's form waits for the first diagram parent that needs one pin of several | [Rows of cells](../../stick_format.md#rows-of-cells); the decision entry of R3 |
+| R47 | A track over a child's gates, within its extent | not probed | Limit: a parent reads its children's pins alone | A sentence in [Rows of cells](../../stick_format.md#rows-of-cells), step 1 |
+| R50 | A track that lands on a child's edge pin on a filled layer and runs on over the cell | no | Limit of the lowering's | [Rows of cells](../../stick_format.md#rows-of-cells), with its workaround |
+| R53 | Two tracks of a layer unordered where they don't overlap in x | yes | Limit | [What the order binds](../../stick_format.md#what-the-order-binds); the script's word, step 1 |
+| R54 | A half turn of two rows' contacts that escape the same way | likely | Accepted, with R6 | The OTA's README; [decisions/blocks.md](../../decisions/blocks.md); the decision entry of R6 |
+| R55 | Two columns on one pin, ordered both ways by a strap's brackets | yes | Limit, if step 1's probe still finds it | A sentence in [Straps](../../stick_format.md#straps), step 1 |
+| R56 | A run or column that ends at a port alone | yes | Limit | [Edges and pins](../../stick_format.md#edges-and-pins) |
+| R57 | `pass_through` of some of a port's pins | yes | A script's (decision 4) | [Rows of cells](../../stick_format.md#rows-of-cells); the decision entry of R3 |
+| R58 | A track beside a row of cells, within its height | no | Waits: a parent that needs a wire in a seam or beside a short cell. The lowering's | [Rows of cells](../../stick_format.md#rows-of-cells); [lowering.md](../../lowering.md#lowering-boundary-and-limits), step 1 |
+| R59 | A strap of columns alone | yes | Limit | [Each variant checks](../../stick_format.md#each-variant-checks) |
+| R60 | One pin for a rail that is continued on both sides of a cell | likely | Waits: the DAC comparator's first parent (decision 5). Probed | The DAC comparator's README and [Rows of cells](../../stick_format.md#rows-of-cells), step 1 |
+| R61 | A stepped join, a via at one height and the next higher | yes | Limit | A sentence in [Wires and joins](../../stick_format.md#wires-and-joins), step 1 |
 | R62 | A tap rail among passive rows alone | no | **Closed here:** step 2, for a diagram and a script alike (decision 11) | — |
-| R63 | An upright rail pin under the child's own m3 | no | Limit, if step 1's probe finds it | A sentence in [Rows of cells](../stick_format.md#rows-of-cells), step 1 |
-| R65 | A script's subcell that carries a column of a net that it otherwise doesn't touch | no; a diagram's can | Limit of scripts. Waits: a script whose subcell must carry another cut's net | [procedural_layouts.md, Subcells](../procedural_layouts.md#subcells); a sentence, step 1 |
-| R66 | Not a diagram's: the lowering lands a via on a MIM capacitor's bottom plate where the plate is the via's own terminal | no client gives it such a terminal | **A defect, the Stick thread's.** DRC refuses the drawing on gf180mcuD. Its cause is wider: the deck holds the plate's space against the plate's own net's metal, and the lowering holds it from other nets alone, so it wouldn't catch a leg that is too short either. Latent: no row gives a bottom plate as a terminal, and the unit row's leg has its length by rule | The Stick thread has taken it, on branch `t3/lowering-mim-plate-landing`. Until its fix merges, a line in [lowering.md](../lowering.md#lowering-boundary-and-limits), step 1; whichever of the two merges second leaves the line out |
-| R67 | A placer joining a row of subcells' pins by tracks | yes, through a channel of its own | **Not a gap:** the idiom. A subcell's solve sizes its gaps for its own routing alone, by design, so a placer's tracks don't fit within the row's height on its pins; the placer lands on each pin from an open layer, rises out of the row and runs its tracks in its own channel beside it | [procedural_layouts.md, Subcells](../procedural_layouts.md#subcells), "A placer joins its subcells' pins through a channel of its own"; a diagram's alike, [Rows of cells](../stick_format.md#rows-of-cells) |
-| R68 | Not a diagram's: a script can't list its circuit's devices or read which net each one's terminals are on, so it restates a naming rule of its schematic's | no; `matched_nets` reads a net's image where the schematic declares one, and the placed rows' pins carry their nets after `place_rows` | Limit, as a diagram names its devices too. Waits: a second script that restates a schematic's naming rule | [procedural_layouts.md, What it reads](../procedural_layouts.md#what-it-reads) |
+| R63 | An upright rail pin under the child's own m3 | no | Limit, if step 1's probe finds it | A sentence in [Rows of cells](../../stick_format.md#rows-of-cells), step 1 |
+| R65 | A script's subcell that carries a column of a net that it otherwise doesn't touch | no; a diagram's can | Limit of scripts. Waits: a script whose subcell must carry another cut's net | [procedural_layouts.md, Subcells](../../procedural_layouts.md#subcells); a sentence, step 1 |
+| R66 | Not a diagram's: the lowering lands a via on a MIM capacitor's bottom plate where the plate is the via's own terminal | no client gives it such a terminal | **A defect, the Stick thread's.** DRC refuses the drawing on gf180mcuD. Its cause is wider: the deck holds the plate's space against the plate's own net's metal, and the lowering holds it from other nets alone, so it wouldn't catch a leg that is too short either. Latent: no row gives a bottom plate as a terminal, and the unit row's leg has its length by rule | The Stick thread has taken it, on branch `t3/lowering-mim-plate-landing`. Until its fix merges, a line in [lowering.md](../../lowering.md#lowering-boundary-and-limits), step 1; whichever of the two merges second leaves the line out |
+| R67 | A placer joining a row of subcells' pins by tracks | yes, through a channel of its own | **Not a gap:** the idiom. A subcell's solve sizes its gaps for its own routing alone, by design, so a placer's tracks don't fit within the row's height on its pins; the placer lands on each pin from an open layer, rises out of the row and runs its tracks in its own channel beside it | [procedural_layouts.md, Subcells](../../procedural_layouts.md#subcells), "A placer joins its subcells' pins through a channel of its own"; a diagram's alike, [Rows of cells](../../stick_format.md#rows-of-cells) |
+| R68 | Not a diagram's: a script can't list its circuit's devices or read which net each one's terminals are on, so it restates a naming rule of its schematic's | no; `matched_nets` reads a net's image where the schematic declares one, and the placed rows' pins carry their nets after `place_rows` | Limit, as a diagram names its devices too. Waits: a second script that restates a schematic's naming rule | [procedural_layouts.md, What it reads](../../procedural_layouts.md#what-it-reads) |
+| R69 | Not a diagram's alone: a least width of the cell, or a least distance between two things | no; `most_gap` bounds a distance from above alone | Limit. The capacitor array widens `vss`'s column (`vss_width`) to hold its cell at the SAR ADC's column's width, which the Python layout reached by its margins. Waits: a second block that must reach a width | [procedural_layouts.md, the routing's words](../../procedural_layouts.md#the-routing); the array's README, "Layout" |
 
 **R65** follows from a rule that the user accepted for scripts: a script's cut
 is read from its declarations, not its metal, as the placer's metal exists only
@@ -220,14 +230,14 @@ The main step. It closes R41's array and R62.
 
 - **A row of capacitors holds one capacitor,** its multipliers' top plates on
   one bottom plate
-  ([layout.md, Rows of resistors and of a capacitor](../layout.md#rows-of-resistors-and-of-a-capacitor)).
+  ([layout.md, Rows of resistors and of a capacitor](../../layout.md#rows-of-resistors-and-of-a-capacitor)).
   An array puts each unit on a bottom plate of its own, among other capacitors'
   units, which only Python's `Layout.capacitor_unit` draws
-  ([decisions/layout_library.md](../decisions/layout_library.md#resistors-capacitors-and-diodes),
+  ([decisions/layout_library.md](../../decisions/layout_library.md#resistors-capacitors-and-diodes),
   "Capacitor arrays place their units one at a time.").
 - **A tap row needs a transistor row or a row of cells in its frame.** The rows'
   checks refuse a frame where no row has transistors, lifted beside rows of
-  cells alone ([decisions/rows.md](../decisions/rows.md#rows), "Taps are
+  cells alone ([decisions/rows.md](../../decisions/rows.md#rows), "Taps are
   rows."). A capacitor ties no substrate, and a cell without a tap has a
   floating substrate in its extracted netlist: the array's DNL was 0.08 to 0.10
   LSB so, where it is 0.005 with its tap.
@@ -408,15 +418,15 @@ space, which is what the host's checks must catch before it.
 
 **The channels between rows are gaps as any.** A script's tracks stand between
 two unit rows, and the lowering widens an `auto` gap to the room that they need
-([layout.md, Gaps between rows](../layout.md#gaps-between-rows)). An array pins
-its channels at one height, which the script computes from `rules()`: from the
-upper row's feet down, the plate's space to the first pad, the row's tracks at
-their pitch, and the plate's space again from the last pad to the lower row's
+([layout.md, Gaps between rows](../../layout.md#gaps-between-rows)). An array
+pins its channels at one height, which the script computes from `rules()`: from
+the upper row's feet down, the plate's space to the first pad, the row's tracks
+at their pitch, and the plate's space again from the last pad to the lower row's
 plates, a shield in each of the two strips. There are two reasons to pin them.
 The rows of a matched array stand at one pitch. And a matched group whose
 members stand in several rows in unequal shares, across a gap that the lowering
 derives, is to be refused, as the gap could move their centroids apart
-([decisions/routing.md](../decisions/routing.md#stick-diagrams), "A group in
+([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A group in
 several rows across a derived gap is declared symmetric top to bottom."). The
 host's guard reads rows of transistors alone today
 (`ledare/layout/procedural/centroids.rs`), so it would pass an array unread.
@@ -468,7 +478,7 @@ Carlo are dealt by unit, as today.
 **The matching check doesn't change.** It measures a group of capacitors from
 the drawn cell, recognising each top plate over its bottom plate by the PDK's
 layout of it, and never asks the code what it drew
-([decisions/verification.md](../decisions/verification.md), "A group of
+([decisions/verification.md](../../decisions/verification.md), "A group of
 resistors or of capacitors is measured by the same rules, ..."). So the precise
 group's rules, the common centroid, the dispersion, the dummies, the compactness
 and the same wiring, and the symmetry test's coupling per unit, read a unit
@@ -492,7 +502,7 @@ graph.
 
 `turned` is a passive row's: a dict of a capacitor to its turn, 90, 180 or 270,
 counterclockwise, or a list of capacitors each turned a half
-([stick_format.md, Passive rows](../stick_format.md#passive-rows)). It names
+([stick_format.md, Passive rows](../../stick_format.md#passive-rows)). It names
 capacitors of the row's pattern, and every unit of a named capacitor in the row
 turns so.
 
@@ -517,7 +527,7 @@ turns so.
   refusal of unalike units stays as the last check.
 - **LVS's reference swaps a turned capacitor's width and length,** as it does
   for a turned row of a capacitor
-  ([decisions/layout_library.md](../decisions/layout_library.md#resistors-capacitors-and-diodes),
+  ([decisions/layout_library.md](../../decisions/layout_library.md#resistors-capacitors-and-diodes),
   "A cell records each MIM capacitor and resistor that it turns a quarter,
   ..."). The placed rows give each turned unit's top plate, and `place_rows`
   records it in the cell (`Cell.turned`). LVS compares the cell with a reference
@@ -557,10 +567,10 @@ gf180mcuD with a turned unit too.
 An array's rows are computed: how many there are, what each holds and how many
 tracks each channel has all follow from `bits`. A diagram is a text of fixed
 rows, and it has no loop; the user's decision that arrays and buses are a
-script's ([stick_hierarchy.md](done/stick_hierarchy.md), decision 06) covers it.
-The rows' word is the format's, though, in the declarations that both front ends
-write. A diagram's form would be small when a block needs a fixed array, as a
-switched-capacitor stage's matched pair, `C1 C2 C2 C1`:
+script's ([stick_hierarchy.md](../done/stick_hierarchy.md), decision 06) covers
+it. The rows' word is the format's, though, in the declarations that both front
+ends write. A diagram's form would be small when a block needs a fixed array, as
+a switched-capacitor stage's matched pair, `C1 C2 C2 C1`:
 
 - `capacitor_units(pattern, legs = ...)` among a diagram's rows, its pattern
   written out;
@@ -594,7 +604,7 @@ with a fixed array of units whose layout is a diagram.
   statement gives a reason for, which DE.1 asks.
 - **A tie that the script places in the corner,** as the Python's tap stands. A
   row is centred on the axis, and a tap that no row draws is outside the IR
-  ([decisions/rows.md](../decisions/rows.md#rows), "Taps are rows.").
+  ([decisions/rows.md](../../decisions/rows.md#rows), "Taps are rows.").
 - **A tie among passive rows for a script alone,** with a refusal in Stick's
   front end of a diagram's. A diagram found the gap and has the word; the
   refusal would be written and kept so that a fixture's workaround stays, and
@@ -681,6 +691,20 @@ after it, and replaces the Python only if:
 The Python's two files and the placement's Python test then go, and one of
 direct drawing's two block users with them.
 
+**Accepted (12):** the port (!1128) held the spec, LVS, DRC and the DAC
+comparator, and the matching and symmetry tests listed the same rules and pairs
+as today's, but some of their figures moved further from today's, and the user
+accepted them on 2026-11-23: the rows' plates 8.98 µm apart on gf180mcuD against
+8.79; the top plates' wiring spread 49.9 % and 48.3 % against 48.7 and 46.3 %;
+the bits' worst coupling spread 6.22 and 3.12 times its limit on sky130A and
+gf180mcuD against 5.97 and 3.09; sky130A's gain 0.9714 against 0.9738, a margin
+of 0.0014; CO.6iii's findings outside the matched cuts' scope 107 and 276
+against 2 and 66, from the tie's contacts; and gf180mcuD's top pin 0.28 µm in
+from the cell's edge against 0.22, the DAC comparator's seam 0.62 µm against
+0.74. The spec passes, and each shift is within a rule that already fell short
+or outside its check's scope. The array's README and blocks.md's capacitor-array
+decision give them.
+
 **Otherwise it is a specimen in `framework_tests`,** held to DRC, LVS and the
 matching test's measures, beside the folded cascode's cut, and `blocks/cdac`
 keeps its Python. A second target in `blocks/cdac` would be a second array to
@@ -698,10 +722,10 @@ list of its own.
 
 | Kind of limit | Where | Rows |
 | -- | -- | -- |
-| A diagram's alone, which a script says, or likely says | A sentence in [stick_format.md](../stick_format.md)'s section of that word, naming the script's word | R3, R16, R28, R30, R38, R46, R53, R55, R56, R57, R59, R61 |
-| One that a script shares, the rows' or the lowering's | [layout.md](../layout.md) or [lowering.md](../lowering.md), at its section, and stick_format.md where a writer meets it | R39, R47, R50, R58, R63; R66 until it is fixed |
-| A script's alone | [procedural_layouts.md](../procedural_layouts.md), at its section | R65 |
-| An accepted choice | A decision entry in [decisions/routing.md, Stick diagrams](../decisions/routing.md#stick-diagrams), with its reason and the trigger that reopens it | R1 with R22 and R23; R6 with R54 |
+| A diagram's alone, which a script says, or likely says | A sentence in [stick_format.md](../../stick_format.md)'s section of that word, naming the script's word | R3, R16, R28, R30, R38, R46, R53, R55, R56, R57, R59, R61 |
+| One that a script shares, the rows' or the lowering's | [layout.md](../../layout.md) or [lowering.md](../../lowering.md), at its section, and stick_format.md where a writer meets it | R39, R47, R50, R58, R63; R66 until it is fixed |
+| A script's alone | [procedural_layouts.md](../../procedural_layouts.md), at its section | R65 |
+| An accepted choice | A decision entry in [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams), with its reason and the trigger that reopens it | R1 with R22 and R23; R6 with R54 |
 | One block's cost | The block's README, or its diagram's `why` | R17, R18, R20 |
 | A fix that waits | The block's README and the guide's section, naming the trigger | R33, R45, R60 |
 
@@ -745,11 +769,12 @@ and its trigger:
    `pass_through`, for the same reason. Trigger: the first diagram parent that
    needs one pin of several.
 4. A row of capacitor units is a script's (decision 3), in
-   [Procedural layouts](../decisions/routing.md#procedural-layouts). It is
+   [Procedural layouts](../../decisions/routing.md#procedural-layouts). It is
    written by step 3, with the feature. The rows' two decisions, the unit row,
    with its leg's length and its turn, and the tie among passive rows, for a
-   diagram too, are step 2's, in [decisions/rows.md](../decisions/rows.md#rows),
-   which edits "Taps are rows."
+   diagram too, are step 2's, in
+   [decisions/rows.md](../../decisions/rows.md#rows), which edits "Taps are
+   rows."
 
 **The review's leftovers.** Four, of which three remain:
 

@@ -2121,7 +2121,7 @@ _STICK_DIAGRAMS = {
         "blocks.preamp.PreampParameters",
         ["gf180mcuD"],
     ),
-    # Written for its port from its Python layout (proposals/
+    # Written for its port from its Python layout (proposals/done/
     # expressivity_gaps.md, step 5), as the block had no diagram.
     "rc_lowpass": ("blocks.rc_lowpass.RcLowpassParameters", _PDKS),
     # Written from its picture for its port (proposals/done/stick_blocks.md,

@@ -163,7 +163,6 @@ guideline_decline {
   item { name: "b4p: via3" at_most: 5 }
   item { name: "bdn: via3" at_most: 1 }
   item { name: "bdp: via3" at_most: 1 }
-  item { name: "vss: via2" at_most: 22 }
   item { name: "vss: via3" at_most: 22 }
 }
 

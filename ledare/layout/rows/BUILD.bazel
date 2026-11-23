@@ -294,7 +294,7 @@ py_test(
 # nets' tracks between shields, the shortest leg with its pad at the
 # bound's space on gf180mcuD, upright and turned, and what the lowering
 # makes of three orders that hold no pad off its plate
-# (docs/proposals/expressivity_gaps.md, step 2).
+# (docs/proposals/done/expressivity_gaps.md, step 2).
 [
     py_test(
         name = "capacitor_units_check_test_" + pdk,

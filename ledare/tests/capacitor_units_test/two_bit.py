@@ -4,7 +4,7 @@ one unit, C1, of two, and a dummy LSB, CD, of one, their top plates on top
 and their bottom plates on b0, b1 and bd, a precise group, as the array's
 bits are; and vss, the substrate under them, which the layout ties by a tap
 row and no device of the schematic joins (`no_connect`). Ledare's fixture of
-proposals/expressivity_gaps.md's step 3."""
+proposals/done/expressivity_gaps.md's step 3."""
 
 from __future__ import annotations
 

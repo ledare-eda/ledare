@@ -4,7 +4,7 @@ CB and CA, units 5 um wide and 8 um long, the upper row's turned 90 and the
 lower row's upright. The rows' placement refuses it at `place_rows`, naming
 the capacitor and the two rows, as LVS compares one width and one length
 for all of a capacitor's units, which a unit turned a quarter has swapped
-(docs/proposals/expressivity_gaps.md, "Turned units"), where the turned
+(docs/proposals/done/expressivity_gaps.md, "Turned units"), where the turned
 fixture, every unit turned alike, draws.
 
     turned_twin_test --host=<rlocation> --descriptors=<rlocation>

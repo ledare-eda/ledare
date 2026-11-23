@@ -2,6 +2,7 @@ edition = "2023";
 
 package blocks.cdac;
 
+import "ledare/parameters.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
@@ -12,6 +13,28 @@ message CdacParameters {
   // The unit capacitor's top plate: its width (along x) and length.
   ledare.Length unit_width = 2 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length unit_length = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The vias of the layout's routing that keep one cut, by name
+  // (ledare.SingleCuts' `at`, cdac.stk.star's names): where a track or a
+  // shield lands on its column, as the columns stand at their least pitch.
+  // Each variant states its own (decisions/blocks.md, "A block's parameters
+  // state the nets whose connections keep single cuts, ..."), as the names
+  // follow from `bits`: `row<r>.<net>.drop` for each net of a row's
+  // channel, `row<r>.shield.upper.drop` and `row<r>.shield.lower.drop` for
+  // its shields, and `shield.top.drop`, row 0 the grid's lowest.
+  repeated ledare.SingleCuts single_cuts = 4 [(ledare.variant) = true];
+  // The gaps between neighbouring rows of units, their channels, pinned, as
+  // an array whose bits stand in its rows in unequal shares pins them
+  // (docs/procedural_layouts.md, "Rows of capacitor units"): this, and a
+  // track's pitch on the tracks' metal for each track of the row with the
+  // most bottom plates' nets, which the script derives from `bits`; unset
+  // where the lowering derives each.
+  ledare.Length channel_base = 5;
+  // The width of vss's column, the outermost, on m2; unset for a via's pad
+  // across it. Wider, it holds the cell at least as wide as the SAR ADC's
+  // column (requirements/sar_adc.bzl, `column_width`), which is the width
+  // that the Python layout drew, its columns half a pitch out from the
+  // units and its substrate's tap past vss's column.
+  ledare.Length vss_width = 6;
 }
 
 // What a use requires of the array: the budget that the SAR ADC gives it

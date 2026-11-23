@@ -1,6 +1,6 @@
 """A row of capacitor units that the rows' placement placed, routed by the
 lowering and checked with the PDK's DRC: the second probe of
-docs/proposals/expressivity_gaps.md ("What the probes showed") on a placed
+docs/proposals/done/expressivity_gaps.md ("What the probes showed") on a placed
 row, its pins and its bound the placement's own.
 
 The routing is a channel below the row, its legs down: a stub down from each

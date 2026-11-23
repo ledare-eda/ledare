@@ -1,7 +1,7 @@
 //! A capacitor unit's foot, the end of its leg, which the rows place as the
 //! unit's terminal b (`<row>.<capacitor>.b.<k>`, docs/layout.md, "Rows of
 //! capacitor units"), and what holds a pad off its own plate
-//! (proposals/expressivity_gaps.md, "What holds a pad off its own plate").
+//! (proposals/done/expressivity_gaps.md, "What holds a pad off its own plate").
 //! The lowering takes a pad and the plate that a stub joins it to as one
 //! conductor, and its last proof keeps no space between a shape and a
 //! netless bound that it overlaps, so an order against the row's bound is

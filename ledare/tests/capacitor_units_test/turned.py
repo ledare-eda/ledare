@@ -4,7 +4,7 @@ unit turned a quarter: CA and CB, their top plates on top and their bottom
 plates on ba and bb; and vss, the substrate under them, which the layout
 ties by a tap row and no device of the schematic joins (`no_connect`). For
 testing that LVS, comparing each capacitor's width and length swapped, and
-the matching test read units turned a quarter (proposals/expressivity_gaps.md,
+the matching test read units turned a quarter (proposals/done/expressivity_gaps.md,
 "Turned units")."""
 
 from __future__ import annotations

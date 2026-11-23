@@ -250,22 +250,22 @@ diffusion: a parent's cells stand on a substrate that it may tie beside them
 (proposals/done/stick_hierarchy.md, "What the placement does"), and a capacitor
 ties no substrate, where a cell without a tap has a floating substrate in its
 extracted netlist, which moved the capacitor array's DNL from 0.005 to 0.08 to
-0.10 LSB (proposals/expressivity_gaps.md, "What is there today"). The refusal of
-a frame where no row has transistors holds for a frame of tap rows alone. The
-rows' check is one, which both front ends reach, so a diagram's rail on a ground
-port among passive rows alone is such a tie, as a script's tap row is, with
-nothing of Stick's own (the user's decision of 2026-11-23): Ledare's fixture
-`mim.stk` ties its substrate so beside its capacitor, where it tied it by the
-tap of a dummy NMOS. The rows' checks require every transistor row to have a tap
-of its bulk within the PDK's latch-up distance (in its well, for PMOS), and
-implants and wells follow from the rows. Tap rows span the rows, so they also
-shield rows from each other. A well is drawn over each run of rows in one, and
-joins their bulks, so the rows in a well must share a bulk net, as must the rows
-outside wells, which share the substrate; a passive row, outside wells, ends a
-well's run (routing.md, "A passive row is outside wells, ..."). The tie as a row
-is what a stick diagram can state, which draws nothing after the lowering
-(proposals/done/stick_blocks.md, Decided, 7), and the rows place it and the
-lowering knows it, so its routing keeps off it and may land on it: the power
+0.10 LSB (proposals/done/expressivity_gaps.md, "What is there today"). The
+refusal of a frame where no row has transistors holds for a frame of tap rows
+alone. The rows' check is one, which both front ends reach, so a diagram's rail
+on a ground port among passive rows alone is such a tie, as a script's tap row
+is, with nothing of Stick's own (the user's decision of 2026-11-23): Ledare's
+fixture `mim.stk` ties its substrate so beside its capacitor, where it tied it
+by the tap of a dummy NMOS. The rows' checks require every transistor row to
+have a tap of its bulk within the PDK's latch-up distance (in its well, for
+PMOS), and implants and wells follow from the rows. Tap rows span the rows, so
+they also shield rows from each other. A well is drawn over each run of rows in
+one, and joins their bulks, so the rows in a well must share a bulk net, as must
+the rows outside wells, which share the substrate; a passive row, outside wells,
+ends a well's run (routing.md, "A passive row is outside wells, ..."). The tie
+as a row is what a stick diagram can state, which draws nothing after the
+lowering (proposals/done/stick_blocks.md, Decided, 7), and the rows place it and
+the lowering knows it, so its routing keeps off it and may land on it: the power
 switch's tie row, above its well's taps, drew 416.1 µm² on gf180mcuD and 503.1
 µm² on sky130A, where its picture's `substrate_tap` beside the rows drew 451.6
 and 537.1, passing `finish`, DRC and LVS. *Rejected:* the tie drawn after the
@@ -294,16 +294,16 @@ each place of its pattern, on a bottom plate of its own, with a leg of the
 bottom plate's metal on the row's side whose foot is the unit's terminal b, at
 least as long as the PDK's decks take the bottom plate to reach.**
 `capacitor_units("C1 C2 - C1 C2", name="units", legs="down")` (native.py; a
-script's word is the host's, proposals/expressivity_gaps.md, step 3) draws each
-named unit as `passives.capacitor_unit` draws it, a top plate on a bottom plate,
-with the PDK's markers and its own fill exclusion, nothing at a `-`; its places
-at one pitch, the units' extent across and the capacitor rules' `space_nm`, the
-row centred on the axis by its places, so that rows of as many places stand
-column over column; a capacitor named in several places and several rows, its
-units together as many as its multiplier, in rows of units of one frame alone,
-which the placement checks against the rows that it takes (rows/units.rs,
-native.rs's `units_counted`; `place_frames` refuses any passive device in two
-frames), and `finish` counts as it counts a capacitor row's plates
+script's word is the host's, proposals/done/expressivity_gaps.md, step 3) draws
+each named unit as `passives.capacitor_unit` draws it, a top plate on a bottom
+plate, with the PDK's markers and its own fill exclusion, nothing at a `-`; its
+places at one pitch, the units' extent across and the capacitor rules'
+`space_nm`, the row centred on the axis by its places, so that rows of as many
+places stand column over column; a capacitor named in several places and several
+rows, its units together as many as its multiplier, in rows of units of one
+frame alone, which the placement checks against the rows that it takes
+(rows/units.rs, native.rs's `units_counted`; `place_frames` refuses any passive
+device in two frames), and `finish` counts as it counts a capacitor row's plates
 (`NativeRows.plates`); a row's units of one capacitor class, which one rule
 draws. A tie beside passive rows alone stands on the frame's axis, as far either
 side of it as their farther edge, as a passive row is centred by its places or
@@ -323,7 +323,7 @@ plate's space on the plate's layer as a capacitor row's bound does: the feet
 stand where the decks' plate ends or beyond, so a pad that an order holds the
 bound's space beyond the bound stands the space from the decks' plate, whatever
 its net, which the lowering, taking a pad and its plate as one conductor, proves
-nothing of (proposals/expressivity_gaps.md, R66). The probe on a placed row
+nothing of (proposals/done/expressivity_gaps.md, R66). The probe on a placed row
 (rows/capacitor_units_check_test.py) draws a channel of two nets' tracks between
 shields below the row, clean on both PDKs, and on gf180mcuD the shortest leg
 with its pad at the bound's space, of units upright and of units 5 um by 8 um

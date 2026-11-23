@@ -24,16 +24,17 @@ capacitor.
   plate's no-straddle layers, so the diagram states neither. A parent's wires
   can't cross the capacitor on its plates' metals (`m3` and `m4` on SKY130, `m4`
   and `m5` on GF180MCU). The diagram replaced a Python layout that stood the
-  resistor upright beside the capacitor (proposals/expressivity_gaps.md, step
-  5), and moved the cell from 695.5 to 601.4 µm² on SKY130 (25.90 × 23.22 µm)
-  and from 603.0 to 637.8 µm² on GF180MCU (25.49 × 25.02 µm), whose resistor, 10
-  µm long, stood beside the capacitor within its height, and now adds a row's
-  height below it. Post-layout, the worst cutoff over temperature is 7.63 MHz on
-  SKY130 and 16.93 MHz on GF180MCU, 5 % and 1.5 % below the schematic's, mostly
-  from the capacitance that Magic extracts between the top plate's metal and the
-  bottom plate; the input's capacitance, which the capacitance budget holds at
-  its most over the conditions, is 863.2 fF at most on SKY130, its least the
-  same, and 830.9 fF at most on GF180MCU, 829.2 fF at the least.
+  resistor upright beside the capacitor (proposals/done/expressivity_gaps.md,
+  step 5), and moved the cell from 695.5 to 601.4 µm² on SKY130 (25.90 × 23.22
+  µm) and from 603.0 to 637.8 µm² on GF180MCU (25.49 × 25.02 µm), whose
+  resistor, 10 µm long, stood beside the capacitor within its height, and now
+  adds a row's height below it. Post-layout, the worst cutoff over temperature
+  is 7.63 MHz on SKY130 and 16.93 MHz on GF180MCU, 5 % and 1.5 % below the
+  schematic's, mostly from the capacitance that Magic extracts between the top
+  plate's metal and the bottom plate; the input's capacitance, which the
+  capacitance budget holds at its most over the conditions, is 863.2 fF at most
+  on SKY130, its least the same, and 830.9 fF at most on GF180MCU, 829.2 fF at
+  the least.
 - `rc_lowpass.bench` and `rc_lowpass.spec`: the bench and spec, as data
   ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
   filter against. The bench is the unloaded filter, its input driven by a source

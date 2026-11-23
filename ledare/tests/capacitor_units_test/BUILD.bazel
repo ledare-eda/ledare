@@ -7,7 +7,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 package(default_testonly = True)
 
 # Ledare's fixtures of rows of capacitor units drawn by a script
-# (docs/proposals/expressivity_gaps.md, step 3): units.stk.star draws two
+# (docs/proposals/done/expressivity_gaps.md, step 3): units.stk.star draws two
 # rows of units over a tie, a channel below each, on both PDKs, through DRC,
 # LVS and the matching test; two bits of an array, and units 5 um by 8 um
 # turned a quarter, beside the same rows unalike, which the rows refuse.
