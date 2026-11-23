@@ -372,23 +372,33 @@ capacitor's units turned a quarter in one row and not in another (LVS states one
 width and length for a capacitor).
 
 **A tap row's strips carry as many cuts between them as fit, from end to end of
-the tap, at no area (decided by the user, 2026-10-30).** `tap_row` (mos.py)
-draws a tap's contacts along it and the strap stack over them up to `m1`, then
-runs each strap layer from end to end of the tap, and `_strip_cuts` then draws
-as many cuts between two strap layers as fit in the rows of the stack's cuts,
-within both strips by the cut's enclosures, where more fit than the stack's:
-sky130A's mcons between `li` and `m1`, which the stack drew over the contacts
-alone, so that a tap one contact long had one mcon in strips with room for two,
-which the redundant cuts' check found (verification.md, "The redundant cuts hold
-every connection to two cuts ..."). gf180mcuD's taps contact `m1` directly, with
-no cut between straps. The layouts that it moved are proposals/done/signoff.md's
-step 8b-2. *Rejected:* more cuts only where the stack put one (it would leave a
-long strip with fewer cuts than fit, against the proposal's "as many as fit",
-which the user confirmed after !303's review); redrawing every strip's cuts (it
-would re-centre cuts in layouts that gain none); a second row of cuts (the
-strips are one cut tall, but where a tap's rows of contacts make them taller, "A
-tap row draws as many rows of contacts as it states, ...", and the stack's rows
-are as many as fit).
+the tap, at no area (decided by the user, 2026-10-30); a strap stack draws its
+cuts between two straps in one place, from the straps at their final extents.**
+`tap_row` (mos.rs) draws a tap's contacts along it and the strap stack over them
+up to `m1` (`strap_stack`), each strap running from end to end of the tap before
+the cuts above it are drawn: as many cuts between two strap layers as fit along
+both strips, by the larger of their end enclosures, in the rows that the strip
+below holds, where more fit than within the pad over the contacts: sky130A's
+mcons between `li` and `m1`, which the stack drew over the contacts alone, so
+that a tap one contact long had one mcon in strips with room for two, which the
+redundant cuts' check found (verification.md, "The redundant cuts hold every
+connection to two cuts ..."). gf180mcuD's taps contact `m1` directly, with no
+cut between straps. The layouts that it moved are proposals/done/signoff.md's
+step 8b-2. A source's, a drain's and a head's straps end at their pads in the
+row, and the `m1` that the routing runs on from them gains no room for a cut, as
+the `li` below bounds them, so their stacks draw their cuts from those pads.
+*Rejected:* more cuts only where the stack put one (it would leave a long strip
+with fewer cuts than fit, against the proposal's "as many as fit", which the
+user confirmed after !303's review); redrawing every strip's cuts (it would drop
+a cut where the pad over the contacts reaches further than the strips allow: on
+sky130A a tap 2.79 um long, eight licons, whose `li` holds eight mcons, its `m1`
+10 nm past the tap's ends, and its strips seven within `m1`'s end enclosure); a
+second row of cuts (the strips are one cut tall, but where a tap's rows of
+contacts make them taller, "A tap row draws as many rows of contacts as it
+states, ...", and the stack's rows are as many as fit); a second pass that
+refills a tap's cuts after its straps take their extents (`strip_cuts`, until
+cleanups.md's D2: two places drew one stack's cuts, and the rows' sources,
+drains and heads didn't pass through the second).
 
 **A tap row draws as many rows of contacts as it states, one by default, the tap
 as tall as holds them; where the PDK's contacts keep a larger space in an array,
@@ -785,15 +795,15 @@ cuts between them, but on the nets that the block states keep single cuts whole
 first, the author's call, pending the user's review).** The redundant cuts hold
 every connection to two cuts (verification.md, "The redundant cuts hold every
 connection to two cuts ..."), and the user asked that the rows' heads draw two
-by default. A head (mos.py, `_head`) draws its contacts along its gates' span,
-as many as fit; where they are one, a single gate's, it draws them two tall
-instead, the second row below the first, the head's poly and its straps reaching
-down, and `_strap_stack` reaches each strap's pad down until the cuts between
-two straps are two (sky130A's mcons, 0.53 um of `li` for two where two licons
-give 0.51 um), so that the heads' tops, and so the rows' spacing from their
-diffusion, stay where they were (`_head_contact_top`). Down, not along the row:
-a single gate's neighbours on other gates stand a gate's pitch away, where two
-contacts side by side (0.83 um of poly on gf180mcuD) would push every group
+by default. A head (mos.rs, `draw_head`) draws its contacts along its gates'
+span, as many as fit; where they are one, a single gate's, it draws them two
+tall instead, the second row below the first, the head's poly and its straps
+reaching down, and `strap_stack` reaches each strap's pad down until the cuts
+between two straps are two (sky130A's mcons, 0.53 um of `li` for two where two
+licons give 0.51 um), so that the heads' tops, and so the rows' spacing from
+their diffusion, stay where they were (`head_contact_top`). Down, not along the
+row: a single gate's neighbours on other gates stand a gate's pitch away, where
+two contacts side by side (0.83 um of poly on gf180mcuD) would push every group
 apart; two tall cost the row one contact's pitch once, below its heads. A
 source's or a drain's contacts are as many as its width holds, as before: a
 finger too narrow for two is a size that the block chose. On a net that the
@@ -839,7 +849,7 @@ resistance-critical nets, ..."), which `Layout` gives `place_rows`,
 `place_frames` and `resistors` (`mos.Group.matched`). In `mos_row`:
 
 - a matched group's straps over its contacts, up to "m1", enclose the cuts below
-  and above them by the figure on every side (`_strap_stack`), on gf180mcuD m1
+  and above them by the figure on every side (`strap_stack`), on gf180mcuD m1
   0.46 um wide over a contact column, 50 nm past the diffusion's ends, and a
   head's pad 0.46 um tall, where they were 0.26 um; a region or a head that a
   matched group shares with another is matched too;

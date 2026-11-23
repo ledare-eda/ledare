@@ -10,7 +10,6 @@ use tech::{LeastRows, Tech};
 use crate::primitives::{self, cut, cut_between, first_via};
 use crate::{
     Error, Rect, Result, Shape, as_own, at, bounding, ceil, floor, least as fewest, most, put,
-    single,
 };
 
 /// circuit.proto's `NMOS`, of a MOSFET's `Polarity`.
@@ -406,7 +405,22 @@ fn contact_column(
 
 /// The conductors over a run of contacts, from the first one up to "m1",
 /// with the cuts between them: the shapes and the "m1" pad (mos.py's
-/// `_strap_stack`).
+/// `_strap_stack`). Each strap takes its final extent here, before the cuts
+/// above it are drawn, so that a stack's cuts between two straps are drawn
+/// in this one place, from the straps as they stay.
+///
+/// Each strap is a pad over the cuts below it, as their enclosures ask, run
+/// along the stack from end to end of `along` where given, a tap's ends.
+/// The cuts between two straps stand in as many rows across the stack as
+/// the strap below holds by its enclosure of them, which the strap above,
+/// a pad over them, then encloses; along it, they are as many as fit within
+/// both straps from end to end of `along`, by the larger of their ends'
+/// enclosures, or those within the pad below, which may reach further,
+/// where those are as many or more. Without `along` a strap's pad is its
+/// final extent in the row, a source's, a drain's or a head's: the "m1"
+/// above it, which the routing runs on to the row's edge, gains no room
+/// for a cut, as the strap below bounds them.
+#[allow(clippy::too_many_arguments)]
 fn strap_stack(
     tech: &Tech,
     contacts: &[Shape],
@@ -415,10 +429,21 @@ fn strap_stack(
     vertical: bool,
     matched: bool,
     least: i64,
+    along: Option<(i64, i64)>,
 ) -> Result<(Vec<Shape>, Rect)> {
     let mut shapes: Vec<Shape> = Vec::new();
     let mut below: Vec<Shape> = contacts.to_vec();
     let mut pad = bounding(contacts.iter().map(|c| c.rect))?;
+    // A pad run along the stack over `along`.
+    let run = |pad: Rect| -> Result<Rect> {
+        Ok(match along {
+            Some((lo, hi)) if vertical => {
+                Rect::checked(pad.x0, pad.y0.min(lo), pad.x1, pad.y1.max(hi))?
+            }
+            Some((lo, hi)) => Rect::checked(pad.x0.min(lo), pad.y0, pad.x1.max(hi), pad.y1)?,
+            None => pad,
+        })
+    };
     for (index, layer) in d.straps.iter().enumerate() {
         // "m1" is extended into a strap or rail, so its pad needn't have the
         // minimum area itself.
@@ -435,13 +460,19 @@ fn strap_stack(
             pad = pad.grown(0, floor(width - pad.height() + 1, 2)?)?;
         }
         if index + 1 < d.straps.len() {
-            let cut_name = cut_between(tech, layer, &d.straps[index + 1])?.name.clone();
-            let enclosure = tech.enclosure(layer, &cut_name)?;
-            let (mut sides, mut ends) = (enclosure.sides, enclosure.ends);
-            if matched {
-                let figure = tech.matched_enclosure(layer, &cut_name)?;
-                (sides, ends) = (sides.max(figure), ends.max(figure));
-            }
+            let upper = &d.straps[index + 1];
+            let cut_name = cut_between(tech, layer, upper)?.name.clone();
+            // A strap's enclosure of the cut, its sides and its ends.
+            let enclosure_of = |conductor: &str| -> Result<(i64, i64)> {
+                let enclosure = tech.enclosure(conductor, &cut_name)?;
+                let (sides, ends) = (enclosure.sides, enclosure.ends);
+                if !matched {
+                    return Ok((sides, ends));
+                }
+                let figure = tech.matched_enclosure(conductor, &cut_name)?;
+                Ok((sides.max(figure), ends.max(figure)))
+            };
+            let (sides, ends) = enclosure_of(layer)?;
             let mut inner = if vertical {
                 pad.grown(-sides, -ends)?
             } else {
@@ -449,6 +480,23 @@ fn strap_stack(
             };
             inner = at_least_cut(tech, &cut_name, &inner)?;
             let mut above = primitives::cuts(tech, &cut_name, &inner, net, None)?;
+            if let Some((lo, hi)) = along {
+                // Both straps run from end to end of `along`, the one above
+                // over its pad around these cuts.
+                let ends = ends.max(enclosure_of(upper)?.1);
+                let (start, stop) = (tech.snap_up(lo + ends)?, tech.snap_down(hi - ends)?);
+                if start < stop {
+                    let fill = if vertical {
+                        Rect::checked(inner.x0, start, inner.x1, stop)?
+                    } else {
+                        Rect::checked(start, inner.y0, stop, inner.y1)?
+                    };
+                    let filled = primitives::cuts(tech, &cut_name, &fill, net, None)?;
+                    if filled.len() > above.len() {
+                        above = filled;
+                    }
+                }
+            }
             if (above.len() as i64) < least {
                 // Down, so that the pad's top, nearest the diffusion, stays.
                 let c = cut(tech, &cut_name)?;
@@ -466,10 +514,12 @@ fn strap_stack(
             if matched {
                 pad = pad.union(&around(tech, layer, &above)?);
             }
+            pad = run(pad)?;
             shapes.push(Shape::new(layer, pad, net));
             shapes.extend(above.iter().cloned());
             below = above;
         } else {
+            pad = run(pad)?;
             shapes.push(Shape::new(layer, pad, net));
         }
     }
@@ -608,7 +658,7 @@ fn butted_tap(
     };
     let column = Rect::checked(x0, enclosure, x0 + d.contact, width - enclosure)?;
     let contacts = primitives::cuts(tech, "contact", &column, net, None)?;
-    let (stack, _) = strap_stack(tech, &contacts, d, net, true, false, 1)?;
+    let (stack, _) = strap_stack(tech, &contacts, d, net, true, false, 1, None)?;
     shapes.extend(contacts.iter().cloned());
     shapes.extend(stack.iter().cloned());
     for layer in &d.straps {
@@ -1407,7 +1457,7 @@ fn head_contact_top(
     put(&mut spaces, "contact", cut(tech, "contact")?.space_nm);
     for width in widths {
         let contacts = contact_column(tech, 0, *width, d, "")?;
-        let (straps, _) = strap_stack(tech, &contacts, d, "", true, held, 1)?;
+        let (straps, _) = strap_stack(tech, &contacts, d, "", true, held, 1, None)?;
         let mut bottoms: Vec<(String, i64)> = Vec::new();
         for shape in contacts.iter().chain(&straps) {
             let y = shape.rect.y0;
@@ -1554,7 +1604,7 @@ fn sd(
 ) -> Result<()> {
     let contacts = contact_column(tech, column, width, d, net)?;
     shapes.extend(contacts.iter().cloned());
-    let (stack, pad) = strap_stack(tech, &contacts, d, net, true, matched, 1)?;
+    let (stack, pad) = strap_stack(tech, &contacts, d, net, true, matched, 1, None)?;
     shapes.extend(stack);
     terminals.push(Terminal {
         net: net.to_string(),
@@ -1653,7 +1703,7 @@ fn draw_head(
     )?;
     let mut shapes = vec![Shape::new("poly", head, net)];
     shapes.extend(contacts.iter().cloned());
-    let (stack, pad) = strap_stack(tech, &contacts, d, net, false, matched, cuts)?;
+    let (stack, pad) = strap_stack(tech, &contacts, d, net, false, matched, cuts, None)?;
     shapes.extend(stack);
     Ok((shapes, pad))
 }
@@ -1746,28 +1796,17 @@ pub fn tap_row(
     };
     let contacts = primitives::cuts(tech, "contact", &region, net, ring)?;
     let d = dimensions(tech, least, tech.width("poly")?)?;
-    let (stack, rail) = strap_stack(tech, &contacts, &d, net, false, false, 1)?;
+    // Strips on every strap layer from end to end of the tap, with as many
+    // cuts between two as fit along them (`strap_stack`'s `along`). The "m1"
+    // strip, the rail, is tall enough to hold a via's pad either way round,
+    // so that columns can join it anywhere: as it grows across, the cuts
+    // below it stay as many as the strip below holds.
+    let (stack, mut rail) = strap_stack(tech, &contacts, &d, net, false, false, 1, Some((x0, x1)))?;
     let mut shapes = vec![Shape::new("tap", tap, net)];
     shapes.extend(contacts);
     shapes.extend(stack);
-    // Rails on every strap layer from end to end of the tap. The "m1" rail
-    // is tall enough to hold a via's pad either way round, so that columns
-    // can join it anywhere.
     let via1 = first_via(tech)?;
     let pad = via1.size_nm + 2 * tech.enclosure("m1", &via1.name)?.ends;
-    let mut shapes: Vec<Shape> = shapes
-        .into_iter()
-        .map(|s| {
-            if d.straps.contains(&s.layer) {
-                let rect =
-                    Rect::checked(s.rect.x0.min(x0), s.rect.y0, s.rect.x1.max(x1), s.rect.y1)?;
-                Ok(Shape::new(&s.layer, rect, net))
-            } else {
-                Ok(s)
-            }
-        })
-        .collect::<Result<_>>()?;
-    let mut rail = Rect::checked(rail.x0.min(x0), rail.y0, rail.x1.max(x1), rail.y1)?;
     if rail.height() < pad {
         let grow = tech.snap_up(floor(pad - rail.height() + 1, 2)?)?;
         rail = rail.grown(0, grow)?;
@@ -1798,7 +1837,6 @@ pub fn tap_row(
         shapes.retain(|s| s.layer != "m1");
         shapes.push(Shape::new("m1", rail, net));
     }
-    let shapes = strip_cuts(tech, shapes, &d.straps, net)?;
     let bottom = fewest(shapes.iter().map(|s| s.rect.y0))?;
     let top = most(shapes.iter().map(|s| s.rect.y1))?;
     Ok(Row {
@@ -1958,56 +1996,4 @@ pub fn tap_column(
 /// The least length of a tap that holds a contact, by its enclosure.
 fn least_tap(tech: &Tech) -> Result<i64> {
     Ok(cut(tech, "contact")?.size_nm + 2 * tech.enclosure("tap", "contact")?.ends)
-}
-
-/// A tap's `shapes` with as many cuts between each two of its strap layers
-/// as fit along the strips that run from end to end of it, where more fit
-/// than its contacts' strap stack put there (mos.py's `_strip_cuts`).
-pub fn strip_cuts(
-    tech: &Tech,
-    shapes: Vec<Shape>,
-    straps: &[String],
-    net: &str,
-) -> Result<Vec<Shape>> {
-    let mut shapes = shapes;
-    for (lower, upper) in straps.iter().zip(straps.iter().skip(1)) {
-        let cut_name = cut_between(tech, lower, upper)?.name.clone();
-        let cuts: Vec<Rect> = shapes
-            .iter()
-            .filter(|s| s.layer == cut_name)
-            .map(|s| s.rect)
-            .collect();
-        let low = single(
-            shapes
-                .iter()
-                .filter(|s| &s.layer == lower)
-                .map(|s| s.rect)
-                .collect(),
-        )?;
-        let high = single(
-            shapes
-                .iter()
-                .filter(|s| &s.layer == upper)
-                .map(|s| s.rect)
-                .collect(),
-        )?;
-        let ends = tech
-            .enclosure(lower, &cut_name)?
-            .ends
-            .max(tech.enclosure(upper, &cut_name)?.ends);
-        let row = bounding(cuts.iter().copied())?;
-        let region = Rect::checked(
-            tech.snap_up(low.x0.max(high.x0) + ends)?,
-            row.y0,
-            tech.snap_down(low.x1.min(high.x1) - ends)?,
-            row.y1,
-        )?;
-        let filled = primitives::cuts(tech, &cut_name, &region, net, None)?;
-        if filled.len() <= cuts.len() {
-            continue;
-        }
-        shapes.retain(|s| s.layer != cut_name);
-        shapes.extend(filled);
-    }
-    Ok(shapes)
 }

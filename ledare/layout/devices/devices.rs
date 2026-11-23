@@ -152,21 +152,6 @@ pub(crate) fn most(values: impl IntoIterator<Item = i64>) -> Result<i64> {
         .ok_or_else(|| Error::Value("max() iterable argument is empty".to_string()))
 }
 
-/// The one item of `items`, as Python's `(item,) = items`.
-pub(crate) fn single<T>(items: Vec<T>) -> Result<T> {
-    let found = items.len();
-    let mut items = items.into_iter();
-    match (items.next(), items.next()) {
-        (Some(item), None) => Ok(item),
-        (None, _) => Err(Error::Value(format!(
-            "not enough values to unpack (expected 1, got {found})"
-        ))),
-        _ => Err(Error::Value(
-            "too many values to unpack (expected 1)".to_string(),
-        )),
-    }
-}
-
 /// An entry of a list of (key, value) pairs that stands for a Python dict,
 /// in the order of insertion: a key's value set where it is, else added at
 /// the end.

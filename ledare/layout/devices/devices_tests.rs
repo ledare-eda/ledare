@@ -1,9 +1,8 @@
 //! What the devices' Python tests, which test the drawing through
 //! primitives.py, mos.py and passives.py, can't reach: Python's arithmetic
-//! and words, the drawing's private steps (`strip_cuts`,
-//! `matched_dimensions`), and the orders that Python's dicts kept, on each
-//! PDK's descriptor; and the tap rows' cuts and the matched groups'
-//! contacts.
+//! and words, the drawing's private steps (`matched_dimensions`), and the
+//! orders that Python's dicts kept, on each PDK's descriptor; and the tap
+//! rows' cuts and the matched groups' contacts.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
@@ -168,33 +167,6 @@ fn row_marks_format_as_quoted_pairs() {
 }
 
 #[test]
-fn a_tap_s_strips_without_room_keep_their_cuts() {
-    // A tap whose strips hold no more cuts than it has keeps them where they
-    // are: filling a tap's strips twice changes nothing.
-    for name in PDKS {
-        let t = tech(name);
-        let d = mos::dimensions(&t, least_rows(), t.width("poly").unwrap()).unwrap();
-        for half in [340, 1000, 2210] {
-            let row = mos::tap_row(
-                &t,
-                least_rows(),
-                "ptap",
-                "vss",
-                -half,
-                half,
-                TapOptions {
-                    contact_rows: 1,
-                    ..TapOptions::default()
-                },
-            )
-            .unwrap();
-            let again = mos::strip_cuts(&t, row.shapes.clone(), &d.straps, "vss").unwrap();
-            assert_eq!(again, row.shapes, "{name}, {} nm", 2 * half);
-        }
-    }
-}
-
-#[test]
 fn a_matched_top_strap_keeps_room_for_its_first_via_s_pad() {
     // On gf180mcuD a matched group's top strap, m1, keeps its neighbours as
     // far as a first via1's pad at the figure, 0.50 um; sky130A's li and
@@ -237,19 +209,7 @@ fn tap_column_extents_format_in_insertion_order() {
 }
 
 #[test]
-fn drawing_values_require_one_item_and_keep_mapping_order() {
-    assert_eq!(
-        single(Vec::<i64>::new()),
-        Err(Error::Value(
-            "not enough values to unpack (expected 1, got 0)".to_string()
-        ))
-    );
-    assert_eq!(
-        single(vec![1, 2]),
-        Err(Error::Value(
-            "too many values to unpack (expected 1)".to_string()
-        ))
-    );
+fn drawing_values_keep_mapping_order() {
     let mut entries: Vec<(String, i64)> = Vec::new();
     put(&mut entries, "b", 1);
     put(&mut entries, "a", 2);
@@ -397,14 +357,45 @@ fn on(row: &mos::Row, layer: &str) -> Vec<Rect> {
 }
 
 /// sky130A's inverter's tap, 0.68 um long, one licon, whose li and m1
-/// strips have room for two mcons, not the stack's one (mos.rs's
-/// `strip_cuts`).
+/// strips have room for two mcons, not the one over its licon (mos.rs's
+/// `strap_stack`, which runs the straps from end to end of the tap before
+/// it draws the cuts between them).
 #[test]
 fn a_tap_one_contact_long_gets_two_mcons() {
     let t = tech("sky130A");
     let row = tap(&t, -340, 340, 1);
     assert_eq!(on(&row, "contact").len(), 1);
     assert_eq!(on(&row, "mcon").len(), 2);
+}
+
+/// A tap whose strips hold no more mcons, within both by their enclosures,
+/// than its contacts' li holds keeps those over its contacts: sky130A's
+/// tap 2.0 um long, five licons, holds five either way, and one 2.79 um
+/// long, eight licons, whose li holds eight, its m1 reaching 10 nm past the
+/// tap's ends, where the strips hold seven within m1's end enclosure.
+#[test]
+fn a_tap_s_strips_without_room_keep_the_cuts_over_its_contacts() {
+    let t = tech("sky130A");
+    for (half, held, past) in [(1000, 5, 0), (1395, 8, 10)] {
+        let row = tap(&t, -half, half, 1);
+        let at = format!("{} nm", 2 * half);
+        let rail = row.rail.unwrap();
+        assert_eq!((rail.x0, rail.x1), (-half - past, half + past), "{at}");
+        let contacts: Vec<Shape> = row
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "contact")
+            .cloned()
+            .collect();
+        let li = primitives::enclose(&t, "li", &contacts, Some(true), true).unwrap();
+        let over: Vec<Rect> = primitives::cuts(&t, "mcon", &li, "vss", None)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(over.len(), held, "{at}");
+        assert_eq!(on(&row, "mcon"), over, "{at}");
+    }
 }
 
 /// At every length up to 5 um, each mcon is within the li strip and the m1
