@@ -1018,7 +1018,7 @@ fn outline_word<'v>(
 }
 
 /// The block symbol words: `symbol`, `box`, `triangle`, `trapezoid`, `drawn`
-/// and `pin` (proposals/schematic_geometry.md, Step 5A).
+/// and `pin` (proposals/done/schematic_geometry.md, Step 5A).
 #[starlark_module]
 fn symbol_words(builder: &mut GlobalsBuilder) {
     /// The block's symbol, for parents and testbenches; called at most once.

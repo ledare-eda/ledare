@@ -2,8 +2,7 @@
 //! diagnostic of reading it, each at its place. Reading knows the format's
 //! words and the shape of each, and that every expression converts; it
 //! knows no block, fixture or type, which the checker reads (check.rs).
-//! Ruff's syntax tree stays in this module, expression.rs and print.rs,
-//! and `file_drawing`, which reads a drawing's string.
+//! Ruff's syntax tree stays in this module, expression.rs and print.rs.
 //!
 //! A word of the format stands before `(` alone, with its brackets, a
 //! keyword before `=` inside a call, and any other bare name is one that
@@ -28,12 +27,12 @@ use crate::diagnostic::{At, Diagnostic, File, Lines, listed, to_u32};
 use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
-    Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
-    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument,
-    axis, element, expectation, formula, label, measure, source, wire_step,
+    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState, Driver,
+    Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter, FixtureUse,
+    Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure, MonteCarlo,
+    Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference,
+    References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument, axis,
+    element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -995,7 +994,6 @@ impl<'t> Reader<'t> {
             0,
             &[
                 ("parameters", false),
-                ("drawing", false),
                 ("ground", true),
                 ("elements", true),
                 ("wires", false),
@@ -1003,23 +1001,12 @@ impl<'t> Reader<'t> {
             ],
         );
         let bound = self.bind(call, &FIXTURE)?;
-        let kw_range = |kw: &str| {
-            bound
-                .keywords
-                .iter()
-                .find(|(k, _, _)| *k == kw)
-                .map(|(_, r, _)| *r)
-        };
-        let has_drawing = bound.keyword("drawing").is_some();
-        let drawing = bound.keyword("drawing").map(|expr| self.drawing(expr));
         let ground = self.reference(bound.keyword("ground")?, "ground, a net of the fixture,");
         let elements_read = self.elements(bound.keyword("elements")?);
         let parameters = match bound.keyword("parameters") {
             Some(parameters) => self.fixture_parameters(parameters),
             None => Some(Vec::new()),
         };
-        let wires_range = kw_range("wires");
-        let labels_range = kw_range("labels");
         let wires = match bound.keyword("wires") {
             Some(expr) => self.wires(expr),
             None => Some(Vec::new()),
@@ -1029,57 +1016,19 @@ impl<'t> Reader<'t> {
             None => Some(Vec::new()),
         };
         let mut ok = true;
-        if has_drawing {
-            if let Some(r) = wires_range {
-                self.error(
-                    r,
-                    format!(
-                        "fixture {name} has both drawing = ... and wires = ...: use either drawing (ASCII) or geometry (at, wires, labels), not both"
-                    ),
-                );
-                ok = false;
-            }
-            if let Some(r) = labels_range {
-                self.error(
-                    r,
-                    format!(
-                        "fixture {name} has both drawing = ... and labels = ...: use either drawing (ASCII) or geometry (at, wires, labels), not both"
-                    ),
-                );
-                ok = false;
-            }
-            if let Some(ref elems) = elements_read {
-                for (elem, placement_range, _) in elems {
-                    if let Some(r) = placement_range {
-                        self.error(
-                            *r,
-                            format!(
-                                "element {} sets at/flip/turn in fixture {name}, which has drawing = ...: remove drawing or remove placement keywords",
-                                elem.name
-                            ),
-                        );
-                        ok = false;
-                    }
-                }
-            }
-        } else if let (Some(elems), Some(ws), Some(ls)) = (&elements_read, &wires, &labels) {
+        if let (Some(elems), Some(ws), Some(ls)) = (&elements_read, &wires, &labels) {
             if elems.is_empty() && ws.is_empty() && ls.is_empty() {
                 self.error(
                     call.range(),
-                    format!(
-                        "fixture {name} needs drawing = ... or geometry (elements with at = (x, y))"
-                    ),
+                    format!("fixture {name} needs elements with at = (x, y)"),
                 );
                 ok = false;
             }
-            for (elem, _, elem_range) in elems {
+            for (elem, elem_range) in elems {
                 if elem.at.is_unset() {
                     self.error(
                         *elem_range,
-                        format!(
-                            "element {} needs at = (x, y) in geometry fixture {name} (or add drawing = r\"\"\"...\"\"\" to fixture)",
-                            elem.name
-                        ),
+                        format!("element {} needs at = (x, y) in fixture {name}", elem.name),
                     );
                     ok = false;
                 }
@@ -1088,20 +1037,11 @@ impl<'t> Reader<'t> {
         if !ok {
             return None;
         }
-        let drawing = match drawing {
-            Some(Some(d)) => MessageField::some(d),
-            Some(None) => return None,
-            None => MessageField::none(),
-        };
-        let elements = elements_read?
-            .into_iter()
-            .map(|(elem, _, _)| elem)
-            .collect();
+        let elements = elements_read?.into_iter().map(|(elem, _)| elem).collect();
         Some(Fixture {
             name,
             place: self.place(range).into(),
             parameters: parameters?,
-            drawing,
             ground: ground?.into(),
             elements,
             wires: wires?,
@@ -1422,19 +1362,6 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// A drawing: a string whose text is its value, without escapes, so
-    /// that its parser's lines and columns are the file's (`file_drawing`).
-    fn drawing(&mut self, expr: &Py) -> Option<Drawing> {
-        match file_drawing::read(self.text, expr) {
-            Ok(written) => Some(Drawing {
-                text: written.text.to_string(),
-                place: self.place(written.range).into(),
-                ..Default::default()
-            }),
-            Err((range, why)) => self.fail(range, why),
-        }
-    }
-
     /// A fixture's parameters, `[common_mode := parameter("V")]`, each
     /// labelled with its name, which its elements' values read, and stating
     /// its dimension.
@@ -1471,7 +1398,7 @@ impl<'t> Reader<'t> {
         ok.then_some(parameters)
     }
 
-    fn elements(&mut self, expr: &Py) -> Option<Vec<(Element, Option<TextRange>, TextRange)>> {
+    fn elements(&mut self, expr: &Py) -> Option<Vec<(Element, TextRange)>> {
         let entries = self.dict(expr, "elements", Key::Element)?;
         let words: Vec<&str> = ElementKind::ALL.iter().map(|kind| kind.word()).collect();
         let mut elements = Vec::new();
@@ -1521,11 +1448,6 @@ impl<'t> Reader<'t> {
                 ok = false;
                 continue;
             };
-            let placement_range = bound
-                .keywords
-                .iter()
-                .find(|(k, _, _)| matches!(*k, "at" | "flip" | "turn"))
-                .map(|(_, r, _)| *r);
             let at = match bound.keyword("at") {
                 Some(expr) => match self.grid_point(expr, "at") {
                     Some(pt) => MessageField::some(pt),
@@ -1589,7 +1511,6 @@ impl<'t> Reader<'t> {
                         turn,
                         ..Default::default()
                     },
-                    placement_range,
                     range,
                 )),
                 None => ok = false,

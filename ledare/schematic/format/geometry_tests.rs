@@ -1,6 +1,6 @@
 //! Unit tests for geometry `.schi` reading, formatting, symbols, `declare`,
 //! `declare_with_scene`, `shift`, and `places`
-//! (proposals/schematic_geometry.md, Steps 3 & 6).
+//! (proposals/done/schematic_geometry.md, Steps 3 & 6).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -168,38 +168,23 @@ fn drawn_symbol_with_multiline_art_roundtrips_and_validates() {
 #[test]
 fn refuses_legacy_drawing_and_sheet() {
     let schema = test_schema();
-    let with_drawing = r#"schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        ground("vss"),
-    ],
-    drawing = r"""
-[a]---aR1b---[y]
-""",
-    parts = {
-        "R1": resistor("poly_high", l = 5000, at = (8, 8)),
-    },
-)
-"#;
-    let errs = read(with_drawing, &schema).unwrap_err();
+    assert!(read(GEOMETRY_INV, &schema).is_ok());
+
+    let with_drawing =
+        GEOMETRY_INV.replacen("    parts = {\n", "    drawing = \"\",\n    parts = {\n", 1);
+    let errs = read(&with_drawing, &schema).unwrap_err();
     assert!(
         errs.iter()
             .any(|d| d.message.contains("`schematic` takes no `drawing`")),
         "expected unknown keyword `drawing`, got {errs:?}"
     );
 
-    let with_sheet = r#"schematic(
-    ports = [
-        inp("a"),
-        ground("vss"),
-    ],
-    parts = {
-        "R1": sheet(r"""x"""),
-    },
-)
-"#;
-    let errs = read(with_sheet, &schema).unwrap_err();
+    let with_sheet = GEOMETRY_INV.replacen(
+        "    parts = {\n",
+        "    parts = {\n        \"EXTRA\": sheet(\"\"),\n",
+        1,
+    );
+    let errs = read(&with_sheet, &schema).unwrap_err();
     assert!(
         errs.iter()
             .any(|d| d.message.contains("unknown word `sheet`")),

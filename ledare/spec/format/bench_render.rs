@@ -1,17 +1,18 @@
 //! Renders every `<fixture>.scene.binpb` in `--scenes-dir` into `<fixture>.svg`
-//! and `<fixture>.png` in `--out-dir` (proposals/schematic_geometry.md, Step 7).
+//! and `<fixture>.png` in `--out-dir` (proposals/done/schematic_geometry.md,
+//! Step 7).
 //!
 //! ```text
 //! bench_render --scenes-dir=<dir> --out-dir=<dir> [--grid]
 //! ```
 //!
-//! Fails cleanly with exit code 1 if `--scenes-dir` contains no geometry
-//! fixture scenes (for instance, when a block's `.bench` still uses legacy
-//! ASCII `drawing`). Input reading, decoding, and rendering happen in memory
-//! before `--out-dir` is touched, so input, decode, empty-scene, or render
-//! failures leave `--out-dir` untouched. Filesystem write failures can leave
-//! partial output, and existing files in `--out-dir` are not removed, so
-//! callers should pass a fresh empty directory for a clean output tree.
+//! Fails cleanly with exit code 1 if `--scenes-dir` contains no fixture
+//! scenes (for instance, when a block's `.bench` declares no fixtures). Input
+//! reading, decoding, and rendering happen in memory before `--out-dir` is
+//! touched, so input, decode, empty-scene, or render failures leave
+//! `--out-dir` untouched. Filesystem write failures can leave partial output,
+//! and existing files in `--out-dir` are not removed, so callers should pass
+//! a fresh empty directory for a clean output tree.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -80,7 +81,7 @@ fn run() -> Result<bool, String> {
 
     if scene_files.is_empty() {
         eprintln!(
-            "bench_render: no geometry fixture scenes in {} (the block's .bench uses legacy ASCII drawing)",
+            "bench_render: no fixture scenes (*.scene.binpb) in {}",
             scenes_dir.display()
         );
         return Ok(false);

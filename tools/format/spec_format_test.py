@@ -11,20 +11,18 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-_BENCH = """x=fixture(ground='vss',drawing=\"\"\"
- [a]
-\"\"\",elements={"DUT":dut()})
+_BENCH = """x=fixture(ground='vss',labels=[label('vss',at='DUT.vss')],elements={"DUT":dut(at=(10,10))})
 bench(measurements={"m":operating_point(x,currents=['VDD'])})
 """
 
 _BENCH_FORMATTED = """x = fixture(
-    drawing = r\"\"\"
- [a]
-\"\"\",
     ground = "vss",
     elements = {
-        "DUT": dut(),
+        "DUT": dut(at = (10, 10)),
     },
+    labels = [
+        label("vss", at = "DUT.vss"),
+    ],
 )
 
 bench(

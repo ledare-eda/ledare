@@ -54,13 +54,11 @@ rust_library(
     deps = [
         ":format_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/file_format/drawing",
         "//ledare/file_format/prose",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/geometry",
-        "//ledare/schematic/parser",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",
@@ -77,19 +75,6 @@ rust_binary(
     name = "spec_fmt",
     srcs = ["spec_fmt.rs"],
     deps = [":format"],
-)
-
-# Converts legacy ASCII `drawing` fixtures in a `.bench` file into a valid
-# geometry `.bench` starting point (proposals/schematic_geometry.md, Step 7).
-rust_binary(
-    name = "bench_convert",
-    srcs = ["bench_convert.rs"],
-    deps = [
-        ":format",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/schematic/geometry",
-        "@crates//:buffa",
-    ],
 )
 
 # Prints resolved element boxes, pin coordinates and wire bends for geometry

@@ -13,17 +13,16 @@ use std::sync::Arc;
 use buffa::{EnumValue, Inline, Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, Value};
-use file_drawing::holds;
 use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
-    Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
-    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument,
-    axis, element, expectation, formula, label, measure, source, wire_step,
+    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState, Driver,
+    Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter, FixtureUse,
+    Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure, MonteCarlo,
+    Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference,
+    References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument, axis,
+    element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -113,40 +112,30 @@ fn the_format_s_fixtures_print_as_texts_that_read_back() {
     assert!(spec.contains("r().max_offset / process().threshold_gradient,"));
 }
 
-const UNTIDY_BENCH: &str = r#"follower=fixture(ground='vss',drawing="""
-   [vdd]    [inp]
-     |        |
-     p        p
-    VDD      VIN
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([inp] [inp] [vdd] [vss])
-""",elements={"DUT":dut(),"VDD":vsource((condition().vdd)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
+const UNTIDY_BENCH: &str = r#"follower=fixture(ground='vss',labels=[label('vdd',at="VDD.p"),label("vdd",at='DUT.vdd'),label("vss",at="VDD.n"),label("vss",at="VIN.n"),label("vss",at="DUT.vss")],wires=[wire('inp',["VIN.p","DUT.inp"]),wire("inp",["DUT.out"])],elements={"DUT":dut(at=(16,10),flip=False,turn=0),"VDD":vsource((condition().vdd),at=(6,4)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),at=(6,14),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
 bench(measurements={"offset":amplifier_offset(follower,inp="inp",held='out',at=pvt(supply=1,temperature=27.0,corner="tt")),
 "gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
 "#;
 
 const TIDY_BENCH: &str = r#"follower = fixture(
     parameters = [common_mode := parameter("V")],
-    drawing = r"""
-   [vdd]    [inp]
-     |        |
-     p        p
-    VDD      VIN
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([inp] [inp] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("inp", ["DUT.out"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = "A follower.",
 )
 
@@ -189,7 +178,7 @@ const TIDY_SPEC: &str = r#"spec(
 #[test]
 fn print_writes_the_canonical_text() {
     // Spacing, line breaks, trailing commas, quotes, the keywords' order,
-    // redundant parentheses, numbers' spellings, a drawing that isn't raw,
+    // redundant parentheses, numbers' spellings, default flip and turn,
     // an empty dict of a hook, and a product of axes grouped.
     let bench = read_bench(UNTIDY_BENCH).expect("the bench reads");
     assert_eq!(print_bench(&bench), TIDY_BENCH);
@@ -208,36 +197,15 @@ fn print_writes_the_canonical_text() {
     assert!(refused[0].message.starts_with("a comment:"));
 }
 
-const UNTIDY_PULSE: &str = r#"gate = fixture(drawing = r"""
-   [g]
-    |
-    p
-   VG
-    n
-    |
-  [vss]
-
-      DUT([g] [vss])
-""", ground = "vss", elements = {"DUT": dut(), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V")), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")))})
+const UNTIDY_PULSE: &str = r#"gate = fixture(ground = "vss", elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V"), at = (6, 4)), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")), at = (6, 14))}, wires = [wire("g", ["VG.p", "DUT.g"])], labels = [label("vss", at = "VG.n"), label("vss", at = "DUT.vss")])
 
 bench(measurements = {})
 "#;
 
 const TIDY_PULSE: &str = r#"gate = fixture(
-    drawing = r"""
-   [g]
-    |
-    p
-   VG
-    n
-    |
-  [vss]
-
-      DUT([g] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
+        "DUT": dut(at = (16, 10)),
         "VG": vsource(
             q("0 V"),
             ac = q("1 V"),
@@ -250,6 +218,7 @@ const TIDY_PULSE: &str = r#"gate = fixture(
                 width = q("11e-9 s") - q("1e-9 s") - q("100e-12 s"),
                 period = 2 * q("21e-9 s"),
             ),
+            at = (6, 4),
         ),
         "VH": vsource(
             q("0 V"),
@@ -262,8 +231,16 @@ const TIDY_PULSE: &str = r#"gate = fixture(
                 width = q("0 s"),
                 period = q("0 s"),
             ),
+            at = (6, 14),
         ),
     },
+    wires = [
+        wire("g", ["VG.p", "DUT.g"]),
+    ],
+    labels = [
+        label("vss", at = "VG.n"),
+        label("vss", at = "DUT.vss"),
+    ],
 )
 
 bench(
@@ -284,36 +261,15 @@ fn a_sources_pulse_prints_after_its_ac_with_its_times_in_order() {
     assert_eq!(round_trips_bench(&bench), TIDY_PULSE);
 }
 
-const UNTIDY_PWL: &str = r#"gate = fixture(drawing = r"""
-   [g]
-    |
-    p
-   VG
-    n
-    |
-  [vss]
-
-      DUT([g] [vss])
-""", ground = "vss", elements = {"DUT": dut(), "VG": vsource(q("0 V"), transient = pwl([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)])), "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))]))})
+const UNTIDY_PWL: &str = r#"gate = fixture(ground = "vss", elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pwl([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire("g", ["VG.p", "DUT.g"])], labels = [label("vss", at = "VG.n"), label("vss", at = "DUT.vss")])
 
 bench(measurements = {})
 "#;
 
 const TIDY_PWL: &str = r#"gate = fixture(
-    drawing = r"""
-   [g]
-    |
-    p
-   VG
-    n
-    |
-  [vss]
-
-      DUT([g] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
+        "DUT": dut(at = (16, 10)),
         "VG": vsource(
             q("0 V"),
             transient = pwl(
@@ -323,9 +279,17 @@ const TIDY_PWL: &str = r#"gate = fixture(
                     (q("1e-9 s") + q("100e-12 s"), condition().vdd),
                 ],
             ),
+            at = (6, 4),
         ),
-        "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))])),
+        "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))]), at = (6, 14)),
     },
+    wires = [
+        wire("g", ["VG.p", "DUT.g"]),
+    ],
+    labels = [
+        label("vss", at = "VG.n"),
+        label("vss", at = "DUT.vss"),
+    ],
 )
 
 bench(
@@ -697,59 +661,6 @@ fn a_list_of_no_expressions_is_refused_and_a_list_of_no_names_round_trips() {
     );
     let printed = round_trips_bench(&none);
     assert!(printed.contains("samples = []"), "{printed}");
-}
-
-#[test]
-fn drawings_print_raw_and_as_they_are() {
-    for (text, double, single) in [
-        ("plain", true, true),
-        ("\"\"\"", false, true),
-        ("'''", true, false),
-        ("ends \"", false, true),
-        ("ends \\\"", true, true),
-        ("\\\"\"\"", false, true),
-        ("ends \\", false, false),
-        ("ends \\\\", true, true),
-        ("\"\"", false, true),
-        ("\"\"\" and '''", false, false),
-    ] {
-        assert_eq!(
-            (holds(text, '"'), holds(text, '\'')),
-            (double, single),
-            "{text:?}"
-        );
-    }
-    // Read from each kind of string literal, a drawing prints raw and
-    // triple-quoted, its text as it is.
-    let bench = |drawing: &str| {
-        format!(
-            "x = fixture(drawing = {drawing}, ground = \"vss\", elements = {{}})\n\nbench(measurements = {{}})\n"
-        )
-    };
-    for (written, printed) in [
-        ("\"\"\"\n [a]\n\"\"\"", "r\"\"\"\n [a]\n\"\"\""),
-        ("r'''\n a\\b \"\"\" \n'''", "r'''\n a\\b \"\"\" \n'''"),
-        ("'one \"\"\" line'", "r'''one \"\"\" line'''"),
-        ("r\"a\\\"\"", "r\"\"\"a\\\"\"\"\""),
-    ] {
-        let model = read_bench(&bench(written)).unwrap_or_else(|e| panic!("{written}: {e:?}"));
-        let text = round_trips_bench(&model);
-        assert!(
-            text.contains(&format!("    drawing = {printed},\n")),
-            "{written} prints as {printed}:\n{text}"
-        );
-    }
-    // A model's drawing that no file can hold is refused.
-    let mut model = read_bench(&bench("\"\"\"[a]\"\"\"")).expect("reads");
-    model.fixtures[0].drawing.get_or_insert_default().text = "\"\"\" and '''".to_string();
-    let messages: Vec<String> = check_bench(&model, &crate::tests::schema())
-        .into_iter()
-        .map(|diagnostic| diagnostic.message)
-        .collect();
-    assert!(
-        messages.contains(&file_drawing::UNQUOTABLE.to_string()),
-        "{messages:?}"
-    );
 }
 
 /// The text of the runfile that the variable `variable` names.
@@ -1286,28 +1197,6 @@ impl Maker {
         }
     }
 
-    /// A drawing's text, as a file can hold it: with quotes and `\` now and
-    /// then.
-    fn drawing(&mut self) -> String {
-        loop {
-            let lines: Vec<String> = (0..self.below(5))
-                .map(|_| {
-                    (0..self.below(12))
-                        .map(|_| {
-                            *self.random.pick(&[
-                                ' ', '[', ']', 'a', '|', 'p', 'D', '(', ')', '\\', '"', '\'',
-                            ])
-                        })
-                        .collect()
-                })
-                .collect();
-            let text = format!("\n{}\n", lines.join("\n"));
-            if holds(&text, '"') || holds(&text, '\'') {
-                return text;
-            }
-        }
-    }
-
     fn fixture_use(&mut self, fixtures: &[String]) -> MessageField<FixtureUse, Inline<FixtureUse>> {
         let mut bound = Vec::new();
         let name = fixtures[self.below(fixtures.len())].clone();
@@ -1614,104 +1503,84 @@ impl Maker {
                 ..Default::default()
             })
             .collect();
-        let geometry = self.chance(50);
         let mut element_names = Vec::new();
-        let elem_count = if geometry {
-            1 + self.below(4)
-        } else {
-            self.below(5)
-        };
+        let elem_count = 1 + self.below(4);
         let elements: Vec<Element> = (0..elem_count)
-            .map(|_| self.element(&mut element_names, geometry))
+            .map(|_| self.element(&mut element_names))
             .collect();
-        let (drawing, wires, labels) = if geometry {
-            let wires = (0..self.below(4))
-                .map(|_| {
-                    let net = if self.chance(80) {
-                        (*self
-                            .random
-                            .pick(&["inp", "out", "vdd", "vss", "n1", "DUT.y"]))
-                        .to_string()
-                    } else {
-                        self.string()
-                    };
-                    let steps = (0..self.below(5))
-                        .map(|_| {
-                            let kind = match self.below(4) {
-                                0 => wire_step::Kind::Pin(Box::new(self.pin_ref(&elements))),
-                                1 => wire_step::Kind::Point(Box::new(self.grid_point())),
-                                2 => wire_step::Kind::TrackX(self.below(80) as i32),
-                                _ => wire_step::Kind::TrackY(self.below(80) as i32),
-                            };
-                            WireStep {
-                                place: self.place(),
-                                kind: Some(kind),
-                                ..Default::default()
-                            }
-                        })
-                        .collect();
-                    Wire {
-                        net,
-                        place: self.place(),
-                        steps,
-                        doc: self.doc(),
-                        ..Default::default()
-                    }
-                })
-                .collect();
-            let labels = (0..self.below(4))
-                .map(|_| {
-                    let net = if self.chance(80) {
-                        (*self.random.pick(&["inp", "out", "vdd", "vss", "mid"])).to_string()
-                    } else {
-                        self.string()
-                    };
-                    let at = if self.chance(50) {
-                        label::At::Pin(Box::new(self.pin_ref(&elements)))
-                    } else {
-                        label::At::Point(Box::new(self.grid_point()))
-                    };
-                    let side_kind = *self.random.pick(&[
-                        LabelSide::LABEL_SIDE_UNSPECIFIED,
-                        LabelSide::TOP,
-                        LabelSide::BOTTOM,
-                        LabelSide::LEFT,
-                        LabelSide::RIGHT,
-                    ]);
-                    let side_place = if side_kind == LabelSide::LABEL_SIDE_UNSPECIFIED {
-                        MessageField::none()
-                    } else {
-                        self.place()
-                    };
-                    Label {
-                        net,
-                        place: self.place(),
-                        at: Some(at),
-                        side: EnumValue::from(side_kind),
-                        side_place,
-                        doc: self.doc(),
-                        ..Default::default()
-                    }
-                })
-                .collect();
-            (MessageField::none(), wires, labels)
-        } else {
-            (
-                Drawing {
-                    text: self.drawing(),
+        let wires = (0..self.below(4))
+            .map(|_| {
+                let net = if self.chance(80) {
+                    (*self
+                        .random
+                        .pick(&["inp", "out", "vdd", "vss", "n1", "DUT.y"]))
+                    .to_string()
+                } else {
+                    self.string()
+                };
+                let steps = (0..self.below(5))
+                    .map(|_| {
+                        let kind = match self.below(4) {
+                            0 => wire_step::Kind::Pin(Box::new(self.pin_ref(&elements))),
+                            1 => wire_step::Kind::Point(Box::new(self.grid_point())),
+                            2 => wire_step::Kind::TrackX(self.below(80) as i32),
+                            _ => wire_step::Kind::TrackY(self.below(80) as i32),
+                        };
+                        WireStep {
+                            place: self.place(),
+                            kind: Some(kind),
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
+                Wire {
+                    net,
                     place: self.place(),
+                    steps,
+                    doc: self.doc(),
                     ..Default::default()
                 }
-                .into(),
-                Vec::new(),
-                Vec::new(),
-            )
-        };
+            })
+            .collect();
+        let labels = (0..self.below(4))
+            .map(|_| {
+                let net = if self.chance(80) {
+                    (*self.random.pick(&["inp", "out", "vdd", "vss", "mid"])).to_string()
+                } else {
+                    self.string()
+                };
+                let at = if self.chance(50) {
+                    label::At::Pin(Box::new(self.pin_ref(&elements)))
+                } else {
+                    label::At::Point(Box::new(self.grid_point()))
+                };
+                let side_kind = *self.random.pick(&[
+                    LabelSide::LABEL_SIDE_UNSPECIFIED,
+                    LabelSide::TOP,
+                    LabelSide::BOTTOM,
+                    LabelSide::LEFT,
+                    LabelSide::RIGHT,
+                ]);
+                let side_place = if side_kind == LabelSide::LABEL_SIDE_UNSPECIFIED {
+                    MessageField::none()
+                } else {
+                    self.place()
+                };
+                Label {
+                    net,
+                    place: self.place(),
+                    at: Some(at),
+                    side: EnumValue::from(side_kind),
+                    side_place,
+                    doc: self.doc(),
+                    ..Default::default()
+                }
+            })
+            .collect();
         Fixture {
             name: self.name(names, &[]),
             place: self.place(),
             parameters,
-            drawing,
             ground: {
                 let net = self.string();
                 self.reference(net).into()
@@ -1724,7 +1593,7 @@ impl Maker {
         }
     }
 
-    fn element(&mut self, names: &mut Vec<String>, geometry: bool) -> Element {
+    fn element(&mut self, names: &mut Vec<String>) -> Element {
         let source = |maker: &mut Maker| {
             let dc = maker.expressions();
             let ac = if maker.chance(50) {
@@ -1795,15 +1664,9 @@ impl Maker {
                 ..Default::default()
             })),
         };
-        let (at, flip, turn) = if geometry {
-            (
-                MessageField::some(self.grid_point()),
-                self.chance(40),
-                *self.random.pick(&[0, 90, 180, 270]),
-            )
-        } else {
-            (MessageField::none(), false, 0)
-        };
+        let at = MessageField::some(self.grid_point());
+        let flip = self.chance(40);
+        let turn = *self.random.pick(&[0, 90, 180, 270]);
         Element {
             name: self.element_name(names),
             place: self.place(),

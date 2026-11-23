@@ -1,5 +1,5 @@
 //! Wire track resolution and orthogonal segment geometry
-//! (proposals/schematic_geometry.md, "Wires").
+//! (proposals/done/schematic_geometry.md, "Wires").
 
 use std::fmt;
 

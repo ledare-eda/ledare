@@ -1,5 +1,5 @@
-//! Prints resolved element boxes, pin coordinates and wire bends for geometry
-//! fixtures in a `.bench` file (proposals/schematic_geometry.md, Step 7).
+//! Prints resolved element boxes, pin coordinates and wire bends for
+//! fixtures in a `.bench` file (proposals/done/schematic_geometry.md, Step 7).
 //! Works even when wires fail picture checks.
 //!
 //! ```text
@@ -91,15 +91,11 @@ fn run() -> Result<bool, String> {
         };
         vec![fixture]
     } else {
-        bench
-            .fixtures
-            .iter()
-            .filter(|f| f.drawing.is_unset())
-            .collect()
+        bench.fixtures.iter().collect()
     };
 
     if selected.is_empty() {
-        eprintln!("{name}: bench has no geometry fixtures");
+        eprintln!("{name}: bench has no fixtures");
         return Ok(false);
     }
 

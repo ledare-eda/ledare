@@ -1,5 +1,5 @@
 //! Deterministic PNG rasterizer for schematic scenes and SVGs (`schematic_png`;
-//! proposals/schematic_geometry.md, "The PNG" and step 2).
+//! proposals/done/schematic_geometry.md, "The PNG" and step 2).
 //!
 //! Embeds checked-in open-source Roboto Regular and Bold TrueType fonts and
 //! never queries host system fonts, ensuring identical pixel output across

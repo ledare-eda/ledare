@@ -1,7 +1,10 @@
 # Proposal: drawn schematics with geometry
 
-Status: proposed; nothing is built. Written on 2026-11-22 from a design
-discussion with the user, whose decisions are in
+Status: built, steps 1 to 9; every drawn schematic (`.schi`) and testbench
+fixture (`.bench`) uses explicit geometry, procedural scripts declare
+`symbol(...)`, and legacy ASCII `drawing`/`sheet`, the ASCII parser, and
+`schematic_syntax.md` are deleted. Originally written on 2026-11-22 from a
+design discussion with the user, whose decisions are in
 [The user's decisions](#the-users-decisions), and from a read of the code that
 [What the code has today](#what-the-code-has-today) records. The words that it
 introduces, the symbols' sizes and the scene's fields are provisional until step
@@ -25,16 +28,16 @@ text now fills; what filled them hasn't been reviewed.
   folded cascode's has 67 labels for its 80 pins, and the StrongARM's
   cross-coupling, the first thing a designer looks for in a latch, is labels at
   the latch's gates and no wire
-  ([strongarm.schi](../../blocks/strongarm/strongarm.schi)).
+  ([strongarm.schi](../../../blocks/strongarm/strongarm.schi)).
 - **Nothing renders a schematic today.** A layout has `name_<pdk>_render`; a
   schematic is read in its file or not at all.
 - **The format was built to take this.** proposals/done/schematic_format.md kept
   the ASCII drawing as one field, `drawing`, and said that the format with
   geometry "replaces that one field and what parses it; the ports, the parts,
   the intents, the formulas, the build and the finish stay"
-  ([done/schematic_format.md](done/schematic_format.md), "The aim"). It planned
-  to design that format by prototyping a GUI editor first. The GUI is far off,
-  and the user's decision 2 puts agents and a renderer in its place.
+  ([schematic_format.md](schematic_format.md), "The aim"). It planned to design
+  that format by prototyping a GUI editor first. The GUI is far off, and the
+  user's decision 2 puts agents and a renderer in its place.
 - **More will read the picture than a person at a file.** The user plans tools
   with which an agent answers an IC engineer in chat with an interactive page:
   the schematic with hover effects, and later simulation data along it,
@@ -169,8 +172,8 @@ schematic(
 `requires` and `doc`, in that order; `wires` and `labels` are left out where
 they would be empty, as `intents` is, and `symbol` where the block takes the
 default, as this file does ([Symbols](#symbols)). Everything else of the file is
-as [schematic_format.md](../schematic_format.md) says today: the formulas, the
-parts' sizes, the intents, `require`, `doc`, `p()` and `child`.
+as [schematic_format.md](../../schematic_format.md) says today: the formulas,
+the parts' sizes, the intents, `require`, `doc`, `p()` and `child`.
 
 ### Coordinates
 
@@ -917,7 +920,7 @@ nothing of steps 3 to 6 but what the ports taught.
 - **The same circuits.** Every ported block's `name_<pdk>_schematic_circuit`
   writes the bytes that it wrote before, the circuit's and the nets' images',
   compared as
-  [schematic_scripts.md, Changing a script without changing its circuit](../schematic_scripts.md#changing-a-script-without-changing-its-circuit)
+  [schematic_scripts.md, Changing a script without changing its circuit](../../schematic_scripts.md#changing-a-script-without-changing-its-circuit)
   says, in every declared variant on each PDK. So no layout's golden moves and
   no simulation runs again.
 - **The same testbenches.** Every ported fixture's requests are the bytes that
@@ -932,7 +935,7 @@ nothing of steps 3 to 6 but what the ports taught.
 
 ## What it changes of the decisions
 
-In [decisions/schematics.md](../decisions/schematics.md), as each step lands:
+In [decisions/schematics.md](../../decisions/schematics.md), as each step lands:
 
 - **"ASCII drawings for hand-designed cells, code for generated structure"**
   becomes drawn schematics with geometry for hand-designed cells, with the
@@ -975,7 +978,7 @@ New entries, in "Drawn schematics' files":
 In "Scripts", that a script states its block's symbol and nothing else of a
 picture.
 
-In [decisions/specs.md](../decisions/specs.md), the entries of a fixture's
+In [decisions/specs.md](../../decisions/specs.md), the entries of a fixture's
 drawing and of how the runner builds a testbench, in steps 7 and 9. decisions.md
 itself names no drawing's syntax and needs no entry.
 

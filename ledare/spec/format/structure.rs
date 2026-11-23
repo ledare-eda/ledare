@@ -6,7 +6,7 @@
 //! one thing in its file, so that no fixture's parameter or test's measure
 //! is named as a formula; a bench's formulas are values, and each of a
 //! spec's of the kind that its file reads it as; each oneof is set,
-//! and each count, reason, doc, drawing and name that the printer writes
+//! and each count, reason, doc and name that the printer writes
 //! bare, and the model's canonical text's length, is one that a file could
 //! write, in the reader's words (names.rs), so that a model and a file are
 //! refused alike.
@@ -423,41 +423,10 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     }
     for fixture in &bench.fixtures {
         structure.doc(&fixture.place, &fixture.doc);
-        let has_drawing = fixture.drawing.is_set();
-        if let Some(drawing) = fixture.drawing.as_option() {
-            // A file holds a drawing as it is, in a raw triple-quoted string,
-            // which the printer writes it in.
-            if !file_drawing::quotable(&drawing.text) {
-                structure.error(&drawing.place, file_drawing::UNQUOTABLE);
-            }
-            if !fixture.wires.is_empty() {
-                structure.error(
-                    &fixture.wires[0].place,
-                    format!(
-                        "fixture {} has both drawing and wires: use either drawing (ASCII) or geometry (at, wires, labels), not both",
-                        fixture.name
-                    ),
-                );
-            }
-            if !fixture.labels.is_empty() {
-                structure.error(
-                    &fixture.labels[0].place,
-                    format!(
-                        "fixture {} has both drawing and labels: use either drawing (ASCII) or geometry (at, wires, labels), not both",
-                        fixture.name
-                    ),
-                );
-            }
-        } else if fixture.elements.is_empty()
-            && fixture.wires.is_empty()
-            && fixture.labels.is_empty()
-        {
+        if fixture.elements.is_empty() && fixture.wires.is_empty() && fixture.labels.is_empty() {
             structure.error(
                 &fixture.place,
-                format!(
-                    "fixture {} needs drawing = ... or geometry (elements with at = (x, y))",
-                    fixture.name
-                ),
+                format!("fixture {} needs elements with at = (x, y)", fixture.name),
             );
         }
         structure.keys(
@@ -495,43 +464,31 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
                     format!("element {} has no kind", element.name),
                 );
             }
-            if has_drawing {
-                if element.at.is_set() || element.flip || element.turn != 0 {
-                    structure.error(
-                        &element.place,
-                        format!(
-                            "element {} sets at/flip/turn in fixture {}, which has drawing = ...: remove drawing or remove placement keywords",
-                            element.name, fixture.name
-                        ),
-                    );
-                }
-            } else {
-                match element.at.as_option() {
-                    None => structure.error(
-                        &element.place,
-                        format!(
-                            "element {} needs at = (x, y) in geometry fixture {}",
-                            element.name, fixture.name
-                        ),
+            match element.at.as_option() {
+                None => structure.error(
+                    &element.place,
+                    format!(
+                        "element {} needs at = (x, y) in fixture {}",
+                        element.name, fixture.name
                     ),
-                    Some(at) if at.x < 0 || at.y < 0 => structure.error(
-                        &at.place,
-                        format!(
-                            "element {}'s at ({}, {}) has a negative coordinate: grid coordinates are non-negative",
-                            element.name, at.x, at.y
-                        ),
+                ),
+                Some(at) if at.x < 0 || at.y < 0 => structure.error(
+                    &at.place,
+                    format!(
+                        "element {}'s at ({}, {}) has a negative coordinate: grid coordinates are non-negative",
+                        element.name, at.x, at.y
                     ),
-                    Some(_) => {}
-                }
-                if !matches!(element.turn, 0 | 90 | 180 | 270) {
-                    structure.error(
-                        &element.place,
-                        format!(
-                            "element {}'s turn is {}: expected 0, 90, 180 or 270",
-                            element.name, element.turn
-                        ),
-                    );
-                }
+                ),
+                Some(_) => {}
+            }
+            if !matches!(element.turn, 0 | 90 | 180 | 270) {
+                structure.error(
+                    &element.place,
+                    format!(
+                        "element {}'s turn is {}: expected 0, 90, 180 or 270",
+                        element.name, element.turn
+                    ),
+                );
             }
         }
         for wire in &fixture.wires {

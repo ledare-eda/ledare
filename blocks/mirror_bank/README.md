@@ -61,12 +61,10 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   current, the area, the output step and the coupling
   (`MirrorBankRequirements`), with where each comes from.
 
-The output ports are named by letters, not by their weights (`out1a`), which
-named its outputs when a pin list's labels were lower-case letters only. A
-bracketed pin's label takes digits after its first letter since the CDAC's port
-(decisions/schematics.md, "A bracketed pin's label is a lower-case letter,
-..."), so a parent could connect `[out1a]`; the letters stay, as its layout's
-picture, its reports' labels and its spec name the outputs by them.
+The output ports are named by letters (`outa`–`outd`), not by their weights
+(`out1a`). They were named so originally when the former ASCII pin-list syntax
+restricted pin labels to lower-case letters, and the letters stay because the
+layout's picture, its reports' labels, and its spec name the outputs by them.
 
 The [qualification record](qualification/README.md) gives the wiring
 capacitances, and the sizes that its sweep checks through the whole spec on

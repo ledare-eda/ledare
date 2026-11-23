@@ -155,7 +155,7 @@ fn main() -> ExitCode {
     }
 
     // Report non-fatal style notes to stderr without failing the render
-    // (proposals/schematic_geometry.md, "Style notes").
+    // (proposals/done/schematic_geometry.md, "Style notes").
     let _ = report_style_notes(&scene, &mut std::io::stderr());
 
     ExitCode::SUCCESS

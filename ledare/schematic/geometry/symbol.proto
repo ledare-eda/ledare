@@ -1,6 +1,6 @@
 // A resolved schematic symbol: its bounding box, reserved text room, pin table,
 // vector shapes (from outlines or checked SVG artwork), and upright text
-// annotations (proposals/schematic_geometry.md, "Symbols").
+// annotations (proposals/done/schematic_geometry.md, "Symbols").
 //
 // All coordinates are relative to the symbol's origin (0, 0), with x running
 // right and y running down. No map fields are used so binary encoding is

@@ -1,14 +1,14 @@
 //! Unit tests for geometry fixtures in `.bench` files: parsing, canonical
-//! printing, mutual exclusion with legacy ASCII `drawing`, checker
-//! connectivity, `fixture_scene`, `fixture_places`, `shift_bench`,
-//! `convert_bench`, and `strip_fixture_geometry`.
+//! printing, refusal of legacy ASCII `drawing`, checker connectivity,
+//! `fixture_scene`, `fixture_places`, `shift_bench`, and
+//! `strip_fixture_geometry`.
 
 use buffa::EnumValue;
 use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
 
 use crate::{
-    Axis, File, Schema, check_bench, convert_bench, fixture_places, fixture_scene, format,
-    print_bench, read_bench, resolve_geometry_fixture, shift_bench, strip_fixture_geometry,
+    Axis, File, Schema, check_bench, fixture_places, fixture_scene, format, print_bench,
+    read_bench, resolve_geometry_fixture, shift_bench, strip_fixture_geometry,
 };
 
 const GEOM_BENCH: &str = r#"buffer = fixture(
@@ -74,7 +74,6 @@ fn render_errors(text: &str, errors: Vec<crate::Diagnostic>) -> Vec<String> {
 fn geometry_fixture_reads_prints_canonically_and_round_trips() {
     let bench = read_bench(GEOM_BENCH).expect("geometry bench reads");
     assert_eq!(bench.fixtures.len(), 1);
-    assert!(bench.fixtures[0].drawing.is_unset());
     assert_eq!(print_bench(&bench), GEOM_BENCH);
     assert_eq!(format(GEOM_BENCH, File::Bench), Ok(GEOM_BENCH.to_string()));
 
@@ -135,48 +134,29 @@ bench(measurements = {})
 }
 
 #[test]
-fn mutual_exclusion_and_invalid_geometry_syntax_are_refused() {
-    // Mixing drawing and wires / labels / element at / flip = False / turn = 0.
-    let mixed_wires = r#"f = fixture(
-    drawing = r"""
-  [vss]
-""",
-    ground = "vss",
-    elements = {"DUT": dut()},
-    wires = [wire("a", ["DUT.a", "DUT.b"])],
-)
-bench(measurements = {})
-"#;
-    let errs = render_errors(mixed_wires, read_bench(mixed_wires).unwrap_err());
+fn legacy_drawing_and_invalid_geometry_syntax_are_refused() {
+    // Legacy `drawing = ...` on a geometry fixture is refused as an unknown keyword of `fixture`.
+    let legacy_drawing = GEOM_BENCH.replacen(
+        "    ground = \"vss\",\n",
+        "    drawing = \"\",\n    ground = \"vss\",\n",
+        1,
+    );
+    let errs = render_errors(&legacy_drawing, read_bench(&legacy_drawing).unwrap_err());
     assert!(
         errs.iter()
-            .any(|e| e.contains("both drawing = ... and wires")),
+            .any(|e| e.contains("fixture has no keyword drawing")
+                && e.contains("parameters, ground, elements, wires and labels")),
         "{errs:?}"
     );
 
-    for mixed_elem in [
-        r#"dut(at = (4, 4))"#,
-        r#"dut(flip = False)"#,
-        r#"dut(turn = 0)"#,
-    ] {
-        let mixed = format!(
-            "f = fixture(\n    drawing = r\"\"\"\n  [vss]\n\"\"\",\n    ground = \"vss\",\n    elements = {{\"DUT\": {mixed_elem}}},\n)\nbench(measurements = {{}})\n"
-        );
-        let errs = render_errors(&mixed, read_bench(&mixed).unwrap_err());
-        assert!(
-            errs.iter().any(|e| e.contains("sets at/flip/turn")),
-            "expected placement refusal for `{mixed_elem}`, got {errs:?}"
-        );
-    }
-
-    // Omitting both drawing and geometry.
+    // Empty fixture (no elements).
     let empty = r#"f = fixture(ground = "vss", elements = {})
 bench(measurements = {})
 "#;
     let errs = render_errors(empty, read_bench(empty).unwrap_err());
     assert!(
         errs.iter()
-            .any(|e| e.contains("needs drawing = ... or geometry")),
+            .any(|e| e.contains("needs elements with at = (x, y)")),
         "{errs:?}"
     );
 
@@ -297,57 +277,6 @@ fn geometry_fixture_builds_scene_places_and_shifts() {
     let shifted_bench = read_bench(&shifted).expect("shifted reads");
     fixture_scene(&shifted_bench.fixtures[0], "test.bench", &pkg, None)
         .expect("shifted scene still resolves cleanly");
-}
-
-#[test]
-fn convert_bench_converts_ascii_fixture_to_equivalent_geometry() {
-    let ascii = r#"buffer = fixture(
-    parameters = [common_mode := parameter("V")],
-    drawing = r"""
-   [vdd]    [inp]    [out]
-     |        |        |
-     p        p        a
-    VDD      VIN       CL
-     n        n        b
-     |        |        |
-   [vss]    [vss]    [vss]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
-    ground = "vss",
-    elements = {
-        "DUT": dut(),
-        "VDD": vsource(q("1.8 V")),
-        "VIN": vsource(common_mode, ac = q("1 V")),
-        "CL": capacitor(q("1 pF")),
-    },
-)
-
-bench(
-    measurements = {},
-)
-"#;
-    let pkg = buffer_package();
-    let converted = convert_bench(ascii, None, Some(&pkg), None).expect("converts with package");
-    assert!(
-        converted.contains("parameters = [common_mode := parameter(\"V\")],"),
-        "{converted}"
-    );
-    let bench = read_bench(&converted).expect("converted reads");
-    assert!(bench.fixtures[0].drawing.is_unset());
-    let resolved =
-        fixture_scene(&bench.fixtures[0], "converted.bench", &pkg, None).expect("scene resolves");
-    assert_eq!(pin_net(&resolved.pin_nets, "DUT", "inp"), Some("inp"));
-    assert_eq!(pin_net(&resolved.pin_nets, "DUT", "out"), Some("out"));
-    assert_eq!(pin_net(&resolved.pin_nets, "DUT", "vdd"), Some("vdd"));
-    assert_eq!(pin_net(&resolved.pin_nets, "DUT", "vss"), Some("vss"));
-
-    // Also works without --circuit or --ports by inferring DUT pins from the
-    // ASCII pin list.
-    let inferred = convert_bench(ascii, None, None, None).expect("converts without package");
-    let bench_inferred = read_bench(&inferred).expect("inferred reads");
-    fixture_scene(&bench_inferred.fixtures[0], "inferred.bench", &pkg, None)
-        .expect("inferred scene resolves");
 }
 
 #[test]
@@ -496,273 +425,6 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
     assert!(
         errs.iter().any(|e| e.contains("differ only in case")),
         "{errs:?}"
-    );
-}
-
-#[test]
-fn convert_bench_handles_zero_ground_and_refuses_orphan_nets_and_unconnected_pins() {
-    let pkg = buffer_package();
-
-    // 1. Standalone `[spare]` net connected to zero pins is refused rather than dropped.
-    let with_spare = r#"buffer = fixture(
-    drawing = r"""
-   [vdd]    [inp]    [out]   [spare]
-     |        |        |
-     p        p        a
-    VDD      VIN       CL
-     n        n        b
-     |        |        |
-   [vss]    [vss]    [vss]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
-    ground = "vss",
-    elements = {
-        "DUT": dut(),
-        "VDD": vsource(q("1.8 V")),
-        "VIN": vsource(q("0.9 V")),
-        "CL": capacitor(q("1 pF")),
-    },
-)
-
-bench(measurements = {})
-"#;
-    let errs = render_errors(
-        with_spare,
-        convert_bench(with_spare, None, Some(&pkg), None).unwrap_err(),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("standalone labeled net") && e.contains("spare")),
-        "{errs:?}"
-    );
-
-    // 2. Legacy `ground = "0"` normalizes to `"gnd"` on fixture ground and
-    //    converted pin labels ONLY — ordinary measurement string arguments
-    //    such as `flavour = "0"` are preserved verbatim.
-    let zero_ground = r#"buffer = fixture(
-    drawing = r"""
-   [vdd]    [inp]    [out]
-     |        |        |
-     p        p        a
-    VDD      VIN       CL
-     n        n        b
-     |        |        |
-    [0]      [0]      [0]
-
-      DUT([inp] [out] [vdd] vss)
-                             |
-                            [0]
-""",
-    ground = "0",
-    elements = {
-        "DUT": dut(),
-        "VDD": vsource(q("1.8 V")),
-        "VIN": vsource(q("0.9 V")),
-        "CL": capacitor(q("1 pF")),
-    },
-)
-
-bench(
-    measurements = {
-        "op": operating_point(buffer, voltages = ["out"], currents = ["VDD"], flavour = "0"),
-    },
-)
-"#;
-    let converted =
-        convert_bench(zero_ground, None, Some(&pkg), None).expect("converts ground = 0");
-    assert!(converted.contains("ground = \"gnd\""), "{converted}");
-    assert!(!converted.contains("label(\"0\","), "{converted}");
-    assert!(converted.contains("flavour = \"0\""), "{converted}");
-    let parsed = read_bench(&converted).expect("converted reads");
-    fixture_scene(&parsed.fixtures[0], "zero.bench", &pkg, None).expect("scene resolves");
-
-    // Verify replacement naming fallback (`"gnd"` -> `"vss"` -> `"gnd_0"`).
-    let used_both: std::collections::BTreeSet<String> =
-        ["gnd".to_string(), "vss".to_string()].into_iter().collect();
-    assert_eq!(
-        crate::geometry::pick_ground_replacement(&used_both),
-        "gnd_0"
-    );
-    let used_gnd: std::collections::BTreeSet<String> = ["gnd".to_string()].into_iter().collect();
-    assert_eq!(crate::geometry::pick_ground_replacement(&used_gnd), "vss");
-
-    // 3. Undeclared element drawn in ASCII (`[spare]--aZZb--[out]` without `ZZ`
-    //    in `elements`) is refused rather than silently dropped.
-    let undeclared_elem = r#"buffer = fixture(
-    drawing = r"""
-   [vdd]    [inp]    [out]
-     |        |        |
-     p        p        a
-    VDD      VIN       CL
-     n        n        b
-     |        |        |
-   [vss]    [vss]    [vss]
-
-   [spare]--aZZb--[out]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
-    ground = "vss",
-    elements = {
-        "DUT": dut(),
-        "VDD": vsource(q("1.8 V")),
-        "VIN": vsource(q("0.9 V")),
-        "CL": capacitor(q("1 pF")),
-    },
-)
-
-bench(measurements = {})
-"#;
-    let errs = render_errors(
-        undeclared_elem,
-        convert_bench(undeclared_elem, None, Some(&pkg), None).unwrap_err(),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("`ZZ`") && e.contains("not declared in `elements`")),
-        "{errs:?}"
-    );
-
-    // 4. Empty/invalid `Package` explicitly passed to `convert_bench` is refused
-    //    rather than silently falling back to ASCII pin inference.
-    let errs = render_errors(
-        zero_ground,
-        convert_bench(zero_ground, None, Some(&Package::default()), None).unwrap_err(),
-    );
-    assert!(
-        errs.iter().any(|e| e.contains("empty `top` module")),
-        "{errs:?}"
-    );
-    let missing_top_pkg = Package {
-        top: "nonexistent".to_string(),
-        modules: vec![],
-        ..Default::default()
-    };
-    let errs = render_errors(
-        zero_ground,
-        convert_bench(zero_ground, None, Some(&missing_top_pkg), None).unwrap_err(),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("no top module `nonexistent`")),
-        "{errs:?}"
-    );
-
-    // 3. Unconnected DUT pin (omitted from ASCII pin list) is refused when
-    //    `--circuit` / `--ports` is supplied; dangling unlabelled pin is refused too.
-    let missing_dut_pin = r#"buffer = fixture(
-    drawing = r"""
-   [vdd]    [inp]
-     |        |
-     p        p
-    VDD      VIN
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([inp] [vdd] [vss])
-""",
-    ground = "vss",
-    elements = {
-        "DUT": dut(),
-        "VDD": vsource(q("1.8 V")),
-        "VIN": vsource(q("0.9 V")),
-    },
-)
-
-bench(measurements = {})
-"#;
-    let errs = render_errors(
-        missing_dut_pin,
-        convert_bench(missing_dut_pin, None, Some(&pkg), None).unwrap_err(),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("pin `out` of `DUT` is on no net")),
-        "{errs:?}"
-    );
-
-    let dangling_dut_pin =
-        missing_dut_pin.replace("DUT([inp] [vdd] [vss])", "DUT([inp] out [vdd] [vss])");
-    let errs = render_errors(
-        &dangling_dut_pin,
-        convert_bench(&dangling_dut_pin, None, Some(&pkg), None).unwrap_err(),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("pin `out` of `DUT`") && e.contains("connected to nothing else")),
-        "{errs:?}"
-    );
-}
-
-#[test]
-fn convert_bench_refuses_unlabeled_dut_without_ports_and_honors_explicit_order_and_labels() {
-    let unlabeled_dut = r#"two_port = fixture(
-    drawing = r"""
-   [vss]---DUT---[out]
-""",
-    ground = "vss",
-    elements = {
-        "DUT": dut(),
-    },
-)
-
-bench(measurements = {})
-"#;
-
-    // 1. Without --circuit or --ports, unlabeled DUT connections are refused so
-    //    pins cannot be silently swapped relative to the block's port order.
-    let errs = render_errors(
-        unlabeled_dut,
-        convert_bench(unlabeled_dut, None, None, None).unwrap_err(),
-    );
-    assert!(
-        errs.iter().any(|e| {
-            e.contains("unlabeled connection") && e.contains("--circuit") && e.contains("--ports")
-        }),
-        "{errs:?}"
-    );
-
-    // Mixed labeled + unlabeled DUT connections without --circuit/--ports are
-    // also refused.
-    let mixed_dut = unlabeled_dut.replace("[vss]---DUT---[out]", "[vss]--aDUT---[out]");
-    let errs = render_errors(
-        &mixed_dut,
-        convert_bench(&mixed_dut, None, None, None).unwrap_err(),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.contains("unlabeled connection") && e.contains("--ports")),
-        "{errs:?}"
-    );
-
-    // 2. With explicit `--ports=b,a`, unlabeled DUT succeeds and assigns the
-    //    first probed connection (`vss`) to `DUT.b` and second (`out`) to `DUT.a`.
-    let ports_ba = vec!["b".to_string(), "a".to_string()];
-    let converted_ba = convert_bench(unlabeled_dut, Some(&ports_ba), None, None)
-        .expect("converts with explicit --ports=b,a");
-    assert!(
-        converted_ba.contains("label(\"vss\", at = \"DUT.b\"),"),
-        "{converted_ba}"
-    );
-    assert!(
-        converted_ba.contains("label(\"out\", at = \"DUT.a\"),"),
-        "{converted_ba}"
-    );
-
-    // 3. With explicit pin labels (`[vss]--aDUTb--[out]`), conversion without
-    //    `--circuit`/`--ports` succeeds unambiguously: `vss` -> `DUT.a`, `out` -> `DUT.b`.
-    let labeled_dut = unlabeled_dut.replace("[vss]---DUT---[out]", "[vss]--aDUTb--[out]");
-    let converted_labeled = convert_bench(&labeled_dut, None, None, None)
-        .expect("converts explicitly labeled DUT without --ports");
-    assert!(
-        converted_labeled.contains("label(\"vss\", at = \"DUT.a\"),"),
-        "{converted_labeled}"
-    );
-    assert!(
-        converted_labeled.contains("label(\"out\", at = \"DUT.b\"),"),
-        "{converted_labeled}"
     );
 }
 

@@ -108,10 +108,7 @@ class SchematicTest(unittest.TestCase):
 
     def test_a_diode_s_pins(self) -> None:
         """A diode's pins are a, its anode, and c, its cathode; on each
-        PDK, the class's cell at its width and length. (How a drawing labels
-        them, the cathode on the left as schematic_syntax.md draws it, is the
-        drawing parser's: ledare/schematic/parser/tests.rs,
-        `two_pins_labelled_against_their_order`.)"""
+        PDK, the class's cell at its width and length."""
         for name in ("sky130A", "gf180mcuD"):
             pdk = pdk_lib.load(name)
             diode = pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1))

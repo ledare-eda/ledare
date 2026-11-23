@@ -1,5 +1,5 @@
 //! A drawn schematic's front end (proposals/done/schematic_format.md, "The front
-//! end"; proposals/schematic_geometry.md, Step 3): reads a `.schi` file,
+//! end"; proposals/done/schematic_geometry.md, Step 3): reads a `.schi` file,
 //! evaluates it in one variant of its block and writes its declarations, a
 //! binary `ledare.procedural.Declarations`, which the scripts' finish makes the
 //! circuit from, and optionally writes its resolved `ledare.schematic.Scene`

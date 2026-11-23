@@ -16,7 +16,8 @@ or a divider's taps, ports that follow from a child's, and wiring that only
 connects pins to named nets, which a loop or a connection list says better than
 a picture
 ([decisions/schematics.md](decisions/schematics.md#circuits-and-drawings),
-"ASCII drawings for hand-designed cells, code for generated structure").
+"Drawn schematics with explicit geometry for hand-designed cells, code for
+generated structure").
 
 ## The file and its BUILD
 

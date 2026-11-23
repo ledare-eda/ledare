@@ -16,11 +16,12 @@ of the inverter declared here, with the buffer's load (see
   (`InverterParameters`), which the build fills in from the children's targets,
   so the buffer has no parameter files.
 - `buffer.schi`: the schematic, drawn
-  ([schematic_format.md](../../docs/schematic_format.md)), a drawing that places
-  the two inverters, `instance(child("first"))` and `instance(child("second"))`,
-  with pin lists, `X1([a] y [vdd] [vss])`: the bracketed pins are on the nets of
-  their names. The build writes `buffer.py` from it, whose `buffer` is the
-  generator that the layout's tools import.
+  ([schematic_format.md](../../docs/schematic_format.md)), which places the two
+  inverters (`instance(child("first"), at = ...)` and
+  `instance(child("second"), at = ...)`), defines the buffer's triangle
+  `symbol`, and connects their pins with `wires` and `labels`. The build writes
+  `buffer.py` from it, whose `buffer` is the generator that the layout's tools
+  import.
 - `buffer.stk`: the layout, a stick diagram
   ([stick_format.md](../../docs/stick_format.md#rows-of-cells)), which places
   the inverters' cells, made from the sizes in the buffer's parameters, in a row

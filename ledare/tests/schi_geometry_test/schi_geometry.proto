@@ -1,6 +1,6 @@
 // Parameters for the geometry schematic end-to-end fixture blocks:
-// a common-source `stage` (in both geometry and legacy ASCII forms) and a
-// two-stage `chain` placing two `stage` instances in series.
+// a common-source `stage` and a two-stage `chain` placing two `stage`
+// instances in series.
 
 edition = "2023";
 

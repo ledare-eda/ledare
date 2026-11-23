@@ -4,7 +4,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 package(default_visibility = ["//ledare:users"])
 
 # Deterministic Scene -> SVG renderer (`schematic_svg`;
-# proposals/schematic_geometry.md, "The SVG" and step 2). Links no rasterizer
+# proposals/done/schematic_geometry.md, "The SVG" and step 2). Links no rasterizer
 # (`@resvg_crates` stays strictly inside `schematic_png`).
 rust_library(
     name = "svg",
@@ -37,7 +37,7 @@ rust_test(
 )
 
 # Deterministic SVG / Scene -> PNG rasterizer (`schematic_png`;
-# proposals/schematic_geometry.md, "The PNG" and step 2). Embeds checked-in
+# proposals/done/schematic_geometry.md, "The PNG" and step 2). Embeds checked-in
 # Roboto Regular and Bold TrueType fonts and never loads host system fonts.
 rust_library(
     name = "png",

@@ -1,5 +1,5 @@
 //! Prints a geometry `.schi` file's resolved symbol, ports, part boxes/text
-//! rooms/pins, and wire bends (proposals/schematic_geometry.md, "Finding a
+//! rooms/pins, and wire bends (proposals/done/schematic_geometry.md, "Finding a
 //! place"). Works even when wires fail checks.
 //!
 //! ```text

@@ -1,5 +1,5 @@
 //! Outline symbols (`box`, `triangle`, `trapezoid`) and the default port-based
-//! box symbol (proposals/schematic_geometry.md, "Symbols").
+//! box symbol (proposals/done/schematic_geometry.md, "Symbols").
 
 use std::collections::{BTreeMap, BTreeSet};
 

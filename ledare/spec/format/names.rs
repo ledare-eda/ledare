@@ -26,7 +26,7 @@ pub enum Key {
     /// file's expressions read it by its bare name, a fixture's parameter
     /// and a test's measure, its label, `level := parameter("V")`.
     Name,
-    /// An element of a drawing.
+    /// An element of a fixture.
     Element,
     /// A key of a dict by key, a formula's (`Keyed`), which a map's keys are
     /// matched to: any string that a map's key can be, as `currents["VDD"]`
@@ -101,8 +101,8 @@ pub fn identifier_refusal(name: &str) -> Option<String> {
     })
 }
 
-/// Whether `name` is an element's name in a drawing (docs/schematic_syntax.md,
-/// "Elements"): an upper-case letter, then upper-case letters and digits.
+/// Whether `name` is an element's name in a fixture: an upper-case letter,
+/// then upper-case letters and digits.
 pub fn is_element_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_uppercase())

@@ -405,44 +405,44 @@ mod tests {
 quarter = condition().vdd / 4
 
 midway = fixture(
-    drawing = r"""
-   [vdd]     [a]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd, doc = "The supply."),
-        "VA": vsource(half),
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4), doc = "The supply."),
+        "VA": vsource(half, at = (6, 14)),
     },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
     doc = "Its input at half the supply.",
 )
 
 low = fixture(
-    drawing = r"""
-   [vdd]     [a]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VA": vsource(quarter),
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VA": vsource(quarter, at = (6, 14)),
     },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
     doc = "Its input at a quarter of the supply.",
 )
 
@@ -582,7 +582,7 @@ spec(
         for (bench, spec) in [
             (BENCH.replace("vdd / 2", "vdd / 3"), SPEC.to_string()),
             (
-                BENCH.replace("vsource(half)", "vsource(q(\"1 V\"))"),
+                BENCH.replace("vsource(half,", "vsource(q(\"1 V\"),"),
                 SPEC.to_string(),
             ),
             (

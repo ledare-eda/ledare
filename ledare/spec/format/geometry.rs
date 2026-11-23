@@ -1,8 +1,8 @@
 //! Geometry fixtures: bridging `.bench` [`Fixture`]s to `schematic_geometry`
 //! for connectivity resolution, full scene construction (`bench_scenes`),
 //! placement inspection (`bench_places`), coordinate shifting (`bench_shift`),
-//! ASCII-to-geometry conversion (`bench_convert`), and `hooks_spec` geometry
-//! stripping (proposals/schematic_geometry.md, Step 7).
+//! and `hooks_spec` geometry stripping (proposals/done/schematic_geometry.md,
+//! Steps 7 & 9).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -11,7 +11,6 @@ use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{Package, Port as CircuitPort, module, port as circuit_port};
 use schematic_geometry as sg;
 use schematic_geometry::symbol_proto;
-use schematic_parser::PinNames;
 
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::model::{
@@ -390,18 +389,12 @@ pub fn infer_dut_ports(fixture: &Fixture) -> Vec<String> {
     pins.into_iter().collect()
 }
 
-/// Rewrites a geometry `fixture` in place for `hooks_spec` so that layout
-/// coordinates, orientations, wires and label ordering do not affect the
-/// derived hooks file: every element is placed at `(0, 0)` with no flip/turn,
-/// `wires` is cleared, and `labels` carries one pin label per `(element, pin)`
-/// in fixed deterministic order.
-///
-/// ASCII `drawing` fixtures are left untouched (except doc stripping handled by
-/// the caller).
+/// Rewrites `fixture` in place for `hooks_spec` so that layout coordinates,
+/// orientations, wires and label ordering do not affect the derived hooks file:
+/// every element is placed at `(0, 0)` with no flip/turn, `wires` is cleared,
+/// and `labels` carries one pin label per `(element, pin)` in fixed
+/// deterministic order.
 pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnostic>> {
-    if fixture.drawing.is_set() {
-        return Ok(());
-    }
     let dut_ports = infer_dut_ports(fixture);
     let conn = resolve_geometry_fixture(fixture, &dut_ports, true)?;
 
@@ -716,24 +709,14 @@ fn build_part_inputs(
     Ok(parts)
 }
 
-/// Builds and validates a geometry `fixture`'s [`sg::Resolved`] scene against
-/// the block's `package` and optional `symbol`.
+/// Builds and validates `fixture`'s [`sg::Resolved`] scene against the block's
+/// `package` and optional `symbol`.
 pub fn fixture_scene(
     fixture: &Fixture,
     bench_path: &str,
     package: &Package,
     symbol: Option<&symbol_proto::Symbol>,
 ) -> Result<sg::Resolved, Vec<Diagnostic>> {
-    if fixture.drawing.is_set() {
-        return Err(vec![Diagnostic::new(
-            File::Bench,
-            At::of(&fixture.place),
-            format!(
-                "fixture {} uses legacy ASCII `drawing`, which has no geometry scene",
-                fixture.name
-            ),
-        )]);
-    }
     let parts = build_part_inputs(fixture, package, symbol)?;
     let input = sg::SceneInput {
         module: fixture.name.clone(),
@@ -757,23 +740,13 @@ pub fn fixture_scene(
     Ok(resolved)
 }
 
-/// Formats a placement report (boxes, text rooms, pins, and wire bends) for a
-/// geometry `fixture`. Works even when wires fail picture checks.
+/// Formats a placement report (boxes, text rooms, pins, and wire bends) for
+/// `fixture`. Works even when wires fail picture checks.
 pub fn fixture_places(
     fixture: &Fixture,
     package: &Package,
     symbol: Option<&symbol_proto::Symbol>,
 ) -> Result<String, Vec<Diagnostic>> {
-    if fixture.drawing.is_set() {
-        return Err(vec![Diagnostic::new(
-            File::Bench,
-            At::of(&fixture.place),
-            format!(
-                "fixture {} uses legacy ASCII `drawing`, which has no geometry places",
-                fixture.name
-            ),
-        )]);
-    }
     let part_inputs = build_part_inputs(fixture, package, symbol)?;
     let wire_ins = wire_inputs(fixture);
     let label_ins = label_inputs(fixture);
@@ -943,21 +916,12 @@ pub fn shift_bench(
                 ),
             )]);
         };
-        if fixture.drawing.is_set() {
-            return Err(vec![Diagnostic::new(
-                File::Bench,
-                At::of(&fixture.place),
-                format!("fixture `{target}` uses legacy ASCII `drawing` and cannot be shifted"),
-            )]);
-        }
         shift_fixture(fixture, axis, from, by, &mut errors);
         shifted_any = true;
     } else {
         for fixture in &mut bench.fixtures {
-            if fixture.drawing.is_unset() {
-                shift_fixture(fixture, axis, from, by, &mut errors);
-                shifted_any = true;
-            }
+            shift_fixture(fixture, axis, from, by, &mut errors);
+            shifted_any = true;
         }
     }
 
@@ -965,7 +929,7 @@ pub fn shift_bench(
         return Err(vec![Diagnostic::new(
             File::Bench,
             None,
-            "bench has no geometry fixtures to shift",
+            "bench has no fixtures to shift",
         )]);
     }
     if !errors.is_empty() {
@@ -1012,577 +976,4 @@ fn shift_fixture(
             shift_point(pt, axis, from, by, errors);
         }
     }
-}
-
-fn footprint_of_symbol(sym: &symbol_proto::Symbol) -> sg::GridBox {
-    let b = sym
-        .r#box
-        .as_option()
-        .map(sg::GridBox::from_proto)
-        .unwrap_or_else(|| sg::GridBox::new(-2, -2, 2, 2));
-    let tr = sym
-        .text_room
-        .as_option()
-        .map(sg::GridBox::from_proto)
-        .unwrap_or(b);
-    sg::GridBox::new(
-        b.min_x.min(tr.min_x),
-        b.min_y.min(tr.min_y),
-        b.max_x.max(tr.max_x),
-        b.max_y.max(tr.max_y),
-    )
-}
-
-/// Picks the first unused valid geometry net identifier to replace legacy
-/// SPICE `"0"` ground (`"gnd"`, `"vss"`, `"gnd_0"`, `"gnd_1"`, ...).
-pub(crate) fn pick_ground_replacement(used_lower: &BTreeSet<String>) -> String {
-    for candidate in ["gnd", "vss"] {
-        if !used_lower.contains(candidate) {
-            return candidate.to_string();
-        }
-    }
-    for i in 0_u32.. {
-        let candidate = format!("gnd_{i}");
-        if !used_lower.contains(&candidate) {
-            return candidate;
-        }
-    }
-    unreachable!()
-}
-
-/// Converts every legacy ASCII `drawing` fixture in `text` into a valid
-/// geometry fixture starting point: places every element at non-overlapping
-/// non-negative grid coordinates derived from its ASCII position, connects
-/// every pin via `label(net, at = "Elem.pin")`, normalizes legacy `ground = "0"`
-/// to the first unused valid identifier, preserves formulas, parameters,
-/// elements, measurements and docs, formats canonically, and validates the
-/// resulting geometry connectivity before returning.
-pub fn convert_bench(
-    text: &str,
-    dut_ports: Option<&[String]>,
-    package: Option<&Package>,
-    symbol: Option<&symbol_proto::Symbol>,
-) -> Result<String, Vec<Diagnostic>> {
-    let mut bench = read_bench(text)?;
-    if !bench.fixtures.iter().any(|f| f.drawing.is_set()) {
-        return Err(vec![Diagnostic::new(
-            File::Bench,
-            None,
-            "bench has no ASCII `drawing` fixtures to convert (already in geometry form)",
-        )]);
-    }
-
-    let pkg_top = match package {
-        Some(pkg) => {
-            if pkg.top.is_empty() {
-                return Err(vec![Diagnostic::new(
-                    File::Bench,
-                    None,
-                    "circuit package passed to bench_convert has an empty `top` module name",
-                )]);
-            }
-            let Some(top) = pkg.modules.iter().find(|m| m.name == pkg.top) else {
-                return Err(vec![Diagnostic::new(
-                    File::Bench,
-                    None,
-                    format!(
-                        "circuit package passed to bench_convert has no top module `{}`",
-                        pkg.top
-                    ),
-                )]);
-            };
-            Some(top)
-        }
-        None => None,
-    };
-    let explicit_ports: Option<Vec<String>> = match (pkg_top, dut_ports) {
-        (Some(top), _) => Some(top.ports.iter().map(|p| p.name.clone()).collect()),
-        (None, Some(ports)) => Some(ports.to_vec()),
-        (None, None) => None,
-    };
-
-    let drv_foot = footprint_of_symbol(&driver_symbol());
-    let mut orig_places: BTreeMap<String, Place> = BTreeMap::new();
-    let mut fixture_dut_ports: BTreeMap<String, Vec<String>> = BTreeMap::new();
-
-    for fixture in &mut bench.fixtures {
-        if fixture.drawing.is_unset() {
-            orig_places.insert(fixture.name.clone(), (*fixture.place).clone());
-            if let Some(ports) = &explicit_ports {
-                fixture_dut_ports.insert(fixture.name.clone(), ports.clone());
-            }
-            continue;
-        }
-        orig_places.insert(fixture.name.clone(), (*fixture.drawing.place).clone());
-        let drawing_text = file_drawing::lines(&fixture.drawing.text);
-        let inspected: Option<BTreeMap<String, schematic_parser::ElementPins>> = if explicit_ports
-            .is_none()
-            && fixture
-                .elements
-                .iter()
-                .any(|e| matches!(element_kind(e), Some(ElementKind::Dut)))
-        {
-            let elems = schematic_parser::inspect_elements(&drawing_text).map_err(|err| {
-                vec![Diagnostic::new(
-                    File::Bench,
-                    At::of(&fixture.drawing.place),
-                    format!(
-                        "fixture {}'s ASCII drawing failed to parse: {}",
-                        fixture.name, err.message
-                    ),
-                )]
-            })?;
-            Some(elems.into_iter().map(|e| (e.name.clone(), e)).collect())
-        } else {
-            None
-        };
-        let mut pin_names = PinNames::new();
-        let mut resolved_dut_ports: Option<Vec<String>> = explicit_ports.clone();
-        let mut dut_elem_names: BTreeSet<String> = BTreeSet::new();
-        for elem in &fixture.elements {
-            let Some(kind) = element_kind(elem) else {
-                continue;
-            };
-            match kind {
-                ElementKind::Dut => {
-                    dut_elem_names.insert(elem.name.clone());
-                    if let Some(ports) = &explicit_ports {
-                        pin_names.insert(elem.name.clone(), ports.clone());
-                    } else if let Some(inspected_map) = &inspected {
-                        let Some(info) = inspected_map.get(&elem.name) else {
-                            return Err(vec![Diagnostic::new(
-                                File::Bench,
-                                At::of(&elem.place),
-                                format!(
-                                    "element {} of fixture {} is not drawn in its ASCII drawing",
-                                    elem.name, fixture.name
-                                ),
-                            )]);
-                        };
-                        if info.has_unlabeled {
-                            return Err(vec![Diagnostic::new(
-                                File::Bench,
-                                At::of(&fixture.drawing.place),
-                                format!(
-                                    "element {} of fixture {} has unlabeled connection(s) whose pin assignment depends on port order: pass --circuit=<package.binpb> or --ports=<p1,p2,...>",
-                                    elem.name, fixture.name
-                                ),
-                            )]);
-                        }
-                        if info.labeled_pins.is_empty() {
-                            return Err(vec![Diagnostic::new(
-                                File::Bench,
-                                At::of(&fixture.drawing.place),
-                                format!(
-                                    "element {} of fixture {} has no labeled pin connections: pass --circuit=<package.binpb> or --ports=<p1,p2,...>",
-                                    elem.name, fixture.name
-                                ),
-                            )]);
-                        }
-                        resolved_dut_ports = Some(info.labeled_pins.clone());
-                        pin_names.insert(elem.name.clone(), info.labeled_pins.clone());
-                    }
-                }
-                other => {
-                    pin_names.insert(
-                        elem.name.clone(),
-                        other.pins().iter().map(|p| (*p).to_string()).collect(),
-                    );
-                }
-            }
-        }
-        let conn = schematic_parser::parse(&drawing_text, &pin_names).map_err(|err| {
-            vec![Diagnostic::new(
-                File::Bench,
-                At::of(&fixture.drawing.place),
-                format!(
-                    "fixture {}'s ASCII drawing failed to parse: {} (pass --circuit=<package.binpb> or --ports=<p1,p2,...> if DUT uses named or positional pins)",
-                    fixture.name, err.message
-                ),
-            )]
-        })?;
-
-        let mut ascii_pos: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-        let mut elem_pins: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-        let mut pin_nets_set: BTreeSet<String> = BTreeSet::new();
-        let mut pin_counts: BTreeMap<String, usize> = BTreeMap::new();
-        let mut dut_drawn_pins: Option<Vec<String>> = None;
-        for drawn in &conn.elements {
-            ascii_pos.insert(drawn.name.clone(), (drawn.line, drawn.column));
-            if dut_elem_names.contains(&drawn.name) && dut_drawn_pins.is_none() {
-                dut_drawn_pins = Some(drawn.pins.iter().map(|p| p.name.clone()).collect());
-            }
-            let connected: Vec<(String, String)> = drawn
-                .pins
-                .iter()
-                .filter_map(|p| {
-                    let net = p.net.clone()?;
-                    pin_nets_set.insert(net.clone());
-                    *pin_counts.entry(net.clone()).or_insert(0) += 1;
-                    Some((p.name.clone(), net))
-                })
-                .collect();
-            elem_pins.insert(drawn.name.clone(), connected);
-        }
-
-        // Refuse elements declared in `elements = {...}` that are missing from
-        // the ASCII drawing, and refuse elements drawn in ASCII that are not
-        // declared in `elements = {...}` (rather than dropping them).
-        let mut missing_elements = Vec::new();
-        let declared_names: BTreeSet<&str> =
-            fixture.elements.iter().map(|e| e.name.as_str()).collect();
-        for elem in &fixture.elements {
-            if !ascii_pos.contains_key(&elem.name) {
-                missing_elements.push(Diagnostic::new(
-                    File::Bench,
-                    At::of(&elem.place),
-                    format!(
-                        "element {} of fixture {} is not drawn in its ASCII drawing",
-                        elem.name, fixture.name
-                    ),
-                ));
-            }
-        }
-        for drawn in &conn.elements {
-            if !declared_names.contains(drawn.name.as_str()) {
-                missing_elements.push(Diagnostic::new(
-                    File::Bench,
-                    At::of(&fixture.drawing.place),
-                    format!(
-                        "element `{}` is drawn in fixture {}'s ASCII drawing but is not declared in `elements`: declare it or remove it from the drawing before converting",
-                        drawn.name, fixture.name
-                    ),
-                ));
-            }
-        }
-        if !missing_elements.is_empty() {
-            return Err(missing_elements);
-        }
-
-        // Refuse dangling unlabelled single-pin nets (e.g., `DUT([a] y [vdd] [vss])`
-        // where `y` has no wire and no bracket label, matching `check.rs`).
-        let labeled_set: BTreeSet<&str> = conn.labeled_nets.iter().map(String::as_str).collect();
-        let mut dangling_errors = Vec::new();
-        for drawn in &conn.elements {
-            for p in &drawn.pins {
-                if let Some(net) = &p.net
-                    && !labeled_set.contains(net.as_str())
-                    && pin_counts.get(net.as_str()).copied().unwrap_or(0) == 1
-                {
-                    dangling_errors.push(Diagnostic::new(
-                        File::Bench,
-                        At::of(&fixture.drawing.place),
-                        format!(
-                            "pin `{}` of `{}` in fixture {} is connected to nothing else: draw its wire or label it before converting",
-                            p.name, drawn.name, fixture.name
-                        ),
-                    ));
-                }
-            }
-        }
-        if !dangling_errors.is_empty() {
-            return Err(dangling_errors);
-        }
-
-        // Refuse standalone labeled nets connected to zero element pins rather
-        // than silently dropping them.
-        let orphan_nets: Vec<&str> = conn
-            .labeled_nets
-            .iter()
-            .filter(|net| !pin_nets_set.contains(net.as_str()))
-            .map(String::as_str)
-            .collect();
-        if !orphan_nets.is_empty() {
-            return Err(vec![Diagnostic::new(
-                File::Bench,
-                At::of(&fixture.drawing.place),
-                format!(
-                    "fixture {}'s ASCII drawing has standalone labeled net(s) connected to no element pin ({}): connect them to a pin or remove them before converting",
-                    fixture.name,
-                    orphan_nets.join(", ")
-                ),
-            )]);
-        }
-
-        // Normalize legacy SPICE `ground = "0"` (not a valid geometry net
-        // identifier) to the first unused valid identifier. Only `fixture.ground`
-        // and converted pin labels on `"0"` are updated; measurement arguments
-        // are left untouched because net roles cannot bind fixture ground while
-        // scalar string arguments may legitimately equal `"0"`.
-        let ground_rename: Option<String> = if fixture.ground.name == "0" {
-            let used_lower: BTreeSet<String> = pin_nets_set
-                .iter()
-                .filter(|n| n.as_str() != "0")
-                .map(|n| n.to_ascii_lowercase())
-                .collect();
-            let replacement = pick_ground_replacement(&used_lower);
-            fixture.ground.get_or_insert_default().name = replacement.clone();
-            Some(replacement)
-        } else {
-            None
-        };
-
-        let effective_dut_ports = explicit_ports
-            .clone()
-            .or(dut_drawn_pins)
-            .or_else(|| resolved_dut_ports.clone())
-            .unwrap_or_default();
-        fixture_dut_ports.insert(fixture.name.clone(), effective_dut_ports);
-
-        let dut_foot = if let Some(sym) = symbol {
-            footprint_of_symbol(sym)
-        } else if let Some(top) = pkg_top {
-            sg::default_box(&circuit_port_specs(&top.ports))
-                .map(|s| footprint_of_symbol(&s))
-                .unwrap_or_else(|_| sg::GridBox::new(-4, -4, 4, 4))
-        } else if let Some(ports) = &resolved_dut_ports {
-            let specs: Vec<sg::PortSpec> = ports
-                .iter()
-                .map(|p| {
-                    sg::PortSpec::new(p.clone(), sg::PortDirection::Inout, sg::PortRole::Signal)
-                })
-                .collect();
-            sg::default_box(&specs)
-                .map(|s| footprint_of_symbol(&s))
-                .unwrap_or_else(|_| sg::GridBox::new(-4, -4, 4, 4))
-        } else {
-            sg::GridBox::new(-4, -4, 4, 4)
-        };
-
-        let footprints: Vec<sg::GridBox> = fixture
-            .elements
-            .iter()
-            .map(|elem| match element_kind(elem) {
-                Some(ElementKind::Dut) => dut_foot,
-                Some(ElementKind::Driver) => drv_foot,
-                Some(ElementKind::VoltageSource) => {
-                    footprint_of_symbol(&sg::device_symbol(sg::DeviceKind::Vsource))
-                }
-                Some(ElementKind::CurrentSource) => {
-                    footprint_of_symbol(&sg::device_symbol(sg::DeviceKind::Isource))
-                }
-                Some(ElementKind::Resistor) => {
-                    footprint_of_symbol(&sg::device_symbol(sg::DeviceKind::IdealResistor))
-                }
-                Some(ElementKind::Capacitor) => {
-                    footprint_of_symbol(&sg::device_symbol(sg::DeviceKind::Capacitor))
-                }
-                Some(ElementKind::Inductor) => {
-                    footprint_of_symbol(&sg::device_symbol(sg::DeviceKind::Inductor))
-                }
-                None => sg::GridBox::new(-2, -2, 2, 2),
-            })
-            .collect();
-
-        let placements = place_non_overlapping(&fixture.elements, &footprints, &ascii_pos)?;
-
-        fixture.drawing = MessageField::none();
-        fixture.wires.clear();
-        let mut labels = Vec::new();
-        for (idx, elem) in fixture.elements.iter_mut().enumerate() {
-            let (x, y) = placements[idx];
-            elem.at = MessageField::some(GridPoint {
-                x,
-                y,
-                place: MessageField::none(),
-                ..Default::default()
-            });
-            elem.flip = false;
-            elem.turn = 0;
-            if let Some(pins) = elem_pins.get(&elem.name) {
-                for (pin, net) in pins {
-                    let out_net = match &ground_rename {
-                        Some(replacement) if net == "0" => replacement.clone(),
-                        _ => net.clone(),
-                    };
-                    labels.push(Label {
-                        net: out_net,
-                        place: MessageField::none(),
-                        at: Some(label::At::Pin(Box::new(PinRef {
-                            part: elem.name.clone(),
-                            pin: pin.clone(),
-                            place: MessageField::none(),
-                            ..Default::default()
-                        }))),
-                        side: EnumValue::from(LabelSide::LABEL_SIDE_UNSPECIFIED),
-                        side_place: MessageField::none(),
-                        doc: String::new(),
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-        fixture.labels = labels;
-    }
-
-    let printed = print_bench(&bench);
-    let formatted = crate::format(&printed, File::Bench)?;
-
-    // Validate the converted output by reading it back and resolving geometry
-    // connectivity for every geometry fixture before returning.
-    let verified = read_bench(&formatted).map_err(|errs| {
-        errs.into_iter()
-            .map(|e| Diagnostic::new(File::Bench, None, e.message))
-            .collect::<Vec<_>>()
-    })?;
-    let mut validation_errors = Vec::new();
-    for fixture in &verified.fixtures {
-        if fixture.drawing.is_set() {
-            continue;
-        }
-        let ports = fixture_dut_ports
-            .get(&fixture.name)
-            .cloned()
-            .unwrap_or_else(|| infer_dut_ports(fixture));
-        if let Err(errs) = resolve_geometry_fixture(fixture, &ports, true) {
-            let orig_at = orig_places.get(&fixture.name).and_then(At::of);
-            for err in errs {
-                validation_errors.push(Diagnostic::new(
-                    File::Bench,
-                    orig_at,
-                    format!("converted fixture {}: {}", fixture.name, err.message),
-                ));
-            }
-        }
-    }
-    if !validation_errors.is_empty() {
-        return Err(validation_errors);
-    }
-
-    Ok(formatted)
-}
-
-fn place_non_overlapping(
-    elements: &[Element],
-    footprints: &[sg::GridBox],
-    ascii_pos: &BTreeMap<String, (usize, usize)>,
-) -> Result<Vec<(i32, i32)>, Vec<Diagnostic>> {
-    let mut order: Vec<usize> = (0..elements.len()).collect();
-    order.sort_by_key(|&i| {
-        let (line, col) = ascii_pos
-            .get(&elements[i].name)
-            .copied()
-            .unwrap_or((usize::MAX, i));
-        (line, col, i)
-    });
-    let min_line = ascii_pos.values().map(|(l, _)| *l).min().unwrap_or(1);
-    let min_col = ascii_pos.values().map(|(_, c)| *c).min().unwrap_or(1);
-
-    const PAD: i32 = 2;
-    let checked_world = |cx: i32, cy: i32, foot: sg::GridBox| -> Option<sg::GridBox> {
-        let min_wx = cx.checked_add(foot.min_x)?;
-        let min_wy = cy.checked_add(foot.min_y)?;
-        let max_wx = cx.checked_add(foot.max_x)?;
-        let max_wy = cy.checked_add(foot.max_y)?;
-        if min_wx < 2 || min_wy < 2 {
-            return None;
-        }
-        Some(sg::GridBox::new(
-            min_wx.checked_sub(PAD)?,
-            min_wy.checked_sub(PAD)?,
-            max_wx.checked_add(PAD)?,
-            max_wy.checked_add(PAD)?,
-        ))
-    };
-    let fits =
-        |cx: i32, cy: i32, foot: sg::GridBox, occupied: &[sg::GridBox]| -> Option<sg::GridBox> {
-            let world = checked_world(cx, cy, foot)?;
-            (!occupied.iter().any(|o| o.touches_or_overlaps(world))).then_some(world)
-        };
-    let snap_even = |v: i64| -> i64 { if v & 1 != 0 { v + 1 } else { v } };
-
-    let mut occupied: Vec<sg::GridBox> = Vec::with_capacity(order.len());
-    let mut placements: Vec<(i32, i32)> = vec![(0, 0); elements.len()];
-    for idx in order {
-        let foot = footprints[idx];
-        let elem = &elements[idx];
-        let min_x_64 = (-i64::from(foot.min_x)).max(0) + 4;
-        let min_y_64 = (-i64::from(foot.min_y)).max(0) + 4;
-        let (target_x_64, target_y_64) = match ascii_pos.get(&elem.name) {
-            Some(&(line, col)) => {
-                let dx = col.saturating_sub(min_col) as i64;
-                let dy = line.saturating_sub(min_line) as i64;
-                let x = min_x_64.saturating_add(dx.saturating_mul(2));
-                let y = min_y_64.saturating_add(dy.saturating_mul(3));
-                (snap_even(x), snap_even(y))
-            }
-            None => (
-                snap_even(min_x_64),
-                snap_even(min_y_64.saturating_add((idx as i64).saturating_mul(12))),
-            ),
-        };
-
-        let mut placed: Option<((i32, i32), sg::GridBox)> = None;
-        if let (Ok(tx), Ok(ty)) = (i32::try_from(target_x_64), i32::try_from(target_y_64)) {
-            if let Some(world) = fits(tx, ty, foot, &occupied) {
-                placed = Some(((tx, ty), world));
-            } else {
-                'search: for ring in 1..=200_i32 {
-                    let step = ring * 2;
-                    for dy in (0..=step).step_by(2) {
-                        for dx in (0..=step).step_by(2) {
-                            if dx != step && dy != step {
-                                continue;
-                            }
-                            let (Some(cx), Some(cy)) = (tx.checked_add(dx), ty.checked_add(dy))
-                            else {
-                                continue;
-                            };
-                            if let Some(world) = fits(cx, cy, foot, &occupied) {
-                                placed = Some(((cx, cy), world));
-                                break 'search;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if placed.is_none() {
-            let max_right = occupied
-                .iter()
-                .map(|o| i64::from(o.max_x))
-                .max()
-                .unwrap_or(0);
-            let shelf_x =
-                snap_even((max_right + 1 + i64::from(PAD) - i64::from(foot.min_x)).max(min_x_64));
-            for cy_64 in [target_y_64, snap_even(min_y_64)] {
-                if let (Ok(cx), Ok(cy)) = (i32::try_from(shelf_x), i32::try_from(cy_64))
-                    && let Some(world) = fits(cx, cy, foot, &occupied)
-                {
-                    placed = Some(((cx, cy), world));
-                    break;
-                }
-            }
-        }
-        if placed.is_none() {
-            let max_bottom = occupied
-                .iter()
-                .map(|o| i64::from(o.max_y))
-                .max()
-                .unwrap_or(0);
-            let shelf_y =
-                snap_even((max_bottom + 1 + i64::from(PAD) - i64::from(foot.min_y)).max(min_y_64));
-            for cx_64 in [target_x_64, snap_even(min_x_64)] {
-                if let (Ok(cx), Ok(cy)) = (i32::try_from(cx_64), i32::try_from(shelf_y))
-                    && let Some(world) = fits(cx, cy, foot, &occupied)
-                {
-                    placed = Some(((cx, cy), world));
-                    break;
-                }
-            }
-        }
-        let Some((chosen, world)) = placed else {
-            return Err(vec![Diagnostic::new(
-                File::Bench,
-                At::of(&elem.place),
-                format!(
-                    "could not place `{}` without overlapping or overflowing 32-bit grid coordinates",
-                    elem.name
-                ),
-            )]);
-        };
-        occupied.push(world);
-        placements[idx] = chosen;
-    }
-    Ok(placements)
 }

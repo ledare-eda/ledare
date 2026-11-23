@@ -1,6 +1,6 @@
 //! Shifts page coordinates `>= from` on `--axis=x|y` by `--by=<int>` in
-//! geometry fixtures of a `.bench` file and writes the canonically formatted
-//! result to stdout (proposals/schematic_geometry.md, Step 7).
+//! fixtures of a `.bench` file and writes the canonically formatted
+//! result to stdout (proposals/done/schematic_geometry.md, Step 7).
 //!
 //! ```text
 //! bench_shift --axis=x|y --from=<int> --by=<int>

@@ -267,7 +267,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "follower,\n            inp = \"inp\",",
             "follower,\n            inp = \"VIN\",",
             &[
-                "ota.bench:118:19: VIN is a voltage source of follower, where inp binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:118:19: VIN is a voltage source of follower, where inp binds a net of the fixture, by its name: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
@@ -275,7 +275,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "held = \"out\",\n            doc = \"\"\"\n                The follower's",
             "held = \"outp\",\n            doc = \"\"\"\n                The follower's",
             &[
-                "ota.bench:119:20: follower has no net outp, where held binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:119:20: follower has no net outp, where held binds a net of the fixture, by its name: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
@@ -299,7 +299,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "inp = \"inp\",\n            held = \"out\",\n            doc = \"\"\"\n                The follower's",
             "inp = \"inp\",\n            doc = \"\"\"\n                The follower's",
             &[
-                "ota.bench:116:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ...",
+                "ota.bench:116:9: amplifier_offset needs held, a net of the fixture, by its name: give held = ...",
             ],
         ),
         (

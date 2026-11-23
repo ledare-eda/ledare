@@ -135,7 +135,7 @@ fn the_differential_response_reads_a_pair_of_outputs_and_of_sources() {
     assert_eq!(
         bench_with("positive_output = \"outp\",", "positive_output = \"VINP\","),
         [
-            "preamp.bench:65:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, outn, outp, vdd and vss"
+            "preamp.bench:65:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture, by its name: its nets are ibias, inn, inp, outn, outp, vdd and vss"
         ]
     );
     assert_eq!(

@@ -1,5 +1,5 @@
 //! Printing: a [`Document`]'s canonical text (proposals/done/schematic_format.md,
-//! "The front end", `schi_fmt`; proposals/schematic_geometry.md, "The formatter").
+//! "The front end", `schi_fmt`; proposals/done/schematic_geometry.md, "The formatter").
 //!
 //! The document becomes a tree of calls, lists, dicts and formulas, each of
 //! which is printed on one line where it fits in [`WIDTH`] characters, and
