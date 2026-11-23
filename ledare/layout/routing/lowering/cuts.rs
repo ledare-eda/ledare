@@ -386,12 +386,14 @@ pub fn contact_cuts(
         routed.entry(f.layer.as_str()).or_default().push(k);
     }
     let landings: BTreeSet<&str> = graph.accesses.iter().map(|a| a.landing.as_str()).collect();
+    let kept_off = plates_kept_off(tech, base_shapes);
     let given = Given {
         tech,
         footprints,
         coordinates,
         base: &base,
         routed: &routed,
+        kept_off: &kept_off,
     };
     let mut contacts = Vec::new();
     for node in &graph.nodes {
@@ -489,6 +491,52 @@ struct Given<'a> {
     coordinates: &'a Coordinates,
     base: &'a HashMap<&'a str, Vec<&'a Shape>>,
     routed: &'a HashMap<&'a str, Vec<usize>>,
+    /// What a filled cut keeps the cut layer's space from beyond its own
+    /// layer's cuts, by the cut layer ([`plates_kept_off`]).
+    kept_off: &'a HashMap<String, Vec<Rect>>,
+}
+
+/// What each cut layer's filled cuts keep its space from, beyond the cuts
+/// drawn before on its layer, by the cut layer: a MIM capacitor's top
+/// plate drawn before the lowering, grown by as much as its space from a
+/// cut on the plate cut's GDS layer (`spacing::plate_cut_space`) passes
+/// the cut's own, so that a filled cut keeps it as the proof keeps the
+/// solve's one cut (gf180mcuD's MIMTM.5); and of a cut on a bottom plate's
+/// metal, the plate's reach as the decks grow it (`spacing::deck_plates`),
+/// as the proof keeps the routing's metal out of it, so that no filled cut
+/// stands where MIMTM.2 asks 0.4 um of Metal4 around it.
+fn plates_kept_off(tech: &Tech, base_shapes: &[Shape]) -> HashMap<String, Vec<Rect>> {
+    let views: Vec<spacing::Shape> = base_shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let plates = spacing::deck_plates(tech, &views);
+    let mut kept: HashMap<String, Vec<Rect>> = HashMap::new();
+    for cut in &tech.pdk().layout.cuts {
+        let mut found: Vec<Rect> = Vec::new();
+        for shape in base_shapes {
+            let space = spacing::plate_cut_space(tech, &cut.name, &shape.layer);
+            if space > 0 && shape.layer != cut.name {
+                let grow = (space - cut.space_nm).max(0);
+                if let Ok(rect) = shape.rect.grown(grow, grow) {
+                    found.push(rect);
+                }
+            }
+        }
+        for plate in &plates {
+            if cut.below.iter().any(|b| b == plate.layer) {
+                found.extend(plate.reaches.iter().copied());
+            }
+        }
+        if !found.is_empty() {
+            kept.insert(cut.name.clone(), found);
+        }
+    }
+    kept
 }
 
 impl Given<'_> {
@@ -724,6 +772,14 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
                 && near.y0 < i128::from(d.y1)
         };
         let mut others: Vec<Rect> = given.base_on(&c.cut.name).iter().map(|s| s.rect).collect();
+        others.extend(
+            given
+                .kept_off
+                .get(&c.cut.name)
+                .into_iter()
+                .flatten()
+                .copied(),
+        );
         for &k in given.routed_on(&c.cut.name) {
             if k != c.single {
                 others.push(given.at(k)?);

@@ -1634,7 +1634,9 @@ pub fn one_conductor(
 /// order that it is asked them in, by their places (`facing`): of `first`
 /// alone, each with those after it, as `itertools.combinations` pairs them;
 /// or, given `second`, each of `first` with each of `second`. Only those on
-/// one layer, or on two that the rules keep a space between.
+/// one layer, or on two that the rules keep a space between, a MIM top
+/// plate's from a cut on its plate cut's GDS layer too
+/// (`spacing::shapes_space`).
 pub fn facing(
     tech: &Tech,
     first: &[Footprint],
@@ -1648,7 +1650,7 @@ pub fn facing(
     for layer in layers {
         let mut found = Vec::new();
         for (i, f) in others.iter().enumerate() {
-            if f.layer == layer || spacing::layer_space(tech, layer, &f.layer)? != 0 {
+            if f.layer == layer || spacing::shapes_space(tech, layer, &f.layer)? != 0 {
                 found.push(i);
             }
         }
@@ -1919,6 +1921,18 @@ pub fn lacks<S: Solver + Clone>(
         pairs += usize::from(!found.is_empty());
         lacks.extend(found);
     }
+    let found = deck_plates_lacked(
+        tech,
+        constraints,
+        footprints,
+        base_shapes,
+        &base[..base_shapes.len()],
+        &views,
+        at,
+        one,
+    )?;
+    pairs += found.len();
+    lacks.extend(found);
     let found = {
         let mut apart = |a: &Footprint, b: &Footprint, gap: i64, r: &Rect, s: &Rect| {
             Ok(separated(constraints, a, b, gap.into(), Some((r, s)))?)
@@ -1989,6 +2003,125 @@ pub fn lacks<S: Solver + Clone>(
     pairs += named.len();
     lacks.extend(found);
     Ok((lacks, pairs))
+}
+
+/// What the proof lacks of the MIM capacitors' bottom plates as the decks
+/// grow them (`spacing::deck_plates`, of the shapes drawn before the
+/// routing, `base_shapes`, as `views`, with their footprints, `base`):
+/// each of the routing's shapes, `footprints`, on a plate's layer, where
+/// the solve put it (`at`), the capacitor's space from each part of the
+/// plate, whatever its net, the plate's own and one that the proof takes
+/// as one conductor with it (`one`) too, as gf180mcuD's MIMTM.1 holds every
+/// Metal4 1.2 um from its virtual bottom plate; but a shape of the plate's
+/// net that continues a part out of the plate's reach, as the routing's
+/// metal runs on from a leg's foot past where the decks' plate ends
+/// (`spacing::continues`), a segment's and never a via's pad, where it
+/// touches a shape of the plate's piece
+/// drawn before it, within the part in the part's reach, only out of the
+/// plate's other reaches. So no routed
+/// shape of the layer stands within the reach but one that the plate's
+/// space holds, and no routed cut on it, on the cut's GDS layer, within
+/// the reach where MIMTM.2 asks 0.4 um of Metal4 around it
+/// (decisions/routing.md, "The proof holds a MIM capacitor's bottom plate
+/// as its decks grow it ..."). Each lack says the plate's space and reach,
+/// the second shape the plate's part, by the object that holds it.
+#[allow(clippy::too_many_arguments)]
+fn deck_plates_lacked<S: Solver + Clone>(
+    tech: &Tech,
+    constraints: &mut Constraints<S>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+    base: &[Footprint],
+    views: &[spacing::Shape],
+    at: At,
+    one: One,
+) -> Result<Vec<Lacked>, Failed> {
+    let mut lacks = Vec::new();
+    // The vias, whose pads never continue a part: a cut within the reach
+    // stands where MIMTM.2 asks 0.4 um of Metal4 around it.
+    let vias: BTreeSet<&str> = footprints
+        .iter()
+        .filter(|f| tech.is_cut(&f.layer))
+        .map(|f| f.owner.as_str())
+        .collect();
+    for plate in spacing::deck_plates(tech, views) {
+        let statement = format!(
+            "as the decks grow it {} um from its top plate, whatever the net",
+            placing::um(plate.reach.into())
+        );
+        let footprint_of = |i: usize, rect: &Rect| {
+            let shape = &base_shapes[i];
+            Footprint {
+                joins: base[i].joins.clone(),
+                ..placing::fixed(&base[i].owner, &Shape::new(&shape.layer, *rect, &shape.net))
+            }
+        };
+        let parts: Vec<Footprint> = plate
+            .parts
+            .iter()
+            .map(|(i, part, _)| footprint_of(*i, part))
+            .collect();
+        for a in footprints.iter().filter(|f| f.layer == plate.layer) {
+            let r = at(a).map_err(Failed::Layout)?.rect;
+            // The reach of the part that the shape continues, if it does.
+            let continued = plate
+                .parts
+                .iter()
+                .zip(&parts)
+                .find(|((_, part, reach), p)| {
+                    !vias.contains(a.owner.as_str())
+                        && one(a, p)
+                        && spacing::continues(&r, part, reach)
+                        && plate.piece.iter().any(|&j| base_shapes[j].rect.touches(&r))
+                })
+                .map(|((_, _, reach), _)| *reach);
+            // Out of the plate's every other reach, or the space from every
+            // part.
+            let (gap, against): (i64, Vec<(Footprint, Rect)>) = match continued {
+                Some(own) => {
+                    let owner = &parts[0];
+                    let reaches = plate.reaches.iter().filter(|k| **k != own).map(|reach| {
+                        let held = Footprint {
+                            joins: owner.joins.clone(),
+                            ..placing::fixed(
+                                &owner.owner,
+                                &Shape::new(&owner.layer, *reach, &owner.net),
+                            )
+                        };
+                        (held, *reach)
+                    });
+                    (0, reaches.collect())
+                }
+                None => {
+                    let held = parts
+                        .iter()
+                        .zip(&plate.parts)
+                        .map(|(p, (_, part, _))| (p.clone(), *part));
+                    (plate.space, held.collect())
+                }
+            };
+            for (b, s) in against {
+                if separated(constraints, a, &b, gap.into(), Some((&r, &s)))? {
+                    continue;
+                }
+                let unseparated = Unseparated {
+                    first: a.owner.clone(),
+                    first_layer: a.layer.clone(),
+                    first_net: a.net.clone(),
+                    second: b.owner.clone(),
+                    second_layer: b.layer.clone(),
+                    second_net: b.net.clone(),
+                    by: By::BottomPlate,
+                    gap: plate.space,
+                    statement: statement.clone(),
+                    one_net: false,
+                    cell: String::new(),
+                };
+                lacks.extend(lacked(a, &b, Lacking::Unseparated(unseparated)));
+            }
+        }
+    }
+    Ok(lacks)
 }
 
 /// Whether two shapes, the first at `r`, the second at `s`, stand `gap`
@@ -2900,7 +3033,7 @@ pub fn check_separation<S: Solver + Clone>(
     at: At,
     given: &Separation,
 ) -> Result<Vec<Lacked>, Failed> {
-    let mut gap = spacing::layer_space(tech, &a.layer, &b.layer)?;
+    let mut gap = spacing::shapes_space(tech, &a.layer, &b.layer)?;
     if a.layer != b.layer && gap == 0 {
         return Ok(Vec::new());
     }

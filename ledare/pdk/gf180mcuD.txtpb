@@ -1329,6 +1329,12 @@ layout {
     plate_space_nm: 600
     # MIMTM.1.
     space_nm: 1200
+    # MIMTM.1 and MIMTM.2 read the virtual bottom plate: FuseTop sized
+    # 1.06 um, within the Metal4 that touches FuseTop (35_MIM2_88.csv, note
+    # 1; libs.tech/klayout/tech/drc/rule_decks/mim_b.rb), so that MIMTM.1
+    # holds a leg's pad 1.2 um from the leg within 1.06 um of FuseTop,
+    # whatever its net.
+    plate_reach_nm: 1060
     # MIMTM.12: MIM_L_MK 0.1 um deep along the top plate's edge at y = 0,
     # across its width, as the PDK's MIM generators draw it
     # (libs.tech/klayout/tech/pymacros/cells/draw_cap_mim.py, `l_mk_w`, and

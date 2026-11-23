@@ -1197,6 +1197,8 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
                 object_joints: &Ordered::new(),
                 reserving: &[],
                 widths: &PieceWidths::default(),
+                deck: &[],
+                vias: &BTreeSet::new(),
             },
         )
         .unwrap();
@@ -1285,6 +1287,8 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
                 object_joints: &Ordered::new(),
                 reserving: &[],
                 widths: &PieceWidths::default(),
+                deck: &[],
+                vias: &BTreeSet::new(),
             },
         )
         .unwrap();

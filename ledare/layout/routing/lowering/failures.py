@@ -190,7 +190,8 @@ class Unseparated:
     (proofs.rs's `check_separation`): their owners, layers and nets; what the gap
     that it lacks is of (``by``): nothing more than their layers' space
     (""), a MIM capacitor's top plate (``top_plate``), its bottom plate on
-    another net (``bottom_plate``), a statement of a spacing
+    another net, or as the decks grow it, whatever the net, which
+    ``statement`` then says (``bottom_plate``), a statement of a spacing
     (``spacing``, its text ``statement``), an array's cuts (``array``),
     with the gap in nm, or a row of cells' reserved metal (``reserved``),
     the first standing over ``cell``, an instance of the row whose bound the
@@ -226,8 +227,8 @@ class Unseparated:
                 " from a MIM top plate (or proven enclosure of the whole plate)"
             ),
             "bottom_plate": (
-                f" of {um(self.gap)} um from a MIM capacitor's bottom plate on "
-                "another net"
+                f" of {um(self.gap)} um from a MIM capacitor's bottom plate "
+                + (self.statement or "on another net")
             ),
             "spacing": f" of {um(self.gap)} um, by {self.statement}",
             "array": f" of {um(self.gap)} um, as cuts of an array",

@@ -1001,6 +1001,17 @@ pub struct Candidating<'a> {
     /// The width at which a candidate reads each routed shape for its wide
     /// metal's space (`placing::PieceWidths`).
     pub widths: &'a PieceWidths,
+    /// The parts of the MIM capacitors' bottom plates as the decks grow
+    /// them (`spacing::deck_plates`), each at its rectangle, held by the
+    /// object that holds its shape, with the capacitor's space, which the
+    /// proof keeps every routed shape of its layer from, whatever its net
+    /// (`proofs::deck_plates_lacked`).
+    pub deck: &'a [(Footprint, i64)],
+    /// The graph's vias, whose pads a candidate keeps from `deck`'s parts
+    /// though the proof takes them as one conductor with the plate: a
+    /// segment may run on out of the plate's reach from a leg's foot, which
+    /// the proof lets it, but a via's pad, wider, seldom does.
+    pub vias: &'a BTreeSet<String>,
 }
 
 /// The proof's failure as the completion's error (`failed`): its
@@ -1142,7 +1153,7 @@ fn order_candidates<S: Solver + Clone>(
     // Exact, as the arrays' gap may pass 64 bits, which `proven` compares
     // in i128.
     let gap_of = |a: &Footprint, b: &Footprint, drawn_before: bool| -> Result<i128, Error> {
-        let mut gap = spacing::layer_space(tech, &a.layer, &b.layer)?;
+        let mut gap = spacing::shapes_space(tech, &a.layer, &b.layer)?;
         if a.layer != b.layer && gap == 0 {
             return Ok(0);
         }
@@ -1272,6 +1283,22 @@ fn order_candidates<S: Solver + Clone>(
             let (a, b) = (&rooms[i], &base[j]);
             if a.net != b.net && given.spaced.room_kept(&a.net, &b.net) {
                 consider(constraints, a, b, true)?;
+            }
+        }
+    }
+    // A MIM capacitor's bottom plate as the decks grow it: its space from
+    // each part, whatever the net, but for a segment that the proof takes
+    // as one conductor with it, which may run on out of its reach.
+    for (part, space) in given.deck {
+        for a in routing.iter().filter(|a| a.layer == part.layer) {
+            if !(given.one)(a, part) || given.vias.contains(&a.owner) {
+                offer(
+                    constraints,
+                    a,
+                    part,
+                    Some(i128::from(*space)),
+                    (&a.layer, &part.layer),
+                )?;
             }
         }
     }
@@ -1553,6 +1580,37 @@ pub fn opened_orders<S: Solver + Clone>(
         run_ends.insert(run[0].name.clone(), run[run.len() - 1].clone());
     }
     let reserving = proofs::reserving(request, given.objects);
+    let views: Vec<spacing::Shape> = given
+        .base_shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let mut deck: Vec<(Footprint, i64)> = Vec::new();
+    for plate in spacing::deck_plates(tech, &views) {
+        for &(i, part, _) in &plate.parts {
+            let shape = &given.base_shapes[i];
+            let at = Shape::new(&shape.layer, part, &shape.net);
+            deck.push((
+                Footprint {
+                    joins: given.joints[i].clone(),
+                    ..(given.moving)(&holder(given.objects, shape, given.places), &at)
+                },
+                plate.space,
+            ));
+        }
+    }
+    let vias: BTreeSet<String> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.name.clone()),
+            _ => None,
+        })
+        .collect();
     let (mut forced, mut pairs) = order_candidates(
         constraints,
         given.footprints,
@@ -1574,6 +1632,8 @@ pub fn opened_orders<S: Solver + Clone>(
             object_joints: given.object_joints,
             reserving: &reserving,
             widths: &given.order_spaces.widths,
+            deck: &deck,
+            vias: &vias,
         },
     )?;
     let (found_forced, found_pairs) = (forced.clone(), pairs.clone());

@@ -291,7 +291,8 @@ fn own(tech: &Tech, least: LeastRows, layer: &str, by_pieces: bool) -> Result<i6
 /// overlaps or merging, as the decks read layers, by their GDS layers
 /// ([`aliases`]): of each layer of the two, its own spaces where the two
 /// are one layer ([`own`]), the descriptor's rules between the two either
-/// way, a MIM capacitor's space from its top plate to its plate's cuts, and
+/// way, a MIM capacitor's space from its top plate to its plate's cuts
+/// (`spacing::plate_cut_space`, which the lowering's proof reads too), and
 /// [`extras`] whose `when` one of `present` meets, `present` the layers
 /// that either side draws.
 pub fn space(
@@ -343,14 +344,11 @@ fn space_of(
         for b in &there {
             let ruled = [tech.rule_space(a, b), tech.rule_space(b, a)];
             best = best.max(ruled.into_iter().flatten().max().unwrap_or(0));
-            for c in &tech.pdk().layout.capacitors {
-                let pair = (c.plate.as_str(), c.plate_cut.as_str());
-                if pair == (*a, *b) || pair == (*b, *a) {
-                    best = best.max(c.contact_space_nm);
-                }
-            }
         }
     }
+    // A MIM capacitor's top plate and a cut on its plate cut's GDS layer,
+    // by the rule that the lowering's proof reads too.
+    best = best.max(spacing::plate_cut_space(tech, layer, other));
     for e in extras(&tech.pdk().name) {
         let applies = e.when.is_empty() || e.when.iter().any(|w| present.contains(w));
         let named = |x: &str, y: &str| here.contains(&x) && there.contains(&y);

@@ -106,12 +106,14 @@ fn with_base<T>(base: &[Shape], each: impl FnOnce(&Given<'_>) -> T) -> T {
     }
     let routed = HashMap::new();
     let coordinates: Coordinates = [("$zero".to_string(), 0)].into();
+    let kept_off = HashMap::new();
     let given = Given {
         tech: &tech,
         footprints: &[],
         coordinates: &coordinates,
         base: &by,
         routed: &routed,
+        kept_off: &kept_off,
     };
     each(&given)
 }

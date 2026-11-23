@@ -577,3 +577,90 @@ fn other_metal_is_measured_outside_the_pdks_halo_as_the_deck_does() {
     ];
     assert_eq!(wide_stubs(&tech, &exact).unwrap().len(), 1);
 }
+
+#[test]
+fn a_top_plate_keeps_a_cut_on_its_plate_cuts_gds_layer_its_contact_space() {
+    // gf180mcuD's via4 shares the top plate's cut's GDS layer: MIMTM.5,
+    // which no rule between via4 and capm by name gives, so that
+    // `layer_space` keeps nothing between them and `shapes_space` 0.4 um;
+    // sky130A's via3 likewise, at its capacitor's contact space.
+    let gf = gf180(|_| {});
+    assert_eq!(plate_cut_space(&gf, "via4", "capm"), 400);
+    assert_eq!(plate_cut_space(&gf, "capm", "via4"), 400);
+    assert_eq!(plate_cut_space(&gf, "capm", "capm_via"), 400);
+    assert_eq!(plate_cut_space(&gf, "via3", "capm"), 0);
+    assert_eq!(plate_cut_space(&gf, "m4", "capm"), 0);
+    assert_eq!(layer_space(&gf, "via4", "capm").unwrap(), 0);
+    assert_eq!(shapes_space(&gf, "via4", "capm").unwrap(), 400);
+    let sky = sky130(|_| {});
+    assert_eq!(plate_cut_space(&sky, "via3", "capm"), 400);
+    assert_eq!(plate_cut_space(&sky, "via2", "capm"), 0);
+    assert!(one_gds(&gf, "via4", "capm_via"));
+    assert!(!one_gds(&gf, "via3", "capm_via"));
+}
+
+#[test]
+fn a_deck_plate_is_its_metal_within_the_top_plates_reach() {
+    // A gf180mcuD unit: a 5 um top plate, its plate enclosing it 0.6 um, a
+    // leg 2 um down from the plate's middle and another net's metal
+    // touching nothing. The decks' plate is the plate and the leg's first
+    // 0.46 um, within 1.06 um of the top plate; sky130A states no reach.
+    let tech = gf180(|_| {});
+    let shapes = [
+        shape("capm", 600, 600, 5600, 5600, "top"),
+        shape("m4", 0, 0, 6200, 6200, "bottom"),
+        shape("m4", 2960, -2000, 3240, 0, "bottom"),
+        shape("m4", 9000, 0, 9500, 500, "other"),
+    ];
+    let plates = deck_plates(&tech, &shapes);
+    assert_eq!(plates.len(), 1);
+    let plate = &plates[0];
+    let reach = Rect::new(-460, -460, 6660, 6660);
+    assert_eq!((plate.layer, plate.space, plate.reach), ("m4", 1200, 1060));
+    assert_eq!(plate.reaches, vec![reach]);
+    assert_eq!(plate.piece, vec![1, 2]);
+    assert_eq!(
+        plate.parts,
+        vec![
+            (1, Rect::new(0, 0, 6200, 6200), reach),
+            (2, Rect::new(2960, -460, 3240, 0), reach),
+        ]
+    );
+    assert!(deck_plates(&sky130(|_| {}), &shapes).is_empty());
+}
+
+#[test]
+fn a_run_continues_a_part_out_of_the_reach_within_its_width() {
+    // The leg's part of the decks' plate, which reaches the reach's lower
+    // side: a run as wide below it continues it, from within it too; a
+    // wider one, one beside it, or one from a part that ends within the
+    // reach doesn't.
+    let reach = Rect::new(-460, -460, 6660, 6660);
+    let part = Rect::new(2960, -460, 3240, 0);
+    assert!(continues(
+        &Rect::new(2960, -2000, 3240, -460),
+        &part,
+        &reach
+    ));
+    assert!(continues(
+        &Rect::new(2960, -2000, 3240, -180),
+        &part,
+        &reach
+    ));
+    assert!(!continues(
+        &Rect::new(2910, -2000, 3290, -460),
+        &part,
+        &reach
+    ));
+    assert!(!continues(
+        &Rect::new(3300, -2000, 3580, -460),
+        &part,
+        &reach
+    ));
+    let short = Rect::new(2960, -440, 3240, 0);
+    assert!(!continues(
+        &Rect::new(2960, -2000, 3240, -440),
+        &short,
+        &reach
+    ));
+}
