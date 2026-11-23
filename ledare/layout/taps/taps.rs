@@ -48,7 +48,8 @@ use geometry::{Empty, Rect};
 use tech::{TapError, Tech};
 
 /// How far, at most, the furthest point's distance is below what `furthest`
-/// gives, in nm: a grid step of both PDKs (taps.py's `TOLERANCE_NM`).
+/// gives, in nm: a grid step of both PDKs (taps.py's `TOLERANCE_NM`). Each
+/// `Furthest` carries it, as its `tolerance`.
 pub const TOLERANCE_NM: f64 = 5.0;
 
 /// The fraction of a segment by which it must pass through a well, not
@@ -165,7 +166,12 @@ pub struct Drawing {
 /// How far the furthest point of a diffusion can be from the contacts of
 /// the taps of its region, around n-wells, in nm, and the furthest found,
 /// (x, y) (taps.py's `Furthest`): infinite where no tap of its region
-/// reaches it.
+/// reaches it. `tolerance` is how far, at most, the furthest point's
+/// distance is below `distance`, and so how far a measure of the same
+/// diffusion again, its taps moved, may exceed its furthest point's
+/// distance then (`TOLERANCE_NM`, as the search gives it): a slack derived
+/// from `distance` leaves it out of the limit, as rows/taps.rs's `holds`
+/// does (decisions/rows.md, "As a lowering spreads the rows, ...").
 ///
 /// Mirrored: `ledare.layout.taps.taps.Furthest`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,6 +179,7 @@ pub struct Furthest {
     pub distance: f64,
     pub x: f64,
     pub y: f64,
+    pub tolerance: f64,
 }
 
 /// `widest_sum` of two drawings whose wells differ.
@@ -322,7 +329,8 @@ impl Distances {
 /// The greatest sum, over the points of `diffusion`, of a point's
 /// distances to the contacts of its region's taps in `a` and in `b`,
 /// around n-wells: two drawings of the same wells, each with another tap
-/// row's contacts.
+/// row's contacts. Its `tolerance` is how far, at most, the greatest sum
+/// is below its `distance`.
 pub fn widest_sum(a: &Distances, b: &Distances, diffusion: &Rect) -> Result<Furthest, OtherWells> {
     if a.drawing.wells != b.drawing.wells {
         return Err(OtherWells);
@@ -1066,6 +1074,7 @@ fn search(fields: &[&Field], diffusion: &Rect) -> Furthest {
             distance: f64::INFINITY,
             x: cx,
             y: cy,
+            tolerance: TOLERANCE_NM,
         };
     }
     // A point's nearest target is no further than the furthest point,
@@ -1180,6 +1189,7 @@ fn search(fields: &[&Field], diffusion: &Rect) -> Furthest {
         distance: if ceiling > found { ceiling } else { found },
         x: at.0,
         y: at.1,
+        tolerance: TOLERANCE_NM,
     }
 }
 

@@ -39,7 +39,7 @@
 
 use std::collections::BTreeSet;
 
-use ::taps::{Distances, Drawing, Furthest, TOLERANCE_NM};
+use ::taps::{Distances, Drawing, Furthest};
 use devices::{Rect, mos};
 use python_format::{format_fixed, format_g, true_divide};
 use tech::{TapError, Tech};
@@ -391,8 +391,9 @@ fn left(room: f64) -> Result<i64> {
 /// What holds each transistor row within its latch-up distance, L, as the
 /// gaps between the rows widen, from how it is held as placed
 /// ([`check_distances`]), each reach keeping the row's distance, measured
-/// again, within L - t, t the tap distance's tolerance (`TOLERANCE_NM`), by
-/// which its measure may exceed the furthest point's distance. Derived from
+/// again, within L - t, t the tolerance that the measure carries
+/// (`Furthest::tolerance`), by which its measure may exceed the furthest
+/// point's distance: the nearer tap row's alone, or `both`'s. Derived from
 /// the premise that a point's distance to a tap row grows by no more than
 /// the gaps between them widen, which the rows' wells keep
 /// (decisions/rows.md, "As a lowering spreads the rows, ..."):
@@ -413,7 +414,6 @@ fn left(room: f64) -> Result<i64> {
 /// limit, the tolerance and the tap distances in that order ([`left`]),
 /// and none where that is less than none.
 pub fn holds(held: &[Held]) -> Result<Vec<Hold>> {
-    let t = TOLERANCE_NM;
     let mut found = Vec::new();
     for h in held {
         if h.alone.len() != h.sides.len() {
@@ -423,33 +423,34 @@ pub fn holds(held: &[Held]) -> Result<Vec<Hold>> {
                 "zip() argument 2 is shorter than argument 1"
             }));
         }
-        // The least (distance, side), as Python's `min` of tuples.
-        let mut best: Option<(f64, usize)> = None;
+        // The least (distance, side), as Python's `min` of tuples, with
+        // its measure.
+        let mut best: Option<(&Furthest, usize)> = None;
         for (f, &j) in h.alone.iter().zip(&h.sides) {
             let d = f.distance;
             let less = match best {
                 None => true,
-                Some((bd, bj)) => {
-                    if d == bd {
+                Some((b, bj)) => {
+                    if d == b.distance {
                         j < bj
                     } else {
-                        d < bd
+                        d < b.distance
                     }
                 }
             };
             if less {
-                best = Some((d, j));
+                best = Some((f, j));
             }
         }
-        let (far, j) = best.ok_or_else(|| Error::value("min() iterable argument is empty"))?;
+        let (near, j) = best.ok_or_else(|| Error::value("min() iterable argument is empty"))?;
         let (lower, upper) = (h.row.min(j), h.row.max(j));
         let limit = h.limit as f64;
-        if far <= limit {
+        if near.distance <= limit {
             found.push(Hold {
                 row: h.row,
                 lower,
                 upper,
-                slack: left(limit - t - far)?,
+                slack: left(limit - near.tolerance - near.distance)?,
                 taps: vec![j],
                 limit: h.limit,
             });
@@ -464,11 +465,14 @@ pub fn holds(held: &[Held]) -> Result<Vec<Hold>> {
                     )
                 }));
             };
-            let mut slack = left(limit - t - both.distance)?;
+            let mut slack = left(limit - both.tolerance - both.distance)?;
+            // The sum's reach keeps the two's furthest point, measured
+            // again as `both` is, within the limit, so it leaves out
+            // `both`'s tolerance, not the sum's.
             if let Some(summed) = h.summed
                 && summed.distance.is_finite()
             {
-                slack = slack.max(left(2.0 * (limit - t) - summed.distance)?);
+                slack = slack.max(left(2.0 * (limit - both.tolerance) - summed.distance)?);
             }
             found.push(Hold {
                 row: h.row,

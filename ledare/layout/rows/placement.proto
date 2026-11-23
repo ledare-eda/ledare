@@ -162,6 +162,9 @@ message TapDistance {
   int64 limit = 4;
   // The tap rows measured together.
   repeated string taps = 5;
+  // How far, at most, the furthest point's distance is below `distance`,
+  // nm (taps.py's `Furthest.tolerance`).
+  double tolerance = 6;
 }
 
 message Metal {

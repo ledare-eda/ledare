@@ -223,6 +223,23 @@ class FurthestTest(unittest.TestCase):
                 alone = taps.Distances(taps.Drawing.of([Shape("nwell", well), *ptap]))
                 self.assertEqual(alone.furthest(run).distance, math.inf)
 
+    def test_each_measure_carries_the_search_s_tolerance(self) -> None:
+        """A slack derived from a measure leaves out the tolerance that it
+        carries (rows/taps.rs's `holds`), so each that the module gives
+        carries the search's, through the extension: a reached diffusion's,
+        an unreached one's and a sum's."""
+        contact = Rect(0, 0, 200, 200)
+        run = Rect(1000, 0, 21_000, 500)
+        reached = taps.Distances(taps.Drawing((), (contact,), ()))
+        unreached = taps.Distances(taps.Drawing((), (), ()))
+        for found in (
+            reached.furthest(run),
+            unreached.furthest(run),
+            taps.widest_sum(reached, reached, run),
+        ):
+            with self.subTest(found):
+                self.assertEqual(found.tolerance, taps.TOLERANCE_NM)
+
 
 def _alone(drawing: taps.Drawing, contacts: Sequence[Rect]) -> taps.Distances:
     """The distances in `drawing` to `contacts` alone."""

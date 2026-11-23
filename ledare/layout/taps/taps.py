@@ -94,9 +94,10 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 
 # How far, at most, the furthest point's distance is below what `furthest`
-# gives, in nm: a grid step of both PDKs (taps.rs). Finer costs the search
-# more halvings of the squares around each of the many points about as
-# far, between a tap row's contacts, along a row's far edge.
+# gives, in nm, which each `Furthest` carries as its `tolerance`: a grid
+# step of both PDKs (taps.rs). Finer costs the search more halvings of the
+# squares around each of the many points about as far, between a tap row's
+# contacts, along a row's far edge.
 TOLERANCE_NM: float = _core.tap_tolerance_nm()
 
 
@@ -124,12 +125,18 @@ class Drawing:
 class Furthest:
     """How far the furthest point of a diffusion can be from the contacts of
     the taps of its region, around n-wells, in nm, no point being further,
-    and the furthest found, (x, y), no more than TOLERANCE_NM nearer:
-    math.inf where no tap of its region reaches it."""
+    and the furthest found, (x, y), no more than `tolerance` nearer:
+    math.inf where no tap of its region reaches it. `tolerance`, the
+    search's TOLERANCE_NM, is also how far a measure of the same diffusion
+    again, its taps moved, may exceed its furthest point's distance then,
+    so a slack derived from `distance` leaves it out of the limit, as
+    rows/taps.rs's `holds` does (decisions/rows.md, "As a lowering spreads
+    the rows, ...")."""
 
     distance: float
     x: float
     y: float
+    tolerance: float
 
 
 class Distances:
@@ -157,7 +164,7 @@ class Distances:
     def furthest(self, diffusion: Rect) -> Furthest:
         """How far the furthest point of `diffusion` can be from the contacts
         of the taps of its region, around n-wells, and where it is, within
-        TOLERANCE_NM."""
+        its `tolerance`."""
         return Furthest(*self._core.furthest(diffusion))
 
     def well_space(self, diffusion: Rect, within: int) -> float:
@@ -220,6 +227,6 @@ def widest_sum(a: Distances, b: Distances, diffusion: Rect) -> Furthest:
     another tap row's contacts, of which rows/taps.rs asks how far apart
     the two may move and still hold a row between them together. No
     point's sum is greater, and that of the point found, (x, y), is no
-    more than TOLERANCE_NM less; math.inf where either reaches none.
+    more than its `tolerance` less; math.inf where either reaches none.
     Raises AssertionError where the two's wells differ."""
     return Furthest(*_core.tap_widest_sum(a._core, b._core, diffusion))

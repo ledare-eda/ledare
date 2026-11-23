@@ -316,6 +316,24 @@ fn a_sum_of_two_drawings_of_other_wells_is_refused() {
 }
 
 #[test]
+fn every_furthest_carries_the_search_s_tolerance() {
+    // A slack derived from a measure leaves out the tolerance that it
+    // carries (rows/taps.rs's `holds`), so each that the search gives
+    // carries the search's: a reached diffusion's, an unreached one's and
+    // a sum's.
+    let distances = drawn(vec![], vec![r(0, 0, 10, 10)], vec![]);
+    let unreached = drawn(vec![], vec![], vec![]);
+    let found = [
+        distances.furthest(&r(20, 0, 1020, 10)),
+        unreached.furthest(&r(0, 0, 11, 10)),
+        widest_sum(&distances, &distances, &r(20, 0, 1020, 10)).expect("the same wells"),
+    ];
+    for f in found {
+        assert_eq!(f.tolerance, TOLERANCE_NM, "{f:?}");
+    }
+}
+
+#[test]
 fn an_unreached_diffusion_is_infinitely_far_at_its_middle() {
     let distances = drawn(vec![], vec![], vec![]);
     let found = distances.furthest(&r(0, 0, 11, 10));

@@ -478,9 +478,9 @@ class RoomTest(unittest.TestCase):
         _, least, _ = _prepared(pdk.name, _LEAST[pdk.name])
         upper, _, taps = near.rows
         drawing = tap_distance.Drawing.of(near.shapes)
-        far = tap_distance.Distances(drawing).furthest(upper.active).distance
+        far = tap_distance.Distances(drawing).furthest(upper.active)
         wider = least.rows[0].offset - least.rows[2].offset - upper.offset + taps.offset
-        fit = math.ceil(far + tap_distance.TOLERANCE_NM) + wider
+        fit = math.ceil(far.distance + far.tolerance) + wider
         for limit, fits in ((fit - pdk.descriptor.grid_nm, False), (fit, True)):
             with self.subTest(limit=limit):
                 error = _refused(self, pdk.name, (0, 0), _limited(pdk, limit))
@@ -606,16 +606,16 @@ class TwoTapRowsTest(unittest.TestCase):
                     )
 
                 alone = min(of(r).furthest(upper.active).distance for r in (taps, top))
-                far = tap_distance.Distances(shapes).furthest(upper.active).distance
+                far = tap_distance.Distances(shapes).furthest(upper.active)
                 summed = tap_distance.widest_sum(of(taps), of(top), upper.active)
                 wide_drawing = _between_taps(name)
                 wide = wide_drawing.rows
                 spread = (wide.rows[0].offset - wide.rows[3].offset) - (
                     top.offset - taps.offset
                 )
-                t = tap_distance.TOLERANCE_NM
+                t = far.tolerance
                 limit = math.ceil((summed.distance + spread) / 2 + t)
-                self.assertGreater(spread, limit - t - far)
+                self.assertGreater(spread, limit - t - far.distance)
                 self.assertGreaterEqual(2 * (limit - 1) - t - summed.distance, spread)
                 self.assertLess(limit, alone)
                 varied = _limited(pdk, limit)
@@ -649,7 +649,7 @@ class TwoTapRowsTest(unittest.TestCase):
                         asked.assert_not_called()
                         self.assertIsNone(caught.exception.room)
                         slack = max(
-                            math.floor(lower_limit - t - far),
+                            math.floor(lower_limit - t - far.distance),
                             math.floor(2 * (lower_limit - t) - summed.distance),
                         )
                         self.assertIn(

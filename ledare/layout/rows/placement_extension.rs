@@ -1590,6 +1590,7 @@ mod _placement {
                         distance: far.getattr("distance")?.extract()?,
                         x: far.getattr("x")?.extract()?,
                         y: far.getattr("y")?.extract()?,
+                        tolerance: far.getattr("tolerance")?.extract()?,
                     },
                     limit: found.getattr("limit")?.extract()?,
                     taps: found.getattr("taps")?.extract()?,
@@ -1597,15 +1598,16 @@ mod _placement {
             }
         }
 
-        /// A tap distance's fields: its furthest point's distance, x and y,
-        /// its limit and its tap rows.
-        type TapFields = (f64, f64, f64, i64, Vec<String>);
+        /// A tap distance's fields: its furthest point's distance, x, y and
+        /// tolerance, its limit and its tap rows.
+        type TapFields = (f64, f64, f64, f64, i64, Vec<String>);
 
         fn tap_fields(t: rows::native::TapDistance) -> TapFields {
             (
                 t.furthest.distance,
                 t.furthest.x,
                 t.furthest.y,
+                t.furthest.tolerance,
                 t.limit,
                 t.taps,
             )
