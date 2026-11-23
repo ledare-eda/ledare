@@ -51,6 +51,7 @@
 
 mod declare;
 mod document;
+mod geometry;
 mod module;
 mod paths;
 mod print;
@@ -62,15 +63,20 @@ mod variant;
 mod words;
 
 #[cfg(test)]
+mod geometry_tests;
+#[cfg(test)]
 mod tests;
 
 pub use buffa_descriptor::DescriptorPool;
-pub use declare::{Inputs, declare};
+pub use declare::{DeclaredScene, Inputs, declare, declare_with_scene, symbol_of};
 pub use document::*;
 pub use formulas::Diagnostic;
+pub use geometry::{Axis, convert, format_style_note, places, shift};
 pub use print::{WIDTH, print};
 pub use read::read;
 pub use schema::Schema;
+pub use schematic_geometry::scene_proto::{Scene, StyleNote};
+pub use schematic_geometry::symbol_proto::Symbol;
 
 /// The canonical text of `text`, read for its shape alone: its words,
 /// keywords, positions and literals, with no name bound, no formula or path

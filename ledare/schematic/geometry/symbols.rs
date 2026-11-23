@@ -263,6 +263,12 @@ fn validate_symbol_inner(
                 pin.name
             )));
         }
+        if let Some(ch) = pin.label.chars().find(|&c| !is_valid_xml_char(c)) {
+            errors.push(SymbolError::new(format!(
+                "pin `{}` label contains invalid XML 1.0 character U+{:04X}",
+                pin.name, ch as u32
+            )));
+        }
         if pin.has_label {
             match pin.label_at.as_option() {
                 None => {
@@ -563,6 +569,16 @@ fn validate_symbol_shapes(shapes: &[proto::Shape], errors: &mut Vec<SymbolError>
     }
 }
 
+/// Returns true if `ch` is permitted in XML 1.0 character data (matching
+/// `schematic_svg`'s XML validation so no validated symbol can fail to render).
+pub(crate) fn is_valid_xml_char(ch: char) -> bool {
+    let code = ch as u32;
+    matches!(
+        code,
+        0x09 | 0x0A | 0x0D | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10_FFFF
+    )
+}
+
 fn validate_symbol_texts(texts: &[proto::SymbolText], errors: &mut Vec<SymbolError>) {
     for (idx, t) in texts.iter().enumerate() {
         if !ALLOWED_CLASSES.contains(&t.css_class.as_str()) {
@@ -589,6 +605,12 @@ fn validate_symbol_texts(texts: &[proto::SymbolText], errors: &mut Vec<SymbolErr
         if t.text.trim().is_empty() {
             errors.push(SymbolError::new(format!(
                 "symbol text #{idx} must not be empty"
+            )));
+        }
+        if let Some(ch) = t.text.chars().find(|&c| !is_valid_xml_char(c)) {
+            errors.push(SymbolError::new(format!(
+                "symbol text #{idx} contains invalid XML 1.0 character U+{:04X}",
+                ch as u32
             )));
         }
     }

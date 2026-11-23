@@ -1,8 +1,9 @@
 //! A `.schi` file that reads: its named formulas and its schematic, as the
-//! file states them (proposals/done/schematic_format.md, "The format"). Each part
-//! of it keeps its range in the text, where an error of it stands and where
-//! the declarations place it. A formula is kept as its tree, which the
-//! reader typed at its position.
+//! file states them (proposals/done/schematic_format.md, "The format";
+//! proposals/schematic_geometry.md, "The format"). Each part of it keeps its
+//! range in the text, where an error of it stands and where the declarations
+//! place it. A formula is kept as its tree, which the reader typed at its
+//! position.
 //!
 //! What a keyword whose value is a literal gives where a call leaves it out,
 //! its table's default, is no different from that value written: the model
@@ -104,22 +105,78 @@ fn ratio(ratio: &mut Ratio) {
     }
 }
 
+fn erase_point(point: &mut Point) {
+    point.range = Span::default();
+}
+
+fn erase_pin_ref(pin_ref: &mut PinRef) {
+    pin_ref.range = Span::default();
+}
+
+fn erase_symbol(symbol: &mut BlockSymbol) {
+    match symbol {
+        BlockSymbol::Outline(outline) => {
+            for slot in outline
+                .left
+                .iter_mut()
+                .chain(&mut outline.right)
+                .chain(&mut outline.top)
+                .chain(&mut outline.bottom)
+            {
+                slot.range = Span::default();
+            }
+            optional(&mut outline.size);
+            for (k, v) in &mut outline.names {
+                spanned(k);
+                spanned(v);
+            }
+            optional(&mut outline.label);
+            optional(&mut outline.art);
+            outline.range = Span::default();
+        }
+        BlockSymbol::Drawn(drawn) => {
+            erase_point(&mut drawn.box_min);
+            erase_point(&mut drawn.box_max);
+            drawn.box_range = Span::default();
+            for pin in &mut drawn.pins {
+                spanned(&mut pin.name);
+                erase_point(&mut pin.at);
+                spanned(&mut pin.direction);
+                pin.range = Span::default();
+            }
+            spanned(&mut drawn.art);
+            drawn.range = Span::default();
+        }
+    }
+}
+
 fn schematic(schematic: &mut Schematic) {
     for port in &mut schematic.ports {
         spanned(&mut port.name);
         optional(&mut port.edge);
         optional(&mut port.complement);
+        if let Some(at) = &mut port.at {
+            match at {
+                PortAt::Point(pt) => erase_point(pt),
+                PortAt::Pin(pin) => erase_pin_ref(pin),
+            }
+        }
         optional(&mut port.doc);
         port.range = Span::default();
     }
     schematic.ports_range = Span::default();
-    for sheet in &mut schematic.drawing.sheets {
-        sheet.range = Span::default();
-        when(&mut sheet.when);
-        optional(&mut sheet.doc);
-        sheet.call = Span::default();
+    if let Some(symbol) = &mut schematic.symbol {
+        erase_symbol(symbol);
     }
-    schematic.drawing.range = Span::default();
+    if let Some(drawing) = &mut schematic.drawing {
+        for sheet in &mut drawing.sheets {
+            sheet.range = Span::default();
+            when(&mut sheet.when);
+            optional(&mut sheet.doc);
+            sheet.call = Span::default();
+        }
+        drawing.range = Span::default();
+    }
     for part in &mut schematic.parts {
         spanned(&mut part.name);
         match &mut part.kind {
@@ -148,9 +205,44 @@ fn schematic(schematic: &mut Schematic) {
                 instance.range = Span::default();
             }
         }
+        if let Some(placement) = &mut part.placement {
+            erase_point(&mut placement.at);
+        }
         when(&mut part.when);
         optional(&mut part.doc);
         part.range = Span::default();
+    }
+    for wire in &mut schematic.wires {
+        spanned(&mut wire.net);
+        for step in &mut wire.steps {
+            match step {
+                WireStep::Pin(pin) => erase_pin_ref(pin),
+                WireStep::Port(name, range) => {
+                    spanned(name);
+                    *range = Span::default();
+                }
+                WireStep::Point(pt) => erase_point(pt),
+                WireStep::X(val, range) | WireStep::Y(val, range) => {
+                    spanned(val);
+                    *range = Span::default();
+                }
+            }
+        }
+        wire.steps_range = Span::default();
+        when(&mut wire.when);
+        optional(&mut wire.doc);
+        wire.range = Span::default();
+    }
+    for label in &mut schematic.labels {
+        spanned(&mut label.net);
+        match &mut label.at {
+            LabelAt::Pin(pin) => erase_pin_ref(pin),
+            LabelAt::Point(pt) => erase_point(pt),
+        }
+        optional(&mut label.side);
+        when(&mut label.when);
+        optional(&mut label.doc);
+        label.range = Span::default();
     }
     for intent in &mut schematic.intents {
         match &mut intent.kind {
@@ -227,18 +319,25 @@ fn schematic(schematic: &mut Schematic) {
     schematic.range = Span::default();
 }
 
-/// `schematic(...)`: the block's ports, its drawing, the part that each drawn
-/// element is, its intents, the tests of its parameters, and its doc.
+/// `schematic(...)`: the block's ports, optional symbol, ASCII drawing or
+/// geometry placement/wires/labels, parts, intents, parameter checks, and doc.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schematic {
     /// The module's interface, in the order of its SPICE pins.
     pub ports: Vec<Port>,
     /// Where `ports`' list stands.
     pub ports_range: Span,
-    /// The drawing.
-    pub drawing: Drawing,
-    /// Each drawn element's part, in the author's order.
+    /// Optional block symbol (`box`, `triangle`, `trapezoid`, or `drawn`).
+    pub symbol: Option<BlockSymbol>,
+    /// Legacy ASCII drawing (`drawing = ...`); mutually exclusive with geometry
+    /// placement, `wires`, and `labels`.
+    pub drawing: Option<Drawing>,
+    /// Each element's part, in the author's order.
     pub parts: Vec<Part>,
+    /// Wire statements in geometry form, in author order.
+    pub wires: Vec<Wire>,
+    /// Label statements in geometry form, in author order.
+    pub labels: Vec<Label>,
     /// The intents, in the order that the module holds them.
     pub intents: Vec<Intent>,
     /// What the parameters must be for the schematic, `requires`.
@@ -247,6 +346,45 @@ pub struct Schematic {
     pub doc: Option<Spanned<String>>,
     /// The call.
     pub range: Span,
+}
+
+impl Schematic {
+    /// Whether this schematic uses the geometry form (`at`, `wires`, `labels`)
+    /// rather than a legacy ASCII `drawing`.
+    pub fn is_geometry(&self) -> bool {
+        self.drawing.is_none()
+    }
+}
+
+/// An integer grid point `(x, y)` with its source span.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Point {
+    /// Horizontal grid coordinate.
+    pub x: i32,
+    /// Vertical grid coordinate.
+    pub y: i32,
+    /// Source span of `(x, y)`.
+    pub range: Span,
+}
+
+/// A reference to a part's pin, `"Part.pin"`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinRef {
+    /// Part name.
+    pub part: String,
+    /// Pin name on that part.
+    pub pin: String,
+    /// Source span of the string literal.
+    pub range: Span,
+}
+
+/// Where a port's flag stands in geometry form (`at = (x, y)` or `at = "Part.pin"`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortAt {
+    /// Free grid point `(x, y)`.
+    Point(Point),
+    /// Attached directly to a part's pin `"Part.pin"`.
+    Pin(PinRef),
 }
 
 /// A port: its word, which gives its direction and its role, and its name.
@@ -263,6 +401,8 @@ pub struct Port {
     pub complement: Option<Spanned<String>>,
     /// `no_connect = True`: nothing in the module connects it.
     pub no_connect: bool,
+    /// Optional flag placement in geometry form (`at = (x, y)` or `at = "Part.pin"`).
+    pub at: Option<PortAt>,
     /// Its doc.
     pub doc: Option<Spanned<String>>,
     /// The call of its word.
@@ -298,13 +438,27 @@ pub struct Sheet {
     pub call: Span,
 }
 
-/// A part: a drawn element's name, its key in `parts`, and what it is.
+/// Geometry placement of a part (`at`, `flip`, `turn`), present in geometry
+/// form and `None` in ASCII `drawing` form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Placement {
+    /// Symbol origin on the integer grid, `at = (x, y)`.
+    pub at: Point,
+    /// Mirror left-to-right about origin before turning (`flip = True`, default `False`).
+    pub flip: bool,
+    /// Counterclockwise turn in degrees (`0`, `90`, `180`, or `270`, default `0`).
+    pub turn: i32,
+}
+
+/// A part: an element's name, its key in `parts`, and what it is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     /// The element's name.
     pub name: Spanned<String>,
     /// A device, or an instance of a child.
     pub kind: PartKind,
+    /// Geometry placement (`at`, `flip`, `turn`), present in geometry form.
+    pub placement: Option<Placement>,
     /// `when = ...`: the switches under which it exists.
     pub when: Option<When>,
     /// Its doc.
@@ -380,6 +534,206 @@ pub struct Instance {
     pub child: Spanned<String>,
     /// The call of `instance`.
     pub range: Span,
+}
+
+/// One step in a wire's `steps` list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WireStep {
+    /// Start or end at a part's pin, `"M1.g"`.
+    Pin(PinRef),
+    /// Start or end at a port's flag, `port("a")`.
+    Port(Spanned<String>, Span),
+    /// Start or end at an explicit grid point, `(x, y)`.
+    Point(Point),
+    /// A vertical track, `x(8)`.
+    X(Spanned<i32>, Span),
+    /// A horizontal track, `y(24)`.
+    Y(Spanned<i32>, Span),
+}
+
+/// A wire statement, `wire(net, steps, when = ..., doc = ...)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wire {
+    /// Net name.
+    pub net: Spanned<String>,
+    /// Ordered wire steps.
+    pub steps: Vec<WireStep>,
+    /// Span of the `steps` list.
+    pub steps_range: Span,
+    /// `when = ...`: the switches under which this wire exists.
+    pub when: Option<When>,
+    /// Its doc.
+    pub doc: Option<Spanned<String>>,
+    /// The call of `wire`.
+    pub range: Span,
+}
+
+/// Where a label stands: at a pin (`"MP.b"`) or at a point (`(x, y)`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LabelAt {
+    /// Attached to a part's pin.
+    Pin(PinRef),
+    /// Placed at a point on a wire.
+    Point(Point),
+}
+
+/// Side override on a non-supply/ground label (`"top"`, `"bottom"`, `"left"`, `"right"`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelSide {
+    /// `"top"` (above, `Direction::Up`).
+    Top,
+    /// `"bottom"` (below, `Direction::Down`).
+    Bottom,
+    /// `"left"` (`Direction::Left`).
+    Left,
+    /// `"right"` (`Direction::Right`).
+    Right,
+}
+
+impl LabelSide {
+    /// The string written in a `.schi` file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            LabelSide::Top => "top",
+            LabelSide::Bottom => "bottom",
+            LabelSide::Left => "left",
+            LabelSide::Right => "right",
+        }
+    }
+
+    /// Parses `"top"`, `"bottom"`, `"left"`, or `"right"`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "top" => Some(LabelSide::Top),
+            "bottom" => Some(LabelSide::Bottom),
+            "left" => Some(LabelSide::Left),
+            "right" => Some(LabelSide::Right),
+            _ => None,
+        }
+    }
+}
+
+/// A label statement, `label(net, at = ..., side = ..., when = ..., doc = ...)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Label {
+    /// Net name.
+    pub net: Spanned<String>,
+    /// Placement at a pin or point.
+    pub at: LabelAt,
+    /// Optional explicit side override (`"top"`, `"bottom"`, `"left"`, `"right"`).
+    pub side: Option<Spanned<LabelSide>>,
+    /// `when = ...`: the switches under which this label exists.
+    pub when: Option<When>,
+    /// Its doc.
+    pub doc: Option<Spanned<String>>,
+    /// The call of `label`.
+    pub range: Span,
+}
+
+/// Which built-in outline word a block's `symbol` uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutlineKind {
+    /// `box(...)`.
+    Box,
+    /// `triangle(...)`.
+    Triangle,
+    /// `trapezoid(...)`.
+    Trapezoid,
+}
+
+impl OutlineKind {
+    /// The word as written in a `.schi` file.
+    pub const fn word(self) -> &'static str {
+        match self {
+            OutlineKind::Box => "box",
+            OutlineKind::Triangle => "triangle",
+            OutlineKind::Trapezoid => "trapezoid",
+        }
+    }
+}
+
+/// One slot in an outline side list (`"port"` or `None`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutlineSlot {
+    /// Port name, or `None` for an empty slot.
+    pub port: Option<String>,
+    /// Source span of the string literal or `None`.
+    pub range: Span,
+}
+
+/// A block symbol declared with one of Ledare's outlines (`box`, `triangle`,
+/// `trapezoid`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutlineSymbol {
+    /// Which outline word (`box`, `triangle`, or `trapezoid`).
+    pub kind: OutlineKind,
+    /// Left-side pin slots from top to bottom.
+    pub left: Vec<OutlineSlot>,
+    /// Right-side pin slots from top to bottom.
+    pub right: Vec<OutlineSlot>,
+    /// Top-side pin slots from left to right.
+    pub top: Vec<OutlineSlot>,
+    /// Bottom-side pin slots from left to right.
+    pub bottom: Vec<OutlineSlot>,
+    /// Optional explicit even `(width, height)` size.
+    pub size: Option<Spanned<(i32, i32)>>,
+    /// Display-name overrides per port, in author order.
+    pub names: Vec<(Spanned<String>, Spanned<String>)>,
+    /// Optional bold interior block label.
+    pub label: Option<Spanned<String>>,
+    /// Optional SVG artwork overlay.
+    pub art: Option<Spanned<String>>,
+    /// The call of `box`, `triangle`, or `trapezoid`.
+    pub range: Span,
+}
+
+/// One pin entry inside `drawn(pins = {"a": pin((x, y), "left"), ...})`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnPin {
+    /// Pin (port) name.
+    pub name: Spanned<String>,
+    /// Pin coordinate relative to the symbol's origin `(0, 0)`.
+    pub at: Point,
+    /// Outward direction string (`"left"`, `"right"`, `"up"`, or `"down"`).
+    pub direction: Spanned<String>,
+    /// Span of the dict entry.
+    pub range: Span,
+}
+
+/// A custom block symbol declared with `drawn(box = ..., pins = ..., art = ...)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnSymbol {
+    /// Top-left corner of the symbol's box relative to origin `(0, 0)`.
+    pub box_min: Point,
+    /// Bottom-right corner of the symbol's box relative to origin `(0, 0)`.
+    pub box_max: Point,
+    /// Span of the `box` tuple.
+    pub box_range: Span,
+    /// Pins in author order.
+    pub pins: Vec<DrawnPin>,
+    /// SVG artwork string.
+    pub art: Spanned<String>,
+    /// The call of `drawn`.
+    pub range: Span,
+}
+
+/// Optional `symbol = ...` declaration on `schematic(...)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BlockSymbol {
+    /// An outline (`box`, `triangle`, or `trapezoid`).
+    Outline(OutlineSymbol),
+    /// Custom artwork (`drawn`).
+    Drawn(DrawnSymbol),
+}
+
+impl BlockSymbol {
+    /// The source span of the symbol call.
+    pub fn range(&self) -> Span {
+        match self {
+            BlockSymbol::Outline(o) => o.range,
+            BlockSymbol::Drawn(d) => d.range,
+        }
+    }
 }
 
 /// An intent.

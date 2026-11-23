@@ -1,0 +1,22 @@
+// Parameters for the geometry schematic end-to-end fixture blocks:
+// a common-source `stage` (in both geometry and legacy ASCII forms) and a
+// two-stage `chain` placing two `stage` instances in series.
+
+edition = "2023";
+
+package ledare.tests.schi_geometry_test;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message StageParameters {
+  // The input NMOS transistor M1.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The load resistor R1's length; its width is its class's own.
+  ledare.Length load_length = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ChainParameters {
+  // The child stage placed twice in series, filled in from :stage.
+  StageParameters stage = 1 [features.field_presence = LEGACY_REQUIRED];
+}

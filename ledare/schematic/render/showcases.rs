@@ -179,6 +179,7 @@ pub fn outlines_orientations_scene() -> Scene {
             bottom: vec![Some("vss".into())],
             size: None,
             names: BTreeMap::new(),
+            label: None,
             art: Some(r#"<text x="0" y="0" text-anchor="middle" class="label">BUF</text>"#.into()),
         },
         &box_ports,
@@ -204,6 +205,7 @@ pub fn outlines_orientations_scene() -> Scene {
                 ("inp".into(), "+".into()),
                 ("inn".into(), "\u{2212}".into()),
             ]),
+            label: None,
             art: Some(r#"<text x="-0.4" y="0" text-anchor="middle" class="mark">A</text>"#.into()),
         },
         &tri_ports,
@@ -227,6 +229,7 @@ pub fn outlines_orientations_scene() -> Scene {
             bottom: vec![Some("sel".into()), Some("vss".into())],
             size: None,
             names: BTreeMap::new(),
+            label: None,
             art: Some(r#"<text x="0" y="0" text-anchor="middle" class="label">MUX</text>"#.into()),
         },
         &trap_ports,
@@ -323,6 +326,7 @@ pub fn example_symbols_scene() -> Scene {
                 ("inp".into(), "+".into()),
                 ("inn".into(), "\u{2212}".into()),
             ]),
+            label: None,
             art: None,
         },
         &amp_ports,
@@ -353,6 +357,7 @@ pub fn example_symbols_scene() -> Scene {
                 ("inn".into(), "\u{2212}".into()),
                 ("clk".into(), String::new()),
             ]),
+            label: None,
             art: Some(
                 r#"
                     <polyline points="-3,-0.45 -2.2,0 -3,0.45" class="mark"/>
@@ -387,6 +392,7 @@ pub fn example_symbols_scene() -> Scene {
             bottom: vec![Some("sel".into()), Some("vss".into())],
             size: None,
             names: BTreeMap::new(),
+            label: None,
             art: None,
         },
         &mux_ports,

@@ -21,17 +21,21 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage};
 use circuit_rust_proto::ledare::{Package, Port as CircuitPort};
 use declarations_rust_proto::ledare::procedural as proto;
 use formulas::{Diagnostic, Span};
+use schematic_geometry::scene_proto::Scene;
+use schematic_geometry::symbol_proto::Symbol;
 use schematic_words::{Name, Net};
 
 use crate::document::*;
+use crate::geometry;
 use crate::module::{self, Pins, line_and_column};
 use crate::read::read;
 use crate::schema::Schema;
 use crate::variant::{self, Chosen, Present, Variant};
 
 /// What a file is declared with: its name and text, the variant's
-/// parameters and its schema, and the ports of the child of each field that
-/// the block's BUILD names.
+/// parameters and its schema, the ports and top module name of the child of
+/// each field that the block's BUILD names, and optional child symbols for
+/// scene resolution.
 pub struct Inputs {
     name: String,
     module: String,
@@ -39,6 +43,21 @@ pub struct Inputs {
     schema: Schema,
     parameters: DynamicMessage,
     children: BTreeMap<String, Arc<Vec<CircuitPort>>>,
+    child_modules: BTreeMap<String, String>,
+    child_symbols: BTreeMap<String, Symbol>,
+}
+
+/// A variant's declarations together with its resolved schematic picture
+/// ([`Scene`]) and the block's own [`Symbol`].
+pub struct DeclaredScene {
+    /// The variant's circuit declarations (`ledare.procedural.Declarations`).
+    pub declarations: proto::Declarations,
+    /// The resolved schematic picture (`ledare.schematic.Scene`). Empty
+    /// (`Scene::default()`) for legacy ASCII `drawing` files.
+    pub scene: Scene,
+    /// The block's own symbol (`ledare.schematic.Symbol`), built from its
+    /// `symbol = ...` declaration or `schematic_geometry::default_box`.
+    pub symbol: Symbol,
 }
 
 /// Whether `name` is a module's name: a letter, then letters, digits and
@@ -78,30 +97,40 @@ impl Inputs {
             let messages: Vec<String> = diagnostics.into_iter().map(|d| d.message).collect();
             messages.join("; ")
         })?;
-        let children = children
-            .iter()
-            .map(|(field, package)| {
-                let top = package
-                    .modules
-                    .iter()
-                    .find(|module| module.name == package.top)
-                    .ok_or_else(|| {
-                        format!(
-                            "the child `{field}`'s package has no module {:?}, its top",
-                            package.top
-                        )
-                    })?;
-                Ok((field.clone(), Arc::new(top.ports.clone())))
-            })
-            .collect::<Result<_, String>>()?;
+        let mut child_ports = BTreeMap::new();
+        let mut child_modules = BTreeMap::new();
+        for (field, package) in children {
+            let top = package
+                .modules
+                .iter()
+                .find(|module| module.name == package.top)
+                .ok_or_else(|| {
+                    format!(
+                        "the child `{field}`'s package has no module {:?}, its top",
+                        package.top
+                    )
+                })?;
+            child_ports.insert(field.clone(), Arc::new(top.ports.clone()));
+            child_modules.insert(field.clone(), package.top.clone());
+        }
         Ok(Inputs {
             name: name.to_string(),
             module: module.to_string(),
             text,
             schema,
             parameters,
-            children,
+            children: child_ports,
+            child_modules,
+            child_symbols: BTreeMap::new(),
         })
+    }
+
+    /// Attaches decoded child symbols (keyed by child field name) for full
+    /// scene resolution and `schi_places`. Any child omitted here falls back
+    /// to `schematic_geometry::default_box` from its ports.
+    pub fn with_child_symbols(mut self, child_symbols: BTreeMap<String, Symbol>) -> Self {
+        self.child_symbols = child_symbols;
+        self
     }
 
     /// The path that the file's places and errors give.
@@ -109,27 +138,68 @@ impl Inputs {
         &self.name
     }
 
+    /// The module's name (the file's stem without `.schi`).
+    pub fn module(&self) -> &str {
+        &self.module
+    }
+
     /// The file's text.
     pub fn text(&self) -> &str {
         &self.text
     }
+
+    pub(crate) fn schema(&self) -> &Schema {
+        &self.schema
+    }
+
+    pub(crate) fn parameters(&self) -> &DynamicMessage {
+        &self.parameters
+    }
+
+    pub(crate) fn children(&self) -> &BTreeMap<String, Arc<Vec<CircuitPort>>> {
+        &self.children
+    }
+
+    pub(crate) fn child_modules(&self) -> &BTreeMap<String, String> {
+        &self.child_modules
+    }
+
+    pub(crate) fn child_symbols(&self) -> &BTreeMap<String, Symbol> {
+        &self.child_symbols
+    }
+}
+
+/// Builds and validates the block's own [`Symbol`] from `text` against
+/// `schema`, defaulting to `schematic_geometry::default_box` when `symbol` is
+/// omitted.
+pub fn symbol_of(text: &str, schema: &Schema) -> Result<Symbol, Vec<Diagnostic>> {
+    let document = read(text, schema)?;
+    geometry::build_symbol(
+        document.schematic.symbol.as_ref(),
+        &document.schematic.ports,
+        document.schematic.ports_range,
+    )
 }
 
 /// The declarations of the file of `inputs` in its variant, or its errors,
 /// each at its place, in the order of the text: those of reading and
 /// typing, which every variant has; else every `require` that fails, with
 /// the errors of the formulas that they read; else those of the variant's
-/// switches, formulas and paths, with those of its drawing and its module's
-/// checks where its switches say which entries exist; else those of a
-/// declaration that the vocabulary refuses.
+/// switches, formulas and paths, with those of its drawing (or geometry
+/// connectivity, without requiring child symbols) and its module's checks
+/// where its switches say which entries exist; else those of a declaration
+/// that the vocabulary refuses.
 pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> {
     let document = read(&inputs.text, &inputs.schema)?;
     let schematic = &document.schematic;
     let evaluated = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
-    let drawn = evaluated
-        .present
-        .as_ref()
-        .map(|present| module::draw(&inputs.text, schematic, present, &inputs.children));
+    let drawn = evaluated.present.as_ref().map(|present| {
+        if schematic.drawing.is_some() {
+            module::draw(&inputs.text, schematic, present, &inputs.children)
+        } else {
+            geometry::resolve_geometry_connectivity(inputs, schematic, present)
+        }
+    });
     let (present, variant, pins) = match (evaluated.present, evaluated.variant, drawn) {
         (Some(present), Ok(variant), Some(Ok(pins))) => (present, variant, pins),
         (_, variant, drawn) => {
@@ -152,6 +222,57 @@ pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> 
         failures: Vec::new(),
     }
     .declarations(inputs, schematic, &present, &variant, &pins)
+}
+
+/// Like [`declare`], and also resolves the block's full schematic picture
+/// ([`Scene`], including picture checks and style notes) and its own
+/// [`Symbol`]. For legacy ASCII `drawing` files, returns an empty
+/// `Scene::default()` alongside the block's [`Symbol`].
+pub fn declare_with_scene(inputs: &Inputs) -> Result<DeclaredScene, Vec<Diagnostic>> {
+    let document = read(&inputs.text, &inputs.schema)?;
+    let schematic = &document.schematic;
+    let symbol = geometry::build_symbol(
+        schematic.symbol.as_ref(),
+        &schematic.ports,
+        schematic.ports_range,
+    )?;
+    let evaluated = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
+    let sizes_opt = evaluated.variant.as_ref().ok().map(|v| v.sizes.as_slice());
+    let drawn = evaluated.present.as_ref().map(|present| {
+        if schematic.drawing.is_some() {
+            module::draw(&inputs.text, schematic, present, &inputs.children)
+                .map(|pins| (pins, Scene::default()))
+        } else {
+            geometry::resolve_geometry_scene(inputs, schematic, present, sizes_opt)
+        }
+    });
+    let (present, variant, (pins, scene)) = match (evaluated.present, evaluated.variant, drawn) {
+        (Some(present), Ok(variant), Some(Ok(pair))) => (present, variant, pair),
+        (_, variant, drawn) => {
+            let mut failures: Vec<Diagnostic> = variant
+                .err()
+                .into_iter()
+                .chain(drawn.and_then(Result::err))
+                .flatten()
+                .collect();
+            assert!(
+                !failures.is_empty(),
+                "a variant whose switches leave an entry unknown has a switch that failed"
+            );
+            failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
+            return Err(failures);
+        }
+    };
+    let declarations = Writer {
+        text: &inputs.text,
+        failures: Vec::new(),
+    }
+    .declarations(inputs, schematic, &present, &variant, &pins)?;
+    Ok(DeclaredScene {
+        declarations,
+        scene,
+        symbol,
+    })
 }
 
 /// The declarations' writer: the file's text, which places are in, and the

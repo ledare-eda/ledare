@@ -24,6 +24,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use circuit_rust_proto::ledare::port as circuit_port;
 use formulas::read::Host;
 use formulas::types::FormulaType;
 use formulas::{Diagnostic, Expr, Holds, Type, Typer};
@@ -32,8 +33,8 @@ use ruff_python_ast::{Expr as Py, ExprCall, Number, PySourceType, Stmt, StringFl
 use ruff_python_parser::{Mode, parse_unchecked_source};
 use ruff_text_size::{Ranged, TextRange};
 use schematic_words::{
-    COPIES, DEVICE_WORDS, DUMMY_SWITCH_SIZE, EDGES, GroupWord, Keyword, Name, PORT_WORDS, PortWord,
-    PresetWord, SIZE, SizeDefault, SizeRefused,
+    COPIES, DEVICE_WORDS, DUMMY_SWITCH_SIZE, DeviceWord, EDGES, GroupWord, Keyword, Name, Net,
+    PORT_WORDS, PortWord, PresetWord, SIZE, SizeDefault, SizeRefused,
 };
 
 use crate::document::*;
@@ -90,8 +91,13 @@ fn calls(words: impl Iterator<Item = &'static str>) -> Vec<String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Position {
     Ports,
+    Symbol,
     Sheets,
     Parts,
+    Wires,
+    WireSteps,
+    Labels,
+    DrawnPins,
     Intents,
     Requires,
 }
@@ -105,8 +111,16 @@ impl Position {
     fn takes(self, word: Word) -> bool {
         match self {
             Position::Ports => matches!(word, Word::Port(_)),
+            Position::Symbol => matches!(
+                word,
+                Word::SymbolBox | Word::SymbolTriangle | Word::SymbolTrapezoid | Word::SymbolDrawn
+            ),
             Position::Sheets => matches!(word, Word::Sheet),
             Position::Parts => matches!(word, Word::Device(_) | Word::Instance),
+            Position::Wires => matches!(word, Word::Wire),
+            Position::WireSteps => matches!(word, Word::PortRef | Word::TrackX | Word::TrackY),
+            Position::Labels => matches!(word, Word::Label),
+            Position::DrawnPins => matches!(word, Word::SymbolPin),
             Position::Intents => {
                 matches!(word, Word::Intent(_) | Word::Group(_) | Word::PresetMatch)
             }
@@ -121,11 +135,23 @@ impl Position {
                 "`ports` takes a port's word: {}",
                 listed(&calls(PORT_WORDS.iter().map(|w| w.word)), "or")
             ),
+            Position::Symbol => "`symbol` takes `box(...)`, `triangle(...)`, `trapezoid(...)` or \
+                                 `drawn(...)`"
+                .to_string(),
             Position::Sheets => format!("a list of sheets holds `sheet(...)` alone: {DRAWING}"),
             Position::Parts => format!(
                 "a part in `parts` is a device's word, {}, or `instance(...)`",
                 listed(&calls(DEVICE_WORDS.iter().map(|w| w.word)), "or")
             ),
+            Position::Wires => "`wires` takes `wire(...)`".to_string(),
+            Position::WireSteps => {
+                "a wire step is `\"Part.pin\"`, `port(\"name\")`, `(x, y)`, `x(n)` or `y(n)`"
+                    .to_string()
+            }
+            Position::Labels => "`labels` takes `label(...)`".to_string(),
+            Position::DrawnPins => {
+                "`drawn`'s `pins` values take `pin((x, y), \"dir\")`".to_string()
+            }
             Position::Intents => "`intents` takes an intent's word, as `mirrored(...)`, \
                                   `precise_match(...)`, `preset_match(...)` or \
                                   `common_centroid(...)`"
@@ -229,6 +255,11 @@ struct Reader<'t> {
     /// Each port's name and where it is first stated, whether or not the
     /// rest of its call reads.
     port_names: BTreeMap<String, u32>,
+    /// Each read port's word by name, used to refuse `side` on `supply`/`ground`
+    /// labels immediately during `read`.
+    port_roles: BTreeMap<String, &'static PortWord>,
+    /// Whether the `schematic(...)` call states a legacy ASCII `drawing`.
+    has_drawing: bool,
     /// Each formula bound at the top, by name, where the reader checks: what
     /// a `when`'s switches are read for.
     bound: BTreeMap<String, Node>,
@@ -250,6 +281,8 @@ impl<'t> Reader<'t> {
             used: BTreeSet::new(),
             unbound: Vec::new(),
             port_names: BTreeMap::new(),
+            port_roles: BTreeMap::new(),
+            has_drawing: false,
             bound: BTreeMap::new(),
             holds: Holds::default(),
         }
@@ -855,6 +888,21 @@ impl<'t> Reader<'t> {
                      script",
                 );
                 ok = false;
+            } else if name == "at" && self.has_drawing && PortWord::named(word).is_some() {
+                self.error(
+                    at,
+                    "a port takes `at` in geometry form only, not beside `drawing`",
+                );
+                ok = false;
+            } else if self.has_drawing
+                && matches!(name, "at" | "flip" | "turn")
+                && (DeviceWord::named(word).is_some() || word == "instance")
+            {
+                self.error(
+                    at,
+                    format!("a part takes `{name}` in geometry form only, not beside `drawing`"),
+                );
+                ok = false;
             } else if sig.positional.contains(&name) {
                 self.error(
                     at,
@@ -947,8 +995,11 @@ impl<'t> Reader<'t> {
             positional: &[],
             keywords: vec![
                 ("ports", true),
-                ("drawing", true),
+                ("symbol", false),
+                ("drawing", false),
                 ("parts", true),
+                ("wires", false),
+                ("labels", false),
                 ("intents", false),
                 ("requires", false),
             ],
@@ -956,17 +1007,57 @@ impl<'t> Reader<'t> {
             doc: true,
         };
         let args = self.bind(call, "schematic", &sig)?;
+        self.has_drawing = args.keyword("drawing").is_some();
+
         let ports_expr = args.required("ports");
+        let diags_before_ports = self.diagnostics.len();
         let ports = self.each(Some(ports_expr), "`ports`", |r, e| r.port(e));
-        let drawing = self.drawing(args.required("drawing"));
+        let ports_ok = self.diagnostics.len() == diags_before_ports;
+
+        let symbol = match args.keyword("symbol") {
+            None | Some(Py::NoneLiteral(_)) => Some(None),
+            Some(expr) => self.block_symbol(expr, &ports, ports_ok).map(Some),
+        };
+
+        let drawing = match args.keyword("drawing") {
+            None => Some(None),
+            Some(expr) => self.drawing(expr).map(Some),
+        };
+
         let parts = self.parts(args.required("parts"));
+
+        let (wires, labels) = if self.has_drawing {
+            if let Some(expr) = args.keyword("wires") {
+                self.error(
+                    span(expr.range()),
+                    "a schematic states either `drawing` or geometry (`at`, `wires`, `labels`), \
+                     never both",
+                );
+            }
+            if let Some(expr) = args.keyword("labels") {
+                self.error(
+                    span(expr.range()),
+                    "a schematic states either `drawing` or geometry (`at`, `wires`, `labels`), \
+                     never both",
+                );
+            }
+            (Vec::new(), Vec::new())
+        } else {
+            let wires = self.each(args.keyword("wires"), "`wires`", |r, e| r.wire(e));
+            let labels = self.each(args.keyword("labels"), "`labels`", |r, e| r.label(e));
+            (wires, labels)
+        };
+
         let intents = self.each(args.keyword("intents"), "`intents`", |r, e| r.intent(e));
         let requires = self.each(args.keyword("requires"), "`requires`", |r, e| r.require(e));
         Some(Schematic {
             ports,
             ports_range: span(ports_expr.range()),
+            symbol: symbol?,
             drawing: drawing?,
             parts,
+            wires,
+            labels,
             intents,
             requires,
             doc: args.doc,
@@ -974,7 +1065,7 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// A port, `inp("a", edge = ...)`.
+    /// A port, `inp("a", edge = ..., at = ...)`.
     fn port(&mut self, expr: &Py) -> Option<Port> {
         let (call, word) = self.call_at(expr, Position::Ports)?;
         let Word::Port(port) = word else {
@@ -987,19 +1078,25 @@ impl<'t> Reader<'t> {
         {
             self.port_once(literal.value.to_str(), span(call.range()));
         }
+        let mut kw = keywords(port.keywords());
+        if !self.has_drawing {
+            kw.push(("at", false));
+        }
         let sig = Sig {
             positional: &["name"],
-            keywords: keywords(port.keywords()),
+            keywords: kw,
             when: false,
             doc: true,
         };
         let args = self.bind(call, port.word, &sig)?;
         let name = self.string(args.positional[0], "a port's name");
-        if self.checking
-            && let Some(name) = &name
-            && let Err(refused) = Name::port(&name.value)
-        {
-            self.error(name.range, refused.to_string());
+        if let Some(name) = &name {
+            self.port_roles.entry(name.value.clone()).or_insert(port);
+            if self.checking
+                && let Err(refused) = Name::port(&name.value)
+            {
+                self.error(name.range, refused.to_string());
+            }
         }
         let table = port.keywords();
         let edge = match args.keyword("edge") {
@@ -1029,14 +1126,649 @@ impl<'t> Reader<'t> {
             ),
         };
         let no_connect = self.bool_or_default(&args, table, "no_connect");
+        let at = match args.keyword("at") {
+            None => Some(None),
+            Some(expr) => self.port_at(expr),
+        };
         Some(Port {
             word: port,
             name: name?,
             edge: edge?,
             complement: complement?,
             no_connect: no_connect?,
+            at: at?,
             doc: args.doc,
             range: args.range,
+        })
+    }
+
+    /// A 32-bit integer literal, optionally refusing negatives when checking.
+    fn i32_literal(&mut self, expr: &Py, what: &str, allow_negative: bool) -> Option<Spanned<i32>> {
+        let range = span(expr.range());
+        let (number, negative) = match expr {
+            Py::NumberLiteral(number) => (number, false),
+            Py::UnaryOp(unary) if unary.op == UnaryOp::USub => match &*unary.operand {
+                Py::NumberLiteral(number) => (number, true),
+                _ => return self.fail(range, format!("{what} is an integer literal")),
+            },
+            _ => return self.fail(range, format!("{what} is an integer literal")),
+        };
+        let Number::Int(int) = &number.value else {
+            return self.fail(range, format!("{what} is an integer literal"));
+        };
+        let value = if negative {
+            int.as_u64()
+                .and_then(|magnitude| 0i64.checked_sub_unsigned(magnitude))
+        } else {
+            int.as_i64()
+        };
+        let Some(value) = value.and_then(|v| i32::try_from(v).ok()) else {
+            return self.fail(
+                range,
+                format!("{what} is out of range for a 32-bit integer"),
+            );
+        };
+        if self.checking && !allow_negative && value < 0 {
+            return self.fail(range, format!("{what} must be non-negative, got {value}"));
+        }
+        Some(Spanned { value, range })
+    }
+
+    /// An integer grid point `(x, y)`.
+    fn point(&mut self, expr: &Py, what: &str, allow_negative: bool) -> Option<Point> {
+        let range = span(expr.range());
+        let Py::Tuple(tuple) = expr else {
+            return self.fail(range, format!("{what} is an integer pair, `(x, y)`"));
+        };
+        if tuple.elts.len() != 2 {
+            return self.fail(range, format!("{what} is an integer pair, `(x, y)`"));
+        }
+        let x = self.i32_literal(&tuple.elts[0], what, allow_negative);
+        let y = self.i32_literal(&tuple.elts[1], what, allow_negative);
+        Some(Point {
+            x: x?.value,
+            y: y?.value,
+            range,
+        })
+    }
+
+    /// A pin reference `"Part.pin"`.
+    fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
+        let s = self.string(expr, what)?;
+        let mut parts = s.value.split('.');
+        let (Some(part), Some(pin), None) = (parts.next(), parts.next(), parts.next()) else {
+            return self.fail(
+                s.range,
+                format!(
+                    "{what} is a pin reference `\"Part.pin\"`, got {}",
+                    formulas::print::quote(&s.value)
+                ),
+            );
+        };
+        if part.is_empty() || pin.is_empty() {
+            return self.fail(
+                s.range,
+                format!(
+                    "{what} is a pin reference `\"Part.pin\"`, got {}",
+                    formulas::print::quote(&s.value)
+                ),
+            );
+        }
+        if self.checking {
+            if let Err(refused) = Name::part(part) {
+                return self.fail(
+                    s.range,
+                    format!("{what}: invalid part name `{part}`: {refused}"),
+                );
+            }
+            if let Err(refused) = Name::port(pin) {
+                return self.fail(
+                    s.range,
+                    format!("{what}: invalid pin name `{pin}`: {refused}"),
+                );
+            }
+        }
+        Some(PinRef {
+            part: part.to_string(),
+            pin: pin.to_string(),
+            range: s.range,
+        })
+    }
+
+    /// A port's `at` keyword: `None`, `(x, y)`, or `"Part.pin"`.
+    fn port_at(&mut self, expr: &Py) -> Option<Option<PortAt>> {
+        match expr {
+            Py::NoneLiteral(_) => Some(None),
+            Py::Tuple(_) => self
+                .point(expr, "`at`", false)
+                .map(|pt| Some(PortAt::Point(pt))),
+            Py::StringLiteral(_) => self.pin_ref(expr, "`at`").map(|pin| Some(PortAt::Pin(pin))),
+            other => self.fail(span(other.range()), "`at` is `(x, y)` or `\"Part.pin\"`"),
+        }
+    }
+
+    /// Reads `at`, optional `flip` (default `False`), and optional `turn`
+    /// (default `0`, in `{0, 90, 180, 270}`) in geometry form, or returns
+    /// `Some(None)` in ASCII `drawing` form.
+    fn placement(&mut self, args: &Args) -> Option<Option<Placement>> {
+        if self.has_drawing {
+            return Some(None);
+        }
+        let at = self.point(args.required("at"), &args.what("at"), false);
+        let flip = match args.keyword("flip") {
+            None => Some(false),
+            Some(expr) => self.bool(expr, &args.what("flip")),
+        };
+        let turn = match args.keyword("turn") {
+            None => Some(0),
+            Some(expr) => {
+                let value = self.i32_literal(expr, &args.what("turn"), true);
+                match value {
+                    Some(v) if matches!(v.value, 0 | 90 | 180 | 270) => Some(v.value),
+                    Some(v) => self.fail(
+                        v.range,
+                        format!("`turn` is {}: expected 0, 90, 180 or 270", v.value),
+                    ),
+                    None => None,
+                }
+            }
+        };
+        Some(Some(Placement {
+            at: at?,
+            flip: flip?,
+            turn: turn?,
+        }))
+    }
+
+    /// A wire statement, `wire(net, steps, when = ..., doc = ...)`.
+    fn wire(&mut self, expr: &Py) -> Option<Wire> {
+        let read = self.wire_call(expr);
+        self.holds = Holds::default();
+        read
+    }
+
+    fn wire_call(&mut self, expr: &Py) -> Option<Wire> {
+        let (call, _) = self.call_at(expr, Position::Wires)?;
+        let sig = Sig {
+            positional: &["net", "steps"],
+            keywords: Vec::new(),
+            when: true,
+            doc: true,
+        };
+        let args = self.bind(call, "wire", &sig)?;
+        let net = self.string(args.positional[0], "`wire`'s `net`");
+        if self.checking
+            && let Some(net) = &net
+            && let Err(refused) = Net::new(&net.value)
+        {
+            self.error(net.range, refused.to_string());
+        }
+        let steps_expr = args.positional[1];
+        let steps_range = span(steps_expr.range());
+        let steps = match steps_expr {
+            Py::List(list) => {
+                let mut steps = Vec::with_capacity(list.elts.len());
+                let mut ok = true;
+                for element in &list.elts {
+                    match self.wire_step(element) {
+                        Some(step) => steps.push(step),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some(steps)
+            }
+            other => self.fail(
+                span(other.range()),
+                "`wire`'s `steps` is a list of wire steps, `[...]`",
+            ),
+        };
+        Some(Wire {
+            net: net?,
+            steps: steps?,
+            steps_range,
+            when: args.when,
+            doc: args.doc,
+            range: args.range,
+        })
+    }
+
+    fn wire_step(&mut self, expr: &Py) -> Option<WireStep> {
+        match expr {
+            Py::StringLiteral(_) => self.pin_ref(expr, "a wire step").map(WireStep::Pin),
+            Py::Tuple(_) => self.point(expr, "a wire step", false).map(WireStep::Point),
+            Py::Call(_) => {
+                let (call, word) = self.call_at(expr, Position::WireSteps)?;
+                match word {
+                    Word::PortRef => {
+                        let sig = Sig {
+                            positional: &["name"],
+                            keywords: Vec::new(),
+                            when: false,
+                            doc: false,
+                        };
+                        let args = self.bind(call, "port", &sig)?;
+                        let name = self.string(args.positional[0], "`port`'s `name`")?;
+                        if self.checking
+                            && let Err(refused) = Name::port(&name.value)
+                        {
+                            self.error(name.range, refused.to_string());
+                        }
+                        Some(WireStep::Port(name, args.range))
+                    }
+                    Word::TrackX => {
+                        let sig = Sig {
+                            positional: &["coord"],
+                            keywords: Vec::new(),
+                            when: false,
+                            doc: false,
+                        };
+                        let args = self.bind(call, "x", &sig)?;
+                        let val =
+                            self.i32_literal(args.positional[0], "`x`'s coordinate", false)?;
+                        Some(WireStep::X(val, args.range))
+                    }
+                    Word::TrackY => {
+                        let sig = Sig {
+                            positional: &["coord"],
+                            keywords: Vec::new(),
+                            when: false,
+                            doc: false,
+                        };
+                        let args = self.bind(call, "y", &sig)?;
+                        let val =
+                            self.i32_literal(args.positional[0], "`y`'s coordinate", false)?;
+                        Some(WireStep::Y(val, args.range))
+                    }
+                    _ => unreachable!("`WireSteps` accepts `port`, `x` and `y` alone"),
+                }
+            }
+            other => self.fail(span(other.range()), Position::WireSteps.description()),
+        }
+    }
+
+    /// A label statement, `label(net, at = ..., side = ..., when = ..., doc = ...)`.
+    fn label(&mut self, expr: &Py) -> Option<Label> {
+        let read = self.label_call(expr);
+        self.holds = Holds::default();
+        read
+    }
+
+    fn label_call(&mut self, expr: &Py) -> Option<Label> {
+        let (call, _) = self.call_at(expr, Position::Labels)?;
+        let sig = Sig {
+            positional: &["net"],
+            keywords: vec![("at", true), ("side", false)],
+            when: true,
+            doc: true,
+        };
+        let args = self.bind(call, "label", &sig)?;
+        let net = self.string(args.positional[0], "`label`'s `net`");
+        if self.checking
+            && let Some(net) = &net
+            && let Err(refused) = Net::new(&net.value)
+        {
+            self.error(net.range, refused.to_string());
+        }
+        let at_expr = args.required("at");
+        let at = match at_expr {
+            Py::StringLiteral(_) => self.pin_ref(at_expr, "`label`'s `at`").map(LabelAt::Pin),
+            Py::Tuple(_) => self
+                .point(at_expr, "`label`'s `at`", false)
+                .map(LabelAt::Point),
+            other => self.fail(
+                span(other.range()),
+                "`label`'s `at` is `\"Part.pin\"` or `(x, y)`",
+            ),
+        };
+        let side = match args.keyword("side") {
+            None | Some(Py::NoneLiteral(_)) => Some(None),
+            Some(expr) => {
+                let s = self.string(expr, "`label`'s `side`");
+                match s {
+                    None => None,
+                    Some(s) => match LabelSide::parse(&s.value) {
+                        Some(parsed) => {
+                            if self.checking
+                                && let Some(net) = &net
+                                && let Some(port_word) = self.port_roles.get(&net.value)
+                                && matches!(
+                                    port_word.role,
+                                    circuit_port::Role::SUPPLY | circuit_port::Role::GROUND
+                                )
+                            {
+                                let role = if port_word.role == circuit_port::Role::SUPPLY {
+                                    "supply"
+                                } else {
+                                    "ground"
+                                };
+                                self.error(
+                                    s.range,
+                                    format!(
+                                        "label for {role} net `{}` takes no `side`: it is always \
+                                         drawn upright",
+                                        net.value
+                                    ),
+                                );
+                                None
+                            } else {
+                                Some(Some(Spanned {
+                                    value: parsed,
+                                    range: s.range,
+                                }))
+                            }
+                        }
+                        None => self.fail(
+                            s.range,
+                            format!(
+                                "`label`'s `side` is {}: expected `\"top\"`, `\"bottom\"`, \
+                                 `\"left\"` or `\"right\"`",
+                                formulas::print::quote(&s.value)
+                            ),
+                        ),
+                    },
+                }
+            }
+        };
+        Some(Label {
+            net: net?,
+            at: at?,
+            side: side?,
+            when: args.when,
+            doc: args.doc,
+            range: args.range,
+        })
+    }
+
+    /// A block symbol: `box(...)`, `triangle(...)`, `trapezoid(...)`, or
+    /// `drawn(...)`. Validated eagerly against `ports` when `self.checking &&
+    /// ports_ok`.
+    fn block_symbol(&mut self, expr: &Py, ports: &[Port], ports_ok: bool) -> Option<BlockSymbol> {
+        let (call, word) = self.call_at(expr, Position::Symbol)?;
+        let symbol = match word {
+            Word::SymbolBox => self.outline_symbol(call, OutlineKind::Box)?,
+            Word::SymbolTriangle => self.outline_symbol(call, OutlineKind::Triangle)?,
+            Word::SymbolTrapezoid => self.outline_symbol(call, OutlineKind::Trapezoid)?,
+            Word::SymbolDrawn => self.drawn_symbol(call)?,
+            _ => unreachable!("`Symbol` takes `box`, `triangle`, `trapezoid` or `drawn` alone"),
+        };
+        if self.checking
+            && ports_ok
+            && let Err(diagnostics) =
+                crate::geometry::build_symbol(Some(&symbol), ports, symbol.range())
+        {
+            self.diagnostics.extend(diagnostics);
+            return None;
+        }
+        Some(symbol)
+    }
+
+    fn outline_symbol(&mut self, call: &ExprCall, kind: OutlineKind) -> Option<BlockSymbol> {
+        let sig = Sig {
+            positional: &[],
+            keywords: vec![
+                ("left", false),
+                ("right", false),
+                ("top", false),
+                ("bottom", false),
+                ("size", false),
+                ("names", false),
+                ("label", false),
+                ("art", false),
+            ],
+            when: false,
+            doc: false,
+        };
+        let args = self.bind(call, kind.word(), &sig)?;
+        let left = self.outline_slots(args.keyword("left"), &args.what("left"));
+        let right = self.outline_slots(args.keyword("right"), &args.what("right"));
+        let top = self.outline_slots(args.keyword("top"), &args.what("top"));
+        let bottom = self.outline_slots(args.keyword("bottom"), &args.what("bottom"));
+        let size = match args.keyword("size") {
+            None | Some(Py::NoneLiteral(_)) => Some(None),
+            Some(expr) => self.point(expr, &args.what("size"), false).map(|pt| {
+                Some(Spanned {
+                    value: (pt.x, pt.y),
+                    range: pt.range,
+                })
+            }),
+        };
+        let names = match args.keyword("names") {
+            None | Some(Py::NoneLiteral(_)) => Some(Vec::new()),
+            Some(expr) => self.outline_names(expr, &args.what("names")),
+        };
+        let label = match args.keyword("label") {
+            None | Some(Py::NoneLiteral(_)) => Some(None),
+            Some(expr) => self.string(expr, &args.what("label")).map(Some),
+        };
+        let art = match args.keyword("art") {
+            None | Some(Py::NoneLiteral(_)) => Some(None),
+            Some(expr) => self.art_string(expr, &args.what("art")).map(Some),
+        };
+        Some(BlockSymbol::Outline(OutlineSymbol {
+            kind,
+            left: left?,
+            right: right?,
+            top: top?,
+            bottom: bottom?,
+            size: size?,
+            names: names?,
+            label: label?,
+            art: art?,
+            range: args.range,
+        }))
+    }
+
+    fn outline_slots(&mut self, expr: Option<&Py>, what: &str) -> Option<Vec<OutlineSlot>> {
+        let Some(expr) = expr else {
+            return Some(Vec::new());
+        };
+        if matches!(expr, Py::NoneLiteral(_)) {
+            return Some(Vec::new());
+        }
+        let Py::List(list) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("{what} is a list of port names or `None`, `[\"a\", None, \"b\"]`"),
+            );
+        };
+        let mut slots = Vec::with_capacity(list.elts.len());
+        let mut ok = true;
+        for element in &list.elts {
+            match element {
+                Py::NoneLiteral(_) => slots.push(OutlineSlot {
+                    port: None,
+                    range: span(element.range()),
+                }),
+                Py::StringLiteral(_) => match self.string(element, what) {
+                    Some(name) => slots.push(OutlineSlot {
+                        port: Some(name.value),
+                        range: name.range,
+                    }),
+                    None => ok = false,
+                },
+                other => {
+                    self.error(
+                        span(other.range()),
+                        format!("{what} entries are port name strings or `None`"),
+                    );
+                    ok = false;
+                }
+            }
+        }
+        ok.then_some(slots)
+    }
+
+    fn outline_names(
+        &mut self,
+        expr: &Py,
+        what: &str,
+    ) -> Option<Vec<(Spanned<String>, Spanned<String>)>> {
+        let Py::Dict(dict) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("{what} is a dict from port name to display text, `{{\"inp\": \"+\"}}`"),
+            );
+        };
+        let mut entries = Vec::with_capacity(dict.items.len());
+        let mut seen = BTreeSet::new();
+        let mut ok = true;
+        for item in &dict.items {
+            let Some(key) = &item.key else {
+                self.error(
+                    span(item.value.range()),
+                    "`**` is outside the format: write each entry",
+                );
+                ok = false;
+                continue;
+            };
+            let k = self.string(key, what);
+            let v = self.string(&item.value, what);
+            match (k, v) {
+                (Some(k), Some(v)) => {
+                    if !seen.insert(k.value.clone()) {
+                        self.error(
+                            k.range,
+                            format!("{what} names port `{}` more than once", k.value),
+                        );
+                        ok = false;
+                    } else {
+                        entries.push((k, v));
+                    }
+                }
+                _ => ok = false,
+            }
+        }
+        ok.then_some(entries)
+    }
+
+    fn drawn_symbol(&mut self, call: &ExprCall) -> Option<BlockSymbol> {
+        let sig = Sig {
+            positional: &[],
+            keywords: vec![("box", true), ("pins", true), ("art", true)],
+            when: false,
+            doc: false,
+        };
+        let args = self.bind(call, "drawn", &sig)?;
+        let box_expr = args.required("box");
+        let box_range = span(box_expr.range());
+        let box_corners = match box_expr {
+            Py::Tuple(tuple) if tuple.elts.len() == 2 => {
+                let min = self.point(&tuple.elts[0], "`drawn`'s `box`", true);
+                let max = self.point(&tuple.elts[1], "`drawn`'s `box`", true);
+                match (min, max) {
+                    (Some(min), Some(max)) => Some((min, max)),
+                    _ => None,
+                }
+            }
+            other => self.fail(
+                span(other.range()),
+                "`drawn`'s `box` is a pair of grid corners, `((x1, y1), (x2, y2))`",
+            ),
+        };
+        let pins = self.drawn_pins(args.required("pins"));
+        let art = self.art_string(args.required("art"), "`drawn`'s `art`");
+        let (box_min, box_max) = box_corners?;
+        Some(BlockSymbol::Drawn(DrawnSymbol {
+            box_min,
+            box_max,
+            box_range,
+            pins: pins?,
+            art: art?,
+            range: args.range,
+        }))
+    }
+
+    fn drawn_pins(&mut self, expr: &Py) -> Option<Vec<DrawnPin>> {
+        let Py::Dict(dict) = expr else {
+            return self.fail(
+                span(expr.range()),
+                "`drawn`'s `pins` is a dict `{\"a\": pin((x, y), \"left\"), ...}`",
+            );
+        };
+        let mut pins = Vec::with_capacity(dict.items.len());
+        let mut seen = BTreeSet::new();
+        let mut ok = true;
+        for item in &dict.items {
+            let Some(key) = &item.key else {
+                self.error(
+                    span(item.value.range()),
+                    "`**` is outside the format: write each pin",
+                );
+                ok = false;
+                continue;
+            };
+            let name = self.string(key, "`drawn`'s pin name");
+            let pin_call = self.call_at(&item.value, Position::DrawnPins);
+            let parsed_pin = pin_call.and_then(|(call, _)| {
+                let sig = Sig {
+                    positional: &["at", "direction"],
+                    keywords: Vec::new(),
+                    when: false,
+                    doc: false,
+                };
+                let args = self.bind(call, "pin", &sig)?;
+                let at = self.point(args.positional[0], "`pin`'s coordinate", true);
+                let dir = self.string(args.positional[1], "`pin`'s direction");
+                Some((at?, dir?))
+            });
+            match (name, parsed_pin) {
+                (Some(name), Some((at, direction))) => {
+                    if !seen.insert(name.value.clone()) {
+                        self.error(
+                            name.range,
+                            format!("`drawn`'s `pins` names `{}` more than once", name.value),
+                        );
+                        ok = false;
+                    } else {
+                        let range =
+                            Span::new(span(key.range()).start, span(item.value.range()).end);
+                        pins.push(DrawnPin {
+                            name,
+                            at,
+                            direction,
+                            range,
+                        });
+                    }
+                }
+                _ => ok = false,
+            }
+        }
+        ok.then_some(pins)
+    }
+
+    /// Reads SVG artwork text from a single-quoted or triple-quoted (raw or
+    /// regular) string literal, dedenting triple-quoted blocks so formatting
+    /// round-trips losslessly.
+    fn art_string(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
+        let Py::StringLiteral(literal) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("{what} is a string literal, `r\"\"\"...\"\"\"` or `\"...\"`"),
+            );
+        };
+        if literal.value.is_implicit_concatenated() {
+            return self.fail(
+                span(literal.range),
+                "strings written side by side: a string is one literal, never broken",
+            );
+        }
+        let part = literal.value.iter().next().expect("a string has a part");
+        let written = &self.text[literal.range.start().to_usize()..literal.range.end().to_usize()];
+        if surrogate_escape(written) {
+            return self.fail(
+                span(literal.range),
+                "an escape of a lone surrogate, `\\ud800` to `\\udfff`, which a string can't hold",
+            );
+        }
+        let raw = literal.value.to_str();
+        let value = if part.flags.is_triple_quoted() {
+            dedent_art(raw)
+        } else {
+            raw.to_string()
+        };
+        Some(Spanned {
+            value,
+            range: span(literal.range),
         })
     }
 
@@ -1123,11 +1855,12 @@ impl<'t> Reader<'t> {
             {
                 self.error(name.range, refused.to_string());
             }
-            if let Some((kind, when, doc)) = read {
+            if let Some((kind, placement, when, doc)) = read {
                 parts.push(Part {
                     range: Span::new(span(key.range()).start, span(item.value.range()).end),
                     name,
                     kind,
+                    placement,
                     when,
                     doc,
                 });
@@ -1136,9 +1869,18 @@ impl<'t> Reader<'t> {
         parts
     }
 
-    /// A part's call, `nmos(...)` or `instance(...)`, its `when` and its
-    /// doc.
-    fn part(&mut self, expr: &Py) -> Option<(PartKind, Option<When>, Option<Spanned<String>>)> {
+    /// A part's call, `nmos(...)` or `instance(...)`, its placement, its
+    /// `when` and its doc.
+    #[allow(clippy::type_complexity)]
+    fn part(
+        &mut self,
+        expr: &Py,
+    ) -> Option<(
+        PartKind,
+        Option<Placement>,
+        Option<When>,
+        Option<Spanned<String>>,
+    )> {
         let (call, word) = self.call_at(expr, Position::Parts)?;
         match word {
             Word::Device(device) => self.device(call, device),
@@ -1148,17 +1890,28 @@ impl<'t> Reader<'t> {
     }
 
     /// A device, `nmos("core", size = p().input)`.
+    #[allow(clippy::type_complexity)]
     fn device(
         &mut self,
         call: &ExprCall,
         word: &'static DeviceWord,
-    ) -> Option<(PartKind, Option<When>, Option<Spanned<String>>)> {
+    ) -> Option<(
+        PartKind,
+        Option<Placement>,
+        Option<When>,
+        Option<Spanned<String>>,
+    )> {
         let mut known: Vec<(&'static str, bool)> = word
             .sizes
             .iter()
             .map(|size| (size.size.keyword(), false))
             .collect();
         known.extend(word.by_size.iter().map(|keyword| (keyword.name, false)));
+        if !self.has_drawing {
+            known.push(("at", true));
+            known.push(("flip", false));
+            known.push(("turn", false));
+        }
         let sig = Sig {
             positional: &["class"],
             keywords: known,
@@ -1249,13 +2002,14 @@ impl<'t> Reader<'t> {
             }
             ok.then_some(Sizing::Keywords(given))
         };
+        let placement = self.placement(&args);
         let device = Device {
             word,
             class: class?,
             sizing: sizing?,
             range: args.range,
         };
-        Some((PartKind::Device(device), args.when, args.doc))
+        Some((PartKind::Device(device), placement?, args.when, args.doc))
     }
 
     /// A dummy switch's size, `dummy_switch_size(p().switch, ratio)`, at a
@@ -1281,13 +2035,25 @@ impl<'t> Reader<'t> {
     }
 
     /// An instance of a child, `instance(child("field"))`.
+    #[allow(clippy::type_complexity)]
     fn instance(
         &mut self,
         call: &ExprCall,
-    ) -> Option<(PartKind, Option<When>, Option<Spanned<String>>)> {
+    ) -> Option<(
+        PartKind,
+        Option<Placement>,
+        Option<When>,
+        Option<Spanned<String>>,
+    )> {
+        let mut known = Vec::new();
+        if !self.has_drawing {
+            known.push(("at", true));
+            known.push(("flip", false));
+            known.push(("turn", false));
+        }
         let sig = Sig {
             positional: &["child"],
-            keywords: Vec::new(),
+            keywords: known,
             when: true,
             doc: true,
         };
@@ -1308,12 +2074,18 @@ impl<'t> Reader<'t> {
             doc: false,
         };
         let child_args = self.bind(child_call, "child", &child_sig)?;
-        let field = self.string(child_args.positional[0], "a child's field")?;
+        let field = self.string(child_args.positional[0], "a child's field");
+        let placement = self.placement(&args);
         let instance = Instance {
-            child: field,
+            child: field?,
             range: args.range,
         };
-        Some((PartKind::Instance(instance), args.when, args.doc))
+        Some((
+            PartKind::Instance(instance),
+            placement?,
+            args.when,
+            args.doc,
+        ))
     }
 
     /// An intent, `mirrored("M1", "M2")`.
@@ -1702,4 +2474,41 @@ fn surrogate_escape(written: &str) -> bool {
         }
     }
     false
+}
+
+/// Strips leading/trailing blank lines and common leading indentation from a
+/// triple-quoted SVG artwork string so formatted `r"""..."""` blocks round-trip
+/// losslessly.
+fn dedent_art(raw: &str) -> String {
+    let normalized = raw.replace("\r\n", "\n");
+    let lines: Vec<&str> = normalized.split('\n').collect();
+    let Some(start) = lines.iter().position(|line| !line.trim().is_empty()) else {
+        return String::new();
+    };
+    let end = lines
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+        .expect("start found a non-empty line");
+    let slice = &lines[start..=end];
+    let min_indent = slice
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            line.bytes()
+                .take_while(|b| *b == b' ' || *b == b'\t')
+                .count()
+        })
+        .min()
+        .unwrap_or(0);
+    slice
+        .iter()
+        .map(|line| {
+            if line.trim().is_empty() {
+                ""
+            } else {
+                &line[min_indent..]
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

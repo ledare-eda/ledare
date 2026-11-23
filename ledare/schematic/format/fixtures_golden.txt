@@ -713,16 +713,13 @@ schematic(
 schematic_keywords.schi:1:1: `schematic` takes `ports = `, which is left out
 schematic(
 ^^^^^^^^^^
-schematic_keywords.schi:1:1: `schematic` takes `drawing = `, which is left out
-schematic(
-^^^^^^^^^^
 schematic_keywords.schi:1:1: `schematic` takes `parts = `, which is left out
 schematic(
 ^^^^^^^^^^
 schematic_keywords.schi:2:5: `schematic` takes no argument by position
     [inp("a")],
     ^^^^^^^^^^
-schematic_keywords.schi:3:5: `schematic` takes no `sheets`: its keywords are `ports`, `drawing`, `parts`, `intents`, `requires` and `doc`
+schematic_keywords.schi:3:5: `schematic` takes no `sheets`: its keywords are `ports`, `symbol`, `drawing`, `parts`, `wires`, `labels`, `intents`, `requires` and `doc`
     sheets = [],
     ^^^^^^^^^^^
 schematic_keywords.schi:4:11: a blank `doc`: a doc describes its entry, as a docstring does: write it, or leave `doc` out
@@ -928,9 +925,9 @@ schematic(
 ^^^^^^^^^^
 
 == unknown_words.schi
-unknown_words.schi:2:14: unknown word `port`
+unknown_words.schi:2:14: `port(...)` can't stand here: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
     ports = [port("a"), ground("vss")],
-             ^^^^
+             ^^^^^^^^^
 unknown_words.schi:3:15: a sheet stands in a list of sheets: `drawing = [sheet(r"""..."""), ...]`
     drawing = sheet(r"""
               ^^^^^^^^^^

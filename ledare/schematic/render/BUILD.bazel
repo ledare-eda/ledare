@@ -24,6 +24,7 @@ rust_binary(
     deps = [
         ":svg",
         "//ledare/schematic/geometry:scene_rust_proto",
+        "//ledare/schematic/geometry:symbol_rust_proto",
         "@crates//:buffa",
     ],
 )

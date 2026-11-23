@@ -23,6 +23,8 @@ rust_library(
     srcs = [
         "declare.rs",
         "document.rs",
+        "geometry.rs",
+        "geometry_tests.rs",
         "lib.rs",
         "module.rs",
         "paths.rs",
@@ -43,6 +45,7 @@ rust_library(
         "//ledare/file_format/drawing",
         "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
+        "//ledare/schematic/geometry",
         "//ledare/schematic/parser",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/schematic/words:schematic_words",
@@ -55,11 +58,11 @@ rust_library(
 )
 
 # The front end's program: writes a variant's declarations, a binary
-# ledare.procedural.Declarations, of a `.schi` file, or prints its errors
-# at their places and exits 1; exits 2 where its inputs don't read. Its
-# arguments are the scripts' host's, script_declarations', so that the
-# build's action and the generator of a script run either program the same
-# way (schi_declarations.rs).
+# ledare.procedural.Declarations, of a `.schi` file (and optionally its Scene
+# and Symbol), or prints its errors at their places and exits 1; exits 2 where
+# its inputs don't read. Its required flags are the scripts' host's,
+# script_declarations', so that the build's action and the generator of a script
+# run either program the same way (schi_declarations.rs).
 rust_binary(
     name = "schi_declarations",
     srcs = ["schi_declarations.rs"],
@@ -77,6 +80,41 @@ rust_binary(
 rust_binary(
     name = "schi_fmt",
     srcs = ["schi_fmt.rs"],
+    deps = [":format"],
+)
+
+# Converts a legacy ASCII `drawing` `.schi` file into a valid geometry `.schi`
+# starting point (schi_convert.rs).
+rust_binary(
+    name = "schi_convert",
+    srcs = ["schi_convert.rs"],
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Prints a geometry `.schi` file's resolved symbol, ports, parts, and wire
+# bends, working even when wires fail checks (schi_places.rs).
+rust_binary(
+    name = "schi_places",
+    srcs = ["schi_places.rs"],
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Shifts page coordinates `>= from` on `--axis=x|y` by `--by=<int>` in a
+# geometry `.schi` file and outputs canonically formatted `.schi`
+# (schi_shift.rs).
+rust_binary(
+    name = "schi_shift",
+    srcs = ["schi_shift.rs"],
     deps = [":format"],
 )
 
@@ -279,6 +317,7 @@ rust_test(
     ],
     use_libtest_harness = False,
     deps = [
+        ":format",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
