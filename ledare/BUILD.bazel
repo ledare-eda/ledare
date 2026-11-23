@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
@@ -16,6 +17,7 @@ package_group(
 )
 
 exports_files([
+    "block_attributes.bzl",
     "block_info.bzl",
     "single_cpu.bzl",
     "layout_file.bzl",
@@ -267,6 +269,12 @@ buffa_rust_library(
 # as layout_file.bzl's check gives it to `ledare_block`
 # (layout_file_bzl_test.bzl).
 layout_file_bzl_test_suite(name = "layout_file_bzl")
+
+# What a block's or a variant's BUILD file fails to load with, of its
+# attributes keyed by process and of a parent's children, as
+# block_attributes.bzl's checks give it to `ledare_block` and
+# `ledare_variant` (block_attributes_bzl_test.bzl).
+block_attributes_bzl_test_suite(name = "block_attributes_bzl")
 
 # A parent's child, as BUILD passes it to the merger and the children test.
 # Its use, which the children test alone reads, is children.py's, so that

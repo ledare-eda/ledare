@@ -14,6 +14,7 @@ load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
 load("//ledare/tables:tables.bzl", "ledare_table")
+load(":block_attributes.bzl", "children_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
 load(":dependency_test.bzl", "no_dependency_test")
 load(":layout_file.bzl", "layout_problem")
@@ -1960,50 +1961,6 @@ _spec_arguments = rule(
     },
 )
 
-def _processes(name, attributes, variant = False):
-    """The processes of a block or a variant, from its attributes.
-
-    It checks the attributes that are keyed by process first.
-    `attributes` is a dict from each attribute's name to its value:
-    `parameters_files` and `parameters`, whose keys are a block's
-    processes, in the order of `parameters_files`, and `requirements_files`
-    and `requirements`; a variant's processes are
-    the keys of all four, in that order. Each key must be a PDK of
-    Ledare's, and each value of `parameters` and `requirements` a dict.
-    """
-    for attribute in ("parameters", "requirements"):
-        inline = attributes.get(attribute, {})
-        if type(inline) != "dict":
-            fail("%s: %s's %s is a %s, not a dict from PDK name to a dict of values" % (attribute, name, attribute, type(inline)))
-        for pdk, values in inline.items():
-            if type(values) != "dict":
-                fail("%s: %s's %s on %s is a %s, not a dict of values" % (attribute, name, attribute, pdk, type(values)))
-
-    # A misspelled PDK would be a process of its own, and the one meant
-    # would keep its file's values.
-    for attribute, by_pdk in attributes.items():
-        for pdk in by_pdk:
-            if pdk not in PDKS:
-                fail("%s: %s names %s, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % (attribute, name, pdk, ", ".join(PDKS)))
-
-    # A variant's are the keys of its dictionaries, each one of its
-    # block's, which its rules check.
-    if variant:
-        processes = []
-        for attribute in ("parameters_files", "parameters", "requirements_files", "requirements"):
-            processes += [pdk for pdk in attributes[attribute] if pdk not in processes]
-        if not processes:
-            fail("%s names no process: a variant's processes are the keys of its parameters_files, parameters, requirements_files and requirements, where {} keeps a process as its block has it" % name)
-        return processes
-
-    # The PDKs, which the parameters and requirements name, in the order of
-    # `parameters_files`.
-    parameters_files = attributes["parameters_files"]
-    processes = list(parameters_files) + [pdk for pdk in attributes["parameters"] if pdk not in parameters_files]
-    if not processes:
-        fail("%s has no parameters on any PDK: parameters_files and parameters are empty" % name)
-    return processes
-
 def _children_cells(children):
     """The children's `name_cells` targets, which give their cells to a parent.
 
@@ -2057,14 +2014,6 @@ def _children_circuits(children):
         label = native.package_relative_label(child)
         found.append(label.same_package_label(label.name + "_schematic_circuits"))
     return _distinct(found)
-
-def _check_children(name, children):
-    """Fails unless `children` maps fields to targets, one target a field."""
-    if type(children) != "dict":
-        fail("children: %s's children is a %s, not a dict from a field of its parameters to a block's target" % (name, type(children)))
-    for field, target in children.items():
-        if type(field) != "string" or type(target) != "string":
-            fail("children: %s's children maps %r to %r: a field of its parameters, a message, is filled in by one block's target, its label" % (name, field, target))
 
 def _label_texts(targets):
     """`targets`, a dict from a key to a label, each label as one text.
@@ -3013,13 +2962,18 @@ def ledare_block(
         deeper, naming the depth that it needs; only with a stick diagram's
         or a procedural layout's `layout`.
     """
-    processes = _processes(name, {
+    of_processes = processes_of(name, {
         "parameters": parameters,
         "parameters_files": parameters_files,
         "requirements": requirements,
         "requirements_files": requirements_files,
     })
-    _check_children(name, children)
+    if of_processes.problem:
+        fail(of_processes.problem)
+    processes = of_processes.processes
+    problem = children_problem(name, children)
+    if problem:
+        fail(problem)
 
     # Its schematic, a file or Python's, never both: a schematic file's
     # generator is the module that the build writes from it, `<stem>.py`,
@@ -3596,12 +3550,15 @@ def ledare_variant(
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
     if type(has_layout) != "bool":
         fail("has_layout: %s's has_layout is a %s, not whether its block has a layout, True or False" % (name, type(has_layout)))
-    processes = _processes(name, {
+    of_processes = processes_of(name, {
         "parameters": parameters,
         "parameters_files": parameters_files,
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
+    if of_processes.problem:
+        fail(of_processes.problem)
+    processes = of_processes.processes
     _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated)
     check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
