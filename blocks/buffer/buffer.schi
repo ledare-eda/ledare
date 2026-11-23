@@ -1,19 +1,42 @@
 schematic(
     ports = [
-        inp("a"),
-        out("y"),
+        inp("a", at = (4, 9)),
+        out("y", at = (26, 9)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-    X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
-           |                     |
-           *--------[mid]--------*
-""",
+    symbol = drawn(
+        box = ((-3, -2), (3, 2)),
+        pins = {
+            "a": pin((-3, 0), "left"),
+            "y": pin((3, 0), "right"),
+            "vdd": pin((0, -2), "up"),
+            "vss": pin((0, 2), "down"),
+        },
+        art = r"""
+            <polygon points="-2,-2 -2,2 2,0" class="outline"/>
+            <line x1="-3" y1="0" x2="-2" y2="0" class="pin"/>
+            <line x1="2" y1="0" x2="3" y2="0" class="pin"/>
+            <line x1="0" y1="-2" x2="0" y2="-1" class="pin"/>
+            <line x1="0" y1="1" x2="0" y2="2" class="pin"/>
+        """,
+    ),
     parts = {
-        "X1": instance(child("first")),
-        "X2": instance(child("second")),
+        "X1": instance(child("first"), at = (10, 9)),
+        "X2": instance(child("second"), at = (20, 9)),
     },
+    wires = [
+        wire("vdd", ["X1.vdd", y(4), "X2.vdd"]),
+        wire("a", [port("a"), "X1.a"]),
+        wire("mid", ["X1.y", "X2.a"]),
+        wire("y", ["X2.y", port("y")]),
+        wire("vss", ["X1.vss", y(13), "X2.vss"]),
+    ],
+    labels = [
+        label("vdd", at = (15, 4)),
+        label("mid", at = (15, 9), side = "top"),
+        label("vss", at = (15, 13)),
+    ],
     doc = """
         A buffer: two inverters in a chain.
 
