@@ -5424,46 +5424,47 @@ connection by one, but on the nets that the block states keep single cuts and at
 the vias that it names, and keeps one cut only where its solve finds no room;
 and it draws as many cuts as fit where a via's shapes hold more, within the pin
 that holds the via where one does, placed by the redundant cuts' check's rule
-and by no order of the graph's.** The redundant cuts hold every connection to
-two cuts (verification.md, "The redundant cuts hold every connection to two cuts
-..."), and the lowering makes room for the second by default, so that a single
-via is a choice that a block states (`single_cuts`, lowering.md, "Single cuts"),
-never what the routing left. Its single-cut pass solves the graph first with
-every via at one cut's room, proving nothing of what it would draw ("A clearance
-proof is sought only where ..."), which finds the vias whose cut a connection
-has alone (`cut_connections.connections`, as the check reads one), but on the
-nets stated whole and at the vias that a statement names (`at`, `stated_vias`):
-it refuses a name of its graph's that isn't a via, a via that isn't on the
-statement's nets, and one whose mirror image among those vias, by the groups of
-"A via's group follows from the IR by a fixed rule, ...", isn't named too, and
-records the cuts that the named vias draw, by their owner, for the check
-(`Cell.named_cuts`), `finish` refusing a name that no lowering that drew found.
-The single-cut pass reads the discovery problem's bounds ("The lowering's input,
-the IR and the statements, ..."), every gap at least the least that placement
-gives it with no statement, with the rules between frames' shapes, and no
-statement of a gap: so which vias are choices is the IR's and the statements'
-that change the problem (`single_cuts`), never a gap statement's, as the pins'
-guarantee asks. Each such via is then a choice of the one solve, with its group:
-room for two cuts side by side along x, along y, or one cut's
-(`via_choices::cut_choices`), each option's pads sized for it at every cut of
-the via's stack that a connection has alone (`via_rows::two_cuts`), so that the
-solve keeps each option's pads apart from everything as it keeps any pad, and
-takes the fewest connections by one cut first ("The lowering's objective is
-lexicographic: ..."). An option whose pads a native pin's window or the native
-metal in an access's lane can't hold is out before the solve, and a choice whose
-every option is out is an error naming what rules each out, never a room without
-its bounds. A via of two cuts that lands on a rail stands at the rail's middle
-across it, as its one cut's pad, which filled the rail, did, so that images that
-no correspondence pairs stand alike. `cut_choices("heuristic")` narrows each
-group by the heuristic's rule ("The lowering's objective is lexicographic: ...",
-the line ends); `two_cuts(at, along=...)` states a room. The connections by one
-cut that the solve counted must be the drawn layout's (`check_single_cuts`). The
-cuts drawn where a via's shapes hold more stand within the shapes of its net
-that its one cut lands on, and at a pin whose metal holds the via, a passive
-row's or a cell's terminal or a row of cells' rail pin (`Rows::within`), within
-that pin's window as the rows moved it alone, every cut and its enclosure by the
-pin's layer, where that layer is one of the first cut's conductors, the via's
-bottom or the metal right above the cut, the other conductor as at any via
+and by no order of the graph's, the vias that a correspondence pairs as many as
+each of them keeps.** The redundant cuts hold every connection to two cuts
+(verification.md, "The redundant cuts hold every connection to two cuts ..."),
+and the lowering makes room for the second by default, so that a single via is a
+choice that a block states (`single_cuts`, lowering.md, "Single cuts"), never
+what the routing left. Its single-cut pass solves the graph first with every via
+at one cut's room, proving nothing of what it would draw ("A clearance proof is
+sought only where ..."), which finds the vias whose cut a connection has alone
+(`cut_connections.connections`, as the check reads one), but on the nets stated
+whole and at the vias that a statement names (`at`, `stated_vias`): it refuses a
+name of its graph's that isn't a via, a via that isn't on the statement's nets,
+and one whose mirror image among those vias, by the groups of "A via's group
+follows from the IR by a fixed rule, ...", isn't named too, and records the cuts
+that the named vias draw, by their owner, for the check (`Cell.named_cuts`),
+`finish` refusing a name that no lowering that drew found. The single-cut pass
+reads the discovery problem's bounds ("The lowering's input, the IR and the
+statements, ..."), every gap at least the least that placement gives it with no
+statement, with the rules between frames' shapes, and no statement of a gap: so
+which vias are choices is the IR's and the statements' that change the problem
+(`single_cuts`), never a gap statement's, as the pins' guarantee asks. Each such
+via is then a choice of the one solve, with its group: room for two cuts side by
+side along x, along y, or one cut's (`via_choices::cut_choices`), each option's
+pads sized for it at every cut of the via's stack that a connection has alone
+(`via_rows::two_cuts`), so that the solve keeps each option's pads apart from
+everything as it keeps any pad, and takes the fewest connections by one cut
+first ("The lowering's objective is lexicographic: ..."). An option whose pads a
+native pin's window or the native metal in an access's lane can't hold is out
+before the solve, and a choice whose every option is out is an error naming what
+rules each out, never a room without its bounds. A via of two cuts that lands on
+a rail stands at the rail's middle across it, as its one cut's pad, which filled
+the rail, did, so that images that no correspondence pairs stand alike.
+`cut_choices("heuristic")` narrows each group by the heuristic's rule ("The
+lowering's objective is lexicographic: ...", the line ends);
+`two_cuts(at, along=...)` states a room. The connections by one cut that the
+solve counted must be the drawn layout's (`check_single_cuts`). The cuts drawn
+where a via's shapes hold more stand within the shapes of its net that its one
+cut lands on, and at a pin whose metal holds the via, a passive row's or a
+cell's terminal or a row of cells' rail pin (`Rows::within`), within that pin's
+window as the rows moved it alone, every cut and its enclosure by the pin's
+layer, where that layer is one of the first cut's conductors, the via's bottom
+or the metal right above the cut, the other conductor as at any via
 (`cuts::pin_windows`): a child's metal of the net beside its pin is the child's,
 and the solve held the via's pad within the pin (stick_format.md, "Rows of
 cells"); where two don't fit there, the solved cut stays. A stacked via whose
@@ -5917,18 +5918,28 @@ slack is odd, and cuts placed from that cut outward; and where neither holds
 two, the two free places furthest apart. Mirror images of the shapes give mirror
 images of the cuts, but for a via whose shapes are their own mirror image where
 no two such cuts fit, which takes cuts that aren't, up to a pitch from their
-images (!310 gives the figures). Contacts' vias of one net whose cuts land on
-one shape below and one above, two accesses on one head under one track, share
-it, each filling its side of the line halfway between their one cuts; two vias
-whose cuts would still come within the space keep their one cut. An access's
-landing keeps the layer's space from native metal of its net that it overlaps
-across its lane by less than the layer's least width, as from another net's
-(`unjoinable`): no fill could join the two there. What making room cost each
-block, and the vias left at one cut and why, is the merge request's (!325).
-*Rejected:* "a second cut fits", one cut where the shapes hold one, as !310 drew
-it (the routing's least-width crossings, almost every routing via, stayed single
-with no complaint: the reason for two by default); the pads grown into free
-space, nothing moved (the same single vias wherever the neighbours leave no free
+images (!310 gives the figures). The vias that the graph's correspondences pair,
+transitively, as for their rooms (`via_choices::mirror_groups`), keep one count:
+after the fill, and after each later step that may leave one fewer (the matched
+metal, the joins and the shields below), each that keeps more than another of
+its group loses its furthest cuts from its one cut, those as far alike, until
+none does (`cuts::thinned_together`). So images whose cuts were images lose
+images, and where one keeps its one cut, so do the others, as each would that
+kept one alone, never a failure; a room of two that the solve chose is neither
+thinned nor counted. Thinned alone, two images with unlike neighbours would keep
+unlike counts, which only the symmetry test would find; no layout had such a
+pair, and none moved. Contacts' vias of one net whose cuts land on one shape
+below and one above, two accesses on one head under one track, share it, each
+filling its side of the line halfway between their one cuts; two vias whose cuts
+would still come within the space keep their one cut. An access's landing keeps
+the layer's space from native metal of its net that it overlaps across its lane
+by less than the layer's least width, as from another net's (`unjoinable`): no
+fill could join the two there. What making room cost each block, and the vias
+left at one cut and why, is the merge request's (!325). *Rejected:* "a second
+cut fits", one cut where the shapes hold one, as !310 drew it (the routing's
+least-width crossings, almost every routing via, stayed single with no
+complaint: the reason for two by default); the pads grown into free space,
+nothing moved (the same single vias wherever the neighbours leave no free
 space); three rules for the axis, one per layout, the smallest that adds no
 matching shortfall, as the measurement before this change chose (a choice per
 layout, not per via, and mirror images that no correspondence pairs went unlike,
@@ -5945,7 +5956,12 @@ via's two cuts' pads left free across a rail that its one cut's pad filled (two
 tap rows' landings that no correspondence pairs stood alike rather than as each
 other's images, and the rows that the room derives off theirs, on the mirror
 bank on gf180mcuD); the cuts as regions of the via before the first solve (where
-a via stands, and what stands beside it, are the solve's).
+a via stands, and what stands beside it, are the solve's); of images' counts,
+thinning until the kept cuts are images, or drawing one image's cuts at the
+others (a via whose shapes are their own image takes cuts that aren't, above, so
+such images would lose cuts that they keep alike today), and a crossing's or an
+envelope's vias thinned together too (they choose their rooms together, but
+aren't images of each other).
 
 **A via's group follows from the IR by a fixed rule, its members choosing their
 cuts' room alike: mirror images that a correspondence pairs, a crossing's two
@@ -6036,14 +6052,15 @@ pins that the rows mark as a matched device's metal (`NativeRows.matched`):
   drawn space where no `least_spaces` statement covers the two (`cuts::space`,
   `spacings::asked`), the largest; where it doesn't, the cuts furthest from the
   one cut go, as many as stand as far, so that mirror images stay mirror images,
-  until it does or one is left, which stays; two nets' such metal nearer than
-  that space keep their one cut each; metal of its net nearer than the space, or
-  the wide metal's, is joined to it across their common extent where the net's
-  metal doesn't cover that gap already (`joined`), a notch that the proof
-  doesn't cover, and where a join would be narrower than the layer's least
-  width, or would leave a gap beside metal of the net that nothing joins, the
-  via keeps its one cut (`unjoined`), as where its metal comes too near another
-  net's;
+  until it does or one is left, which stays, and the vias that a correspondence
+  pairs with it keep no more ("The lowering makes room for a second cut ...");
+  two nets' such metal nearer than that space keep their one cut each; metal of
+  its net nearer than the space, or the wide metal's, is joined to it across
+  their common extent where the net's metal doesn't cover that gap already
+  (`joined`), a notch that the proof doesn't cover, and where a join would be
+  narrower than the layer's least width, or would leave a gap beside metal of
+  the net that nothing joins, the via keeps its one cut (`unjoined`), as where
+  its metal comes too near another net's;
 - the whole drawing, every via's cuts, its metal and the joins, keeps the
   layout's shields as the shapes kept them, adding no problem to what their
   check finds without it (`cuts::Shields`), every shape of a shield's net taken

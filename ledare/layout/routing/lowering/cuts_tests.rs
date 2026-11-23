@@ -235,6 +235,7 @@ fn contact_input(lines: &[Vec<String>]) -> ContactInput {
     let mut base = Vec::new();
     let mut around: Ordered<String, Around> = Ordered::new();
     let mut shields = Vec::new();
+    let mut correspondences: Vec<request_testing::graph::Correspondence> = Vec::new();
     let mut drawn = false;
     for words in lines {
         let rest = &words[1..];
@@ -335,6 +336,35 @@ fn contact_input(lines: &[Vec<String>]) -> ContactInput {
                 net: rest[0].clone(),
                 by: rest[1].clone(),
             }),
+            // A pair of a correspondence, by its name, its transform and
+            // the pair's two nodes; the cuts read no centre.
+            "pair" => {
+                use request_testing::graph::correspondence::Transform;
+                let transform = match rest[1].as_str() {
+                    "x" => Transform::MIRROR_X,
+                    "y" => Transform::MIRROR_Y,
+                    "turn" => Transform::HALF_TURN,
+                    other => panic!("no transform {other}"),
+                };
+                let at = match correspondences.iter().position(|c| c.name == rest[0]) {
+                    Some(at) => at,
+                    None => {
+                        correspondences.push(request_testing::graph::Correspondence {
+                            name: rest[0].clone(),
+                            transform: buffa::EnumValue::from(transform),
+                            ..Default::default()
+                        });
+                        correspondences.len() - 1
+                    }
+                };
+                correspondences[at]
+                    .pairs
+                    .push(request_testing::graph::Pair {
+                        first: rest[2].clone(),
+                        second: rest[3].clone(),
+                        ..Default::default()
+                    });
+            }
             "drawn" => drawn = true,
             other => panic!("unknown line {other}"),
         }
@@ -343,6 +373,7 @@ fn contact_input(lines: &[Vec<String>]) -> ContactInput {
     let graph = Graph {
         nodes,
         accesses,
+        correspondences,
         ..Default::default()
     };
     // The layout's drawn space between any two nets, which no statement
@@ -449,10 +480,21 @@ fn input(text: &str) -> ContactInput {
 }
 
 fn named_input(name: &str) -> ContactInput {
-    let (_, lines) = cases(CONTACT_CASES)
+    named_input_with(name, "")
+}
+
+/// The case named `name` with the lines of `more` after its own, as a via's
+/// image and the `pair` that makes it one.
+fn named_input_with(name: &str, more: &str) -> ContactInput {
+    let (_, mut lines) = cases(CONTACT_CASES)
         .into_iter()
         .find(|(n, _)| n == name)
         .unwrap_or_else(|| panic!("no contact input {name}"));
+    lines.extend(
+        more.lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| line.split_whitespace().map(String::from).collect()),
+    );
     contact_input(&lines)
 }
 

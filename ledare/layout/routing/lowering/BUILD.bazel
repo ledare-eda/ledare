@@ -2519,9 +2519,10 @@ native_clippy(
 # The realization's cuts: the first vias above a matched device's metal and
 # how their first cut's conductors enclose it (`matched_vias`), which the
 # assembly reads; and each via's first cut, as many as fit, after the
-# solve, with the metal that encloses a matched via's cuts by the PDK's
-# figure (`contact_cuts`; decisions/routing.md, "A matched
-# device's first vias, ..."), the crate `cuts`.
+# solve, mirror images that a correspondence pairs as many as each keeps,
+# with the metal that encloses a matched via's cuts by the PDK's figure
+# (`contact_cuts`; decisions/routing.md, "A matched device's first vias,
+# ..."), the crate `cuts`.
 rust_library(
     name = "cuts_rust",
     srcs = [
@@ -2540,6 +2541,7 @@ rust_library(
         ":request_rust",
         ":shapes_rust",
         ":spacings_rust",
+        ":via_choices_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",

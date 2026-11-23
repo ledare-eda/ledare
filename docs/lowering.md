@@ -236,8 +236,12 @@ under a track that runs along a matched head on gf180mcuD, 0.46 um tall, holds
 two or more; a track of the least width crossing a strap holds one, which stays
 where it was, as does a cut that lands on no native metal. Two accesses of one
 net on one head under one track share it, each filling its side of the line
-halfway between them, whatever their order in the graph. The cuts add no metal,
-so the orders and the proof are unchanged.
+halfway between them, whatever their order in the graph. Vias that a
+correspondence pairs keep as many cuts each as the most crowded of them, each
+losing its furthest cuts from its one cut, so that one that keeps its one cut
+leaves its images theirs (decisions/routing.md, "The lowering makes room for a
+second cut ..."). The cuts add no metal, so the orders and the proof are
+unchanged.
 
 ## Orders, withins and correspondences
 
