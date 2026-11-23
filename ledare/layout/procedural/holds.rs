@@ -47,7 +47,7 @@ use statements::{Stated, Value as Written, Written as Statement};
 use crate::handles::{handle, thing_of};
 use crate::host::Layout;
 use crate::recorder::{Goes, Recorder};
-use crate::routing::{free, metal, placed_row, rank, rows_placed, thing_among, two};
+use crate::routing::{free, metal, new_name, placed_row, rank, rows_placed, thing_among, two};
 use crate::stating::state;
 use crate::things::{Kind, Thing, origin};
 use crate::words::layout_call;
@@ -276,7 +276,9 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     /// "left" or "right", where it names one; or where `points`, its
     /// points, a via's or a junction's, a segment's two ends', its wire and
     /// pads free to stand past the edges by up to half their width. Named
-    /// and labelled by its text.
+    /// `name` and labelled `label`, which the lowering's reasons give it, as
+    /// a diagram's within carries its statement's text, each else by its
+    /// text.
     fn within<'v>(
         #[starlark(require = pos)] item: Value<'v>,
         #[starlark(require = pos)] object: Value<'v>,
@@ -285,7 +287,12 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "within")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "within", &keywords, &["end", "layers", "points"])?;
+        known_keywords(
+            &call,
+            "within",
+            &keywords,
+            &["end", "layers", "points", "name", "label"],
+        )?;
         let points = match keywords.given("points") {
             None => false,
             Some(value) => bool_of(&call, "points", value)?,
@@ -371,17 +378,35 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
             text.push_str(", points = True");
         }
         text.push(')');
+        let label = match keywords.given("label") {
+            None => text.clone(),
+            Some(value) => {
+                let wanted = "how the lowering's reasons name the within, a str of one character \
+                              or more, or None for its text";
+                let label = str_of(&call, "label", value, wanted)?;
+                if label.is_empty() {
+                    return Err(call.fail(format!("`label` is \"\": {wanted}")));
+                }
+                label.to_string()
+            }
+        };
         let layout = Layout::of(call.host);
         let mut recorder = layout.recorder.borrow_mut();
-        free(&call, &recorder.routing, &text, ", a within's by its text,")?;
+        let name = match keywords.given("name") {
+            None => {
+                free(&call, &recorder.routing, &text, ", a within's by its text,")?;
+                text
+            }
+            Some(value) => new_name(&call, &recorder.routing, value, "within")?,
+        };
         let routing = &mut recorder.routing;
         routing.graph.withins.push(Within {
-            name: text.clone(),
+            name: name.clone(),
             item: item.name.clone(),
             object: object.name.clone(),
             end: EnumValue::from(end),
             layers: layers.clone(),
-            label: text.clone(),
+            label,
             points,
             ..Default::default()
         });
@@ -400,8 +425,8 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
             "the hold of `{}` within `{}`{on}{how}, as `within` states it",
             item.name, object.name
         );
-        routing.withins.push(origin(&text, &call.place, &what));
-        routing.names.insert(text, call.place.clone());
+        routing.withins.push(origin(&name, &call.place, &what));
+        routing.names.insert(name, call.place.clone());
         Ok(Value::new_none())
     }
 

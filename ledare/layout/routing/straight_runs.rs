@@ -9,6 +9,11 @@
 //! are found ([`stated_width`]), which the lowering's crate `widths` and
 //! Stick's expansion apply alike.
 //!
+//! A landing between two vias (`Via.on`) stands on the run that joins them
+//! ([`track`]), which the lowering reads (`graph_rows::tracks`) and the
+//! procedural layouts' host holds a script's landings to after its run, so
+//! that the two refuse the same landings, in the same words.
+//!
 //! A perpendicular branch or via may use an interior point. Ambiguous
 //! forks along the same direction stop a run. Endpoint spelling doesn't
 //! determine physical direction: a segment that runs left or down is
@@ -16,7 +21,7 @@
 //! found. Each run comes in the graph's order of its first segment, so that
 //! what follows the runs' order doesn't follow names.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::segment::Direction;
@@ -130,6 +135,84 @@ pub fn runs<'a>(
         return Err(Error::Cycle);
     }
     Ok(found)
+}
+
+/// `segments`' straight runs ([`runs`]), each its segments in order along
+/// it, as it holds them, turned to run right or up ([`as_run`]).
+pub fn chained<'a>(
+    segments: &[Segment],
+    alias: impl Fn(&str) -> Option<&'a str>,
+) -> Result<Vec<Vec<Segment>>, Error> {
+    Ok(runs(segments, alias)?
+        .into_iter()
+        .map(|run| run.into_iter().map(|i| as_run(&segments[i])).collect())
+        .collect())
+}
+
+/// The track that a landing (`Via.on`) stands on: its straight run, or
+/// None for a track of one via, which no run joins; and its two ends, the
+/// left one first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub run: Option<Vec<Segment>>,
+    pub ends: (String, String),
+}
+
+/// The track of the landing `name`, a via from `bottom`, between `first`
+/// and `second`: the horizontal run of `runs`, as [`chained`] gives them,
+/// on `bottom` through both, by `alias` of their points, the two ordered
+/// along it, as the graph may name them either way round; or None where
+/// they are one via. Else the words of the lowering's LayoutError, as no
+/// run joins them.
+pub fn track<'a>(
+    name: &str,
+    bottom: &str,
+    (first, second): (&str, &str),
+    runs: &[Vec<Segment>],
+    alias: impl Fn(&str) -> &'a str,
+) -> Result<Track, String> {
+    let (mut first, mut last) = (first.to_string(), second.to_string());
+    if first == last {
+        return Ok(Track {
+            run: None,
+            ends: (first, last),
+        });
+    }
+    let ends: BTreeSet<&str> = [alias(&first), alias(&last)].into();
+    let run = runs.iter().find(|r| {
+        let through: BTreeSet<&str> = r
+            .iter()
+            .flat_map(|s| [alias(&s.start), alias(&s.end)])
+            .collect();
+        matches!(
+            r[0].direction.as_known(),
+            Some(Direction::RIGHT | Direction::LEFT)
+        ) && r[0].layer == bottom
+            && ends.is_subset(&through)
+    });
+    let Some(run) = run else {
+        return Err(format!(
+            "{name}: lands on a track of {bottom} from {first} to {last}, but no straight run \
+             of {bottom} joins them"
+        ));
+    };
+    // A run's segments run right, end to end ([`runs`]).
+    let along: Vec<&str> = std::iter::once(alias(&run[0].start))
+        .chain(run.iter().map(|s| alias(&s.end)))
+        .collect();
+    let at = |point: &str| {
+        along
+            .iter()
+            .position(|&p| p == alias(point))
+            .expect("an end along its run")
+    };
+    if at(&first) > at(&last) {
+        (first, last) = (last, first);
+    }
+    Ok(Track {
+        run: Some(run.clone()),
+        ends: (first, last),
+    })
 }
 
 #[cfg(test)]

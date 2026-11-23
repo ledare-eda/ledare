@@ -1,0 +1,266 @@
+use graph_rust_proto::ledare::routing::correspondence;
+
+use crate::run;
+use crate::testing::{ROWS, dac_inputs, error, inputs, program};
+
+/// The error of `routing`, after the rows that every test places, the
+/// pair's input gates, `inp` and `inn`, a junction `j`, two vias `a` and
+/// `b`, a stub between them and a boundary at each side edge, without its
+/// place.
+fn refusal(routing: &str) -> String {
+    let shown = error(&program(&format!(
+        "place_rows({ROWS})\n[inp] = gate(\"pair\", \"inp\")\n[inn] = gate(\"pair\", \"inn\")\n\
+         j = junction(\"j\", layer = \"m3\")\n\
+         a = via(\"a\", bottom = \"m2\", top = \"m3\")\n\
+         b = via(\"b\", bottom = \"m2\", top = \"m3\")\n\
+         stub = segment(\"stub\", a, b, layer = \"m3\", direction = \"right\")\n\
+         left = boundary(\"left\", layer = \"m3\", side = \"left\")\n\
+         right = boundary(\"right\", layer = \"m3\", side = \"right\")\n\
+         {routing}\n"
+    )));
+    shown
+        .split_once(": ")
+        .map_or(shown.clone(), |(_, message)| message.to_string())
+}
+
+#[test]
+fn a_correspondence_refuses_its_arguments_in_its_words() {
+    for (routing, message) in [
+        (
+            "correspondence(\"c\", [(a, b)], kind = \"turn\", about = (inp, inn))",
+            "`kind` is \"turn\": \"mirror_x\", \"mirror_y\" or \"half_turn\", Stick's words for \
+             symmetry",
+        ),
+        (
+            "correspondence(\"c\", (a, b), kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` is a tuple: a list of pairs, each a tuple of two nodes that are images, a \
+             node and itself for one on the centre, each a node of the graph, a terminal, a \
+             junction, a via or a boundary",
+        ),
+        (
+            "correspondence(\"c\", [a], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` holds a via: a list of pairs, each a tuple of two nodes that are images, a \
+             node and itself for one on the centre, each a node of the graph, a terminal, a \
+             junction, a via or a boundary",
+        ),
+        (
+            "correspondence(\"c\", [(a, stub)], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` is the segment `stub`: a list of pairs, each a tuple of two nodes that are \
+             images, a node and itself for one on the centre, each a node of the graph, a \
+             terminal, a junction, a via or a boundary",
+        ),
+        (
+            "correspondence(\"c\", [(left, j)], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` pairs `left` and `j`: a boundary's image under mirror_x is a boundary, at \
+             the edge that it mirrors to",
+        ),
+        (
+            "correspondence(\"c\", [(left, left)], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` pairs the boundaries `left`, at the left edge, and `left`, at the left \
+             edge: a boundary's image under mirror_x is at the right edge",
+        ),
+        (
+            "correspondence(\"c\", [(a, b), (b, a)], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` pairs `b` and `a` twice",
+        ),
+        (
+            "correspondence(\"c\", [(a, b)], kind = \"mirror_x\")",
+            "`correspondence` takes `about = `, which is left out: two terminals, a tuple, the \
+             centre of whose windows the pairs are images about, one terminal twice for its \
+             own centre",
+        ),
+        (
+            "correspondence(\"c\", [(a, b)], kind = \"mirror_x\", about = inp)",
+            "`about` is a terminal: two terminals, a tuple, the centre of whose windows the \
+             pairs are images about, one terminal twice for its own centre",
+        ),
+        (
+            "correspondence(\"c\", [(a, b)], kind = \"mirror_x\", about = (a, inn))",
+            "`about` is the via `a`: a terminal, of `terminal(...)`, `contacts(...)` or \
+             `gate(...)`",
+        ),
+        (
+            "correspondence(\"c\", [(a, b)], kind = \"mirror_y\", about = (inp, inn), free = \
+             [\"x\"])",
+            "`free` holds \"x\": mirror_y doesn't reflect x, so it has no centre on that axis",
+        ),
+        (
+            "correspondence(\"c\", [], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` holds none, and `unpaired` none: a correspondence pairs nodes, or lists \
+             the cells' pins that it gives no image, or both",
+        ),
+        (
+            "correspondence(\"c\", [(a, b)], kind = \"mirror_x\", about = (inp, inn), unpaired \
+             = [inp])",
+            "`unpaired` holds the terminal `pair.inp.gate.1`, at the rows' pin \
+             `pair.inp.gate.1`, which is no cell's pin: a list of terminals at rows of cells' \
+             pins, each of `contacts(...)` or `terminal(...)`, that the correspondence compares \
+             and gives no image, as the rows place a row's own contacts, which pair with \
+             nothing",
+        ),
+        (
+            "correspondence(\"stub\", [(a, b)], kind = \"mirror_x\", about = (inp, inn))",
+            "the name `stub` is given twice, first at line 8",
+        ),
+    ] {
+        assert_eq!(refusal(routing), message, "{routing}");
+    }
+}
+
+#[test]
+fn a_correspondence_pairs_existing_nodes_a_node_with_itself_among_them() {
+    // The pair's shared tail contact's via, on the axis, its own image, as
+    // Stick's `gates_facing_mirrored` pairs its shared via, about one
+    // terminal twice; and two vias of the outputs, each the other's image.
+    let text = program(&format!(
+        "place_rows({ROWS})\n\
+         [outn] = contacts(\"pair\", \"outn\")\n\
+         [outp] = contacts(\"pair\", \"outp\")\n\
+         n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
+         p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
+         j = junction(\"j\", layer = \"m2\")\n\
+         segment(\"w\", n.landing, j, layer = \"m2\", direction = \"right\")\n\
+         segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\")\n\
+         correspondence(\"outputs\", [(n.landing, p.landing), (j, j)], kind = \"mirror_x\", \
+         about = (outn, outp), free = [\"x\"])\n"
+    ));
+    let outputs = run(&inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let graph = outputs.expanded.graph.as_option().expect("a graph");
+    let [found] = &graph.correspondences[..] else {
+        panic!("{:?}", graph.correspondences);
+    };
+    assert_eq!(found.name, "outputs");
+    let pairs: Vec<(&str, &str)> = (found.pairs.iter())
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert_eq!(pairs, [("n.via", "p.via"), ("j", "j")]);
+    let about = found.about.as_option().expect("about");
+    assert_eq!(
+        (about.first.as_str(), about.second.as_str()),
+        ("pair.outn.sd.2", "pair.outp.sd.3")
+    );
+    assert_eq!(
+        found.transform.as_known(),
+        Some(correspondence::Transform::MIRROR_X)
+    );
+    assert_eq!(found.free.len(), 1);
+    let origin = (outputs.expanded.provenance.iter())
+        .find(|o| o.name == "outputs")
+        .expect("its provenance");
+    assert_eq!(
+        origin.what,
+        "the correspondence `outputs`, mirror_x of 2 pairs"
+    );
+    assert!(outputs.expanded.unpaired.is_empty());
+}
+
+#[test]
+fn a_correspondence_lists_a_cells_pin_without_an_image() {
+    // The comparator's pins of topp and topn, each landed on, and of topn,
+    // which a second correspondence lists as having no image, as Stick's expansion lists a row of cells'
+    // pin that a statement compares and finds no image of; and a
+    // correspondence of no pairs, which writes its unpaired pins alone.
+    let text = program(
+        "place_rows([cells(\"comparator\", \"XC\")])\n\
+         [p] = contacts(\"comparator\", \"topp\")\n\
+         [n] = contacts(\"comparator\", \"topn\")\n\
+         lp = land(\"lp\", p, top = \"m4\")\n\
+         ln = land(\"ln\", n, top = \"m4\")\n\
+         correspondence(\"tops\", [(lp, ln)], kind = \"mirror_x\", about = (p, n), unpaired = \
+         [])\n\
+         correspondence(\"alone\", [], kind = \"mirror_x\", unpaired = [n])\n",
+    );
+    let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let graph = outputs.expanded.graph.as_option().expect("a graph");
+    assert_eq!(
+        (graph.correspondences.iter())
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>(),
+        ["tops"]
+    );
+    let [unpaired] = &outputs.expanded.unpaired[..] else {
+        panic!("{:?}", outputs.expanded.unpaired);
+    };
+    assert_eq!(unpaired.contact, "comparator.XC.inn");
+    assert_eq!(unpaired.statement, "alone");
+    assert_eq!(unpaired.pin, "XC's pin inn, of \"topn\", in `comparator`");
+    // Taken at the call that made its terminal, and its statement's call.
+    let at = |needle: &str| u32::try_from(text.find(needle).expect("in the text")).expect("small");
+    assert_eq!(unpaired.start, at("contacts(\"comparator\", \"topn\")"));
+    assert_eq!(unpaired.statement_start, at("correspondence(\"alone\""));
+}
+
+#[test]
+fn a_correspondence_of_no_pairs_takes_no_centre() {
+    for (routing, message) in [
+        (
+            "correspondence(\"alone\", [], kind = \"mirror_x\", about = (p, p), unpaired = [p])",
+            "`about` is given, and `pairs` holds none: a correspondence of no pairs has no \
+             centre, as it writes the unpaired pins alone",
+        ),
+        (
+            "correspondence(\"alone\", [], kind = \"mirror_x\", free = [\"x\"], unpaired = [p])",
+            "`free` is given, and `pairs` holds none: a correspondence of no pairs has no centre \
+             to free",
+        ),
+        (
+            "correspondence(\"alone\", [], kind = \"mirror_x\", unpaired = [p, p])",
+            "`unpaired` holds the terminal `comparator.XC.inp` twice",
+        ),
+        (
+            "lp = land(\"lp\", p, top = \"m4\")\n\
+             correspondence(\"c\", [(lp, lp), (p, p)], kind = \"mirror_x\", about = (p, p), \
+             unpaired = [p])",
+            "`unpaired` holds the terminal `comparator.XC.inp`, which `pairs` pairs",
+        ),
+    ] {
+        let text = program(&format!(
+            "place_rows([cells(\"comparator\", \"XC\")])\n[p] = contacts(\"comparator\", \
+             \"topp\")\n{routing}\n"
+        ));
+        let shown = match run(&dac_inputs(&text)) {
+            Ok(_) => String::new(),
+            Err(errors) => errors[0].message.clone(),
+        };
+        assert_eq!(shown, message, "{routing}");
+    }
+}
+
+#[test]
+fn a_correspondence_pairs_terminals_only_at_their_mirror_places() {
+    // As the reviewer's off_axis: a gate strap of a frame paired with itself
+    // about a strap of another frame, which the rows place off that
+    // centre; and two terminals of rows of unlike heights paired across x.
+    let frames = "left = frame(\"left\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \
+                  \"vss\")])\n\
+                  right = frame(\"right\", [rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \
+                  \"down\")])\n\
+                  place_rows([left, right], align = \"bottom\")\n\
+                  [inp] = gate(\"pair\", \"inp\")\n\
+                  [inn] = gate(\"pair\", \"inn\")\n\
+                  [g] = gate(\"loads\", \"outn\")\n";
+    for (routing, words) in [
+        (
+            "correspondence(\"c\", [(g, g)], kind = \"mirror_x\", about = (inp, inp))",
+            "`pairs` pairs the terminals `loads.outn.gate.0`, at ",
+        ),
+        (
+            "correspondence(\"c\", [(g, inn)], kind = \"mirror_x\", about = (inp, inn))",
+            "`pairs` pairs the terminals `loads.outn.gate.0`, at ",
+        ),
+        (
+            "correspondence(\"c\", [(g, g)], kind = \"mirror_x\", about = (inp, g))",
+            "`about` is `pair.inp.gate.1`, at ",
+        ),
+    ] {
+        let shown = error(&program(&format!("{frames}{routing}\n")));
+        assert!(shown.contains(words), "{routing}\n{shown}");
+    }
+    // Free across x, its centre where the pairs put it, the strap may be its
+    // own image.
+    let shown = error(&program(&format!(
+        "{frames}correspondence(\"c\", [(g, g)], kind = \"mirror_x\", about = (inp, inp), free = \
+         [\"x\"])\n"
+    )));
+    assert!(!shown.contains("`pairs` pairs"), "{shown}");
+}

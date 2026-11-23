@@ -1,10 +1,11 @@
 //! A script's outputs as text, a line each, which the fixtures' golden
 //! file holds (proposals/done/procedural_layouts.md, "The crate and its
 //! program"): each row's declaration as the code that makes it, with its
-//! source, the frame's gaps, the meets between rows of cells and the
-//! groups of their instances whose fill exclusions merge; each statement
-//! that the rows draw by; each
-//! placed row and each of the rows' pins; and the `Expanded`, as its text's
+//! source, each frame's gaps, the gaps between frames and their alignment,
+//! the meets between rows of cells and the groups of their instances whose
+//! fill exclusions merge; each statement that the rows draw by; each placed
+//! frame, each placed row with its frame, and each of the rows' pins; and
+//! the `Expanded`, as its text's
 //! writer writes it (`expanded_text`), with each name's place.
 
 use std::fmt::Write;
@@ -64,6 +65,13 @@ pub fn describe(outputs: &Outputs, file: &str, text: &str) -> String {
             let _ = writeln!(out, "    gaps {}", gaps.join(", "));
         }
     }
+    if !outputs.declarations.gaps.is_empty() {
+        let gaps: Vec<String> = outputs.declarations.gaps.iter().map(gap_text).collect();
+        let _ = writeln!(out, "  gaps between frames {}", gaps.join(", "));
+    }
+    if let Some(align) = outputs.declarations.align.as_option() {
+        let _ = writeln!(out, "  align {}", value_of(Some(align)).repr());
+    }
     for meet in &outputs.declarations.meets {
         let _ = writeln!(
             out,
@@ -81,10 +89,24 @@ pub fn describe(outputs: &Outputs, file: &str, text: &str) -> String {
         let _ = writeln!(out, "  {}", expanded_text::statement_text(statement));
     }
     out.push_str("rows:\n");
-    for row in &outputs.rows.rows {
+    for frame in &outputs.rows.frames {
         let _ = writeln!(
             out,
-            "  row {:?} offset {} envelope {}",
+            "  frame {:?} offset {} envelope {}",
+            frame.name,
+            frame.offset,
+            rect_text(frame.envelope.as_option())
+        );
+    }
+    for row in &outputs.rows.rows {
+        let framed = if row.frame.is_empty() {
+            String::new()
+        } else {
+            format!(" in {:?}", row.frame)
+        };
+        let _ = writeln!(
+            out,
+            "  row {:?}{framed} offset {} envelope {}",
             row.name,
             row.offset,
             rect_text(row.envelope.as_option())

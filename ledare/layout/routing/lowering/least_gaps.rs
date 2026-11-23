@@ -557,16 +557,25 @@ fn frames_held<S: Solver + Clone>(
         let apart = i128::from(b.offset) - i128::from(a.offset);
         let between = format!("frame {} right of frame {}", b.name, a.name);
         let (fa, fb) = (format!("$frame.{}", a.name), format!("$frame.{}", b.name));
+        // Each record names the offset of the frame that it moves, which a
+        // client places (diagram.py's `variables`).
         freed.add(
             &fa,
             &fb,
             apart,
             &format!("{between} at least as far as placed"),
-            &[],
+            std::slice::from_ref(&fb),
             "",
         )?;
         if hold && !loose {
-            freed.add(&fb, &fa, -apart, &format!("{between}, pinned"), &[], "")?;
+            freed.add(
+                &fb,
+                &fa,
+                -apart,
+                &format!("{between}, pinned"),
+                std::slice::from_ref(&fb),
+                "",
+            )?;
         }
     }
     for reach in &placed.reaches {

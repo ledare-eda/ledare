@@ -160,8 +160,9 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `resistors` | the row's name, its pattern | `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
 | `cells` | the row's name, its pattern of instances or a subcell | `mirrored = []`, `turned = []` |
-| `least_gap`, `exact_gap` | two neighbouring rows' names, nm or None |  |
-| `place_rows` | a list of the rows, from the top down | `gaps = []` |
+| `least_gap`, `exact_gap` | two neighbouring rows' or frames' names, nm or None |  |
+| `frame` | the frame's name, a list of its rows, from the top down | `gaps = []` |
+| `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None` |
 
 A pattern is the rows' own, `"M1 | M2"`, `|` the axis, as Python's and a
 diagram's; a row's name is a name as Python reads one. `turned` is a diagram's:
@@ -184,6 +185,58 @@ every pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
 it, a row's word after it, a row that no `place_rows` takes and a second
 `place_rows` are errors at their calls. `least_spaces` of `"poly"` or `"diff"`,
 which the rows draw by, comes before it.
+
+**Frames stand side by side** where `place_rows` is given frames in place of
+rows, as a diagram's frames stand ([stick_format.md](stick_format.md)) and
+Python's `Layout.place_frames` places them: `frame(name, rows, gaps = [...])`
+declares a frame, its rows from the top down with the gaps between them, which
+states nothing until `place_rows` takes it, and `place_rows` takes two frames or
+more, left to right, each placed about an axis of its own, the gaps between
+neighbouring frames in its `gaps`, each named by the two frames' names, and
+`align`, where they stand level: `"top"`, `"bottom"`, or a tuple of rows' names,
+one of each frame, left to right, whose rails stand at one height. The host
+writes declarations.proto's frames, each named, with the frames' `gaps` and
+`align`, each stated gap with its source, the script's file and the line of its
+word's call, as Stick's front end writes a diagram's, and each frame's name and
+place, so that a report of the lowering places a frame's offset,
+`$frame.<name>`, at its `frame`'s call and the calls of the script's functions
+that made it (`drawing/frames_conflict.stk.star`); a diagram's index of its
+frames' tracks and columns is its own, as a script has none. A row's name is the
+rows' own across the frames, a frame's the frames' own, so a frame may be named
+as one of its rows, as a diagram's front end names a frame without a label by
+its top labelled band. One frame, rows and frames in one list, a row in two
+frames or in a frame and the list, `align` left out of frames or given of rows,
+a frame that no `place_rows` takes, and `top_to_bottom` of frames, which a
+diagram's `mirror_y` states of one frame alone, are refused, at their calls or
+once the script has run; a frame's name and its rows the rows' crate checks, as
+Python's `frame` does. **A matched group's centroids** are held as Stick's
+expansion holds a diagram's, by the one check that both make, once the script
+has run: a group that asks for a common centroid or equal second moments, whose
+members stand on the two sides of a gap that the lowering derives, between rows
+or between frames, in unequal shares, is refused at its first member's row, as
+the gap could move their centroids apart, but where the gaps that `alike` holds
+equal move them back together (Holds). The host's fixture `frames.stk.star`
+places two:
+
+```python
+left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
+right = frame(
+    "right",
+    [
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("tail", "M0", sd = "up"),
+        rail("bottom", "vss"),
+    ],
+    gaps = [least_gap("tail", "bottom", 200)],
+)
+place_rows([left, right], gaps = [least_gap("left", "right", 500)], align = "bottom")
+```
+
+The rows' placement places a row of cells in one frame of rows alone, never in
+frames side by side, as it places a diagram's, so frames hold no row of cells
+and no meet, which `place_rows` refuses in the placement's words
+(`cells_frames.stk.star`).
 
 ## Rows of cells
 
@@ -494,16 +547,17 @@ its ties by:
 | `bound` | a row's name |  | the row's bound, `row.<name>`, for orders and withins |
 | `junction` | its name | `layer`, `reaching = False` | a junction |
 | `boundary` | its name | `layer`, `side` | a point at the cell's edge |
-| `via` | its name | `bottom`, `top`, `at = None`, `cuts = None` | a via |
+| `via` | its name | `bottom`, `top`, `at = None`, `on = None`, `cuts = None` | a via, or a landing between two vias |
 | `land` | its name, a collector or a cell's pin | `top`, `cuts = None` | a via on the collector's track, or up from the pin |
 | `segment` | its name, its start, its end | `layer`, `direction`, `width = 0`, `continues = False` | a straight segment |
-| `access` | its name, a terminal | `layer`, `side`, `cuts = None` | `landing`, its via, and `escape` |
+| `access` | its name, a terminal | `layer`, `side`, `cuts = None`, `landing = None`, `envelope = []` | `landing`, its via, and `escape` |
 | `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
+| `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
 | `export` | a port's net, a segment or a terminal | `run = False`, `parts = []` | None; of a cell's pin, the pin passed through |
 | `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
 | `most_gap` | two things, nm or None |  | None |
-| `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False` | None |
+| `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
 | `rail_bound` | a tap row's name |  | its rail, `native.<row>.rail`, for orders and withins |
 | `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
 
@@ -511,6 +565,7 @@ its ties by:
   misspelt variable fails as a name that nothing binds, and a composite's parts
   are its attributes, `reach.landing`, `track.taps[0]`. A handle compares and
   hashes by its thing, so it keys a dict.
+
 - **Each thing that the graph names takes its name first,** any string that
   doesn't begin with `$` and holds no `/`, once (a `/` separates a subcell's
   path from its via's name, below): the IR is keyed by names, which statements,
@@ -518,10 +573,71 @@ its ties by:
   own, an access's `<name>.via` and `<name>.escape`, a collector's
   `<name>.via<i>`, `.escape<i>`, `.access<i>` and `.bus<i>`, an image's copies
   `<image>.<thing>`.
+
 - **`image`** is the image of its things under `kind`, `"mirror_x"`,
   `"mirror_y"` or `"half_turn"`, each of their terminals attached to its image
   (`attach`, a dict), about the centre of two terminals (`about`), free on the
   axes in `free`: one side is made from the other.
+
+- **`correspondence(name, pairs, kind =, about =)`** is the graph's
+  correspondence of nodes that the script made already, as a diagram's symmetry
+  statement writes the nodes that its joins made, where `image` makes their
+  copies: `pairs`, a list of tuples of two nodes, a terminal, a junction, a via
+  or a boundary each, that are images under `kind`, a node and itself for one
+  that the lowering holds on the centre, as Stick's expansion pairs a via that
+  two mirrored rows' facing gate straps share; about the centre of two
+  terminals, one twice for its own window's centre; free on the axes in `free`.
+  It pairs what it names alone, as the expansion pairs the nodes that stand at
+  each other's mirror places and leaves the others, and lists in `unpaired` the
+  rows of cells' pins that it compares and gives no image as placed, each a
+  terminal at a cell's pin (`Expanded.unpaired`), which the drawing's output
+  shows, as a diagram's: of no pairs, it writes those alone, and no
+  correspondence. Named by its name, which a diagram's statement's text is, and
+  its provenance its call. A pair given twice, either way round, a boundary
+  whose image isn't a boundary at the edge that `kind` takes it to, which the
+  lowering refuses, `about` left out of pairs or given of none, and an unpaired
+  pin of a row's own contacts, or one that it pairs, are refused at the call;
+  and so are two terminals that it pairs, or `about`'s two, that the rows place
+  at no mirror places of each other: on one layer, mirrored across x about the
+  centre where `kind` reflects x and free isn't, at one x where it doesn't, and
+  at one height under `mirror_x`, as Stick's expansion pairs a contact with its
+  image as placed, so that a terminal is its own image only where its window is
+  centred there, and one of a frame paired about another frame's is refused, as
+  the lowering would find it contradictory.
+
+- **`via(name, bottom =, top =, on = (first, second))`** is a landing on the
+  track of `bottom` between two vias made already, each reaching that metal, one
+  via twice for a track of one (graph.proto's `Via.on`), as Stick's expansion
+  lands a column among the sets in its brackets: `land` lands on a collector's
+  track, between its first tap and its last, and `on` on any. A landing stands
+  at no node, so `on` beside `at` is refused; and once the script has run, so is
+  one between two vias that no straight run of `bottom` joins, segments right or
+  left end to end of one width, each sized by its net's `width` statement, by
+  the lowering's own rule, which the two share (the crate `straight_runs`'s
+  `track`), in its words.
+
+- **`access(name, terminal, side =, landing = via)`** escapes to a via made
+  already, from the terminal's metal, in place of a via of its own, so that two
+  terminals land on one via, as Stick's expansion lands two rows' facing gate
+  straps or contacts on the upper one's via (`landing` beside `layer` or `cuts`,
+  which are the via's, is refused); `envelope`, a list of vias, the vias whose
+  landings share its lane (`NativeAccess.envelope`), as a collector's accesses
+  share their track's. Two accesses share a landing only where their terminals
+  face each other, as Stick's expansion shares the upper one's via: a row's
+  contact, or gate strap, escaping down and the one of the same kind and net of
+  a row below it escaping up, their windows overlapping across x; another, or a
+  third, is refused at its call. An envelope's vias share the landing's track
+  where the lowering's solve finds their heights equal, which no rule apart from
+  the solve decides, so the drawing refuses one off its track, naming the
+  access. The host's fixture `facing.stk.star` lands each output's facing
+  contacts on one via and a column on that via's track alone:
+
+  ```python
+  down = access(net + "_load", upper, layer = "m2", side = "down")
+  access(net + "_drain", drain, side = "up", landing = down.landing, envelope = [down.landing])
+  lift = via(net + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
+  ```
+
 - **`left_of` and `above`** are one order of their things, left to right or from
   the top down, named `name` or else by their text: the graph's nodes and
   segments, and the rows' objects, a row's `bound`, a tap row's `rail_bound` and
@@ -535,6 +651,7 @@ its ties by:
   up is `above` of its items reversed. A script orders only what it states, so
   it has no `unordered`, which frees a diagram's column from an order that its
   columns' text writes.
+
 - **`most_gap(a, b, length)`** is Stick's: the graph's distance, `a` and `b` at
   most `length` nm apart across x, each held by its point, so each is a via, a
   junction, a terminal or a segment that runs up or down, whose ends share an x;
@@ -542,7 +659,32 @@ its ties by:
   quoted, which the lowering's reasons quote. One thing twice, a length under 0,
   a boundary and a segment across are refused at the call, and a length of None
   states nothing and reads neither thing, as a diagram's drops the statement.
+
 - **A record is a dict,** and a function that gives a few things gives a tuple.
+
+`//ledare/layout/stick:procedural_comparisons_test` holds what `correspondence`,
+`on`, `landing` and frames write to what Stick's expansion writes of its own
+fixtures, each script beside the fixture itself, naming each thing as the
+expansion names it, `~` standing for its `/`, which a script's names don't hold,
+and making it in the order in which the expansion writes it, the graph's lists
+compared in their order, but for the nodes of cells' pins, which enter a
+script's graph with what first meets them, and the statements' names, each
+format's text; and the unpaired pins and the frames: two facing gate straps on
+one via (`gates_facing.stk`), the same under a `mirror_x` that pairs that via
+and the column's with themselves (`gates_facing_mirrored.stk`), a column landed
+between two vias of a row of cells' wire (`cells_landing_straddle_wide.stk`), a
+correspondence of a part of a lone cell's pins, which lists the rest
+(`cells_layers.stk`), two frames side by side under a `mirror_y` of one
+(`frames_mirror_y.stk`), and a matched group in two frames, refused in the same
+words where the gap between them is derived and taken where it is pinned
+(`centroids_frames_derived.stk`, `centroids_frames_pinned.stk`), in
+procedural_comparisons/fixtures/. The procedural package's script_test draws
+facing gate straps on one via, and a column landed between it and a via left of
+the rows that a self-pair holds on the axis, where it stands left of it without
+(drawing/facing.stk.star), two frames side by side (drawing/frames.stk.star),
+and a conflict that places a frame's offset (drawing/frames_conflict.stk.star).
+The two cells' fixtures aren't drawn: their children are the expansion's
+hand-written cells, which no block's schematic places by their cells' names.
 
 The fixture's script, its pair's routing one side and its image:
 
@@ -606,11 +748,13 @@ each, as it states the graph:
   reaches, and a strap's landing on a rail's end flush with that end on the
   rail's metal,
   `within(landing, rail_bound("ground"), end = "right", layers = ["m1"])`. It is
-  named and labelled by its text, `within("<item>", "<object>", ...)`, the names
-  quoted. A junction without `points`, an end or layers with `points`, a layer
-  that the PDK doesn't draw, one twice, one where the item has no shape, and a
-  second within of the same text are refused at the call, as the lowering
-  refuses the first two.
+  named `name` and labelled `label`, which the lowering's reasons give it, for a
+  script that means to write a diagram's within exactly, as a diagram's carries
+  its statement's text, `left_end(xp), outn_col, right_end(xp)`; each else by
+  its text, `within("<item>", "<object>", ...)`, the names quoted. A junction
+  without `points`, an end or layers with `points`, a layer that the PDK doesn't
+  draw, one twice, one where the item has no shape, and a second within of the
+  same name are refused at the call, as the lowering refuses the first two.
 - **`rail_bound(row)`** is a tap row's rail as the rows place it,
   `native.<row>.rail`, which Stick holds and orders what has metal on m1 by the
   row against, where the row's `bound` stands for its own layers. A row without
@@ -732,15 +876,16 @@ own functions that made it, `called here`, as a schematic script's
 ([schematic_scripts.md](schematic_scripts.md#errors-and-bounds)). Each word
 checks its arguments as the IR's own checks would; the rows' own problems stand
 at their row's word; after the run, the host checks that the rows were placed,
-that `place_rows` took every row, that something meets every terminal, that no
-order or statement of a choice names a cell's pin that nothing meets, and the
-statements' images, and of a subcell's run its exports and its statements
-against its cut ([Subcells](#subcells)). A conflict of the lowering's names each
-of the script's things with its place, each of the placed rows' objects, a row's
-bound, its rail, its metal or a pin's support, and each row's offset,
-`$row.<row>`, at the call of its row's word, as the `Expanded`'s provenance
-traces every object of the placed rows with its row, as Stick's expansion traces
-a diagram's, and shows each place's line with its callers:
+that `place_rows` took every row and every frame, that something meets every
+terminal, that no order or statement of a choice names a cell's pin that nothing
+meets, and the statements' images, and of a subcell's run its exports and its
+statements against its cut ([Subcells](#subcells)). A conflict of the lowering's
+names each of the script's things with its place, each of the placed rows'
+objects, a row's bound, its rail, its metal or a pin's support, and each row's
+offset, `$row.<row>`, at the call of its row's word, and each frame's,
+`$frame.<frame>`, at its `frame`'s, as the `Expanded`'s provenance traces every
+object of the placed rows with its row, as Stick's expansion traces a diagram's,
+and shows each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:

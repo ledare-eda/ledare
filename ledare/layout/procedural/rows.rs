@@ -26,20 +26,19 @@
 //! read one value alike; a keyword that must be given is left out where it
 //! is None.
 
-use std::collections::BTreeMap;
-
-use expansion_rust_proto::ledare::stick::Meeting;
+use buffa::MessageField;
+use expansion_rust_proto::ledare::stick::{FrameIndex, Meeting};
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::{Contact, Rows};
 use placement_rust_proto::ledare::rows::failure::Kind as FailureKind;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
 use procedural_host::{
-    Call, Keywords, Place, bool_of, described, known_keywords, no_keywords, str_of, strs,
+    Call, Keywords, bool_of, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{
     self as declared, Capacitors, CellRow, Half, Item, Meet, Pins, Resistors, Taps, Transistors,
 };
-use rows::messages::{gap_message, meet_message, row_message};
+use rows::messages::{gap_message, meet_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
 use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
@@ -51,9 +50,10 @@ use starlark::values::structs::AllocStruct;
 use starlark::values::{Heap, Value};
 use statements::RowKind;
 
+use crate::frames::{self, ROWS};
 use crate::host::{Layout, Mode};
 use crate::recorder::{Declared, GapStated, Placed};
-use crate::values::{GapValue, RowValue};
+use crate::values::{FrameValue, GapValue, RowValue};
 use crate::words::{int_of, layout_call};
 
 /// A row's `turned`, `value`, as Stick's: a dict of each name, a str, and
@@ -302,20 +302,22 @@ fn rows_value<'v>(rows: &Rows, heap: Heap<'v>) -> Value<'v> {
     heap.alloc(AllocStruct([("pins", heap.alloc(AllocDict(pins)))]))
 }
 
-/// What a list of rows holds, as `place_rows`' refusals say it.
-const ROWS: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, \
-                    `capacitors(...)` or `cells(...)`";
-
 /// The names of the pins of `set` as `rows` place them, left to right: of
 /// its row's cells, or of its half's, those on its net, the cells'
 /// terminals and rails, as Stick's expansion selects a meet's
 /// (stick/expansion/contacts.rs, `select`). A half holds the pins whose
-/// window lies on its side of the axis, x = 0 of the layout's one frame,
-/// and both halves hold one whose window meets it.
+/// window lies on its side of the axis of its row's frame, x = 0 of the
+/// layout's one frame, or the frame's offset among several, and both
+/// halves hold one whose window meets it.
 fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
     let Some(row) = rows.rows.iter().find(|r| r.name == set.row) else {
         return Vec::new();
     };
+    let axis = rows
+        .frames
+        .iter()
+        .find(|f| f.name == row.frame)
+        .map_or(0, |f| f.offset);
     let window = |c: &Contact| {
         c.shape
             .as_option()
@@ -336,8 +338,8 @@ fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
             let w = window(c);
             match set.half {
                 Half::Whole => true,
-                Half::Left => w.x0 <= 0,
-                Half::Right => w.x1 >= 0,
+                Half::Left => w.x0 <= axis,
+                Half::Right => w.x1 >= axis,
             }
         })
         .collect();
@@ -348,8 +350,13 @@ fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
     found.iter().map(|c| c.name.clone()).collect()
 }
 
-/// What a list of gaps holds.
-const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exact_gap(...)`";
+/// The message of a stated gap and its source (`StatedGap.source`).
+fn sourced_gap((gap, source): &(StatedGap, String)) -> message::StatedGap {
+    message::StatedGap {
+        source: source.clone(),
+        ..gap_message(gap)
+    }
+}
 
 /// The rows' words and `place_rows`.
 #[starlark_module]
@@ -634,12 +641,18 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     /// Places `rows`, from the top down, with the gaps between neighbours
     /// that `gaps` states, the others `auto`, and the meets and the fill's
     /// groups of rows of cells stated before it, its rows of cells as the
-    /// children's cells and the subcells' that the run is given; called
-    /// once. Gives the placed rows: a struct of `pins`, every pin of the
-    /// rows by its name, a cell's pin `<row>.<instance>.<port>`, or
-    /// `<row>.<instance>.<port>.<k>` of a port of several. Where the run
-    /// plans the script's cuts, it takes the rows of its list and stops the
-    /// function, placing nothing (plan.rs).
+    /// children's cells and the subcells' that the run is given; or, where
+    /// `rows` is a list of frames, two or more, each of `frame(...)`, places
+    /// them side by side, left to right, each about an axis of its own, with
+    /// the gaps between them that `gaps` states, aligned as `align` says,
+    /// "top", "bottom" or a tuple of rows' names, one of each frame, whose
+    /// rails stand level (Python's `Layout.place_frames`, a diagram's
+    /// frames); called once. Gives the placed rows: a struct of `pins`,
+    /// every pin of the rows by its name, a cell's pin
+    /// `<row>.<instance>.<port>`, or `<row>.<instance>.<port>.<k>` of a port
+    /// of several. Where the run plans the script's cuts, it takes the rows
+    /// of its list, or of its frames, and stops the function, placing
+    /// nothing (plan.rs).
     fn place_rows<'v>(
         #[starlark(require = pos)] rows: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -659,48 +672,33 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             )));
         }
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "place_rows", &keywords, &["gaps"])?;
+        known_keywords(&call, "place_rows", &keywords, &["gaps", "align"])?;
         let Some(list) = ListRef::from_value(rows) else {
             return Err(call.fail(format!("`rows` is {}: {ROWS}", described(rows))));
         };
-        let mut taken: Vec<usize> = Vec::new();
-        for item in list.content() {
-            let Some(row) = RowValue::from_value(*item) else {
-                return Err(call.fail(format!("`rows` holds {}: {ROWS}", described(*item))));
-            };
-            if taken.contains(&row.index) {
-                return Err(call.fail(format!("`rows` holds the row `{}` twice", row.name)));
-            }
-            taken.push(row.index);
-        }
-        if taken.is_empty() {
-            return Err(call.fail(format!("`rows` holds no row: {ROWS}, one or more")));
-        }
-        let mut gaps: Vec<usize> = Vec::new();
-        if let Some(given) = keywords.given("gaps") {
-            let Some(list) = ListRef::from_value(given) else {
-                return Err(call.fail(format!("`gaps` is {}: {GAPS}", described(given))));
-            };
-            for item in list.content() {
-                let Some(gap) = GapValue::from_value(*item) else {
-                    return Err(call.fail(format!("`gaps` holds {}: {GAPS}", described(*item))));
-                };
-                if gaps.contains(&gap.index) {
-                    return Err(call.fail(format!(
-                        "`gaps` holds the gap between `{}` and `{}` twice",
-                        gap.a, gap.b
-                    )));
-                }
-                gaps.push(gap.index);
-            }
-        }
+        let placing = frames::placing(
+            &call,
+            list.content(),
+            keywords.given("gaps"),
+            keywords.given("align"),
+        )?;
         {
             let mut recorder = layout.recorder.borrow_mut();
-            for &index in &taken {
-                recorder.rows[index].taken = true;
+            for laid in &placing.frames {
+                for &index in &laid.rows {
+                    recorder.rows[index].taken = true;
+                }
+                for &index in &laid.gaps {
+                    recorder.gaps[index].taken = true;
+                }
             }
-            for &index in &gaps {
+            for &index in &placing.between {
                 recorder.gaps[index].taken = true;
+            }
+            for item in list.content() {
+                if let Some(frame) = FrameValue::from_value(*item) {
+                    recorder.frames[frame.index].taken = true;
+                }
             }
             // A plan reads the rows that the cut takes, its devices, its
             // instances and the subcells that it places, and runs no
@@ -712,111 +710,109 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             }
         }
         let recorder = layout.recorder.borrow();
-        let declared_rows: Vec<&Declared> = taken.iter().map(|&i| &recorder.rows[i]).collect();
-        let names: Vec<&str> = declared_rows.iter().map(|row| row.name.as_str()).collect();
-        let mut natives: Vec<Native> = declared_rows.iter().map(|row| row.row.clone()).collect();
-        // The guard rings, the inner of two first, as Stick's expansion
-        // states them: a rail whose `ring` names another is the bottom of a
-        // ring, from that rail, above it, to itself.
-        for (k, bottom) in declared_rows.iter().enumerate() {
-            let Some(top_name) = &bottom.ring else {
-                continue;
-            };
-            let top = names[..k]
-                .iter()
-                .position(|name| *name == top_name.as_str())
-                .filter(|&t| matches!(natives[t], Native::Cell(CellRow::Taps(_))));
-            let Some(top) = top else {
-                return Err(call.host.fail(
-                    &bottom.place,
-                    format!(
-                        "the ring's top, `{top_name}`, is no rail above `{}` in `place_rows`' \
-                         list",
-                        bottom.name
-                    ),
-                ));
-            };
-            let items: Vec<Item> = natives[top..=k]
-                .iter()
-                .map(|row| match row {
-                    Native::Cell(cell) => Item::Row(cell.clone()),
-                    other => Item::Other(other.name_value()),
-                })
-                .collect();
-            let ring = Given::Str(top_name.clone());
-            match declared::ring(&items, &ring) {
-                Ok(around) => {
-                    for j in [top, k] {
-                        if let Native::Cell(CellRow::Taps(taps)) = &mut natives[j] {
-                            taps.ring = top_name.clone();
-                            taps.around = around.clone();
-                        }
-                    }
-                }
-                Err(wrong) => {
-                    let code = declared::ring_call(&items, &ring);
-                    return Err(call.host.fail(&bottom.place, format!("{code}: {wrong}")));
-                }
-            }
-        }
-        // The gaps between neighbours that the gaps' words state, every
-        // other `auto`, at least 0 nm, where one states any.
-        let mut stated: Vec<StatedGap> = Vec::new();
-        let mut first: BTreeMap<usize, Place> = BTreeMap::new();
-        for &index in &gaps {
-            let gap = &recorder.gaps[index];
-            let Some(value) = &gap.gap else {
-                continue;
-            };
-            let at = |name: &str| names.iter().position(|n| *n == name);
-            let (x, y) = match (at(&gap.a), at(&gap.b)) {
-                (Some(x), Some(y)) => (x, y),
-                (None, _) | (_, None) => {
-                    let missing = if at(&gap.a).is_none() { &gap.a } else { &gap.b };
+        let several = placing.frames.len() > 1;
+        let mut declared_frames: Vec<message::DeclaredFrame> = Vec::new();
+        // Each row's name, its frame's and its declaration, frame by frame,
+        // as the placement places them.
+        let mut all_rows: Vec<(String, String, Native)> = Vec::new();
+        // Each frame's rows' names and gaps, which its meets stand in.
+        let mut framed: Vec<(&frames::Laid, Vec<&str>, Vec<StatedGap>)> = Vec::new();
+        for laid in &placing.frames {
+            let declared_rows: Vec<&Declared> =
+                laid.rows.iter().map(|&i| &recorder.rows[i]).collect();
+            let names: Vec<&str> = declared_rows.iter().map(|row| row.name.as_str()).collect();
+            let mut natives: Vec<Native> =
+                declared_rows.iter().map(|row| row.row.clone()).collect();
+            // The guard rings, the inner of two first, as Stick's expansion
+            // states them: a rail whose `ring` names another is the bottom of a
+            // ring, from that rail, above it, to itself.
+            for (k, bottom) in declared_rows.iter().enumerate() {
+                let Some(top_name) = &bottom.ring else {
+                    continue;
+                };
+                let top = names[..k]
+                    .iter()
+                    .position(|name| *name == top_name.as_str())
+                    .filter(|&t| matches!(natives[t], Native::Cell(CellRow::Taps(_))));
+                let Some(top) = top else {
                     return Err(call.host.fail(
-                        &gap.place,
+                        &bottom.place,
                         format!(
-                            "`{}` names `{missing}`, which is no row of `place_rows`' list",
-                            gap.word
+                            "the ring's top, `{top_name}`, is no rail above `{}` in {}",
+                            bottom.name, laid.list
                         ),
                     ));
+                };
+                let items: Vec<Item> = natives[top..=k]
+                    .iter()
+                    .map(|row| match row {
+                        Native::Cell(cell) => Item::Row(cell.clone()),
+                        other => Item::Other(other.name_value()),
+                    })
+                    .collect();
+                let ring = Given::Str(top_name.clone());
+                match declared::ring(&items, &ring) {
+                    Ok(around) => {
+                        for j in [top, k] {
+                            if let Native::Cell(CellRow::Taps(taps)) = &mut natives[j] {
+                                taps.ring = top_name.clone();
+                                taps.around = around.clone();
+                            }
+                        }
+                    }
+                    Err(wrong) => {
+                        let code = declared::ring_call(&items, &ring);
+                        return Err(call.host.fail(&bottom.place, format!("{code}: {wrong}")));
+                    }
                 }
-            };
-            if x.abs_diff(y) != 1 {
-                return Err(call.host.fail(
-                    &gap.place,
-                    format!(
-                        "`{}` names `{}` and `{}`, which aren't neighbours in `place_rows`' list",
-                        gap.word, gap.a, gap.b
-                    ),
-                ));
             }
-            let upper = x.min(y);
-            if let Some(earlier) = first.get(&upper) {
-                return Err(call.host.fail(
-                    &gap.place,
-                    format!(
-                        "the gap between `{}` and `{}` is stated twice, first at line {}",
-                        names[upper],
-                        names[upper + 1],
-                        call.line(earlier)
-                    ),
-                ));
+            // The gaps between neighbours that the gaps' words state, every
+            // other `auto`, at least 0 nm, where one states any.
+            let sourced =
+                frames::stated_gaps(&call, &recorder, &names, &laid.gaps, ("row", &laid.list))?;
+            declared_frames.push(message::DeclaredFrame {
+                name: laid.name.clone(),
+                rows: natives.iter().map(row_message).collect(),
+                gaps: sourced.iter().map(sourced_gap).collect(),
+                ..Default::default()
+            });
+            let stated: Vec<StatedGap> = sourced.into_iter().map(|(gap, _)| gap).collect();
+            for (name, native) in names.iter().zip(&natives) {
+                all_rows.push((name.to_string(), laid.name.clone(), native.clone()));
             }
-            first.insert(upper, gap.place.clone());
-            if stated.is_empty() {
-                stated = vec![StatedGap::AtLeast(0); names.len() - 1];
-            }
-            stated[upper] = value.clone();
+            framed.push((laid, names, stated));
         }
-        // The meets stated before it, each of two rows of its list, `a`'s
-        // right above `b`'s, their gap pinned at 0 by a gap that it takes,
-        // as Stick's front end holds a diagram's, each with its source, the
-        // script's file and the line of its call, which the placement's
-        // refusal of it stands after.
+        // The gaps between the frames, as between a frame's rows.
+        let frame_names: Vec<&str> = placing.frames.iter().map(|f| f.name.as_str()).collect();
+        let between = frames::stated_gaps(
+            &call,
+            &recorder,
+            &frame_names,
+            &placing.between,
+            ("frame", "`place_rows`' list"),
+        )?;
+        // The meets stated before it, each of two rows of one frame's list,
+        // `a`'s right above `b`'s, their gap pinned at 0 by a gap that it
+        // takes, as Stick's front end holds a diagram's, each with its
+        // source, the script's file and the line of its call, which the
+        // placement's refusal of it stands after.
         let inputs = layout.inputs;
+        // What holds every row, as a refusal of a row that none holds says it.
+        let lists = if several {
+            "the frames' lists"
+        } else {
+            "`place_rows`' list"
+        };
         let mut meets = Vec::new();
         for meet in &recorder.meets {
+            let held = |row: &str| framed.iter().position(|(_, names, _)| names.contains(&row));
+            let Some(f) = held(&meet.a.row).or_else(|| held(&meet.b.row)) else {
+                return Err(call.host.fail(
+                    &meet.place,
+                    format!("`meet` names `{}`, which is no row of {lists}", meet.a.row),
+                ));
+            };
+            let (laid, names, stated) = &framed[f];
             let at = |name: &str| names.iter().position(|n| *n == name);
             let (upper, lower) = match (at(&meet.a.row), at(&meet.b.row)) {
                 (Some(x), Some(y)) => (x, y),
@@ -826,10 +822,20 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     } else {
                         &meet.b.row
                     };
-                    return Err(call.host.fail(
-                        &meet.place,
-                        format!("`meet` names `{missing}`, which is no row of `place_rows`' list"),
-                    ));
+                    let words = if held(missing).is_some() {
+                        format!(
+                            "`meet` names `{missing}`, which stands in another frame than `{}`: \
+                             `meet`'s rows are next to each other in one frame's list",
+                            if x.is_none() {
+                                &meet.b.row
+                            } else {
+                                &meet.a.row
+                            }
+                        )
+                    } else {
+                        format!("`meet` names `{missing}`, which is no row of {lists}")
+                    };
+                    return Err(call.host.fail(&meet.place, words));
                 }
             };
             let (a, b) = (&meet.a.row, &meet.b.row);
@@ -837,8 +843,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 return Err(call.host.fail(
                     &meet.place,
                     format!(
-                        "`{a}` stands below `{b}` in `place_rows`' list: `meet`'s `a` is the row \
-                         above, so give `{b}`'s set first"
+                        "`{a}` stands below `{b}` in {}: `meet`'s `a` is the row above, so give \
+                         `{b}`'s set first",
+                        laid.list
                     ),
                 ));
             }
@@ -846,8 +853,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 return Err(call.host.fail(
                     &meet.place,
                     format!(
-                        "`{a}` and `{b}` don't abut: `meet`'s rows are next to each other in \
-                         `place_rows`' list"
+                        "`{a}` and `{b}` don't abut: `meet`'s rows are next to each other in {}",
+                        laid.list
                     ),
                 ));
             }
@@ -856,8 +863,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     &meet.place,
                     format!(
                         "this `meet`'s rows, `{a}` and `{b}`, abut: state `exact_gap({a:?}, \
-                         {b:?}, 0)` in `place_rows`' `gaps`, as the rows' placement places a \
-                         meet only where that gap is pinned at 0"
+                         {b:?}, 0)` in {}, as the rows' placement places a meet only where that \
+                         gap is pinned at 0",
+                        laid.gaps_words
                     ),
                 ));
             }
@@ -870,12 +878,14 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         // The rows of cells whose fill exclusions merge, each of its list.
         let mut fill_groups = Vec::new();
         for fill in &recorder.fills {
-            if let Some(missing) = fill.rows.iter().find(|r| !names.contains(&r.as_str())) {
+            if let Some(missing) = fill
+                .rows
+                .iter()
+                .find(|r| !all_rows.iter().any(|(name, _, _)| name == *r))
+            {
                 return Err(call.host.fail(
                     &fill.place,
-                    format!(
-                        "`exclude_fill` names `{missing}`, which is no row of `place_rows`' list"
-                    ),
+                    format!("`exclude_fill` names `{missing}`, which is no row of {lists}"),
                 ));
             }
             fill_groups.push(message::FillGroup {
@@ -883,16 +893,38 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 ..Default::default()
             });
         }
+        // Frames side by side stand at the gaps between them, aligned, as
+        // Stick's front end writes a diagram's several frames; the rows'
+        // one frame has neither.
         let declarations = Declarations {
-            frames: vec![message::DeclaredFrame {
-                name: String::new(),
-                rows: natives.iter().map(row_message).collect(),
-                gaps: stated.iter().map(gap_message).collect(),
-                ..Default::default()
-            }],
+            frames: declared_frames,
+            gaps: between.iter().map(sourced_gap).collect(),
+            align: match &placing.align {
+                Some(align) if several => MessageField::some(value_message(align)),
+                _ => MessageField::none(),
+            },
             meets,
             fill_groups,
             ..Default::default()
+        };
+        let index: Vec<FrameIndex> = if several {
+            placing
+                .frames
+                .iter()
+                .map(|laid| {
+                    let place = laid.place.as_ref().map(|p| &p.call);
+                    let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+                    FrameIndex {
+                        label: laid.name.clone(),
+                        name: laid.name.clone(),
+                        start: place.map_or(0, |c| bound(c.start)),
+                        end: place.map_or(0, |c| bound(c.end)),
+                        ..Default::default()
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
         };
         // With the children's cells and the modules that the circuit's
         // instances name, which its rows of cells place, and the subcells
@@ -907,8 +939,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         request.cells = inputs.cells().to_vec();
         request.modules = rows_inputs::modules(inputs.package(), inputs.module());
         request.subcells = inputs.subcells().to_vec();
-        let owned: Vec<String> = names.iter().map(|name| name.to_string()).collect();
         let stated_meets = recorder.meets.clone();
+        drop(framed);
         drop(recorder);
         let found = match rows::messages::place(&request).result {
             Some(place_result::Result::Placed(found)) => found,
@@ -952,12 +984,11 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             });
         }
         let value = rows_value(&rows, eval.heap());
-        let checked = owned
+        let checked = all_rows
             .into_iter()
-            .zip(&natives)
-            .map(|(name, native)| statements::Row {
+            .map(|(name, frame, native)| statements::Row {
                 name,
-                frame: String::new(),
+                frame,
                 kind: match native {
                     Native::Cell(CellRow::Transistors(_)) => RowKind::Transistors,
                     Native::Resistors(_) => RowKind::Resistors,
@@ -978,6 +1009,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             rows,
             checked,
             meetings,
+            frames: index,
         });
         Ok(value)
     }

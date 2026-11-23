@@ -1,6 +1,6 @@
 //! The values that the layout's host gives a script, of its own types
 //! beside the parameters' that every host gives (`procedural_host`): a
-//! row's and a gap's, which `place_rows` takes; a half of a row of cells
+//! row's, a gap's and a frame's, which `place_rows` takes; a half of a row of cells
 //! and a set of its pins, which `meet` takes; and the PDK's rules, whose
 //! methods are `rules.rs`' (proposals/done/procedural_layouts.md, "The
 //! interpreter"). Each holds Rust data, which a word reads back by
@@ -64,6 +64,28 @@ impl fmt::Display for GapValue {
 
 #[starlark_value(type = "gap")]
 impl<'v> StarlarkValue<'v> for GapValue {}
+
+/// A frame of rows, as `frame` gives it: it states nothing until
+/// `place_rows` takes it with the frames beside it.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct FrameValue {
+    /// Its name.
+    pub name: String,
+    /// Its index in the frames that `frame` declared (`Recorder::frames`).
+    pub index: usize,
+}
+
+starlark_simple_value!(FrameValue);
+
+impl fmt::Display for FrameValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<frame {}>", self.name)
+    }
+}
+
+#[starlark_value(type = "frame")]
+impl<'v> StarlarkValue<'v> for FrameValue {}
 
 /// A half of a mirrored row, as `left(row)` and `right(row)` give it, which
 /// `contact_set` takes in place of a whole row (Stick's halves).

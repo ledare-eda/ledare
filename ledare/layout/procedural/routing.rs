@@ -57,7 +57,8 @@ use crate::host::Layout;
 use crate::recorder::{Declared, Placed};
 use crate::stating::state_cuts;
 use crate::things::{
-    Access, Area, Axis, Collector, Edge, Kind, Routing, Segment, Terminal, Thing, Via, Way, origin,
+    Access, Area, Axis, Collector, Edge, Kind, On, Routing, Segment, Terminal, Thing, Via, Way,
+    origin,
 };
 use crate::words::{int_of, layout_call};
 
@@ -631,6 +632,117 @@ pub(crate) fn two<'v>(value: Value<'v>) -> Option<(Value<'v>, Value<'v>)> {
     }
 }
 
+/// The track that a landing of `bottom`, its bottom metal, the `low`-th of
+/// the PDK's, stands on, from `value`, `via`'s argument `on`: two vias, a
+/// tuple, one twice for a track of one, each reaching `bottom`, as the
+/// lowering refuses a landing whose track's ends don't reach it; refused
+/// beside `at`, where `at` is given, as the lowering refuses a landing at a
+/// node.
+fn landing_ends(
+    call: &Call,
+    value: Value,
+    bottom: &str,
+    low: usize,
+    at: bool,
+) -> starlark::Result<On> {
+    let wanted = "two vias, a tuple, the ends of the track that the via lands on, one via twice \
+                  for a track of one";
+    if at {
+        return Err(call.fail(
+            "`via` is given `at` and `on`: a landing stands on a track between two of its vias, \
+             at no node, so give one or the other",
+        ));
+    }
+    let Some((first, second)) = two(value) else {
+        return Err(call.fail(format!("`on` is {}: {wanted}", described(value))));
+    };
+    let mut ends = Vec::new();
+    for end in [first, second] {
+        let via = thing_among(call, "on", end, &["via"], wanted)?;
+        let Kind::Via(v) = &via.kind else {
+            return Err(fault(call, "a via's handle holds no via"));
+        };
+        let reaches = match (rank(call, &v.bottom), rank(call, &v.top)) {
+            (Some(b), Some(t)) => b <= low && low <= t,
+            _ => false,
+        };
+        if !reaches {
+            return Err(call.fail(format!(
+                "`on` holds the via `{}`, {} to {}, which doesn't reach {bottom}, the track's \
+                 metal, the landing's bottom: the ends of a landing's track are vias on its \
+                 metal",
+                via.name, v.bottom, v.top
+            )));
+        }
+        ends.push(via);
+    }
+    let second = ends.pop();
+    match (ends.pop(), second) {
+        (Some(first), Some(second)) => Ok(On::Between(first, second)),
+        _ => Err(fault(call, "a landing of fewer than two ends")),
+    }
+}
+
+/// The via that `access`' argument `landing`, `value`, gives `terminal`'s
+/// access, whose escape on `native`, the terminal's metal, ends at it: a
+/// via from that metal, which its own word made, so refused beside `layer`,
+/// its top, and `cuts`, which its word states.
+fn given_landing(
+    call: &Call,
+    keywords: &Keywords,
+    value: Value,
+    terminal: &Thing,
+    native: &str,
+) -> starlark::Result<Arc<Thing>> {
+    for keyword in ["layer", "cuts"] {
+        if keywords.given(keyword).is_some() {
+            return Err(call.fail(format!(
+                "`access` is given `landing` and `{keyword}`: a landing given is a via of its own \
+                 word, which states its top and its cuts"
+            )));
+        }
+    }
+    let via = thing_among(
+        call,
+        "landing",
+        value,
+        &["via"],
+        "a via, of `via(...)` or another access's `landing`, that the access's escape ends at",
+    )?;
+    let Kind::Via(v) = &via.kind else {
+        return Err(fault(call, "a via's handle holds no via"));
+    };
+    if v.bottom != native {
+        return Err(call.fail(format!(
+            "`landing` is the via `{}`, {} to {}, and the terminal `{}` is on {native}: an \
+             access's escape runs on its terminal's metal to its landing, a via from that metal",
+            via.name, v.bottom, v.top, terminal.name
+        )));
+    }
+    Ok(via)
+}
+
+/// The vias of `access`' argument `envelope`, `value`, a list, each once,
+/// whose landings share the access's lane.
+fn envelope_of(call: &Call, value: Value) -> starlark::Result<Vec<Arc<Thing>>> {
+    let wanted = "a list of vias whose landings share the access's lane, as a collector's \
+                  accesses share their track's";
+    let vias = things_in(call, "envelope", value, wanted)?;
+    for (i, via) in vias.iter().enumerate() {
+        if !matches!(via.kind, Kind::Via(_)) {
+            return Err(call.fail(format!(
+                "`envelope` holds the {} `{}`: {wanted}",
+                via.word(),
+                via.name
+            )));
+        }
+        if vias[..i].iter().any(|v| v.index == via.index) {
+            return Err(call.fail(format!("`envelope` holds the via `{}` twice", via.name)));
+        }
+    }
+    Ok(vias)
+}
+
 /// The routing's words.
 #[starlark_module]
 pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
@@ -833,8 +945,11 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     }
 
     /// A via named `name` from metal `bottom` up to `top`, standing at the
-    /// node `at` where it is given, with room for two cuts along an axis
-    /// where `cuts` says so.
+    /// node `at` where it is given, or landing on the track of `bottom`
+    /// between the two vias of `on`, a tuple, one via twice for a track of
+    /// one (graph.proto's `Via.on`), as Stick's expansion lands a column
+    /// among the sets in its brackets; with room for two cuts along an
+    /// axis where `cuts` says so.
     fn via<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -842,7 +957,12 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "via")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "via", &keywords, &["bottom", "top", "at", "cuts"])?;
+        known_keywords(
+            &call,
+            "via",
+            &keywords,
+            &["bottom", "top", "at", "on", "cuts"],
+        )?;
         let layout = Layout::of(call.host);
         let thing = {
             let mut recorder = layout.recorder.borrow_mut();
@@ -862,10 +982,25 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 None => None,
                 Some(value) => Some(point(&call, "at", value)?),
             };
+            let on = match keywords.given("on") {
+                None => None,
+                Some(value) => Some(landing_ends(&call, value, &bottom, low, at.is_some())?),
+            };
             let cuts = cuts_of(&call, &keywords)?;
-            let what = match &at {
-                Some(at) => format!("the via `{name}`, {bottom} to {top}, at `{}`", at.name),
-                None => format!("the via `{name}`, {bottom} to {top}"),
+            let what = match (&at, &on) {
+                (Some(at), _) => format!("the via `{name}`, {bottom} to {top}, at `{}`", at.name),
+                (None, Some(On::Between(first, second))) if first.index == second.index => {
+                    format!(
+                        "the via `{name}`, {bottom} to {top}, landing on the track of `{}` alone",
+                        first.name
+                    )
+                }
+                (None, Some(On::Between(first, second))) => format!(
+                    "the via `{name}`, {bottom} to {top}, landing on the track between `{}` and \
+                     `{}`",
+                    first.name, second.name
+                ),
+                _ => format!("the via `{name}`, {bottom} to {top}"),
             };
             let thing = recorder.routing.make(
                 name,
@@ -875,7 +1010,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     bottom,
                     top,
                     at,
-                    on: None,
+                    on,
                     cuts,
                 }),
             );
@@ -985,7 +1120,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     bottom,
                     top,
                     at: None,
-                    on: Some(on.clone()),
+                    on: Some(On::Track(on.clone())),
                     cuts,
                 }),
             );
@@ -1084,7 +1219,12 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// An access named `name` of `terminal`: its escape on the terminal's
     /// metal leaving it on `side`, to the via that lands it on `layer`
     /// (`Design.access`): `landing`, its via, `<name>.via`, and `escape`,
-    /// its segment, `<name>.escape`.
+    /// its segment, `<name>.escape`. Or, given `landing`, a via made
+    /// before, from the terminal's metal, its escape to that via, which
+    /// another access may land on too, as Stick's expansion lands two
+    /// facing gate straps on one via; and its `envelope`, the vias whose
+    /// landings share its lane, where given, as a collector's accesses
+    /// share their track's (graph.proto's `NativeAccess.envelope`).
     fn access<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] terminal: Value<'v>,
@@ -1093,18 +1233,35 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "access")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "access", &keywords, &["layer", "side", "cuts"])?;
+        known_keywords(
+            &call,
+            "access",
+            &keywords,
+            &["layer", "side", "cuts", "landing", "envelope"],
+        )?;
         let layout = Layout::of(call.host);
         let (thing, landing) = {
             let mut recorder = layout.recorder.borrow_mut();
             let name = new_name(&call, &recorder.routing, name, "access")?;
             let terminal = terminal_of(&call, "terminal", terminal)?;
-            let (layer, high) = metal(
-                &call,
-                "layer",
-                required(&call, "access", &keywords, "layer")?,
-            )?;
             let native = terminal.layer().unwrap_or_default().to_string();
+            let given = match keywords.given("landing") {
+                None => None,
+                Some(value) => Some(given_landing(&call, &keywords, value, &terminal, &native)?),
+            };
+            let (layer, high) = match &given {
+                Some(via) => {
+                    let Kind::Via(v) = &via.kind else {
+                        return Err(fault(&call, "a via's handle holds no via"));
+                    };
+                    (v.top.clone(), rank(&call, &v.top).unwrap_or(0))
+                }
+                None => metal(
+                    &call,
+                    "layer",
+                    required(&call, "access", &keywords, "layer")?,
+                )?,
+            };
             if rank(&call, &native).is_none_or(|low| high <= low) {
                 return Err(call.fail(format!(
                     "`layer` is {layer}: an access rises from its terminal's metal, {native}, to \
@@ -1119,32 +1276,50 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 SIDES,
             )?;
             let cuts = cuts_of(&call, &keywords)?;
-            let routing = &mut recorder.routing;
+            let envelope = match keywords.given("envelope") {
+                None => Vec::new(),
+                Some(value) => envelope_of(&call, value)?,
+            };
             let (via, escape) = (format!("{name}.via"), format!("{name}.escape"));
+            if given.is_none() {
+                free(
+                    &call,
+                    &recorder.routing,
+                    &via,
+                    &format!(", the access `{name}`'s via,"),
+                )?;
+            }
             free(
                 &call,
-                routing,
-                &via,
-                &format!(", the access `{name}`'s via,"),
-            )?;
-            free(
-                &call,
-                routing,
+                &recorder.routing,
                 &escape,
                 &format!(", the access `{name}`'s escape,"),
             )?;
-            let landing = routing.make(
-                via.clone(),
-                &call.place,
-                format!("the via `{via}`, the landing of the access `{name}`"),
-                Kind::Via(Via {
-                    bottom: native.clone(),
-                    top: layer.clone(),
-                    at: None,
-                    on: None,
-                    cuts,
-                }),
-            );
+            if let Some(via) = &given {
+                crate::landings::check_shared(
+                    &call,
+                    &recorder.routing,
+                    recorder.placed.as_ref(),
+                    (&name, &terminal, side),
+                    via,
+                )?;
+            }
+            let routing = &mut recorder.routing;
+            let landing = match &given {
+                Some(via) => via.clone(),
+                None => routing.make(
+                    via.clone(),
+                    &call.place,
+                    format!("the via `{via}`, the landing of the access `{name}`"),
+                    Kind::Via(Via {
+                        bottom: native.clone(),
+                        top: layer.clone(),
+                        at: None,
+                        on: None,
+                        cuts,
+                    }),
+                ),
+            };
             let wire = routing.make(
                 escape.clone(),
                 &call.place,
@@ -1158,11 +1333,19 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     continues: false,
                 }),
             );
-            let what = format!(
-                "the access `{name}` of `{}`, {} to {layer}",
-                terminal.name,
-                side.word()
-            );
+            let what = match &given {
+                Some(via) => format!(
+                    "the access `{name}` of `{}`, {} to the via `{}`",
+                    terminal.name,
+                    side.word(),
+                    via.name
+                ),
+                None => format!(
+                    "the access `{name}` of `{}`, {} to {layer}",
+                    terminal.name,
+                    side.word()
+                ),
+            };
             let thing = routing.make(
                 name,
                 &call.place,
@@ -1172,13 +1355,15 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     landing: landing.clone(),
                     escape: wire,
                     side,
-                    envelope: Vec::new(),
+                    envelope,
                 }),
             );
             routing.write(std::slice::from_ref(&thing));
-            (thing, landing)
+            // A landing given is a via of its own word, which stated its
+            // cuts.
+            (thing, given.is_none().then_some(landing))
         };
-        state_cuts(&call, &[landing])?;
+        state_cuts(&call, landing.as_slice())?;
         Ok(handle(&thing, eval.heap()))
     }
 

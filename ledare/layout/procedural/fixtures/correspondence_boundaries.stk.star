@@ -1,0 +1,15 @@
+"""A correspondence of two boundaries at one edge under a mirror across x."""
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        rail("ground", "vss"),
+    ])
+    [outn] = contacts("pair", "outn")
+    [outp] = contacts("pair", "outp")
+    left = boundary("left", layer = "m3", side = "left")
+    other = boundary("other", layer = "m3", side = "left")
+    correspondence("edges", [(left, other)], kind = "mirror_x", about = (outn, outp))

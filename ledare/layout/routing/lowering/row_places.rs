@@ -382,15 +382,19 @@ fn frame_rows<S: Solver + Clone>(
         constraints.add(&names[first], &names[k], apart, &why, &[], "")?;
         constraints.add(&names[k], &names[first], -apart, &why, &[], "")?;
     }
+    // Each frame right of the one before, its record naming the offset of
+    // the frame that it moves, which a client places (diagram.py's
+    // `variables`).
     for pair in placed.frames.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
+        let moved = format!("$frame.{}", b.name);
         constraints.add(
             &format!("$frame.{}", a.name),
-            &format!("$frame.{}", b.name),
+            &moved,
             (i128::from(a.envelope.x1) - i128::from(a.offset))
                 - (i128::from(b.envelope.x0) - i128::from(b.offset)),
             &format!("frame {} right of frame {}", b.name, a.name),
-            &[],
+            std::slice::from_ref(&moved),
             "",
         )?;
     }

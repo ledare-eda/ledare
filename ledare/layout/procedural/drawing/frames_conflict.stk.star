@@ -1,0 +1,47 @@
+"""frames.stk.star's frames, each declared by a function of the script's,
+and the PMOS's row ordered left of the NMOS's, which the frames' order
+contradicts: a conflict whose records carry the right frame's offset,
+which the report places at its `frame`'s call and its caller."""
+
+def _frame(name, rows):
+    """The frame `name` of `rows`.
+
+    Args:
+      name: the frame's name.
+      rows: its rows, from the top down.
+
+    Returns:
+      The frame.
+    """
+    return frame(name, rows)
+
+def _gate(row, net, side, edge):
+    """`row`'s gate strap of `net`, reached on m3 on `side` and run to `edge`.
+
+    Args:
+      row: the row's name.
+      net: the gate's net, a port.
+      side: the side that its escape leaves it on.
+      edge: the cell's edge that its column runs to.
+    """
+    [strap] = gate(row, net)
+    reach = access(net + "_reach", strap, layer = "m3", side = side)
+    column = segment(
+        net + "_column",
+        reach.landing,
+        boundary(net + "_edge", layer = "m3", side = edge),
+        layer = "m3",
+        direction = side,
+    )
+    export(net, column)
+
+def layout():
+    """The two frames, the taps' pins, the gates' columns and the order."""
+    left = _frame("left", [row("n", "M1", sd = "up"), rail("ground", "vss")])
+    right = _frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])
+    place_rows([left, right], gaps = [least_gap("left", "right", 400)], align = "bottom")
+    export("vss", terminal("ground_pin", source = "ground.rail"))
+    export("vdd", terminal("supply_pin", source = "supply.rail"))
+    _gate("n", "n_g", "down", "bottom")
+    _gate("p", "p_g", "up", "top")
+    left_of(bound("p"), bound("n"), name = "reverse")

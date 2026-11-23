@@ -213,9 +213,10 @@ pub(crate) enum Mode {
 /// that the drawing step reads a script's as it reads a diagram's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Outputs {
-    /// The rows' declarations, one frame of no name, with the meets between
-    /// its rows of cells and the groups of their instances whose fill
-    /// exclusions merge, as `place_rows` writes them.
+    /// The rows' declarations, one frame of no name, or frames side by
+    /// side, each named, with the gaps between them and their alignment,
+    /// with the meets between its rows of cells and the groups of their
+    /// instances whose fill exclusions merge, as `place_rows` writes them.
     pub declarations: Declarations,
     /// The statements that the rows draw by, as stated before the rows were
     /// placed: the parameters' first.
@@ -224,11 +225,12 @@ pub struct Outputs {
     pub rows: Rows,
     /// The routing IR and the layout's statements, each name's provenance,
     /// the abutting edges, the pins' places, the layers left open and
-    /// whether the drawing is its own image top to bottom, and of rows of
-    /// cells the pins passed through, the meets and the fill's exclusions;
-    /// its frames' index and `freed` empty, as a script has no
-    /// tracks, and `unpaired` empty, as an image attaches each of its
-    /// terminals by name.
+    /// whether the drawing is its own image top to bottom, of rows of cells
+    /// the pins passed through, the meets and the fill's exclusions, and
+    /// the cells' pins that a correspondence lists as having no image
+    /// (`unpaired`); of frames side by side, each frame's name and place
+    /// (`frames`), without the tracks and columns that a diagram's index
+    /// holds, as a script has none, and `freed` empty.
     pub expanded: Expanded,
 }
 
@@ -428,6 +430,9 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
         .map_err(|error| vec![error])?;
     let mut failures = crate::stating::state_at_vias(inputs, &mut recorder);
     failures.extend(checks::check(inputs, &recorder));
+    failures.extend(crate::frames::check(&recorder));
+    failures.extend(crate::centroids::check(inputs, &recorder));
+    failures.extend(crate::landings::check(inputs, &recorder));
     // The two checks' failures together in the order of the text, by their
     // starts, then their ends, as Stick's front end orders its diagnostics,
     // each check's own order kept among those at one place, those at no

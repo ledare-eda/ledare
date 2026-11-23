@@ -1,0 +1,241 @@
+//! What Stick's expansion holds of a landing that a script names, checked
+//! where the script names it: two terminals that share one landing face
+//! each other, as the expansion shares the upper one's via
+//! (expansion/run.rs, `shared`), at the call of `access`; and once the
+//! script has run, the track that a landing between two vias stands on, a
+//! straight run of its bottom metal that joins them, by the lowering's own
+//! rules, which it shares with the lowering in the crate `straight_runs`,
+//! each failure at the call that made the landing. An access's envelope
+//! shares its landing's track where the lowering's solve finds their
+//! heights equal (graph_rows.rs, `access_lane`), which no rule apart from
+//! the solve decides, so the lowering's refusal of it stands.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use graph_rust_proto::ledare::routing::{Segment, node};
+use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+use procedural_host::{Call, Diagnostic};
+
+use crate::host::Inputs;
+use crate::recorder::{Placed, Recorder};
+use crate::stating::thing_nets;
+use crate::things::{Kind, On, Routing, Thing, Way};
+
+/// The kind and the row of the rows' contact `source` of `placed`: a
+/// transistor's contact or gate strap, else None.
+fn contact_of<'p>(placed: &'p Placed, source: &str) -> Option<(ContactKind, &'p str)> {
+    placed.rows.rows.iter().find_map(|row| {
+        let contact = row.contacts.iter().find(|c| c.name == source)?;
+        match contact.kind.as_known() {
+            Some(kind @ (ContactKind::SD | ContactKind::GATE)) => Some((kind, row.name.as_str())),
+            _ => None,
+        }
+    })
+}
+
+/// Refuses `terminal`'s access named `name`, leaving it on `side`, onto
+/// `landing`, a via that other accesses of `routing` land on already,
+/// unless they are one and the two terminals face each other, as Stick's
+/// expansion shares a via: one a contact, or a gate strap, of a row,
+/// escaping up, and the other one of the same kind and net of another row,
+/// escaping down, above it, their windows overlapping across x.
+pub(crate) fn check_shared(
+    call: &Call,
+    routing: &Routing,
+    placed: Option<&Placed>,
+    (name, terminal, side): (&str, &Thing, Way),
+    landing: &Thing,
+) -> starlark::Result<()> {
+    let others: Vec<&Arc<Thing>> = routing
+        .things
+        .iter()
+        .filter(|t| matches!(&t.kind, Kind::Access(a) if a.landing.index == landing.index))
+        .collect();
+    let [other] = others[..] else {
+        if others.is_empty() {
+            return Ok(());
+        }
+        return Err(call.fail(format!(
+            "`landing` is the via `{}`, which {} accesses land on already: two terminals that \
+             face each other share a landing, as Stick's expansion shares one",
+            landing.name,
+            others.len()
+        )));
+    };
+    let Kind::Access(first) = &other.kind else {
+        return Ok(());
+    };
+    let (Kind::Terminal(this), Kind::Terminal(that)) = (&terminal.kind, &first.terminal.kind)
+    else {
+        return Ok(());
+    };
+    let refused = |why: String| {
+        Err(call.fail(format!(
+            "the access `{name}` lands on the via `{}`, which the access `{}` of `{}` lands on: two \
+             terminals share a landing where they face each other, as Stick's expansion shares \
+             the upper one's via, a row's contact or gate strap escaping down and the one of the \
+             same kind and net of the row below escaping up, their windows overlapping across x; \
+             {why}",
+            landing.name, other.name, first.terminal.name
+        )))
+    };
+    let Some(placed) = placed else {
+        return Ok(());
+    };
+    let (Some((kind, row)), Some((other_kind, other_row))) = (
+        contact_of(placed, &this.source),
+        contact_of(placed, &that.source),
+    ) else {
+        return refused(format!(
+            "`{}` and `{}` aren't both a row's contacts or gate straps",
+            terminal.name, first.terminal.name
+        ));
+    };
+    if kind != other_kind {
+        return refused(format!(
+            "`{}` is a {} and `{}` a {}",
+            terminal.name,
+            words(kind),
+            first.terminal.name,
+            words(other_kind)
+        ));
+    }
+    if this.net != that.net {
+        return refused(format!(
+            "`{}` is on {:?} and `{}` on {:?}",
+            terminal.name, this.net, first.terminal.name, that.net
+        ));
+    }
+    if side == first.side {
+        return refused(format!("both escape {}", side.word()));
+    }
+    if row == other_row {
+        return refused(format!("both stand in the row `{row}`"));
+    }
+    let (upper, lower) = if side == Way::Down {
+        (&this.rect, &that.rect)
+    } else {
+        (&that.rect, &this.rect)
+    };
+    if upper.y0 < lower.y1 {
+        return refused(
+            "the one that escapes down doesn't stand above the one that escapes up".to_string(),
+        );
+    }
+    if !(upper.x0 < lower.x1 && lower.x0 < upper.x1) {
+        return refused("their windows don't overlap across x".to_string());
+    }
+    Ok(())
+}
+
+/// A row's contact's kind in a refusal's words.
+fn words(kind: ContactKind) -> &'static str {
+    if kind == ContactKind::GATE {
+        "gate strap"
+    } else {
+        "contact"
+    }
+}
+
+/// The graph's segments of `routing` as the lowering finds their runs:
+/// each of a net that a `width` statement of the graph sizes on its metal
+/// that wide, by the lowering's own rule (`straight_runs::stated_width`),
+/// its net found through what it joins ([`thing_nets`]).
+fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
+    let metals = &inputs.tech().pdk().layout.metals;
+    let nets = thing_nets(routing);
+    let net_of: BTreeMap<&str, &BTreeSet<String>> = routing
+        .things
+        .iter()
+        .filter(|t| matches!(t.kind, Kind::Segment(_)))
+        .map(|t| (t.name.as_str(), &nets[t.index]))
+        .collect();
+    let graph = &routing.graph;
+    graph
+        .segments
+        .iter()
+        .map(|segment| {
+            let stated = net_of.get(segment.name.as_str()).and_then(|nets| {
+                graph.widths.iter().find_map(|width| {
+                    nets.iter()
+                        .any(|net| width.nets.contains(net))
+                        .then(|| straight_runs::stated_width(width, &segment.layer, metals))
+                        .flatten()
+                })
+            });
+            match stated {
+                Some(width) => Segment {
+                    width,
+                    ..segment.clone()
+                },
+                None => segment.clone(),
+            }
+        })
+        .collect()
+}
+
+/// Every failure of the landings' tracks that `recorder`'s script made, at
+/// the call that made each: a landing between two vias that no straight
+/// run of its bottom metal joins, found by the lowering's own rules
+/// (`straight_runs::chained`, `straight_runs::track`) on the graph as the
+/// lowering reads it, its segments sized ([`sized`]) and each via at a node
+/// that node's point, in the lowering's words. Segments that chain in a
+/// cycle are the lowering's to refuse.
+pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
+    let routing = &recorder.routing;
+    let mut alias: BTreeMap<String, String> = BTreeMap::new();
+    for n in &routing.graph.nodes {
+        let (name, point) = match &n.kind {
+            Some(node::Kind::Via(v)) => (
+                v.name.clone(),
+                v.at.clone()
+                    .filter(|at| !at.is_empty())
+                    .unwrap_or_else(|| v.name.clone()),
+            ),
+            Some(node::Kind::Pin(p)) => (p.name.clone(), p.name.clone()),
+            Some(node::Kind::Junction(j)) => (j.name.clone(), j.name.clone()),
+            Some(node::Kind::Boundary(b)) => (b.name.clone(), b.name.clone()),
+            None => continue,
+        };
+        alias.insert(name, point);
+    }
+    let segments = sized(inputs, routing);
+    let Ok(runs) = straight_runs::chained(&segments, |name| alias.get(name).map(String::as_str))
+    else {
+        return Vec::new();
+    };
+    let mut failures = Vec::new();
+    for thing in routing.things.iter().filter(|t| routing.holds(t)) {
+        let Kind::Via(v) = &thing.kind else {
+            continue;
+        };
+        let Some(On::Between(first, second)) = &v.on else {
+            continue;
+        };
+        let found = straight_runs::track(
+            &thing.name,
+            &v.bottom,
+            (&first.name, &second.name),
+            &runs,
+            // Every name that a track reads is a node's, which the alias
+            // names.
+            |name| alias.get(name).map_or("", String::as_str),
+        );
+        if let Err(words) = found {
+            failures.push(Diagnostic::at(
+                &thing.place,
+                format!(
+                    "{words}, which the lowering refuses: join `{}` and `{}` by segments on {} \
+                     of one width, right or left, end to end",
+                    first.name, second.name, v.bottom
+                ),
+            ));
+        }
+    }
+    failures
+}
+
+#[cfg(test)]
+#[path = "landings_tests.rs"]
+mod tests;

@@ -57,6 +57,35 @@
 //! neither the subcell's expansion nor the block's, nor any drawing, which
 //! the build's subcells' chains draw (stick_hierarchy.md, Phase 3, P4).
 //!
+//! A case whose diagram is one of Stick's expansion's own fixtures
+//! (expansion/fixtures/<case>.stk), its script procedural_comparisons/
+//! fixtures/<case>.stk.star, is on `--fixtures`' process, those fixtures'
+//! block on gf180mcuD: their circuit, the images of its nets and the cells
+//! of its children, with the parameters' defaults, as the diagrams read
+//! none, and the mirrored pairs that the drawing's placement asks of their
+//! mirrored rows. Its script names each thing as the diagram's expansion
+//! names it, `~` standing for the `/` that a script's names don't hold
+//! (`stick_names`), and makes it in the order in which the expansion writes
+//! it, so the graph is compared whole, each list in its order, but for the
+//! nodes of cells' pins, which a script's graph holds where the first thing
+//! that meets each is written and the expansion's at the join that takes
+//! it, compared as a set (`split_nodes`), and for the names and labels of
+//! the spacings, widths, same metals and distances, each format's text of
+//! its statement; and so are the cells' pins that a correspondence lists
+//! as having no image, but for their places, which in the script are its
+//! terminal's call and the correspondence's, and, of frames side by side,
+//! the frames' names. Of a fixture that the expansion refuses, as a matched
+//! group's centroids could move apart, the host's refusals are the
+//! expansion's, in the same words. The cases are the topology that the
+//! host's words write as the expansion does: facing terminals on one
+//! landing (gates_facing.stk), a landing between two vias
+//! (cells_landing_straddle_wide.stk), a correspondence that pairs nodes
+//! with themselves (gates_facing_mirrored.stk), one that pairs a part of a
+//! row of cells' pins and lists the rest (cells_layers.stk), frames side by
+//! side (frames_mirror_y.stk), and a matched group across frames, refused
+//! where the gap between them is derived (centroids_frames_derived.stk) and
+//! taken where it is pinned (centroids_frames_pinned.stk).
+//!
 //! A test of Ledare's in this package, which may see Stick's expansion,
 //! where the host's package may not.
 
@@ -68,7 +97,7 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
-use expansion_rust_proto::ledare::stick::Meeting;
+use expansion_rust_proto::ledare::stick::{Meeting, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
     Distance, Graph, SameMetal, Spacing, SpatialOrder, Width, Within,
 };
@@ -259,13 +288,187 @@ fn meetings_of(meets: &[Meeting]) -> Vec<Vec<u8>> {
 }
 
 /// A process that cases are compared on: the PDK's name and descriptor,
-/// the circuit, the parameters and the children's cells.
+/// the circuit, the images of its nets, the parameters and the children's
+/// cells.
 struct Process {
     name: String,
     pdk: Pdk,
     package: Package,
+    images: NetImages,
     parameters: DynamicMessage,
     cells: Vec<Library>,
+}
+
+/// What a case is of, which says what of the `Expanded`s is compared
+/// beside what every case compares.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Of {
+    /// Native rows alone.
+    Rows,
+    /// Rows of cells: the pins passed through, the meets, the fill's
+    /// exclusions and the graph whole.
+    Cells,
+    /// One of Stick's expansion's own fixtures: the graph item by item, the
+    /// unpaired pins and the frames' names.
+    Fixture,
+}
+
+/// `name` as Stick's expansion names its thing, where a script's names
+/// write its `/`, which they don't hold, as `~`.
+fn slashed(name: &mut String) {
+    if name.contains('~') {
+        *name = name.replace('~', "/");
+    }
+}
+
+/// `graph` with every name of its things and statements as Stick's
+/// expansion names them ([`slashed`]).
+fn stick_names(graph: &mut Graph) {
+    use graph_rust_proto::ledare::routing::node::Kind;
+    for n in &mut graph.nodes {
+        match &mut n.kind {
+            Some(Kind::Pin(p)) => slashed(&mut p.name),
+            Some(Kind::Junction(j)) => slashed(&mut j.name),
+            Some(Kind::Boundary(b)) => slashed(&mut b.name),
+            Some(Kind::Via(v)) => {
+                slashed(&mut v.name);
+                if let Some(at) = &mut v.at {
+                    slashed(at);
+                }
+                if let Some(on) = v.on.as_option_mut() {
+                    slashed(&mut on.first);
+                    slashed(&mut on.second);
+                }
+            }
+            None => {}
+        }
+    }
+    for s in &mut graph.segments {
+        for name in [&mut s.name, &mut s.start, &mut s.end] {
+            slashed(name);
+        }
+    }
+    for a in &mut graph.accesses {
+        for name in [&mut a.name, &mut a.pin, &mut a.landing] {
+            slashed(name);
+        }
+        a.envelope.iter_mut().for_each(slashed);
+    }
+    for e in &mut graph.exports {
+        slashed(&mut e.segment);
+        e.parts.iter_mut().for_each(slashed);
+    }
+    for o in &mut graph.orders {
+        slashed(&mut o.name);
+        slashed(&mut o.label);
+        o.items.iter_mut().for_each(slashed);
+    }
+    for c in &mut graph.correspondences {
+        slashed(&mut c.name);
+        for pair in &mut c.pairs {
+            slashed(&mut pair.first);
+            slashed(&mut pair.second);
+        }
+        if let Some(about) = c.about.as_option_mut() {
+            slashed(&mut about.first);
+            slashed(&mut about.second);
+        }
+    }
+    for w in &mut graph.withins {
+        for name in [&mut w.name, &mut w.item, &mut w.object, &mut w.label] {
+            slashed(name);
+        }
+    }
+    for d in &mut graph.distances {
+        for name in [&mut d.name, &mut d.first, &mut d.second, &mut d.label] {
+            slashed(name);
+        }
+    }
+}
+
+/// `graph`'s nodes, apart: the others, in their order, and those at the
+/// pins of the rows of cells `cells`, sorted by their bytes, which a script
+/// writes where the first thing that meets each is written, and Stick's
+/// expansion at the join that takes it, where the two orders differ.
+fn split_nodes(
+    graph: &Graph,
+    cells: &[String],
+) -> (
+    Vec<graph_rust_proto::ledare::routing::Node>,
+    Vec<graph_rust_proto::ledare::routing::Node>,
+) {
+    use graph_rust_proto::ledare::routing::node::Kind;
+    let at_cell = |n: &graph_rust_proto::ledare::routing::Node| match &n.kind {
+        Some(Kind::Pin(p)) => cells
+            .iter()
+            .any(|row| p.source.starts_with(&format!("{row}."))),
+        _ => false,
+    };
+    let (mut pins, others): (Vec<_>, Vec<_>) = graph.nodes.iter().cloned().partition(at_cell);
+    pins.sort_by_key(|n| n.encode_to_vec());
+    (others, pins)
+}
+
+/// `unpaired` without its places, each format's.
+fn unplaced(unpaired: &[UnpairedPin]) -> Vec<UnpairedPin> {
+    unpaired
+        .iter()
+        .map(|u| UnpairedPin {
+            start: 0,
+            end: 0,
+            statement_start: 0,
+            ..u.clone()
+        })
+        .collect()
+}
+
+/// The pairs that the expansion's fixtures' mirrored rows place, which their
+/// circuit asks to match and doesn't mirror: as the drawing places a
+/// diagram's rows by `Layout.place_rows`, which checks a mirrored row's
+/// pairs against the schematic's, and the host by the same check, which
+/// the expansion's own tests, expanding alone, never make, the fixtures'
+/// block is given them as mirrored pairs (gates_facing_mirrored.stk's
+/// `MA | MB` and `MC | MD`), as the expansion's lowered_test declares them
+/// for that fixture, which both formats read.
+const FIXTURE_PAIRS: &[(&str, &str)] = &[("MA", "MB"), ("MC", "MD")];
+
+/// `package`'s top module with `pairs` declared as the schematic's
+/// mirrored pairs (circuit.proto's `MirroredPair`).
+fn declare_pairs(package: &mut Package, pairs: &[(&str, &str)]) {
+    use circuit_rust_proto::ledare::{Intent, MirroredPair, intent, module};
+    let top = package.top.clone();
+    let module = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the top module");
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        panic!("the top module's netlist");
+    };
+    for (a, b) in pairs {
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Mirrored(Box::new(MirroredPair {
+                a: a.to_string(),
+                b: b.to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+}
+
+/// Each cell of `library` as a Library of its own, its top that cell, on
+/// `library`'s PDK, as each child's own target writes its cells, which the
+/// rows' placement finds by their tops.
+fn alone(library: &Library) -> Vec<Library> {
+    library
+        .cells
+        .iter()
+        .map(|cell| Library {
+            top: cell.name.clone(),
+            pdk: library.pdk.clone(),
+            cells: vec![cell.clone()],
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// Each of `messages`' bytes.
@@ -338,6 +541,7 @@ fn main() {
             name: name.to_string(),
             pdk: Pdk::decode_from_slice(&read(descriptor)).expect("a PDK's descriptor"),
             package: Package::decode_from_slice(&read(circuit)).expect("a circuit"),
+            images: NetImages::default(),
             parameters: parameters_of(parameters),
             cells: cells
                 .iter()
@@ -386,19 +590,44 @@ fn main() {
             .collect();
         (prefix.to_string(), processes)
     });
+    // The process of the cases of Stick's expansion's own fixtures: their
+    // block on its PDK, its circuit, its nets' images and its children's
+    // cells, each a Library of its own, with the parameters' defaults.
+    let fixtures_process = flag("--fixtures").map(|given| {
+        let parts: Vec<&str> = given.split(':').collect();
+        let [name, descriptor, circuit, images, library] = parts[..] else {
+            panic!(
+                "--fixtures={given}: not --fixtures=<pdk>:<descriptor>:<circuit>:<images>:\
+                 <library>"
+            );
+        };
+        let library = Library::decode_from_slice(&read(library)).expect("the children's cells");
+        let mut found = Process {
+            images: NetImages::decode_from_slice(&read(images)).expect("the nets' images"),
+            cells: alone(&library),
+            ..process(name, descriptor, circuit, "", &[])
+        };
+        declare_pairs(&mut found.package, FIXTURE_PAIRS);
+        found
+    });
     for case in &cases {
-        let (script_path, _) = case.split_once(':').expect("a script and a diagram");
+        let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
         let script_name = Path::new(script_path)
             .file_name()
             .and_then(|n| n.to_str())
             .expect("a file's name");
+        if diagram_path.contains("/expansion/fixtures/") {
+            let process = fixtures_process.as_ref().expect("--fixtures");
+            compare(case, process, &pool, &read, Of::Fixture);
+            continue;
+        }
         match (&cells_process, &images_processes) {
             (Some((prefix, process)), _) if script_name.starts_with(prefix.as_str()) => {
-                compare(case, process, &pool, &read, true);
+                compare(case, process, &pool, &read, Of::Cells);
             }
             (_, Some((prefix, processes))) if script_name.starts_with(prefix.as_str()) => {
                 for process in processes {
-                    compare(case, process, &pool, &read, false);
+                    compare(case, process, &pool, &read, Of::Rows);
                 }
             }
             _ if script_name.starts_with(SUBCELLS) => {
@@ -408,7 +637,7 @@ fn main() {
             }
             _ => {
                 for process in &processes {
-                    compare(case, process, &pool, &read, false);
+                    compare(case, process, &pool, &read, Of::Rows);
                 }
             }
         }
@@ -416,9 +645,9 @@ fn main() {
 }
 
 /// The facts that Stick's front end reads of `package`, the block's
-/// circuit, on `pdk`: its devices, ports and pairs, no nets' images, and
-/// the PDK's layers.
-fn facts_of(package: &Package, pdk: &Pdk) -> Facts {
+/// circuit, with `images`, its nets' images, on `pdk`: its devices, ports
+/// and pairs, the nets' images, and the PDK's layers.
+fn facts_of(package: &Package, images: &NetImages, pdk: &Pdk) -> Facts {
     let layers = PdkLayers {
         layers: (pdk.layout.layers.iter().map(|l| l.name.clone()))
             .chain(pdk.layout.cuts.iter().map(|c| c.name.clone()))
@@ -437,7 +666,7 @@ fn facts_of(package: &Package, pdk: &Pdk) -> Facts {
         // its pin reads, as no case here writes one.
         pads: Default::default(),
     };
-    Facts::new(package, &NetImages::default(), layers).expect("the facts")
+    Facts::new(package, images, layers).expect("the facts")
 }
 
 /// Holds `case`, a script's path and a diagram's, `<script>:<diagram>`, of
@@ -453,6 +682,7 @@ fn compare_subcells(
         name,
         pdk,
         package,
+        images,
         parameters,
         cells: children,
     } = process;
@@ -461,7 +691,7 @@ fn compare_subcells(
         .iter()
         .find(|m| m.name == package.top)
         .expect("the top module");
-    let facts = facts_of(package, pdk);
+    let facts = facts_of(package, images, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
     let schema =
         Schema::new(pool, PARAMETERS, std::slice::from_ref(&stick_pdk)).expect("the schema");
@@ -568,19 +798,20 @@ fn compare_subcells(
 }
 
 /// Holds `case`, a script's path and a diagram's, `<script>:<diagram>`, to
-/// each other on `process`, as the module's documentation says; of rows of
-/// cells where `cells` is true.
+/// each other on `process`, as the module's documentation says of a case
+/// of what `of` says.
 fn compare(
     case: &str,
     process: &Process,
     pool: &Arc<DescriptorPool>,
     read: &dyn Fn(&str) -> Vec<u8>,
-    cells: bool,
+    of: Of,
 ) {
     let Process {
         name,
         pdk,
         package,
+        images,
         parameters,
         cells: children,
     } = process;
@@ -589,7 +820,7 @@ fn compare(
         .iter()
         .find(|m| m.name == package.top)
         .expect("the top module");
-    let facts = facts_of(package, pdk);
+    let facts = facts_of(package, images, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
     let schema =
         Schema::new(pool, PARAMETERS, std::slice::from_ref(&stick_pdk)).expect("the schema");
@@ -648,13 +879,46 @@ fn compare(
         );
         return;
     }
-    let outputs = found.unwrap_or_else(|errors| {
+    // A fixture that Stick's expansion refuses, as one of the matched
+    // groups' centroids could move apart, the host refuses in the same words.
+    if of == Of::Fixture
+        && let Err(errors) = &found
+    {
+        let Some(place_result::Result::Placed(placed)) =
+            rows::messages::place(&request_of(&[])).result
+        else {
+            panic!("{label}: the diagram's rows don't place");
+        };
+        let rows = placed.rows.as_option().cloned().unwrap_or_default();
+        let Err(refused) = stick_expansion::expand(&variant, &rows, &facts) else {
+            let shown: String = errors
+                .iter()
+                .map(|e| e.render(&script_name, &script))
+                .collect();
+            panic!("{label}: the host refuses what Stick takes:\n{shown}")
+        };
+        assert_eq!(
+            errors.iter().map(|e| e.message.clone()).collect::<Vec<_>>(),
+            refused
+                .iter()
+                .map(|d| d.message.clone())
+                .collect::<Vec<_>>(),
+            "{label}: the host's refusal differs from the expansion's of the diagram"
+        );
+        return;
+    }
+    let mut outputs = found.unwrap_or_else(|errors| {
         let shown: String = errors
             .iter()
             .map(|e| e.render(&script_name, &script))
             .collect();
         panic!("{label}: the host refuses what Stick takes:\n{shown}")
     });
+    if of == Of::Fixture
+        && let Some(graph) = outputs.expanded.graph.as_option_mut()
+    {
+        stick_names(graph);
+    }
     assert_eq!(
         without_sources(outputs.declarations.clone()),
         without_sources(declared.clone()),
@@ -751,7 +1015,126 @@ fn compare(
         // where `Design.width` writes them sorted, each once.
         assert_eq!(host.1[0].layers, ["m3", "m2", "m3"], "{label}");
     }
-    if cells {
+    if of == Of::Fixture {
+        // The graph whole, each list in its order, the cells' pins' nodes
+        // apart ([`split_nodes`]).
+        let cells: Vec<String> = (outputs.declarations.frames.iter())
+            .flat_map(|f| &f.rows)
+            .filter_map(|r| match &r.row {
+                Some(Row::Instances(cells)) => match &cells.name.as_option()?.value {
+                    Some(placement_rust_proto::ledare::rows::value::Value::Str(name)) => {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        // The statements' names and labels are each format's text of the
+        // statement, as above.
+        let statements_unnamed = |graph: Option<&Graph>| {
+            let mut graph = graph.cloned().unwrap_or_default();
+            let (spacings, widths, same_metals) = unnamed(Some(&graph));
+            graph.spacings = spacings;
+            graph.widths = widths;
+            graph.same_metals = same_metals;
+            graph.distances = distances(Some(&graph), |n| n.to_string());
+            graph
+        };
+        let (ours, theirs) = (
+            statements_unnamed(outputs.expanded.graph.as_option()),
+            statements_unnamed(expanded.graph.as_option()),
+        );
+        assert_eq!(
+            split_nodes(&ours, &cells),
+            split_nodes(&theirs, &cells),
+            "{label}: the nodes differ"
+        );
+        assert_eq!(
+            ours.segments, theirs.segments,
+            "{label}: the segments differ"
+        );
+        assert_eq!(
+            ours.accesses, theirs.accesses,
+            "{label}: the accesses differ"
+        );
+        assert_eq!(ours.exports, theirs.exports, "{label}: the exports differ");
+        assert_eq!(ours.orders, theirs.orders, "{label}: the orders differ");
+        assert_eq!(
+            ours.correspondences, theirs.correspondences,
+            "{label}: the correspondences differ"
+        );
+        assert_eq!(ours.withins, theirs.withins, "{label}: the withins differ");
+        assert_eq!(ours.widths, theirs.widths, "{label}: the widths differ");
+        assert!(
+            Graph {
+                nodes: Vec::new(),
+                ..ours.clone()
+            } == Graph {
+                nodes: Vec::new(),
+                ..theirs.clone()
+            },
+            "{label}: the graph differs from the diagram's"
+        );
+        // The unpaired pins, but for their places, each format's, the
+        // script's at the call that made the pin's terminal and at the
+        // correspondence's.
+        for unpaired in &outputs.expanded.unpaired {
+            let at = |n: u32| &script[n as usize..];
+            assert!(
+                at(unpaired.start).starts_with("contacts(")
+                    || at(unpaired.start).starts_with("terminal("),
+                "{label}: {unpaired:?}"
+            );
+            assert!(
+                at(unpaired.statement_start).starts_with("correspondence("),
+                "{label}: {unpaired:?}"
+            );
+        }
+        assert_eq!(
+            unplaced(&outputs.expanded.unpaired),
+            unplaced(&expanded.unpaired),
+            "{label}: the unpaired pins differ from the diagram's"
+        );
+        if outputs.declarations.frames.len() > 1 {
+            let names = |e: &expansion_rust_proto::ledare::stick::Expanded| -> Vec<String> {
+                e.frames.iter().map(|f| f.name.clone()).collect()
+            };
+            assert_eq!(
+                names(&outputs.expanded),
+                names(&expanded),
+                "{label}: the frames' names differ from the diagram's"
+            );
+        }
+        // What each case shows of the topology, so that none is compared
+        // empty.
+        let graph = &ours;
+        let landed = |n: &graph_rust_proto::ledare::routing::Node| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => {
+                v.on.as_option().is_some()
+            }
+            _ => false,
+        };
+        let shown = match script_name.as_str() {
+            "gates_facing.stk.star" => {
+                graph.accesses.len() == 2 && graph.accesses[0].landing == graph.accesses[1].landing
+            }
+            "gates_facing_mirrored.stk.star" => graph
+                .correspondences
+                .iter()
+                .flat_map(|c| &c.pairs)
+                .any(|p| p.first == p.second),
+            "cells_landing_straddle_wide.stk.star" => graph.nodes.iter().any(landed),
+            "cells_layers.stk.star" => !outputs.expanded.unpaired.is_empty(),
+            "frames_mirror_y.stk.star" => {
+                outputs.declarations.frames.len() == 2
+                    && outputs.declarations.align.as_option().is_some()
+            }
+            _ => true,
+        };
+        assert!(shown, "{label}: the case shows nothing of what it is for");
+    }
+    if of == Of::Cells {
         assert_eq!(
             messages_of(&outputs.expanded.passed),
             messages_of(&expanded.passed),

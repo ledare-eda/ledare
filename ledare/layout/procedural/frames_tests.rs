@@ -1,0 +1,232 @@
+use placement_rust_proto::ledare::rows::{stated_gap, value};
+
+use crate::run;
+use crate::testing::{ROWS, error, inputs, program};
+
+/// The two frames that the tests place: the pair over its ground rail,
+/// left, and the loads under their supply rail, right.
+const FRAMES: &str = "left = frame(\"left\", [row(\"pair\", \"M1 M2\", sd = \"up\"), \
+                      rail(\"ground\", \"vss\")])\n\
+                      right = frame(\"right\", [rail(\"top\", \"vdd\"), row(\"loads\", \"M3 \
+                      M4\", sd = \"down\")])\n";
+
+/// The error of `body`, after the frames that the tests declare, without
+/// its place.
+fn refusal(body: &str) -> String {
+    let shown = error(&program(&format!("{FRAMES}{body}\n")));
+    shown
+        .split_once(": ")
+        .map_or(shown.clone(), |(_, message)| message.to_string())
+}
+
+#[test]
+fn frames_are_declared_side_by_side_as_sticks_front_end_writes_them() {
+    let text = program(&format!(
+        "{FRAMES}place_rows([left, right], gaps = [least_gap(\"left\", \"right\", 400)], align \
+         = \"bottom\")\n"
+    ));
+    let outputs = run(&inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let declared = &outputs.declarations;
+    let frames: Vec<(&str, usize)> = (declared.frames.iter())
+        .map(|f| (f.name.as_str(), f.rows.len()))
+        .collect();
+    assert_eq!(frames, [("left", 2), ("right", 2)]);
+    let [gap] = &declared.gaps[..] else {
+        panic!("{:?}", declared.gaps);
+    };
+    assert_eq!(gap.gap, Some(stated_gap::Gap::AtLeast(400)));
+    // Its source, the script's file and the line of its word's call, as a
+    // diagram's gap statement's.
+    assert_eq!(gap.source, "test.stk.star:4");
+    assert_eq!(
+        declared.align.as_option().and_then(|a| a.value.clone()),
+        Some(value::Value::Str("bottom".into()))
+    );
+    // Each row in its frame, as placed.
+    let placed: Vec<(&str, &str)> = (outputs.rows.rows.iter())
+        .map(|r| (r.name.as_str(), r.frame.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("pair", "left"),
+            ("ground", "left"),
+            ("top", "right"),
+            ("loads", "right")
+        ]
+    );
+    // Each frame's name and place, without tracks and columns.
+    let index: Vec<(&str, &str, bool)> = (outputs.expanded.frames.iter())
+        .map(|f| {
+            (
+                f.name.as_str(),
+                f.label.as_str(),
+                f.tracks.is_empty() && f.columns.is_empty(),
+            )
+        })
+        .collect();
+    assert_eq!(index, [("left", "left", true), ("right", "right", true)]);
+    let at = u32::try_from(text.find("frame(\"right\"").expect("in the text")).expect("small");
+    assert_eq!(outputs.expanded.frames[1].start, at);
+}
+
+#[test]
+fn frames_align_at_rows_rails() {
+    let text = program(&format!(
+        "{FRAMES}place_rows([left, right], align = (\"ground\", \"top\"))\n"
+    ));
+    let outputs = run(&inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let align = (outputs.declarations.align.as_option()).and_then(|a| a.value.clone());
+    let Some(value::Value::Tuple(names)) = align else {
+        panic!("{align:?}");
+    };
+    let names: Vec<Option<value::Value>> = names.items.iter().map(|v| v.value.clone()).collect();
+    assert_eq!(
+        names,
+        [
+            Some(value::Value::Str("ground".into())),
+            Some(value::Value::Str("top".into()))
+        ]
+    );
+    // No gaps stated between the frames, none written.
+    assert!(outputs.declarations.gaps.is_empty());
+}
+
+#[test]
+fn frames_refuse_their_arguments_in_their_words() {
+    for (body, message) in [
+        (
+            "place_rows([left])",
+            "`rows` holds one frame, `left`: a layout of one frame is its rows, which \
+             `place_rows` takes as a list, and frames stand two or more side by side",
+        ),
+        (
+            "place_rows([left, right, left], align = \"top\")",
+            "`rows` holds the frame `left` twice",
+        ),
+        (
+            "place_rows([left, rail(\"more\", \"vss\")], align = \"top\")",
+            "`rows` holds rows and frames: a list of rows, each of `row(...)`, `rail(...)`, \
+             `resistors(...)`, `capacitors(...)` or `cells(...)`, or a list of frames, each of \
+             `frame(...)`, as a frame's rows stand in it, beside the other frames",
+        ),
+        (
+            "place_rows([left, 1], align = \"top\")",
+            "`rows` holds an int: a list of rows, each of `row(...)`, `rail(...)`, \
+             `resistors(...)`, `capacitors(...)` or `cells(...)`, or a list of frames, each of \
+             `frame(...)`",
+        ),
+        (
+            "place_rows([left, right])",
+            "`place_rows` takes `align = ` of frames, which is left out: \"top\", \"bottom\", \
+             or a tuple of rows' names, one of each frame, left to right, whose rails the \
+             frames stand level at, as frames side by side stand level",
+        ),
+        (
+            "place_rows([left, right], align = 1)",
+            "`align` is an int: \"top\", \"bottom\", or a tuple of rows' names, one of each \
+             frame, left to right, whose rails the frames stand level at",
+        ),
+        (
+            "place_rows([left, right], gaps = [least_gap(\"pair\", \"ground\", 10)], align = \
+             \"top\")",
+            "`least_gap` names `pair`, which is no frame of `place_rows`' list",
+        ),
+        (
+            "frame(\"left\", [row(\"tail\", \"M0\", sd = \"up\")])",
+            "the frame `left` is declared twice, first at line 2",
+        ),
+        (
+            "frame(\"other\", [row(\"tail\", \"M0\", sd = \"up\")])\n\
+             frame(\"third\", [row(\"tail2\", \"M0\", sd = \"up\"), rail(\"ground2\", \"vss\")])\n\
+             frame(\"fourth\", [rail(\"ground3\", \"vss\")], gaps = 1)",
+            "`gaps` is an int: a list of gaps, each of `least_gap(...)` or `exact_gap(...)`",
+        ),
+    ] {
+        assert_eq!(refusal(body), message, "{body}");
+    }
+}
+
+#[test]
+fn a_frame_refuses_what_its_rows_cant_be() {
+    for (body, message) in [
+        (
+            "frame(\"empty\", [])",
+            "frame('empty'): a frame holds one row or more",
+        ),
+        (
+            "frame(\"9th\", [row(\"tail\", \"M0\", sd = \"up\")])",
+            "frame('9th'): a frame's name is a letter or _, then letters, digits or _",
+        ),
+        (
+            "t = row(\"tail\", \"M0\", sd = \"up\")\nframe(\"other\", [t, t])",
+            "`rows` holds the row `tail` twice",
+        ),
+        (
+            "frame(\"other\", [row(\"tail\", \"M0\", sd = \"up\")])\n\
+             frame(\"third\", [row(\"tail\", \"M0\", sd = \"up\")])",
+            "the row `tail` is declared twice, first at line 4",
+        ),
+    ] {
+        assert_eq!(refusal(body), message, "{body}");
+    }
+    // A row in two frames, and one of a frame given to `place_rows` alone.
+    let shown = error(&program(
+        "t = row(\"tail\", \"M0\", sd = \"up\")\nframe(\"a\", [t])\nframe(\"b\", [t])\n",
+    ));
+    assert!(
+        shown.ends_with(
+            "`rows` holds the row `tail`, which the frame `a` holds already, at line 3: a row \
+             stands in one frame"
+        ),
+        "{shown}"
+    );
+    let shown = error(&program(
+        "t = row(\"tail\", \"M0\", sd = \"up\")\nframe(\"a\", [t])\nplace_rows([t])\n",
+    ));
+    assert!(
+        shown.ends_with(
+            "`rows` holds the row `tail`, which the frame `a` holds, at line 3: a frame's rows \
+             stand in its frame, which `place_rows` takes with the frames beside it"
+        ),
+        "{shown}"
+    );
+    let shown = error(&program(
+        "place_rows([row(\"tail\", \"M0\", sd = \"up\")], align = \"top\")\n",
+    ));
+    assert!(
+        shown.ends_with(
+            "`align` is given for rows: frames side by side stand aligned, and one frame of rows \
+             has none to stand level with"
+        ),
+        "{shown}"
+    );
+    let shown = error(&program(&format!("place_rows({ROWS})\nframe(\"a\", [])\n")));
+    assert!(
+        shown.ends_with(
+            "`frame` declares a frame of rows, but the rows were placed at line 2: declare it \
+             before `place_rows`"
+        ),
+        "{shown}"
+    );
+}
+
+#[test]
+fn the_checks_after_the_run_refuse_a_frame_unplaced_and_frames_top_to_bottom() {
+    let text = program(&format!(
+        "{FRAMES}frame(\"spare\", [row(\"tail\", \"M0\", sd = \"up\")])\n\
+         place_rows([left, right], align = \"bottom\")\ntop_to_bottom()\n"
+    ));
+    let errors = run(&inputs(&text)).expect_err("refused");
+    let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "the frame `spare` is in no `place_rows([...])`: a frame states nothing until \
+             `place_rows` takes it with the frames beside it",
+            "`top_to_bottom` is stated of frames side by side: the drawing is its own image top \
+             to bottom as a whole only of one frame of rows, as a diagram's `mirror_y` marks it \
+             of one frame alone",
+        ]
+    );
+}

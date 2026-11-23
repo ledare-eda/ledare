@@ -7291,15 +7291,19 @@ rules set a pinned one again at the frames' new heights (a gap between frames
 before it, or between the rows of a frame up to the one after it), so the
 expansion refuses a group whose members stand on its two sides in unequal
 shares, naming those gaps, which no statement pairs (symmetry across frames
-waits for a block that needs it, proposals/done/composition.md, decision 6).
-*Rejected:* measuring the centroids in each draw (the matching test does at the
-block's own sizes; the check holds at every size that the statements do);
-requiring a statement of every group in several rows (members in equal shares,
-ABBA over BAAB, keep their centroids together whatever the gaps); exempting a
-pinned gap between frames (the rules set it again where the frames' heights
-change, and a group whose MN2 such a gap moves 1.4 µm towards MN1 passed);
-taking any statement over the group's rows (one that pairs nothing, or about
-another middle, or over rows unlike their images, holds nothing).
+waits for a block that needs it, proposals/done/composition.md, decision 6). The
+check is one implementation (rows/centroids.rs, `placed::centroids`), which the
+expansion and the procedural layouts' host each feed and word: the host after a
+script's run, the gaps that its `alike` statements hold equal moving together,
+as the images that a diagram's statements keep, each refusal at the first
+member's row. *Rejected:* measuring the centroids in each draw (the matching
+test does at the block's own sizes; the check holds at every size that the
+statements do); requiring a statement of every group in several rows (members in
+equal shares, ABBA over BAAB, keep their centroids together whatever the gaps);
+exempting a pinned gap between frames (the rules set it again where the frames'
+heights change, and a group whose MN2 such a gap moves 1.4 µm towards MN1
+passed); taking any statement over the group's rows (one that pairs nothing, or
+about another middle, or over rows unlike their images, holds nothing).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names, and the format has no
@@ -10085,13 +10089,33 @@ with its joins and its `pin` a pin of a net, which a shared vocabulary can't let
 mean otherwise, so a script's straight segment is `segment` and its node at a
 placed source `terminal` (the user's decision 15); `image` makes one side from
 the other, writing the `Correspondence` and the copies, where a diagram writes
-both sides and states which are images. *Rejected:* Stick's tracks and joins in
-a script (a block that wants them writes a diagram, and the expansion compiles
-them); `Design`'s `pin` and `wire`; an order word of its own,
-`order(name, direction, items)` (`above` of the items reversed says `Design`'s
-"bottom_to_top"); `pass_through` in a script (a statement of the ports that the
-diagram leaves unpinned, which a script's exports state one by one; the user let
-it go, proposals/stick_hierarchy.md, Phase 3).
+both sides and states which are images. What a diagram's expansion writes of the
+graph's topology that no Stick word of a script's says, a script writes by the
+IR's own fields (proposals/stick_hierarchy.md, Phase 3: a script has a diagram's
+reach): `correspondence` writes a `Correspondence` of nodes that the script
+made, as the expansion writes a symmetry statement's of the nodes that its joins
+made, a node and itself among its pairs, and the rows of cells' pins that it
+lists as having no image, `Expanded.unpaired`; `via`'s `on` is `Via.on` between
+two vias; `access`'s `landing` and `envelope` are a `NativeAccess` onto a via
+made before and its lane; and `place_rows` takes frames, declarations.proto's
+`DeclaredFrame`s with the `Declarations`' `gaps` and `align`, as the front end
+writes a diagram's, and each frame's name and place, the frames' index without
+the tracks and columns that are a diagram's alone. `procedural_comparisons_test`
+holds each to the expansion's own fixture that writes it, item by item.
+*Rejected:* Stick's tracks and joins in a script (a block that wants them writes
+a diagram, and the expansion compiles them); `Design`'s `pin` and `wire`; an
+order word of its own, `order(name, direction, items)` (`above` of the items
+reversed says `Design`'s "bottom_to_top"); `pass_through` in a script (a
+statement of the ports that the diagram leaves unpinned, which a script's
+exports state one by one; the user let it go, proposals/stick_hierarchy.md,
+Phase 3); a correspondence as an `image` that copies nothing, or a handle with
+`counterpart` (an image's things are its copies' originals, and a script that
+names its pairs has each counterpart in hand); a landing's two vias given to
+`land` (its bottom is its track's metal, which two vias of two metals each don't
+say); a word that finds a correspondence's unpaired pins by the pins' places
+(the script states what it compares, as it states its pairs); a `place_frames`
+beside `place_rows` (the rows are placed once, by one call, where the
+placement's errors stand).
 
 **A script's subcell is a top-level function of no parameters that a row of
 cells places, `cells("row", name)`, known by the value that the top level's own
@@ -10252,12 +10276,14 @@ placement, and facing contacts whose windows overlap are collected where their
 places stand a via's pitch apart. A diagram's wire shares the upper row's via
 instead ("Two rows' contacts, or two rows' gate straps, that face each other on
 one wire share one via, ..."), as the expansion judges facing on the placed
-rows; no script collects two rows' facing contacts yet. *Rejected:* `collect`
-sharing one via between facing terminals (its parts would no longer be its
-terminals', `<name>.via<i>` for terminal `i`, which statements and tests name);
-refusing two terminals whose windows overlap across, as the pictures' `expand`
-refused a picture's (it would refuse collections that the lowering draws, where
-the places stand apart); orders between such vias, added for the script (above).
+rows; a script lands them on one via by `access(..., landing = ...)`, the upper
+one's access first, as the diagram's wire does (procedural/fixtures/
+facing.stk.star). *Rejected:* `collect` sharing one via between facing terminals
+(its parts would no longer be its terminals', `<name>.via<i>` for terminal `i`,
+which statements and tests name); refusing two terminals whose windows overlap
+across, as the pictures' `expand` refused a picture's (it would refuse
+collections that the lowering draws, where the places stand apart); orders
+between such vias, added for the script (above).
 
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,
