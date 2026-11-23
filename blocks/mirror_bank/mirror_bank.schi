@@ -1,29 +1,62 @@
 schematic(
     ports = [
-        bias("ibias"),
-        out("outa"),
-        out("outb"),
-        out("outc"),
-        out("outd"),
+        bias("ibias", at = (8, 4)),
+        out("outa", at = (16, 4)),
+        out("outb", at = (24, 4)),
+        out("outc", at = (32, 4)),
+        out("outd", at = (40, 4)),
         ground("vss"),
     ],
-    drawing = r"""
-       [ibias]               [outa]               [outb]               [outc]               [outd]
-          |                    |                    |                    |                    |
-          *-----*              |                    |                    |                    |
-          d     |              d                    d                    d                    d
-  [vss]--bM0g---*     [ibias]-gM1b-[vss]   [ibias]-gM2b-[vss]   [ibias]-gM3b-[vss]   [ibias]-gM4b-[vss]
-          s                    s                    s                    s                    s
-          |                    |                    |                    |                    |
-        [vss]                [vss]                [vss]                [vss]                [vss]
-""",
+    symbol = box(
+        left = ["ibias"],
+        right = ["outa", "outb", "outc", "outd"],
+        bottom = ["vss"],
+        size = (8, 10),
+        label = "MIR",
+    ),
     parts = {
-        "M0": nmos("core", size = p().unit, copies = p().reference_units),
-        "M1": nmos("core", size = p().unit, copies = 1 * p().reference_units),
-        "M2": nmos("core", size = p().unit, copies = 1 * p().reference_units),
-        "M3": nmos("core", size = p().unit, copies = 2 * p().reference_units),
-        "M4": nmos("core", size = p().unit, copies = 4 * p().reference_units),
+        "M0": nmos(
+            "core",
+            size = p().unit,
+            copies = p().reference_units,
+            at = (8, 10),
+            flip = True,
+        ),
+        "M1": nmos("core", size = p().unit, copies = 1 * p().reference_units, at = (16, 10)),
+        "M2": nmos(
+            "core",
+            size = p().unit,
+            copies = 1 * p().reference_units,
+            at = (24, 10),
+            flip = True,
+        ),
+        "M3": nmos("core", size = p().unit, copies = 2 * p().reference_units, at = (32, 10)),
+        "M4": nmos("core", size = p().unit, copies = 4 * p().reference_units, at = (40, 10)),
     },
+    wires = [
+        wire("ibias", [port("ibias"), "M0.d"]),
+        wire("ibias", [(8, 6), x(36), "M4.g"]),
+        wire("ibias", ["M0.g", "M1.g"]),
+        wire("ibias", [(12, 6), y(10)]),
+        wire("ibias", ["M2.g", "M3.g"]),
+        wire("ibias", [(28, 6), y(10)]),
+        wire("outa", [port("outa"), "M1.d"]),
+        wire("outb", [port("outb"), "M2.d"]),
+        wire("outc", [port("outc"), "M3.d"]),
+        wire("outd", [port("outd"), "M4.d"]),
+        wire("vss", ["M0.s", y(14), "M4.s"]),
+        wire("vss", ["M1.s", y(14)]),
+        wire("vss", ["M2.s", y(14)]),
+        wire("vss", ["M3.s", y(14)]),
+    ],
+    labels = [
+        label("vss", at = (20, 14)),
+        label("vss", at = "M0.b"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = "M3.b"),
+        label("vss", at = "M4.b"),
+    ],
     intents = [
         symmetric(
             "M1",
