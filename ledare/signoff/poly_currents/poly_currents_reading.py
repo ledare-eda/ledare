@@ -1,22 +1,21 @@
 """The poly checks' tests' verdict on their reports, from a report alone
-(`judge`): its target's opt-out, which must say what the spec declares
-(signoff/pool_reading.py's `opt_out_verdict`, as the other checks that
-read the
-electromigration check's pool hold theirs); what kept the check from
-measuring (`error`); what the target takes of Ledare's estimates of the
-figures, a decline, whose nets nothing then judges, or its own figure,
-which holds each net in the estimate's place (`as_taken`); and a net whose poly
-is over its figure that the target's `known_violations` doesn't list for
-the check, or more over it than the entry accepts, and an entry that no
-longer falls short or names no net that the check measures
+(`judge`): its target's opt-out, the electromigration check's, which it
+follows, which must say what the spec declares where the block has what the
+check holds (signoff/pool_reading.py's `opt_out_verdict`, as the other
+checks that read the electromigration check's pool hold it); what kept the
+check from measuring (`error`); what the target takes of Ledare's estimates
+of the figures, a decline, whose nets nothing then judges, or its own
+figure, which holds each net in the estimate's place (`as_taken`); and a net
+whose poly is over its figure that the target's `known_violations` doesn't
+list for the check, or more over it than the entry accepts, and an entry
+that no longer falls short or names no net that the check measures
 (`known_problems`), each item a net, "vdd" or "X1/mid"; and the report for
 people (`summary`). It judges both hazards alike, `poly_currents` and the
 guideline beside it, `narrow_poly`, each by its own key, whose report its
-own action writes. Apart from the actions' programs,
-poly_currents_main.py and signoff/narrow_poly_main.py, so that an edit of
-how the
-tests judge reruns no action (decisions/verification.md, "No action's
-program contains a test's judging code")."""
+own action writes. Apart from the actions' programs, poly_currents_main.py
+and signoff/narrow_poly_main.py, so that an edit of how the tests judge
+reruns no action (decisions/verification.md, "No action's program contains a
+test's judging code")."""
 
 from __future__ import annotations
 
@@ -45,9 +44,8 @@ NAMES = {CHECK: "poly current", NARROW: "narrow poly"}
 READS = "its poly's currents"
 
 # What the check holds, as its failures name it: a cell without it has
-# nothing at risk, and its test refuses an opt-out
-# (signoff/pool_reading.py's
-# `opt_out_problem`).
+# nothing at risk, and its test needs no opt-out
+# (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "poly"
 
 # A width that is the figure's, on the grid, isn't narrower than it, and a
@@ -228,17 +226,17 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action of `check` (`CHECK` or
     `NARROW`) wrote, from the report alone: its target's opt-out
-    (`no_check`, why its `unchecked` names the check), refused where the
-    cell has no poly (`SUBJECT`), must else say what the spec declares,
-    failing it whatever was measured, and a listed net is stale where the
-    check measures nothing (`pool_reading.opt_out_verdict`); what kept the
-    check from measuring (`error`); what the target takes of Ledare's
-    estimate of the figure (`as_taken`), where nothing rests on it without
-    poly; and a shortfall must be
-    what `known` lists, the target's entries of `known_violations` for the
-    check (`known_problems`). It marks `report` as the target sees it:
-    unchecked for the opt-out's reason, and each listed net with its
-    entry."""
+    (`no_check`, why the electromigration check's `unchecked` entry, which
+    it follows, says that the check has nothing to read), no concern of its
+    own where the cell has no poly (`SUBJECT`), which must else say what the
+    spec declares, failing it whatever was measured, and a listed net is
+    stale where the check measures nothing (`pool_reading.opt_out_verdict`);
+    what kept the check from measuring (`error`); what the target takes of
+    Ledare's estimate of the figure (`as_taken`), where nothing rests on it
+    without poly; and a shortfall must be what `known` lists, the target's
+    entries of `known_violations` for the check (`known_problems`). It marks
+    `report` as the target sees it: unchecked for the opt-out's reason, and
+    each listed net with its entry."""
     verdict = pool_reading.opt_out_verdict(
         report,
         check,

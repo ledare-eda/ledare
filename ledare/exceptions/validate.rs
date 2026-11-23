@@ -60,13 +60,26 @@ impl TargetSpec {
 }
 
 /// Flags for one check key from `CHECKS` in `ledare/listing.bzl`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckSpec {
     pub figure: bool,
     pub layout: bool,
     pub opt_out: bool,
     pub spec: bool,
     pub unfinished: bool,
+    /// The check whose `unchecked` entry is this check's opt-out too
+    /// (`opt_out_follows`), whose reason the extraction gives this check's
+    /// file, and which refuses an entry of this check's own; None where its
+    /// opt-out, if any, is its own.
+    pub opt_out_follows: Option<String>,
+}
+
+impl CheckSpec {
+    /// The check whose `unchecked` entry says that `check`, whose flags
+    /// these are, has nothing to read: the one that it follows, or itself.
+    fn opt_out_of<'s>(&'s self, check: &'s str) -> &'s str {
+        self.opt_out_follows.as_deref().unwrap_or(check)
+    }
 }
 
 /// Validated, deterministically ordered binary outputs for one target.
@@ -153,7 +166,7 @@ fn is_exact_decimal_count(raw: &str) -> Option<u64> {
     digits.parse::<u64>().ok()
 }
 
-fn check_at_most(check: &str, rules: CheckSpec, item: &ParsedItem) -> Option<(usize, String)> {
+fn check_at_most(check: &str, rules: &CheckSpec, item: &ParsedItem) -> Option<(usize, String)> {
     let at_most_line = item.at_most.as_ref().map_or(item.line, |d| d.line);
     if rules.figure {
         let Some(ref at_most) = item.at_most else {
@@ -397,7 +410,7 @@ impl<'a> Validator<'a> {
             let (entry_targets, _, _) = self.resolve_entry_targets(&u_entry.targets, "unchecked");
             let check = u_entry.check.as_ref().map_or("", |c| c.value.as_str());
             let check_line = u_entry.check.as_ref().map_or(u_entry.line, |c| c.line);
-            let rules = self.ctx.checks.get(check).copied();
+            let rules = self.ctx.checks.get(check).cloned();
             if check.is_empty() || rules.is_none() {
                 self.err(
                     check_line,
@@ -413,6 +426,13 @@ impl<'a> Validator<'a> {
                         check_line,
                         format!(
                             "unchecked: {check} can't be unchecked: the check always has something to read in a block"
+                        ),
+                    );
+                } else if let Some(followed) = &rules.opt_out_follows {
+                    self.err(
+                        check_line,
+                        format!(
+                            "unchecked: {check} follows {followed}'s opt-out, which says that {check} has nothing to read too: remove this entry, and only where a target that it names needs that opt-out and has none, add an unchecked entry for {followed} with that target"
                         ),
                     );
                 } else {
@@ -619,7 +639,7 @@ impl<'a> Validator<'a> {
         let rules = if check.is_empty() {
             None
         } else {
-            self.ctx.checks.get(check).copied()
+            self.ctx.checks.get(check).cloned()
         };
         let Some(rules) = rules else {
             self.err(
@@ -647,11 +667,17 @@ impl<'a> Validator<'a> {
                     format!("{kind}: {t} has no spec, whose reports {check} would read"),
                 );
             }
-            if self.unchecked_by_target[t].contains_key(check) {
+            let opt_out = rules.opt_out_of(check);
+            if self.unchecked_by_target[t].contains_key(opt_out) {
+                let whose = if opt_out == check {
+                    String::new()
+                } else {
+                    format!(", by {opt_out}'s opt-out, which {check} follows,")
+                };
                 self.err(
                     check_line,
                     format!(
-                        "{kind}: unchecked says that {check} has nothing to read for {t}, so it finds no shortfall"
+                        "{kind}: unchecked says{whose} that {check} has nothing to read for {t}, so it finds no shortfall"
                     ),
                 );
             }
@@ -778,7 +804,7 @@ impl<'a> Validator<'a> {
                 }
             }
 
-            if let Some((at_most_line, msg)) = check_at_most(check, rules, item) {
+            if let Some((at_most_line, msg)) = check_at_most(check, &rules, item) {
                 self.err(
                     at_most_line,
                     format!("{kind}: the {check} item {} {msg}", py_repr(item_name)),
@@ -1139,12 +1165,16 @@ impl<'a> Validator<'a> {
 
         let mut checks = BTreeMap::new();
         for pdk in target_processes {
-            for check in self.ctx.checks.keys() {
+            for (check, rules) in self.ctx.checks {
                 let items = self.items_by_pdk_check[&(pdk.clone(), check.clone())]
                     .values()
                     .cloned()
                     .collect();
-                let unchecked_why = unchecked_for_target.get(check).map(|(why, _)| why.clone());
+                // A check that follows another's opt-out has that entry's
+                // reason, as its test and the tables read it.
+                let unchecked_why = unchecked_for_target
+                    .get(rules.opt_out_of(check))
+                    .map(|(why, _)| why.clone());
                 checks.insert(
                     (pdk.clone(), check.clone()),
                     CheckExceptions {

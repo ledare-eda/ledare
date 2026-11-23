@@ -10,18 +10,6 @@ unchecked {
        "declares no DC state and no activity"
 }
 
-unchecked {
-  check: "voltages"
-  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
-       "declares no DC state and no activity"
-}
-
-unchecked {
-  check: "diode_bias"
-  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
-       "declares no DC state and no activity"
-}
-
 guideline_decline {
   check: "redundant_cuts"
   why: "a fixture of Ledare's tests, whose leaves route each terminal to its "

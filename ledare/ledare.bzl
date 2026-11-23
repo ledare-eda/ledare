@@ -181,13 +181,14 @@ def _exceptions_extract_impl(ctx):
     for pdk in ctx.attr.unfinished:
         raw_args.append("--unfinished=" + pdk)
     for check_name, spec in sorted(CHECKS.items()):
-        raw_args.append("--check=%s|%d|%d|%d|%d|%d" % (
+        raw_args.append("--check=%s|%d|%d|%d|%d|%d|%s" % (
             check_name,
             1 if spec.figure else 0,
             1 if spec.layout else 0,
             1 if spec.opt_out else 0,
             1 if spec.spec else 0,
             1 if spec.unfinished else 0,
+            spec.opt_out_follows,
         ))
     for pdk, check_names in sorted(GUIDELINE_CHECKS.items()):
         for check_name in sorted(check_names):
@@ -2653,7 +2654,8 @@ def ledare_block(
       the DC states' are, but by the block's own figure for a class's
       transients where `transient_figures` gives one; but for the shortfalls
       that `known_violations` lists for `voltages`, or, where its target's
-      `unchecked` names `voltages`, that it is unchecked (see
+      `unchecked` names `electromigration`, whose opt-out it follows, that
+      it is unchecked (see
       ledare/signoff/voltages/voltages.py). It reads the VoltagesReport of
       `name_<pdk>_voltages_report`, which its own program writes
       (`name_<pdk>_voltages_tool`), from the LedareBlockInfo of `name`, the
@@ -2667,7 +2669,8 @@ def ledare_block(
       simulations it reads them, with their peaks over the activities'
       periods reported unchecked; but for the shortfalls that
       `known_violations` lists for `resistor_currents`, or, where its
-      target's `unchecked` names it, that it is unchecked (see
+      target's `unchecked` names `electromigration`, whose
+      opt-out it follows, that it is unchecked (see
       ledare/signoff/resistor_currents/resistor_currents.py). It reads the
       ResistorCurrentsReport of `name_<pdk>_resistor_currents_report`, which
       its own program writes (`name_<pdk>_resistor_currents_tool`), as the
@@ -2677,7 +2680,8 @@ def ledare_block(
       (`Signoff.preferred_resistor_currents`, SKY130's "preferred use" of
       res_high_po), for the shortfalls that `known_violations` lists for
       `preferred_resistor_currents`, or, where its target's `unchecked`
-      names it, that it is unchecked. It reads the ResistorCurrentsReport of
+      names `electromigration`, whose opt-out it follows, that it is
+      unchecked. It reads the ResistorCurrentsReport of
       `name_<pdk>_preferred_resistor_currents_report`, which its own
       program writes (`name_<pdk>_preferred_resistor_currents_tool`).
     * `name_<pdk>_high_voltage_wells`: a test that every well on a net above
@@ -2687,7 +2691,8 @@ def ledare_block(
       states, from the electromigration check's pool, and the marker as the
       layout action drew it; but for the nets that
       `known_violations` lists for `high_voltage_wells`, or, where its
-      target's `unchecked` names it, that it is unchecked (see
+      target's `unchecked` names `electromigration`, whose
+      opt-out it follows, that it is unchecked (see
       ledare/signoff/high_voltage_wells/high_voltage_wells.py). It reads the
       HighVoltageWellsReport of `name_<pdk>_high_voltage_wells_report`, which
       its own program writes (`name_<pdk>_high_voltage_wells_tool`), from the
@@ -2698,7 +2703,8 @@ def ledare_block(
       declares, at every condition of the electromigration check's pool,
       poly meshed in each net's network of the layout's cells; but for the
       nets that `known_violations` lists for `poly_currents`, or, where its
-      target's `unchecked` names it, that it is unchecked (see
+      target's `unchecked` names `electromigration`, whose
+      opt-out it follows, that it is unchecked (see
       ledare/signoff/poly_currents/poly_currents.py). It reads the
       PolyCurrentsReport of `name_<pdk>_poly_currents_report`, which its
       own program writes (`name_<pdk>_poly_currents_tool`).
@@ -2722,7 +2728,8 @@ def ledare_block(
       `name_<pdk>_hot_carriers_simulations`, of each channel's static drain
       current; but for the shortfalls that `known_violations` lists for
       `hot_carriers`, with what the block takes of the estimates, or, where
-      its target's `unchecked` names it, that it is unchecked (see
+      its target's `unchecked` names `electromigration`, whose
+      opt-out it follows, that it is unchecked (see
       ledare/signoff/hot_carriers/hot_carriers.py). It reads the
       HotCarriersReport of `name_<pdk>_hot_carriers_report`, which its own
       program writes (`name_<pdk>_hot_carriers_tool`).
@@ -2733,7 +2740,8 @@ def ledare_block(
       junction above its cathode, the PDK's figure or Ledare's estimate,
       which the block may override with its own, at the DC states and over
       the activities' periods, from the electromigration check's pool; or,
-      where its target's `unchecked` names it, that it is unchecked (see
+      where its target's `unchecked` names `electromigration`, whose
+      opt-out it follows, that it is unchecked (see
       ledare/signoff/diode_bias/diode_bias.py). A block without a diode
       passes it. It reads the DiodeBiasReport of
       `name_<pdk>_diode_bias_report`, which its own program writes

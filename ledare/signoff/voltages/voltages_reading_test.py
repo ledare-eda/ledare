@@ -170,9 +170,9 @@ class JudgeTest(unittest.TestCase):
         check's key and what it reads."""
         (refused,) = voltages_reading.judge(_report(), TARGET, "logic", {})
         self.assertIn(
-            "unchecked names voltages ('logic'), but its spec declares the DC "
-            "state typical, at which the check reads its devices' terminals' "
-            "voltages",
+            "unchecked names electromigration ('logic'), which the voltages "
+            "check follows, but its spec declares the DC state typical, at "
+            "which the voltages check reads its devices' terminals' voltages",
             refused,
         )
 

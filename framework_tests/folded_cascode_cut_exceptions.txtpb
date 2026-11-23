@@ -10,30 +10,6 @@ unchecked {
 }
 
 unchecked {
-  check: "voltages"
-  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
-       "spec, which would declare its DC states and its activity"
-}
-
-unchecked {
-  check: "poly_currents"
-  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
-       "spec, which would declare its DC states and its activity"
-}
-
-unchecked {
-  check: "narrow_poly"
-  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
-       "spec, which would declare its DC states and its activity"
-}
-
-unchecked {
-  check: "hot_carriers"
-  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
-       "spec, which would declare its DC states and its activity"
-}
-
-unchecked {
   check: "drops"
   why: "Ledare's specimen of subcells, which simulates nothing: it has no "
        "spec, which would declare its DC states and its activity"

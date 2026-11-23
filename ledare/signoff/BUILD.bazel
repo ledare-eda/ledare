@@ -512,11 +512,22 @@ py_test(
 )
 
 # The shared verdicts of their tests, on reports made up for them, and,
-# by each check's verdict, the opt-out of a block without its subject.
+# by each check's verdict, the opt-out of a block without its subject; and
+# that the checks that follow another's opt-out in CHECKS follow the one
+# that the verdict names: Starlark passes them, each
+# `--follows=<check>|<followed>`.
 py_test(
     name = "pool_reading_test",
     size = "small",
     srcs = ["pool_reading_test.py"],
+    args = [
+        "--follows=%s|%s" % (
+            check,
+            rules.opt_out_follows,
+        )
+        for check, rules in CHECKS.items()
+        if rules.opt_out_follows
+    ],
     deps = [
         ":pool_reading",
         "//ledare:exceptions_py_pb2",

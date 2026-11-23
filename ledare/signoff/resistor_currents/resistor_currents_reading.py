@@ -1,20 +1,19 @@
-"""The resistor current test's verdict on its check's report, from the
-report alone (`judge`): its target's opt-out, which must say what the spec
-declares (signoff/pool_reading.py's `opt_out_verdict`, as the other checks
-that read
-the electromigration check's pool hold theirs); what kept the check from
-measuring (`error`); and a resistor over its figure that the target's
-`known_violations` doesn't list for the check, or more over it than the
-entry accepts, and an entry that no longer falls short or names no
+"""The resistor current test's verdict on its check's report, from the report
+alone (`judge`): its target's opt-out, the electromigration check's, which
+it follows, which must say what the spec declares where the block has what
+the check holds (signoff/pool_reading.py's `opt_out_verdict`, as the other
+checks that read the electromigration check's pool hold it); what kept the
+check from measuring (`error`); and a resistor over its figure that the
+target's `known_violations` doesn't list for the check, or more over it than
+the entry accepts, and an entry that no longer falls short or names no
 resistor that the check holds to a figure (`known_problems`), each item as
-`known_violations` names it, "R1" or "X1:R1" (ledare/listing.py); and
-the report for people (`summary`). It judges the guideline beside it, the
+`known_violations` names it, "R1" or "X1:R1" (ledare/listing.py); and the
+report for people (`summary`). It judges the guideline beside it, the
 current that the PDK prefers (`PREFERRED`), alike, by its own key, whose
-report its own action writes.
-Apart from the actions' programs, resistor_currents_main.py and
-preferred_resistor_currents_main.py, so that an edit of how the test
-judges reruns no action (decisions/verification.md, "No action's program
-contains a test's judging code")."""
+report its own action writes. Apart from the actions' programs,
+resistor_currents_main.py and preferred_resistor_currents_main.py, so that
+an edit of how the test judges reruns no action (decisions/verification.md,
+"No action's program contains a test's judging code")."""
 
 from __future__ import annotations
 
@@ -40,9 +39,8 @@ NAMES = {CHECK: "resistor current", PREFERRED: "preferred resistor current"}
 READS = "its resistors' currents"
 
 # What the check holds, as its failures name it: a block without one has
-# nothing at risk, and its test refuses an opt-out
-# (signoff/pool_reading.py's
-# `opt_out_problem`).
+# nothing at risk, and its test needs no opt-out
+# (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "resistor"
 
 # What a kind of figures is, for people, as the test and the sign-off table
@@ -139,15 +137,16 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action of `check` (`CHECK` or
     `PREFERRED`) wrote, from the report alone: its target's opt-out
-    (`no_check`, why its `unchecked` names the check), refused where the
-    block has no resistor (`SUBJECT`), must else say what the spec
-    declares, failing it whatever was measured, and a listed resistor
-    is stale where the check measures nothing
+    (`no_check`, why the electromigration check's `unchecked` entry, which
+    it follows, says that the check has nothing to read), no concern of its
+    own where the block has no resistor (`SUBJECT`), which must else say
+    what the spec declares, failing it whatever was measured, and a listed
+    resistor is stale where the check measures nothing
     (`pool_reading.opt_out_verdict`); what kept the check from measuring
     (`error`); and a shortfall must be what `known` lists, the target's
-    entries of `known_violations` for the check (`known_problems`). It
-    marks `report` as the target sees it: unchecked for the opt-out's
-    reason, and each listed resistor with its entry."""
+    entries of `known_violations` for the check (`known_problems`). It marks
+    `report` as the target sees it: unchecked for the opt-out's reason, and
+    each listed resistor with its entry."""
     verdict = pool_reading.opt_out_verdict(
         report,
         check,

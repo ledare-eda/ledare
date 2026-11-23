@@ -109,9 +109,10 @@ class JudgeTest(unittest.TestCase):
         check's key and what it reads."""
         (refused,) = high_voltage_wells_reading.judge(_report(), TARGET, "logic", {})
         self.assertIn(
-            "unchecked names high_voltage_wells ('logic'), but its spec "
-            "declares the DC state typical, at which the check reads its wells' "
-            "nets",
+            "unchecked names electromigration ('logic'), which the "
+            "high_voltage_wells check follows, but its spec declares the DC "
+            "state typical, at which the high_voltage_wells check reads its "
+            "wells' nets",
             refused,
         )
 

@@ -76,6 +76,9 @@ message UncheckedEntry {
 message CheckExceptions {
   string check = 1;
   repeated ExtractedItem items = 2;
+  // Why the target's `unchecked` says that the check has nothing to read:
+  // its own entry's, or, of a check that follows another's opt-out
+  // (`opt_out_follows` in CHECKS), that check's entry's.
   optional string unchecked_why = 3;
 }
 

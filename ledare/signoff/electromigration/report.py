@@ -1,11 +1,11 @@
 """The electromigration test's verdict on its check's report, from the
 report alone (`judge`): its target's opt-out, which must say what the spec
-declares (ledare/signoff/pool_reading.py's `opt_out_verdict`, as
-every check that reads the check's pool holds its own), the spec's steered
-states, and a wire or cut over its limit on a net and layer that the
-target's `known_violations` doesn't list or bound for the check, each named
-as an item there, "vdd: m3" (`item`), and an entry that no longer falls
-short or names nothing (`known_problems`, `Known`, `known_wires`, by the
+declares (ledare/signoff/pool_reading.py's `opt_out_verdict`), and which
+is every check's that reads the check's pool, as each follows it; the
+spec's steered states, and a wire or cut over its limit on a net and layer
+that the target's `known_violations` doesn't list or bound for the check,
+each named as an item there, "vdd: m3" (`item`), and an entry that no
+longer falls short or names nothing (`known_problems`, `Known`, `known_wires`, by the
 check's key, `CHECK`; ledare/listing.py); the wires in a child's cell
 whose child's own target lists them too, marked for a reader
 (`mark_inner`); and the report for people (`summary`). Apart from the
@@ -28,8 +28,9 @@ verdict.
 
 A target whose block has no spec, or whose spec declares no DC state and
 no activity, must name `electromigration` in an `unchecked` entry of its
-exceptions file, with why. No other target may opt out
-(`opt_out_verdict`); the test marks an accepted opt-out as unchecked. A PDK without limits is an error
+exceptions file, with why, which is the opt-out of every check that reads
+the pool too. No other target may opt out (`opt_out_verdict`); the test
+marks an accepted opt-out as unchecked. A PDK without limits is an error
 of the measurement (`check.measure_layout`), not an opt-out."""
 
 from __future__ import annotations
