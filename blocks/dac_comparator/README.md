@@ -76,13 +76,17 @@ before this one places it (see "Cells that abut their neighbours" in
   and ±2.32 µm, they would be 5.68 and 4.31 µm apart.
 - The comparator's rails go on across the arrays' tops, `m1` as tall as its
   rails, to this cell's edges, where they are its supplies' pins, one each side
-  of the comparator; each array's ground, its `vss` column on `m2` at the cell's
-  outer edge from the array's bottom edge to its top, goes on up on `m2` from
-  the array's top edge to the ground rail, which a via1 of two cuts joins. On
-  sky130A the rail's middle, where the via stands, is 0.40 µm above the arrays,
-  its lower edge 0.24, so only `m1` and a via1's pads stand there: the array's
-  ground column is on `m2` for it (its README, "Layout"), where a via2's `m3`
-  pad would stand too near the arrays' `m3`.
+  of the comparator. Between them is the comparator's rail, which no pin of this
+  cell covers, so a parent's rows read four pins and no rail to continue, and
+  land on each by a via. One pin for each supply, the two runs and the rail
+  between, is to be built for this block's first parent, the SAR ADC's top level
+  (docs/stick_format.md, "Rows of cells"). Each array's ground, its `vss` column
+  on `m2` at the cell's outer edge from the array's bottom edge to its top, goes
+  on up on `m2` from the array's top edge to the ground rail, which a via1 of
+  two cuts joins. On sky130A the rail's middle, where the via stands, is 0.40 µm
+  above the arrays, its lower edge 0.24, so only `m1` and a via1's pads stand
+  there: the array's ground column is on `m2` for it (its README, "Layout"),
+  where a via2's `m3` pad would stand too near the arrays' `m3`.
 - The comparator's `clk`, `outp` and `outn` pins and its two `clkb` pins, at its
   sides (its README, "Dummy switches"), are this cell's, and so are the arrays'
   top plates' and bottom plates' pins (`pass_through`), each a copy of the

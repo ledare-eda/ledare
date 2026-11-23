@@ -6779,6 +6779,24 @@ what the checks measure to the port's pins); of a meet's two pins, one passed
 schematic states); a keyword that names the pins to pass (the schematic's edge
 says it already).
 
+**Picking one of a cell's several pins of a net, or passing some of a port's
+pins through, is a script's.** A diagram names one of a set's contacts only as a
+part of a half's ("A diagram names some of a set's contacts or gate straps by
+their distance from the frame's axis, ..."), so not in a row without an axis: a
+lone cell's or a subcell's pins of one net, which the folded cascode's cut
+specimen met, or one contact of a row of transistors with no `|`, as the power
+switch's column O. And `pass_through` passes a port's pins all, or all those at
+its edge. A script takes a pin by its place in `contacts(row, net)`'s list or by
+its name, and exports each that it passes (procedural_layouts.md, "Rows of
+cells"), and no diagram parent needs either while the SAR ADC's top level, the
+block that would, is a script's (the user's decision of 2026-11-23,
+proposals/expressivity_gaps.md, decision 4). *Rejected:* a part counted from an
+end, for a row of cells or a row with no `|` (one word that would close most of
+these, which no diagram needs yet); a list of pins in `pass_through`, which "A
+row of cells has three statements of its own, ..." rejects as a keyword that
+names the pins to pass. It waits for the first diagram parent that needs one pin
+of several.
+
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
 written, never a default.** A diagram has no loop, and a pair for each bottom
@@ -7196,42 +7214,57 @@ depends on the rules, which the front end doesn't have, as for contacts too near
 for a via each).
 
 **A wire's free end, `end()`, needs an image under a symmetry statement, which
-holds it.** `end()` as a wire's first or last join ends the wire at nothing
-(stick_format.md, "Free ends"). It needs an image under one of its frame's
-symmetry statements, a join with a column that the statement doesn't pair or
-another free end of the partner net, or `resolve` refuses it, in a frame with no
-symmetry statement too; the correspondence holds it there. The intent is the
-schematic's `ParasiticSymmetry`: an end lets a net run on another net's track as
-far as that net's image does, so that each side's column meets the tracks its
-mirror image's does, as the crossing on four tracks does with its stubs ("Nets
-that cross the axis cross on four `m2` tracks, ..."). Without free ends that
-crossing couldn't be drawn: every wire would end at something, since a free end
-has no position and the lowering shortens it to its column, and !128's
-"four-track" variants of the StrongARM joined the outer tracks by columns
-instead. The lowering draws each end as near its counterparts as the orders
-allow (`Junction(reaching=True)` in the IR, whose wire isn't in the length
-objective, and a term for its distance to each counterpart along its wire), so
-that the order between the end and what faces it sets where it ends: where the
-image lies behind the end, back toward its wire's last join, a stub; where it
-lies ahead, out toward it. A free end's image is found through its wire's image
-(stick_format.md, "Symmetry"). With the correspondence alone, the length
-objective shortened the StrongARM's outer stubs by moving their images, the
-steps, away from the axis, past the trunks to 0.61 µm from the gates' columns on
-gf180mcuD (drawn without the middle tracks' stubs, which only the half turn
-holds), and the facing order never bound; with the pull, the steps and the stubs
-end with the rows engine's gaps, on both PDKs. An end whose only images are
-other ends (the middle tracks' stubs, which a half turn pairs) is held too: the
-two approach each other until an order stops them, and the end is listed, as
-nothing in the diagram places it ("Everything in a stick diagram is written out,
-..."). *Rejected:* an end that reaches its neighbour, without an image (where it
-ends would be whatever comes next on its track, which the text doesn't place,
-and nothing would tie it to the intent: the symmetry check couldn't see an end
-that mirrors nothing); implicit image completion, the expansion adding the stubs
-that a column's image needs (the diagram would no longer show all its metal);
-naming the rows engine's construct (`crossing(outp, outn)`: its geometry would
-be hidden from the text, the view and the edit tools, and the format would have
-a second vocabulary for what wires can say); the correspondence without the pull
-(above); the end's wire in the length objective (for two ends that are each
+holds it; the rest of its length is the lowering's.** `end()` as a wire's first
+or last join ends the wire at nothing (stick_format.md, "Free ends"). It needs
+an image under one of its frame's symmetry statements, a join with a column that
+the statement doesn't pair or another free end of the partner net, or `resolve`
+refuses it, in a frame with no symmetry statement too; the correspondence holds
+it there. The intent is the schematic's `ParasiticSymmetry`: an end lets a net
+run on another net's track as far as that net's image does, so that each side's
+column meets the tracks its mirror image's does, as the crossing on four tracks
+does with its stubs ("Nets that cross the axis cross on four `m2` tracks, ...").
+Without free ends that crossing couldn't be drawn: every wire would end at
+something, since a free end has no position and the lowering shortens it to its
+column, and !128's "four-track" variants of the StrongARM joined the outer
+tracks by columns instead. The lowering draws each end as near its counterparts
+as the orders allow (`Junction(reaching=True)` in the IR, whose wire isn't in
+the length objective, and a term for its distance to each counterpart along its
+wire), so that the order between the end and what faces it sets where it ends:
+where the image lies behind the end, back toward its wire's last join, a stub;
+where it lies ahead, out toward it. A free end's image is found through its
+wire's image (stick_format.md, "Symmetry"). With the correspondence alone, the
+length objective shortened the StrongARM's outer stubs by moving their images,
+the steps, away from the axis, past the trunks to 0.61 µm from the gates'
+columns on gf180mcuD (drawn without the middle tracks' stubs, which only the
+half turn holds), and the facing order never bound; with the pull, the steps and
+the stubs end with the rows engine's gaps, on both PDKs. An end whose only
+images are other ends (the middle tracks' stubs, which a half turn pairs) is
+held too: the two approach each other until an order stops them, and the end is
+listed, as nothing in the diagram places it ("Everything in a stick diagram is
+written out, ..."). Nothing else holds an end: no statement bounds its length,
+or places it against a clearance rather than at an image (the user's decision of
+2026-11-23, proposals/expressivity_gaps.md, decision 2). A crossing's run
+between two columns is bounded through them, by `most_gap` of its columns
+("`most_gap(a, b, length)` holds two columns' centre lines at most a length
+apart, ..."), and a run to a free end is not. The cost is bounded where it was
+found: in the folded cascode's cut specimen, whose subcell solves its crossing
+alone, the input crossing's runs grew from 7.05 to 11.86 µm and its free ends
+shrank from 4.33 to 1.74 µm, so `bp` couples 0.703 and 0.576 fF to `inp` and
+`inn`, which `folded_cascode_cut_test` holds within 0.135 fF; and the double
+tail's crossing, whose ends no `mirror_x` of one track places, as their mirror
+places stand inside the other output's run, passes its symmetry check. A
+statement waits for a block whose symmetry check fails on an end that nothing
+places. *Rejected:* a gap statement that names an `end()` (an end against a
+clearance needs a least distance from the end to a shape, which the IR's
+distances don't state); an end that reaches its neighbour, without an image
+(where it ends would be whatever comes next on its track, which the text doesn't
+place, and nothing would tie it to the intent: the symmetry check couldn't see
+an end that mirrors nothing); implicit image completion, the expansion adding
+the stubs that a column's image needs (the diagram would no longer show all its
+metal); naming the rows engine's construct (`crossing(outp, outn)`: its geometry
+would be hidden from the text, the view and the edit tools, and the format would
+have a second vocabulary for what wires can say); the correspondence without the
+pull (above); the end's wire in the length objective (for two ends that are each
 other's images, the pull and their wires' lengths cancel; the geometry then
 matches only because the metric solve's tie-break minimizes the pull's variables
 first, before any coordinate: "The metric solve breaks its ties in the graph's
@@ -7326,6 +7359,25 @@ ohms on GF180MCU, more than the tolerance); three tracks (both nets would cross
 the axis on the middle one); eight tracks per pair in a common-centroid order,
 which would cancel what is below and above to first order (what remains is
 already well within the tolerance).
+
+**No statement holds two tracks at mirror heights where what leaves them leaves
+both the same way.** A `half_turn` pairs points whose metal leaves them in the
+turned directions (stick_format.md, "Symmetry"), so it pairs no point of two
+tracks where their metal leaves both the same way, as at a column's end or a
+row's contact that escapes toward one row, and holds nothing where every point
+of theirs is such; a column that lands mid-run, its metal leaving both ways,
+still pairs, as the low-offset OTA's `[x1, out1]` does (its README). The mirror
+bank's output crossing is such a pair: on both its `m4` tracks the outer column
+runs down and the inner one up, and the lowering stands them 307.5 nm either
+side of the middle channel's centre on sky130A, and 595 nm above and 645 nm
+below it on gf180mcuD (its README, "The layout drawn"). So is the low-offset
+OTA's channel whose two tracks' contacts escape to one row, which its half turn
+leaves out (its README). Both blocks pass their symmetry checks (the user's
+decision of 2026-11-23, proposals/expressivity_gaps.md, R6 and R54). *Rejected:*
+a statement of two tracks' heights by name (it would pair what the rule of
+directions exists to refuse, a point with one whose metal leaves it another
+way); loosening that rule (every other pairing relies on it). It waits for a
+block whose symmetry check fails for want of it.
 
 **A group in several rows across a derived gap is declared symmetric top to
 bottom.** Where a matched group's rules place its members across y (common

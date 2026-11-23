@@ -480,7 +480,13 @@ def layout():
   export of a net that crosses no cut at the export. Where a diagram's cut is
   read from the metal on either side of it, a script's is read from its
   declarations, as the metal of the layout that places a subcell exists only
-  once the subcell's cell does.
+  once the subcell's cell does. So a subcell can't carry a column of a net that
+  none of its devices, instances or rails has, as a diagram's subcell passes a
+  strap through: the net crosses no cut of its, and its export is refused. Its
+  placer runs the column itself, over the subcell on a layer that its blocks
+  leave open, as the folded cascode's cut specimen runs its m4 straps, or on a
+  net that the subcell has. A declaration that makes such a net a port of the
+  cut waits for a script whose subcell must carry one.
 
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/cuts`), each refusal at the script's line: a subcell
@@ -957,8 +963,12 @@ script's block states them in its parameters' one top-level repeated
 `ledare.SingleCuts` field, with their reasons, as a Python layout's do, and its
 exceptions file lists them in `guideline_decline` under `redundant_cuts`; the
 host states them, and the matched devices' least enclosures
-(`ledare.NoMatchedEnclosures`), before the script runs. **`same_metal` and
-`allow_unrelated_conductors` name a matched group** as a diagram's do
+(`ledare.NoMatchedEnclosures`), before the script runs. Their `at` names vias of
+the routing, so a row's own contact's cut, which the rows draw, is stated by its
+net whole, every via of the net with it, as a diagram's is
+([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
+**`same_metal` and `allow_unrelated_conductors` name a matched group** as a
+diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
 the layout's own devices by their names, or a group of a block that its rows of
 cells place by its members' paths, its instances' names from the script's own
