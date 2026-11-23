@@ -203,6 +203,7 @@ pub(crate) enum Anchor {
         pin_ref: PinRef,
         at: GridPoint,
         dir: Direction,
+        is_mosfet: bool,
     },
     Port {
         port: String,
@@ -245,11 +246,15 @@ pub(crate) struct ResolvedWire {
 
 /// Resolves `steps` into a [`ResolvedWire`], validating step positions, line
 /// chaining, non-zero segment lengths, pin outward sides, and non-self-overlap.
+///
+/// `lookup_pin` returns `(at, dir, is_mosfet)` for a pin reference so a 2-step
+/// wire between a MOSFET's `b` pin and its `s` or `d` pin auto-routes along
+/// the tight outer box-perimeter corner.
 pub(crate) fn resolve_wire_steps(
     wire_idx: usize,
     net: &str,
     steps: &[WireStep],
-    lookup_pin: impl Fn(&PinRef) -> Option<(GridPoint, Direction)>,
+    lookup_pin: impl Fn(&PinRef) -> Option<(GridPoint, Direction, bool)>,
     lookup_port_point: impl Fn(&str) -> Option<GridPoint>,
     source: Option<SourceSpan>,
 ) -> Result<ResolvedWire, GeometryError> {
@@ -268,7 +273,7 @@ pub(crate) fn resolve_wire_steps(
     let resolve_anchor = |step: &WireStep| -> Result<Anchor, GeometryError> {
         match step {
             WireStep::Pin(pin_ref) => {
-                let (at, dir) = lookup_pin(pin_ref).ok_or_else(|| {
+                let (at, dir, is_mosfet) = lookup_pin(pin_ref).ok_or_else(|| {
                     err(format!(
                         "wire for net `{net}` names unknown pin `{pin_ref}`"
                     ))
@@ -277,6 +282,7 @@ pub(crate) fn resolve_wire_steps(
                     pin_ref: pin_ref.clone(),
                     at,
                     dir,
+                    is_mosfet,
                 })
             }
             WireStep::Port(name) => {
@@ -354,13 +360,16 @@ pub(crate) fn resolve_wire_steps(
     }
 
     // Build point sequence from lines.
+    let mut is_same_part_bulk_hook = false;
     let points = match (end_opt.as_ref(), tracks.is_empty()) {
         // Case 1: ends on its last track (tracks is non-empty).
         (None, _) => {
             let mut lines = Vec::with_capacity(tracks.len() + 1);
             let first_track = Line::from_track(tracks[0]);
             match &start {
-                Anchor::Pin { pin_ref, at, dir } => {
+                Anchor::Pin {
+                    pin_ref, at, dir, ..
+                } => {
                     let pin_line = Line::from_pin(*at, *dir);
                     if pin_line.is_parallel(first_track) {
                         return Err(err(parallel_pin_track_msg(
@@ -411,11 +420,13 @@ pub(crate) fn resolve_wire_steps(
                     pin_ref: p1,
                     at: at1,
                     dir: d1,
+                    is_mosfet: mos1,
                 },
                 Anchor::Pin {
                     pin_ref: p2,
                     at: at2,
                     dir: d2,
+                    is_mosfet: mos2,
                 },
             ) => {
                 let l1 = Line::from_pin(*at1, *d1);
@@ -430,6 +441,22 @@ pub(crate) fn resolve_wire_steps(
                     return Err(err(format!(
                         "wire for net `{net}` connects `{p1}` at {at1} ({l1}) directly to `{p2}` at {at2} ({l2}), which run parallel: add {needed} track between them"
                     )));
+                } else if *mos1
+                    && *mos2
+                    && p1.part == p2.part
+                    && matches!(
+                        (p1.pin.as_str(), p2.pin.as_str()),
+                        ("b", "s" | "d") | ("s" | "d", "b")
+                    )
+                {
+                    // Same-part MOSFET bulk-to-source/drain tie: route along
+                    // the tight outer box-perimeter corner instead of
+                    // intersecting the pin rays inside the transistor box.
+                    let p_l1 = l1.perpendicular_through(*at1);
+                    let p_l2 = l2.perpendicular_through(*at2);
+                    let corner = p_l1.intersect(p_l2).expect("perpendicular lines intersect");
+                    is_same_part_bulk_hook = true;
+                    vec![*at1, corner, *at2]
                 } else {
                     let bend = l1.intersect(l2).expect("perpendicular lines intersect");
                     vec![*at1, bend, *at2]
@@ -487,7 +514,9 @@ pub(crate) fn resolve_wire_steps(
             let last_track = Line::from_track(*tracks.last().expect("tracks non-empty"));
 
             match &start {
-                Anchor::Pin { pin_ref, at, dir } => {
+                Anchor::Pin {
+                    pin_ref, at, dir, ..
+                } => {
                     let pin_line = Line::from_pin(*at, *dir);
                     if pin_line.is_parallel(first_track) {
                         return Err(err(parallel_pin_track_msg(
@@ -512,7 +541,9 @@ pub(crate) fn resolve_wire_steps(
             }
 
             match end {
-                Anchor::Pin { pin_ref, at, dir } => {
+                Anchor::Pin {
+                    pin_ref, at, dir, ..
+                } => {
                     let pin_line = Line::from_pin(*at, *dir);
                     if last_track.is_parallel(pin_line) {
                         return Err(err(parallel_pin_track_msg(
@@ -567,25 +598,67 @@ pub(crate) fn resolve_wire_steps(
         segments.push(seg);
     }
 
-    // Validate start pin leaves on its outer side.
-    if let Anchor::Pin { pin_ref, at, dir } = &start {
-        let leave_dir = Direction::between(points[0], points[1]).expect("non-zero orthogonal");
-        if leave_dir != *dir {
-            return Err(err(format!(
-                "wire for net `{net}` leaves `{pin_ref}` at {at} going {leave_dir}, on its inner side: `{pin_ref}` points {dir}"
-            )));
+    if is_same_part_bulk_hook {
+        // On a same-part MOSFET bulk perimeter hook, each leg travels along
+        // the OTHER pin's outward direction to meet at the outer box corner.
+        if let (
+            Anchor::Pin {
+                pin_ref: p1,
+                at: at1,
+                dir: d1,
+                ..
+            },
+            Some(Anchor::Pin {
+                pin_ref: p2,
+                at: at2,
+                dir: d2,
+                ..
+            }),
+        ) = (&start, &end_opt)
+        {
+            let leave_start =
+                Direction::between(points[0], points[1]).expect("non-zero orthogonal");
+            if leave_start != *d2 {
+                return Err(err(format!(
+                    "wire for net `{net}` leaves `{p1}` at {at1} going {leave_start}, on its inner side: expected {d2} towards `{p2}`"
+                )));
+            }
+            let n = points.len();
+            let leave_end =
+                Direction::between(points[n - 1], points[n - 2]).expect("non-zero orthogonal");
+            if leave_end != *d1 {
+                return Err(err(format!(
+                    "wire for net `{net}` enters `{p2}` at {at2} from its inner side (towards {leave_end}): expected {d1} towards `{p1}`"
+                )));
+            }
         }
-    }
+    } else {
+        // Validate start pin leaves on its outer side.
+        if let Anchor::Pin {
+            pin_ref, at, dir, ..
+        } = &start
+        {
+            let leave_dir = Direction::between(points[0], points[1]).expect("non-zero orthogonal");
+            if leave_dir != *dir {
+                return Err(err(format!(
+                    "wire for net `{net}` leaves `{pin_ref}` at {at} going {leave_dir}, on its inner side: `{pin_ref}` points {dir}"
+                )));
+            }
+        }
 
-    // Validate end pin is entered on its outer side.
-    if let Some(Anchor::Pin { pin_ref, at, dir }) = &end_opt {
-        let n = points.len();
-        let leave_from_end =
-            Direction::between(points[n - 1], points[n - 2]).expect("non-zero orthogonal");
-        if leave_from_end != *dir {
-            return Err(err(format!(
-                "wire for net `{net}` enters `{pin_ref}` at {at} from its inner side (towards {leave_from_end}): `{pin_ref}` points {dir}"
-            )));
+        // Validate end pin is entered on its outer side.
+        if let Some(Anchor::Pin {
+            pin_ref, at, dir, ..
+        }) = &end_opt
+        {
+            let n = points.len();
+            let leave_from_end =
+                Direction::between(points[n - 1], points[n - 2]).expect("non-zero orthogonal");
+            if leave_from_end != *dir {
+                return Err(err(format!(
+                    "wire for net `{net}` enters `{pin_ref}` at {at} from its inner side (towards {leave_from_end}): `{pin_ref}` points {dir}"
+                )));
+            }
         }
     }
 

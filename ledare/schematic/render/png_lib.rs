@@ -566,9 +566,11 @@ mod tests {
             "−", // U+2212 minus sign
             "±", // U+00B1 plus-minus sign
             "°", // U+00B0 degree sign
+            "·", // U+00B7 middle dot (legend separator)
+            "=", // ASCII equals (legend bulk mapping)
             "+", // ASCII plus
             "-", // ASCII hyphen-minus
-            "M1 2µ/0.5µ ×4 10kΩ ±5% 27°C",
+            "M1 2/0.5 ×4 10kΩ ±5% 27°C · Bulk: PMOS = vdd, NMOS = vss",
         ];
 
         for sample in samples {
@@ -863,5 +865,44 @@ mod tests {
             with_file, without_file,
             "external filesystem <image> references must be ignored"
         );
+    }
+
+    #[test]
+    fn wide_glyph_legend_does_not_clip_at_right_edge() {
+        for sample in ["W".repeat(40), "Ⅷ".repeat(40), "⸻".repeat(40)] {
+            let scene = Scene {
+                legend: vec![sample.clone()],
+                ..Default::default()
+            };
+            let svg = render_svg(&scene, &SvgOptions::default()).expect("renders wide legend svg");
+            let mut usvg_opts = usvg::Options {
+                font_family: "Roboto".to_string(),
+                ..Default::default()
+            };
+            usvg_opts.fontdb = Arc::new(bundled_fontdb());
+            let tree = usvg::Tree::from_str(&svg, &usvg_opts).expect("parses");
+            let w = tree.size().width().ceil() as u32;
+            let h = tree.size().height().ceil() as u32;
+            let mut pixmap = Pixmap::new(w, h).expect("pixmap");
+            pixmap.fill(Color::WHITE);
+            resvg::render(&tree, Transform::identity(), &mut pixmap.as_mut());
+
+            // Confirm the legend actually drew dark pixels, and that the
+            // rightmost 10 pixel columns stay pure white (no clipping).
+            let mut any_dark = false;
+            for y in 0..h {
+                for x in 0..w {
+                    let px = pixmap.pixel(x, y).expect("pixel");
+                    if px.red() < 240 || px.green() < 240 || px.blue() < 240 {
+                        any_dark = true;
+                        assert!(
+                            x + 10 < w,
+                            "wide legend `{sample}` pixel at x={x} clipped within 10 px of right edge w={w}"
+                        );
+                    }
+                }
+            }
+            assert!(any_dark, "expected rendered pixels for `{sample}` legend");
+        }
     }
 }

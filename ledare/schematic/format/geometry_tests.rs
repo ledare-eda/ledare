@@ -387,7 +387,12 @@ fn declare_geometry_matches_ascii_including_pmos_pin_order() {
     assert_eq!(geom_scene.scene.parts.len(), 2);
     assert_eq!(geom_scene.scene.wires.len(), 4);
     assert_eq!(geom_scene.scene.flags.len(), 2);
-    assert_eq!(geom_scene.scene.labels.len(), 4);
+    // Default-rail bulk labels on MP/MN are folded into 3t symbols + legend.
+    assert_eq!(geom_scene.scene.labels.len(), 2);
+    assert_eq!(
+        geom_scene.scene.legend,
+        vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)", "W/L in µm",]
+    );
     assert_eq!(geom_scene.symbol.pins.len(), 4);
 
     let ascii_scene = declare_with_scene(&ascii_inputs).expect("declare_with_scene ascii");
@@ -552,6 +557,83 @@ fn format_nm_handles_i64_min_without_panicking() {
     assert_eq!(crate::geometry::format_nm(0), "0n");
     assert_eq!(crate::geometry::format_nm(180), "0.18µ");
     assert_eq!(crate::geometry::format_nm(2000), "2µ");
+
+    assert_eq!(
+        crate::geometry::format_um_bare(i64::MIN),
+        "-9223372036854775.808"
+    );
+    assert_eq!(
+        crate::geometry::format_um_bare(i64::MAX),
+        "9223372036854775.807"
+    );
+    assert_eq!(crate::geometry::format_um_bare(-1000), "-1");
+    assert_eq!(crate::geometry::format_um_bare(-50), "-0.05");
+    assert_eq!(crate::geometry::format_um_bare(0), "0");
+    assert_eq!(crate::geometry::format_um_bare(50), "0.05");
+    assert_eq!(crate::geometry::format_um_bare(150), "0.15");
+    assert_eq!(crate::geometry::format_um_bare(560), "0.56");
+    assert_eq!(crate::geometry::format_um_bare(2000), "2");
+    assert_eq!(crate::geometry::format_um_bare(6250), "6.25");
+}
+
+#[test]
+fn mosfet_bare_um_sizing_passive_units_and_places_compact_box() {
+    let text = r#"schematic(
+    ports = [
+        inp("a", at = (4, 14)),
+        out("y", at = (20, 10)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    parts = {
+        "M1": nmos("core", w = 8000, l = 500, fingers = 4, at = (10, 14)),
+        "R1": resistor("poly_high", l = 10000, at = (10, 6)),
+        "C1": capacitor("mim", w = 2000, l = 2000, at = (16, 14)),
+    },
+    wires = [
+        wire("a", [port("a"), "M1.g"]),
+        wire("y", ["R1.b", "M1.d"]),
+        wire("y", [(10, 10), port("y")]),
+        wire("y", ["C1.a", y(10)]),
+    ],
+    labels = [
+        label("vdd", at = "R1.a"),
+        label("vss", at = "R1.body"),
+        label("vss", at = "M1.s"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "C1.b"),
+    ],
+)
+"#;
+    let children = BTreeMap::new();
+    let inputs = Inputs::new(
+        "blocks/mix/mix.schi",
+        text.to_string(),
+        empty_parameters(),
+        &children,
+    )
+    .unwrap();
+    let res = declare_with_scene(&inputs).expect("mixed mosfet/passive scene declares");
+    let by_name: BTreeMap<&str, &schematic_geometry::scene_proto::ScenePart> = res
+        .scene
+        .parts
+        .iter()
+        .map(|p| (p.name.as_str(), p))
+        .collect();
+    assert_eq!(by_name["M1"].size_text, "2/0.5 ×4");
+    assert_eq!(by_name["M1"].symbol_id, "device:nmos_3t");
+    assert_eq!(by_name["R1"].size_text, "L=10µ");
+    assert_eq!(by_name["C1"].size_text, "2µ×2µ");
+    assert_eq!(
+        res.scene.legend,
+        vec!["Bulk: NMOS = vss (unless drawn)", "W/L in µm"]
+    );
+
+    let report = places(&inputs).expect("places succeeds");
+    assert!(
+        report.contains("M1 (nmos core 2/0.5 ×4) at (10, 14) flip=false turn=0 box (8, 12)..(10, 16) text_room (10, 12)..(13, 16)"),
+        "places must report compact 3t implicit-bulk box/text_room:\n{report}"
+    );
 }
 
 #[test]

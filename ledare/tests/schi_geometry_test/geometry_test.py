@@ -229,7 +229,10 @@ def main(argv: list[str]) -> int:
         )
         assert "module stage" in places_stage.stdout
         assert "symbol: box (-3, -3)..(3, 3)" in places_stage.stdout
-        assert "M1 (nmos core 2µ/0.5µ)" in places_stage.stdout
+        assert "M1 (nmos core 2/0.5)" in places_stage.stdout
+        assert (
+            "box (8, 12)..(10, 16) text_room (10, 12)..(13, 16)" in places_stage.stdout
+        )
         assert "wire vout:" in places_stage.stdout
 
         places_chain = _run(

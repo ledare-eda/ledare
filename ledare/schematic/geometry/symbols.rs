@@ -23,6 +23,10 @@ pub const INSTANCE_TEXT_ROOM_HEIGHT: i32 = 2;
 /// box (on its bulk/right side).
 pub const DEVICE_TEXT_ROOM_WIDTH: i32 = 4;
 
+/// Width (in grid steps) of the compact text room reserved beside a 3-terminal
+/// implicit-bulk MOSFET's box.
+pub const IMPLICIT_BULK_TEXT_ROOM_WIDTH: i32 = 3;
+
 /// A pin declaration passed to [`drawn`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolPinSpec {
@@ -674,12 +678,48 @@ pub fn device_symbol(kind: DeviceKind) -> proto::Symbol {
     }
 }
 
+/// Canonical `symbol_id` for a built-in 3-terminal implicit-bulk MOSFET
+/// symbol, or `None` for non-MOSFET device kinds.
+pub const fn implicit_bulk_symbol_id(kind: DeviceKind) -> Option<&'static str> {
+    match kind {
+        DeviceKind::Nmos => Some("device:nmos_3t"),
+        DeviceKind::Pmos => Some("device:pmos_3t"),
+        DeviceKind::Npn
+        | DeviceKind::Pnp
+        | DeviceKind::Resistor
+        | DeviceKind::Capacitor
+        | DeviceKind::Diode
+        | DeviceKind::Vsource
+        | DeviceKind::Isource
+        | DeviceKind::Inductor
+        | DeviceKind::IdealResistor => None,
+    }
+}
+
+/// Returns the built-in 3-terminal implicit-bulk MOSFET symbol for `kind`, or
+/// `None` for non-MOSFET device kinds.
+pub fn implicit_bulk_symbol(kind: DeviceKind) -> Option<proto::Symbol> {
+    match kind {
+        DeviceKind::Nmos => Some(nmos_implicit_bulk_symbol()),
+        DeviceKind::Pmos => Some(pmos_implicit_bulk_symbol()),
+        DeviceKind::Npn
+        | DeviceKind::Pnp
+        | DeviceKind::Resistor
+        | DeviceKind::Capacitor
+        | DeviceKind::Diode
+        | DeviceKind::Vsource
+        | DeviceKind::Isource
+        | DeviceKind::Inductor
+        | DeviceKind::IdealResistor => None,
+    }
+}
+
 /// Built-in 4-terminal NMOS symbol: `d(0,-2)` up, `g(-2,0)` left, `s(0,2)`
 /// down, `b(1,0)` right, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
 ///
 /// Uses boxy proportions (equal-length gate and channel bars shifted left to
 /// give generous horizontal drain/source arms flush to the bar endpoints) and
-/// an outward source arrow clear of the channel bar.
+/// a centered bold outward source arrow on the lower arm.
 pub fn nmos_symbol() -> proto::Symbol {
     drawn_with_text_room(
         GridPoint::new(-2, -2),
@@ -698,11 +738,41 @@ pub fn nmos_symbol() -> proto::Symbol {
             <path d="M0 -2 V-0.85 H-1.1" class="pin"/>
             <path d="M0 2 V0.85 H-1.1" class="pin"/>
             <line x1="-1.1" y1="0" x2="1" y2="0" class="pin"/>
-            <polygon points="-0.06,0.85 -0.51,0.68 -0.51,1.02" class="fill"/>
+            <polygon points="-0.24,0.85 -0.86,0.6 -0.86,1.1" class="fill"/>
         "#,
         None,
     )
     .expect("built-in nmos symbol is valid")
+}
+
+/// Built-in 3-terminal implicit-bulk NMOS symbol (`device:nmos_3t`): identical
+/// artwork to [`nmos_symbol`] without the horizontal bulk pin line, compact
+/// box `(-2,-2)..(0,2)`, and compact text room `(0,-2)..(3,2)`.
+///
+/// Retains pin `b` at `(0, 0)` pointing right so connectivity, tooltips, and
+/// interactive hit targets preserve the bulk net.
+pub fn nmos_implicit_bulk_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(0, 2),
+        GridBox::new(0, -2, IMPLICIT_BULK_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("d", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("g", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("s", GridPoint::new(0, 2), "down"),
+            SymbolPinSpec::new("b", GridPoint::new(0, 0), "right"),
+        ],
+        r#"
+            <line x1="-2" y1="0" x2="-1.45" y2="0" class="pin"/>
+            <line x1="-1.45" y1="-0.85" x2="-1.45" y2="0.85" class="outline"/>
+            <line x1="-1.1" y1="-0.85" x2="-1.1" y2="0.85" class="outline"/>
+            <path d="M0 -2 V-0.85 H-1.1" class="pin"/>
+            <path d="M0 2 V0.85 H-1.1" class="pin"/>
+            <polygon points="-0.24,0.85 -0.86,0.6 -0.86,1.1" class="fill"/>
+        "#,
+        None,
+    )
+    .expect("built-in implicit-bulk nmos symbol is valid")
 }
 
 /// Built-in 4-terminal PMOS symbol: `s(0,-2)` up, `g(-2,0)` left, `d(0,2)`
@@ -710,7 +780,7 @@ pub fn nmos_symbol() -> proto::Symbol {
 ///
 /// Uses boxy proportions (equal-length gate and channel bars shifted left to
 /// give generous horizontal source/drain arms flush to the bar endpoints) and
-/// an inward source arrow clearly separated from the channel bar.
+/// a centered bold inward source arrow on the upper arm.
 pub fn pmos_symbol() -> proto::Symbol {
     drawn_with_text_room(
         GridPoint::new(-2, -2),
@@ -729,18 +799,50 @@ pub fn pmos_symbol() -> proto::Symbol {
             <path d="M0 -2 V-0.85 H-1.1" class="pin"/>
             <path d="M0 2 V0.85 H-1.1" class="pin"/>
             <line x1="-1.1" y1="0" x2="1" y2="0" class="pin"/>
-            <polygon points="-0.88,-0.85 -0.43,-1.02 -0.43,-0.68" class="fill"/>
+            <polygon points="-0.86,-0.85 -0.24,-1.1 -0.24,-0.6" class="fill"/>
         "#,
         None,
     )
     .expect("built-in pmos symbol is valid")
 }
 
+/// Built-in 3-terminal implicit-bulk PMOS symbol (`device:pmos_3t`): identical
+/// artwork to [`pmos_symbol`] without the horizontal bulk pin line, compact
+/// box `(-2,-2)..(0,2)`, and compact text room `(0,-2)..(3,2)`.
+///
+/// Retains pin `b` at `(0, 0)` pointing right so connectivity, tooltips, and
+/// interactive hit targets preserve the bulk net.
+pub fn pmos_implicit_bulk_symbol() -> proto::Symbol {
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(0, 2),
+        GridBox::new(0, -2, IMPLICIT_BULK_TEXT_ROOM_WIDTH, 2),
+        &[
+            SymbolPinSpec::new("s", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("g", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("d", GridPoint::new(0, 2), "down"),
+            SymbolPinSpec::new("b", GridPoint::new(0, 0), "right"),
+        ],
+        r#"
+            <line x1="-2" y1="0" x2="-1.45" y2="0" class="pin"/>
+            <line x1="-1.45" y1="-0.85" x2="-1.45" y2="0.85" class="outline"/>
+            <line x1="-1.1" y1="-0.85" x2="-1.1" y2="0.85" class="outline"/>
+            <path d="M0 -2 V-0.85 H-1.1" class="pin"/>
+            <path d="M0 2 V0.85 H-1.1" class="pin"/>
+            <polygon points="-0.86,-0.85 -0.24,-1.1 -0.24,-0.6" class="fill"/>
+        "#,
+        None,
+    )
+    .expect("built-in implicit-bulk pmos symbol is valid")
+}
+
 /// Built-in 3-terminal NPN BJT symbol: `c(0,-2)` up, `b(-2,0)` left,
 /// `e(0,2)` down, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
 ///
 /// Matches MOSFET column alignment and boxy width (circle-free analog IC
-/// style), with an outward emitter arrow along the lower diagonal.
+/// style), with a bold outward emitter arrow (`0.62 × 0.50`, matching the
+/// MOSFET source arrow) positioned along the lower diagonal with balanced
+/// clearance from both the base bar and emitter elbow.
 pub fn npn_symbol() -> proto::Symbol {
     drawn_with_text_room(
         GridPoint::new(-2, -2),
@@ -756,7 +858,7 @@ pub fn npn_symbol() -> proto::Symbol {
             <line x1="-1.1" y1="-0.9" x2="-1.1" y2="0.9" class="outline"/>
             <path d="M0 -2 V-1 L-1.1 -0.4" class="pin"/>
             <path d="M0 2 V1 L-1.1 0.4" class="pin"/>
-            <polygon points="-0.088,0.952 -0.565,0.886 -0.402,0.587" class="fill"/>
+            <polygon points="-0.208,0.887 -0.872,0.809 -0.632,0.37" class="fill"/>
         "#,
         None,
     )
@@ -767,8 +869,9 @@ pub fn npn_symbol() -> proto::Symbol {
 /// `c(0,2)` down, box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
 ///
 /// Matches MOSFET column alignment and boxy width (circle-free analog IC
-/// style), with an inward emitter arrow along the upper diagonal clear of the
-/// base bar.
+/// style), with a bold inward emitter arrow (`0.62 × 0.50`, matching the
+/// MOSFET source arrow) positioned along the upper diagonal with balanced
+/// clearance from both the base bar and emitter elbow.
 pub fn pnp_symbol() -> proto::Symbol {
     drawn_with_text_room(
         GridPoint::new(-2, -2),
@@ -784,7 +887,7 @@ pub fn pnp_symbol() -> proto::Symbol {
             <line x1="-1.1" y1="-0.9" x2="-1.1" y2="0.9" class="outline"/>
             <path d="M0 -2 V-1 L-1.1 -0.4" class="pin"/>
             <path d="M0 2 V1 L-1.1 0.4" class="pin"/>
-            <polygon points="-0.88,-0.52 -0.566,-0.885 -0.403,-0.586" class="fill"/>
+            <polygon points="-0.822,-0.552 -0.398,-1.068 -0.158,-0.629" class="fill"/>
         "#,
         None,
     )

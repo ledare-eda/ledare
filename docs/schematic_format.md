@@ -246,23 +246,44 @@ schematic(
   Canonical keyword order puts `at`, `flip`, `turn` after the part's own
   keywords and before `when` and `doc`.
 - **`wires`:** A list of `wire(net, steps, when = ..., doc = ...)`, in author
-  order, where `net` is a string literal and `steps` is a list of wire steps:
-  - `"Part.pin"`: a pin reference;
-  - `port("name")`: a port flag placed at a grid point;
-  - `(x, y)`: an explicit grid point;
-  - `x(n)` or `y(n)`: a vertical (`x = n`) or horizontal (`y = n`) routing track
-    between endpoints.
+  order, where `net` is a string literal and `steps` is an ordered list of at
+  least two wire steps following a strict anchor/track grammar:
+  - **Endpoints (anchors):** a wire must start at an anchor — `"Part.pin"`,
+    `port("name")` (a port placed at a grid point), or `(x, y)` (an explicit
+    grid point) — and ends either at an anchor or at a final track (`x(n)` or
+    `y(n)`) that lands on another wire or a label of the same net (connecting to
+    a port flag requires the explicit `port("name")` endpoint).
+  - **Intermediate steps (tracks only):** every step strictly between the start
+    and end must be an orthogonal routing track `x(n)` (vertical line `x = n`)
+    or `y(n)` (horizontal line `y = n`), strictly alternating axis (`x` then `y`
+    or `y` then `x`). Intermediate `(x, y)` points and consecutive same-axis
+    tracks (`x(a), x(b)`) are refused.
+  - **2-step auto-routing:** a wire with no intermediate tracks (`[a, b]`)
+    connects collinear anchors straight; perpendicular anchors automatically
+    take the single L-bend matching their outward pin directions. On a MOSFET, a
+    2-step wire between `"b"` and `"s"` or `"d"` (such as
+    `wire("tail", ["M1.b", "M1.s"])`) automatically draws a tight 1-step outer
+    box-perimeter L-hook without entering the symbol interior.
 - **`labels`:** A list of
   `label(net, at = ..., side = ..., when = ..., doc = ...)`, in author order,
   where `at` is `"Part.pin"` (connecting that pin to `net`) or `(x, y)`
   (labeling a wire of `net` at that point), and optional `side` is `"top"`,
   `"bottom"`, `"left"` or `"right"`. `side` is refused on `supply` and `ground`
-  ports' nets, which are always drawn upright.
-- **Checks and style notes:** Picture checks (clearance, no wire through symbol
-  interiors, no cross-net touches, no loose ends, every pin connected, nets'
-  rule) fail the build on violation. Non-fatal style notes (e.g., current flow,
-  pair alignment, text over wire) are printed to stderr without failing the
-  build.
+  ports' nets, which are always drawn upright. On a module with a single
+  `supply` (or single `ground`) port, MOSFET bulk pin labels matching that
+  default rail (`label("vdd", at = "M3.b")`, `label("vss", at = "M1.b")`) are
+  folded automatically into a clean 3-terminal MOSFET symbol and noted in the
+  bottom-left schematic legend
+  ([schematic_symbols.md, Visual style](schematic_symbols.md#visual-style)).
+- **Checks, style notes, and layout conventions:** Picture checks (clearance, no
+  wire through symbol interiors, no cross-net touches, no loose ends, every pin
+  connected, nets' rule) fail the build on violation. Non-fatal style notes
+  (current flow, pair alignment, signal labels, redundant tracks, four-way
+  junctions, text over wire, text overflow) print to stderr without failing the
+  build. See
+  [schematic_symbols.md, Drawing and layout conventions](schematic_symbols.md#drawing-and-layout-conventions)
+  for quantified spacing rules, rail conventions, and the full list of picture
+  checks and style notes.
 
 ## The drawing
 
@@ -701,23 +722,56 @@ Building it on a block that still uses a legacy ASCII `drawing` fails cleanly
 with a message explaining that the block must be ported to geometry form first.
 
 Three helper binaries in `//ledare/schematic/format` support authoring and
-porting geometry schematics:
+porting geometry schematics (use `bazel aquery` as in
+[Trying a piece of a file](#trying-a-piece-of-a-file) to grab a block's exact
+`--descriptors`, `--message`, `--parameters`, `--child`, and `--child-symbol`
+paths):
 
-- **`schi_places`** (`bazel run //ledare/schematic/format:schi_places -- ...`):
-  prints the block's own symbol, ports, every present part's `at`/`flip`/`turn`,
-  world `box`, world `text_room`, and pin coordinates (with nets), plus each
-  wire's resolved bends. Works even when wires fail checks, so you can look up
-  exact pin coordinates while routing.
-- **`schi_shift`**
-  (`bazel run //ledare/schematic/format:schi_shift -- --axis=x|y --from=<n> --by=<delta> [--file=<path>]`):
-  shifts every page coordinate `>= from` on the chosen axis by `by` (leaving
-  symbol-local coordinates untouched), refuses negative/overflowing coordinates
-  or ASCII `drawing` files, and writes canonically formatted `.schi` to stdout.
-- **`schi_convert`**
-  (`bazel run //ledare/schematic/format:schi_convert -- ...`): converts a legacy
-  ASCII `drawing` `.schi` file into a valid geometry starting point with
-  non-overlapping part placements and pin labels preserving the exact compiled
-  circuit.
+- **`schi_places`** — prints the block's own symbol, ports, every present part's
+  `at`/`flip`/`turn`, world `box`, world `text_room` (including compact
+  3-terminal boxes for implicit-bulk MOSFETs), and pin coordinates with nets,
+  plus each wire's resolved bends. Works even when wires fail checks, so you can
+  look up exact pin coordinates while routing:
+
+  ```text
+  bazel run //ledare/schematic/format:schi_places -- \
+      --script=blocks/<block>/<block>.schi \
+      --descriptors=bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb \
+      --message=blocks.<block>.<ParametersMessage> \
+      --parameters=bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb \
+      [--name=blocks/<block>/<block>.schi] \
+      [--child=<field>=<child_schematic_circuit.binpb> ...] \
+      [--child-symbol=<field>=<child_symbol.binpb> ...]
+  ```
+
+- **`schi_convert`** — converts a legacy ASCII `drawing` `.schi` file into a
+  valid geometry starting point with non-overlapping part placements and pin
+  labels preserving the exact compiled circuit (writes to `--output` or stdout;
+  takes the same inputs as `schi_places`):
+
+  ```text
+  bazel run //ledare/schematic/format:schi_convert -- \
+      --script=blocks/<block>/<block>.schi \
+      --descriptors=bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb \
+      --message=blocks.<block>.<ParametersMessage> \
+      --parameters=bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb \
+      [--name=blocks/<block>/<block>.schi] \
+      [--child=<field>=<child_schematic_circuit.binpb> ...] \
+      [--child-symbol=<field>=<child_symbol.binpb> ...] \
+      [--output=blocks/<block>/<block>.schi]
+  ```
+
+- **`schi_shift`** — shifts every page coordinate `>= from` on `--axis=x|y` by
+  `--by=<delta>` (leaving symbol-local coordinates inside `symbol = ...`
+  untouched), refuses negative/overflowing coordinates or ASCII `drawing` files,
+  and writes canonically formatted `.schi` to stdout (reads `--file` or stdin):
+
+  ```text
+  bazel run //ledare/schematic/format:schi_shift -- \
+      --axis=x --from=10 --by=4 \
+      --file=blocks/<block>/<block>.schi \
+      [--name=blocks/<block>/<block>.schi]
+  ```
 
 ## The Python that imports its generator
 

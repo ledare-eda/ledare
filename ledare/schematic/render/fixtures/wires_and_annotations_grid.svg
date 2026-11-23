@@ -33,6 +33,7 @@
     .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .ta-start { text-anchor: start; }
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
@@ -249,13 +250,13 @@
       <path class="pin" d="M760 80 L760 103 L738 103"/>
       <path class="pin" d="M760 160 L760 137 L738 137"/>
       <line class="pin" x1="738" y1="120" x2="780" y2="120"/>
-      <polygon class="fill" points="742.4,103 751.4,99.6 751.4,106.4"/>
+      <polygon class="fill" points="742.8,103 755.2,98 755.2,108"/>
       <g class="pin-target" data-pin="MP.s" data-net="vdd"><circle class="pin-hit" cx="760" cy="80" r="4"/><title>MP.s (net: vdd)</title></g>
       <g class="pin-target" data-pin="MP.g" data-net="gp"><circle class="pin-hit" cx="720" cy="120" r="4"/><title>MP.g (net: gp)</title></g>
       <g class="pin-target" data-pin="MP.d" data-net="mid"><circle class="pin-hit" cx="760" cy="160" r="4"/><title>MP.d (net: mid)</title></g>
       <g class="pin-target" data-pin="MP.b" data-net="vdd"><circle class="pin-hit" cx="780" cy="120" r="4"/><title>MP.b (net: vdd)</title></g>
-      <text class="part-name ta-start" x="785" y="137.4" dy="0.35em">MP</text>
-      <text class="part-size ta-start" x="785" y="148.6" dy="0.35em">2µ/0.5µ</text>
+      <text class="part-name ta-start" x="785.6" y="137.4" dy="0.35em">MP</text>
+      <text class="part-size ta-start" x="785.6" y="148.6" dy="0.35em">2µ/0.5µ</text>
     </g>
     <g class="part nmos" data-part="MN">
       <title>MN (nmos, core, 1µ/0.5µ)</title>
@@ -265,13 +266,13 @@
       <path class="pin" d="M960 220 L960 243 L982 243"/>
       <path class="pin" d="M960 300 L960 277 L982 277"/>
       <line class="pin" x1="982" y1="260" x2="940" y2="260"/>
-      <polygon class="fill" points="961.2,277 970.2,273.6 970.2,280.4"/>
+      <polygon class="fill" points="964.8,277 977.2,272 977.2,282"/>
       <g class="pin-target" data-pin="MN.d" data-net="mid"><circle class="pin-hit" cx="960" cy="220" r="4"/><title>MN.d (net: mid)</title></g>
       <g class="pin-target" data-pin="MN.g" data-net="gn"><circle class="pin-hit" cx="1000" cy="260" r="4"/><title>MN.g (net: gn)</title></g>
       <g class="pin-target" data-pin="MN.s" data-net="vss"><circle class="pin-hit" cx="960" cy="300" r="4"/><title>MN.s (net: vss)</title></g>
       <g class="pin-target" data-pin="MN.b" data-net="vss"><circle class="pin-hit" cx="940" cy="260" r="4"/><title>MN.b (net: vss)</title></g>
-      <text class="part-name ta-end" x="935" y="231.4" dy="0.35em">MN</text>
-      <text class="part-size ta-end" x="935" y="242.6" dy="0.35em">1µ/0.5µ</text>
+      <text class="part-name ta-end" x="934.4" y="231.4" dy="0.35em">MN</text>
+      <text class="part-size ta-end" x="934.4" y="242.6" dy="0.35em">1µ/0.5µ</text>
     </g>
     <g class="part instance" data-part="X_inv" data-child-module="inverter">
       <title>X_inv (instance, module: inverter)</title>
@@ -282,7 +283,7 @@
       <g class="pin-target" data-pin="X_inv.y" data-net="inv_y"><circle class="pin-hit" cx="1020" cy="500" r="4"/><title>X_inv.y (net: inv_y)</title></g>
       <g class="pin-target" data-pin="X_inv.vdd" data-net="vdd"><circle class="pin-hit" cx="960" cy="480" r="4"/><title>X_inv.vdd (net: vdd)</title></g>
       <g class="pin-target" data-pin="X_inv.vss" data-net="sub_gnd"><circle class="pin-hit" cx="960" cy="520" r="4"/><title>X_inv.vss (net: sub_gnd)</title></g>
-      <text class="part-name ta-start" x="903" y="432.3" dy="0.35em">X_inv</text>
+      <text class="part-name ta-start" x="903" y="433.3" dy="0.35em">X_inv</text>
       <text class="part-module ta-start" x="903" y="444.9" dy="0.35em">inverter</text>
     </g>
   </g>

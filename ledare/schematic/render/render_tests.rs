@@ -60,6 +60,10 @@ fn checked_in_fixtures_match_resolved_showcases_and_have_clean_svg_styling() {
                 decoded.notes.is_empty(),
                 "OTA fixture must carry zero style notes"
             );
+            assert_eq!(
+                decoded.legend,
+                vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)", "W/L in µm",]
+            );
         }
 
         for show_grid in [false, true] {
@@ -123,7 +127,7 @@ fn png_rendering_of_ota_is_deterministic_with_size_grid_and_window() {
     .expect("render ota grid png");
     assert_ne!(grid_png, png1, "--grid must change rendered PNG");
 
-    let win = GridWindow::parse("10,6.5,34.5,24.5").expect("valid window");
+    let win = GridWindow::parse("8,4.5,26.5,22.5").expect("valid window");
     let zoom_png = render_scene_to_png(
         &ota,
         &PngOptions {
@@ -140,6 +144,7 @@ fn png_rendering_of_ota_is_deterministic_with_size_grid_and_window() {
     // Cropping an already-rendered SVG with `--window` must match cropping via
     // Scene pixel-for-pixel (including fine fractional window coordinates).
     let full_svg = render_svg(&ota, &SvgOptions::default()).expect("full svg");
+    assert!(full_svg.contains(r#"class="legend-text ta-start""#));
     let zoom_from_svg = render_svg_to_png(&full_svg, 600, Some(win)).expect("zoom from svg");
     assert_eq!(png_dimensions(&zoom_from_svg), (zw, zh));
     assert_eq!(
@@ -147,7 +152,7 @@ fn png_rendering_of_ota_is_deterministic_with_size_grid_and_window() {
         "cropping full SVG with --window must match cropping Scene directly"
     );
 
-    let frac_win = GridWindow::parse("10.123456,6.54321,34.56789,24.45678").expect("frac window");
+    let frac_win = GridWindow::parse("8.123456,4.54321,26.56789,22.45678").expect("frac window");
     let frac_scene = render_scene_to_png(
         &ota,
         &PngOptions {
@@ -161,6 +166,80 @@ fn png_rendering_of_ota_is_deterministic_with_size_grid_and_window() {
     assert_eq!(
         frac_svg, frac_scene,
         "fine fractional --window must produce byte-identical PNGs via --scene and --svg"
+    );
+
+    // Cropping over the footer legend region must stay consistent across SVG,
+    // grid SVG/PNG, `--scene --window`, and `--svg --window`, actually drawing
+    // the legend pixels inside the crop rather than clipping or misplacing them.
+    let legend_win = GridWindow::parse("2,25.5,31,28.5").expect("legend window");
+    let mut ota_no_legend = ota.clone();
+    ota_no_legend.legend.clear();
+
+    let legend_scene_png = render_scene_to_png(
+        &ota,
+        &PngOptions {
+            size: 600,
+            window: Some(legend_win),
+            show_grid: false,
+        },
+    )
+    .expect("legend scene png");
+    let legend_from_svg_png =
+        render_svg_to_png(&full_svg, 600, Some(legend_win)).expect("legend svg png");
+    assert_eq!(
+        legend_from_svg_png, legend_scene_png,
+        "footer crop over legend must match identically across --scene and --svg"
+    );
+
+    let legend_win_svg = render_svg(
+        &ota,
+        &SvgOptions {
+            show_grid: false,
+            window: Some(legend_win),
+        },
+    )
+    .expect("legend win svg");
+    let legend_win_svg_png =
+        render_svg_to_png(&legend_win_svg, 600, None).expect("rasterize windowed svg");
+    assert_eq!(
+        legend_win_svg_png, legend_scene_png,
+        "windowed SVG rasterized directly must match --scene --window pixel-for-pixel over legend"
+    );
+    let no_legend_scene_png = render_scene_to_png(
+        &ota_no_legend,
+        &PngOptions {
+            size: 600,
+            window: Some(legend_win),
+            show_grid: false,
+        },
+    )
+    .expect("no-legend scene png");
+    assert_ne!(
+        legend_scene_png, no_legend_scene_png,
+        "footer window must visibly render legend pixels"
+    );
+
+    let legend_grid_png = render_scene_to_png(
+        &ota,
+        &PngOptions {
+            size: 600,
+            window: Some(legend_win),
+            show_grid: true,
+        },
+    )
+    .expect("legend grid png");
+    let no_legend_grid_png = render_scene_to_png(
+        &ota_no_legend,
+        &PngOptions {
+            size: 600,
+            window: Some(legend_win),
+            show_grid: true,
+        },
+    )
+    .expect("no-legend grid png");
+    assert_ne!(
+        legend_grid_png, no_legend_grid_png,
+        "grid footer window must visibly render legend pixels inside the clip rect"
     );
 }
 
@@ -240,7 +319,7 @@ fn cli_binaries_render_scene_and_svg_and_reject_bad_flags() {
         .arg(format!("--svg={}", out_svg.display()))
         .arg(format!("--out={}", out_png_svg.display()))
         .arg("--size=500")
-        .arg("--window=10,6.5,34.5,24.5")
+        .arg("--window=8,4.5,26.5,22.5")
         .status()
         .expect("run schematic_png --svg");
     assert!(status.success(), "schematic_png --svg failed");

@@ -220,6 +220,25 @@ pub(crate) fn build_symbol(
     }
 }
 
+/// Formats a non-negative or signed length in nanometres as bare micrometres
+/// without any unit suffix (e.g. `2000` -> `"2"`, `560` -> `"0.56"`,
+/// `150` -> `"0.15"`, `50` -> `"0.05"`, `0` -> `"0"`).
+pub(crate) fn format_um_bare(nm: i64) -> String {
+    let abs = nm.unsigned_abs();
+    let sign = if nm < 0 { "-" } else { "" };
+    let whole = abs / 1000;
+    let frac = abs % 1000;
+    if frac == 0 {
+        format!("{sign}{whole}")
+    } else {
+        let mut frac_str = format!("{frac:03}");
+        while frac_str.ends_with('0') {
+            frac_str.pop();
+        }
+        format!("{sign}{whole}.{frac_str}")
+    }
+}
+
 /// Formats a non-negative or signed length in nanometres as human-readable
 /// display text (e.g. `2000` -> `"2µ"`, `180` -> `"0.18µ"`, `50` -> `"50n"`).
 pub(crate) fn format_nm(nm: i64) -> String {
@@ -243,6 +262,10 @@ pub(crate) fn format_nm(nm: i64) -> String {
 }
 
 /// Formats a device's evaluated sizes for `ScenePart.size_text`.
+///
+/// MOSFETs use bare micrometres (`"2/0.5"`, `"2/0.5 ×4"`) paired with the
+/// scene's `"W/L in µm"` legend entry; passives and diodes retain explicit
+/// `µ`/`n` unit suffixes.
 fn format_size_text(device: &Device, sizes: Sizes) -> String {
     match device.word.kind {
         device::Kind::NMOS | device::Kind::PMOS => {
@@ -251,12 +274,12 @@ fn format_size_text(device: &Device, sizes: Sizes) -> String {
             let f = sizes.fingers.unwrap_or(1);
             let m = sizes.multiplier.unwrap_or(1);
             if f <= 1 && m <= 1 {
-                format!("{}/{}", format_nm(w), format_nm(l))
+                format!("{}/{}", format_um_bare(w), format_um_bare(l))
             } else if f > 0 && w % f == 0 {
                 let total = f.saturating_mul(m);
-                format!("{}/{} ×{total}", format_nm(w / f), format_nm(l))
+                format!("{}/{} ×{total}", format_um_bare(w / f), format_um_bare(l))
             } else {
-                let mut text = format!("{}/{} f={f}", format_nm(w), format_nm(l));
+                let mut text = format!("{}/{} f={f}", format_um_bare(w), format_um_bare(l));
                 if m > 1 {
                     let _ = write!(text, " ×{m}");
                 }
@@ -715,6 +738,12 @@ pub(crate) fn resolve_geometry_scene(
             pair_spans.push(intent.range);
         }
     }
+    let sizes_in_um = parts.iter().any(|p| {
+        matches!(
+            p.kind,
+            sg::PartKind::Device(sg::DeviceKind::Nmos | sg::DeviceKind::Pmos)
+        ) && !p.size_text.is_empty()
+    });
     let scene_input = sg::SceneInput {
         module: inputs.module().to_string(),
         source_path: inputs.name().to_string(),
@@ -731,6 +760,7 @@ pub(crate) fn resolve_geometry_scene(
         absent_parts: absent_strings,
         ground_net: None,
         check_nets_rule: true,
+        sizes_in_um,
     };
     let resolved = sg::resolve(&scene_input)
         .map_err(|errs| map_geometry_errors(errs, schematic, present, &pair_spans))?;
@@ -880,10 +910,12 @@ pub fn places(inputs: &Inputs) -> Result<String, Vec<Diagnostic>> {
     )?;
     let sizes_opt = evaluated.variant.as_ref().ok().map(|v| v.sizes.as_slice());
     let part_inputs = build_part_inputs(inputs, &present, sizes_opt)?;
-    let resolved_parts = sg::part_places(&part_inputs)
-        .map_err(|errs| map_geometry_errors(errs, schematic, &present, &[]))?;
     let port_ins = port_inputs(inputs.text(), &schematic.ports);
     let wire_ins = wire_inputs(inputs.text(), &present.wires);
+    let label_ins = label_inputs(inputs.text(), &present.labels);
+    let resolved_parts =
+        sg::scene_part_places(&port_ins, &part_inputs, &wire_ins, &label_ins, None)
+            .map_err(|errs| map_geometry_errors(errs, schematic, &present, &[]))?;
     let wire_places = sg::resolve_wire_places(&resolved_parts, &port_ins, &wire_ins);
 
     // Best-effort pin-to-net lookup: prefer full connectivity when clean, else

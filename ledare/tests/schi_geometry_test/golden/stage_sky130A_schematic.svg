@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-13.6 20.4 474.4 364.8" width="474.4" height="364.8">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-13.6 20.4 474.4 392.8" width="474.4" height="392.8">
   <title>stage — A common-source stage fixture in geometry form: NMOS M1 loaded by poly resistor R1, declaring an amplifier triangle symbol for parent schematics.</title>
   <style>
     .bg { fill: #ffffff; }
@@ -33,11 +33,12 @@
     .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .ta-start { text-anchor: start; }
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
   </style>
-  <rect class="bg" x="-13.6" y="20.4" width="474.4" height="364.8"/>
+  <rect class="bg" x="-13.6" y="20.4" width="474.4" height="392.8"/>
   <g class="wires">
     <polyline class="wire" data-net="vin" points="80,280 160,280"><title>net: vin</title></polyline>
     <polyline class="wire" data-net="vout" points="200,160 200,240"><title>net: vout</title></polyline>
@@ -48,20 +49,19 @@
   </g>
   <g class="parts">
     <g class="part nmos" data-part="M1">
-      <title>M1 (nmos, core, 2µ/0.5µ)</title>
+      <title>M1 (nmos, core, 2/0.5 µm)</title>
       <line class="pin" x1="160" y1="280" x2="171" y2="280"/>
       <line class="outline" x1="171" y1="263" x2="171" y2="297"/>
       <line class="outline" x1="178" y1="263" x2="178" y2="297"/>
       <path class="pin" d="M200 240 L200 263 L178 263"/>
       <path class="pin" d="M200 320 L200 297 L178 297"/>
-      <line class="pin" x1="178" y1="280" x2="220" y2="280"/>
-      <polygon class="fill" points="198.8,297 189.8,293.6 189.8,300.4"/>
+      <polygon class="fill" points="195.2,297 182.8,292 182.8,302"/>
       <g class="pin-target" data-pin="M1.d" data-net="vout"><circle class="pin-hit" cx="200" cy="240" r="4"/><title>M1.d (net: vout)</title></g>
       <g class="pin-target" data-pin="M1.g" data-net="vin"><circle class="pin-hit" cx="160" cy="280" r="4"/><title>M1.g (net: vin)</title></g>
       <g class="pin-target" data-pin="M1.s" data-net="vss"><circle class="pin-hit" cx="200" cy="320" r="4"/><title>M1.s (net: vss)</title></g>
-      <g class="pin-target" data-pin="M1.b" data-net="vss"><circle class="pin-hit" cx="220" cy="280" r="4"/><title>M1.b (net: vss)</title></g>
-      <text class="part-name ta-start" x="225" y="251.4" dy="0.35em">M1</text>
-      <text class="part-size ta-start" x="225" y="262.6" dy="0.35em">2µ/0.5µ</text>
+      <g class="pin-target" data-pin="M1.b" data-net="vss"><circle class="pin-hit" cx="200" cy="280" r="4"/><title>M1.b (net: vss)</title></g>
+      <text class="part-name ta-start" x="205.6" y="274.2" dy="0.35em">M1</text>
+      <text class="part-size ta-start" x="205.6" y="285.8" dy="0.35em">2/0.5</text>
     </g>
     <g class="part resistor" data-part="R1">
       <title>R1 (resistor, poly_high, L=10µ)</title>
@@ -73,9 +73,9 @@
       <g class="pin-target" data-pin="R1.a" data-net="vdd"><circle class="pin-hit" cx="200" cy="80" r="4"/><title>R1.a (net: vdd)</title></g>
       <g class="pin-target" data-pin="R1.b" data-net="vout"><circle class="pin-hit" cx="200" cy="160" r="4"/><title>R1.b (net: vout)</title></g>
       <g class="pin-target" data-pin="R1.body" data-net="vss"><circle class="pin-hit" cx="220" cy="120" r="4"/><title>R1.body (net: vss)</title></g>
-      <text class="part-name ta-start" x="225" y="85.8" dy="0.35em">R1</text>
-      <text class="part-class ta-start" x="225" y="97" dy="0.35em">poly_high</text>
-      <text class="part-size ta-start" x="225" y="108.2" dy="0.35em">L=10µ</text>
+      <text class="part-name ta-start" x="225.6" y="85.8" dy="0.35em">R1</text>
+      <text class="part-class ta-start" x="225.6" y="97" dy="0.35em">poly_high</text>
+      <text class="part-size ta-start" x="225.6" y="108.2" dy="0.35em">L=10µ</text>
     </g>
   </g>
   <g class="labels">
@@ -98,13 +98,6 @@
       <line class="ground-bar" x1="197.192" y1="339.8" x2="202.808" y2="339.8"/>
       <text class="ground-text ta-middle" x="200" y="347.6" dy="0.35em">vss</text>
     </g>
-    <g class="label ground" data-net="vss"><title>ground: vss</title>
-      <polyline class="ground-stem" points="220,280 234,280 234,289.6"/>
-      <line class="ground-bar" x1="225.2" y1="289.6" x2="242.8" y2="289.6"/>
-      <line class="ground-bar" x1="228.544" y1="293.6" x2="239.456" y2="293.6"/>
-      <line class="ground-bar" x1="231.624" y1="297.6" x2="236.376" y2="297.6"/>
-      <text class="ground-text ta-middle" x="234" y="304.8" dy="0.35em">vss</text>
-    </g>
   </g>
   <g class="flags">
     <g class="flag input" data-port="vin" data-net="vin"><title>port: vin (input)</title>
@@ -115,5 +108,8 @@
       <polygon class="flag-body" points="360,191 386,191 396,200 386,209 360,209"/>
       <text class="flag-text ta-start" x="402" y="200" dy="0.35em">vout</text>
     </g>
+  </g>
+  <g class="legend">
+    <text class="legend-text ta-start" x="16.4" y="376.2" dy="0.35em">Bulk: NMOS = vss (unless drawn) · W/L in µm</text>
   </g>
 </svg>

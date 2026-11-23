@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 34.7 2206.2 810.6" width="2206.2" height="810.6">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 35.7 2206.8 808.6" width="2206.8" height="808.6">
   <title>outlines_orientations — Box, triangle, and trapezoid outlines across all 8 orientations.</title>
   <style>
     .bg { fill: #ffffff; }
@@ -33,11 +33,12 @@
     .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .ta-start { text-anchor: start; }
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
   </style>
-  <rect class="bg" x="70" y="34.7" width="2206.2" height="810.6"/>
+  <rect class="bg" x="70" y="35.7" width="2206.8" height="808.6"/>
   <g class="parts">
     <g class="part instance" data-part="XB_0" data-child-module="box">
       <title>XB_0 (instance, module: box) — box outline (flip=false, turn=0°)</title>
@@ -53,7 +54,7 @@
       <g class="pin-target" data-pin="XB_0.out" data-net=""><circle class="pin-hit" cx="200" cy="160" r="4"/><title>XB_0.out</title></g>
       <g class="pin-target" data-pin="XB_0.vdd" data-net=""><circle class="pin-hit" cx="160" cy="100" r="4"/><title>XB_0.vdd</title></g>
       <g class="pin-target" data-pin="XB_0.vss" data-net=""><circle class="pin-hit" cx="160" cy="220" r="4"/><title>XB_0.vss</title></g>
-      <text class="part-name ta-middle" x="160" y="72.3" dy="0.35em">XB_0</text>
+      <text class="part-name ta-middle" x="160" y="73.3" dy="0.35em">XB_0</text>
       <text class="part-module ta-middle" x="160" y="84.9" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_f0" data-child-module="box">
@@ -70,7 +71,7 @@
       <g class="pin-target" data-pin="XB_f0.out" data-net=""><circle class="pin-hit" cx="400" cy="160" r="4"/><title>XB_f0.out</title></g>
       <g class="pin-target" data-pin="XB_f0.vdd" data-net=""><circle class="pin-hit" cx="440" cy="100" r="4"/><title>XB_f0.vdd</title></g>
       <g class="pin-target" data-pin="XB_f0.vss" data-net=""><circle class="pin-hit" cx="440" cy="220" r="4"/><title>XB_f0.vss</title></g>
-      <text class="part-name ta-middle" x="440" y="72.3" dy="0.35em">XB_f0</text>
+      <text class="part-name ta-middle" x="440" y="73.3" dy="0.35em">XB_f0</text>
       <text class="part-module ta-middle" x="440" y="84.9" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_90" data-child-module="box">
@@ -87,8 +88,8 @@
       <g class="pin-target" data-pin="XB_90.out" data-net=""><circle class="pin-hit" cx="720" cy="120" r="4"/><title>XB_90.out</title></g>
       <g class="pin-target" data-pin="XB_90.vdd" data-net=""><circle class="pin-hit" cx="660" cy="160" r="4"/><title>XB_90.vdd</title></g>
       <g class="pin-target" data-pin="XB_90.vss" data-net=""><circle class="pin-hit" cx="780" cy="160" r="4"/><title>XB_90.vss</title></g>
-      <text class="part-name ta-end" x="655" y="153.7" dy="0.35em">XB_90</text>
-      <text class="part-module ta-end" x="655" y="166.3" dy="0.35em">box</text>
+      <text class="part-name ta-end" x="654.4" y="154.2" dy="0.35em">XB_90</text>
+      <text class="part-module ta-end" x="654.4" y="165.8" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_f90" data-child-module="box">
       <title>XB_f90 (instance, module: box) — box outline (flip=true, turn=90°)</title>
@@ -104,8 +105,8 @@
       <g class="pin-target" data-pin="XB_f90.out" data-net=""><circle class="pin-hit" cx="1000" cy="200" r="4"/><title>XB_f90.out</title></g>
       <g class="pin-target" data-pin="XB_f90.vdd" data-net=""><circle class="pin-hit" cx="940" cy="160" r="4"/><title>XB_f90.vdd</title></g>
       <g class="pin-target" data-pin="XB_f90.vss" data-net=""><circle class="pin-hit" cx="1060" cy="160" r="4"/><title>XB_f90.vss</title></g>
-      <text class="part-name ta-end" x="935" y="153.7" dy="0.35em">XB_f90</text>
-      <text class="part-module ta-end" x="935" y="166.3" dy="0.35em">box</text>
+      <text class="part-name ta-end" x="934.4" y="154.2" dy="0.35em">XB_f90</text>
+      <text class="part-module ta-end" x="934.4" y="165.8" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_180" data-child-module="box">
       <title>XB_180 (instance, module: box) — box outline (flip=false, turn=180°)</title>
@@ -122,7 +123,7 @@
       <g class="pin-target" data-pin="XB_180.vdd" data-net=""><circle class="pin-hit" cx="1280" cy="220" r="4"/><title>XB_180.vdd</title></g>
       <g class="pin-target" data-pin="XB_180.vss" data-net=""><circle class="pin-hit" cx="1280" cy="100" r="4"/><title>XB_180.vss</title></g>
       <text class="part-name ta-middle" x="1280" y="235.1" dy="0.35em">XB_180</text>
-      <text class="part-module ta-middle" x="1280" y="247.7" dy="0.35em">box</text>
+      <text class="part-module ta-middle" x="1280" y="246.7" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_f180" data-child-module="box">
       <title>XB_f180 (instance, module: box) — box outline (flip=true, turn=180°)</title>
@@ -139,7 +140,7 @@
       <g class="pin-target" data-pin="XB_f180.vdd" data-net=""><circle class="pin-hit" cx="1560" cy="220" r="4"/><title>XB_f180.vdd</title></g>
       <g class="pin-target" data-pin="XB_f180.vss" data-net=""><circle class="pin-hit" cx="1560" cy="100" r="4"/><title>XB_f180.vss</title></g>
       <text class="part-name ta-middle" x="1560" y="235.1" dy="0.35em">XB_f180</text>
-      <text class="part-module ta-middle" x="1560" y="247.7" dy="0.35em">box</text>
+      <text class="part-module ta-middle" x="1560" y="246.7" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_270" data-child-module="box">
       <title>XB_270 (instance, module: box) — box outline (flip=false, turn=270°)</title>
@@ -155,8 +156,8 @@
       <g class="pin-target" data-pin="XB_270.out" data-net=""><circle class="pin-hit" cx="1840" cy="200" r="4"/><title>XB_270.out</title></g>
       <g class="pin-target" data-pin="XB_270.vdd" data-net=""><circle class="pin-hit" cx="1900" cy="160" r="4"/><title>XB_270.vdd</title></g>
       <g class="pin-target" data-pin="XB_270.vss" data-net=""><circle class="pin-hit" cx="1780" cy="160" r="4"/><title>XB_270.vss</title></g>
-      <text class="part-name ta-start" x="1905" y="153.7" dy="0.35em">XB_270</text>
-      <text class="part-module ta-start" x="1905" y="166.3" dy="0.35em">box</text>
+      <text class="part-name ta-start" x="1905.6" y="154.2" dy="0.35em">XB_270</text>
+      <text class="part-module ta-start" x="1905.6" y="165.8" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XB_f270" data-child-module="box">
       <title>XB_f270 (instance, module: box) — box outline (flip=true, turn=270°)</title>
@@ -172,8 +173,8 @@
       <g class="pin-target" data-pin="XB_f270.out" data-net=""><circle class="pin-hit" cx="2120" cy="120" r="4"/><title>XB_f270.out</title></g>
       <g class="pin-target" data-pin="XB_f270.vdd" data-net=""><circle class="pin-hit" cx="2180" cy="160" r="4"/><title>XB_f270.vdd</title></g>
       <g class="pin-target" data-pin="XB_f270.vss" data-net=""><circle class="pin-hit" cx="2060" cy="160" r="4"/><title>XB_f270.vss</title></g>
-      <text class="part-name ta-start" x="2185" y="153.7" dy="0.35em">XB_f270</text>
-      <text class="part-module ta-start" x="2185" y="166.3" dy="0.35em">box</text>
+      <text class="part-name ta-start" x="2185.6" y="154.2" dy="0.35em">XB_f270</text>
+      <text class="part-module ta-start" x="2185.6" y="165.8" dy="0.35em">box</text>
     </g>
     <g class="part instance" data-part="XT_0" data-child-module="triangle">
       <title>XT_0 (instance, module: triangle) — triangle outline (flip=false, turn=0°)</title>
@@ -194,7 +195,7 @@
       <g class="pin-target" data-pin="XT_0.out" data-net=""><circle class="pin-hit" cx="200" cy="440" r="4"/><title>XT_0.out</title></g>
       <g class="pin-target" data-pin="XT_0.vdd" data-net=""><circle class="pin-hit" cx="160" cy="380" r="4"/><title>XT_0.vdd</title></g>
       <g class="pin-target" data-pin="XT_0.vss" data-net=""><circle class="pin-hit" cx="160" cy="500" r="4"/><title>XT_0.vss</title></g>
-      <text class="part-name ta-middle" x="160" y="352.3" dy="0.35em">XT_0</text>
+      <text class="part-name ta-middle" x="160" y="353.3" dy="0.35em">XT_0</text>
       <text class="part-module ta-middle" x="160" y="364.9" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_f0" data-child-module="triangle">
@@ -216,7 +217,7 @@
       <g class="pin-target" data-pin="XT_f0.out" data-net=""><circle class="pin-hit" cx="400" cy="440" r="4"/><title>XT_f0.out</title></g>
       <g class="pin-target" data-pin="XT_f0.vdd" data-net=""><circle class="pin-hit" cx="440" cy="380" r="4"/><title>XT_f0.vdd</title></g>
       <g class="pin-target" data-pin="XT_f0.vss" data-net=""><circle class="pin-hit" cx="440" cy="500" r="4"/><title>XT_f0.vss</title></g>
-      <text class="part-name ta-middle" x="440" y="352.3" dy="0.35em">XT_f0</text>
+      <text class="part-name ta-middle" x="440" y="353.3" dy="0.35em">XT_f0</text>
       <text class="part-module ta-middle" x="440" y="364.9" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_90" data-child-module="triangle">
@@ -238,8 +239,8 @@
       <g class="pin-target" data-pin="XT_90.out" data-net=""><circle class="pin-hit" cx="720" cy="400" r="4"/><title>XT_90.out</title></g>
       <g class="pin-target" data-pin="XT_90.vdd" data-net=""><circle class="pin-hit" cx="660" cy="440" r="4"/><title>XT_90.vdd</title></g>
       <g class="pin-target" data-pin="XT_90.vss" data-net=""><circle class="pin-hit" cx="780" cy="440" r="4"/><title>XT_90.vss</title></g>
-      <text class="part-name ta-end" x="655" y="433.7" dy="0.35em">XT_90</text>
-      <text class="part-module ta-end" x="655" y="446.3" dy="0.35em">triangle</text>
+      <text class="part-name ta-end" x="654.4" y="434.2" dy="0.35em">XT_90</text>
+      <text class="part-module ta-end" x="654.4" y="445.8" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_f90" data-child-module="triangle">
       <title>XT_f90 (instance, module: triangle) — triangle outline (flip=true, turn=90°)</title>
@@ -260,8 +261,8 @@
       <g class="pin-target" data-pin="XT_f90.out" data-net=""><circle class="pin-hit" cx="1000" cy="480" r="4"/><title>XT_f90.out</title></g>
       <g class="pin-target" data-pin="XT_f90.vdd" data-net=""><circle class="pin-hit" cx="940" cy="440" r="4"/><title>XT_f90.vdd</title></g>
       <g class="pin-target" data-pin="XT_f90.vss" data-net=""><circle class="pin-hit" cx="1060" cy="440" r="4"/><title>XT_f90.vss</title></g>
-      <text class="part-name ta-end" x="935" y="433.7" dy="0.35em">XT_f90</text>
-      <text class="part-module ta-end" x="935" y="446.3" dy="0.35em">triangle</text>
+      <text class="part-name ta-end" x="934.4" y="434.2" dy="0.35em">XT_f90</text>
+      <text class="part-module ta-end" x="934.4" y="445.8" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_180" data-child-module="triangle">
       <title>XT_180 (instance, module: triangle) — triangle outline (flip=false, turn=180°)</title>
@@ -283,7 +284,7 @@
       <g class="pin-target" data-pin="XT_180.vdd" data-net=""><circle class="pin-hit" cx="1280" cy="500" r="4"/><title>XT_180.vdd</title></g>
       <g class="pin-target" data-pin="XT_180.vss" data-net=""><circle class="pin-hit" cx="1280" cy="380" r="4"/><title>XT_180.vss</title></g>
       <text class="part-name ta-middle" x="1280" y="515.1" dy="0.35em">XT_180</text>
-      <text class="part-module ta-middle" x="1280" y="527.7" dy="0.35em">triangle</text>
+      <text class="part-module ta-middle" x="1280" y="526.7" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_f180" data-child-module="triangle">
       <title>XT_f180 (instance, module: triangle) — triangle outline (flip=true, turn=180°)</title>
@@ -305,7 +306,7 @@
       <g class="pin-target" data-pin="XT_f180.vdd" data-net=""><circle class="pin-hit" cx="1560" cy="500" r="4"/><title>XT_f180.vdd</title></g>
       <g class="pin-target" data-pin="XT_f180.vss" data-net=""><circle class="pin-hit" cx="1560" cy="380" r="4"/><title>XT_f180.vss</title></g>
       <text class="part-name ta-middle" x="1560" y="515.1" dy="0.35em">XT_f180</text>
-      <text class="part-module ta-middle" x="1560" y="527.7" dy="0.35em">triangle</text>
+      <text class="part-module ta-middle" x="1560" y="526.7" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_270" data-child-module="triangle">
       <title>XT_270 (instance, module: triangle) — triangle outline (flip=false, turn=270°)</title>
@@ -326,8 +327,8 @@
       <g class="pin-target" data-pin="XT_270.out" data-net=""><circle class="pin-hit" cx="1840" cy="480" r="4"/><title>XT_270.out</title></g>
       <g class="pin-target" data-pin="XT_270.vdd" data-net=""><circle class="pin-hit" cx="1900" cy="440" r="4"/><title>XT_270.vdd</title></g>
       <g class="pin-target" data-pin="XT_270.vss" data-net=""><circle class="pin-hit" cx="1780" cy="440" r="4"/><title>XT_270.vss</title></g>
-      <text class="part-name ta-start" x="1905" y="433.7" dy="0.35em">XT_270</text>
-      <text class="part-module ta-start" x="1905" y="446.3" dy="0.35em">triangle</text>
+      <text class="part-name ta-start" x="1905.6" y="434.2" dy="0.35em">XT_270</text>
+      <text class="part-module ta-start" x="1905.6" y="445.8" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XT_f270" data-child-module="triangle">
       <title>XT_f270 (instance, module: triangle) — triangle outline (flip=true, turn=270°)</title>
@@ -348,8 +349,8 @@
       <g class="pin-target" data-pin="XT_f270.out" data-net=""><circle class="pin-hit" cx="2120" cy="400" r="4"/><title>XT_f270.out</title></g>
       <g class="pin-target" data-pin="XT_f270.vdd" data-net=""><circle class="pin-hit" cx="2180" cy="440" r="4"/><title>XT_f270.vdd</title></g>
       <g class="pin-target" data-pin="XT_f270.vss" data-net=""><circle class="pin-hit" cx="2060" cy="440" r="4"/><title>XT_f270.vss</title></g>
-      <text class="part-name ta-start" x="2185" y="433.7" dy="0.35em">XT_f270</text>
-      <text class="part-module ta-start" x="2185" y="446.3" dy="0.35em">triangle</text>
+      <text class="part-name ta-start" x="2185.6" y="434.2" dy="0.35em">XT_f270</text>
+      <text class="part-module ta-start" x="2185.6" y="445.8" dy="0.35em">triangle</text>
     </g>
     <g class="part instance" data-part="XM_0" data-child-module="trapezoid">
       <title>XM_0 (instance, module: trapezoid) — trapezoid outline (flip=false, turn=0°)</title>
@@ -373,7 +374,7 @@
       <g class="pin-target" data-pin="XM_0.sel" data-net=""><circle class="pin-hit" cx="140" cy="780" r="4"/><title>XM_0.sel</title></g>
       <g class="pin-target" data-pin="XM_0.vdd" data-net=""><circle class="pin-hit" cx="160" cy="660" r="4"/><title>XM_0.vdd</title></g>
       <g class="pin-target" data-pin="XM_0.vss" data-net=""><circle class="pin-hit" cx="180" cy="780" r="4"/><title>XM_0.vss</title></g>
-      <text class="part-name ta-middle" x="160" y="632.3" dy="0.35em">XM_0</text>
+      <text class="part-name ta-middle" x="160" y="633.3" dy="0.35em">XM_0</text>
       <text class="part-module ta-middle" x="160" y="644.9" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_f0" data-child-module="trapezoid">
@@ -398,7 +399,7 @@
       <g class="pin-target" data-pin="XM_f0.sel" data-net=""><circle class="pin-hit" cx="460" cy="780" r="4"/><title>XM_f0.sel</title></g>
       <g class="pin-target" data-pin="XM_f0.vdd" data-net=""><circle class="pin-hit" cx="440" cy="660" r="4"/><title>XM_f0.vdd</title></g>
       <g class="pin-target" data-pin="XM_f0.vss" data-net=""><circle class="pin-hit" cx="420" cy="780" r="4"/><title>XM_f0.vss</title></g>
-      <text class="part-name ta-middle" x="440" y="632.3" dy="0.35em">XM_f0</text>
+      <text class="part-name ta-middle" x="440" y="633.3" dy="0.35em">XM_f0</text>
       <text class="part-module ta-middle" x="440" y="644.9" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_90" data-child-module="trapezoid">
@@ -423,8 +424,8 @@
       <g class="pin-target" data-pin="XM_90.sel" data-net=""><circle class="pin-hit" cx="780" cy="740" r="4"/><title>XM_90.sel</title></g>
       <g class="pin-target" data-pin="XM_90.vdd" data-net=""><circle class="pin-hit" cx="660" cy="720" r="4"/><title>XM_90.vdd</title></g>
       <g class="pin-target" data-pin="XM_90.vss" data-net=""><circle class="pin-hit" cx="780" cy="700" r="4"/><title>XM_90.vss</title></g>
-      <text class="part-name ta-end" x="655" y="713.7" dy="0.35em">XM_90</text>
-      <text class="part-module ta-end" x="655" y="726.3" dy="0.35em">trapezoid</text>
+      <text class="part-name ta-end" x="654.4" y="714.2" dy="0.35em">XM_90</text>
+      <text class="part-module ta-end" x="654.4" y="725.8" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_f90" data-child-module="trapezoid">
       <title>XM_f90 (instance, module: trapezoid) — trapezoid outline (flip=true, turn=90°)</title>
@@ -448,8 +449,8 @@
       <g class="pin-target" data-pin="XM_f90.sel" data-net=""><circle class="pin-hit" cx="1060" cy="700" r="4"/><title>XM_f90.sel</title></g>
       <g class="pin-target" data-pin="XM_f90.vdd" data-net=""><circle class="pin-hit" cx="940" cy="720" r="4"/><title>XM_f90.vdd</title></g>
       <g class="pin-target" data-pin="XM_f90.vss" data-net=""><circle class="pin-hit" cx="1060" cy="740" r="4"/><title>XM_f90.vss</title></g>
-      <text class="part-name ta-end" x="935" y="713.7" dy="0.35em">XM_f90</text>
-      <text class="part-module ta-end" x="935" y="726.3" dy="0.35em">trapezoid</text>
+      <text class="part-name ta-end" x="934.4" y="714.2" dy="0.35em">XM_f90</text>
+      <text class="part-module ta-end" x="934.4" y="725.8" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_180" data-child-module="trapezoid">
       <title>XM_180 (instance, module: trapezoid) — trapezoid outline (flip=false, turn=180°)</title>
@@ -474,7 +475,7 @@
       <g class="pin-target" data-pin="XM_180.vdd" data-net=""><circle class="pin-hit" cx="1280" cy="780" r="4"/><title>XM_180.vdd</title></g>
       <g class="pin-target" data-pin="XM_180.vss" data-net=""><circle class="pin-hit" cx="1260" cy="660" r="4"/><title>XM_180.vss</title></g>
       <text class="part-name ta-middle" x="1280" y="795.1" dy="0.35em">XM_180</text>
-      <text class="part-module ta-middle" x="1280" y="807.7" dy="0.35em">trapezoid</text>
+      <text class="part-module ta-middle" x="1280" y="806.7" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_f180" data-child-module="trapezoid">
       <title>XM_f180 (instance, module: trapezoid) — trapezoid outline (flip=true, turn=180°)</title>
@@ -499,7 +500,7 @@
       <g class="pin-target" data-pin="XM_f180.vdd" data-net=""><circle class="pin-hit" cx="1560" cy="780" r="4"/><title>XM_f180.vdd</title></g>
       <g class="pin-target" data-pin="XM_f180.vss" data-net=""><circle class="pin-hit" cx="1580" cy="660" r="4"/><title>XM_f180.vss</title></g>
       <text class="part-name ta-middle" x="1560" y="795.1" dy="0.35em">XM_f180</text>
-      <text class="part-module ta-middle" x="1560" y="807.7" dy="0.35em">trapezoid</text>
+      <text class="part-module ta-middle" x="1560" y="806.7" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_270" data-child-module="trapezoid">
       <title>XM_270 (instance, module: trapezoid) — trapezoid outline (flip=false, turn=270°)</title>
@@ -523,8 +524,8 @@
       <g class="pin-target" data-pin="XM_270.sel" data-net=""><circle class="pin-hit" cx="1780" cy="700" r="4"/><title>XM_270.sel</title></g>
       <g class="pin-target" data-pin="XM_270.vdd" data-net=""><circle class="pin-hit" cx="1900" cy="720" r="4"/><title>XM_270.vdd</title></g>
       <g class="pin-target" data-pin="XM_270.vss" data-net=""><circle class="pin-hit" cx="1780" cy="740" r="4"/><title>XM_270.vss</title></g>
-      <text class="part-name ta-start" x="1905" y="713.7" dy="0.35em">XM_270</text>
-      <text class="part-module ta-start" x="1905" y="726.3" dy="0.35em">trapezoid</text>
+      <text class="part-name ta-start" x="1905.6" y="714.2" dy="0.35em">XM_270</text>
+      <text class="part-module ta-start" x="1905.6" y="725.8" dy="0.35em">trapezoid</text>
     </g>
     <g class="part instance" data-part="XM_f270" data-child-module="trapezoid">
       <title>XM_f270 (instance, module: trapezoid) — trapezoid outline (flip=true, turn=270°)</title>
@@ -548,8 +549,8 @@
       <g class="pin-target" data-pin="XM_f270.sel" data-net=""><circle class="pin-hit" cx="2060" cy="740" r="4"/><title>XM_f270.sel</title></g>
       <g class="pin-target" data-pin="XM_f270.vdd" data-net=""><circle class="pin-hit" cx="2180" cy="720" r="4"/><title>XM_f270.vdd</title></g>
       <g class="pin-target" data-pin="XM_f270.vss" data-net=""><circle class="pin-hit" cx="2060" cy="700" r="4"/><title>XM_f270.vss</title></g>
-      <text class="part-name ta-start" x="2185" y="713.7" dy="0.35em">XM_f270</text>
-      <text class="part-module ta-start" x="2185" y="726.3" dy="0.35em">trapezoid</text>
+      <text class="part-name ta-start" x="2185.6" y="714.2" dy="0.35em">XM_f270</text>
+      <text class="part-module ta-start" x="2185.6" y="725.8" dy="0.35em">trapezoid</text>
     </g>
   </g>
 </svg>
