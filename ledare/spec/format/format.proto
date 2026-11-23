@@ -140,9 +140,8 @@ message Bench {
 }
 
 // A testbench: the block under test with its sources, loads and feedback,
-// either in geometry form (each element placed with `at`, connected by
-// `wires` and `labels`, docs/bench_format.md) or as a legacy ASCII drawing
-// (`drawing`, docs/schematic_syntax.md), never both in one fixture.
+// each element placed on the schematic grid with `at` and connected by
+// `wires` and `labels` (docs/bench_format.md).
 message Fixture {
   string name = 1;
   Place place = 2;
@@ -150,16 +149,16 @@ message Fixture {
   // `parameters = [common_mode := parameter("V")]`, which its elements'
   // values read by name and each use of it gives.
   repeated FixtureParameter parameters = 3;
-  // Legacy ASCII drawing; unset in a geometry fixture.
-  Drawing drawing = 4;
+  reserved 4;
+  reserved "drawing";
   // The net that is the circuit's ground, as "vss".
   Reference ground = 5;
   // Every element of the fixture, in the netlist's order.
   repeated Element elements = 6;
   string doc = 7;
-  // Wires in a geometry fixture; empty in an ASCII drawing fixture.
+  // Wires connecting element pins, grid points, and orthogonal tracks.
   repeated Wire wires = 8;
-  // Net labels in a geometry fixture; empty in an ASCII drawing fixture.
+  // Net labels at element pins or grid points.
   repeated Label labels = 9;
 }
 
@@ -168,13 +167,6 @@ message FixtureParameter {
   Place place = 2;
   // A unit of its dimension that is no level, as a field's `(ledare.dimension)`.
   string dimension = 3;
-}
-
-// A drawing, as its file writes it between its quotes; its place is that of
-// its first character, after the opening quotes.
-message Drawing {
-  string text = 1;
-  Place place = 2;
 }
 
 // A point on the schematic grid, `(x, y)`, non-negative whole steps, with
@@ -257,10 +249,9 @@ message Element {
     Driver driver = 10;
   }
   string doc = 9;
-  // Geometry placement (geometry fixtures only; unset in ASCII `drawing`
-  // fixtures). `at` is `(x, y)` on the schematic grid; `flip` mirrors
-  // horizontally (`flip = True`); `turn` rotates counterclockwise by 0, 90,
-  // 180 or 270 degrees.
+  // Geometry placement on the schematic grid: `at` is `(x, y)`; `flip`
+  // mirrors horizontally (`flip = True`); `turn` rotates counterclockwise by
+  // 0, 90, 180 or 270 degrees.
   GridPoint at = 11;
   bool flip = 12;
   int32 turn = 13;

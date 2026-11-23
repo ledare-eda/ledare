@@ -613,28 +613,11 @@ below), and a block's schematic is one of the two ("A block's code makes no
 generator in code, ...", below). A block's drawing is its drawn schematic's
 file, `<block>.schi` ("A drawn schematic is a file, `<block>.schi`, ...",
 below). *Rejected:* code only (hard for humans to follow even for small cells);
-ASCII art drawings for `.schi` files (replaced once all drawn blocks moved to
-explicit geometry: ASCII diagrams were fragile to align, carried no real device
-or block symbols, and could not render clean vector schematics; `.bench`
-fixtures still use ASCII drawings until Step 9 of
-[../proposals/schematic_geometry.md](../proposals/schematic_geometry.md)).
-
-**Rust for the ASCII schematic parser, which only Rust reads `.bench` fixture
-drawings through.** It is a self-contained, compiler-like component. The bench
-format's reader and runner, which build a fixture from its drawing, and
-`file_drawing` link it as a crate (`.schi` files no longer use it; it stays
-until `.bench` fixtures finish moving to geometry in Step 9). Python reads no
-drawing: its route from a drawing to a netlist, `draw` and `testbench` calling
-the parser as a subprocess with protos in and out, was deleted once no bench
-drew a testbench in Python and Ledare had no `@schematic` (the user's decision
-of 2026-11-20), and a Python testbench or a Ledare test builds its netlist with
-`Netlist`, its ground on `GROUND`. The parser's own tests hold the cases that
-the route's tests drew. *Rejected:* a Python port (weaker typing for the most
-algorithmic code); keeping retone's C++ (depends on retone's `common/` and
-Abseil); a PyO3 extension (more build complexity, and ty would need hand-written
-stubs); keeping the route for Ledare's tests (a second reader of drawings, a
-subprocess and its protocol, for a few tests whose netlists are a few `add`
-lines).
+ASCII art drawings for `.schi` and `.bench` files (replaced once all drawn
+blocks and benches moved to explicit geometry: ASCII diagrams were fragile to
+align, carried no real device or block symbols, and could not render clean
+vector schematics;
+[../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
 
 **A diode's pins are `a`, its anode, and `c`, its cathode.** The built-in diode
 symbol states the polarity visually (`a` at the anode, `c` at the cathode,
@@ -662,34 +645,6 @@ pin ends at a label); code for every testbench (a bench may have topology worth
 drawing); a new wiring API for Python testbenches (the existing `Netlist`
 already expresses these connections).
 
-**A bracketed pin in a `.bench` pin list is on the net of the same name.**
-`X1(a [vdd] [vss])` connects the pins without wires in ASCII `.bench` fixtures
-(stays until Step 9 removes ASCII `.bench` drawings). In hierarchical cells,
-most wires otherwise go to supplies and ports with the pin's own name, and they
-buried the few connections that show the circuit. The bracket is the existing
-net label, so the syntax adds no new idea, and it only works for pins whose name
-is the net's, so a drawing can't become a connection list. *Rejected:* naming
-another net (`a=[mid]`), which would allow writing a whole cell as a connection
-list; connecting pins named like a supply implicitly, as global nets do, which
-hides connections that are easy to get wrong.
-
-**A bracketed pin's label in a `.bench` pin list is a lower-case letter, then
-lower-case letters and digits, as its net's name may have digits; a pin's label
-alone, beside an element's name or in a pin list, is lower-case letters.** A
-bracketed pin is its net's name ("A bracketed pin in a `.bench` pin list is on
-the net of the same name"), so it takes digits, as a net's name does, and a
-block's port named with one, the CDAC's bottom plates `b0` to `b4`, is connected
-as `DUT([top] [b0] ... [bd] [vss])`, as the CDAC's bench as data draws it (stays
-until Step 9 removes ASCII `.bench` drawings). It starts with a lower-case
-letter, as every pin's label does. A pin's label beside a name stays letters, as
-`gMPb` reads: a digit after it, `MPd1`, is part of the element's name, which the
-parser refuses for its lower-case letter. *Rejected:* digits in every pin list
-label (an unbracketed one names a pin alone, which no port needs to number yet);
-renaming the CDAC's ports with letters alone (its interface, its layout and its
-parent's, for no electrical reason); connecting a fixture's `dut()` by its
-ports' order without a drawing (a form of its own, and a drawing that hides the
-plates' sources' connections).
-
 **A manufacturable module's net that is no port is on two pins at least, and a
 port on one; a pin left open on purpose is `no_connect()` in its net's place,
 and a port that no pin is on states `no_connect=True`.** A mistyped net's name
@@ -710,8 +665,11 @@ two pins when its connectivity is resolved.
   (`ground("vss", no_connect=True)`), is refused where a pin is on the port.
 - **Neither leaves a mark in the circuit**, whose bytes name its module: an open
   pin is its net, and a port so stated the port, as before.
-- **Testbench modules aren't held:** a bench may leave a node on one pin to read
-  it, or declare one that it doesn't use.
+- **Testbench modules aren't held:** a programmatically built testbench may
+  leave a node on one pin to read it, or declare one that it doesn't use; a
+  `.bench` fixture likewise allows a single-pin labeled net for probing, while
+  its geometry checker requires at least one element pin on every net (refusing
+  pinless nets).
 - **A gate left open still fails** the floating gates' check ("A gate needs a
   path to a port ...").
 
@@ -1125,48 +1083,49 @@ a block's `schematic`: a `.schi` is a drawn schematic, a drawing and its
 intents, and a `.schi.star` gives a block what a `.schi` gives it, its circuit
 and its intents, but as a netlist that the script states, with no drawing.
 `.star` stays last, which editors, GitLab and Buildifier know. A drawing stays
-the form of a schematic that a person designs ("ASCII drawings for hand-designed
-cells, code for generated structure", above); a script is for parts that follow
-from the parameters, and for wiring that only connects pins to named nets. A
-script states one module, the block's, by declarations at its top level, as a
-BUILD file declares its package's targets: `ports([...])` once, each `inp`,
-`out`, `inout`, `supply`, `ground`, `bias` or `clock`; each device by its kind's
-word, `nmos("M1", "core", d = ..., ...)`, with the PDK's class by the name that
-its descriptor gives it as its second argument, always written;
-`instance(name, child("dac"), **pins)`; and `intents([...])` once at most, in
-the order of the declarations, which the module holds canonical ("Schematic
-intents compose through the schematic's one list of them, `intents`", above), of
-the words of every declaration of ledare/schematic/intents.py, each its class's
-name in snake case taking what the class takes, `symmetric("XP", "XN")`, a group
-property alone over its members, `common_centroid(["C0", "C1"])`, and the three
-presets by their helpers' names; so a script states whatever a drawn schematic's
-`intents` can, and the finish makes each class from its word's declaration. A
-group property's word is the name that a preset's `without` and `electrical`
-give it, and the finish reads both from one table. A dummy switch's `ratio` is
-an int or a pair of ints, `(1, 2)`, its numerator and its denominator, which the
-declarations hold as given and the finish's `Fraction` reduces: Starlark has no
-fraction, and Python's `DummySwitch` takes an exact `Fraction` or an int and
-refuses a float. Its size is a word, `dummy_switch_size(size, ratio)` at its
-`size`, from its switch's `ledare.MosfetSize` and a ratio written alike, of the
-shared vocabulary (below, "The words of a schematic are one crate's, ..."),
-whose tests pin its results and its refusals' words: its rule, more fingers
-where that is a whole number and narrower ones otherwise, is a conditional over
-an exact fraction, which each script and each drawn schematic would state again
-(the user's decisions 04 and 11 of proposals/done/schematic_format.md). A
-MOSFET's `size` takes `copies = n` beside it, that many of the size in parallel,
-its multiplier the size's times `n`, so that a size scaled by a ratio, a
-mirror's output, is said in one; a part that takes its four sizes by keyword
-says it with `multiplier`. Ports and intents are each one list of the values
-that their words give, and devices and instances bare calls: a reader finds a
-module's intents in one place, in the shape of a drawn schematic's
-`intents = [...]`. No intent needs to be a statement of its own: the five
-scripts state their seven intents at the top level, after the parts, none in a
-`for` or an `if`, and the five generators that they replaced each called
-`add_intents` once or twice, at the end. *Rejected:* intents as statements under
-`intent.`, `intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an
-`if`, which no script, generator or drawing uses, and gave scripts a second
-shape beside drawings'; a comprehension or a function of the script's builds the
-list where intents follow from the parameters); a word for each of intents.py's
+the form of a schematic that a person designs ("Drawn schematics with explicit
+geometry for hand-designed cells, code for generated structure", above); a
+script is for parts that follow from the parameters, and for wiring that only
+connects pins to named nets. A script states one module, the block's, by
+declarations at its top level, as a BUILD file declares its package's targets:
+`ports([...])` once, each `inp`, `out`, `inout`, `supply`, `ground`, `bias` or
+`clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
+with the PDK's class by the name that its descriptor gives it as its second
+argument, always written; `instance(name, child("dac"), **pins)`; and
+`intents([...])` once at most, in the order of the declarations, which the
+module holds canonical ("Schematic intents compose through the schematic's one
+list of them, `intents`", above), of the words of every declaration of
+ledare/schematic/intents.py, each its class's name in snake case taking what the
+class takes, `symmetric("XP", "XN")`, a group property alone over its members,
+`common_centroid(["C0", "C1"])`, and the three presets by their helpers' names;
+so a script states whatever a drawn schematic's `intents` can, and the finish
+makes each class from its word's declaration. A group property's word is the
+name that a preset's `without` and `electrical` give it, and the finish reads
+both from one table. A dummy switch's `ratio` is an int or a pair of ints,
+`(1, 2)`, its numerator and its denominator, which the declarations hold as
+given and the finish's `Fraction` reduces: Starlark has no fraction, and
+Python's `DummySwitch` takes an exact `Fraction` or an int and refuses a float.
+Its size is a word, `dummy_switch_size(size, ratio)` at its `size`, from its
+switch's `ledare.MosfetSize` and a ratio written alike, of the shared vocabulary
+(below, "The words of a schematic are one crate's, ..."), whose tests pin its
+results and its refusals' words: its rule, more fingers where that is a whole
+number and narrower ones otherwise, is a conditional over an exact fraction,
+which each script and each drawn schematic would state again (the user's
+decisions 04 and 11 of proposals/done/schematic_format.md). A MOSFET's `size`
+takes `copies = n` beside it, that many of the size in parallel, its multiplier
+the size's times `n`, so that a size scaled by a ratio, a mirror's output, is
+said in one; a part that takes its four sizes by keyword says it with
+`multiplier`. Ports and intents are each one list of the values that their words
+give, and devices and instances bare calls: a reader finds a module's intents in
+one place, in the shape of a drawn schematic's `intents = [...]`. No intent
+needs to be a statement of its own: the five scripts state their seven intents
+at the top level, after the parts, none in a `for` or an `if`, and the five
+generators that they replaced each called `add_intents` once or twice, at the
+end. *Rejected:* intents as statements under `intent.`,
+`intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an `if`, which
+no script, generator or drawing uses, and gave scripts a second shape beside
+drawings'; a comprehension or a function of the script's builds the list where
+intents follow from the parameters); a word for each of intents.py's
 declarations as a block needs it (a block in code couldn't state the others
 until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
@@ -1386,7 +1345,7 @@ of it. So a script may call `symbol(...)` once at most using the same words as a
 lists computed in Starlark from its parameters or children's ports, falling back
 to the default port-based box when omitted
 ([../schematic_scripts.md](../schematic_scripts.md);
-[../proposals/schematic_geometry.md](../proposals/schematic_geometry.md),
+[../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md),
 "Symbols" and Step 5A). The host validates the symbol through
 `schematic_geometry` and writes it to its own binary `ledare.schematic.Symbol`
 file beside the declarations (`--symbol`), never inside `Declarations`,
@@ -1473,8 +1432,8 @@ A drawn schematic as data, `<block>.schi`, its format, its front end and its
 build ([../schematic_format.md](../schematic_format.md);
 [../schematic_symbols.md](../schematic_symbols.md);
 [../proposals/done/schematic_format.md](../proposals/done/schematic_format.md);
-[../proposals/schematic_geometry.md](../proposals/schematic_geometry.md)). A
-change to a `.schi` file or to its front end, ledare/schematic/format/, reads
+[../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
+A change to a `.schi` file or to its front end, ledare/schematic/format/, reads
 this section, and the entries of "Scripts" that it cites: the front end writes a
 script's declarations, and the finish, the generated module and the build are
 the scripts'.
@@ -1500,17 +1459,17 @@ Every drawn block's circuit stayed byte-identical across the move to geometry,
 and ledare/tests/schi_test pins one file's circuit and its nets' images, at two
 sizes on both PDKs, in a golden. *Rejected:* keeping legacy ASCII `drawing` and
 `sheet` in `.schi` after all blocks moved to geometry (two representations and
-`file_drawing`/`schematic_parser` dependencies in `schematic_format`); a script
-for each drawn schematic (a connection list is what a drawing is for, "Drawn
-schematics with explicit geometry for hand-designed cells, ...", above); a
-textproto (people read and write the file, with formulas and geometry, as a
-stick diagram, a bench and a spec are in Python's syntax); the geometry in a
-file of its own, beside the parts (each is checked against the other, and one
-file keeps them together); a bench's `fixture` for both (its elements are ideal,
-with quantities; a schematic's are the PDK's devices, with exact sizes); the
-front end on Stick's crate for the formulas (a layout's checks in a schematic's
-program: the formulas are a crate of their own, `formulas`, which both link);
-`.sch`, xschem's and KiCad's, and `.sci`, Scilab's.
+the deleted ASCII drawing parser in `schematic_format`); a script for each drawn
+schematic (a connection list is what a drawing is for, "Drawn schematics with
+explicit geometry for hand-designed cells, ...", above); a textproto (people
+read and write the file, with formulas and geometry, as a stick diagram, a bench
+and a spec are in Python's syntax); the geometry in a file of its own, beside
+the parts (each is checked against the other, and one file keeps them together);
+a bench's `fixture` for both (its elements are ideal, with quantities; a
+schematic's are the PDK's devices, with exact sizes); the front end on Stick's
+crate for the formulas (a layout's checks in a schematic's program: the formulas
+are a crate of their own, `formulas`, which both link); `.sch`, xschem's and
+KiCad's, and `.sci`, Scilab's.
 
 **A `.schi` file is written in Python's syntax with none of Python's meaning:
 its words are the scripts', its formulas Stick's, its geometry

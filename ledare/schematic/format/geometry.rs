@@ -1,7 +1,7 @@
 //! Geometry schematics: bridging `.schi` [`Document`]s to `schematic_geometry`
 //! for symbol construction, connectivity-only resolution, full scene
 //! resolution, coordinate shifting (`schi_shift`), and placement inspection
-//! (`schi_places`) (proposals/schematic_geometry.md, Step 3).
+//! (`schi_places`) (proposals/done/schematic_geometry.md, Step 3).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

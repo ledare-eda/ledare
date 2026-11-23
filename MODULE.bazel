@@ -196,9 +196,9 @@ register_toolchains("@rules_rust_pyo3//toolchains:all")
 # The prost runtime that rules_rust_prost's default toolchain generates code
 # for. The solver kernel and the merge tool decode and encode protos with prost
 # (decisions/pdks_and_tools.md, "Ledare's Rust reads and writes protobuf with
-# buffa, ..."), as the schematic parser does until it moves, and depend on
-# @rrprd//:prost, so it always matches the generated code. (rrprd is rules_rust_prost's crate repository, which has no other crate
-# that Ledare uses.)
+# buffa, ..."), and depend on @rrprd//:prost, so it always matches the
+# generated code. (rrprd is rules_rust_prost's crate repository, which has no
+# other crate that Ledare uses.)
 rust_prost = use_extension("@rules_rust_prost//:extensions.bzl", "rust_ext")
 use_repo(rust_prost, "rrprd")
 
@@ -299,7 +299,7 @@ crate.spec(
 )
 
 # XML reader for the SVG subset of schematic symbols' artwork
-# (proposals/schematic_geometry.md, "Symbols"). Pure Rust; depends only on
+# (proposals/done/schematic_geometry.md, "Symbols"). Pure Rust; depends only on
 # memchr, which @crates already pins.
 crate.spec(
     package = "roxmltree",
@@ -359,7 +359,7 @@ starlark_crate.from_specs(
 )
 use_repo(starlark_crate, "starlark_crates")
 
-# SVG rasterizer for `schematic_png` (proposals/schematic_geometry.md, step 2),
+# SVG rasterizer for `schematic_png` (proposals/done/schematic_geometry.md, step 2),
 # in a crate repository of its own so its transitive crate features never alter
 # `@crates` or `@starlark_crates`. Default features are disabled so host system
 # fonts, memmapped fonts, and raster-image decoders are never linked: only

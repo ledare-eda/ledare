@@ -1,5 +1,5 @@
 //! A variant's declarations (proposals/done/schematic_format.md, "The front end";
-//! proposals/schematic_geometry.md): the file read and typed, evaluated in the
+//! proposals/done/schematic_geometry.md): the file read and typed, evaluated in the
 //! variant, its connectivity (and optionally its full scene and block symbol)
 //! resolved through `schematic_geometry`, its intents checked, and the
 //! declarations written, the `Declarations` that a script's host writes, so

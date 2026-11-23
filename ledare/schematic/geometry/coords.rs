@@ -1,5 +1,5 @@
 //! Integer grid coordinates, bounding boxes, cardinal directions and symbol
-//! transforms (proposals/schematic_geometry.md, "Coordinates" and "Parts").
+//! transforms (proposals/done/schematic_geometry.md, "Coordinates" and "Parts").
 //!
 //! Coordinates live on one integer grid with `x` running right and `y` running
 //! down. A [`Transform`] mirrors left-to-right first (`flip`), then turns

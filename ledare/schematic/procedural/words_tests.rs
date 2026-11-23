@@ -622,7 +622,7 @@ fn a_child_reads_its_ports() {
 /// which a drawn schematic's front end takes by the same names but which take
 /// no table; and `value_in`, `ports`, `intents`, `symbol` and `no_connect`, a
 /// script's alone (proposals/done/schematic_format.md, "Words, keywords and
-/// names"; proposals/schematic_geometry.md, Step 5A).
+/// names"; proposals/done/schematic_geometry.md, Step 5A).
 const OWN: [&str; 13] = [
     "p",
     "value_in",

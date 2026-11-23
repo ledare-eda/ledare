@@ -1,5 +1,5 @@
 //! Checked SVG artwork subset parser using `roxmltree`
-//! (proposals/schematic_geometry.md, "Symbols").
+//! (proposals/done/schematic_geometry.md, "Symbols").
 //!
 //! Artwork is a bare run of SVG shape and `<text>` elements with no `<svg>`
 //! root, no inline styles, no colors/strokes/fills/fonts, no `transform`, no

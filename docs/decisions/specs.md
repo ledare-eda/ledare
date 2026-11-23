@@ -1973,9 +1973,10 @@ order, as a repeated message with its name, and each part that an error can
 stand at with its place in the file.** A formula is its name and an expression,
 or, of a spec, a product of conditions (`Conditions`), whose axes may name a
 formula of conditions (an axis's `formula`), as a test's may; a fixture is its
-drawing, its ground, its elements, each a kind of `element.Kind` and its value,
-and its own parameters, each a name and a dimension; an instance is a type by
-name, a fixture with a value of each of its parameters, the type's parameters as
+ground, its placed elements, each a kind of `element.Kind`, its value and its
+grid placement (`at`, `flip`, `turn`), its `wires` and `labels`, and its own
+parameters, each a name and a dimension; an instance is a type by name, a
+fixture with a value of each of its parameters, the type's parameters as
 arguments, each an expression, a name, a list of names or a flag, and a
 condition that it measures at instead of its test's (`ConditionOverride`); a
 test is its axes of conditions, its measures, each an instance of the bench
@@ -2070,12 +2071,12 @@ its fixtures at its top, each `follower = fixture(...)`, and then calls
 call, `spec(...)`.** The top of a file holds bindings alone, of formulas, and of
 a bench's fixtures after them (below, "A bench or a spec binds formulas at its
 top, ..."), each name bound once: no name bound again, no other statement, no
-computed name. A drawing is a string literal whose text is its value, raw
-(`r"""..."""`) where it holds `\`, so that its parser's lines and columns are
-the file's; an element is `dut()`, `vsource(dc, ac = ...)`, `isource(...)`,
-`resistor(...)`, `capacitor(...)` or `inductor(...)`, keyed by its name in the
-drawing; an instance is a call of its type's name, its fixture first, by its
-name, `follower`, or given its parameters,
+computed name. A fixture draws its testbench on `.schi`'s grid: every element
+takes `at = (x, y)` (with optional `flip` and `turn`), keyed by its name
+(`dut()`, `vsource(dc, ac = ...)`, `isource(...)`, `resistor(...)`,
+`capacitor(...)`, `inductor(...)`, or `driver(dut(...))`), and `wires` and
+`labels` connect its pins; an instance is a call of its type's name, its fixture
+first, by its name, `follower`, or given its parameters,
 `testbench(open_loop, common_mode = condition().vdd / 2)`, then its parameters
 by keyword, and `at = pvt(corner = ..., temperature = ..., supply = ...)`; a
 fixture's own parameters are a list, each labelled with its name and stating its
@@ -2122,31 +2123,22 @@ all mixed, is 544 KiB of stack, of starred arguments' nested calls, measured on
 the tests' fastbuild, where a test's thread has 2 MiB. An expression alone, as a
 GUI's, is held to the same of its own tokens, nesting at most 32 brackets, and,
 as the format writes it, to the charge alone and at most 1000 bytes on one line
-("There is one canonical text of a bench or a spec, ...", below). A drawing is
-at most 100,000 cells (`MOST_CELLS`), its widest line's width times its lines,
-refused before its parser allocates eight connection points a cell, and its
-lines end at `\n`, `\r\n` and a `\r` alone, as a file's do, its places mapped to
-the text as written. What a file does with a drawing, its string, this bound,
-its lines and its places, and its printing (below), is the crate
-`file_drawing`'s (ledare/file_format/drawing), which a drawn schematic's file is
-to share (proposals/done/schematic_format.md, "Where the code lives"); a
-fixture's elements are the format's. Both kinds of file are formatted by the
-format's own formatter ("There is one canonical text of a bench or a spec, ...",
-below). *Rejected:* one extension for both (a BUILD file and a reader see the
-kind by the name); `.py` (a file that isn't Python's would be linted, typed and
-imported as one); the fixtures as a dict of `bench(...)`,
-`fixtures = {"follower": fixture(...)}`, as the format had until the user's
-decision of 2026-11-19 (below); the fixture with its parameters as a tuple or a
-keyword of the instance's (a word of the format's beside the type's parameters),
-or as a call of its name, `open_loop(common_mode = ...)`, as the format had (a
-name before `(`, where Stick's rule has a word); quantities in a test's axes,
-`temperatures(q("-40 degC"), ...)` (conditions.py's API takes numbers in these
-units, which reports record as quantities); a drawing with escapes (its
-locations would differ from the file's); a map's key as an attribute,
-`currents.VDD` (a key needn't be a name, and a reader couldn't tell a map from a
-message); a state and an activity of one name, each in its own dict (a spec's
-class declares both as its methods, by their names); a fixture and a measurement
-of one name (`bench().<name>` would name two things).
+("There is one canonical text of a bench or a spec, ...", below). Both kinds of
+file are formatted by the format's own formatter ("There is one canonical text
+of a bench or a spec, ...", below). *Rejected:* one extension for both (a BUILD
+file and a reader see the kind by the name); `.py` (a file that isn't Python's
+would be linted, typed and imported as one); the fixtures as a dict of
+`bench(...)`, `fixtures = {"follower": fixture(...)}`, as the format had until
+the user's decision of 2026-11-19 (below); the fixture with its parameters as a
+tuple or a keyword of the instance's (a word of the format's beside the type's
+parameters), or as a call of its name, `open_loop(common_mode = ...)`, as the
+format had (a name before `(`, where Stick's rule has a word); quantities in a
+test's axes, `temperatures(q("-40 degC"), ...)` (conditions.py's API takes
+numbers in these units, which reports record as quantities); a map's key as an
+attribute, `currents.VDD` (a key needn't be a name, and a reader couldn't tell a
+map from a message); a state and an activity of one name, each in its own dict
+(a spec's class declares both as its methods, by their names); a fixture and a
+measurement of one name (`bench().<name>` would name two things).
 
 **The format's words, keywords and names follow Stick's rule, by the user's
 decision of 2026-11-19 (stick_format.md, "Words, keywords and names"): a word
@@ -2358,96 +2350,91 @@ file's top, where no bracket continues it, stands in them where its operators
 break it, as Stick's does, and a call that breaks after its own bracket needs
 none. A dict or a list keeps the model's order, where Stick sorts a table's
 keys: an element's order is its netlist's, which decides the requests' bytes,
-and a test's, a measure's and an expectation's are the report's. A drawing
-prints as it is, raw and triple-quoted, so that its lines and columns are the
-file's, in `r'''...'''` where it holds `"""`; the checker refuses a model's
-drawing that neither holds, which no file can write. An instance's type's
-parameters stand in the model's order, as the formatter knows no type's fields,
-and what says nothing is left out, an empty dict or list, `typical = False`, a
-`testbench(...)` of no parameter, as Stick leaves out a `None`, and an
-activity's one steered port is a string, as a DC state's is. Whatever reads
-prints as what reads: each guard of the reader holds the canonical text too. The
-guards before parsing bound the parser on the text as written: its length, the
-brackets that it nests and the tokens charged to an expression and the brackets
-around it, which its tokens show, a bracket inside a string none.
-Canonicalization nests no deeper, as it removes the parentheses that a tree
-doesn't need and adds no bracket, but it can charge more: a pair of parentheses
-that it leaves out closed its operators' charge as written, `(+++++q("1 V"))`
-repeated. So the reader charges each expression's canonical text too, alone and
-among the brackets that the printer writes around it, an expectation's value
-among five, an activity's stop among three, and a formula's after its binding's
-`=` and in the parentheses that break it, and the canonical file whole, refusing
-at the expression what is past `MOST_OPERATORS`; and its guards of length bound
-the canonical text, the model's: an expression's 1000 bytes on one line, which
-`1e15`, printed `1000000000000000.0`, grows towards, and a file's 256 KiB, whose
-prose blocks indent each of their lines, besides its 256 KiB as written. The
-checker holds a model to the same. The reader refuses what the printer's layout
-can't write, at its place, so that every expression that reads prints as its
-tree and none as written. And `format` reads its canonical text back before
-giving it, and refuses it, as a fault of the printer's, where it doesn't read or
-reads to another model, so that `//:format` never writes a file that means
-another or nothing. The block's test holds its files canonical, where Stick
-leaves that to `//:format.check`, because a GUI's edit of a model must read back
-as the text that it printed, and a test of the block's reads its files already.
-*Rejected:* the charge and the length of an expression or a file as written
-alone (its parentheses and spacing would decide, and a text that reads could
-print as one past them, `(+++++q("1 V"))` or `1e15` repeated, which the
-printer's output must never be); guards that a text and its canonical text meet
-exactly (no guard before parsing is the model's, which parsing builds, and none
-of them may admit what Ruff's parser would recurse on deeply); an expression
-printed as written (two texts of one tree would both be canonical, and a GUI's
-would keep its spacing); printed from the evaluator's tree (it drops a literal's
-form: `pi()` is its digits, `q("1e9 H")` a value and a unit, and a statistic its
-call's text); dicts sorted, as Stick's tables (the model's order means
-something); a test's `expect` always broken (a test of one expectation, as the
-OTA's area test, reads on one line, as its measures do, and each place in a spec
-below it would move); a drawing raw only where it holds `\` (two texts of one
-drawing); the check in the runner's and `spec_data`'s rules (a file's layout
-would fail every action that reads it, whose outputs don't depend on it); Ruff's
-formatter (PEP 8's `typical=True`, which isn't the format's, and the specs
-alone, by linguist's list, which tools/format/ruff_format.py leaves to
-`spec_fmt`).
+and a test's, a measure's and an expectation's are the report's. An instance's
+type's parameters stand in the model's order, as the formatter knows no type's
+fields, and what says nothing is left out, an empty dict or list,
+`typical = False`, a `testbench(...)` of no parameter, as Stick leaves out a
+`None`, and an activity's one steered port is a string, as a DC state's is.
+Whatever reads prints as what reads: each guard of the reader holds the
+canonical text too. The guards before parsing bound the parser on the text as
+written: its length, the brackets that it nests and the tokens charged to an
+expression and the brackets around it, which its tokens show, a bracket inside a
+string none. Canonicalization nests no deeper, as it removes the parentheses
+that a tree doesn't need and adds no bracket, but it can charge more: a pair of
+parentheses that it leaves out closed its operators' charge as written,
+`(+++++q("1 V"))` repeated. So the reader charges each expression's canonical
+text too, alone and among the brackets that the printer writes around it, an
+expectation's value among five, an activity's stop among three, and a formula's
+after its binding's `=` and in the parentheses that break it, and the canonical
+file whole, refusing at the expression what is past `MOST_OPERATORS`; and its
+guards of length bound the canonical text, the model's: an expression's 1000
+bytes on one line, which `1e15`, printed `1000000000000000.0`, grows towards,
+and a file's 256 KiB, whose prose blocks indent each of their lines, besides its
+256 KiB as written. The checker holds a model to the same. The reader refuses
+what the printer's layout can't write, at its place, so that every expression
+that reads prints as its tree and none as written. And `format` reads its
+canonical text back before giving it, and refuses it, as a fault of the
+printer's, where it doesn't read or reads to another model, so that `//:format`
+never writes a file that means another or nothing. The block's test holds its
+files canonical, where Stick leaves that to `//:format.check`, because a GUI's
+edit of a model must read back as the text that it printed, and a test of the
+block's reads its files already. *Rejected:* the charge and the length of an
+expression or a file as written alone (its parentheses and spacing would decide,
+and a text that reads could print as one past them, `(+++++q("1 V"))` or `1e15`
+repeated, which the printer's output must never be); guards that a text and its
+canonical text meet exactly (no guard before parsing is the model's, which
+parsing builds, and none of them may admit what Ruff's parser would recurse on
+deeply); an expression printed as written (two texts of one tree would both be
+canonical, and a GUI's would keep its spacing); printed from the evaluator's
+tree (it drops a literal's form: `pi()` is its digits, `q("1e9 H")` a value and
+a unit, and a statistic its call's text); dicts sorted, as Stick's tables (the
+model's order means something); a test's `expect` always broken (a test of one
+expectation, as the OTA's area test, reads on one line, as its measures do, and
+each place in a spec below it would move); the check in the runner's and
+`spec_data`'s rules (a file's layout would fail every action that reads it,
+whose outputs don't depend on it); Ruff's formatter (PEP 8's `typical=True`,
+which isn't the format's, and the specs alone, by linguist's list, which
+tools/format/ruff_format.py leaves to `spec_fmt`).
 
 **A long prose string is printed as a `"""` block, wrapped at its words to the
 lines' width, but only where that is lossless, and otherwise stays one `"..."`
 string however long, by the user's decision of 2026-11-19: the printer never
 changes a string's value, and never refuses one.** Prose is a `doc`, wherever it
 stands, and a reason, `no_dc_state`, `no_activity` and `no_steering`; nothing
-else is, neither a name, a net, a label nor a unit, and a drawing stays a raw
-block as it is. A block reads as its words (`prose_blocks`,
-ledare/file_format/prose): each line's indent and trailing blanks, a blank being
-a space or a tab, are dropped, and the blank lines before and after its text;
-within a paragraph, line breaks and runs of blanks read as one space; and a
-blank line, or several, parts paragraphs, which the model holds apart by
-`"\n\n"`. Its text may start right after the opening quotes and end at the
-closing ones, and `'''` reads as `"""`; any other character is a word's, a space
-that isn't ASCII's too. A block holds no `\`, which the reader refuses at it,
-saying to write the string as `"..."`, as a drawing that isn't raw holds none;
-`r"""` is a drawing's form, no prose; and a triple-quoted string where no prose
-stands, a label, a key or a string of an expression, is refused in words, so
-that no string reads as prose where it is verbatim. The printer writes a block
-where the string is wrap-safe, reading back from its block as itself
-(`wrap_safe`), and doesn't fit on its line, `keyword = "...",` past 100 columns,
-or holds a paragraph break: `keyword = """` at the keyword's indent; the text
-one level deeper, wrapped greedily at its words so that each line with its
-indent is within 100 columns, a word longer than that on a line of its own; a
-blank line between paragraphs; and `""",` at the keyword's indent. A string with
-whitespace at either end, two spaces in a row, a tab or any whitespace but a
-space, a line break but a paragraph's `\n\n`, a `\` or `"""` isn't wrap-safe;
-nor is one with a space that isn't ASCII's, which a block would keep but a
-reader would take for a space, or a control character, which a block would hold
-unseen, so that what a block doesn't show exactly a `"..."` string does. So
-`read(print(m))` is `m` and `print(read(t))` is `t`, as before; the structure
-check refuses no prose string for its whitespace, which stays on one line; and
-`format` still reads its output back to the same model. The predicate is held to
-a literal read-back of the block through the reader, of each kind, and the
-printer's models made at random hold prose of every kind, short and long, both
-forms, and texts of untidy blocks as a hand writes them, which format to the
-canonical (prose_tests.rs, print_tests.rs). Of the reader's guards that the
-canonical text is held to, a block changes only a file's length, measured on the
-canonical text, whose blocks indent each line, which can take a file that reads
-as written past it, refused where it is read; a block is one token of the
-lexer's, which nests and charges nothing over its lines. Stick's `why` does too
+else is, neither a name, a net, a label nor a unit. A block reads as its words
+(`prose_blocks`, ledare/file_format/prose): each line's indent and trailing
+blanks, a blank being a space or a tab, are dropped, and the blank lines before
+and after its text; within a paragraph, line breaks and runs of blanks read as
+one space; and a blank line, or several, parts paragraphs, which the model holds
+apart by `"\n\n"`. Its text may start right after the opening quotes and end at
+the closing ones, and `'''` reads as `"""`; any other character is a word's, a
+space that isn't ASCII's too. A block holds no `\`, which the reader refuses at
+it, saying to write the string as `"..."`; raw triple-quoted `r"""` is no prose;
+and a triple-quoted string where no prose stands, a label, a key or a string of
+an expression, is refused in words, so that no string reads as prose where it is
+verbatim. The printer writes a block where the string is wrap-safe, reading back
+from its block as itself (`wrap_safe`), and doesn't fit on its line,
+`keyword = "...",` past 100 columns, or holds a paragraph break: `keyword = """`
+at the keyword's indent; the text one level deeper, wrapped greedily at its
+words so that each line with its indent is within 100 columns, a word longer
+than that on a line of its own; a blank line between paragraphs; and `""",` at
+the keyword's indent. A string with whitespace at either end, two spaces in a
+row, a tab or any whitespace but a space, a line break but a paragraph's `\n\n`,
+a `\` or `"""` isn't wrap-safe; nor is one with a space that isn't ASCII's,
+which a block would keep but a reader would take for a space, or a control
+character, which a block would hold unseen, so that what a block doesn't show
+exactly a `"..."` string does. So `read(print(m))` is `m` and `print(read(t))`
+is `t`, as before; the structure check refuses no prose string for its
+whitespace, which stays on one line; and `format` still reads its output back to
+the same model. The predicate is held to a literal read-back of the block
+through the reader, of each kind, and the printer's models made at random hold
+prose of every kind, short and long, both forms, and texts of untidy blocks as a
+hand writes them, which format to the canonical (prose_tests.rs,
+print_tests.rs). Of the reader's guards that the canonical text is held to, a
+block changes only a file's length, measured on the canonical text, whose blocks
+indent each line, which can take a file that reads as written past it, refused
+where it is read; a block is one token of the lexer's, which nests and charges
+nothing over its lines. Stick's `why` does too
 ([routing.md, Stick diagrams](routing.md#stick-diagrams)), so that the formats
 agree. The reason is that a long doc read on one line, as the low-offset OTA's
 gradient test's of 516 characters was, needs a reader's editor to scroll or wrap
@@ -2464,17 +2451,17 @@ string with stray whitespace (a GUI's edit would fail for a trailing space, and
 a file's `"..."` string, which says each character exactly, would not format).
 
 **A role is a field of a type's parameters whose message the checker recognizes
-by its full name, `ledare.Net`, a labelled net of the fixture's drawing,
-`ledare.Source`, a voltage source of the fixture, and `ledare.Probe`, a net
-inside the fixture's block under test by its path, `DUT.tail`, in `ROLES`
-(roles.rs), the one place that says what each binds to; the library of types
-defines the messages, in `ledare/spec/measurements`, and a type's parameters
-import them.** An instance binds a singular role by a string and a repeated one
-by a list of strings, and every singular role is required. A type's description,
-which `ledare_measurement` makes, names its roles too, each with its field, its
-reference and whether it is repeated, and the schema refuses a description whose
-roles aren't its parameters' role fields. The format's tests and the OTA's read
-the types' descriptions, `<name>_description`, which
+by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
+or `label`), `ledare.Source`, a voltage source of the fixture, and
+`ledare.Probe`, a net inside the fixture's block under test by its path,
+`DUT.tail`, in `ROLES` (roles.rs), the one place that says what each binds to;
+the library of types defines the messages, in `ledare/spec/measurements`, and a
+type's parameters import them.** An instance binds a singular role by a string
+and a repeated one by a list of strings, and every singular role is required. A
+type's description, which `ledare_measurement` makes, names its roles too, each
+with its field, its reference and whether it is repeated, and the schema refuses
+a description whose roles aren't its parameters' role fields. The format's tests
+and the OTA's read the types' descriptions, `<name>_description`, which
 `MeasurementType::from_description` reads by the description's field numbers, as
 no crate of protocol.proto is built, which imports the simulator's protos. A
 result's map whose name is a repeated role's of the type's parameters is keyed
@@ -2511,27 +2498,26 @@ name, its parameters' and result's full names, a FileDescriptorSet of them and
 their imports, its roles, and whether it is a search and of how many stages),
 whose sets join the block's in one pool, read from the description's bytes
 (`MeasurementType::from_description`), and against the ports of the block under
-test: every expression's dimensions, each name resolved first; every drawing
-parsed with its elements' pins and the block's ports, each element drawn once
-and given, every pin connected; every element's value, every argument and every
-fixture's parameter of its dimension; every role bound to a net or an element of
-its kind that the drawing has, and every required parameter given; every name
-that a spec reads one that its bench or the framework has, a population read
-through a statistic of its kind; every expectation's value and limit of one
-dimension, a tolerance of its value's differences and a relative one a number,
-and, where it knows a limit's units as the run gives them, a range's bounds in
-one unit, a tolerance in its target's differences' unit itself and a relative
-one about no level or degC, as the expectation core holds them; and every hook
-answered either way, one DC state typical.** A name resolves to a requirement's
-or a parameter's field's dimension, a number's `1`, a fixture's parameter's
-dimension, a measure's result's field's, and a statistic's figure's, a
-sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
-limit's unit is the run's where it reads no name but constants, numbers and the
-condition's own figures, which the runner gives in their fields' dimensions, vdd
-in V, or where `to(..., "<unit>")` states it, itself or through a formula, which
-keeps the unit that its expression has in place, and
-`within(gain, q("0 V/V"), q("0.05 dB"))` and
-`within(v, condition().vdd / 2, q("10 mV"))` are refused in the run's words,
+test: every expression's dimensions, each name resolved first; every fixture's
+connectivity resolved with its elements' pins and the block's ports, every pin
+connected; every element's value, every argument and every fixture's parameter
+of its dimension; every role bound to a net or an element of its kind that the
+fixture has, and every required parameter given; every name that a spec reads
+one that its bench or the framework has, a population read through a statistic
+of its kind; every expectation's value and limit of one dimension, a tolerance
+of its value's differences and a relative one a number, and, where it knows a
+limit's units as the run gives them, a range's bounds in one unit, a tolerance
+in its target's differences' unit itself and a relative one about no level or
+degC, as the expectation core holds them; and every hook answered either way,
+one DC state typical.** A name resolves to a requirement's or a parameter's
+field's dimension, a number's `1`, a fixture's parameter's dimension, a
+measure's result's field's, and a statistic's figure's, a sensitivity's over its
+gradient's, and `pi()` is the constant, a number; so a limit's unit is the run's
+where it reads no name but constants, numbers and the condition's own figures,
+which the runner gives in their fields' dimensions, vdd in V, or where
+`to(..., "<unit>")` states it, itself or through a formula, which keeps the unit
+that its expression has in place, and `within(gain, q("0 V/V"), q("0.05 dB"))`
+and `within(v, condition().vdd / 2, q("10 mV"))` are refused in the run's words,
 where a limit that reads a file's field or a measure's figure, whose unit its
 file or its type states, is held to its dimension, and `within_relative` about a
 field of degC is refused, as every unit of that dimension is an absolute
@@ -3173,51 +3159,52 @@ which ngspice simulates too, has no type); a width of 0 taken, as ngspice takes
 it (a pulse whose edges meet, which no bench means, and which the buck stage's
 Python bench refused).
 
-**A logic block's driver is an element of its fixture, `driver(dut())`, a chain
-of `COPIES` copies of the block under test, the logic gate whose pins it has,
-`a`, `y`, `vdd` and `vss`, the first copy's input and the last one's output; the
-runner builds the chain as a module of its own, `logic_driver_<hash>`, as
-`Netlist.build` builds one, which the fixture places once; and the count is the
-framework's, four.** The inverter's and the buffer's activities drive their
-input from copies of the gate that it drives ("A logic block's activity drives
-its input from gates, ..."), which their Python benches placed as one module,
-`XDRIVER`, so that the testbench places the block's module once, as the
-electromigration and voltage checks require. That chain is the framework's
-already, by that decision, so the format states it in a word of its own, built
-at the inverter's port: the runner's testbench builder makes the chain
-(ledare/spec/runner, `testbench`), a spec of data's hooks place the block at
-each copy, as at the block under test (`data_spec._placed`), and an activity of
-a driven inverter is the testbench that `Netlist.build` draws to the byte
-(`//ledare/spec:data_spec_test`). The checker refuses a driver of a block whose
-ports aren't a logic gate's interface, `a` an input, `y` an output, `vdd` a
-supply and `vss` a ground, by their directions and roles, which the runner's
-schema carries of the block's circuit (`Schema::with_port_kinds`), as a gate of
-those names whose `a` is its output would chain backwards; and the runner's
-builder refuses the same. A driver's gate may be a child of the block under
-test, by its instance's name, `driver(dut("X1"))`, as the buffer's chains its
-first stage, built at the buffer's port: a driver's gate alone, which the reader
-refuses as an element, `"DUT": dut("X1")`, and the checker of a model edited as
-a proto; the checker refuses a child that the block doesn't place, and holds one
-to a logic gate's interface, where the schema carries the block's children with
-their ports (`Schema::with_children`), as the runner's does of the block's
-circuit, but of an extracted block, whose SPICE text names no children and whose
-activities are its schematic's; the runner chains the child's module, refusing a
-child that the block doesn't place; and a spec of data's hooks place the child
-at each copy by its module, the first by its name of children of one module,
-which are one circuit, as a sweep's variant of the buffer whose stages are alike
-makes them. A drawing connects the driver's pins to other nets by wires from its
-pin list, and its labels are letters and digits, so the bench's source drives
-the chain's input on the net `insource`, which the Python benches named
-`in_source` until the inverter's port. *Rejected:* a bench's own module,
-`block(drawing = ..., ports = ..., elements = {...})`, its copies drawn (more
-general, but larger: ports and their roles, its own checks, naming and nesting,
-which no block needs before fixtures that a program generates, the proposal's
-later form of the user's decision 1); several `dut()`s at a fixture's top (the
-checks refuse a testbench that places the block's module more than once, `dut()`
-can't name a child, and the requests would not be the Python's); the count a
-keyword (four is the decision's rule, not each fixture's choice); leaving the
-logic blocks in Python until fixtures that a program generates (no other reason
-keeps them there).
+**A logic block's driver is an element of its fixture,
+`driver(dut(), at = (x, y))`, a chain of `COPIES` copies of the block under
+test, the logic gate whose pins it has, `a`, `y`, `vdd` and `vss`, the first
+copy's input and the last one's output; the runner builds the chain as a module
+of its own, `logic_driver_<hash>`, as `Netlist.build` builds one, which the
+fixture places once; and the count is the framework's, four.** The inverter's
+and the buffer's activities drive their input from copies of the gate that it
+drives ("A logic block's activity drives its input from gates, ..."), which
+their Python benches placed as one module, `XDRIVER`, so that the testbench
+places the block's module once, as the electromigration and voltage checks
+require. That chain is the framework's already, by that decision, so the format
+states it in a word of its own, built at the inverter's port: the runner's
+testbench builder makes the chain (ledare/spec/runner, `testbench`), a spec of
+data's hooks place the block at each copy, as at the block under test
+(`data_spec._placed`), and an activity of a driven inverter is the testbench
+that `Netlist.build` draws to the byte (`//ledare/spec:data_spec_test`). The
+checker refuses a driver of a block whose ports aren't a logic gate's interface,
+`a` an input, `y` an output, `vdd` a supply and `vss` a ground, by their
+directions and roles, which the runner's schema carries of the block's circuit
+(`Schema::with_port_kinds`), as a gate of those names whose `a` is its output
+would chain backwards; and the runner's builder refuses the same. A driver's
+gate may be a child of the block under test, by its instance's name,
+`driver(dut("X1"), at = (x, y))`, as the buffer's chains its first stage, built
+at the buffer's port: a driver's gate alone, which the reader refuses as an
+element, `"DUT": dut("X1")`, and the checker of a model edited as a proto; the
+checker refuses a child that the block doesn't place, and holds one to a logic
+gate's interface, where the schema carries the block's children with their ports
+(`Schema::with_children`), as the runner's does of the block's circuit, but of
+an extracted block, whose SPICE text names no children and whose activities are
+its schematic's; the runner chains the child's module, refusing a child that the
+block doesn't place; and a spec of data's hooks place the child at each copy by
+its module, the first by its name of children of one module, which are one
+circuit, as a sweep's variant of the buffer whose stages are alike makes them. A
+fixture connects the driver's pins (`a`, `y`, `vdd`, `vss`) to nets with `wires`
+and `labels`, so the bench's source drives the chain's input on the net
+`insource`, which the Python benches named `in_source` until the inverter's
+port. *Rejected:* a bench's own module,
+`block(ports = ..., elements = {...}, wires = [...], labels = [...])`, its
+copies placed (more general, but larger: ports and their roles, its own checks,
+naming and nesting, which no block needs before fixtures that a program
+generates, the proposal's later form of the user's decision 1); several `dut()`s
+at a fixture's top (the checks refuse a testbench that places the block's module
+more than once, `dut()` can't name a child, and the requests would not be the
+Python's); the count a keyword (four is the decision's rule, not each fixture's
+choice); leaving the logic blocks in Python until fixtures that a program
+generates (no other reason keeps them there).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -3234,25 +3221,26 @@ a quantity).
 
 **A fixture's picture uses `.schi`'s grid, wires and labels — `at`, `flip` and
 `turn` on each element and `wires` and `labels` on `fixture`, without `when` or
-`port(...)`, mutually exclusive per fixture with legacy ASCII `drawing` while
-benches are ported.** Reusing `schematic_geometry` gives `.bench` fixtures the
-same coordinate rules, track wires, pin/point labels, built-in ideal symbols,
-picture checks, SVG/PNG renderers and helper tools (`bench_places`,
-`bench_shift`, `bench_convert`) as `.schi` schematics. A fixture passes
-`check_nets_rule = false` (testbenches allow single-pin labeled nets for
-probing) and `ground_net = Some(ground)` (so ground labels render with the
-ground symbol and refuse `side`), draws `dut()` with the block's symbol or
+`port(...)`.** Reusing `schematic_geometry` gives `.bench` fixtures the same
+coordinate rules, track wires, pin/point labels, built-in ideal symbols, picture
+checks, SVG/PNG renderers and helper tools (`bench_places`, `bench_shift`) as
+`.schi` schematics
+([../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
+A fixture passes `check_nets_rule = false` (testbenches allow single-pin labeled
+nets for probing) and `ground_net = Some(ground)` (so ground labels render with
+the ground symbol and refuse `side`), draws `dut()` with the block's symbol or
 `default_box`, draws `driver(...)` as a 6×6 triangle of `a`, `y`, `vdd` and
 `vss`, and writes each ideal element's value expression as the `.bench` file
 writes it because one fixture picture serves every condition. Both `check_bench`
 and `testbench::built` resolve connectivity through
 `schematic_geometry::resolve_connectivity` without symbols or picture checks,
-producing the exact same canonical testbench `Package` bytes as the ASCII path.
-*Rejected:* a bench-specific diagram syntax or separate renderer (splits rules
-and maintenance from `.schi`); mixing ASCII `drawing` and geometry keywords in
-one fixture (ambiguous connectivity); requiring a block symbol to simulate
-(Python-generated blocks have no `.schi` symbol and rely on `default_box` for
-pictures only).
+producing the exact same canonical testbench `Package` bytes as the deleted
+ASCII path. *Rejected:* keeping legacy ASCII `drawing` fixtures once all benches
+moved to geometry (two representations and the deleted ASCII drawing parser in
+`spec_format` and `spec_runner`); a bench-specific diagram syntax or separate
+renderer (splits rules and maintenance from `.schi`); requiring a block symbol
+to simulate (Python-generated blocks have no `.schi` symbol and rely on
+`default_box` for pictures only).
 
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list

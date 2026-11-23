@@ -1239,31 +1239,31 @@ The test settings in .bazelrc and runtime `threads.CAPS` repeat the caps because
 neither can load Starlark. `VECLIB_MAXIMUM_THREADS` holds Accelerate's BLAS,
 which SciPy's macOS 14+ wheels use. ty runs with `TY_MAX_PARALLELISM=1`, the
 Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets `codegen_units=1`, LLD
-`--threads=1` in the target and exec configurations, and the Rust tests, the
-schematic parser's, the merge tool's and the solver kernel's,
-`--test-threads=1`. A new action, test or tool is capped alike, and a test that
-needs more declares it with `parallel_py_test` (next entry). The sweep's
-program, which runs outside Bazel's scheduler with the environment that
-`bazel run` gives it, holds BLAS and OpenMP to one thread itself: its main
-module, ledare/sweep/main.py, sets their variables and only then imports the
-sweep (`threads.run`), as the libraries read them when they load, and its worker
-processes, which it forks, inherit them; without, a folded cascode sweep's
-workers took 47 to 78 threads each in numpy's and scipy's libraries, at a load
-of 62 to 68 on a shared machine (2026-10-31). So do the binaries of a block's
-checks whose programs numpy or scipy reaches at run time, which an agent runs by
-hand with `bazel run`, where one took up to 31 threads (!271): the matching and
-symmetry checks', those of the checks that read the electromigration check's
-pool, and the children test's. Each one's main module is its program's
-`<program>_run`, which ledare/threads.bzl's `threads_main` writes from one
-template, and a new such binary is made so; the program keeps its name in its
-usage and errors. A test that calls a program's `main` in its own process, as
-the programs' own tests in ledare do, is held by .bazelrc under `bazel test`
-alone. *Rejected:* tools' default thread counts (each would claim the whole
-machine); larger test sizes or timeouts to absorb oversubscription (they don't
-fix the accounting); the variables in a binary's `env` (they hold `bazel run`
-alone, not the binary run from `bazel-bin`); set in the program's `main` (numpy
-has loaded by then, with its threads); a hand-written main module for each
-check's program, as the sweep's (the same lines a dozen times).
+`--threads=1` in the target and exec configurations, and the Rust tests,
+including the merge tool's and the solver kernel's, `--test-threads=1`. A new
+action, test or tool is capped alike, and a test that needs more declares it
+with `parallel_py_test` (next entry). The sweep's program, which runs outside
+Bazel's scheduler with the environment that `bazel run` gives it, holds BLAS and
+OpenMP to one thread itself: its main module, ledare/sweep/main.py, sets their
+variables and only then imports the sweep (`threads.run`), as the libraries read
+them when they load, and its worker processes, which it forks, inherit them;
+without, a folded cascode sweep's workers took 47 to 78 threads each in numpy's
+and scipy's libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
+So do the binaries of a block's checks whose programs numpy or scipy reaches at
+run time, which an agent runs by hand with `bazel run`, where one took up to 31
+threads (!271): the matching and symmetry checks', those of the checks that read
+the electromigration check's pool, and the children test's. Each one's main
+module is its program's `<program>_run`, which ledare/threads.bzl's
+`threads_main` writes from one template, and a new such binary is made so; the
+program keeps its name in its usage and errors. A test that calls a program's
+`main` in its own process, as the programs' own tests in ledare do, is held by
+.bazelrc under `bazel test` alone. *Rejected:* tools' default thread counts
+(each would claim the whole machine); larger test sizes or timeouts to absorb
+oversubscription (they don't fix the accounting); the variables in a binary's
+`env` (they hold `bazel run` alone, not the binary run from `bazel-bin`); set in
+the program's `main` (numpy has loaded by then, with its threads); a
+hand-written main module for each check's program, as the sweep's (the same
+lines a dozen times).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU

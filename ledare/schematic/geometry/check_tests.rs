@@ -1,5 +1,5 @@
 //! Exhaustive tests for every refusal in "What is refused" and every style
-//! note in "Style notes" (proposals/schematic_geometry.md, lines 569–655).
+//! note in "Style notes" (proposals/done/schematic_geometry.md, lines 569–655).
 
 use std::collections::BTreeMap;
 
@@ -917,7 +917,7 @@ fn part_places_works_independently_of_wires_and_junctions_omit_corners() {
 }
 
 // ===========================================================================
-// Every Style Note (proposals/schematic_geometry.md, lines 635–655)
+// Every Style Note (proposals/done/schematic_geometry.md, lines 635–655)
 // ===========================================================================
 
 #[test]

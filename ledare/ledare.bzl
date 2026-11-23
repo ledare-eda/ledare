@@ -877,8 +877,7 @@ def _schematic_render_impl(ctx):
 # (`.schi` or `.schi.star`) block or variant: renders `<name>_<pdk>_symbol.svg`
 # and `<name>_<pdk>_symbol.png` from the block's Symbol, and for `.schi` blocks
 # also renders `<name>_<pdk>_schematic.svg` and `<name>_<pdk>_schematic.png`
-# from its resolved Scene. Fails cleanly if run on an unported ASCII `.schi`
-# block (whose Scene is empty).
+# from its resolved Scene.
 _schematic_render = rule(
     implementation = _schematic_render_impl,
     attrs = {
@@ -898,10 +897,10 @@ _schematic_render = rule(
 )
 
 _BenchScenesInfo = provider(
-    doc = "The directory of resolved `Scene` protos (`<fixture>.scene.binpb`) for a block's geometry bench fixtures on one PDK.",
+    doc = "The directory of resolved `Scene` protos (`<fixture>.scene.binpb`) for a block's bench fixtures on one PDK.",
     fields = {
         "pdk": "The process name.",
-        "scenes_dir": "Tree artifact directory containing `<fixture>.scene.binpb` files (empty if all fixtures use legacy ASCII `drawing`).",
+        "scenes_dir": "Tree artifact directory containing `<fixture>.scene.binpb` files (empty if the bench declares no fixtures).",
     },
 )
 
@@ -935,10 +934,10 @@ def _bench_scenes_impl(ctx):
         _BenchScenesInfo(scenes_dir = out_dir, pdk = ctx.attr.pdk),
     ]
 
-# Checks every geometry fixture's picture in a block's `.bench` file against
-# its schematic circuit (and optional symbol) on one PDK, writing
-# `<fixture>.scene.binpb` files into a directory artifact (empty when all
-# fixtures still use legacy ASCII `drawing`).
+# Checks every fixture's picture in a block's `.bench` file against its
+# schematic circuit (and optional symbol) on one PDK, writing
+# `<fixture>.scene.binpb` files into a directory artifact (empty when the bench
+# declares no fixtures).
 _bench_scenes = rule(
     implementation = _bench_scenes_impl,
     attrs = {
@@ -972,10 +971,9 @@ def _bench_render_impl(ctx):
         DefaultInfo(files = depset([out_dir]), data_runfiles = ctx.runfiles(files = [out_dir])),
     ]
 
-# Manual render target (`name_<pdk>_bench_render`) for a block's geometry bench
-# fixtures: renders `<fixture>.svg` and `<fixture>.png` for every geometry
-# fixture in `<name>_<pdk>_bench_scenes`. Fails cleanly if all fixtures still
-# use legacy ASCII `drawing`.
+# Manual render target (`name_<pdk>_bench_render`) for a block's bench
+# fixtures: renders `<fixture>.svg` and `<fixture>.png` for every fixture in
+# `<name>_<pdk>_bench_scenes`. Fails cleanly if the bench declares no fixtures.
 _bench_render = rule(
     implementation = _bench_render_impl,
     attrs = {

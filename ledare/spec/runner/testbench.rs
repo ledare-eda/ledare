@@ -83,57 +83,23 @@ pub fn built(
     };
     let mut nets: Vec<String> = Vec::new();
     let mut pin_nets: BTreeMap<(String, String), String> = BTreeMap::new();
-    if fixture.drawing.is_set() {
-        let mut pins = schematic_parser::PinNames::new();
-        for element in &fixture.elements {
-            let kind =
-                kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
-            let names = match kind {
-                ElementKind::Dut => ports.clone(),
-                other => other.pins().iter().map(|pin| pin.to_string()).collect(),
-            };
-            pins.insert(element.name.clone(), names);
-        }
-        // Its lines end as the checker parsed them (`file_drawing`).
-        let text = file_drawing::lines(&fixture.drawing.text);
-        let connectivity = schematic_parser::parse(&text, &pins).map_err(|error| {
-            format!("{file}: {name}'s drawing doesn't parse: {}", error.message)
+    for element in &fixture.elements {
+        let _ = kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
+    }
+    let connectivity =
+        spec_format::resolve_geometry_fixture(fixture, &ports, true).map_err(|errors| {
+            let messages: Vec<String> = errors.into_iter().map(|e| e.message).collect();
+            format!(
+                "{file}: {name}'s geometry fixture fails connectivity:\n  {}",
+                messages.join("\n  ")
+            )
         })?;
-        for label in &connectivity.labeled_nets {
-            nets.push(renamed(label)?);
-        }
-        for element in &fixture.elements {
-            let drawn = connectivity
-                .elements
-                .iter()
-                .find(|drawn| drawn.name == element.name)
-                .ok_or_else(|| format!("{file}: {} is not in {name}'s drawing", element.name))?;
-            for pin in &drawn.pins {
-                if let Some(net) = &pin.net {
-                    pin_nets.insert((element.name.clone(), pin.name.clone()), net.clone());
-                }
-            }
-        }
-    } else {
-        for element in &fixture.elements {
-            let _ =
-                kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
-        }
-        let connectivity =
-            spec_format::resolve_geometry_fixture(fixture, &ports, true).map_err(|errors| {
-                let messages: Vec<String> = errors.into_iter().map(|e| e.message).collect();
-                format!(
-                    "{file}: {name}'s geometry fixture fails connectivity:\n  {}",
-                    messages.join("\n  ")
-                )
-            })?;
-        for net in connectivity.nets.keys() {
-            nets.push(renamed(net)?);
-        }
-        for (part, pins) in connectivity.pin_nets {
-            for (pin, net) in pins {
-                pin_nets.insert((part.clone(), pin), net);
-            }
+    for net in connectivity.nets.keys() {
+        nets.push(renamed(net)?);
+    }
+    for (part, pins) in connectivity.pin_nets {
+        for (pin, net) in pins {
+            pin_nets.insert((part.clone(), pin), net);
         }
     }
     let mut instances = Vec::new();

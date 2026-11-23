@@ -15,46 +15,48 @@ use crate::{
 };
 
 pub(crate) const BENCH: &str = r#"buffer = fixture(
-    drawing = """
-   [vdd]    [inp]    [out]
-     |        |        |
-     p        p        a
-    VDD      VIN       CL
-     n        n        b
-     |        |        |
-   [vss]    [vss]    [vss]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
-        "CL": capacitor(r().load),
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),
+        "CL": capacitor(r().load, at = (28, 14)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("out", ["DUT.out", "CL.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
 )
 
 biased = fixture(
     parameters = [level := parameter("V")],
-    drawing = r"""
-   [vdd]    [inp]    [out]
-     |        |        |
-     p        p        a
-    VDD      VIN       RL
-     n        n        b
-     |        |        |
-   [vss]    [vss]    [vss]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VIN": vsource(level),
-        "RL": resistor(q("10 kohm")),
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(level, at = (6, 14)),
+        "RL": resistor(q("10 kohm"), at = (28, 14)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("out", ["DUT.out", "RL.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "RL.b"),
+    ],
 )
 
 bench(
@@ -284,12 +286,9 @@ fn a_bench_reads_into_its_model_with_its_places() {
     let buffer = &bench.fixtures[0];
     // A fixture is placed at the name that binds it.
     assert_eq!((buffer.place.line, buffer.place.column), (1, 1));
-    // The drawing's text is what its quotes hold, placed after them.
-    assert!(buffer.drawing.text.starts_with("\n   [vdd]"));
-    assert_eq!(
-        (buffer.drawing.place.line, buffer.drawing.place.column),
-        (2, 18)
-    );
+    assert_eq!(buffer.wires.len(), 2);
+    assert_eq!(buffer.labels.len(), 6);
+    assert_eq!((buffer.elements[0].at.x, buffer.elements[0].at.y), (16, 10));
     let elements: Vec<&str> = buffer.elements.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(elements, ["DUT", "VDD", "VIN", "CL"]);
     let Some(element::Kind::VoltageSource(vin)) = &buffer.elements[2].kind else {
@@ -297,9 +296,8 @@ fn a_bench_reads_into_its_model_with_its_places() {
     };
     assert_eq!(vin.dc.text, "condition().vdd / 2");
     assert_eq!(vin.ac.text, "q(\"1 V\")");
-    assert_eq!((vin.dc.place.line, vin.dc.place.column), (17, 24));
-    // A raw drawing reads as one without escapes.
-    assert!(bench.fixtures[1].drawing.text.contains("RL"));
+    assert_eq!((vin.dc.place.line, vin.dc.place.column), (6, 24));
+    assert_eq!(bench.fixtures[1].elements[3].name, "RL");
     assert_eq!(bench.fixtures[1].parameters[0].dimension, "V");
     let swing = &bench.measurements[3];
     assert_eq!(swing.r#type.name, "amplifier_swing");
@@ -376,37 +374,37 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
     // Each name bound once, to a fixture, above bench(...).
     assert_eq!(
         bench_with("biased = fixture(", "buffer = fixture("),
-        ["bench:22:1: buffer is bound twice: a name is bound once"]
+        ["bench:23:1: buffer is bound twice: a name is bound once"]
     );
     assert_eq!(
         diagnostics(
             &format!(
-                "{BENCH}\nlate = fixture(drawing = \"\", ground = \"vss\", elements = {{}})\n"
+                "{BENCH}\nlate = fixture(ground = \"vss\", elements = {{\"DUT\": dut(at = (0, 0))}})\n"
             ),
             SPEC
         ),
-        ["bench:68:1: a fixture is bound at the top of the file, above bench(...)"]
+        ["bench:70:1: a fixture is bound at the top of the file, above bench(...)"]
     );
     let one = "a fixture is bound to one name, as follower = fixture(...)";
     assert_eq!(
         bench_with("biased = fixture(", "biased, other = fixture("),
-        [format!("bench:22:1: {one}")]
+        [format!("bench:23:1: {one}")]
     );
     assert_eq!(
         bench_with("biased = fixture(", "biased = other = fixture("),
-        [format!("bench:22:1: {one}")]
+        [format!("bench:23:1: {one}")]
     );
     assert_eq!(
         bench_with("biased = fixture(", "Biased = fixture("),
         [
-            "bench:22:1: \"Biased\" is no name of a fixture: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+            "bench:23:1: \"Biased\" is no name of a fixture: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
         ]
     );
     // A formula is bound above the fixtures.
     assert_eq!(
         bench_with("biased = fixture(", "biased = vsource("),
         [
-            "bench:22:1: biased is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above buffer"
+            "bench:23:1: biased is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above buffer"
         ]
     );
     // As an earlier version of the format wrote them, in bench(...).
@@ -416,7 +414,7 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
             "bench(\n    fixtures = {},\n    measurements"
         ),
         [
-            "bench:45:5: fixtures are bound at the top of the file, each as follower = fixture(...), above bench(...)"
+            "bench:47:5: fixtures are bound at the top of the file, each as follower = fixture(...), above bench(...)"
         ]
     );
     assert_eq!(
@@ -440,7 +438,7 @@ fn a_comment_is_refused_where_it_stands() {
     );
     assert_eq!(
         bench_with("ground = \"vss\",", "ground = \"vss\",  # its ground"),
-        [format!("bench:13:22: {comment}")]
+        [format!("bench:2:22: {comment}")]
     );
     assert_eq!(
         spec_with(
@@ -467,7 +465,7 @@ fn a_call_takes_its_words_arguments() {
     assert_eq!(
         bench_with("ground = \"vss\",", "ground = \"vss\", earth = \"vss\","),
         [
-            "bench:13:21: fixture has no keyword earth: fixture's keywords are parameters, drawing, ground, elements, wires and labels"
+            "bench:2:21: fixture has no keyword earth: fixture's keywords are parameters, ground, elements, wires and labels"
         ]
     );
     assert_eq!(
@@ -476,15 +474,15 @@ fn a_call_takes_its_words_arguments() {
     );
     assert_eq!(
         bench_with(
-            "vsource(condition().vdd),",
-            "vsource(condition().vdd, condition().vdd),"
+            "vsource(condition().vdd, at = (6, 4)),",
+            "vsource(condition().vdd, condition().vdd, at = (6, 4)),"
         ),
-        ["bench:16:41: vsource takes one argument by position"]
+        ["bench:5:41: vsource takes one argument by position"]
     );
     assert_eq!(
         bench_with("\"CL\": capacitor(", "\"CL\": transistor("),
         [
-            "bench:18:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) or driver(...)"
+            "bench:7:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) or driver(...)"
         ]
     );
     assert_eq!(
@@ -510,7 +508,7 @@ fn measures_and_a_fixture_s_parameters_are_labelled_where_they_stand() {
     assert_eq!(
         bench_with("[level := parameter(\"V\")]", "{\"level\": \"V\"}"),
         [
-            "bench:23:18: a fixture's parameters are labelled where they stand, in a list, each name bare before :=: write \"level\": \"V\" as level := parameter(\"V\"), and the braces as brackets"
+            "bench:24:18: a fixture's parameters are labelled where they stand, in a list, each name bare before :=: write \"level\": \"V\" as level := parameter(\"V\"), and the braces as brackets"
         ]
     );
     assert_eq!(
@@ -525,11 +523,11 @@ fn measures_and_a_fixture_s_parameters_are_labelled_where_they_stand() {
     );
     assert_eq!(
         bench_with("level := parameter(\"V\")", "level := \"V\""),
-        ["bench:23:28: parameter level is parameter(...)"]
+        ["bench:24:28: parameter level is parameter(...)"]
     );
     assert_eq!(
         bench_with("parameter(\"V\")", "parameter(\"V\", \"A\")"),
-        ["bench:23:43: parameter takes one argument by position"]
+        ["bench:24:43: parameter takes one argument by position"]
     );
 }
 
@@ -538,12 +536,12 @@ fn names_are_read_once_and_of_their_kinds() {
     assert_eq!(
         bench_with("\"CL\": capacitor", "\"Cl\": capacitor"),
         [
-            "bench:18:9: \"Cl\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\""
+            "bench:7:9: \"Cl\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\""
         ]
     );
     assert_eq!(
-        bench_with("\"VIN\": vsource(level)", "\"VDD\": vsource(level)"),
-        ["bench:39:9: elements has VDD twice"]
+        bench_with("\"VIN\": vsource(level,", "\"VDD\": vsource(level,"),
+        ["bench:29:9: elements has VDD twice"]
     );
     assert_eq!(
         spec_with("\"response\": test(", "\"test_response\": test("),
@@ -553,7 +551,7 @@ fn names_are_read_once_and_of_their_kinds() {
     // a bare name is one that the file binds, a word's too.
     let bench = BENCH
         .replace("level := parameter(\"V\")", "layout := parameter(\"V\")")
-        .replace("vsource(level)", "vsource(layout)")
+        .replace("vsource(level,", "vsource(layout,")
         .replace("biased, level =", "biased, layout =");
     let spec = SPEC
         .replace("offsets := monte_carlo", "mean := monte_carlo")
@@ -570,19 +568,15 @@ fn names_are_read_once_and_of_their_kinds() {
 }
 
 #[test]
-fn a_drawing_holds_no_escape() {
+fn legacy_drawing_keyword_is_refused() {
     assert_eq!(
         bench_with(
-            "   [vdd]    [inp]    [out]\n     |        |        |\n     p",
-            "   [vdd]    [inp]    [out]\n     |        \\        |\n     p"
+            "    ground = \"vss\",\n",
+            "    drawing = \"\",\n    ground = \"vss\",\n"
         ),
         [
-            "bench:2:15: a drawing holds `\\`, which a string reads as an escape: write it raw, r\"\"\"...\"\"\""
+            "bench:2:5: fixture has no keyword drawing: fixture's keywords are parameters, ground, elements, wires and labels"
         ]
-    );
-    assert_eq!(
-        bench_with("drawing = \"\"\"", "drawing = f\"\"\""),
-        ["bench:2:15: a drawing is a string, as \"\"\"...\"\"\" over its lines"]
     );
 }
 
@@ -590,14 +584,14 @@ fn a_drawing_holds_no_escape() {
 fn values_are_of_their_shapes() {
     assert_eq!(
         bench_with("temperature = 27", "temperature = \"warm\""),
-        ["bench:62:51: a temperature, in degC, is a number, as 27 or 0.9"]
+        ["bench:64:51: a temperature, in degC, is a number, as 27 or 0.9"]
     );
     assert_eq!(
         bench_with(
             "testbench(biased, level = condition().vdd / 2)",
             "testbench(biased)"
         ),
-        ["bench:57:13: testbench(biased) gives no parameter: write biased alone"]
+        ["bench:59:13: testbench(biased) gives no parameter: write biased alone"]
     );
     assert_eq!(
         spec_with("samples = 30", "samples = 1.5"),
@@ -636,7 +630,7 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
     // A fixture by a string, or called with its parameters.
     assert_eq!(
         bench_with("amplifier_offset(buffer,", "amplifier_offset(\"buffer\","),
-        ["bench:46:36: a fixture is named by its name, not a string: write buffer"]
+        ["bench:48:36: a fixture is named by its name, not a string: write buffer"]
     );
     assert_eq!(
         bench_with(
@@ -644,7 +638,7 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
             "biased(level = condition().vdd / 2)"
         ),
         [
-            "bench:57:13: biased(...) calls a name, which stands before no `(`: a fixture is given its parameters as testbench(biased, ...)"
+            "bench:59:13: biased(...) calls a name, which stands before no `(`: a fixture is given its parameters as testbench(biased, ...)"
         ]
     );
     assert_eq!(
@@ -672,7 +666,7 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
     assert_eq!(
         bench_with("at = pvt(corner", "at = condition(corner"),
         [
-            "bench:62:18: condition() is the condition that an expression reads: an instance's own is pvt(...), as at = pvt(corner = \"tt\", temperature = 27, supply = 1.0)"
+            "bench:64:18: condition() is the condition that an expression reads: an instance's own is pvt(...), as at = pvt(corner = \"tt\", temperature = 27, supply = 1.0)"
         ]
     );
     // The names that expressions read as scopes, and pi.
@@ -681,28 +675,28 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
         (
             "condition().vdd / 2, ac",
             "condition.vdd / 2, ac",
-            "bench:17:24",
+            "bench:6:24",
             "condition",
             "condition().vdd",
         ),
         (
-            "capacitor(r().load)",
-            "capacitor(requirements.load)",
-            "bench:18:25",
+            "capacitor(r().load,",
+            "capacitor(requirements.load,",
+            "bench:7:25",
             "requirements",
             "r().load",
         ),
         (
-            "capacitor(r().load)",
-            "capacitor(r.load)",
-            "bench:18:25",
+            "capacitor(r().load,",
+            "capacitor(r.load,",
+            "bench:7:25",
             "r",
             "r().load",
         ),
         (
-            "capacitor(r().load)",
-            "capacitor(parameters.load)",
-            "bench:18:25",
+            "capacitor(r().load,",
+            "capacitor(parameters.load,",
+            "bench:7:25",
             "parameters",
             "p().load",
         ),
@@ -731,27 +725,27 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
     );
     assert_eq!(
         bench_with(
-            "vsource(condition().vdd)",
-            "vsource(condition().vdd * pi / pi)"
+            "vsource(condition().vdd,",
+            "vsource(condition().vdd * pi / pi,"
         ),
         [
-            "bench:16:42: nothing is named pi here: write pi(), the constant, a word with its brackets",
-            "bench:16:47: nothing is named pi here: write pi(), the constant, a word with its brackets",
+            "bench:5:42: nothing is named pi here: write pi(), the constant, a word with its brackets",
+            "bench:5:47: nothing is named pi here: write pi(), the constant, a word with its brackets",
         ]
     );
     // A word before `(` alone, with nothing in its brackets.
     assert_eq!(
-        bench_with("capacitor(r().load)", "capacitor(r())"),
-        ["bench:18:25: r() is read by its fields, as r().load"]
+        bench_with("capacitor(r().load,", "capacitor(r(),"),
+        ["bench:7:25: r() is read by its fields, as r().load"]
     );
     assert_eq!(
-        bench_with("capacitor(r().load)", "capacitor(r(1).load)"),
-        ["bench:18:25: r() takes no argument: an expression reads its fields, as r().load"]
+        bench_with("capacitor(r().load,", "capacitor(r(1).load,"),
+        ["bench:7:25: r() takes no argument: an expression reads its fields, as r().load"]
     );
     assert_eq!(
-        bench_with("capacitor(r().load)", "capacitor(f().load)"),
+        bench_with("capacitor(r().load,", "capacitor(f().load,"),
         [
-            "bench:18:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout(), process(), pdk() and schematic()"
+            "bench:7:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout(), process(), pdk() and schematic()"
         ]
     );
 }
@@ -761,31 +755,31 @@ fn an_expression_converts_where_it_is_read() {
     assert_eq!(
         bench_with("condition().vdd / 2, ac", "condition().vdd >= 2, ac"),
         [
-            "bench:17:24: a comparison is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
+            "bench:6:24: a comparison is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
         ]
     );
     // A unit that the registry lacks, at its place in its string.
     assert_eq!(
         bench_with("q(\"1 V\")", "q(\"1 Vx\")"),
         [
-            "bench:17:55: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: a quantity is q of a string of a number, a space and a unit, as q(\"0.95 V\")"
+            "bench:6:55: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: a quantity is q of a string of a number, a space and a unit, as q(\"0.95 V\")"
         ]
     );
     // A map's key, a word's field's too, is a spec's expectation's.
     assert_eq!(
-        bench_with("capacitor(r().load)", "capacitor(r().load[\"x\"])"),
+        bench_with("capacitor(r().load,", "capacitor(r().load[\"x\"],"),
         [
-            "bench:18:25: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
+            "bench:7:25: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
         ]
     );
     // A statistic is a spec's: a bench's expression has none.
     assert_eq!(
         bench_with(
-            "vsource(condition().vdd),",
-            "vsource(sigma(condition().vdd)),"
+            "vsource(condition().vdd, at = (6, 4)),",
+            "vsource(sigma(condition().vdd), at = (6, 4)),"
         ),
         [
-            "bench:16:24: no function is named sigma: the functions are abs, exp, ln, log10, max, min, sqrt"
+            "bench:5:24: no function is named sigma: the functions are abs, exp, ln, log10, max, min, sqrt"
         ]
     );
     // A statistic of an expression of its population's figures, each of
@@ -894,7 +888,7 @@ fn python_s_own_words_are_no_names() {
         ("amplifier_offset(buffer", "amplifier_offset(ｉｆ"),
         ("inp = \"inp\"", "ｉｎ = \"inp\""),
         ("biased, level =", "biased, ｉｎ ="),
-        ("vsource(level)", "vsource(ｉｆ)"),
+        ("vsource(level,", "vsource(ｉｆ,"),
     ] {
         own(bench_with(old, new));
     }
@@ -911,7 +905,7 @@ fn python_s_own_words_are_no_names() {
     // check.
     let bench = BENCH
         .replace("level := parameter(\"V\")", "type := parameter(\"V\")")
-        .replace("vsource(level)", "vsource(type)")
+        .replace("vsource(level,", "vsource(type,")
         .replace("biased, level =", "biased, type =");
     let spec = SPEC
         .replace("offsets := monte_carlo", "match := monte_carlo")
@@ -968,17 +962,17 @@ fn a_model_s_names_are_held_to_python_s_words_too() {
 #[test]
 fn every_value_is_of_its_dimension() {
     assert_eq!(
-        bench_with("capacitor(r().load)", "capacitor(r().min_gain)"),
-        ["bench:18:25: CL's capacitance is of dimension F, and this is in V/V"]
+        bench_with("capacitor(r().load,", "capacitor(r().min_gain,"),
+        ["bench:7:25: CL's capacitance is of dimension F, and this is in V/V"]
     );
     assert_eq!(
-        bench_with("resistor(q(\"10 kohm\"))", "resistor(q(\"10 kA\"))"),
-        ["bench:40:24: RL's resistance is of dimension ohm, and this is in kA"]
+        bench_with("resistor(q(\"10 kohm\"),", "resistor(q(\"10 kA\"),"),
+        ["bench:30:24: RL's resistance is of dimension ohm, and this is in kA"]
     );
     assert_eq!(
         bench_with("ac = q(\"1 V\")", "ac = q(\"1 A\")"),
         [
-            "bench:17:50: VIN's AC magnitude, of a voltage source, is of dimension V, and this is in A"
+            "bench:6:50: VIN's AC magnitude, of a voltage source, is of dimension V, and this is in A"
         ]
     );
     assert_eq!(
@@ -986,35 +980,35 @@ fn every_value_is_of_its_dimension() {
             "stop = q(\"1 GHz\")",
             "stop = q(\"1 GHz\") * condition().vdd"
         ),
-        ["bench:52:20: stop is of dimension Hz, and this is in GHz*V"]
+        ["bench:54:20: stop is of dimension Hz, and this is in GHz*V"]
     );
     assert_eq!(
         bench_with("per_decade = 10", "per_decade = q(\"10 Hz\")"),
-        ["bench:53:26: per_decade is a number, and this is in Hz"]
+        ["bench:55:26: per_decade is a number, and this is in Hz"]
     );
     assert_eq!(
         bench_with("level = condition().vdd / 2", "level = p().bias_current"),
-        ["bench:57:39: biased's parameter level is of dimension V, and this is in A"]
+        ["bench:59:39: biased's parameter level is of dimension V, and this is in A"]
     );
     // The evaluator's own errors name each operand's place in the file.
     assert_eq!(
         bench_with(
-            "vsource(condition().vdd)",
-            "vsource(condition().vdd + r().load)"
+            "vsource(condition().vdd,",
+            "vsource(condition().vdd + r().load,"
         ),
         [
-            "bench:16:24: can't add V (at 16:24) to F (at 16:42): an addition's operands are of one dimension"
+            "bench:5:24: can't add V (at 5:24) to F (at 5:42): an addition's operands are of one dimension"
         ]
     );
 }
 
 /// The buffer's VIN driven by a pulse, as the power switch's gate is: from
 /// 0 V to the supply, each time in s.
-const PULSED: &str = r#"ac = q("1 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), rise = q("100e-12 s"), fall = q("100e-12 s"), width = q("9.9e-9 s"), period = q("42e-9 s")))"#;
+const PULSED: &str = r#"ac = q("1 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), rise = q("100e-12 s"), fall = q("100e-12 s"), width = q("9.9e-9 s"), period = q("42e-9 s")),"#;
 
 fn pulsed_with(old: &str, new: &str) -> Vec<String> {
     diagnostics(
-        &replaced(&replaced(BENCH, "ac = q(\"1 V\"))", PULSED), old, new),
+        &replaced(&replaced(BENCH, "ac = q(\"1 V\"),", PULSED), old, new),
         SPEC,
     )
 }
@@ -1051,7 +1045,7 @@ fn an_activitys_most_step_is_a_time_where_it_states_one() {
 #[test]
 fn a_sources_transient_is_a_pulse_of_its_levels_and_times() {
     assert_eq!(pulsed_with("", ""), Vec::<String>::new());
-    let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"))", PULSED)).expect("it reads");
+    let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"),", PULSED)).expect("it reads");
     let Some(element::Kind::VoltageSource(vin)) = &bench.fixtures[0].elements[2].kind else {
         panic!("VIN is a voltage source");
     };
@@ -1076,36 +1070,36 @@ fn a_sources_transient_is_a_pulse_of_its_levels_and_times() {
     assert_eq!(
         pulsed_with("condition().vdd, delay", "r().load, delay"),
         [
-            "bench:17:88: VIN's pulse's pulsed level, of a voltage source, is of dimension V, and this is in F"
+            "bench:6:88: VIN's pulse's pulsed level, of a voltage source, is of dimension V, and this is in F"
         ]
     );
     assert_eq!(
         pulsed_with("width = q(\"9.9e-9 s\")", "width = q(\"9.9e-9 V\")"),
-        ["bench:17:180: VIN's pulse's width, a time, is of dimension s, and this is in V"]
+        ["bench:6:180: VIN's pulse's width, a time, is of dimension s, and this is in V"]
     );
     // Every time is written, and nothing else.
     assert_eq!(
         pulsed_with(", period = q(\"42e-9 s\")", ""),
-        ["bench:17:72: pulse needs period = ..."]
+        ["bench:6:72: pulse needs period = ..."]
     );
     assert_eq!(
         pulsed_with("q(\"0 V\"), condition().vdd,", "q(\"0 V\"),"),
-        ["bench:17:72: pulse takes 2 arguments by position, not 1"]
+        ["bench:6:72: pulse takes 2 arguments by position, not 1"]
     );
     assert_eq!(
         pulsed_with("transient = pulse(", "transient = sine("),
-        ["bench:17:72: a source's transient is pulse(...) or pwl(...)"]
+        ["bench:6:72: a source's transient is pulse(...) or pwl(...)"]
     );
 }
 
 /// The buffer's VIN driven by a piecewise linear waveform, as a
 /// comparator's inputs are: at 0 V until 1 ns, then up to the supply in
 /// 100 ps, each time in s.
-const STEPPED: &str = r#"ac = q("1 V"), transient = pwl([(q("0 s"), q("0 V")), (q("1e-9 s"), q("0 V")), (q("1.1e-9 s"), condition().vdd)]))"#;
+const STEPPED: &str = r#"ac = q("1 V"), transient = pwl([(q("0 s"), q("0 V")), (q("1e-9 s"), q("0 V")), (q("1.1e-9 s"), condition().vdd)]),"#;
 
 fn stepped_with(old: &str, new: &str) -> Vec<String> {
     diagnostics(
-        &replaced(&replaced(BENCH, "ac = q(\"1 V\"))", STEPPED), old, new),
+        &replaced(&replaced(BENCH, "ac = q(\"1 V\"),", STEPPED), old, new),
         SPEC,
     )
 }
@@ -1113,7 +1107,7 @@ fn stepped_with(old: &str, new: &str) -> Vec<String> {
 #[test]
 fn a_sources_transient_is_a_pwl_of_its_points() {
     assert_eq!(stepped_with("", ""), Vec::<String>::new());
-    let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"))", STEPPED)).expect("it reads");
+    let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"),", STEPPED)).expect("it reads");
     let Some(element::Kind::VoltageSource(vin)) = &bench.fixtures[0].elements[2].kind else {
         panic!("VIN is a voltage source");
     };
@@ -1136,19 +1130,19 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
     // Its values are of its source's dimension, and its times of s.
     assert_eq!(
         stepped_with("(q(\"1e-9 s\"), q(\"0 V\"))", "(q(\"1e-9 V\"), q(\"0 V\"))"),
-        ["bench:17:100: VIN's pwl's time of point 1, a time, is of dimension s, and this is in V"]
+        ["bench:6:100: VIN's pwl's time of point 1, a time, is of dimension s, and this is in V"]
     );
     assert_eq!(
         stepped_with("condition().vdd)]", "r().load)]"),
         [
-            "bench:17:140: VIN's pwl's value of point 2, of a voltage source, is of dimension V, and this is in F"
+            "bench:6:140: VIN's pwl's value of point 2, of a voltage source, is of dimension V, and this is in F"
         ]
     );
     // A list of one pair or more, each in parentheses.
     assert_eq!(
         stepped_with("pwl([(q(\"0 s\"), q(\"0 V\")), ", "pwl([q(\"0 s\"), "),
         [
-            "bench:17:77: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:77: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
     assert_eq!(
@@ -1157,7 +1151,7 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             ", (q(\"1.1e-9 s\"), condition().vdd, q(\"1 V\"))"
         ),
         [
-            "bench:17:124: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:124: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
     assert_eq!(
@@ -1166,7 +1160,7 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             "pwl([])"
         ),
         [
-            "bench:17:76: a pwl has a point at least: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:76: a pwl has a point at least: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
     assert_eq!(
@@ -1175,7 +1169,7 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             "pwl(q(\"0 V\"))"
         ),
         [
-            "bench:17:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
 }
@@ -1185,104 +1179,107 @@ fn every_name_exists_and_reads_a_figure() {
     assert_eq!(
         bench_with("r().load", "r().load_capacitance"),
         [
-            "bench:18:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area and anything"
+            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area and anything"
         ]
     );
     assert_eq!(
         bench_with("r().load", "r().anything"),
         [
-            "bench:18:25: r().anything is of dimension any, which no check can type: an expression reads a figure of a stated dimension"
+            "bench:7:25: r().anything is of dimension any, which no check can type: an expression reads a figure of a stated dimension"
         ]
     );
     assert_eq!(
         bench_with("r().load", "p().sizes"),
         [
-            "bench:18:25: p().sizes is a message, which an expression reads a figure of: its fields are width"
+            "bench:7:25: p().sizes is a message, which an expression reads a figure of: its fields are width"
         ]
     );
     assert_eq!(
         bench_with("r().load", "p().steps"),
         [
-            "bench:18:25: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]"
+            "bench:7:25: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]"
         ]
     );
     assert_eq!(
-        bench_with("vsource(condition().vdd)", "vsource(condition().corner)"),
-        ["bench:16:24: condition().corner is a string, which an expression can't read"]
+        bench_with("vsource(condition().vdd,", "vsource(condition().corner,"),
+        ["bench:5:24: condition().corner is a string, which an expression can't read"]
     );
     assert_eq!(
-        bench_with("vsource(level)", "vsource(levels)"),
+        bench_with("vsource(level,", "vsource(levels,"),
         [
-            "bench:39:24: nothing is named levels here: an expression reads the fields of p(), r(), condition() and schematic(), as p().bias_current, and the names of the fixture's parameters, level"
+            "bench:29:24: nothing is named levels here: an expression reads the fields of p(), r(), condition() and schematic(), as p().bias_current, and the names of the fixture's parameters, level"
         ]
     );
     // A nested message's figure, the framework's condition().supply_scale.
     assert_eq!(
         bench_with(
-            "vsource(level)",
-            "vsource(level * p().sizes.width / p().sizes.width * condition().supply_scale)"
+            "vsource(level,",
+            "vsource(level * p().sizes.width / p().sizes.width * condition().supply_scale,"
         ),
         Vec::<String>::new()
     );
     assert_eq!(
-        bench_with("vsource(condition().vdd)", "vsource(layout().area)"),
+        bench_with("vsource(condition().vdd,", "vsource(layout().area,"),
         [
-            "bench:16:24: a spec's expectations alone read layout(): a bench measures what is simulated"
+            "bench:5:24: a spec's expectations alone read layout(): a bench measures what is simulated"
         ]
     );
 }
 
 #[test]
-fn a_drawing_parses_with_each_element_drawn_once() {
+fn a_fixture_resolves_its_elements_pins_and_ground() {
     assert_eq!(
         bench_with(
-            "    VDD      VIN       CL",
-            "    VDD      VIN       CL      C2"
+            "wire(\"out\", [\"DUT.out\", \"CL.a\"]),",
+            "wire(\"out\", [\"DUT.out\", \"C2.a\"]),",
         ),
         [
-            "bench:6:32: C2 is drawn and has no entry in elements: give its kind and value there, as \"C2\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) and driver(...)"
+            "bench:7:9: pin `a` of `CL` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:11:9: wire for net `out` names `C2.a`, but `C2` is no part of the module",
         ]
     );
     assert_eq!(
         bench_with(
-            "     |        |        |\n   [vss]    [vss]    [vss]\n\n      DUT([inp] [out] [vdd] [vss])\n\"\"\",\n    ground = \"vss\",\n    elements = {\n        \"DUT\": dut(),",
-            "     |        |        |\n   [vss]    [vss]    [vss]\n\n      DUT([inp] [out] [vdd] [vss])\n\"\"\",\n    ground = \"vss\",\n    elements = {\n        \"DUT\": dut(),\n        \"DUT2\": dut(),"
+            "        \"DUT\": dut(at = (16, 10)),",
+            "        \"DUT\": dut(at = (16, 10)),\n        \"DUT2\": dut(at = (16, 20)),",
         ),
         [
-            "bench:16:9: a fixture places the block under test once",
-            "bench:16:9: DUT2 is not in the drawing: draw it, or leave it out",
+            "bench:5:9: a fixture places the block under test once",
+            "bench:5:9: pin `inp` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: pin `out` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: pin `vdd` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: pin `vss` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+        ]
+    );
+    assert_eq!(
+        bench_with("        label(\"vss\", at = \"DUT.vss\"),\n", ""),
+        [
+            "bench:4:9: pin `vss` of `DUT` is on no net: connect it with a wire, a label, or a port flag"
         ]
     );
     assert_eq!(
         bench_with(
-            "      DUT([inp] [out] [vdd] [vss])\n\"\"\",\n    ground",
-            "      DUT([inp] [out] [vdd] vss)\n\"\"\",\n    ground"
-        ),
-        ["bench:11:7: pin vss of DUT is connected to nothing else: draw its wire to a net"]
-    );
-    assert_eq!(
-        bench_with(
-            "      DUT([inp] [out] [vdd] [vss])\n\"\"\",\n    ground",
-            "      DUT([inp] [out] [vdd] [vss] [ibias])\n\"\"\",\n    ground"
+            "        label(\"vss\", at = \"DUT.vss\"),",
+            "        label(\"vss\", at = \"DUT.vss\"),\n        label(\"ibias\", at = \"DUT.ibias\"),",
         ),
         [
-            "bench:11:35: the drawing doesn't parse: element DUT has no pin 'ibias' (its pins are: inp, out, vdd, vss)"
+            "bench:19:9: label for net `ibias` names `DUT.ibias`, but `DUT` has no pin `ibias` (its pins are `inp`, `out`, `vdd`, `vss`)"
         ]
     );
     assert_eq!(
         bench_with("ground = \"vss\"", "ground = \"gnd\""),
         [
-            "bench:13:14: the drawing has no net gnd: ground is one of its labelled nets, inp, out, vdd and vss"
+            "bench:2:14: fixture buffer has no net gnd: ground is one of its nets, inp, out, vdd and vss"
         ]
     );
 }
 
 #[test]
-fn every_role_is_bound_to_its_kind_in_the_drawing() {
+fn every_role_is_bound_to_its_kind_in_the_fixture() {
     assert_eq!(
         bench_with("inp = \"inp\"", "inp = \"VIN\""),
         [
-            "bench:46:50: VIN is a voltage source of buffer, where inp binds a net of the fixture's drawing, by its label: its nets are inp, out, vdd and vss"
+            "bench:48:50: VIN is a voltage source of buffer, where inp binds a net of the fixture, by its name: its nets are inp, out, vdd and vss"
         ]
     );
     assert_eq!(
@@ -1291,7 +1288,7 @@ fn every_role_is_bound_to_its_kind_in_the_drawing() {
             "source = \"out\",\n            start"
         ),
         [
-            "bench:50:22: out is a net of buffer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "bench:52:22: out is a net of buffer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
         ]
     );
     assert_eq!(
@@ -1299,50 +1296,50 @@ fn every_role_is_bound_to_its_kind_in_the_drawing() {
             "currents = [\"VDD\", \"VIN\"]",
             "currents = [\"VDD\", \"VDD\"]"
         ),
-        ["bench:55:82: currents binds VDD twice"]
+        ["bench:57:82: currents binds VDD twice"]
     );
     assert_eq!(
         bench_with("inp = \"inp\", held = \"out\"", "inp = \"inp\""),
         [
-            "bench:46:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ..."
+            "bench:48:9: amplifier_offset needs held, a net of the fixture, by its name: give held = ..."
         ]
     );
     assert_eq!(
         bench_with("inp = \"inp\"", "inp = [\"inp\"]"),
         [
-            "bench:46:50: inp is a role, which binds a net of the fixture's drawing, by its label: write a name, as inp = \"...\""
+            "bench:48:50: inp is a role, which binds a net of the fixture, by its name: write a name, as inp = \"...\""
         ]
     );
     assert_eq!(
         bench_with("currents = [\"VDD\", \"VIN\"]", "currents = \"VDD\""),
         [
-            "bench:55:74: currents is a role, which binds a voltage source of the fixture, by its element's name: write a list of names, as currents = [\"...\"]"
+            "bench:57:74: currents is a role, which binds a voltage source of the fixture, by its element's name: write a list of names, as currents = [\"...\"]"
         ]
     );
     assert_eq!(
         bench_with("            span = q(\"0.1 V\"),\n", ""),
-        ["bench:56:9: amplifier_swing needs span, a quantity of dimension V: give span = ..."]
+        ["bench:58:9: amplifier_swing needs span, a quantity of dimension V: give span = ..."]
     );
     assert_eq!(
         bench_with("start = q(\"1 Hz\")", "start = \"1 Hz\""),
         [
-            "bench:51:21: start is a quantity of dimension Hz: write it as an expression, as q(\"1 Hz\")"
+            "bench:53:21: start is a quantity of dimension Hz: write it as an expression, as q(\"1 Hz\")"
         ]
     );
     assert_eq!(
         bench_with("amplifier_offset(buffer", "amplifier_offset(buffers"),
-        ["bench:46:36: the bench has no fixture buffers: its fixtures are biased and buffer"]
+        ["bench:48:36: the bench has no fixture buffers: its fixtures are biased and buffer"]
     );
     assert_eq!(
         bench_with(
             "testbench(biased, level = condition().vdd / 2)",
             "testbench(biased, level = condition().vdd / 2, depth = q(\"1 m\"))"
         ),
-        ["bench:57:60: fixture biased has no parameter depth: it takes level"]
+        ["bench:59:60: fixture biased has no parameter depth: it takes level"]
     );
     assert_eq!(
         bench_with("supply = 1.0", "supply = -1.0"),
-        ["bench:62:18: a supply is a fraction of the nominal one, above 0, not -1"]
+        ["bench:64:18: a supply is a fraction of the nominal one, above 0, not -1"]
     );
 }
 
@@ -1653,7 +1650,7 @@ fn a_bench_checks_alone() {
     let diagnostics = check_bench(&wrong, &schema);
     assert_eq!(
         rendered(&diagnostics, BENCH, SPEC),
-        ["bench:53:26: per_decade is an int32, a whole number, not 10.5"]
+        ["bench:55:26: per_decade is an int32, a whole number, not 10.5"]
     );
 }
 
@@ -1691,12 +1688,12 @@ fn a_model_that_no_file_was_read_into_checks_without_places() {
 
 #[test]
 fn a_diagnostic_renders_with_its_line_and_carets() {
-    let text = replaced(BENCH, "capacitor(r().load)", "capacitor(r().min_gain)");
+    let text = replaced(BENCH, "capacitor(r().load,", "capacitor(r().min_gain,");
     let bench = read_bench(&text).expect("it reads");
     let diagnostics = check_bench(&bench, &schema());
     assert_eq!(
         diagnostics[0].render("ota.bench", &text),
-        "ota.bench:18:25: CL's capacitance is of dimension F, and this is in V/V\n        \"CL\": capacitor(r().min_gain),\n                        ^^^^^^^^^^^^\n"
+        "ota.bench:7:25: CL's capacitance is of dimension F, and this is in V/V\n        \"CL\": capacitor(r().min_gain, at = (28, 14)),\n                        ^^^^^^^^^^^^\n"
     );
 }
 
@@ -1766,30 +1763,27 @@ fn a_types_description_states_the_roles_of_its_parameters() {
 fn driven(gate: &str) -> String {
     format!(
         r#"driven = fixture(
-    drawing = r"""
-   [vdd]     [src]
-     |         |
-     p         p
-    VDD       VIN
-     n         n
-     |         |
-   [vss]     [vss]
-
-      XDRIVER(a y [vdd] [vss])
-              | |
-              | *---[a]
-              |
-              [src]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {{
-        "DUT": dut(),
+        "DUT": dut(at = (28, 10)),
         "XDRIVER": {gate},
-        "VDD": vsource(condition().vdd),
-        "VIN": vsource(q("0 V")),
+        "VDD": vsource(condition().vdd, at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
     }},
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.a"]),
+        wire("a", ["XDRIVER.y", "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
 )
 
 bench(
@@ -1830,7 +1824,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             }),
         )
     };
-    let text = driven("driver(dut())");
+    let text = driven("driver(dut(), at = (16, 10))");
     let bench = read_bench(&text).expect("it reads");
     crate::print_tests::round_trips_bench(&bench);
     assert_eq!(check_bench(&bench, &gate("INPUT", "OUTPUT")), Vec::new());
@@ -1839,18 +1833,20 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
     assert_eq!(
         rendered(&check_bench(&bench, &gate("OUTPUT", "INPUT")), &text, ""),
         [
-            "bench:22:9: XDRIVER chains copies of the block under test as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
+            "bench:5:9: XDRIVER chains copies of the block under test as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
         ]
     );
     let driver = &bench.fixtures[0].elements[1];
     assert!(matches!(driver.kind, Some(element::Kind::Driver(_))));
     // Of the tests' block, whose ports are a buffer's, it is refused.
-    let checked = check_bench(&bench, &schema());
     assert_eq!(
-        rendered(&checked, &text, ""),
+        rendered(&check_bench(&bench, &schema()), &text, ""),
         [
-            "bench:17:11: the drawing doesn't parse: element DUT has no pin 'a' (its pins are: inp, out, vdd, vss)",
-            "bench:22:9: XDRIVER chains copies of the block under test by a logic gate's ports, a, y, vdd and vss, and the block's are inp, out, vdd and vss"
+            "bench:4:9: pin `inp` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:4:9: pin `out` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: XDRIVER chains copies of the block under test by a logic gate's ports, a, y, vdd and vss, and the block's are inp, out, vdd and vss",
+            "bench:11:9: wire for net `a` names `DUT.a`, but `DUT` has no pin `a` (its pins are `inp`, `out`, `vdd`, `vss`)",
+            "bench:21:9: label for net `y` names `DUT.y`, but `DUT` has no pin `y` (its pins are `inp`, `out`, `vdd`, `vss`)",
         ]
     );
     // A child of the block under test, by its instance's name, of a schema
@@ -1872,17 +1868,17 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             ("X2".to_string(), ports("INPUT", "OUTPUT")),
         ])
     };
-    let text = driven("driver(dut(\"X1\"))");
+    let text = driven("driver(dut(\"X1\"), at = (16, 10))");
     let child = read_bench(&text).expect("it reads");
     crate::print_tests::round_trips_bench(&child);
     assert_eq!(check_bench(&child, &parent("INPUT", "OUTPUT")), Vec::new());
     assert_eq!(
         rendered(&check_bench(&child, &parent("OUTPUT", "INPUT")), &text, ""),
         [
-            "bench:22:9: XDRIVER chains copies of the block under test's child X1 as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
+            "bench:5:9: XDRIVER chains copies of the block under test's child X1 as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
         ]
     );
-    let unknown = driven("driver(dut(\"X9\"))");
+    let unknown = driven("driver(dut(\"X9\"), at = (16, 10))");
     assert_eq!(
         rendered(
             &check_bench(
@@ -1893,19 +1889,22 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             ""
         ),
         [
-            "bench:22:9: XDRIVER's gate is the block under test's child X9, which it doesn't place: its children are X1 and X2"
+            "bench:5:9: XDRIVER's gate is the block under test's child X9, which it doesn't place: its children are X1 and X2"
         ]
     );
     // Of a schema without the children, the runner holds the child.
     assert_eq!(check_bench(&child, &gate("INPUT", "OUTPUT")), Vec::new());
     // A child is a driver's gate alone, which the reader holds, and the
     // checker of a model edited as a proto.
-    let element = driven("driver(dut())").replace("\"DUT\": dut(),", "\"DUT\": dut(\"X1\"),");
+    let element = driven("driver(dut(), at = (16, 10))").replace(
+        "\"DUT\": dut(at = (28, 10)),",
+        "\"DUT\": dut(\"X1\", at = (28, 10)),",
+    );
     let refused = read_bench(&element).expect_err("it doesn't read");
     assert_eq!(
         rendered(&refused, &element, ""),
         [
-            "bench:21:20: a child of the block under test, dut(\"X1\"), is a driver's gate alone: the block under test is dut()"
+            "bench:4:20: a child of the block under test, dut(\"X1\"), is a driver's gate alone: the block under test is dut()"
         ]
     );
     let mut edited = bench.clone();
@@ -1915,23 +1914,23 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
     assert_eq!(
         rendered(&check_bench(&edited, &gate("INPUT", "OUTPUT")), &text, ""),
         [
-            "bench:21:9: DUT is a child of the block under test, dut(\"X1\"), which is a driver's gate alone: the block under test is dut()"
+            "bench:4:9: DUT is a child of the block under test, dut(\"X1\"), which is a driver's gate alone: the block under test is dut()"
         ]
     );
     // Its gate is the block under test or a child of it, by its word, and
     // nothing else.
     for (gate, why) in [
         (
-            "driver(vsource(q(\"0 V\")))",
-            "bench:22:27: XDRIVER's gate is dut(...)",
+            "driver(vsource(q(\"0 V\")), at = (16, 10))",
+            "bench:5:27: XDRIVER's gate is dut(...)",
         ),
         (
-            "driver()",
-            "bench:22:20: driver takes one argument by position, not 0",
+            "driver(at = (16, 10))",
+            "bench:5:20: driver takes one argument by position, not 0",
         ),
         (
-            "driver(dut(1))",
-            "bench:22:31: a child's name is a string, as \"...\"",
+            "driver(dut(1), at = (16, 10))",
+            "bench:5:31: a child's name is a string, as \"...\"",
         ),
     ] {
         let found = read_bench(&driven(gate)).expect_err("it doesn't read");
@@ -1985,13 +1984,13 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
     assert_eq!(
         probed("[\"mid\"]"),
         [
-            "bench:55:100: mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "bench:57:100: mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
         ]
     );
     assert_eq!(
         probed("[\"VIN.p\"]"),
         [
-            "bench:55:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "bench:57:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
         ]
     );
 }
@@ -2538,15 +2537,15 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
     for (written, why) in [
         (
             "samples = [q(\"1 V\")]",
-            "bench:64:65: samples is of dimension s, and this is in V",
+            "bench:66:65: samples is of dimension s, and this is in V",
         ),
         (
             "samples = q(\"1 ns\")",
-            "bench:64:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")]",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")]",
         ),
         (
             "samples = [\"VIN\", q(\"1 ns\")]",
-            "bench:64:64: samples is a list of names, strings, as [\"VDD\"], or of expressions, as [q(\"1 ns\")], not of both",
+            "bench:66:64: samples is a list of names, strings, as [\"VDD\"], or of expressions, as [q(\"1 ns\")], not of both",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -2566,20 +2565,24 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
 
 #[test]
 fn a_sources_ac_phase_is_an_angle_of_its_ac_drive() {
-    let vin = "\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\")),";
+    let vin = "\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), at = (6, 14)),";
     let with = |source: &str| bench_with(vin, source);
     assert_eq!(
-        with("\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), ac_phase = q(\"180 deg\")),"),
+        with(
+            "\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), ac_phase = q(\"180 deg\"), at = (6, 14)),"
+        ),
         Vec::<String>::new()
     );
     assert_eq!(
-        with("\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), ac_phase = q(\"180 V\")),"),
-        ["bench:17:71: VIN's AC phase is of dimension rad, and this is in V"]
+        with(
+            "\"VIN\": vsource(condition().vdd / 2, ac = q(\"1 V\"), ac_phase = q(\"180 V\"), at = (6, 14)),"
+        ),
+        ["bench:6:71: VIN's AC phase is of dimension rad, and this is in V"]
     );
     assert_eq!(
-        with("\"VIN\": vsource(condition().vdd / 2, ac_phase = q(\"180 deg\")),"),
+        with("\"VIN\": vsource(condition().vdd / 2, ac_phase = q(\"180 deg\"), at = (6, 14)),"),
         [
-            "bench:17:56: VIN has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
+            "bench:6:56: VIN has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
         ]
     );
 }
@@ -2588,10 +2591,13 @@ fn a_sources_ac_phase_is_an_angle_of_its_ac_drive() {
 fn the_schematic_is_read_of_its_mosfets_multipliers() {
     // A MOSFET's multiplier, a number, in a bench's expression and a
     // spec's alike.
-    let load = "\"CL\": capacitor(r().load),";
+    let load = "\"CL\": capacitor(r().load, at = (28, 14)),";
     let read = "schematic().mosfets[\"MP\"].multiplier";
     assert_eq!(
-        bench_with(load, &format!("\"CL\": capacitor(r().load * {read}),")),
+        bench_with(
+            load,
+            &format!("\"CL\": capacitor(r().load * {read}, at = (28, 14)),")
+        ),
         Vec::<String>::new()
     );
     let offset = "r().max_offset, label = \"level\"";
@@ -2605,27 +2611,32 @@ fn the_schematic_is_read_of_its_mosfets_multipliers() {
     // What it doesn't read: a MOSFET that the schematic lacks, another
     // field, a MOSFET by its position, another kind of device, and the word
     // alone.
-    let with = |value: &str| bench_with(load, &format!("\"CL\": capacitor(r().load * {value}),"));
+    let with = |value: &str| {
+        bench_with(
+            load,
+            &format!("\"CL\": capacitor(r().load * {value}, at = (28, 14)),"),
+        )
+    };
     for (value, why) in [
         (
             "schematic().mosfets[\"MX\"].multiplier",
-            "bench:18:36: the block's schematic has no MOSFET MX: its MOSFETs are MN and MP",
+            "bench:7:36: the block's schematic has no MOSFET MX: its MOSFETs are MN and MP",
         ),
         (
             "schematic().mosfets[\"MN\"].w",
-            "bench:18:36: of a MOSFET of the block's schematic, schematic() reads its multiplier, a whole number, as schematic().mosfets[\"MN\"].multiplier, not its w",
+            "bench:7:36: of a MOSFET of the block's schematic, schematic() reads its multiplier, a whole number, as schematic().mosfets[\"MN\"].multiplier, not its w",
         ),
         (
             "schematic().mosfets[0].multiplier",
-            "bench:18:36: schematic().mosfets is a map of the schematic's MOSFETs by their names, read by a name, a string, as schematic().mosfets[\"M0\"]",
+            "bench:7:36: schematic().mosfets is a map of the schematic's MOSFETs by their names, read by a name, a string, as schematic().mosfets[\"M0\"]",
         ),
         (
             "schematic().resistors[\"R1\"].multiplier",
-            "bench:18:36: schematic() reads the MOSFETs of the block's source schematic, schematic().mosfets, not its resistors, as schematic().mosfets[\"M0\"].multiplier",
+            "bench:7:36: schematic() reads the MOSFETs of the block's source schematic, schematic().mosfets, not its resistors, as schematic().mosfets[\"M0\"].multiplier",
         ),
         (
             "schematic().mosfets",
-            "bench:18:36: schematic() reads the MOSFETs of the block's source schematic by their names, each its multiplier, a whole number, as schematic().mosfets[\"M0\"].multiplier",
+            "bench:7:36: schematic() reads the MOSFETs of the block's source schematic by their names, each its multiplier, a whole number, as schematic().mosfets[\"M0\"].multiplier",
         ),
     ] {
         assert_eq!(with(value), [why], "{value}");
@@ -2635,7 +2646,7 @@ fn the_schematic_is_read_of_its_mosfets_multipliers() {
     let bench = read_bench(&replaced(
         BENCH,
         load,
-        "\"CL\": capacitor(r().load * schematic().mosfets[\"MX\"].multiplier),",
+        "\"CL\": capacitor(r().load * schematic().mosfets[\"MX\"].multiplier, at = (28, 14)),",
     ))
     .expect("reads");
     let spec = read_spec(SPEC).expect("reads");
@@ -2785,20 +2796,6 @@ fn every_construct_chained_past_the_budget_is_refused_and_none_crashes() {
 }
 
 #[test]
-fn a_drawing_larger_than_its_cell_budget_is_refused_before_it_is_parsed() {
-    let mut bench = read_bench(BENCH).expect("the bench reads");
-    // 20 KB of text, which the parser would make 100 million cells.
-    bench.fixtures[0].drawing.get_or_insert_default().text =
-        format!("{}{}", " ".repeat(10_000), "\n".repeat(10_000));
-    assert_eq!(
-        rendered(&check_bench(&bench, &schema()), BENCH, SPEC),
-        [
-            "bench:2:18: a drawing is at most 100000 cells, its widest line's width times its lines, and this is 10000 by 10001: draw it smaller"
-        ]
-    );
-}
-
-#[test]
 fn to_states_a_computed_value_in_a_unit_of_its_dimension() {
     let limit = "r().max_offset\n                    / process().threshold_gradient";
     assert_eq!(
@@ -2836,17 +2833,24 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
     let mut bench = BENCH.to_string();
     for (old, new) in [
         (
-            "\"CL\": capacitor(r().load),\n    },\n)",
-            "\"CL\": capacitor(r().load, doc = \"the load\"),\n    },\n    doc = \"The buffer, loaded.\",\n)",
-        ),
-        ("\"DUT\": dut(),", "\"DUT\": dut(doc = \"the buffer\"),"),
-        (
-            "ac = q(\"1 V\")),",
-            "ac = q(\"1 V\"), doc = \"its input, at half the supply\"),",
+            "\"CL\": capacitor(r().load, at = (28, 14)),",
+            "\"CL\": capacitor(r().load, at = (28, 14), doc = \"the load\"),",
         ),
         (
-            "resistor(q(\"10 kohm\")),",
-            "resistor(q(\"10 kohm\"), doc = \"a load of 10 kohm\"),",
+            "label(\"vss\", at = \"CL.b\"),\n    ],\n)",
+            "label(\"vss\", at = \"CL.b\"),\n    ],\n    doc = \"The buffer, loaded.\",\n)",
+        ),
+        (
+            "\"DUT\": dut(at = (16, 10)),",
+            "\"DUT\": dut(at = (16, 10), doc = \"the buffer\"),",
+        ),
+        (
+            "ac = q(\"1 V\"), at = (6, 14)),",
+            "ac = q(\"1 V\"), at = (6, 14), doc = \"its input, at half the supply\"),",
+        ),
+        (
+            "resistor(q(\"10 kohm\"), at = (28, 14)),",
+            "resistor(q(\"10 kohm\"), at = (28, 14), doc = \"a load of 10 kohm\"),",
         ),
         (
             "held = \"out\"),",
@@ -2954,11 +2958,11 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
     let read = read_bench(&replaced(
         &replaced(
             BENCH,
-            "vsource(condition().vdd),",
-            "isource(p().bias_current, doc = \"its bias\"),",
+            "vsource(condition().vdd, at = (6, 4)),",
+            "isource(p().bias_current, at = (6, 4), doc = \"its bias\"),",
         ),
-        "capacitor(r().load)",
-        "inductor(q(\"1 uH\"), doc = \"a choke\")",
+        "capacitor(r().load, at = (28, 14))",
+        "inductor(q(\"1 uH\"), at = (28, 14), doc = \"a choke\")",
     ))
     .expect("the bench reads");
     let docs: Vec<&str> = read.fixtures[0]
@@ -2980,7 +2984,7 @@ fn a_doc_is_refused_off_an_entry_blank_or_before_another_keyword() {
             "bench(\n    doc = \"x\",\n    measurements"
         ),
         [format!(
-            "bench:45:5: bench(...) takes no doc: {bench_entries}"
+            "bench:47:5: bench(...) takes no doc: {bench_entries}"
         )]
     );
     // testbench(...) is no entry: its `doc` is its fixture's parameter,
@@ -2990,12 +2994,12 @@ fn a_doc_is_refused_off_an_entry_blank_or_before_another_keyword() {
             "level = condition().vdd / 2)",
             "level = condition().vdd / 2, doc = q(\"1 V\"))"
         ),
-        ["bench:57:60: fixture biased has no parameter doc: it takes level"]
+        ["bench:59:60: fixture biased has no parameter doc: it takes level"]
     );
     assert_eq!(
         bench_with("supply = 1.0)", "supply = 1.0, doc = \"x\")"),
         [format!(
-            "bench:62:69: pvt(...) takes no doc: {bench_entries}"
+            "bench:64:69: pvt(...) takes no doc: {bench_entries}"
         )]
     );
     assert_eq!(
@@ -3015,7 +3019,7 @@ fn a_doc_is_refused_off_an_entry_blank_or_before_another_keyword() {
             "buffer, doc = \"x\", inp = \"inp\","
         ),
         [
-            "bench:46:44: doc is the last keyword of amplifier_offset(...): write it after the others"
+            "bench:48:44: doc is the last keyword of amplifier_offset(...): write it after the others"
         ]
     );
     assert_eq!(
@@ -3061,7 +3065,7 @@ fn a_fixture_s_parameter_named_doc_is_given_as_any_other() {
     // its keywords is its fixture's parameter.
     let bench = BENCH
         .replace("level := parameter(\"V\")", "doc := parameter(\"V\")")
-        .replace("vsource(level)", "vsource(doc)")
+        .replace("vsource(level,", "vsource(doc,")
         .replace("biased, level =", "biased, doc =");
     let spec = replaced(
         SPEC,
@@ -3189,28 +3193,27 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
 }
 
 #[test]
-fn a_drawing_with_a_character_beyond_ascii_is_refused_at_it() {
+fn a_diagnostic_with_a_character_beyond_ascii_renders_at_it() {
     let text = replaced(
         BENCH,
-        "    VDD      VIN       CL",
-        "    éDD      VIN       CL",
+        "\"VDD\": vsource(condition().vdd, at = (6, 4)),",
+        "\"éDD\": vsource(condition().vdd, at = (6, 4)),",
     );
-    let bench = read_bench(&text).expect("it reads");
-    let diagnostics = check_bench(&bench, &schema());
+    let diagnostics = read_bench(&text).expect_err("it doesn't read");
     assert_eq!(
         diagnostics[0].render("bench", &text),
-        "bench:6:5: the drawing doesn't parse: non-ASCII character 'é'\n    éDD      VIN       CL\n    ^\n"
+        "bench:5:9: \"éDD\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\"\n        \"éDD\": vsource(condition().vdd, at = (6, 4)),\n        ^^^^^\n"
     );
-    // A range inside a character renders around it.
+    // A range inside a multi-byte character renders around it without panicking.
     let inside = Diagnostic {
         at: diagnostics[0].at.map(|at| crate::At {
-            start: at.start + 1,
-            end: at.start + 1,
+            start: at.start + 2,
+            end: at.start + 2,
             ..at
         }),
         ..diagnostics[0].clone()
     };
-    assert!(inside.render("bench", &text).ends_with("    ^\n"));
+    assert!(inside.render("bench", &text).ends_with("         ^\n"));
 }
 
 #[test]
@@ -3231,20 +3234,14 @@ fn a_file_of_crlf_lines_reads_and_checks_as_its_lf_one() {
     assert_eq!(diagnostics(&crlf(BENCH), &crlf(SPEC)), Vec::<String>::new());
     let text = crlf(&replaced(
         BENCH,
-        "    VDD      VIN       CL",
-        "    VDD      VIN       CL      C2",
+        "        label(\"vss\", at = \"CL.b\"),",
+        "        label(\"vss\", at = \"CL.b\"),\n        label(\"out\", at = \"C2.a\"),",
     ));
     let bench = read_bench(&text).expect("it reads");
     let diagnostics = check_bench(&bench, &schema());
-    assert!(
-        diagnostics[0]
-            .render("bench", &text)
-            .starts_with("bench:6:32: C2 is drawn and has no entry in elements"),
-    );
-    assert!(
-        diagnostics[0]
-            .render("bench", &text)
-            .ends_with("\n    VDD      VIN       CL      C2\n                               ^^\n")
+    assert_eq!(
+        diagnostics[0].render("bench", &text),
+        "bench:20:9: label for net `out` names `C2.a`, but `C2` is no part of the module\n        label(\"out\", at = \"C2.a\"),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
 }
 
@@ -3252,8 +3249,8 @@ fn a_file_of_crlf_lines_reads_and_checks_as_its_lf_one() {
 fn pi_is_a_word() {
     assert_eq!(
         bench_with(
-            "vsource(condition().vdd)",
-            "vsource(condition().vdd * pi() / pi())"
+            "vsource(condition().vdd,",
+            "vsource(condition().vdd * pi() / pi(),"
         ),
         Vec::<String>::new()
     );
@@ -3269,19 +3266,19 @@ fn a_bool_parameter_is_true_or_false() {
     };
     assert_eq!(with("True"), Vec::<String>::new());
     assert_eq!(with("False"), Vec::<String>::new());
-    assert_eq!(with("1"), ["bench:62:23: falling is True or False"]);
-    assert_eq!(with("\"yes\""), ["bench:62:23: falling is True or False"]);
+    assert_eq!(with("1"), ["bench:64:23: falling is True or False"]);
+    assert_eq!(with("\"yes\""), ["bench:64:23: falling is True or False"]);
 }
 
 #[test]
 fn an_integer_parameter_is_held_to_its_fields_range() {
     assert_eq!(
         bench_with("per_decade = 10", "per_decade = 2147483648"),
-        ["bench:53:26: per_decade is an int32, from -2147483648 to 2147483647, not 2147483648"]
+        ["bench:55:26: per_decade is an int32, from -2147483648 to 2147483647, not 2147483648"]
     );
     assert_eq!(
         bench_with("per_decade = 10", "per_decade = 2 ** 31"),
-        ["bench:53:26: per_decade is an int32, from -2147483648 to 2147483647, not 2147483648"]
+        ["bench:55:26: per_decade is an int32, from -2147483648 to 2147483647, not 2147483648"]
     );
     assert_eq!(
         bench_with("per_decade = 10", "per_decade = 2 * 5"),
@@ -3289,7 +3286,7 @@ fn an_integer_parameter_is_held_to_its_fields_range() {
     );
     assert_eq!(
         bench_with("per_decade = 10", "per_decade = pi()"),
-        ["bench:53:26: per_decade is an int32, a whole number, not 3.141592653589793"]
+        ["bench:55:26: per_decade is an int32, a whole number, not 3.141592653589793"]
     );
     let range = |signed, bits| crate::Integer::new(signed, bits).range();
     assert_eq!(range(true, 32), (-2147483648.0, 2147483647.0));
@@ -3329,21 +3326,24 @@ fn a_model_edited_as_a_proto_is_held_to_the_readers_rules() {
     // A measurement named as a fixture, as a spec reads both.
     bench.measurements[3].name = "biased".to_string();
     // Each fault where the reader would refuse it, and what it leaves
-    // unresolved besides: the element renamed isn't drawn, and the
-    // renamed measure leaves its statistic's name unbound.
+    // unresolved besides: the element renamed leaves CL referenced by wire/label
+    // and Cl's pins unconnected, and the renamed measure leaves its statistic's
+    // name unbound.
     let blank = "a blank doc: a doc describes its entry, which a reader of the file, or a GUI that edits it, shows beside it: write it, or leave doc out";
     assert_eq!(
         rendered(&check(&bench, &spec, &schema()), BENCH, SPEC),
         [
             format!("bench:1:1: {blank}"),
-            "bench:6:24: CL is drawn and has no entry in elements: give its kind and value there, as \"CL\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) and driver(...)".to_string(),
-            "bench:18:9: \"Cl\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\"".to_string(),
-            "bench:18:9: Cl is not in the drawing: draw it, or leave it out".to_string(),
-            "bench:22:1: fixtures has biased twice".to_string(),
-            format!("bench:37:9: {blank}"),
-            format!("bench:46:9: {blank}"),
-            "bench:46:44: inp is given twice".to_string(),
-            "bench:56:9: biased is a fixture and a measurement: name them apart, as a spec reads both as bench().biased".to_string(),
+            "bench:7:9: \"Cl\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\"".to_string(),
+            "bench:7:9: pin `a` of `Cl` is on no net: connect it with a wire, a label, or a port flag".to_string(),
+            "bench:7:9: pin `b` of `Cl` is on no net: connect it with a wire, a label, or a port flag".to_string(),
+            "bench:11:9: wire for net `out` names `CL.a`, but `CL` is no part of the module".to_string(),
+            "bench:19:9: label for net `vss` names `CL.b`, but `CL` is no part of the module".to_string(),
+            "bench:23:1: fixtures has biased twice".to_string(),
+            format!("bench:27:9: {blank}"),
+            format!("bench:48:9: {blank}"),
+            "bench:48:44: inp is given twice".to_string(),
+            "bench:58:9: biased is a fixture and a measurement: name them apart, as a spec reads both as bench().biased".to_string(),
             format!("spec:2:18: {blank}"),
             format!("spec:6:9: {blank}"),
             "spec:6:9: a test is named without test_, which its reports add: \"response\"".to_string(),
@@ -3513,8 +3513,8 @@ fn a_conditions_values_are_finite_in_a_proto_too() {
     assert_eq!(
         rendered(&check(&bench, &spec, &schema()), BENCH, SPEC),
         [
-            "bench:62:18: a temperature, in degC, is a number, as 27 or 0.9",
-            "bench:62:18: a supply, a fraction of the nominal one, is a number, as 27 or 0.9",
+            "bench:64:18: a temperature, in degC, is a number, as 27 or 0.9",
+            "bench:64:18: a supply, a fraction of the nominal one, is a number, as 27 or 0.9",
             "spec:7:48: a temperature, in degC, is a number, as 27 or 0.9",
             "spec:7:73: a supply, a fraction of the nominal one, is a number, as 27 or 0.9",
         ]
@@ -3651,10 +3651,10 @@ fn a_spec_reads_the_pdks_descriptor() {
     // A bench measures what is simulated.
     assert_eq!(
         bench_with(
-            "vsource(condition().vdd),",
-            "vsource(condition().vdd + pdk().grid_nm * q(\"1 V/nm\")),"
+            "vsource(condition().vdd, at = (6, 4)),",
+            "vsource(condition().vdd + pdk().grid_nm * q(\"1 V/nm\"), at = (6, 4)),"
         ),
-        ["bench:16:42: a spec's expectations alone read pdk(): a bench measures what is simulated"]
+        ["bench:5:42: a spec's expectations alone read pdk(): a bench measures what is simulated"]
     );
     // Its descriptor's message is the block's descriptors', as the runner
     // decodes it by them.
@@ -3711,8 +3711,8 @@ fn an_exact_length_reads_as_a_quantity_of_length() {
     );
     assert_eq!(
         bench_with(
-            "capacitor(r().load)",
-            "capacitor(r().load / q(\"1 um\") * p().unit_length)"
+            "capacitor(r().load,",
+            "capacitor(r().load / q(\"1 um\") * p().unit_length,"
         ),
         Vec::<String>::new()
     );
@@ -3902,7 +3902,7 @@ fn an_axis_reads_through_formulas_and_formulas_of_conditions_sweep_it() {
         diagnostics(&bench, &unswept),
         [
             "spec:1:1: the formula sweeps is read nowhere: read it, or remove it",
-            "spec:10:42: test swing measures bench().swing, which reads half, which reads condition()[\"level\"], at the bench's 59:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none",
+            "spec:10:42: test swing measures bench().swing, which reads half, which reads condition()[\"level\"], at the bench's 61:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none",
             "spec:11:43: twice, which reads condition()[\"level\"], reads an axis of the block's own that test swing's conditions don't sweep, which they do as sweep(\"level\", ...)",
         ]
     );
@@ -3967,7 +3967,7 @@ fn a_tests_conditions_are_a_sum_of_products_as_conditions_py_joins_them() {
     assert_eq!(
         diagnostics(&swept_bench(), &half),
         [
-            "spec:8:42: test swing measures bench().swing, which reads condition()[\"level\"] at the bench's 57:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none",
+            "spec:8:42: test swing measures bench().swing, which reads condition()[\"level\"] at the bench's 59:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none",
             "spec:9:43: condition()[\"level\"] reads an axis of the block's own that test swing's conditions don't sweep, which they do as sweep(\"level\", ...)",
         ]
     );
@@ -4030,7 +4030,7 @@ fn an_axis_is_read_only_where_a_test_sweeps_it() {
     assert_eq!(
         diagnostics(&swept_bench(), SPEC),
         [
-            "bench:57:39: condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))"
+            "bench:59:39: condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))"
         ]
     );
     // A test measures an instance that reads it, and doesn't sweep it.
@@ -4042,7 +4042,7 @@ fn an_axis_is_read_only_where_a_test_sweeps_it() {
     assert_eq!(
         diagnostics(&swept_bench(), &spec_testing(&format!("{SWEPT}{unswept}"))),
         [
-            "spec:12:42: test unswept measures bench().swing, which reads condition()[\"level\"] at the bench's 57:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none"
+            "spec:12:42: test unswept measures bench().swing, which reads condition()[\"level\"] at the bench's 59:39, and its conditions don't sweep level: sweep it in them, as sweep(\"level\", ...), or measure an instance that reads none"
         ]
     );
     // An expectation reads it, itself or through a formula, where its test
@@ -4080,8 +4080,8 @@ fn a_dc_state_or_an_activity_reads_no_axis_of_the_block_s_own() {
     // Its fixture reads it.
     let bench = replaced(
         &swept_bench(),
-        "\"VIN\": vsource(level),",
-        "\"VIN\": vsource(condition()[\"level\"] + level * 0),",
+        "\"VIN\": vsource(level, at = (6, 14)),",
+        "\"VIN\": vsource(condition()[\"level\"] + level * 0, at = (6, 14)),",
     );
     let spec = replaced(
         &spec_testing(SWEPT),
@@ -4091,7 +4091,7 @@ fn a_dc_state_or_an_activity_reads_no_axis_of_the_block_s_own() {
     assert_eq!(
         diagnostics(&bench, &spec),
         [
-            "spec:2:55: the DC state biased builds bench().biased, which reads condition()[\"level\"] at the bench's 39:24, and a check builds it at a condition of its own, the nominal one or its use's, which sweeps no axis of the block's own: make the value a parameter of the fixture's, which the DC state biased gives"
+            "spec:2:55: the DC state biased builds bench().biased, which reads condition()[\"level\"] at the bench's 29:24, and a check builds it at a condition of its own, the nominal one or its use's, which sweeps no axis of the block's own: make the value a parameter of the fixture's, which the DC state biased gives"
         ]
     );
     // An activity's times read it.
@@ -4226,7 +4226,7 @@ fn an_axis_is_read_by_its_name_alone() {
     assert_eq!(
         rendered(&check_bench(&bench, &schema()), &swept_bench(), SPEC),
         [
-            "bench:57:39: condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))"
+            "bench:59:39: condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))"
         ]
     );
 }

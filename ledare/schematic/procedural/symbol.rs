@@ -1,5 +1,5 @@
 //! Block symbol construction and validation for schematic scripts
-//! (proposals/schematic_geometry.md, Step 5A).
+//! (proposals/done/schematic_geometry.md, Step 5A).
 //!
 //! Translates a script's optional `symbol(...)` declaration (or falls back to
 //! [`sg::default_box`] when omitted) and its declared `ports` into a validated

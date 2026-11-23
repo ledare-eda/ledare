@@ -113,9 +113,6 @@ impl Walk<'_> {
             for parameter in &mut fixture.parameters {
                 unplace(&mut parameter.place);
             }
-            if let Some(drawing) = fixture.drawing.as_option_mut() {
-                unplace(&mut drawing.place);
-            }
             self.reference(&mut fixture.ground);
             for drawn in &mut fixture.elements {
                 unplace(&mut drawn.place);

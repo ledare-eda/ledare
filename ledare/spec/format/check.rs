@@ -9,10 +9,10 @@
 //!   fixture's own parameters and a test's measures, by their bare names;
 //!   and of a spec the statistics of a population. A name of an earlier
 //!   version of the format, `parameters.x`, is refused with what to write;
-//! - each fixture's drawing, parsed with its elements' pins and the ports of
-//!   the block under test: every drawn element has its kind and value, and
-//!   every element is drawn, once, with every pin connected; its ground is
-//!   a net of it; each element's value is of its kind's dimension;
+//! - each fixture's geometry, resolved with its elements' pins and the ports of
+//!   the block under test: every element is placed with every pin connected,
+//!   its ground is a net of it, and each element's value is of its kind's
+//!   dimension;
 //! - each instance's type, fixture and parameters: each argument a field of
 //!   the type's parameters, of its field's kind and dimension; every role
 //!   bound, to a net or an element of the role's kind that the fixture's
@@ -53,7 +53,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
-use schematic_parser::{Connectivity, PinNames};
 
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::estimates::{Operand, analysis};
@@ -63,9 +62,9 @@ use crate::expression::{
 };
 use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
-    Bench, Binding, Drawing, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
-    Instance, Keyed, Reference, Spec, Table, Test, argument, axis, element, expectation, formula,
-    measure, source,
+    Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula, Instance,
+    Keyed, Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure,
+    source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, Role, port_words};
@@ -538,8 +537,9 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
 }
 
 /// What the checker knows of a fixture: its own parameters' dimensions, its
-/// drawing's labelled nets, where its drawing parsed, its elements' kinds,
-/// and the axes of the block's own that its elements' values read.
+/// resolved fixture net names (when geometry connectivity validated), its
+/// elements' kinds, and the axes of the block's own that its elements' values
+/// read.
 struct FixtureFacts {
     parameters: Vec<(String, String)>,
     nets: Option<BTreeSet<String>>,
@@ -2441,28 +2441,16 @@ impl Checker<'_> {
                 }
             }
         }
-        let nets = if fixture.drawing.is_set() {
-            self.drawing(fixture, &elements)
-        } else {
-            self.geometry(fixture)
-        };
+        let nets = self.geometry(fixture);
         if let Some(nets) = &nets
             && !nets.contains(&fixture.ground.name)
         {
-            let message = if fixture.drawing.is_set() {
-                format!(
-                    "the drawing has no net {}: ground is one of its labelled nets, {}",
-                    fixture.ground.name,
-                    listed(&nets.iter().collect::<Vec<_>>())
-                )
-            } else {
-                format!(
-                    "fixture {} has no net {}: ground is one of its nets, {}",
-                    fixture.name,
-                    fixture.ground.name,
-                    listed(&nets.iter().collect::<Vec<_>>())
-                )
-            };
+            let message = format!(
+                "fixture {} has no net {}: ground is one of its nets, {}",
+                fixture.name,
+                fixture.ground.name,
+                listed(&nets.iter().collect::<Vec<_>>())
+            );
             self.error(file, at(&fixture.ground.place), message);
         }
         FixtureFacts {
@@ -2689,122 +2677,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The labelled nets of `fixture`'s drawing, which every element of
-    /// `elements` is drawn in, once, its pins connected; none where it
-    /// doesn't parse.
-    fn drawing(
-        &mut self,
-        fixture: &Fixture,
-        elements: &BTreeMap<String, ElementKind>,
-    ) -> Option<BTreeSet<String>> {
-        let file = File::Bench;
-        let drawing = drawn(&fixture.drawing);
-        let mut pins = PinNames::new();
-        for (name, kind) in elements {
-            let names: Vec<String> = match kind {
-                ElementKind::Dut => self.schema.ports.clone(),
-                other => other.pins().iter().map(|pin| pin.to_string()).collect(),
-            };
-            pins.insert(name.clone(), names);
-        }
-        let connectivity: Connectivity = match drawing.parse(&pins) {
-            Ok(connectivity) => connectivity,
-            Err(refusal) => {
-                self.error(file, refusal.at.map(At::from), refusal.message);
-                return None;
-            }
-        };
-        let drawn: BTreeSet<&str> = connectivity
-            .elements
-            .iter()
-            .map(|e| e.name.as_str())
-            .collect();
-        for element in &fixture.elements {
-            if !drawn.contains(element.name.as_str()) {
-                self.error(
-                    file,
-                    at(&element.place),
-                    format!(
-                        "{} is not in the drawing: draw it, or leave it out",
-                        element.name
-                    ),
-                );
-            }
-        }
-        let mut on_net: BTreeMap<&str, usize> = BTreeMap::new();
-        for element in &connectivity.elements {
-            for pin in &element.pins {
-                if let Some(net) = &pin.net {
-                    *on_net.entry(net.as_str()).or_default() += 1;
-                }
-            }
-        }
-        let labelled: BTreeSet<String> = connectivity.labeled_nets.iter().cloned().collect();
-        let words: Vec<String> = ElementKind::ALL
-            .iter()
-            .map(|kind| match kind {
-                ElementKind::Dut => "dut()".to_string(),
-                other => format!("{}(...)", other.word()),
-            })
-            .collect();
-        for element in &connectivity.elements {
-            let place = drawing.element(element).map(At::from);
-            if !elements.contains_key(&element.name) {
-                self.error(
-                    file,
-                    place,
-                    format!(
-                        "{} is drawn and has no entry in elements: give its kind and value there, as \"{}\": capacitor(q(\"1 pF\")); the kinds are {}",
-                        element.name,
-                        element.name,
-                        listed(&words)
-                    ),
-                );
-                continue;
-            }
-            let unconnected: Vec<&str> = element
-                .pins
-                .iter()
-                .filter(|pin| pin.net.is_none())
-                .map(|pin| pin.name.as_str())
-                .collect();
-            if !unconnected.is_empty() {
-                self.error(
-                    file,
-                    place,
-                    format!(
-                        "pin {} of {} is not connected: draw its wire, or label it in a pin list",
-                        listed(&unconnected),
-                        element.name
-                    ),
-                );
-            }
-            let dangling: Vec<&str> = element
-                .pins
-                .iter()
-                .filter(|pin| {
-                    pin.net
-                        .as_ref()
-                        .is_some_and(|net| !labelled.contains(net) && on_net[net.as_str()] == 1)
-                })
-                .map(|pin| pin.name.as_str())
-                .collect();
-            if !dangling.is_empty() {
-                self.error(
-                    file,
-                    place,
-                    format!(
-                        "pin {} of {} is connected to nothing else: draw its wire to a net",
-                        listed(&dangling),
-                        element.name
-                    ),
-                );
-            }
-        }
-        Some(labelled)
-    }
-
-    /// The nets of `fixture` in geometry form, resolved through
+    /// The nets of `fixture`, resolved through
     /// `schematic_geometry::resolve_connectivity`, with pinless-net, SPICE
     /// ground-name, and case-collision checking.
     fn geometry(&mut self, fixture: &Fixture) -> Option<BTreeSet<String>> {
@@ -4196,14 +4069,4 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         None => &argument.place,
     };
     at(place)
-}
-
-/// A fixture's drawing as `file_drawing` parses it and places what it
-/// draws: its text, and where it stands where its model was read from a
-/// file.
-fn drawn(drawing: &Drawing) -> file_drawing::Drawing<'_> {
-    file_drawing::Drawing {
-        text: &drawing.text,
-        place: at(&drawing.place).map(Into::into),
-    }
 }

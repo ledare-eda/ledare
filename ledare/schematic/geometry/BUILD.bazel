@@ -29,7 +29,7 @@ buffa_rust_library(
 # The crate `schematic_geometry`: symbols (Ledare's built-in device and port
 # flag symbols, box/triangle/trapezoid outlines, and checked SVG artwork),
 # coordinate transforms, wire track resolution, connectivity and picture checks,
-# style notes, and Scene construction (proposals/schematic_geometry.md, step 1).
+# style notes, and Scene construction (proposals/done/schematic_geometry.md, step 1).
 # Depends on neither schematic file format nor Starlark.
 rust_library(
     name = "geometry",

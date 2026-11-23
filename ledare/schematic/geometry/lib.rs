@@ -1,6 +1,6 @@
 //! Geometry, symbols, picture checks, style notes and scene construction for
 //! drawn schematics and bench fixtures (`schematic_geometry`;
-//! proposals/schematic_geometry.md, step 1).
+//! proposals/done/schematic_geometry.md, step 1).
 //!
 //! This crate depends on neither schematic file format nor Starlark. Front
 //! ends (`.schi`, schematic scripts' symbols, and `.bench` fixtures) pass

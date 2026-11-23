@@ -1,8 +1,9 @@
-"""End-to-end parity, invariance, CLI, scene, and golden render tests for bench geometry."""
+"""End-to-end pinned-digest, invariance, CLI, scene, and golden render tests for bench geometry."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
@@ -15,6 +16,27 @@ from ledare.spec import data_spec_pb2
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
+# Pre-Step-9 SHA-256 baselines recorded before legacy ASCII fixture support was
+# deleted in Step 9:
+# - `_EXPECTED_MANIFEST_SHA256` and `_EXPECTED_OPERATING_POINT_REQUESTS_SHA256`
+#   were verified byte-identical between the deleted legacy ASCII
+#   `inv_ascii.bench` and `inv_geom.bench`.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` pins `inv_geom_hooks_spec.binpb` across Step 9
+#   (its pre-Step-9 ASCII counterpart `inv_ascii_hooks_spec.binpb` hashed to
+#   `b581d371...` because the two hooks protos differed in both `bench_path`
+#   and `bench` — the ASCII proto retained `drawing`, while the geometry proto
+#   serializes canonical pin labels/geometry — even though both planned
+#   byte-identical simulation requests).
+_EXPECTED_MANIFEST_SHA256 = (
+    "08363f199647e135bca6dd2227023af2394b278cc129990a8870b2ebfe081c73"
+)
+_EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
+    "47d7725ff3636ec2f001106c3175e0602d30059e08f5b1c70242403b6355d12c"
+)
+_EXPECTED_HOOKS_SPEC_SHA256 = (
+    "0369338192cd1d377966c1429de8ac56f17344c1477210d14adfaa924816467c"
+)
+
 
 def _rlocation(rf: Runfiles, rpath: str) -> Path:
     resolved = rf.Rlocation(rpath)
@@ -22,6 +44,10 @@ def _rlocation(rf: Runfiles, rpath: str) -> Path:
     path = Path(resolved)
     assert path.exists(), f"runfile path does not exist: {path}"
     return path
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def _run(
@@ -78,33 +104,21 @@ def _plan_requests(
     return out_file.read_bytes()
 
 
-def _test_request_parity(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
-    ascii_manifest = _rlocation(rf, args.ascii_manifest).read_bytes()
+def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     geom_manifest = _rlocation(rf, args.geom_manifest).read_bytes()
-    assert ascii_manifest == geom_manifest, (
-        "real spec_simulations manifests differ between ASCII and geometry benches"
+    actual_manifest_sha = _sha256(geom_manifest)
+    assert actual_manifest_sha == _EXPECTED_MANIFEST_SHA256, (
+        "spec_simulations manifest SHA-256 drifted from verified pre-Step-9 baseline: "
+        f"expected {_EXPECTED_MANIFEST_SHA256}, got {actual_manifest_sha}"
     )
 
     spec_runner = _rlocation(rf, args.spec_runner)
-    ascii_bench = _rlocation(rf, args.ascii_bench)
     geom_bench = _rlocation(rf, args.geom_bench)
     spec = _rlocation(rf, args.spec)
     descriptors = _rlocation(rf, args.descriptors)
     block = _rlocation(rf, args.block_under_test)
     op_desc = _rlocation(rf, args.operating_point_desc)
-    bench_convert = _rlocation(rf, args.bench_convert)
-    circuit = _rlocation(rf, args.circuit)
-    symbol = _rlocation(rf, args.symbol)
 
-    ascii_req = _plan_requests(
-        spec_runner,
-        ascii_bench,
-        spec,
-        descriptors,
-        block,
-        op_desc,
-        tmp / "ascii_req.binpb",
-    )
     geom_req = _plan_requests(
         spec_runner,
         geom_bench,
@@ -114,71 +128,31 @@ def _test_request_parity(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> N
         op_desc,
         tmp / "geom_req.binpb",
     )
-    assert ascii_req == geom_req, (
-        "planned operating_point requests differ between ASCII and geometry benches"
+    actual_req_sha = _sha256(geom_req)
+    assert actual_req_sha == _EXPECTED_OPERATING_POINT_REQUESTS_SHA256, (
+        "planned operating_point requests SHA-256 drifted from verified pre-Step-9 baseline: "
+        f"expected {_EXPECTED_OPERATING_POINT_REQUESTS_SHA256}, got {actual_req_sha}"
     )
-    assert len(ascii_req) > 0, "planned requests must be non-empty"
     # Verify both `operating` and `driven` (with `driver(dut())` chain `XDRV`)
-    # were planned into the byte-identical requests.
-    assert b"operating" in ascii_req, (
+    # are present in the pinned requests.
+    assert b"operating" in geom_req, (
         "planned requests did not include operating fixture"
     )
-    assert b"driven" in ascii_req and b"XDRV" in ascii_req, (
+    assert b"driven" in geom_req and b"XDRV" in geom_req, (
         "planned requests did not include driven fixture / driver(dut())"
-    )
-
-    # Converting the ASCII bench (both with --circuit/--symbol and with inferred
-    # DUT pins) must produce byte-identical planned requests too.
-    conv_with_circuit = tmp / "converted_circuit.bench"
-    conv_with_circuit.write_bytes(
-        _run(
-            [
-                str(bench_convert),
-                f"--bench={ascii_bench}",
-                f"--circuit={circuit}",
-                f"--symbol={symbol}",
-            ]
-        ).stdout
-    )
-    conv_req = _plan_requests(
-        spec_runner,
-        conv_with_circuit,
-        spec,
-        descriptors,
-        block,
-        op_desc,
-        tmp / "conv_req.binpb",
-    )
-    assert conv_req == ascii_req, (
-        "bench_convert (--circuit) did not preserve byte-identical planned requests"
-    )
-
-    conv_inferred = tmp / "converted_inferred.bench"
-    conv_inferred.write_bytes(
-        _run(
-            [
-                str(bench_convert),
-                f"--bench={ascii_bench}",
-            ]
-        ).stdout
-    )
-    inferred_req = _plan_requests(
-        spec_runner,
-        conv_inferred,
-        spec,
-        descriptors,
-        block,
-        op_desc,
-        tmp / "inferred_req.binpb",
-    )
-    assert inferred_req == ascii_req, (
-        "bench_convert (inferred DUT ports) did not preserve byte-identical planned requests"
     )
 
 
 def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     hooks_spec = _rlocation(rf, args.hooks_spec)
     base_data_path = _rlocation(rf, args.geom_data_spec)
+    geom_hooks_spec = _rlocation(rf, args.geom_hooks_spec).read_bytes()
+    actual_hooks_sha = _sha256(geom_hooks_spec)
+    assert actual_hooks_sha == _EXPECTED_HOOKS_SPEC_SHA256, (
+        "hooks_spec SHA-256 drifted from verified pre-Step-9 baseline: "
+        f"expected {_EXPECTED_HOOKS_SPEC_SHA256}, got {actual_hooks_sha}"
+    )
+
     base_data = data_spec_pb2.DataSpec()
     base_data.ParseFromString(base_data_path.read_bytes())
 
@@ -193,6 +167,9 @@ def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) ->
         return out_path.read_bytes()
 
     baseline = run_hooks(base_data.bench, "base")
+    assert baseline == geom_hooks_spec, (
+        "hooks_spec output differs from build target inv_geom_hooks_spec"
+    )
 
     # Moving coordinates, flipping/turning, rerouting wire tracks, reordering
     # labels, and changing docs must leave hooks_spec byte-identical.
@@ -219,42 +196,96 @@ def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) ->
     assert rewired_hooks != baseline, "hooks_spec failed to detect connectivity change"
 
 
+def _test_legacy_ascii_refused(
+    args: argparse.Namespace, rf: Runfiles, tmp: Path
+) -> None:
+    geom_bench = _rlocation(rf, args.geom_bench)
+    spec_fmt = _rlocation(rf, args.spec_fmt)
+    bench_scenes = _rlocation(rf, args.bench_scenes)
+    spec_runner = _rlocation(rf, args.spec_runner)
+    circuit = _rlocation(rf, args.circuit)
+    symbol = _rlocation(rf, args.symbol)
+    spec = _rlocation(rf, args.spec)
+    descriptors = _rlocation(rf, args.descriptors)
+    block = _rlocation(rf, args.block_under_test)
+    op_desc = _rlocation(rf, args.operating_point_desc)
+
+    legacy = geom_bench.read_text().replace(
+        '    ground = "vss",\n',
+        '    drawing = "",\n    ground = "vss",\n',
+        1,
+    )
+    assert 'drawing = ""' in legacy
+    legacy_path = tmp / "legacy_drawing.bench"
+    legacy_path.write_text(legacy)
+
+    fmt_res = _run(
+        [str(spec_fmt), "--name=legacy_drawing.bench"],
+        input_bytes=legacy.encode(),
+        expect_ok=False,
+    )
+    assert "fixture has no keyword drawing" in fmt_res.stderr.decode()
+
+    scenes_res = _run(
+        [
+            str(bench_scenes),
+            f"--bench={legacy_path}",
+            f"--circuit={circuit}",
+            f"--symbol={symbol}",
+            f"--out-dir={tmp / 'legacy_scenes'}",
+            "--name=legacy_drawing.bench",
+        ],
+        expect_ok=False,
+    )
+    assert "fixture has no keyword drawing" in scenes_res.stderr.decode()
+    assert not (tmp / "legacy_scenes").exists()
+
+    plan_res = _run(
+        [
+            str(spec_runner),
+            "plan",
+            f"--bench={legacy_path}",
+            f"--spec={spec}",
+            f"--descriptors={descriptors}",
+            "--parameters-type=ledare.tests.bench_geometry_test.InvParameters",
+            "--requirements-type=ledare.NoRequirements",
+            f"--block={block}",
+            "--stages=1",
+            f"--type=operating_point={op_desc}",
+            f"--requests=operating_point={tmp / 'legacy_req.binpb'}",
+        ],
+        expect_ok=False,
+    )
+    assert "fixture has no keyword drawing" in plan_res.stderr.decode()
+
+
 def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
-    ascii_bench = _rlocation(rf, args.ascii_bench)
     geom_bench = _rlocation(rf, args.geom_bench)
     circuit = _rlocation(rf, args.circuit)
     symbol = _rlocation(rf, args.symbol)
     spec_fmt = _rlocation(rf, args.spec_fmt)
-    bench_convert = _rlocation(rf, args.bench_convert)
     bench_places = _rlocation(rf, args.bench_places)
     bench_shift = _rlocation(rf, args.bench_shift)
     bench_scenes = _rlocation(rf, args.bench_scenes)
     bench_render = _rlocation(rf, args.bench_render)
 
-    # 1. bench_convert -> spec_fmt idempotence -> bench_scenes pass.
-    conv_bytes = _run(
-        [
-            str(bench_convert),
-            f"--bench={ascii_bench}",
-            "--ports=a,y,vdd,vss",
-        ]
-    ).stdout
-    conv = tmp / "cli_conv.bench"
-    conv.write_bytes(conv_bytes)
+    # 1. spec_fmt idempotence on inv_geom.bench -> bench_scenes pass.
+    geom_bytes = geom_bench.read_bytes()
     fmt_out = _run(
-        [str(spec_fmt), "--name=cli_conv.bench"], input_bytes=conv_bytes
+        [str(spec_fmt), "--name=inv_geom.bench"], input_bytes=geom_bytes
     ).stdout
-    assert fmt_out == conv_bytes, "bench_convert output is not canonical for spec_fmt"
+    assert fmt_out == geom_bytes, "inv_geom.bench is not canonical for spec_fmt"
+    valid_scenes = tmp / "geom_scenes"
     _run(
         [
             str(bench_scenes),
-            f"--bench={conv}",
+            f"--bench={geom_bench}",
             f"--circuit={circuit}",
             f"--symbol={symbol}",
-            f"--out-dir={tmp / 'conv_scenes'}",
+            f"--out-dir={valid_scenes}",
         ]
     )
-    assert sorted(os.listdir(tmp / "conv_scenes")) == [
+    assert sorted(os.listdir(valid_scenes)) == [
         "driven.scene.binpb",
         "operating.scene.binpb",
     ]
@@ -323,28 +354,31 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
         ]
     )
 
-    # 4. bench_scenes on ASCII bench produces empty dir, and bench_render refuses it cleanly.
-    ascii_scenes_dir = tmp / "ascii_scenes"
+    # 4. bench_scenes on a bench with no fixtures produces an empty dir, and
+    #    bench_render refuses it cleanly.
+    empty_bench = tmp / "empty.bench"
+    empty_bench.write_text("bench(\n    measurements = {},\n)\n")
+    empty_scenes_dir = tmp / "empty_scenes"
     _run(
         [
             str(bench_scenes),
-            f"--bench={ascii_bench}",
+            f"--bench={empty_bench}",
             f"--circuit={circuit}",
             f"--symbol={symbol}",
-            f"--out-dir={ascii_scenes_dir}",
+            f"--out-dir={empty_scenes_dir}",
         ]
     )
-    assert os.listdir(ascii_scenes_dir) == []
+    assert os.listdir(empty_scenes_dir) == []
     render_fail = _run(
         [
             str(bench_render),
-            f"--scenes-dir={ascii_scenes_dir}",
-            f"--out-dir={tmp / 'ascii_render'}",
+            f"--scenes-dir={empty_scenes_dir}",
+            f"--out-dir={tmp / 'empty_bench_render'}",
         ],
         expect_ok=False,
     )
-    assert "no geometry fixture scenes" in render_fail.stderr.decode()
-    assert not (tmp / "ascii_render").exists()
+    assert "no fixture scenes" in render_fail.stderr.decode()
+    assert not (tmp / "empty_bench_render").exists()
 
     # 5. bench_scenes refuses overlapping elements with file:line:col diagnostics
     #    and writes no output files on failure — even when the first fixture
@@ -387,8 +421,7 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
         "failing bench_scenes must not create/populate --out-dir"
     )
 
-    # 6. bench_scenes refuses case-only net collisions (`vdd` vs `VDD`) and
-    #    pinless floating loops.
+    # 6. bench_scenes refuses case-only net collisions (`vdd` vs `VDD`).
     clash_bench = tmp / "clash.bench"
     clash_bench.write_text(
         geom_bench.read_text().replace(
@@ -413,7 +446,6 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
 
     # 7. One valid scene + one corrupt or zero-byte empty scene -> bench_render
     #    fails and leaves --out-dir uncreated.
-    valid_scenes = tmp / "conv_scenes"
     mixed_scenes = tmp / "mixed_scenes"
     mixed_scenes.mkdir()
     (mixed_scenes / "a_good.scene.binpb").write_bytes(
@@ -453,191 +485,6 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     assert not empty_render_dir.exists(), (
         "bench_render on zero-byte Scene must not create or write --out-dir"
     )
-
-    # 8. bench_convert refuses standalone `[spare]` and unconnected DUT pins,
-    #    writing nothing to stdout; and normalizes legacy `ground = "0"`.
-    spare_ascii = tmp / "spare_ascii.bench"
-    spare_ascii.write_text(
-        ascii_bench.read_text().replace(
-            "   [vdd]     [a]     [vdd]",
-            "   [vdd]     [a]     [vdd]   [spare]",
-            1,
-        )
-    )
-    spare_res = _run(
-        [
-            str(bench_convert),
-            f"--bench={spare_ascii}",
-            f"--circuit={circuit}",
-        ],
-        expect_ok=False,
-    )
-    assert "standalone labeled net" in spare_res.stderr.decode()
-    assert spare_res.stdout == b""
-
-    zero_ascii = tmp / "zero_ascii.bench"
-    zero_ascii.write_text(
-        ascii_bench.read_text()
-        .replace(
-            "      DUT([a] [y] [vdd] [vss])",
-            "      DUT([a] [y] [vdd] vss)\n                         |\n                        [0]",
-        )
-        .replace(
-            "      XDRV(a y [vdd] [vss])\n           | |\n           | *---[a]\n           |\n        [asource]",
-            "      XDRV(a y [vdd] vss)\n           | |        |\n           | *---[a] [0]\n           |\n        [asource]",
-        )
-        .replace("[vss]", " [0] ")
-        .replace('ground = "vss"', 'ground = "0"')
-    )
-    zero_text = _run(
-        [
-            str(bench_convert),
-            f"--bench={zero_ascii}",
-            f"--circuit={circuit}",
-            f"--symbol={symbol}",
-        ]
-    ).stdout.decode()
-    zero_out = tmp / "zero_out.bench"
-    zero_out.write_text(zero_text)
-    assert 'ground = "gnd"' in zero_text
-    assert '"0"' not in zero_text
-    _run(
-        [
-            str(bench_scenes),
-            f"--bench={zero_out}",
-            f"--circuit={circuit}",
-            f"--symbol={symbol}",
-            f"--out-dir={tmp / 'zero_scenes'}",
-        ]
-    )
-
-    # Unconnected DUT pin (omitted from ASCII) and dangling unlabelled DUT pin
-    # are both refused by bench_convert when --circuit is given, writing no stdout.
-    unconn_ascii = tmp / "unconn_ascii.bench"
-    unconn_ascii.write_text(
-        ascii_bench.read_text().replace(
-            "      DUT([a] [y] [vdd] [vss])",
-            "      DUT([a] [vdd] [vss])",
-            1,
-        )
-    )
-    unconn_res = _run(
-        [
-            str(bench_convert),
-            f"--bench={unconn_ascii}",
-            f"--circuit={circuit}",
-        ],
-        expect_ok=False,
-    )
-    assert "pin `y` of `DUT` is on no net" in unconn_res.stderr.decode()
-    assert unconn_res.stdout == b""
-
-    dangling_ascii = tmp / "dangling_ascii.bench"
-    dangling_ascii.write_text(
-        ascii_bench.read_text().replace(
-            "      DUT([a] [y] [vdd] [vss])",
-            "      DUT([a] y [vdd] [vss])",
-            1,
-        )
-    )
-    dangling_res = _run(
-        [
-            str(bench_convert),
-            f"--bench={dangling_ascii}",
-            f"--circuit={circuit}",
-        ],
-        expect_ok=False,
-    )
-    assert "connected to nothing else" in dangling_res.stderr.decode()
-    assert dangling_res.stdout == b""
-
-    # Undeclared element drawn in ASCII (`[spare]--aZZb--[out]`) is refused and
-    # writes nothing to stdout.
-    undeclared_ascii = tmp / "undeclared_ascii.bench"
-    undeclared_ascii.write_text(
-        ascii_bench.read_text().replace(
-            "   [y]--aLFb--[out]",
-            "   [y]--aLFb--[out]\n\n   [spare]--aZZb--[out]",
-            1,
-        )
-    )
-    undeclared_res = _run(
-        [
-            str(bench_convert),
-            f"--bench={undeclared_ascii}",
-            f"--circuit={circuit}",
-        ],
-        expect_ok=False,
-    )
-    assert "`ZZ`" in undeclared_res.stderr.decode()
-    assert "not declared in `elements`" in undeclared_res.stderr.decode()
-    assert undeclared_res.stdout == b""
-
-    # Empty .binpb passed as --circuit is refused (never falls back to inference).
-    empty_circuit = tmp / "empty_circuit.binpb"
-    empty_circuit.write_bytes(b"")
-    empty_circuit_res = _run(
-        [
-            str(bench_convert),
-            f"--bench={ascii_bench}",
-            f"--circuit={empty_circuit}",
-        ],
-        expect_ok=False,
-    )
-    assert "empty `top` module" in empty_circuit_res.stderr.decode()
-    assert empty_circuit_res.stdout == b""
-
-    # bench_convert refuses unlabeled DUT connections without --circuit/--ports,
-    # honors explicit `--ports=b,a`, and accepts explicitly labeled `[vss]--aDUTb--[out]`.
-    unlabeled_bench = tmp / "unlabeled_dut.bench"
-    unlabeled_bench.write_text(
-        "two_port = fixture(\n"
-        '    drawing = r"""\n'
-        "   [vss]---DUT---[out]\n"
-        '""",\n'
-        '    ground = "vss",\n'
-        "    elements = {\n"
-        '        "DUT": dut(),\n'
-        "    },\n"
-        ")\n\n"
-        "bench(measurements = {})\n"
-    )
-    unlabeled_res = _run(
-        [
-            str(bench_convert),
-            f"--bench={unlabeled_bench}",
-        ],
-        expect_ok=False,
-    )
-    stderr_unlabeled = unlabeled_res.stderr.decode()
-    assert "unlabeled connection" in stderr_unlabeled
-    assert "--circuit" in stderr_unlabeled and "--ports" in stderr_unlabeled
-    assert unlabeled_res.stdout == b""
-
-    ba_text = _run(
-        [
-            str(bench_convert),
-            f"--bench={unlabeled_bench}",
-            "--ports=b,a",
-        ]
-    ).stdout.decode()
-    assert 'label("vss", at = "DUT.b"),' in ba_text
-    assert 'label("out", at = "DUT.a"),' in ba_text
-
-    labeled_bench = tmp / "labeled_dut.bench"
-    labeled_bench.write_text(
-        unlabeled_bench.read_text().replace(
-            "[vss]---DUT---[out]", "[vss]--aDUTb--[out]"
-        )
-    )
-    ab_text = _run(
-        [
-            str(bench_convert),
-            f"--bench={labeled_bench}",
-        ]
-    ).stdout.decode()
-    assert 'label("vss", at = "DUT.a"),' in ab_text
-    assert 'label("out", at = "DUT.b"),' in ab_text
 
 
 def _test_renders_and_goldens(args: argparse.Namespace, rf: Runfiles) -> None:
@@ -687,21 +534,19 @@ def _test_renders_and_goldens(args: argparse.Namespace, rf: Runfiles) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--ascii-bench", required=True)
     parser.add_argument("--geom-bench", required=True)
     parser.add_argument("--spec", required=True)
     parser.add_argument("--descriptors", required=True)
     parser.add_argument("--circuit", required=True)
     parser.add_argument("--symbol", required=True)
     parser.add_argument("--block-under-test", required=True)
-    parser.add_argument("--ascii-manifest", required=True)
     parser.add_argument("--geom-manifest", required=True)
     parser.add_argument("--geom-data-spec", required=True)
+    parser.add_argument("--geom-hooks-spec", required=True)
     parser.add_argument("--operating-point-desc", required=True)
     parser.add_argument("--spec-runner", required=True)
     parser.add_argument("--hooks-spec", required=True)
     parser.add_argument("--spec-fmt", required=True)
-    parser.add_argument("--bench-convert", required=True)
     parser.add_argument("--bench-places", required=True)
     parser.add_argument("--bench-shift", required=True)
     parser.add_argument("--bench-scenes", required=True)
@@ -717,8 +562,9 @@ def main(argv: list[str]) -> int:
     assert rf is not None
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp = Path(tmp_str)
-        _test_request_parity(args, rf, tmp)
+        _test_pinned_requests(args, rf, tmp)
         _test_hooks_invariance(args, rf, tmp)
+        _test_legacy_ascii_refused(args, rf, tmp)
         _test_cli_tools(args, rf, tmp)
         _test_renders_and_goldens(args, rf)
     return 0

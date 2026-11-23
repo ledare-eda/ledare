@@ -1,5 +1,5 @@
 //! Deterministic SVG renderer for resolved schematic scenes (`schematic_svg`;
-//! proposals/schematic_geometry.md, "The SVG" and step 2).
+//! proposals/done/schematic_geometry.md, "The SVG" and step 2).
 //!
 //! Reads a [`scene_proto::Scene`] and writes a self-contained SVG whose styling
 //! lives entirely in one `<style>` element (no inline `stroke`, `fill`,
@@ -287,7 +287,7 @@ pub fn is_empty_scene(scene: &Scene) -> bool {
 
 /// Wraps a standalone block [`Symbol`] into a single-part [`Scene`] suitable
 /// for rendering `<block>_<pdk>_symbol.svg` and `.png`
-/// (proposals/schematic_geometry.md, "The build").
+/// (proposals/done/schematic_geometry.md, "The build").
 ///
 /// The symbol is validated, placed cleanly on the positive grid at `turn = 0`
 /// and `flip = false` with the block's name above it. When none of the

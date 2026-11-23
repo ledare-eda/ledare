@@ -1,6 +1,6 @@
 //! Non-fatal style notes reported alongside a resolved `Scene`, plus shared
 //! provisional text bounding-box helpers reused by the SVG renderer
-//! (proposals/schematic_geometry.md, "Style notes").
+//! (proposals/done/schematic_geometry.md, "Style notes").
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

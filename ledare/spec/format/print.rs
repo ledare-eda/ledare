@@ -520,7 +520,7 @@ enum P {
     Label(String, Box<P>),
     /// An expression, and where its model stands.
     Expression(X, Place),
-    /// A name or a literal, which is never broken; a drawing's lines too.
+    /// A name or a literal, which is never broken.
     Text(String),
     /// A prose string's value, a doc's or a reason's: `"..."`, or a `"""`
     /// block where it is wrap-safe and doesn't fit on its line or holds a
@@ -1193,23 +1193,16 @@ fn fixture(fixture: &Fixture) -> P {
         .iter()
         .map(|drawn| (quote(&drawn.name), element(drawn)))
         .collect();
-    let keywords = Keywords::new().some("parameters", parameters);
-    let keywords = if let Some(drawing) = fixture.drawing.as_option() {
-        keywords
-            .add("drawing", P::Text(file_drawing::print(&drawing.text)))
-            .add("ground", string(&fixture.ground.name))
-            .add("elements", dict(elements, true))
-    } else {
-        let wires = (!fixture.wires.is_empty())
-            .then(|| list(fixture.wires.iter().map(wire).collect(), true));
-        let labels = (!fixture.labels.is_empty())
-            .then(|| list(fixture.labels.iter().map(label).collect(), true));
-        keywords
-            .add("ground", string(&fixture.ground.name))
-            .add("elements", dict(elements, true))
-            .some("wires", wires)
-            .some("labels", labels)
-    };
+    let wires =
+        (!fixture.wires.is_empty()).then(|| list(fixture.wires.iter().map(wire).collect(), true));
+    let labels = (!fixture.labels.is_empty())
+        .then(|| list(fixture.labels.iter().map(label).collect(), true));
+    let keywords = Keywords::new()
+        .some("parameters", parameters)
+        .add("ground", string(&fixture.ground.name))
+        .add("elements", dict(elements, true))
+        .some("wires", wires)
+        .some("labels", labels);
     broken("fixture", Vec::new(), keywords.doc(&fixture.doc))
 }
 

@@ -3,7 +3,7 @@
 //! `wires`, `labels`, `intents`, and `requires` — into a [`Document`], and
 //! prints a document as the format's one canonical text
 //! (proposals/done/schematic_format.md, "The format", "The front end";
-//! proposals/schematic_geometry.md).
+//! proposals/done/schematic_geometry.md).
 //!
 //! A `.schi` file is written in Python's syntax, with none of Python's
 //! meaning, as a stick diagram, a bench and a spec are: Ruff's parser reads

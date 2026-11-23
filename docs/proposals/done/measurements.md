@@ -213,15 +213,14 @@ error, as a reader that raises fails its test case today.
 A fixture is a testbench's topology and its elements' values. A testbench is
 topology that a person designs, and it is drawn as one of Ledare's ASCII
 schematics, which is what the framework has; the user will work on a replacement
-for them later (the user's decision of 2026-11-18)
-([schematic_syntax.md](../../schematic_syntax.md)), whose drawings take their
-sizes from outside the drawing; here, each element's kind and value are an
-expression beside it: `condition().vdd / 2`, `p().bias_current`, `r().load`. By
-convention a block's schematic is drawn only where its routing is more than each
-wire from a device to a net, and code builds the rest; a fixture in a bench of
-data has no code to build it, so a drawing may still be its clearest form,
-written inline in the bench's file as a string, so that a bench is one file. The
-OTA's follower, in its bench's file:
+for them later (the user's decision of 2026-11-18) (`schematic_syntax.md`),
+whose drawings take their sizes from outside the drawing; here, each element's
+kind and value are an expression beside it: `condition().vdd / 2`,
+`p().bias_current`, `r().load`. By convention a block's schematic is drawn only
+where its routing is more than each wire from a device to a net, and code builds
+the rest; a fixture in a bench of data has no code to build it, so a drawing may
+still be its clearest form, written inline in the bench's file as a string, so
+that a bench is one file. The OTA's follower, in its bench's file:
 
 ```python
 follower = fixture(

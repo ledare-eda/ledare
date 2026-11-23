@@ -1,5 +1,5 @@
 // A resolved schematic scene, ready for SVG rendering or interactive tools
-// (proposals/schematic_geometry.md, "The scene").
+// (proposals/done/schematic_geometry.md, "The scene").
 //
 // Holds no tracks and no raw SVG text: every wire is resolved to its bend
 // points, every symbol's shapes are parsed primitives, and every part and net

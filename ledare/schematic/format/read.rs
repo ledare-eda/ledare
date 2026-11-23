@@ -1,6 +1,6 @@
 //! Reading: a `.schi` file's text to its [`Document`], or its diagnostics
 //! (proposals/done/schematic_format.md, "The format"; "The front end", its first
-//! two steps; proposals/schematic_geometry.md). Ruff's syntax tree stays in
+//! two steps; proposals/done/schematic_geometry.md). Ruff's syntax tree stays in
 //! this module and in the crate `formulas`, which reads each formula of it
 //! (`formulas::read`): this module is the formulas' [`Host`], which binds the
 //! names that a formula uses and reads its strings.

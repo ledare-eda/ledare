@@ -1,6 +1,6 @@
 //! Unit tests for `symbol(...)`, `box`, `triangle`, `trapezoid`, `drawn`,
 //! `pin`, `default_box` fallback, unused value tracking, and `Declarations`
-//! byte-invariance (proposals/schematic_geometry.md, Step 5A).
+//! byte-invariance (proposals/done/schematic_geometry.md, Step 5A).
 
 use buffa::Message;
 use schematic_geometry::symbol_proto::{Direction, shape};

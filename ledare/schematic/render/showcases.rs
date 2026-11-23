@@ -1,4 +1,4 @@
-//! Canonical showcase scenes for step 2 of `docs/proposals/schematic_geometry.md`:
+//! Canonical showcase scenes for step 2 of `docs/proposals/done/schematic_geometry.md`:
 //!
 //! 1. `devices_orientations`: all 11 built-in device symbols across all 8 flip × turn orientations.
 //! 2. `outlines_orientations`: `box`, `triangle`, and `trapezoid` outlines across all 8 orientations.

@@ -16,7 +16,7 @@ exports_files(
 # parameters, resolves its geometry and connectivity through
 # `schematic_geometry`, and prints its canonical text
 # (proposals/done/schematic_format.md, "The front end";
-# proposals/schematic_geometry.md). Its formulas are the crate `formulas`',
+# proposals/done/schematic_geometry.md). Its formulas are the crate `formulas`',
 # its prose is held by `prose_blocks`, and its words are the vocabulary's,
 # `schematic_words`. It links no layout's checks and no Starlark.
 rust_library(

@@ -297,45 +297,46 @@ pub(crate) fn messages(pool: &Arc<DescriptorPool>) -> Messages {
 
 pub(crate) const BENCH: &str = r#"
 follower = fixture(
-    drawing = """
-   [vdd]     [inp]    [out]
-     |         |        |
-     p         p        a
-    VDD       VIN       CL
-     n         n        b
-     |         |        |
-   [vss]     [vss]    [vss]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VIN": vsource(condition().vdd / 2, ac = q("1 V")),
-        "CL": capacitor(r().load),
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),
+        "CL": capacitor(r().load, at = (28, 14)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("out", ["DUT.out", "CL.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
 )
 
 open = fixture(
     parameters = [level := parameter("V")],
-    drawing = """
-   [vdd]     [inp]
-     |         |
-     p         p
-    VDD       VIN
-     n         n
-     |         |
-   [vss]     [vss]
-
-      DUT([inp] [out] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VIN": isource(level / q("2 ohm")),
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": isource(level / q("2 ohm"), at = (6, 14)),
     },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+    ],
+    labels = [
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+    ],
 )
 
 bench(
@@ -680,10 +681,14 @@ fn follower(at: &Condition) -> protocol::Fixture {
 fn follower_with_load(load: &str, at: &Condition) -> Result<protocol::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let given = r#""CL": capacitor(r().load)"#;
+    let given = r#""CL": capacitor(r().load, at = (28, 14))"#;
     assert!(BENCH.contains(given));
+    let placed = format!(
+        "{}, at = (28, 14))",
+        load.strip_suffix(')').expect("a call")
+    );
     let bench =
-        read_bench(&BENCH.replace(given, &format!(r#""CL": {load}"#))).expect("the bench reads");
+        read_bench(&BENCH.replace(given, &format!(r#""CL": {placed}"#))).expect("the bench reads");
     let none = BTreeMap::new();
     let formulas = no_formulas();
     let values = Values::new(&formulas, "test.bench");
@@ -763,8 +768,8 @@ fn a_testbench_is_built_as_netlist_build_builds_one() {
 fn a_sources_pulse_is_built_as_parts_py_makes_one() {
     let pool = pool();
     let messages = messages(&pool);
-    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V")),"#;
-    let pulsed = r#""VIN": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), rise = q("100 ps"), fall = q("100e-12 s"), width = q("11e-9 s") - q("1e-9 s") - q("100e-12 s"), period = 2 * q("21e-9 s"))),"#;
+    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),"#;
+    let pulsed = r#""VIN": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), rise = q("100 ps"), fall = q("100e-12 s"), width = q("11e-9 s") - q("1e-9 s") - q("100e-12 s"), period = 2 * q("21e-9 s")), at = (6, 14)),"#;
     assert!(BENCH.contains(given));
     let bench = read_bench(&BENCH.replace(given, pulsed)).expect("the bench reads");
     let at = condition("tt", 0.9);
@@ -813,10 +818,10 @@ fn a_sources_pulse_is_built_as_parts_py_makes_one() {
 fn pulsed(times: &str) -> Result<protocol::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V")),"#;
+    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),"#;
     assert!(BENCH.contains(given));
     let pulsed = format!(
-        r#""VIN": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), {times})),"#
+        r#""VIN": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = q("1e-9 s"), {times}), at = (6, 14)),"#
     );
     let bench = read_bench(&BENCH.replace(given, &pulsed)).expect("the bench reads");
     let at = condition("tt", 0.9);
@@ -908,9 +913,10 @@ fn a_pulse_whose_times_ngspice_would_replace_is_refused() {
 fn stepped(points: &str) -> Result<protocol::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V")),"#;
+    let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),"#;
     assert!(BENCH.contains(given));
-    let stepped = format!(r#""VIN": vsource(q("0 V"), transient = pwl([{points}])),"#);
+    let stepped =
+        format!(r#""VIN": vsource(q("0 V"), transient = pwl([{points}]), at = (6, 14)),"#);
     let bench = read_bench(&BENCH.replace(given, &stepped)).expect("the bench reads");
     let at = condition("tt", 0.9);
     let none = BTreeMap::new();
@@ -990,11 +996,13 @@ fn a_sources_ac_phase_reaches_its_value_in_degrees() {
     let phased = |phase: &str| {
         let pool = pool();
         let messages = messages(&pool);
-        let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"))"#;
+        let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14))"#;
         assert!(BENCH.contains(given));
         let bench = read_bench(&BENCH.replace(
             given,
-            &format!(r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), ac_phase = {phase})"#),
+            &format!(
+                r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), ac_phase = {phase}, at = (6, 14))"#
+            ),
         ))
         .expect("the bench reads");
         let none = BTreeMap::new();

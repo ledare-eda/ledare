@@ -3,8 +3,8 @@
 //! (docs/bench_format.md, "Formatting"; decisions/specs.md, "A long prose
 //! string is printed as a `"""` block, ..."). The prose strings are an
 //! entry's `doc` and a spec's reasons, `no_dc_state`, `no_activity` and
-//! `no_steering`; nothing else is, neither a name, a net, a label, a unit
-//! nor a drawing.
+//! `no_steering`; nothing else is, neither a name, a net, a label nor a
+//! unit.
 //!
 //! The rule is the crate `prose_blocks`'s (ledare/file_format/prose), which
 //! Stick's `why` follows too: how a block reads, which strings are
@@ -41,10 +41,10 @@ pub(crate) fn not_prose(what: &str) -> String {
 }
 
 /// What `what`, a doc or a reason, is refused with where it is written raw
-/// and triple-quoted, as a drawing is.
+/// and triple-quoted.
 pub(crate) fn raw(what: &str) -> String {
     format!(
-        "{what} is prose, which r\"\"\"...\"\"\" doesn't write, a drawing's form, as it is: write \"\"\"...\"\"\", which {IS}, or \"...\", whose whitespace is exact"
+        "{what} is prose, which r\"\"\"...\"\"\" doesn't write: write \"\"\"...\"\"\", which {IS}, or \"...\", whose whitespace is exact"
     )
 }
 

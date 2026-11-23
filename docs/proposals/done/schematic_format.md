@@ -219,9 +219,9 @@ takes no `when`: no drawn block's ports follow from its parameters.
 ### The drawing
 
 `drawing` is one raw string, `r"""..."""`, in the syntax of
-[schematic_syntax.md](../../schematic_syntax.md), which doesn't change. The file
-holds it as a bench's fixture holds its own: raw, as the formatter writes it,
-and one that isn't raw reads where it holds no `\`
+`schematic_syntax.md`, which doesn't change. The file holds it as a bench's
+fixture holds its own: raw, as the formatter writes it, and one that isn't raw
+reads where it holds no `\`
 ([bench_format.md, Fixtures](../../bench_format.md#fixtures)).
 
 A schematic with parts that only some variants have is drawn on several sheets,
@@ -1255,8 +1255,8 @@ that no file is what the decisions don't say.
   `.schi` file's too, one module for a file that two blocks name) and "A block's
   code makes no generator in code: ...".
 - Step 4: a guide of the format, which AGENTS.md's row "Draw or edit a
-  schematic" names beside [schematic_syntax.md](../../schematic_syntax.md),
-  which stays the drawing's syntax.
+  schematic" names beside `schematic_syntax.md`, which stays the drawing's
+  syntax.
 - The OTA's port:
   [decisions/schematics.md](../../decisions/schematics.md#symmetry-and-matching),
   "A family's preset choices are typed parameters that expand into intents": its

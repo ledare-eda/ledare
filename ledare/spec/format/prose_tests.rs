@@ -200,7 +200,7 @@ fn a_block_stands_where_prose_does_alone() {
     // name, a net that a measurement binds and a list of them.
     let bench = |ground: &str, dimension: &str, element: &str, net: &str| {
         format!(
-            "f = fixture(\n    parameters = [x := parameter({dimension})],\n    drawing = r\"\"\"\n [a]\n\"\"\",\n    ground = {ground},\n    elements = {{{element}: dut()}},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = {net}, nets = [{net}]),\n    }},\n)\n"
+            "f = fixture(\n    parameters = [x := parameter({dimension})],\n    ground = {ground},\n    elements = {{{element}: dut(at = (10, 10))}},\n    labels = [\n        label(\"a\", at = \"DUT.a\"),\n    ],\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = {net}, nets = [{net}]),\n    }},\n)\n"
         )
     };
     let refused = |text: String| -> Vec<String> {
@@ -228,10 +228,6 @@ fn a_block_stands_where_prose_does_alone() {
         refused(bench("\"a\"", "\"V\"", "\"DUT\"", "\"\"\"a\"\"\"")),
         [not("inp"), not("each of nets")]
     );
-    // A drawing is no prose, and stands as it is, raw or not.
-    let drawn = tidy.replace("r\"\"\"\n [a]\n\"\"\"", "\"\"\"\n [a]  \n\"\"\"");
-    let model = read_bench(&drawn).expect("reads");
-    assert_eq!(model.fixtures[0].drawing.text, "\n [a]  \n");
 }
 
 // ---------------------------------------------------------------------------
@@ -543,24 +539,25 @@ fn every_prose_string_of_a_bench_is_printed_alike() {
     let long = "The buffer's doc, which is longer than its line, so that the printer writes it as a block.";
     let text = |doc: &str| {
         format!(
-            "f = fixture(\n    drawing = r\"\"\"\n [a]\n\"\"\",\n    ground = \"a\",\n    elements = {{\"DUT\": dut(doc = {doc})}},\n    doc = {doc},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = \"a\", doc = {doc}),\n    }},\n)\n"
+            "f = fixture(\n    ground = \"a\",\n    elements = {{\"DUT\": dut(at = (10, 10), doc = {doc})}},\n    labels = [\n        label(\"a\", at = \"DUT.a\"),\n    ],\n    doc = {doc},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = \"a\", doc = {doc}),\n    }},\n)\n"
         )
     };
     let model = read_bench(&text(&format!("\"{long}\""))).expect("reads");
     let printed = round_trips_bench(&model);
     let expected = r#"f = fixture(
-    drawing = r"""
- [a]
-""",
     ground = "a",
     elements = {
         "DUT": dut(
+            at = (10, 10),
             doc = """
                 The buffer's doc, which is longer than its line, so that the printer writes it as a
                 block.
             """,
         ),
     },
+    labels = [
+        label("a", at = "DUT.a"),
+    ],
     doc = """
         The buffer's doc, which is longer than its line, so that the printer writes it as a block.
     """,

@@ -1,5 +1,5 @@
 //! Statement, connectivity and picture validation for schematics
-//! (proposals/schematic_geometry.md, "The checks").
+//! (proposals/done/schematic_geometry.md, "The checks").
 
 use std::collections::{BTreeMap, BTreeSet};
 

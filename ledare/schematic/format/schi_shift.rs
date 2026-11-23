@@ -1,6 +1,6 @@
 //! Shifts page coordinates `>= from` on `--axis=x|y` by `--by=<int>` in a
 //! geometry `.schi` file and writes the canonically formatted result to stdout
-//! (proposals/schematic_geometry.md, "Finding a place").
+//! (proposals/done/schematic_geometry.md, "Finding a place").
 //!
 //! ```text
 //! schi_shift --axis=x|y --from=<int> --by=<int> [--file=<path>] [--name=<path>]

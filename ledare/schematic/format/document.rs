@@ -1,6 +1,6 @@
 //! A `.schi` file that reads: its named formulas and its schematic, as the
 //! file states them (proposals/done/schematic_format.md, "The format";
-//! proposals/schematic_geometry.md, "The format"). Each part of it keeps its
+//! proposals/done/schematic_geometry.md, "The format"). Each part of it keeps its
 //! range in the text, where an error of it stands and where the declarations
 //! place it. A formula is kept as its tree, which the reader typed at its
 //! position.

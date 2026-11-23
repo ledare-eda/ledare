@@ -106,7 +106,7 @@ impl ElementKind {
 /// What a role binds to in a fixture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Binds {
-    /// A labelled net of the fixture's drawing.
+    /// A net of the fixture, named by a wire or a label.
     Net,
     /// An element of the fixture of this kind.
     Element(ElementKind),
@@ -129,7 +129,7 @@ impl Role {
     /// What it binds to, as a message names it.
     pub fn what(&self) -> String {
         match self.binds {
-            Binds::Net => "a net of the fixture's drawing, by its label".to_string(),
+            Binds::Net => "a net of the fixture, by its name".to_string(),
             Binds::Element(kind) => {
                 format!("{} of the fixture, by its element's name", kind.what())
             }

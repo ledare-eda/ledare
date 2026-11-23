@@ -117,12 +117,12 @@ fn the_top_binds_formulas_then_fixtures_then_one_call() {
             SPEC
         ),
         [
-            "bench:22:1: late is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above buffer"
+            "bench:23:1: late is a formula bound below a fixture: a bench binds its formulas first, then its fixtures, so bind it above buffer"
         ]
     );
     assert_eq!(
         diagnostics(&format!("{BENCH}\nlate = 1\n"), SPEC),
-        ["bench:68:1: a formula is bound at the top of the file, above bench(...)"]
+        ["bench:70:1: a formula is bound at the top of the file, above bench(...)"]
     );
     assert_eq!(
         diagnostics(BENCH, &format!("{SPEC}\nlate = 1\n")),
@@ -133,7 +133,7 @@ fn the_top_binds_formulas_then_fixtures_then_one_call() {
         diagnostics(
             BENCH,
             &spec_of(
-                "x = fixture(drawing = \"\", ground = \"vss\", elements = {})\n",
+                "x = fixture(ground = \"vss\", elements = {\"DUT\": dut(at = (0, 0))})\n",
                 &[]
             )
         ),
@@ -249,7 +249,7 @@ fn a_formula_reads_the_words_and_the_formulas_above_it() {
             ),
             SPEC
         ),
-        ["bench:19:24: x is a formula, which has no fields: read it whole, as x"]
+        ["bench:8:24: x is a formula, which has no fields: read it whole, as x"]
     );
     // Of a spec, no measure, statistic or layout, which a test reads in
     // place, but the gradients that every spec assumes.
@@ -322,7 +322,7 @@ fn one_bare_name_means_one_thing_in_a_file() {
     assert_eq!(
         diagnostics(&bench_of("level = q(\"1 V\")\n\n", &[]), SPEC),
         [
-            "bench:25:19: level is a formula and a parameter of fixture biased: one bare name means one thing in a file, so name them apart"
+            "bench:26:19: level is a formula and a parameter of fixture biased: one bare name means one thing in a file, so name them apart"
         ]
     );
     // A test's measure and a formula, read in the test as its measure.
@@ -397,7 +397,7 @@ fn a_formula_is_read_somewhere() {
             SPEC
         ),
         [
-            "bench:56:13: open_loop_response has no parameter points: its parameters are output, source, start, stop and per_decade"
+            "bench:58:13: open_loop_response has no parameter points: its parameters are output, source, start, stop and per_decade"
         ]
     );
 }
@@ -409,11 +409,11 @@ fn each_use_is_of_its_formula_s_kind() {
         diagnostics(
             &bench_of(
                 "half = condition().vdd / 2\n\n",
-                &[("\"CL\": capacitor(r().load)", "\"CL\": capacitor(half)")]
+                &[("\"CL\": capacitor(r().load,", "\"CL\": capacitor(half,")]
             ),
             SPEC
         ),
-        ["bench:20:25: CL's capacitance is of dimension F, and this is in V"]
+        ["bench:9:25: CL's capacitance is of dimension F, and this is in V"]
     );
     // A number scales a statistic, as a Python spec's float does; a
     // quantity of 1 doesn't.
@@ -567,7 +567,7 @@ fn a_dimensioned_value_s_exponent_reads_no_computed_formula() {
     assert_eq!(
         raised("half = 1 / 2\n\n", "q(\"4 V^2\") ** half"),
         [
-            "bench:19:38: a dimensioned value's exponent is read exactly, as the fraction that its written numbers make, and a formula's computed value isn't: write the exponent in place, or bind a formula to a number alone"
+            "bench:8:38: a dimensioned value's exponent is read exactly, as the fraction that its written numbers make, and a formula's computed value isn't: write the exponent in place, or bind a formula to a number alone"
         ]
     );
     assert_eq!(raised("", "q(\"4 V^2\") ** (1 / 2)"), Vec::<String>::new());
@@ -637,10 +637,10 @@ fn an_integer_parameter_is_held_to_its_range_through_a_formula_of_a_constant() {
             "bench:{at}: per_decade is an int32, a whole number, not 20.5"
         )]
     };
-    assert_eq!(decades("", "20.5"), refusal("53:26"));
-    assert_eq!(decades("n = 20.5\n\n", "n"), refusal("55:26"));
-    assert_eq!(decades("n = 41 / 2\n\n", "n"), refusal("55:26"));
-    assert_eq!(decades("a = 41\nn = a / 2\n\n", "n"), refusal("56:26"));
+    assert_eq!(decades("", "20.5"), refusal("55:26"));
+    assert_eq!(decades("n = 20.5\n\n", "n"), refusal("57:26"));
+    assert_eq!(decades("n = 41 / 2\n\n", "n"), refusal("57:26"));
+    assert_eq!(decades("a = 41\nn = a / 2\n\n", "n"), refusal("58:26"));
     assert_eq!(decades("n = 10 * 2\n\n", "n"), Vec::<String>::new());
     // A formula that reads a parameter is no constant, held by the runner
     // where it binds it, as the parameter in place is.

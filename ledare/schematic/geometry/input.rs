@@ -1,5 +1,5 @@
 //! Caller-independent inputs, errors and part placement resolution for
-//! `schematic_geometry` (proposals/schematic_geometry.md, "The crate, and what
+//! `schematic_geometry` (proposals/done/schematic_geometry.md, "The crate, and what
 //! it shares").
 //!
 //! Neither `.schi` nor `.bench` syntax enters this crate: callers construct a

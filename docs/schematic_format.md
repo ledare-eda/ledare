@@ -12,7 +12,7 @@ how the format was built in
 [proposals/done/schematic_format.md](proposals/done/schematic_format.md), and
 the geometry representation and symbol system in
 [schematic_symbols.md](schematic_symbols.md) and
-[proposals/schematic_geometry.md](proposals/schematic_geometry.md).
+[proposals/done/schematic_geometry.md](proposals/done/schematic_geometry.md).
 
 Every drawn block is written so; `blocks/*/*.schi` lists them. Good examples are
 the inverter, [blocks/inverter](../blocks/inverter), the simplest; the buffer,

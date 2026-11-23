@@ -1,20 +1,19 @@
-//! Checks every geometry fixture's picture in a `.bench` file against a block's
+//! Checks every fixture's picture in a `.bench` file against a block's
 //! circuit (and optional symbol) and writes `<out-dir>/<fixture>.scene.binpb`
-//! for each geometry fixture (proposals/schematic_geometry.md, Step 7).
+//! for each fixture (proposals/done/schematic_geometry.md, Steps 7 & 9).
 //!
 //! ```text
 //! bench_scenes --bench=<file.bench> --circuit=<schematic_circuit.binpb>
 //!     [--symbol=<symbol.binpb>] --out-dir=<dir> [--name=<source_path>]
 //! ```
 //!
-//! Legacy ASCII `drawing` fixtures are skipped; if a bench contains only ASCII
-//! fixtures, `--out-dir` is created if absent, no scene files are written, and
-//! the tool exits 0. Input reading, validation, and encoding happen in memory
-//! before `--out-dir` is touched, so input or validation failures leave
-//! `--out-dir` untouched. Filesystem write failures can leave partial output,
-//! and existing files in `--out-dir` are not removed (including when a legacy
-//! ASCII-only bench writes zero scenes), so callers should pass a fresh empty
-//! directory for a clean output tree.
+//! If a bench contains zero fixtures, `--out-dir` is created if absent, no
+//! scene files are written, and the tool exits 0. Input reading, validation,
+//! and encoding happen in memory before `--out-dir` is touched, so input or
+//! validation failures leave `--out-dir` untouched. Filesystem write failures
+//! can leave partial output, and existing files in `--out-dir` are not
+//! removed, so callers should pass a fresh empty directory for a clean output
+//! tree.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -99,9 +98,6 @@ fn run() -> Result<bool, String> {
     let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
     let mut notes_to_print: Vec<String> = Vec::new();
     for fixture in &bench.fixtures {
-        if fixture.drawing.is_set() {
-            continue;
-        }
         match fixture_scene(fixture, name, &package, symbol.as_ref()) {
             Ok(resolved) => {
                 for note in &resolved.scene.notes {
