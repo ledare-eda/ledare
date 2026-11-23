@@ -4,6 +4,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
+load(":dependency_test.bzl", "judging_libraries")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
@@ -227,10 +228,41 @@ py_test(
 py_library(
     name = "listing",
     srcs = ["listing.py"],
+    tags = ["judges"],
     deps = [
         ":exceptions_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The libraries that hold a test's judging code, each tagged `judges`,
+# which no action's program may contain, and whose sources none may name
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"): every block's `name_judging_imports_test` holds it, and
+# //ledare/signoff:judging_imports_found_test that each of these carries
+# its tag (ledare/dependency_test.bzl). A new judging library is tagged
+# and listed here.
+judging_libraries(
+    name = "judges",
+    judges = [
+        ":listing",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:catalogue",
+        "//ledare/signoff:pool_reading",
+        "//ledare/signoff:reading",
+        "//ledare/signoff:table",
+        "//ledare/signoff/diode_bias:diode_bias_reading",
+        "//ledare/signoff/electromigration:report",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
+        "//ledare/signoff/hot_carriers:hot_carriers_reading",
+        "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/poly_currents:poly_currents_reading",
+        "//ledare/signoff/resistor_currents:resistor_currents_reading",
+        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/spec:reading",
+        "//ledare/spec:reading_extension",
+        "//ledare/spec:reading_rust",
     ],
 )
 

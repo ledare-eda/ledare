@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
@@ -60,6 +61,18 @@ ledare_block(
         ":schi_block_py_pb2",
         "//ledare/quantity",
     ],
+)
+
+# That the programs of a schematic's render, its rule's own and the same
+# for every block, contain no library tagged `judges`, a test's judging
+# code: every block's `name_judging_imports_test` leaves its schematic's
+# render out, which fails analysis for a variant of a block without a
+# schematic file (decisions/verification.md, "No action's program contains
+# a test's judging code").
+no_judging_test(
+    name = "schematic_render_judging_imports_test",
+    size = "small",
+    actions = [":stage_%s_schematic_render" % pdk for pdk in _PDKS],
 )
 
 # The block's file at other parameters, as a variant has its block's

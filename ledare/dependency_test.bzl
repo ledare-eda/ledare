@@ -1,8 +1,11 @@
-"""A test that programs don't carry a file in their runfiles, judged when
-the build is analysed: what keeps the sign-off file's messages out of the
-programs that draw and plan, which `ledare_block` and `ledare_variant`
-give every block (`name_signoff_imports_test`), and what keeps heavy
-libraries and the PDKs' files out of the programs that don't use them."""
+"""Tests that programs don't carry what they mustn't, judged when the build
+is analysed: that they don't carry a file in their runfiles, what keeps
+the sign-off file's messages out of the programs that draw and plan, which
+`ledare_block` and `ledare_variant` give every block
+(`name_signoff_imports_test`), and what keeps heavy libraries and the
+PDKs' files out of the programs that don't use them; and that no action's
+program contains a library tagged `judges`, a test's judging code
+(`name_judging_imports_test`)."""
 
 load(":users.bzl", "USERS")
 
@@ -111,6 +114,172 @@ no_dependency_test = rule(
         "programs": attr.label_list(mandatory = True),
         # Why none may carry them, which a failure prints.
         "why": attr.string(),
+    },
+    test = True,
+)
+
+# The tag of a library that holds a test's judging code, which no action's
+# program may contain (decisions/verification.md, "No action's program
+# contains a test's judging code"). A tag enters no action, so tagging a
+# library reruns nothing.
+JUDGES = "judges"
+
+JudgingInfo = provider(
+    doc = "The libraries tagged `judges` that a target depends on, and the judging libraries' sources that it names itself.",
+    fields = {
+        "found": "A dict from each such library's name, or a source's with its library's, to a path of targets' names from this target down to it, the library's or the source's last.",
+    },
+)
+
+_OwnInfo = provider(
+    doc = "Of a judging library of the inventory: whether it carries the tag, and its sources.",
+    fields = {
+        "sources": "Its `srcs`' names, with those of the tagged targets of its package that it is made of, as a PyO3 module's extension holds its Rust.",
+        "tagged": "Whether it is tagged `judges`.",
+    },
+)
+
+JudgesInfo = provider(
+    doc = "The inventory of the judging libraries (`judging_libraries`).",
+    fields = {
+        "sources": "A dict from each source's name to its library's.",
+        "untagged": "The names of the libraries of the inventory that aren't tagged `judges`.",
+    },
+)
+
+def _own_aspect_impl(target, ctx):
+    tagged = JUDGES in ctx.rule.attr.tags
+    sources = [_name(f.owner) for f in getattr(ctx.rule.files, "srcs", [])] if tagged else []
+    for attribute in ("deps", "extension"):
+        for part in _attribute_targets(getattr(ctx.rule.attr, attribute, None)):
+            if _OwnInfo in part and part.label.package == target.label.package:
+                sources += part[_OwnInfo].sources
+    return [_OwnInfo(sources = sources, tagged = tagged)]
+
+# A listed library's tag and its sources: its own `srcs`, and those of the
+# tagged targets of its package that it is made of through `deps` or a PyO3
+# module's `extension` (tools/pyo3/defs.bzl), which `pyo3_module` tags as
+# it tags the library.
+_own_aspect = aspect(
+    implementation = _own_aspect_impl,
+    attr_aspects = ["deps", "extension"],
+)
+
+def _judging_libraries_impl(ctx):
+    return [JudgesInfo(
+        sources = {
+            source: _name(judge.label)
+            for judge in ctx.attr.judges
+            for source in judge[_OwnInfo].sources
+        },
+        untagged = [_name(judge.label) for judge in ctx.attr.judges if not judge[_OwnInfo].tagged],
+    )]
+
+# The inventory of the libraries that hold a test's judging code, each of
+# which must carry the tag `judges` (`judging_imports_found_test` holds
+# it), so that a tag that goes missing fails a test; and whose sources no
+# action's program may name directly, as a `data` file, which the tag
+# doesn't mark (`_judging_aspect`). A new judging library is tagged and
+# listed here.
+judging_libraries = rule(
+    implementation = _judging_libraries_impl,
+    attrs = {
+        "judges": attr.label_list(mandatory = True, aspects = [_own_aspect]),
+    },
+)
+
+def _attribute_targets(value):
+    """The targets in an attribute's value: a target, or a list or dict of them."""
+    if type(value) == "Target":
+        return [value]
+    if type(value) == "list":
+        return [item for item in value if type(item) == "Target"]
+    if type(value) == "dict":
+        return [item for item in value.keys() + value.values() if type(item) == "Target"]
+    return []
+
+def _judging_aspect_impl(target, ctx):
+    name = _name(target.label)
+    sources = ctx.attr._judges[JudgesInfo].sources
+    found = {}
+    if JUDGES in getattr(ctx.rule.attr, "tags", []):
+        found[name] = [name]
+    for attribute in dir(ctx.rule.attr):
+        for dependency in _attribute_targets(getattr(ctx.rule.attr, attribute)):
+            if JudgingInfo in dependency:
+                for judge, path in dependency[JudgingInfo].found.items():
+                    if judge not in found:
+                        found[judge] = [name] + path
+                continue
+
+            # A judging library's own sources, or its parts', are found
+            # with it.
+            source = _name(dependency.label)
+            if source in sources and name not in found:
+                judge = "%s's source %s" % (sources[source], source)
+                if judge not in found:
+                    found[judge] = [name, source]
+    return [JudgingInfo(found = found)]
+
+# Follows every attribute, the implicit ones too, which hold the programs
+# of the rules' actions (their executables and tools), and through a
+# generated file to the rule that generates it, and collects the libraries
+# tagged `judges` that a target depends on, and the sources of the
+# inventory's judging libraries that it names itself, with a path to each.
+# It doesn't follow a rule's resolved toolchains: Ledare's own judging code
+# is in no toolchain.
+_judging_aspect = aspect(
+    implementation = _judging_aspect_impl,
+    attr_aspects = ["*"],
+    apply_to_generating_rules = True,
+    attrs = {
+        "_judges": attr.label(default = Label("//ledare:judges"), providers = [JudgesInfo]),
+    },
+)
+
+def _no_judging_test_impl(ctx):
+    problems = []
+    if ctx.attr.expected:
+        problems += [
+            "%s, of the inventory of judging libraries (//ledare:judges), isn't tagged %s" % (judge, JUDGES)
+            for judge in ctx.attr._judges[JudgesInfo].untagged
+        ]
+    for target in ctx.attr.actions:
+        found = target[JudgingInfo].found
+        if ctx.attr.expected and not found:
+            problems.append("%s depends on no library tagged %s, so the test can't tell" % (_name(target.label), JUDGES))
+        elif not ctx.attr.expected:
+            problems += [
+                "%s's actions' programs contain %s, a test's judging code: %s" % (_name(target.label), judge, " -> ".join(found[judge]))
+                for judge in sorted(found)
+            ]
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    lines = ["#!/bin/sh"]
+    for problem in problems:
+        lines.append("echo %s >&2" % _shell_quoted(problem))
+    if problems and not ctx.attr.expected:
+        lines.append("echo %s >&2" % _shell_quoted(
+            "No action's program may contain a test's judging code, so that an edit of how a test judges reruns its tests alone: what a check and its test share goes in a library that judges nothing (decisions/verification.md, \"No action's program contains a test's judging code\")",
+        ))
+    lines.append("exit %d" % (1 if problems else 0))
+    ctx.actions.write(script, "\n".join(lines) + "\n", is_executable = True)
+    return [DefaultInfo(executable = script)]
+
+# Passes when no target of `actions`, the targets whose rules make actions
+# (a block's layout, its renders and its checks' reports), depends through
+# any attribute, and so through no action's executable or tool, on a
+# library tagged `judges`, nor names a source of the inventory's judging
+# libraries; it names a path to each one found. With `expected`, when every
+# library of the inventory carries the tag, and every target depends on a
+# tagged library, so that a test of the test shows that the aspect finds
+# the tag. The verdict is taken at analysis, as `no_dependency_test`'s:
+# nothing of `actions` is built.
+no_judging_test = rule(
+    implementation = _no_judging_test_impl,
+    attrs = {
+        "actions": attr.label_list(mandatory = True, aspects = [_judging_aspect]),
+        "expected": attr.bool(),
+        "_judges": attr.label(default = Label("//ledare:judges"), providers = [JudgesInfo]),
     },
     test = True,
 )

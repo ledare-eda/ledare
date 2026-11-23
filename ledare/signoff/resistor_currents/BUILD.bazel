@@ -78,6 +78,7 @@ py_library(
 py_library(
     name = "resistor_currents_reading",
     srcs = ["resistor_currents_reading.py"],
+    tags = ["judges"],
     deps = [
         ":resistor_currents_report_py_pb2",
         "//ledare:listing",

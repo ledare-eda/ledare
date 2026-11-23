@@ -172,25 +172,38 @@ rows call (step 5 of proposals/done/signoff.md), a library of its own, brings it
 into no layout's; and on the PDK's sign-off file, by which it tells a hazard's
 rules, which no action's program loads but those of the checks that read it
 (pdks_and_tools.md, "A sign-off answer is in a file that only its readers load,
-..."). cquery finds no path from `//ledare/signoff/drc:drc`,
-`//ledare/signoff/lvs:lvs`, `//ledare/layout:extract`,
-`//ledare/signoff:report`, a block's `_symmetry_plan_tool`, `_matching_tool`,
-`_electromigration_plan_tool`, `_voltages_tool`, `_resistor_currents_tool`,
-`_preferred_resistor_currents_tool` or `_high_voltage_wells_tool`, a layout
-generator or a spec check's planner to `//ledare/signoff:reading`,
-`:answers_reading`, `//ledare/signoff/matching:matching_reading`,
-`//ledare/signoff/electromigration:report`, `//ledare/signoff:catalogue`,
-`//ledare/signoff/voltages:voltages_reading`,
-`//ledare/signoff/resistor_currents:resistor_currents_reading`,
-`//ledare/signoff/high_voltage_wells:high_voltage_wells_reading` or
-`//ledare/signoff:pool_reading`. *Rejected:* a test program per check (five
-programs for one way of reading a report); the judges in the actions' programs
-behind commands of their own, as they were (an edit of a judge reran every
-action of its check); the tests' programs on what measures, as
-signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
-electromigration check, and signoff/answers_reading.py on eda.py (each test
-loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
-report).
+..."). A library that holds a test's judging code, as a check's test's reader,
+the sign-off table's, `//ledare:listing` or the spec test's with its Rust, is
+tagged `judges` and listed in the inventory `//ledare:judges`, which a new one
+joins. Each block's `name_judging_imports_test`, judged at analysis, holds that
+none of its actions' programs contains a tagged library, nor names as a file of
+its own (a `data` file, say) a source of a listed library or of the tagged
+targets of its package that it is made of: an aspect follows every attribute of
+its layout's, its layout's render's, its checks' reports', its circuits' and its
+parameters' targets, and through a generated file to the rule that generates it,
+so through the executables and tools of the actions before them too, and names a
+path to each one that it finds (ledare/dependency_test.bzl, `no_judging_test`);
+a check's new tool is held with no edit of the test. A schematic's render, whose
+programs are its rule's own, is held once, on a fixture
+(`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as it
+fails analysis for a variant of a block without a schematic file.
+`//ledare/signoff:judging_imports_found_test` holds that every listed library
+carries the tag. The aspect doesn't follow a rule's resolved toolchains (the
+Python interpreter, the compilers, protobuf's), which hold none of Ledare's
+code, nor find a copy of a judging source made under another name; a judge in
+either would pass unseen. A tag enters no action, so tagging a library reruns
+nothing. *Rejected:* a test program per check (five programs for one way of
+reading a report); the judges in the actions' programs behind commands of their
+own, as they were (an edit of a judge reran every action of its check); the
+tests' programs on what measures, as signoff/reading.py was on
+signoff/symmetry/mirror.py, the simulator and the electromigration check, and
+signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
+gdstk, and held them in its runfiles, to read a report); a cquery that a merge
+request's author ran by hand, as it was (!281 broke the rule without a failure);
+a list of the actions' programs in the test (each check's new tool would need
+its edit, which nothing reminds its author of); the inventory alone, without the
+tag (a judging library's tag sits beside its comment, and the scan finds a
+tagged library that the inventory misses).
 
 **The tests of a layout's checks whose verdicts read the PDK's sign-off answers
 have a program of their own, which the other tests' doesn't contain.** The DRC
@@ -4547,12 +4560,14 @@ poly checks' report, with every net whose poly carries a DC current, each by its
 worst run, and the poly resistances at which the check meshed it.
 `HotCarriersReport` (signoff/hot_carriers/hot_carriers_report.proto) is of the
 form too, with every MOSFET at its class's least length, and how many are
-longer. *Rejected:* its findings in `SignoffReport` (an edit of that report by a
-step that builds another check, 5a's or 8's, would rerun every voltage action,
-and what the voltage test reads beside its findings is this check's alone: "A
-report is in a file that only its readers load"); the items that fall short and
-the worst alone (a listed item within its figure would read as one that names
-nothing).
+longer. The library that its test reads it with, `<check>_reading`, is tagged
+`judges` and joins `//ledare:judges` ("No action's program contains a test's
+judging code"). *Rejected:* its findings in `SignoffReport` (an edit of that
+report by a step that builds another check, 5a's or 8's, would rerun every
+voltage action, and what the voltage test reads beside its findings is this
+check's alone: "A report is in a file that only its readers load"); the items
+that fall short and the worst alone (a listed item within its figure would read
+as one that names nothing).
 
 ## The sign-off table
 

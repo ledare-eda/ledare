@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load(":heavy.bzl", "HEAVY", "MEASURING")
@@ -20,6 +20,7 @@ package(default_visibility = ["//ledare:users"])
 py_library(
     name = "reading",
     srcs = ["reading.py"],
+    tags = ["judges"],
     deps = [
         ":pool_reading",
         ":report_files",
@@ -50,6 +51,7 @@ py_library(
 py_library(
     name = "answers_reading",
     srcs = ["answers_reading.py"],
+    tags = ["judges"],
     deps = [
         ":catalogue",
         ":report_files",
@@ -163,6 +165,22 @@ no_dependency_test(
     ],
 )
 
+# That every library of the inventory of judging libraries (//ledare:judges)
+# carries the tag `judges`, which every block's `name_judging_imports_test`
+# holds no action's program to contain, and that the tests' programs are
+# found to contain tagged libraries, so that neither a tag that went
+# missing nor an aspect that finds none can pass those tests silently.
+no_judging_test(
+    name = "judging_imports_found_test",
+    size = "small",
+    actions = [
+        ":answers_reading_program",
+        ":reading_program",
+        "//ledare/spec:reading_program",
+    ],
+    expected = True,
+)
+
 # The checks' reports, each in a file of its own, which its check's action
 # and its readers load, so that a change to one reruns only its check's
 # actions and what reads it (decisions/verification.md, "A report is in a
@@ -244,6 +262,7 @@ py_proto_library(
 py_library(
     name = "catalogue",
     srcs = ["catalogue.py"],
+    tags = ["judges"],
     deps = [
         ":hazards",
         "//drc:decks_py_pb2",
@@ -395,6 +414,7 @@ py_test(
 py_library(
     name = "pool_reading",
     srcs = ["pool_reading.py"],
+    tags = ["judges"],
     deps = ["//ledare:listing"],
 )
 
@@ -836,6 +856,7 @@ py_test(
 py_library(
     name = "table",
     srcs = ["table.py"],
+    tags = ["judges"],
     deps = [
         ":answers_reading",
         ":catalogue",

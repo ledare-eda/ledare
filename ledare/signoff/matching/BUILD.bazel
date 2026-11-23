@@ -9,6 +9,7 @@ package(default_visibility = ["//ledare:users"])
 py_library(
     name = "matching_reading",
     srcs = ["matching_reading.py"],
+    tags = ["judges"],
     deps = [
         ":matching_rules",
         "//ledare:listing",
