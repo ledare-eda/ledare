@@ -1,20 +1,17 @@
 biased = fixture(
-    drawing = r"""
-   [a]
-    |
-    p
-    VA
-    n
-    |
-   [b]
-
-      DUT([a] [b])
-""",
     ground = "b",
     elements = {
-        "DUT": dut(),
-        "VA": vsource(q("1 V"), doc = "1 V across the resistor."),
+        "DUT": dut(at = (6, 10)),
+        "VA": vsource(q("1 V"), at = (14, 13), doc = "1 V across the resistor."),
     },
+    wires = [
+        wire("a", ["DUT.a", "VA.p"]),
+    ],
+    labels = [
+        label("a", at = (11, 10), side = "top"),
+        label("b", at = "DUT.b"),
+        label("b", at = "VA.n"),
+    ],
     doc = "The resistor, from a to b, its body's net, with 1 V across it.",
 )
 

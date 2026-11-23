@@ -2,23 +2,24 @@ half = condition().vdd / 2
 edge = q("20e-12 s")
 
 midway = fixture(
-    drawing = r"""
-   [vdd]     [a]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VA": vsource(half),
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(half, at = (4, 16)),
     },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = """
         Its input at half the supply, the formula half, each element in the order in which `_midway`
         adds it.
@@ -27,42 +28,32 @@ midway = fixture(
 
 held = fixture(
     parameters = [level := parameter("V")],
-    drawing = r"""
-   [vdd]     [a]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VA": vsource(level),
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(level, at = (4, 16)),
     },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = "Its input at `level`.",
 )
 
 pulsed = fixture(
-    drawing = r"""
-   [vdd]     [a]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(
             q("0 V"),
             transient = pulse(
@@ -74,8 +65,21 @@ pulsed = fixture(
                 width = q("5e-9 s") - edge,
                 period = q("10e-9 s"),
             ),
+            at = (4, 16),
         ),
     },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = """
         Its input pulsed from ground to the supply every 10 ns, a quarter into each period, its
         edges the formula edge, which only the pulse reads.
@@ -83,21 +87,10 @@ pulsed = fixture(
 )
 
 stepped = fixture(
-    drawing = r"""
-   [vdd]     [a]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(
             q("0 V"),
             transient = pwl(
@@ -107,8 +100,21 @@ stepped = fixture(
                     (q("2.5e-9 s") + edge, condition().vdd),
                 ],
             ),
+            at = (4, 16),
         ),
     },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = """
         Its input stepped from ground to the supply at 2.5 ns, over the formula edge, a piecewise
         linear waveform's points.
@@ -116,28 +122,11 @@ stepped = fixture(
 )
 
 driven = fixture(
-    drawing = r"""
-   [vdd]    [asource]
-     |        |
-     p        p
-    VDD       VA
-     n        n
-     |        |
-   [vss]    [vss]
-
-      XDRIVER(a y [vdd] [vss])
-              | |
-              | *---[a]
-              |
-              [asource]
-
-      DUT([a] [y] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "XDRIVER": driver(dut()),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (32, 12)),
+        "XDRIVER": driver(dut(), at = (18, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(
             q("0 V"),
             transient = pulse(
@@ -149,8 +138,25 @@ driven = fixture(
                 width = q("5e-9 s") - edge,
                 period = q("10e-9 s"),
             ),
+            at = (4, 18),
         ),
     },
+    wires = [
+        wire("asource", ["VA.p", "XDRIVER.a"]),
+        wire("a", ["XDRIVER.y", "DUT.a"]),
+    ],
+    labels = [
+        label("asource", at = (10, 12), side = "top"),
+        label("a", at = (25, 12), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = "Its input driven by copies of itself, which the pulse drives.",
 )
 

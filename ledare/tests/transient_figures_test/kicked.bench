@@ -2,20 +2,9 @@ period = q("2e-9 s")
 edge = 0.01 * period
 
 kicked = fixture(
-    drawing = r"""
-   [g]
-    |
-    p
-    VG
-    n
-    |
-   [b]
-
-      DUT([b] [g])
-""",
     ground = "b",
     elements = {
-        "DUT": dut(),
+        "DUT": dut(at = (16, 8)),
         "VG": vsource(
             q("0 V"),
             transient = pulse(
@@ -27,8 +16,17 @@ kicked = fixture(
                 width = 0.2 * period - edge,
                 period = period,
             ),
+            at = (4, 12),
         ),
     },
+    wires = [
+        wire("g", ["VG.p", "DUT.g"]),
+    ],
+    labels = [
+        label("g", at = (9, 8), side = "top"),
+        label("b", at = "VG.n"),
+        label("b", at = "DUT.b"),
+    ],
     doc = """
         The gate driven from 0 to 0.1 V past the condition's supply for a fifth of each period of 2
         ns, each edge a hundredth of it.

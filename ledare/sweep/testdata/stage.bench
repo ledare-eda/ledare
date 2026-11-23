@@ -1,20 +1,23 @@
 biased = fixture(
-    drawing = r"""
-   [b]
-    |
-    p
-  IBIAS
-    n
-    |
-   [a]
-
-      DUT([a] [b])
-""",
     ground = "b",
     elements = {
-        "DUT": dut(),
-        "IBIAS": isource(q("1e-6 A"), doc = "The bias, into the stage's diode."),
+        "DUT": dut(at = (6, 10)),
+        "IBIAS": isource(
+            q("1e-6 A"),
+            at = (16, 12),
+            flip = True,
+            turn = 180,
+            doc = "The bias, into the stage's diode.",
+        ),
     },
+    wires = [
+        wire("a", ["DUT.a", "IBIAS.n"]),
+        wire("b", ["DUT.b", x(12), y(15), "IBIAS.p"]),
+    ],
+    labels = [
+        label("a", at = (12, 9), side = "top"),
+        label("b", at = (14, 15)),
+    ],
     doc = "The stage biased by a current into its diode.",
 )
 
