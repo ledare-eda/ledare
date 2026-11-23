@@ -8,10 +8,9 @@ When a step is done, remove it here; git keeps the list's history.
 
 A step here leaves Ledare's code smaller, in one place rather than two, or
 harder to misuse, and adds nothing that an author or a maintainer must learn: no
-syntax, no parameter, no tool, no report and no check. One step adds a test, A9,
-which replaces a check that is run by hand today. A cleanup that turns out to
-need any of the others isn't this proposal's: stop, remove the step, and say why
-in the merge request.
+syntax, no parameter, no tool, no report and no check. A cleanup that turns out
+to need any of them isn't this proposal's: stop, remove the step, and say why in
+the merge request.
 
 None of these is urgent, and none fixes a wrong result. They are worth doing
 because each is small and has a clear end.
@@ -40,41 +39,10 @@ The groups are by what a step reruns, as that is what a step costs:
 | Group | Steps | How to run it |
 | -- | -- | -- |
 | [A](#a-steps-that-stand-alone) | Each reruns tests, or one check's reports | Any order, in parallel, a merge request each |
-| [B](#b-one-rerun-of-every-blocks-python-actions) | Each reruns every block's layout or planning actions, with the same bytes out | One merge request, a commit a step, so that main pays the rerun once |
-| [C](#c-one-rerun-of-every-layouts-checks) | The cells' bytes change and the metal doesn't | One merge request, as B |
+| [C](#c-one-rerun-of-every-layouts-checks) | The cells' bytes change and the metal doesn't | One merge request, a commit a step, so that main pays the rerun once |
 | [D](#d-one-at-a-time) | A layout or a figure may move | One at a time, a merge request each |
 
 ## A. Steps that stand alone
-
-- **A1. One helper for a test's fragment of a circuit.** A fixture that needs
-  only devices builds a module whose every net is a port, which switches the
-  floating-gate check off. `devices` in ledare/layout/rows/testing.py does it
-  and says why; 16 other places write the same list of ports inline, as
-  `netlist.build(name, [inout(net) for net in netlist.nets])`: nine in
-  signoff/matching/matching_test.py, three in layout/fingers_test.py, two in
-  signoff/fixtures.py, and one each in signoff/passive_units_test.py and
-  layout/cell_rows_test.py. There a reader can't tell a fragment from a fixture
-  that is meant to meet the rule. *Step:* a named helper in a testing module of
-  ledare/schematic that builds the fragment and says why, which they all call.
-
-- **A2. Judging a voltage report twice gives the same answer.**
-  `voltages_reading.as_taken_issues` sets an overridden estimate's items'
-  figure, ratio and `over` on the report that it is given, `own_figures` clears
-  `over`, and `known_problems` marks what each entry accepts.
-  `table.voltages_lines` judges a copy for that reason, and any other caller
-  that compares two listings must copy too. *Step:* the measured `over` is kept
-  apart from the judged one, so that the passes are idempotent and the copy
-  goes. It reruns the tests that carry the checks' reading program, every
-  block's, and no action.
-
-- **A3. The conformance test measures voltages through the check's own
-  function.** signoff/conformance_test.py calls `supply_findings`,
-  `terminal_findings` and `transient_findings` on its fixture's devices (line
-  700), as `measure_target` in signoff/voltages/voltages.py calls them on a
-  block's, so a change of what they take edits both. *Step:* one function in
-  voltages.py that measures devices from readings at given conditions, which
-  `measure_target` calls after it reads the pool, and the test with its
-  fixture's readings. It reruns the voltage reports, with the same bytes.
 
 - **A7. The sweep's workers: `spawn`, and a default from the machine.**
   ledare/sweep/sweep.py forks its workers (`get_context("fork")`), and Python
@@ -86,94 +54,6 @@ The groups are by what a step reruns, as that is what a step costs:
   *Step:* every worker's state comes with its task, the context is "spawn", with
   its start's cost measured; and the workers default to the CPUs that the
   variants at once leave.
-
-- **A8. A size-variants golden keeps an error's first paragraph.** The goldens
-  in framework_tests/golden (`*_size_variants_golden.txtpb`) keep each refused
-  variant's error in full, with the placement's listing. So a change of a
-  message's wording moves them with every hash the same: 30 entries of nine
-  goldens at !230. *Step:* the golden keeps what can't hold, the error's first
-  paragraph, and leaves the listing out.
-
-- **A9. A test holds that no action's program contains judging code.**
-  decisions/verification.md's "No action's program contains a test's judging
-  code" is held by a cquery that a merge request's author runs by hand, and !281
-  broke it without a failure. *Step:* an analysis test over the actions'
-  programs, with an aspect that collects their dependencies and fails on any
-  library tagged `judges`. No library carries the tag today.
-
-## B. One rerun of every block's Python actions
-
-Each step edits a file that the layout generators or the pools' planners load,
-so each alone would rerun every block's layout or planning actions. Their
-outputs should be the same bytes, so nothing after them reruns and nothing
-simulates. The steps touch different files: several agents can each write one,
-on one branch.
-
-- **B1. `variant_origin` loses its `variant` flag.** ledare/parameters.py, line
-  422\. It was for `parameters_library`'s parameters at other sizes, which is
-  gone, and neither caller (requirements.py, merged_parameters.py) passes it.
-
-- **B2. A block's spec is built from its references in one place.** `_import`,
-  which imports a generator or a spec class by `module:name`, is written in
-  sweep/sweep.py, signoff/pool.py, signoff/symmetry/check.py,
-  signoff/electromigration/main.py, signoff/hot_carriers/hot_carriers_main.py
-  and layout/generate.py; the electromigration program adds `_spec_class` and
-  `_spec`, which parse the parameters, build the schematic and read the
-  requirements, as the others do their own way. *Step:* one module that builds a
-  block's spec from its references and files, which each calls.
-
-- **B3. One spatial index and one union-find.** layout/connectivity.py's
-  `_Index` and `_Sets`, with which `Layout.finish` finds shorts and opens, and
-  signoff/electromigration/shapes.py's `Index` and `Sets` are the same
-  structures, rectangles by the squares of a grid and disjoint sets over
-  indices. They differ in small ways: `near` gives a set in one and a sorted
-  list in the other, and the sets have a size in one and grow in the other.
-  circuit/floating.py has a third `_Sets`. *Step:* one module in ledare/layout
-  that both import, and floating.py's too if `ledare/circuit` may depend on
-  where it goes.
-
-- **B4. A finger carries its source's and drain's diffusion.**
-  layout/fingers.py's `Finger` gives its channel and the side that its source is
-  on. The electromigration check, which puts each finger's current into its
-  source's and drain's diffusion, finds those shapes again (`entering._beside`),
-  and must recognise them as the fingers' own code does. *Step:* the finger
-  carries the two shapes, and `entering._beside` goes.
-
-- **B5. `measure_entering` is two functions.**
-  signoff/electromigration/measure.py records the check's DC states and its
-  activities in one function, component by component, and two merge requests
-  that each changed one of them conflicted in it (!254, !255). *Step:* a
-  function for a DC state's figures and one for an activity's, each taking a
-  component's solutions.
-
-- **B6. A check's program run by hand keeps the thread caps.** .bazelrc caps
-  BLAS and OpenMP to one thread for tests, and the report actions get the caps
-  from their environment, but a check's program run with `bazel run` took up to
-  31 threads on a shared machine (!271). Only ledare/sweep/main.py hands its
-  command line to `threads.run`. *Step:* the checks' and their tests' main
-  modules do too.
-
-- **B7. The layout writer doesn't carry the netlister.** layout/dummies.py
-  imports `ledare.sim.netlister` to write a layout's schematic SPICE, so every
-  layout action carries the Monte Carlo netlister, and ledare/ledare.bzl gives
-  every block's code `//ledare/sim:simulator`, its Python layout generator's too
-  (`_FRAMEWORK_DEPS`, line 49). *Step:* the sample dealing moves out of the
-  writer's dependencies, and the generators that don't simulate lose the
-  simulator.
-
-- **B8. `Furthest` states its tolerance.** The tap distance's search gives a
-  ceiling up to `TOLERANCE_NM` above a row's furthest point (layout/taps/taps.py
-  and its mirror in taps.rs). A slack taken whole from it failed the same
-  measure again by 1 to 3 nm (!291), and decisions/rows.md now leaves the
-  tolerance in each reach by hand. *Step:* `Furthest` carries its tolerance
-  beside its value, so that whoever derives a slack from it reads both.
-
-- **B9. One function gives a name in the flat netlist.** `_flat_name` is written
-  twice, in signoff/electromigration/entering.py from a path and a name and in
-  layout/places.py from a finger; both apply `names.inside` over the path's
-  instances. *Step:* one function in layout/names.py, which both call. The
-  reports keep naming a net inside a child by its path, `XC/M1.d`, which reads
-  better than the flat netlist's `XXC.M1.d`.
 
 ## C. One rerun of every layout's checks
 
@@ -221,13 +101,6 @@ of its own, which says what moved.
   passive row beside another row gets smaller. The old entry's other half, one
   NDMY over capacitor rows nearer than their space, is a feature and not this
   step's.
-
-- **D4. Mirror images' vias are thinned together.** `contact_cuts` in
-  layout/routing/lowering/cuts.rs drops a via's furthest cuts until its metal
-  keeps its space from what stands beside it. Two vias drawn as mirror images
-  with unlike neighbours would keep unlike counts, which only the symmetry test
-  would find. *Step:* the vias of a correspondence are thinned to the count that
-  both keep. No layout has such a pair today, so none should move.
 
 - **D5. The electromigration check's two thresholds agree.** `FLOOR`, 1 pA
   (signoff/electromigration/entering.py), says when a device draws current, and
