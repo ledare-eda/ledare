@@ -774,7 +774,7 @@ pub fn native_offsets(
     built: &[Stacked],
     gaps: &[i64],
 ) -> Result<Vec<i64>> {
-    Ok(native_offsets_abutting(tech, least_rows, built, gaps, &[])?.0)
+    Ok(native_offsets_abutting(tech, least_rows, built, gaps, &[], &[])?.0)
 }
 
 /// The rows' offsets as [`native_offsets`] places them, but two rows of
@@ -791,13 +791,18 @@ pub fn native_offsets(
 /// metal exported there; across a gap that a lowering may widen, they
 /// would stand apart by less than the rules ask, which that promise
 /// doesn't hold, so they keep the rules between their shapes there, as
-/// they do anywhere else.
+/// they do anywhere else. Two passive rows across a gap that `merged`
+/// marks (by gap, bottom up; none where it holds no more), of one
+/// `exclude_fill`, keep no space between their fill exclusions, which the
+/// layout merges over the gap between them, as cells of one keep none
+/// (`Cells::fills`).
 pub fn native_offsets_abutting(
     tech: &Tech,
     least_rows: LeastRows,
     built: &[Stacked],
     gaps: &[i64],
     pinned: &[bool],
+    merged: &[bool],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
     if gaps.len() as i128 != built.len() as i128 - 1 {
         return Err(Error::value(
@@ -884,7 +889,8 @@ pub fn native_offsets_abutting(
                 gap = gap.max(cells).max(tap_array_gap(tech, of(a), of(b))?);
             }
             _ => {
-                let passive = passive_gap(tech, of(a), of(b))?;
+                let fills = merged.get(i - 1).copied().unwrap_or(false);
+                let passive = passive_gap(tech, of(a), of(b), fills)?;
                 gap = gap.max(passive).max(tap_array_gap(tech, of(a), of(b))?);
             }
         }
@@ -1115,6 +1121,7 @@ pub fn least_apart(
     built: &[Stacked],
     placed: &[i64],
     abutted: &[bool],
+    merged: &[bool],
 ) -> Result<Vec<i64>> {
     if beyond_neighbours(built) || abutted.contains(&true) {
         return Ok(placed.windows(2).map(|w| w[1] - w[0]).collect());
@@ -1122,7 +1129,7 @@ pub fn least_apart(
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let offsets = native_offsets(tech, least_rows, built, &gaps)?;
+    let offsets = native_offsets_abutting(tech, least_rows, built, &gaps, &[], merged)?.0;
     Ok(offsets.windows(2).map(|w| w[1] - w[0]).collect())
 }
 
@@ -1243,15 +1250,24 @@ fn tap_array_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
 /// The least gap between row `a` and row `b` above it, one of them or both
 /// passive rows: the rules between their shapes, with a row of transistors'
 /// or taps' implant and well as far as they reach past its diffusion
-/// ([`reaching`]), on every layer that has a rule; and the passive rows'
-/// clearances, which the other's shapes keep from their bounding boxes.
-fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
+/// ([`reaching`]), on every layer that has a rule, but none between the
+/// PDK's fill exclusions where `merged`, two passive rows of one
+/// `exclude_fill`, whose exclusions the layout merges; and the passive
+/// rows' clearances, which the other's shapes keep from their bounding
+/// boxes.
+fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>, merged: bool) -> Result<i64> {
     let (lower, upper) = (
         stacked_shapes(tech, a, None)?,
         stacked_shapes(tech, b, None)?,
     );
     let (a_top, b_bottom) = (top(a)?, bottom(b)?);
-    let space = |tech: &Tech, la: &str, lb: &str| Ok(spacing::layer_space(tech, la, lb)?);
+    let fill = &tech.pdk().layout.fill_exclusion;
+    let space = |tech: &Tech, la: &str, lb: &str| {
+        if merged && la == fill && lb == fill {
+            return Ok(0);
+        }
+        Ok(spacing::layer_space(tech, la, lb)?)
+    };
     let gap = rules_gap(tech, &lower, a_top, &upper, b_bottom, &space)?;
     drawings_clear(gap, a, b, &lower, &upper)
 }

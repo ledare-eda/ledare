@@ -37,6 +37,8 @@ rust_library(
         "correspondences.rs",
         "correspondences_tests.rs",
         "describe.rs",
+        "feet.rs",
+        "feet_tests.rs",
         "frames.rs",
         "frames_tests.rs",
         "handles.rs",

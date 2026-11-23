@@ -42,8 +42,10 @@ ALLOWED_MODULES = (
     # and from their procedural layout, which parents place, the blocks
     # whose schematics are scripts and those whose schematics are drawn
     # schematics' files, whose specs read their parameters' messages, the
-    # filter of passives that its rows turn, and the block cut into
-    # subcells, whose schematic reads its parameters' message.
+    # filter of passives that its rows turn, the block cut into subcells,
+    # whose schematic reads its parameters' message, and the rows of
+    # capacitor units, whose schematics read their parameters' message.
+    "ledare.tests.capacitor_units_test",
     "ledare.tests.chain_fixture",
     "ledare.tests.passives_fixture",
     "ledare.tests.estimates_test",

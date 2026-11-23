@@ -68,23 +68,37 @@ fn tap(name: &str, net: &str) -> Native {
 /// `rows` placed on `pdk` as one frame, of [`capacitors`] and no
 /// transistor, `vss` the module's ground.
 fn placed(pdk: &str, rows: &[Native]) -> std::result::Result<Placement, Failure> {
+    placed_grouped(pdk, rows, &[])
+}
+
+/// `rows` placed as [`placed`] places them, the devices of each of
+/// `fill_groups` of one `exclude_fill`.
+fn placed_grouped(
+    pdk: &str,
+    rows: &[Native],
+    fill_groups: &[Vec<String>],
+) -> std::result::Result<Placement, Failure> {
+    let none = BTreeMap::new();
     placed_among(
         pdk,
         rows,
+        &none,
         &BTreeMap::new(),
         &BTreeMap::new(),
-        &BTreeMap::new(),
+        fill_groups,
     )
 }
 
 /// `rows` placed as [`placed`] places them, rows of cells placing
-/// `instances`, drawn as `cells`, of `modules`.
+/// `instances`, drawn as `cells`, of `modules`, the members of each of
+/// `fill_groups` of one `exclude_fill`.
 fn placed_among(
     pdk: &str,
     rows: &[Native],
     instances: &BTreeMap<String, circuit_rust_proto::ledare::Instance>,
     cells: &BTreeMap<String, cell_rust_proto::ledare::Library>,
     modules: &BTreeMap<String, circuit_rust_proto::ledare::Module>,
+    fill_groups: &[Vec<String>],
 ) -> std::result::Result<Placement, Failure> {
     let tech = tech(pdk);
     let found = capacitors(&tech);
@@ -107,7 +121,7 @@ fn placed_among(
         current: &[],
         single: &[],
         rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
-        fill_groups: &[],
+        fill_groups,
     };
     native::place(&given, rows, &[], None, &[], &[])
 }
@@ -600,7 +614,7 @@ fn a_tie_beside_rows_of_cells_spans_them_whatever_passive_row_stands_by() {
     for pdk in PDKS {
         let cells = libraries(pdk);
         let rail = |rows: &[Native]| -> (Rect, Rect) {
-            let found = placed_among(pdk, rows, &instances, &cells, &modules).expect("placed");
+            let found = placed_among(pdk, rows, &instances, &cells, &modules, &[]).expect("placed");
             let row = |name: &str| {
                 found
                     .rows
@@ -624,4 +638,30 @@ fn a_tie_beside_rows_of_cells_spans_them_whatever_passive_row_stands_by() {
             "{pdk} {alone} {stages}"
         );
     }
+}
+
+#[test]
+fn rows_of_one_exclude_fill_keep_no_space_between_their_fill_exclusions() {
+    // On gf180mcuD each unit's bottom plate carries its own NDMY, 20 um
+    // apart from another's; two rows of units that one `exclude_fill`
+    // names, which the layout merges, stand the plate's space apart, with
+    // their least gap, which a lowering reads, alike.
+    let rows = [
+        Native::CapacitorUnits(units("upper", "C1 C1", "down", &[])),
+        Native::CapacitorUnits(units("lower", "C2 C2", "down", &[])),
+    ];
+    // The upper row's exclusions over its plates, from its feet up by the
+    // leg, 0.46 um, and the lower row's top: 20 um apart, less the leg.
+    let apart = |found: &Placement| found.rows[0].envelope.y0 - found.rows[1].envelope.y1;
+    let alone = placed_grouped("gf180mcuD", &rows, &[]).expect("placed");
+    assert!(apart(&alone) >= 20000 - 460, "{}", apart(&alone));
+    let group = vec!["C1".to_string(), "C2".to_string()];
+    let merged = placed_grouped("gf180mcuD", &rows, &[group]).expect("placed");
+    assert!(apart(&merged) < 5000, "{}", apart(&merged));
+    assert!(apart(&merged) >= 1200, "{}", apart(&merged));
+    // The least that a lowering reads, between the rows' offsets, as placed.
+    assert_eq!(
+        merged.least,
+        [merged.rows[0].offset - merged.rows[1].offset]
+    );
 }

@@ -1,0 +1,35 @@
+// The parameters of Ledare's fixtures of rows of capacitor units drawn by a
+// script (units.stk.star): the units' size, each row's pattern and turn,
+// and the channel between the rows.
+
+edition = "2023";
+
+package ledare.tests.capacitor_units_test;
+
+import "ledare/units.proto";
+
+message UnitsParameters {
+  // Each unit's top plate's width, along x as its row draws it upright, and
+  // its length, along y.
+  ledare.Length unit_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length unit_length = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The upper row's pattern and the lower row's, a capacitor of the
+  // schematic or "-" at each place, left to right.
+  string upper = 3;
+  string lower = 4;
+  // The turn of every unit of the upper row and of the lower row,
+  // counterclockwise, 90, 180 or 270, or 0 for none.
+  int32 upper_turn = 5;
+  int32 lower_turn = 6;
+  // The gap between the rows, the upper row's channel, pinned, as an array
+  // whose members stand in the two rows in unequal shares pins it; unset
+  // where the lowering derives it.
+  ledare.Length channel = 7;
+  // Of the channels, for the reproducer of a defect of the lowering's
+  // (turned_two_x_check_test.py): the axis of two cuts at each of their
+  // vias, the stubs' and the drops' to the columns, "two_x" or "two_y", ""
+  // for the lowering's choice; and the stubs' width, unset for their
+  // layer's least.
+  string channel_cuts = 8;
+  ledare.Length stub_width = 9;
+}

@@ -1,0 +1,49 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "turned"
+
+# A fixture of the rows of capacitor units, which simulates nothing: every
+# check that reads the electromigration check's pool follows this opt-out.
+unchecked {
+  check: "electromigration"
+  why: "a fixture of rows of capacitor units, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "drops"
+  why: "a fixture of rows of capacitor units, which simulates nothing: its spec "
+       "declares no DC state, at which their plates' wiring would drop anything"
+}
+
+# What two rows of four turned units don't hold of a precise group, which the
+# fixture tests that the matching test reads, turned, not that it meets.
+known_violation {
+  check: "matching"
+  why: "four units in two rows of two, with no dummy unit around them"
+  item { name: "CA/CB: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the channel between the rows holds two tracks and their pads the "
+       "plate's space from both rows, past Ledare's 5 um tolerance"
+  item { name: "CA/CB: compactness" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the units are gf180mcuD's least MIM length, as small as a fixture of "
+       "rows of units can be"
+  item { name: "CA/CB: non-minimum size" }
+}
+
+known_violation {
+  check: "symmetry"
+  why: "each capacitor's units couple to top through their own rows' and "
+       "tracks' places, which a fixture of two rows doesn't balance"
+  item { name: "CA/CB: same coupling" }
+}

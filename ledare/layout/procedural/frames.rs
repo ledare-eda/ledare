@@ -30,12 +30,12 @@ use crate::words::layout_call;
 /// What a list of rows holds, as `place_rows`' and `frame`'s refusals say
 /// it.
 pub(crate) const ROWS: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, \
-                               `capacitors(...)` or `cells(...)`";
+                               `capacitors(...)`, `capacitor_units(...)` or `cells(...)`";
 
 /// What `place_rows`' list holds, as its refusals say it.
 const PLACED: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, \
-                      `capacitors(...)` or `cells(...)`, or a list of frames, each of \
-                      `frame(...)`";
+                      `capacitors(...)`, `capacitor_units(...)` or `cells(...)`, or a list of \
+                      frames, each of `frame(...)`";
 
 /// What a list of gaps holds.
 pub(crate) const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exact_gap(...)`";

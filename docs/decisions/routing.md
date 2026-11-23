@@ -2218,15 +2218,16 @@ every m3 shape of a cell that draws a top plate, it parted the DAC comparator's
 arrays' two top-plate columns on sky130A, which its meet puts 0.97 um apart, by
 1.2 um, where KLayout holds capm.2b_a from the plate itself. Two cells that one
 `exclude_fill` groups, a diagram's statement that the rows' declarations carry
-(`Declarations.fill_groups`, its rows of cells' instances), keep no space
-between two fill markers on one layer, the PDK's fill exclusion and its stated
-fill exclusions (gf180mcuD's NDMY and PMNDMY, sky130A's waffle drops), each
-within the areas that its cell states, the shapes of the PDK's first stated fill
-exclusion, as `fill_exclusion.stated_areas` reads a placed block's, side by side
-and one above the other (`instances::fill_tags`, `beside_cells`,
-`Cells::fills`): `Layout.exclude_fill` draws the PDK's fill exclusions over the
-box of each cluster of a statement's members' stated areas, an area or a cluster
-joining another whose box stands nearer than the fill exclusion's space
+(`Declarations.fill_groups`, its rows of cells' instances, and a script's
+passive rows' devices beside them), keep no space between two fill markers on
+one layer, the PDK's fill exclusion and its stated fill exclusions (gf180mcuD's
+NDMY and PMNDMY, sky130A's waffle drops), each within the areas that its cell
+states, the shapes of the PDK's first stated fill exclusion, as
+`fill_exclusion.stated_areas` reads a placed block's, side by side and one above
+the other (`instances::fill_tags`, `beside_cells`, `Cells::fills`):
+`Layout.exclude_fill` draws the PDK's fill exclusions over the box of each
+cluster of a statement's members' stated areas, an area or a cluster joining
+another whose box stands nearer than the fill exclusion's space
 (layout_library.md, "A block states where the foundry's fill is kept out, ..."),
 so that two such markers nearer than the space have their areas nearer too, of
 one cluster, and the statement draws its box, which covers both. `finish` checks
@@ -10557,6 +10558,67 @@ which statements and tests name); refusing two terminals whose windows overlap
 across, as the pictures' `expand` refused a picture's (it would refuse
 collections that the lowering draws, where the places stand apart); orders
 between such vias, added for the script (above).
+
+**A row of capacitor units is a script's word, `capacitor_units`, which no
+diagram writes yet; a script's `exclude_fill` takes its rows, every row of a
+capacitor's units, and the host holds each stub from a unit's foot to a via that
+one order holds beyond the row's bound, the two next to each other in it,
+refusing a via, an access or a collector on a foot.** An array's rows are
+computed, how many there are, what each holds and how many tracks each channel
+has following from its bits, which a diagram's text of fixed rows can't say (the
+user's decision 3 of proposals/expressivity_gaps.md, under stick_hierarchy.md's
+decision 06 that arrays and buses are a script's); the rows' declaration is the
+format's, so a diagram's word waits for the first block with a fixed array of
+units drawn from a diagram, its trigger. `exclude_fill` names rows of cells and
+passive rows, each declared before it, and gives `Layout.exclude_fill` a passive
+row's devices, each capacitor once however many of its rows hold its units;
+`place_rows` refuses one that names a row of a capacitor's units and not every
+other row taken that holds one, as the capacitor is one member, whole. The rows'
+placement keeps no fill exclusion's space between two neighbouring passive rows
+of one `exclude_fill` (stacking.rs's `passive_gap`, by the statement's group of
+their devices, `Declarations.fill_groups`), as it keeps none between two cells
+of one: without it, gf180mcuD's NDMY held two rows of units 20 um apart, where
+the statement merges their exclusions over the channel. The centroid guard
+counts a unit row's places of each capacitor, whatever their turn (procedural/
+centroids.rs), so an array whose members stand in two rows in unequal shares
+pins the channel between them, as the two-bit fixture does. A stub from a foot
+(`<row>.<capacitor>.b.<k>`) ends at a via, or at a point where a via stands
+whose stack takes the bottom plates' metal, at an end or within it, that one
+order holds beyond the row's bound on the legs' side (procedural/feet.rs): an
+order that names the row's bound and, next to it, the via or a segment that ends
+at the via or at the point that it stands at, that orders their shapes with
+their pads (no `own`), from the top down, the via below the bound where the legs
+leave down and above it where they leave up, on every layer or on the bottom
+plates'; refused after the run, at the stub, saying which it misses: no order, a
+reversed one, one across, one of other layers alone, an `own` one, one with
+things between the bound and the via; and a stub that ends where no via stands
+whose stack takes the plates' metal. The two stand next to each other as the
+lowering holds apart only an order's neighbours, each two by the space of the
+metal that both stand on (routing/lowering/graph_rows.rs): a shield between
+them, on other metal, holds nothing on the plates', nor do two orders that reach
+the via through a third thing. A via at a foot, and an access or a collector
+that escapes from one, are refused at their calls: a pad on the foot stands
+within the plate's space, as the proposal's first probe's did. The lowering
+takes a pad and the plate that its stub joins as one conductor, and its last
+proof keeps no space between a route's shape and a netless bound that the shape
+overlaps (routing/lowering/ proofs.rs), so the order is what holds the pad; the
+probe on a placed row (rows/capacitor_units_check_test.py) found that the
+lowering completed that order itself where none or one of the tracks' metal
+alone held it, on those graphs alone, as it completes any object's space, and
+refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's two
+bits of an array and its units 5 um by 8 um turned a quarter, through DRC, LVS
+and the matching test on both PDKs, beside the turned rows unalike, which the
+rows refuse. *Rejected:* a diagram's word now (no block needs a fixed array, and
+the words are Stick's front end's and expansion's); the stub's check in the
+lowering, its proof holding a pad off its own plate (the lowering takes the two
+as one conductor, and a request names no foot); an access or a collector from a
+foot (its via is the lowering's to place, at no thing that an order names before
+the run); an order that reaches the via through other things (above), and the
+chain of its neighbours checked pair by pair and metal by metal to hold the
+plate's space (the neighbours are simpler, and no fixture needs a chain); every
+unit of a capacitor in one `exclude_fill` row by row, as two statements (a
+capacitor is one member of one statement, which `Layout.exclude_fill` takes
+whole).
 
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,

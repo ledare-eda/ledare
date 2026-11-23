@@ -572,6 +572,7 @@ _PROTO_MODULES = {
     "ledare.spec.quantiles_pb2": "//ledare/spec:quantiles_py_pb2",
     "ledare.spec.spec_report_pb2": "//ledare/spec:spec_report_py_pb2",
     "ledare.sweep.sweep_pb2": "//ledare/sweep:sweep_py_pb2",
+    "ledare.tests.capacitor_units_test.units_pb2": "//ledare/tests/capacitor_units_test:units_py_pb2",
     "ledare.tests.estimates_test.parent_pb2": "//ledare/tests/estimates_test:parent_py_pb2",
     "ledare.tests.estimates_test.transistor_pb2": "//ledare/tests/estimates_test:transistor_py_pb2",
     "ledare.tests.known_failure_test.mismatched_parent_pb2": "//ledare/tests/known_failure_test:mismatched_parent_py_pb2",

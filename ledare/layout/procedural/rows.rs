@@ -1,7 +1,8 @@
 //! The rows' words and their placement, as `#[starlark_module]` functions
 //! (proposals/done/procedural_layouts.md, "The rows and their placement"):
 //! Stick's words for a row, `row`, `rail`, `resistors` and `capacitors`,
-//! each named first, and its gap statements, `least_gap` and `exact_gap`,
+//! and the rows' `capacitor_units`, which no diagram writes yet, each
+//! named first, and its gap statements, `least_gap` and `exact_gap`,
 //! each giving a value that states nothing until `place_rows` takes it; and
 //! `place_rows`, once, which places the rows and gives them. A row of cells
 //! and the statements of rows of cells, `meet` and `exclude_fill`, are
@@ -36,7 +37,8 @@ use procedural_host::{
     Call, Keywords, bool_of, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{
-    self as declared, Capacitors, CellRow, Half, Item, Meet, Pins, Resistors, Taps, Transistors,
+    self as declared, CapacitorUnits, Capacitors, CellRow, Half, Item, Meet, Pins, Resistors, Taps,
+    Transistors,
 };
 use rows::messages::{gap_message, meet_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
@@ -614,6 +616,70 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         )
     }
 
+    /// A row of capacitor units named `name`, of `pattern`, left to right,
+    /// a capacitor of the schematic at each place, of which it draws one
+    /// unit, or `-`, an empty place; each unit's leg leaving it `legs`,
+    /// "down" or "up", towards its channel; and `turned` its capacitors'
+    /// turns, counterclockwise, 90, 180 or 270, every unit of one about its
+    /// own centre, its leg on the row's side, as Stick's `turned` says
+    /// (docs/layout.md, "Rows of capacitor units").
+    fn capacitor_units<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] pattern: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "capacitor_units")?;
+        row_before_placement(&call, "capacitor_units")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "capacitor_units", &keywords, &["legs", "turned"])?;
+        let turned = match keywords.given("turned") {
+            None => Vec::new(),
+            Some(value) => turns(&call, value)?,
+        };
+        let name = new_row_name(&call, name)?;
+        let text = str_of(
+            &call,
+            "pattern",
+            pattern,
+            "a row's units, a str, a capacitor or \"-\" at each place, as \"C1 C2 - C1\"",
+        )?;
+        let Some(legs) = keywords.given("legs") else {
+            return Err(call.fail("`capacitor_units` takes `legs = `, which is left out"));
+        };
+        let legs = Given::from(str_of(
+            &call,
+            "legs",
+            legs,
+            "\"down\" or \"up\", the side that the units' legs leave them from",
+        )?);
+        let named = Given::Str(name.clone());
+        let places = declared::capacitor_units(text, &legs).map_err(|wrong| {
+            refused(
+                &call,
+                &declared::capacitor_units_call(text, &named, &legs),
+                wrong,
+            )
+        })?;
+        let found = CapacitorUnits {
+            places,
+            name: named,
+            legs,
+            turned,
+            source: Some(source(&call)),
+        };
+        declared::check_capacitor_units(&found)
+            .map_err(|wrong| refused(&call, &declared::capacitor_units_repr(&found), wrong))?;
+        declare(
+            call,
+            "capacitor_units",
+            name,
+            Native::CapacitorUnits(found),
+            None,
+            eval,
+        )
+    }
+
     /// A gap at least `nm` nm between the neighbouring rows named `a` and
     /// `b`; none where `nm` is None.
     fn least_gap<'v>(
@@ -875,7 +941,11 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 source: Some(format!("{}:{}", inputs.file(), call.line(&meet.place))),
             }));
         }
-        // The rows of cells whose fill exclusions merge, each of its list.
+        // The rows whose fill exclusions merge, each of its list, and of
+        // each capacitor whose units a row that it names holds, every row
+        // taken that holds one, as `Layout.exclude_fill` takes a capacitor
+        // whole; a group of its members each, which the placement keeps no
+        // fill marker's space within.
         let mut fill_groups = Vec::new();
         for fill in &recorder.fills {
             if let Some(missing) = fill
@@ -887,6 +957,26 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     &fill.place,
                     format!("`exclude_fill` names `{missing}`, which is no row of {lists}"),
                 ));
+            }
+            for (name, _, native) in &all_rows {
+                let Native::CapacitorUnits(units) = native else {
+                    continue;
+                };
+                if fill.rows.contains(name) {
+                    continue;
+                }
+                if let Some(capacitor) =
+                    units.names().into_iter().find(|c| fill.members.contains(c))
+                {
+                    return Err(call.host.fail(
+                        &fill.place,
+                        format!(
+                            "`exclude_fill` names a row that holds units of {capacitor}, and not \
+                             `{name}`, which holds others: name every row that holds a \
+                             capacitor's units, as the capacitor is one member, whole"
+                        ),
+                    ));
+                }
             }
             fill_groups.push(message::FillGroup {
                 instances: fill.members.clone(),

@@ -1,0 +1,175 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_testonly = True)
+
+# Ledare's fixtures of rows of capacitor units drawn by a script
+# (docs/proposals/expressivity_gaps.md, step 3): units.stk.star draws two
+# rows of units over a tie, a channel below each, on both PDKs, through DRC,
+# LVS and the matching test; two bits of an array, and units 5 um by 8 um
+# turned a quarter, beside the same rows unalike, which the rows refuse.
+
+proto_library(
+    name = "units_proto",
+    srcs = ["units.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "units_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":units_proto"],
+)
+
+# The descriptors of the fixtures' messages and the condition's, which their
+# spec of data is checked against (docs/bench_format.md).
+descriptor_set(
+    name = "units_descriptors",
+    deps = [
+        ":units_proto",
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Two bits of an array and its dummy LSB, C0 and CD of a unit each and C1 of
+# two, 5 um square: C1 and CD's units over C0 and C1's, so that C0's and
+# CD's stand in one row each, in unequal shares, and the channel between the
+# rows is pinned (two_bit.py).
+ledare_block(
+    name = "two_bit",
+    srcs = ["two_bit.py"],
+    exceptions = "two_bit_exceptions.txtpb",
+    generator = "two_bit:two_bit",
+    layout = "units.stk.star",
+    parameters = {
+        "gf180mcuD": {
+            "channel": {"nm": 4800},
+            "lower": "C0 C1",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+        "sky130A": {
+            "channel": {"nm": 3460},
+            "lower": "C0 C1",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+    },
+    spec = spec_of_data(
+        bench = "units.bench",
+        descriptors = ":units_descriptors",
+        parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "units.spec",
+        types = [],
+    ),
+    deps = [":units_py_pb2"],
+)
+
+# CA and CB, two units each, 5 um wide and 8 um long, every unit turned 90:
+# CA and CB over CB and CA, alike in each row, so that the lowering derives
+# the channel (turned.py).
+ledare_block(
+    name = "turned",
+    srcs = ["turned.py"],
+    exceptions = "turned_exceptions.txtpb",
+    generator = "turned:turned",
+    layout = "units.stk.star",
+    parameters = {pdk: {
+        "lower": "CB CA",
+        "lower_turn": 90,
+        "unit_length": {"um": 8},
+        "unit_width": {"um": 5},
+        "upper": "CA CB",
+        "upper_turn": 90,
+    } for pdk in ("gf180mcuD", "sky130A")},
+    spec = spec_of_data(
+        bench = "units.bench",
+        descriptors = ":units_descriptors",
+        parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "units.spec",
+        types = [],
+    ),
+    deps = [":units_py_pb2"],
+)
+
+# The turned fixture's twin, its lower row's units upright, drawn in the
+# test's process: the rows' placement refuses it, as LVS compares one width
+# and one length of a capacitor's units (turned_twin_test.py). Small: the
+# host's run alone, which refuses it.
+py_test(
+    name = "turned_twin_test",
+    size = "small",
+    srcs = ["turned_twin_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--descriptors=$(rlocationpath :turned_parameters_descriptors)",
+        "--script=$(rlocationpath units.stk.star)",
+    ],
+    data = [
+        "units.stk.star",
+        ":turned_parameters_descriptors",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    deps = [
+        ":turned",
+        ":units_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:errors",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A reproducer of a defect of the lowering's, the Stick thread's to fix (its
+# !1109's hold of a MIM capacitor's bottom plate as its decks grow it): the
+# turned fixture on gf180mcuD with two cuts across x at every via of its
+# channels, the stubs' and the drops', whose stubs' vias' pads the lowering
+# stands 1.14 um below the feet, where DRC finds MIMTM.1 four times; at the
+# stubs' least width and at the leg's alike (turned_two_x_check_test.py).
+# Manual, so that `bazel test //...` skips it while the defect stands: it
+# fails until the fix, which it then holds. Medium: two drawings and two
+# DRC runs of gf180mcuD's decks.
+py_test(
+    name = "turned_two_x_check_test",
+    size = "medium",
+    srcs = ["turned_two_x_check_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--descriptors=$(rlocationpath :turned_parameters_descriptors)",
+        "--script=$(rlocationpath units.stk.star)",
+    ],
+    data = [
+        "units.stk.star",
+        ":turned_parameters_descriptors",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":turned",
+        ":units_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:cells",
+        "//ledare/layout:gds",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_verification",
+        "//ledare/signoff/drc:drc_check",
+        "@rules_python//python/runfiles",
+    ],
+)

@@ -863,8 +863,9 @@ each place of its pattern it draws one unit of the schematic's capacitor named
 there, as `Layout.capacitor_unit` draws one, a top plate on a bottom plate of
 its own, with the PDK's markers and its own fill exclusion, and nothing at a
 `-`, for an array whose units are dealt over a grid, as a common centroid's are.
-A script writes it (proposals/expressivity_gaps.md, step 3); a diagram has no
-word for it yet:
+A script writes it
+([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)); a
+diagram has no word for it yet:
 
 ```python
 upper = capacitor_units("C1 CD", name="upper", legs="down")
@@ -916,7 +917,13 @@ foot = native.row(lower).terminal("C1", "b.0")  # the leg's foot, kind "terminal
   it swapped.
 - On gf180mcuD each unit's bottom plate keeps its own fill exclusion, which
   `finish` refuses within 20 µm of another unmerged (DE.4), as it refuses
-  `capacitor_unit`'s: the rows merge none unasked.
+  `capacitor_unit`'s: the rows merge none unasked. A script's `exclude_fill` of
+  the rows merges them, and the rows' placement keeps no fill exclusion's space
+  between two neighbouring passive rows of one `exclude_fill`
+  ([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)).
+- A script leaves each foot by a stub to a via that an order holds beyond the
+  row's bound; the host refuses a via on a foot, and a stub that no such order
+  holds.
 
 ### Rows of cells
 

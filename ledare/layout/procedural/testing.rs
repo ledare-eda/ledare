@@ -165,6 +165,60 @@ pub(crate) fn matched_dac_outcome(text: &str) -> String {
     rendered(text, &matched_dac_inputs(text))
 }
 
+/// The inputs of `text` with the fixtures' inputs, their circuit given
+/// capacitors of units on gf180mcuD's MIM: CU and CV, 5 um square, two
+/// units each, from bias to inp and to inn, a matched group that asks for
+/// a common centroid, and CL, 5 um wide and 8 um long, two units, from bias
+/// to tail.
+pub(crate) fn units_inputs(text: &str) -> Inputs {
+    use buffa::EnumValue;
+    use circuit_rust_proto::ledare::{
+        Device, Intent, MatchGroup, PdkCapacitor, device, intent, match_group, module,
+    };
+    let mut package = package();
+    let fixture = (package.modules.iter_mut())
+        .find(|m| m.name == "fixture")
+        .expect("the fixture's module");
+    let Some(module::Body::Netlist(netlist)) = &mut fixture.body else {
+        panic!("the fixture's netlist");
+    };
+    for (name, b, length) in [
+        ("CU", "inp", 5000),
+        ("CV", "inn", 5000),
+        ("CL", "tail", 8000),
+    ] {
+        netlist.devices.push(Device {
+            name: name.into(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: "bias".into(),
+                b: b.into(),
+                cell: "cap_mim_2f0fF".into(),
+                device_class: "mim".into(),
+                width_nm: 5000,
+                length_nm: length,
+                multiplier: 2,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: vec!["CU".into(), "CV".into()],
+            geometry: vec![EnumValue::from(match_group::Geometry::COMMON_CENTROID)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    Inputs::new(NAME, text.to_string(), parameters(), package, pdk()).expect("the inputs")
+}
+
+/// What `text` gives with the inputs of capacitors of units
+/// (`units_inputs`), as `outcome` gives it.
+pub(crate) fn units_outcome(text: &str) -> String {
+    rendered(text, &units_inputs(text))
+}
+
 /// What `text` gives with `inputs`, as `outcome` gives it.
 fn rendered(text: &str, inputs: &Inputs) -> String {
     match run(inputs) {

@@ -16,7 +16,7 @@ use placed::Align;
 use placed::centroids::{self, Mover, Placement, Uncentred};
 use placed_rust_proto::ledare::rows::{align, gap};
 use procedural_host::Diagnostic;
-use rows::declarations::CellRow;
+use rows::declarations::{CellRow, EMPTY_PLACE};
 use rows::native::Native;
 use statements::Stated;
 
@@ -111,17 +111,24 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         return Vec::new();
     }
     // Each placed row's places of each device: a row of transistors', as
-    // its pattern holds them.
+    // its pattern holds them, and a row of capacitor units', a capacitor's
+    // units, whatever their turn.
     let places: Vec<BTreeMap<String, i64>> = names
         .iter()
         .map(|name| {
             let mut counts = BTreeMap::new();
-            if let Some(Native::Cell(CellRow::Transistors(row))) =
-                recorder.row(name).map(|d| &d.row)
-            {
-                for device in row.names() {
-                    *counts.entry(device.clone()).or_insert(0) += 1;
+            match recorder.row(name).map(|d| &d.row) {
+                Some(Native::Cell(CellRow::Transistors(row))) => {
+                    for device in row.names() {
+                        *counts.entry(device.clone()).or_insert(0) += 1;
+                    }
                 }
+                Some(Native::CapacitorUnits(row)) => {
+                    for place in row.places.iter().filter(|p| *p != EMPTY_PLACE) {
+                        *counts.entry(place.clone()).or_insert(0) += 1;
+                    }
+                }
+                _ => {}
             }
             counts
         })
