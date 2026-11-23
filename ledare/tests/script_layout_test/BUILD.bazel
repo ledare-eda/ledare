@@ -846,6 +846,74 @@ ledare_block(
     deps = [":drawn_py_pb2"],
 )
 
+# paired, its row of cells written as a list of its cells, `"|"` its axis
+# (paired_list.stk.star; procedural_layouts.md, "Rows of cells"): a list
+# writes what a pattern writes, through the drawing, DRC and LVS, the form
+# of a row with an axis that a list takes, of the schematic's instances
+# alone, as a subcell stands in no row with one.
+ledare_block(
+    name = "paired_list",
+    srcs = [
+        "paired_list.py",
+    ],
+    children = {"drawn": ":drawn"},
+    exceptions = "exceptions.txtpb",
+    generator = "paired_list:paired_list",
+    layout = "paired_list.stk.star",
+    parameters = {
+        pdk: {"single_cuts": [{
+            "nets": [
+                "in",
+                "out",
+                "vss",
+            ],
+            "why": _PAIRED_CUTS,
+        }]}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    spec = spec_of_data(
+        bench = "paired.bench",
+        descriptors = ":paired_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "paired.spec",
+        types = [],
+    ),
+    deps = [":paired_py_pb2"],
+)
+
+# Ledare's fixture of a script's subcells side by side in one row of cells,
+# beside an instance (sliced_row.stk.star; procedural_layouts.md,
+# "Subcells"): sliced's three calls of `slice(i)` in one row, the middle one
+# mirrored, and X3, the block drawn from its own script, whose cells the
+# build gives the script's actions, at the row's right, their grounds'
+# pins joined on m4. A subcell without an axis of its own, which draws no
+# member of a pair, stands among other cells as a placed block's cell does.
+ledare_block(
+    name = "sliced_row",
+    srcs = [
+        "sliced_row.py",
+    ],
+    children = {"drawn": ":drawn"},
+    exceptions = "exceptions.txtpb",
+    generator = "sliced_row:sliced_row",
+    layout = "sliced_row.stk.star",
+    parameters = {
+        pdk: {}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    spec = spec_of_data(
+        bench = "paired.bench",
+        descriptors = ":paired_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "sliced_row.spec",
+        types = [],
+    ),
+    subcell_depth = 2,
+    deps = [":paired_py_pb2"],
+)
+
 # Each block drawn in the test's process, as a sweep draws it, each level's
 # subcells first, the deepest first, and then the block (`ScriptLayout`,
 # `drawn_with_subcells`), at the depth that its reference gives; and its
@@ -860,7 +928,7 @@ ledare_block(
             "sky130A",
         ],
     )
-    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter", "sliced")
+    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "paired_list", "quarter", "sliced", "sliced_row")
 ]
 
 [
@@ -882,7 +950,7 @@ ledare_block(
             "@rules_python//python/runfiles",
         ],
     )
-    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "quarter", "sliced")
+    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "paired_list", "quarter", "sliced", "sliced_row")
 ]
 
 # What drawn_nested's `name` returns of its script: its depth of 2, which

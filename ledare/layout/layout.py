@@ -767,12 +767,39 @@ class _RowCell:
     bbox: Rect
 
 
-# Why a subcell stands alone in its row, in the rows' crate's words
+# Why a subcell with an axis of its own, or one that draws a member of a pair
+# of the schematic's, stands alone in its row, in the rows' crate's words
 # (`instances::ALONE`).
 _SUBCELL_ALONE = (
-    "stands among other cells of the row: a subcell stands alone in its row, as "
-    "its call is its row's whole pattern, so that its axis stands on the row's"
+    "stands among other cells of the row: a subcell with an axis of its own, or "
+    "one that draws a member of a pair of the schematic's, stands alone in its "
+    "row, its call the row's whole pattern, as the row's centring would move its "
+    "axis off the row's, or its place against the block's axis, on which the "
+    "pair's symmetry rests"
 )
+
+
+def _stands_alone(part: part_pb2.Part, module: circuit_pb2.Module) -> bool:
+    """Whether the subcell of ``part`` stands alone in its row of cells, as
+    the rows' crate decides it (`instances::Subcell::alone`): where its part
+    has an axis of its own, which the row's centring among other cells would
+    move off the row's, or where it draws a member of a pair that ``module``
+    declares, symmetric or mirrored, whose place against the block's axis its
+    row keeps."""
+    if part.axis:
+        return True
+    owned = {*part.devices, *part.instances}
+    for intent in module.netlist.intents:
+        kind = intent.WhichOneof("kind")
+        if kind == "symmetry":
+            pair = (intent.symmetry.a, intent.symmetry.b)
+        elif kind == "mirrored":
+            pair = (intent.mirrored.a, intent.mirrored.b)
+        else:
+            continue
+        if owned.intersection(pair):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -1749,14 +1776,20 @@ class Layout:
         which the request carries, every one, wherever a row of cells is, as
         `place_rows` carries every subcell that it is given."""
         modules = {i.name: i.module for i in self.schematic.module.netlist.instances}
-        subcells = {s.part.name for s in self.subcells}
+        alone = {
+            s.part.name
+            for s in self.subcells
+            if _stands_alone(s.part, self.schematic.module)
+        }
         found: dict[str, ChildCell] = {}
         for cells in rows:
             if isinstance(cells, Instances):
-                # A subcell stands alone in its row (stick_format.md,
-                # "Subcells"), so that its own axis stands on the row's, as
-                # the rows' placement refuses it otherwise.
-                among = [n for n in cells.names if n in subcells]
+                # A subcell with an axis of its own, or one that draws a
+                # member of a pair, stands alone in its row (stick_format.md,
+                # "Subcells"), so that its own axis, or its place against the
+                # block's, stands on the row's, as the rows' placement
+                # refuses it otherwise; any other stands among its cells.
+                among = [n for n in cells.names if n in alone]
                 if among and len(cells.names) > 1:
                     raise LayoutError(
                         f"{self.schematic.name}: "

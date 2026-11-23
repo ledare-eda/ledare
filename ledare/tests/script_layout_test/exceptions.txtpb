@@ -14,6 +14,8 @@ target: "cut_across"
 target: "drawn_nested_flat"
 target: "quarter"
 target: "sliced"
+target: "sliced_row"
+target: "paired_list"
 
 unchecked {
   check: "electromigration"
@@ -75,15 +77,17 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "sliced"
+  target: "sliced_row"
   why: "a fixture whose subject isn't the butted taps"
   item { name: "M0" }
-  item { name: "M1" }
+  item { name: "M1" target: "sliced" }
   item { name: "M2" }
 }
 
 guideline_decline {
   check: "redundant_cuts"
   target: "paired"
+  target: "paired_list"
   why: "a via lands on each of the children's pin columns, a via's pad wide"
   item { name: "in: via3" at_most: 4 }
   item { name: "out: via3" at_most: 4 }

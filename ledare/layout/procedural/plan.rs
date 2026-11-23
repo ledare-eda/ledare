@@ -65,6 +65,10 @@ struct Cut {
     callees: BTreeMap<String, Called>,
     /// Its own call, a subcell's; None for the block's own layout.
     called: Option<Called>,
+    /// Its rows of cells that place subcells among other cells, each the
+    /// subcells' names at its row's word: a subcell there stands where the
+    /// row's centring puts it, so its axis is none of the cut's.
+    among: Vec<cuts::Among<Place>>,
     /// The nets of its rows of taps' rails.
     rails: BTreeSet<String>,
     /// The devices of its rows of transistors, which a statement of the
@@ -589,9 +593,15 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
             })
             .collect(),
     };
-    let refused: Vec<Diagnostic> = tree
-        .check_planned(cuts::Words::Script)
-        .into_iter()
+    // The rows of cells that place subcells among other cells, the block's
+    // own layout's and each subcell's: a subcell there has no axis of its
+    // own and draws no member of a pair (`Tree::among_refused`).
+    let among: Vec<cuts::Among<Place>> = (block.among.iter())
+        .chain(order.iter().flat_map(|name| &cuts[*name].among))
+        .cloned()
+        .collect();
+    let refused: Vec<Diagnostic> = (tree.check_planned(cuts::Words::Script).into_iter())
+        .chain(tree.among_refused(&among))
         .map(|refusal| Diagnostic::at(&refusal.at, refusal.message))
         .collect();
     if !refused.is_empty() {
@@ -657,6 +667,7 @@ fn cut_of(
         calls: Vec::new(),
         callees: BTreeMap::new(),
         called,
+        among: Vec::new(),
         rails: BTreeSet::new(),
         transistors: BTreeSet::new(),
         axis: false,
@@ -683,8 +694,11 @@ fn cut_of(
                 cut.axis |= r.right.is_some();
             }
             Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
-            Native::Instances(cells) => match &row.subcell {
-                Some(called) => {
+            Native::Instances(cells) => {
+                // Its cells, the subcells among them each a call of the
+                // cut's, the rest the schematic's instances.
+                let names = cells.names();
+                for called in &row.subcells {
                     cut.calls.push(cuts::Call {
                         subcell: called.name.clone(),
                         at: place.clone(),
@@ -694,11 +708,18 @@ fn cut_of(
                     });
                     cut.callees.insert(called.name.clone(), called.clone());
                 }
-                None => {
-                    cut.instances.extend(items(cells.names()));
-                    cut.axis |= cells.right.is_some();
+                if names.len() > 1 && !row.subcells.is_empty() {
+                    cut.among.push(cuts::Among {
+                        subcells: row.subcells.iter().map(|c| c.name.clone()).collect(),
+                        at: place.clone(),
+                    });
                 }
-            },
+                let others = names
+                    .into_iter()
+                    .filter(|n| !row.subcells.iter().any(|c| c.name == *n));
+                cut.instances.extend(items(others.collect()));
+                cut.axis |= cells.right.is_some();
+            }
             Native::Other(_) => {}
         }
     }
@@ -842,8 +863,10 @@ fn parts_of(
             devices.extend(callee.devices.iter().cloned());
             instances.extend(callee.instances.iter().cloned());
             joined.extend(callee.ports.iter().cloned());
-            // A callee with an axis, turned no quarter, stands on its row's.
-            axis |= callee.axis && call.turn % 180 == 0;
+            // A callee with an axis, turned no quarter, stands on its row's,
+            // alone in it: among other cells, the plan refuses it.
+            let alone = !cut.among.iter().any(|a| a.subcells.contains(&call.subcell));
+            axis |= callee.axis && call.turn % 180 == 0 && alone;
         }
         for list in [&mut devices, &mut instances, &mut subcells] {
             list.sort();

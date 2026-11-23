@@ -169,7 +169,7 @@ pub(crate) fn declare<'v>(
             ring,
             place: call.place,
             taken: false,
-            subcell: None,
+            subcells: Vec::new(),
         });
         recorder.rows.len() - 1
     };

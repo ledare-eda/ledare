@@ -351,15 +351,14 @@ fn subcells_of(
             },
         );
         cells.insert(top, library);
+        let owns = |n: &String| part.devices.contains(n) || part.instances.contains(n);
         found.insert(
             name,
             Subcell {
                 ports: part.ports.iter().cloned().collect(),
                 axis: part.axis,
-                paired: declared.iter().any(|(a, b)| {
-                    let owns = |n: &String| part.devices.contains(n) || part.instances.contains(n);
-                    owns(a) && owns(b)
-                }),
+                paired: declared.iter().any(|(a, b)| owns(a) && owns(b)),
+                member: declared.iter().any(|(a, b)| owns(a) || owns(b)),
             },
         );
     }

@@ -152,8 +152,8 @@ fn path_blocks(devices: &[String]) -> Vec<String> {
 
 /// The instances that the rows of cells of `recorder`, a run of the script
 /// of `inputs`, place: those of each row of cells that `place_rows` took,
-/// and of a row that places a subcell, those that the subcell owns, its own
-/// rows of cells' and its callees', at every level, as its part holds them,
+/// and of each subcell among a row's cells, those that the subcell owns, its
+/// own rows of cells' and its callees', at every level, as its part holds them,
 /// as Stick's front end reads a diagram's (parts.rs, `placed`): a subcell is
 /// transparent, and a block that it places stands at its own path in the
 /// cell of the layout that places the subcell.
@@ -163,15 +163,19 @@ fn placed_instances(recorder: &Recorder, inputs: &Inputs) -> BTreeSet<String> {
         let rows::native::Native::Instances(cells) = &row.row else {
             continue;
         };
-        match &row.subcell {
-            Some(subcell) => found.extend(
-                inputs
-                    .subcell(&subcell.name)
-                    .and_then(|s| s.part.as_option())
-                    .map(|part| part.instances.clone())
-                    .unwrap_or_default(),
-            ),
-            None => found.extend(cells.names()),
+        for cell in cells.names() {
+            match row.subcells.iter().find(|s| s.name == cell) {
+                Some(subcell) => found.extend(
+                    inputs
+                        .subcell(&subcell.name)
+                        .and_then(|s| s.part.as_option())
+                        .map(|part| part.instances.clone())
+                        .unwrap_or_default(),
+                ),
+                None => {
+                    found.insert(cell);
+                }
+            }
         }
     }
     found
