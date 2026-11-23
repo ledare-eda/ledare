@@ -148,8 +148,8 @@ fn main() -> ExitCode {
         if name == "ota"
             && let Some(ref dir) = png_out
         {
-            // Zoomed crop of the OTA core (M1/M2/M3/M4 + diode connection + bulk elbows).
-            let zoom_win = GridWindow::new(7.5, 4.5, 28.5, 20.0).expect("valid zoom window");
+            // Zoomed crop of the OTA core (shared vdd rail, M3/M4, M1/M2, diode loop, and tail).
+            let zoom_win = GridWindow::new(10.0, 2.2, 25.5, 17.8).expect("valid zoom window");
             let png_zoom = render_scene_to_png(
                 &scene,
                 &PngOptions {

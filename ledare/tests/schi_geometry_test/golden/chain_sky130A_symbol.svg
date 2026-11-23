@@ -33,6 +33,7 @@
     .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .ta-start { text-anchor: start; }
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }

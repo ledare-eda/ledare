@@ -9,7 +9,7 @@ use crate::coords::{Direction, GridBox, GridPoint};
 use crate::input::{
     ConnectivityInput, ConnectivityPart, DeviceKind, EntryKind, LabelAt, LabelInput, PairInput,
     PairKind, PartInput, PartKind, PinRef, PortAt, PortDirection, PortInput, PortRole, SceneInput,
-    Track, WireInput, WireStep, part_places, resolve_wire_places,
+    Track, WireInput, WireStep, part_places, resolve_wire_places, scene_part_places,
 };
 use crate::scene::{resolve, resolve_connectivity};
 use crate::symbols::{SymbolPinSpec, drawn};
@@ -130,6 +130,7 @@ fn base_inverter() -> SceneInput {
         absent_parts: BTreeMap::new(),
         ground_net: None,
         check_nets_rule: true,
+        sizes_in_um: false,
     }
 }
 
@@ -772,9 +773,10 @@ fn refuses_overlapping_or_too_close_symbols_and_flags() {
 
     // 2. Part box touching another part's text_room
     let mut s = base_inverter();
-    // Put a third transistor right next to MP's text_room (13,4)..(17,8): box at x=17..20 (at=(19,6)) touches text_room at x=17!
-    let mut m3 = dev("M3", DeviceKind::Pmos, (19, 6));
-    m3.flip = false; // box (17, 4)..(20, 8) touches MP text_room (13, 4)..(17, 8)!
+    // MP (implicit-bulk 3t) has text_room (12,4)..(15,8); put M3 at (17,6) so
+    // M3's box (15,4)..(17,8) touches MP's text_room at x=15!
+    let mut m3 = dev("M3", DeviceKind::Pmos, (17, 6));
+    m3.flip = false;
     s.parts.push(m3);
     s.labels.push(pin_label("vdd", "M3", "s"));
     s.labels.push(pin_label("vdd", "M3", "b"));
@@ -785,8 +787,8 @@ fn refuses_overlapping_or_too_close_symbols_and_flags() {
 
     // 3. Flag box colliding with part text_room
     let mut s = base_inverter();
-    // Move flag `y` to (17, 8) -> extends right (17,7)..(19,9), touches MP text_room (13,4)..(17,8)!
-    s.ports[1].at = Some(PortAt::Point(GridPoint::new(17, 8)));
+    // Move flag `y` to (15, 8) -> extends right (15,7)..(17,9), touches MP text_room (12,4)..(15,8)!
+    s.ports[1].at = Some(PortAt::Point(GridPoint::new(15, 8)));
     s.wires[3] = wire(
         "y",
         vec![
@@ -1270,15 +1272,17 @@ fn style_note_four_way_junction() {
 
 #[test]
 fn style_note_text_over_wire_and_text_overflow() {
-    // 1. Wire passing through part's text_room (MP text_room is (13,4)..(17,8), pass wire along y=6?
-    // MP.b is at (13,6), MP.box ends at x=13, so a wire along x=15 from y=2 to y=10 enters MP's text_room interior!).
+    // 1. Wire passing through part's text bounds: MP (implicit-bulk 3t) has
+    //    text_room (12,4)..(15,8); with size "2/0.5" (5 chars), text spans
+    //    x = 12.28..13.63, so a wire along x=13 hits MP's text.
     let mut s = base_inverter();
-    s.ports[1].at = Some(PortAt::Point(GridPoint::new(15, 2)));
+    s.parts[0].size_text = "2/0.5".to_string();
+    s.ports[1].at = Some(PortAt::Point(GridPoint::new(13, 2)));
     s.wires[3] = wire(
         "y",
         vec![
             WireStep::Port("y".into()),
-            WireStep::Track(Track::X(15)),
+            WireStep::Track(Track::X(13)),
             WireStep::Track(Track::Y(10)),
             WireStep::Track(Track::X(12)),
         ],
@@ -1292,15 +1296,17 @@ fn style_note_text_over_wire_and_text_overflow() {
                 && n.message.contains("`MP`'s text"))
     );
 
-    // 1b. Wire passing through the UNUSED right part of `MP`'s text_room (x=16,
-    // while `MP`'s text ends at 13.2 + 7*0.3 = 15.3) must NOT trigger TEXT_OVER_WIRE!
+    // 1b. Wire passing through the UNUSED right part of `MP`'s text_room (x=14,
+    // inside text_room (12..15) while `MP`'s text ends at 12.28 + 5*0.27 = 13.63)
+    // must NOT trigger TEXT_OVER_WIRE!
     let mut s_clear_room = base_inverter();
-    s_clear_room.ports[1].at = Some(PortAt::Point(GridPoint::new(16, 2)));
+    s_clear_room.parts[0].size_text = "2/0.5".to_string();
+    s_clear_room.ports[1].at = Some(PortAt::Point(GridPoint::new(14, 2)));
     s_clear_room.wires[3] = wire(
         "y",
         vec![
             WireStep::Port("y".into()),
-            WireStep::Track(Track::X(16)),
+            WireStep::Track(Track::X(14)),
             WireStep::Track(Track::Y(10)),
             WireStep::Track(Track::X(12)),
         ],
@@ -2049,25 +2055,23 @@ fn style_note_signal_label_respects_foreign_wire_obstacle() {
 fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
     // 1. A wire crossing empty space beside a short line (not hitting the
     //    wider line below it) must NOT trigger TEXT_OVER_WIRE.
-    //    MP at (12, 6): box (10,4)..(13,8), text_room (13,4)..(17,8).
-    //    3 lines: name="MP" (0.6w, y=4.875..5.625 -> x=13.2..13.8),
-    //             class="core" (1.2w, y=5.625..6.375 -> x=13.2..14.4),
-    //             size="1234567890" (3.0w, y=6.375..7.125 -> x=13.2..16.2).
-    //    A horizontal wire at y=5 running from x=15 to x=18 passes inside the
-    //    combined envelope (x=13.2..16.2, y=4.875..7.125) beside the short line
-    //    "MP" (which ends at x=13.8), so per-line bounds must NOT flag it!
+    //    MP (implicit-bulk 3t) at (12, 6): box (10,4)..(12,8), text_room (12,4)..(15,8).
+    //    3 visible lines (non-core class "lvt"):
+    //      name="MP"          (y = 5.145..5.695, x = 12.28..12.82)
+    //      class="lvt"        (y = 5.725..6.275, x = 12.28..13.09)
+    //      size="1234567890"  (y = 6.305..6.855, x = 12.28..14.98)
+    //    A wire entering horizontally at y=6 to x=14 and turning up to y=2 passes
+    //    inside the combined envelope (x=12.28..14.98, y=5.145..6.855) beside "MP"
+    //    and "lvt" while staying above "1234567890", so per-line bounds must NOT flag it!
     let mut s = base_inverter();
-    s.parts[0].size_text = "1234567890".to_string(); // 10 chars: 3.0 + 0.2 pad = 3.2 <= 4.0
-    // Route `y` from `port("y")` at `(22, 5)` horizontally to `x(15)` (inside
-    // MP's overall envelope x<=16.2, strictly right of "MP" (x<=13.8), strictly
-    // above "core" (y>=5.625)), then up to y=2, left to x=6, down to y=9,
-    // and right to x(12) to join `MP.d..MN.d` (crossing `a`'s vertical at (8, 9)).
-    s.ports[1].at = Some(PortAt::Point(GridPoint::new(22, 5)));
+    s.parts[0].device_class = "lvt".to_string();
+    s.parts[0].size_text = "1234567890".to_string(); // 10 chars: 0.28 + 2.70 = 2.98 <= 3.0
+    s.ports[1].at = Some(PortAt::Point(GridPoint::new(22, 6)));
     s.wires[3] = wire(
         "y",
         vec![
             WireStep::Port("y".into()),
-            WireStep::Track(Track::X(15)),
+            WireStep::Track(Track::X(14)),
             WireStep::Track(Track::Y(2)),
             WireStep::Track(Track::X(6)),
             WireStep::Track(Track::Y(9)),
@@ -2085,28 +2089,89 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
         res.scene.notes
     );
 
-    // 2. A 13-character device_class in a 4-step side room extends 0.15 steps
-    //    past the room edge once `PART_TEXT_PAD_GRID` (0.25) is included
-    //    (0.25 + 13 * 0.3 = 4.15 > 4.0) and MUST trigger TEXT_OVERFLOW.
-    let mut s2 = base_inverter();
-    s2.parts[0].device_class = "thirteenchars".to_string();
-    assert_eq!(s2.parts[0].device_class.len(), 13);
-    let res2 = resolve(&s2).expect("13-char class is valid (note only)");
+    // 2. Padded overflow boundaries:
+    //    - In a 3-step implicit-bulk room: 10 chars (`0.28 + 2.70 = 2.98 <= 3.0`) fits,
+    //      11 chars (`0.28 + 2.97 = 3.25 > 3.0`) triggers TEXT_OVERFLOW.
+    //    - In a 4-step 4-terminal room: 13 chars (`0.28 + 3.51 = 3.79 <= 4.0`) fits,
+    //      14 chars (`0.28 + 3.78 = 4.06 > 4.0`) triggers TEXT_OVERFLOW.
+    let mut s2_3t_ok = base_inverter();
+    s2_3t_ok.parts[0].size_text = "6.25/5 ×16".to_string();
+    assert_eq!(s2_3t_ok.parts[0].size_text.chars().count(), 10);
+    let res2_3t_ok = resolve(&s2_3t_ok).expect("10-char size fits 3-step room");
     assert!(
-        res2.scene
+        !res2_3t_ok
+            .scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVERFLOW)),
+        "10-char size (2.98 <= 3.0) must fit 3-step room: {:?}",
+        res2_3t_ok.scene.notes
+    );
+
+    let mut s2_3t_over = base_inverter();
+    s2_3t_over.parts[0].device_class = "elevenchars".to_string();
+    assert_eq!(s2_3t_over.parts[0].device_class.len(), 11);
+    let res2_3t_over = resolve(&s2_3t_over).expect("11-char class is valid (note only)");
+    assert!(
+        res2_3t_over
+            .scene
             .notes
             .iter()
             .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVERFLOW)
                 && n.message.contains("device_class")
                 && n.message.contains("`MP`")),
-        "13-char class with 0.25 padding (4.15 > 4.0) must trigger TEXT_OVERFLOW: {:?}",
-        res2.scene.notes
+        "11-char class in 3-step room (3.25 > 3.0) must trigger TEXT_OVERFLOW: {:?}",
+        res2_3t_over.scene.notes
     );
 
-    // 3. `layout_part_text` shifts `MP`'s text into the lower half of its text
-    //    room (y=6.35..7.95) to clear its bulk `vdd` elbow at (13, 6). A wire
-    //    crossing y=7 through that shifted text MUST trigger TEXT_OVER_WIRE!
+    let mut s2_4t = base_inverter();
+    s2_4t.ports.push(PortInput {
+        name: "vdd2".into(),
+        direction: PortDirection::Inout,
+        role: PortRole::Supply,
+        at: None,
+        no_connect: true,
+        source: None,
+    });
+    s2_4t.parts[0].device_class = "thirteenchars".to_string();
+    let res2_4t_ok = resolve(&s2_4t).expect("13-char class fits 4-step room");
+    assert!(
+        !res2_4t_ok
+            .scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVERFLOW)),
+        "13-char class in 4-step room (3.79 <= 4.0) must fit: {:?}",
+        res2_4t_ok.scene.notes
+    );
+    s2_4t.parts[0].device_class = "fourteen_chars".to_string();
+    assert_eq!(s2_4t.parts[0].device_class.len(), 14);
+    let res2_4t_over = resolve(&s2_4t).expect("14-char class is valid (note only)");
+    assert!(
+        res2_4t_over
+            .scene
+            .notes
+            .iter()
+            .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVERFLOW)
+                && n.message.contains("device_class")
+                && n.message.contains("`MP`")),
+        "14-char class in 4-step room (4.06 > 4.0) must trigger TEXT_OVERFLOW: {:?}",
+        res2_4t_over.scene.notes
+    );
+
+    // 3. When a 4-terminal MOSFET has a bulk `vdd` elbow at (13, 6) (e.g.
+    //    multi-supply circuit), `layout_part_text` shifts `MP`'s text into the
+    //    lower half of its text room (y=6.35..7.95). A wire crossing y=7
+    //    through that shifted text MUST trigger TEXT_OVER_WIRE!
     let mut s3 = base_inverter();
+    s3.ports.push(PortInput {
+        name: "vdd2".into(),
+        direction: PortDirection::Inout,
+        role: PortRole::Supply,
+        at: None,
+        no_connect: true,
+        source: None,
+    });
     s3.parts[0].size_text = "1234567890".to_string();
     s3.ports[1].at = Some(PortAt::Point(GridPoint::new(22, 7)));
     s3.wires[3] = wire(
@@ -2165,9 +2230,9 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
         res4.scene.notes
     );
 
-    // 5. An upward crossing bridge arch on horizontal wire `gggggg` `(2,5)..(8,5)`
+    // 5. An upward crossing bridge arch on horizontal wire `ggggggg` `(2,5)..(8,5)`
     //    over vertical wire `v` `(5,2)..(5,8)` rises into `y = 4.76..5.0`,
-    //    overlapping an upward `gggggg` label at `(6,5)` (`x = 5.1..6.9`,
+    //    overlapping an upward `ggggggg` label at `(6,5)` (`x = 5.055..6.945`,
     //    `y = 4.285..4.835`) and MUST trigger TEXT_OVER_WIRE; placing the same
     //    label Down clears the upward arch and must NOT trigger TEXT_OVER_WIRE.
     let make_bridge_scene = |side: Direction| SceneInput {
@@ -2176,7 +2241,7 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
         parts: vec![],
         wires: vec![
             wire(
-                "gggggg",
+                "ggggggg",
                 vec![
                     WireStep::Point(GridPoint::new(2, 5)),
                     WireStep::Point(GridPoint::new(8, 5)),
@@ -2191,11 +2256,11 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
             ),
         ],
         labels: vec![
-            pt_label("gggggg", (2, 5), Some(Direction::Left)),
-            pt_label("gggggg", (8, 5), Some(Direction::Right)),
+            pt_label("ggggggg", (2, 5), Some(Direction::Left)),
+            pt_label("ggggggg", (8, 5), Some(Direction::Right)),
             pt_label("v", (5, 2), Some(Direction::Up)),
             pt_label("v", (5, 8), Some(Direction::Down)),
-            pt_label("gggggg", (6, 5), Some(side)),
+            pt_label("ggggggg", (6, 5), Some(side)),
         ],
         check_nets_rule: false,
         ..Default::default()
@@ -2207,7 +2272,7 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
             .notes
             .iter()
             .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)
-                && n.message.contains("label `gggggg` at (6, 5)")),
+                && n.message.contains("label `ggggggg` at (6, 5)")),
         "upward label clipped by crossing bridge must trigger TEXT_OVER_WIRE: {:?}",
         res_up.scene.notes
     );
@@ -2219,7 +2284,7 @@ fn style_note_text_per_line_bounds_and_padded_overflow_agree() {
             .notes
             .iter()
             .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)
-                && n.message.contains("label `gggggg` at (6, 5)")),
+                && n.message.contains("label `ggggggg` at (6, 5)")),
         "downward label below upward crossing bridge must NOT trigger TEXT_OVER_WIRE: {:?}",
         res_down.scene.notes
     );
@@ -2380,5 +2445,592 @@ fn style_note_redundant_track_detects_pair_and_boundary_single_in_256_track_wire
             .any(|n| n.kind.as_known() == Some(StyleNoteKind::REDUNDANT_TRACK)),
         "256-track staircase where only the final pair (x(268), y(266)) is droppable must flag REDUNDANT_TRACK: {:?}",
         res3.scene.notes
+    );
+}
+
+#[test]
+fn implicit_default_rail_bulk_rules_legend_and_exceptions() {
+    // 1. Single supply + single ground: both MOSFETs hide their default-rail
+    //    bulk into compact 3-terminal symbols, omit bulk labels from Scene,
+    //    keep `b` pins & nets intact, and match `scene_part_places`.
+    let mut s = base_inverter();
+    s.sizes_in_um = true;
+    let res = resolve(&s).expect("implicit-bulk inverter resolves");
+    assert!(
+        res.scene.notes.is_empty(),
+        "got notes: {:?}",
+        res.scene.notes
+    );
+    assert_eq!(res.scene.parts[0].symbol_id, "device:pmos_3t");
+    assert_eq!(res.scene.parts[1].symbol_id, "device:nmos_3t");
+    assert_eq!(
+        GridBox::from_proto(res.scene.parts[0].r#box.as_option().unwrap()),
+        GridBox::new(10, 4, 12, 8)
+    );
+    assert_eq!(
+        GridBox::from_proto(res.scene.parts[0].text_room.as_option().unwrap()),
+        GridBox::new(12, 4, 15, 8)
+    );
+    assert_eq!(res.scene.labels.len(), 2);
+    assert_eq!(
+        res.scene.legend,
+        vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)", "W/L in µm",]
+    );
+
+    let places = scene_part_places(
+        &s.ports,
+        &s.parts,
+        &s.wires,
+        &s.labels,
+        s.ground_net.as_deref(),
+    )
+    .expect("scene_part_places succeeds");
+    assert_eq!(places[0].symbol_id, "device:pmos_3t");
+    assert_eq!(places[0].box_world, GridBox::new(10, 4, 12, 8));
+    assert_eq!(places[0].text_room_world, GridBox::new(12, 4, 15, 8));
+
+    // 2. Facing-back 3-terminal pair packs tightly at Δx = 8 with zero
+    //    clearance errors (M1 text_room 10..13, M2 text_room 15..18 -> gap 2).
+    let mut m1 = dev("M1", DeviceKind::Nmos, (10, 10));
+    m1.size_text = "2/0.5".into();
+    let mut m2 = dev("M2", DeviceKind::Nmos, (18, 10));
+    m2.flip = true;
+    m2.size_text = "2/0.5".into();
+    let pair_scene = SceneInput {
+        module: "tight_pair".into(),
+        ports: vec![
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+            port("d1", PortDirection::Output, PortRole::Signal, None),
+            port("d2", PortDirection::Output, PortRole::Signal, None),
+            port("g1", PortDirection::Input, PortRole::Signal, None),
+            port("g2", PortDirection::Input, PortRole::Signal, None),
+        ],
+        parts: vec![m1, m2],
+        wires: vec![wire(
+            "vss",
+            vec![
+                pin("M1", "s"),
+                WireStep::Track(Track::Y(14)),
+                pin("M2", "s"),
+            ],
+        )],
+        labels: vec![
+            pt_label("vss", (14, 14), None),
+            pin_label("vss", "M1", "b"),
+            pin_label("vss", "M2", "b"),
+            pin_label("d1", "M1", "d"),
+            pin_label("d2", "M2", "d"),
+            pin_label("g1", "M1", "g"),
+            pin_label("g2", "M2", "g"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let pair_res = resolve(&pair_scene).expect("facing-back 3t pair at Δx=8 resolves cleanly");
+    assert_eq!(
+        pair_res.scene.legend,
+        vec!["Bulk: NMOS = vss (unless drawn)"]
+    );
+
+    // 3. Portless bench fixture with `ground_net: Some("gnd")` hides NMOS bulk
+    //    and reports NMOS-only legend.
+    let mut bench_nmos = dev("M1", DeviceKind::Nmos, (10, 10));
+    bench_nmos.size_text = "2/0.5".into();
+    let bench_scene = SceneInput {
+        module: "bench".into(),
+        parts: vec![bench_nmos],
+        labels: vec![
+            pin_label("d_net", "M1", "d"),
+            pin_label("g_net", "M1", "g"),
+            pin_label("gnd", "M1", "s"),
+            pin_label("gnd", "M1", "b"),
+        ],
+        ground_net: Some("gnd".into()),
+        check_nets_rule: false,
+        ..Default::default()
+    };
+    let bench_res = resolve(&bench_scene).expect("bench ground_net implicit bulk resolves");
+    assert_eq!(bench_res.scene.parts[0].symbol_id, "device:nmos_3t");
+    assert_eq!(
+        bench_res.scene.legend,
+        vec!["Bulk: NMOS = gnd (unless drawn)"]
+    );
+
+    // 4. Two supply ports -> PMOS stays 4-terminal (bulk elbow kept), while
+    //    single-ground NMOS stays 3-terminal.
+    let mut two_sup = base_inverter();
+    two_sup.ports.push(PortInput {
+        name: "vdd_io".into(),
+        direction: PortDirection::Inout,
+        role: PortRole::Supply,
+        at: None,
+        no_connect: true,
+        source: None,
+    });
+    let res_two_sup = resolve(&two_sup).expect("two-supply inverter resolves");
+    assert_eq!(res_two_sup.scene.parts[0].symbol_id, "device:pmos");
+    assert_eq!(res_two_sup.scene.parts[1].symbol_id, "device:nmos_3t");
+    assert_eq!(res_two_sup.scene.labels.len(), 3);
+    assert_eq!(
+        res_two_sup.scene.legend,
+        vec!["Bulk: NMOS = vss (unless drawn)"]
+    );
+
+    // 5. Two ground ports -> NMOS stays 4-terminal, single-supply PMOS stays 3t.
+    let mut two_gnd = base_inverter();
+    two_gnd.ports.push(PortInput {
+        name: "vss_sub".into(),
+        direction: PortDirection::Inout,
+        role: PortRole::Ground,
+        at: None,
+        no_connect: true,
+        source: None,
+    });
+    let res_two_gnd = resolve(&two_gnd).expect("two-ground inverter resolves");
+    assert_eq!(res_two_gnd.scene.parts[0].symbol_id, "device:pmos_3t");
+    assert_eq!(res_two_gnd.scene.parts[1].symbol_id, "device:nmos");
+    assert_eq!(
+        res_two_gnd.scene.legend,
+        vec!["Bulk: PMOS = vdd (unless drawn)"]
+    );
+
+    // 6. Non-default bulk net (`vbn`) stays 4-terminal even with single ground.
+    let mut non_def_bulk = base_inverter();
+    non_def_bulk
+        .ports
+        .push(port("vbn", PortDirection::Input, PortRole::Bias, None));
+    non_def_bulk.labels[3].net = "vbn".into();
+    let res_non_def = resolve(&non_def_bulk).expect("non-default bulk stays 4t");
+    assert_eq!(res_non_def.scene.parts[0].symbol_id, "device:pmos_3t");
+    assert_eq!(res_non_def.scene.parts[1].symbol_id, "device:nmos");
+    assert_eq!(
+        res_non_def.scene.legend,
+        vec!["Bulk: PMOS = vdd (unless drawn)"]
+    );
+
+    // 7. Wired bulk stays 4-terminal.
+    let mut wired_bulk = base_inverter();
+    wired_bulk
+        .labels
+        .retain(|l| !matches!(&l.at, LabelAt::Pin(pr) if pr.part == "MP" && pr.pin == "b"));
+    wired_bulk
+        .wires
+        .push(wire("vdd", vec![pin("MP", "b"), pin("MP", "s")]));
+    let res_wired = resolve(&wired_bulk).expect("wired bulk hook stays 4t");
+    assert_eq!(res_wired.scene.parts[0].symbol_id, "device:pmos");
+    assert_eq!(res_wired.scene.parts[1].symbol_id, "device:nmos_3t");
+
+    // 8. Port flag attached directly to `MP.b` stays 4-terminal.
+    let mut flagged_bulk = base_inverter();
+    flagged_bulk.ports.push(port(
+        "pwell_tap",
+        PortDirection::Inout,
+        PortRole::Signal,
+        Some(PortAt::Pin(PinRef::new("MP", "b"))),
+    ));
+    flagged_bulk
+        .labels
+        .retain(|l| !matches!(&l.at, LabelAt::Pin(pr) if pr.part == "MP" && pr.pin == "b"));
+    // Place `y` flag further right so MP's 4t text_room is clear.
+    flagged_bulk.ports[1].at = Some(PortAt::Point(GridPoint::new(22, 10)));
+    // Wait: a flag on MP.b collides with MP's right text_room, so check with
+    // `MP` only on a non-overlapping bulk flag by verifying `scene_part_places`
+    // keeps `device:pmos` when `PortAt::Pin(MP.b)` is present.
+    let flagged_places = scene_part_places(
+        &flagged_bulk.ports,
+        &flagged_bulk.parts,
+        &flagged_bulk.wires,
+        &flagged_bulk.labels,
+        None,
+    )
+    .expect("scene_part_places with flagged bulk");
+    assert_eq!(flagged_places[0].symbol_id, "device:pmos");
+
+    // 9. Explicit callers cannot bypass implicit-bulk rules by passing a
+    // reserved `device:nmos_3t` / `device:pmos_3t` symbol_id directly.
+    let mut forced_3t = non_def_bulk.clone();
+    forced_3t.parts[1].symbol = Some(crate::nmos_implicit_bulk_symbol());
+    forced_3t.parts[1].symbol_id = Some("device:nmos_3t".into());
+    let forced_errs = resolve(&forced_3t).expect_err("explicit device:nmos_3t must be rejected");
+    assert!(
+        forced_errs
+            .iter()
+            .any(|e| e.message.contains("reserved implicit-bulk symbol id")),
+        "expected reserved implicit-bulk error, got: {forced_errs:?}"
+    );
+
+    let mut forced_id_only = base_inverter();
+    forced_id_only.parts[0].symbol_id = Some("device:pmos_3t".into());
+    let forced_id_errs =
+        resolve(&forced_id_only).expect_err("explicit device:pmos_3t id alone must be rejected");
+    assert!(
+        forced_id_errs
+            .iter()
+            .any(|e| e.message.contains("reserved implicit-bulk symbol id")),
+        "expected reserved implicit-bulk error, got: {forced_id_errs:?}"
+    );
+}
+
+#[test]
+fn same_part_mosfet_bulk_hook_all_orientations_and_pin_junctions() {
+    let orientations = [
+        (false, 0),
+        (true, 0),
+        (false, 90),
+        (true, 90),
+        (false, 180),
+        (true, 180),
+        (false, 270),
+        (true, 270),
+    ];
+
+    for kind in [DeviceKind::Nmos, DeviceKind::Pmos] {
+        for (other_pin, reversed) in [("s", false), ("s", true), ("d", false)] {
+            for (flip, turn) in orientations {
+                let mut m1 = dev("M1", DeviceKind::Nmos, (14, 14));
+                m1.kind = PartKind::Device(kind);
+                m1.flip = flip;
+                m1.turn = turn;
+                m1.size_text = "2/0.5".into();
+
+                let third_pin = if other_pin == "s" { "d" } else { "s" };
+                let steps = if reversed {
+                    vec![pin("M1", other_pin), pin("M1", "b")]
+                } else {
+                    vec![pin("M1", "b"), pin("M1", other_pin)]
+                };
+
+                // Case A: ONLY the bulk-hook wire touches `M1.<other_pin>` -> NO junction dot!
+                let scene_solo = SceneInput {
+                    module: "bulk_hook".into(),
+                    ports: vec![
+                        port("v_tie", PortDirection::Inout, PortRole::Signal, None),
+                        port("v_g", PortDirection::Input, PortRole::Signal, None),
+                        port("v_other", PortDirection::Output, PortRole::Signal, None),
+                    ],
+                    parts: vec![m1.clone()],
+                    wires: vec![wire("v_tie", steps.clone())],
+                    labels: vec![
+                        pin_label("v_tie", "M1", other_pin),
+                        pin_label("v_g", "M1", "g"),
+                        pin_label("v_other", "M1", third_pin),
+                    ],
+                    check_nets_rule: true,
+                    ..Default::default()
+                };
+                let res_solo = resolve(&scene_solo).unwrap_or_else(|e| {
+                    panic!(
+                        "bulk hook {kind:?} {other_pin} rev={reversed} flip={flip} turn={turn} failed: {e:?}"
+                    )
+                });
+                assert_eq!(
+                    res_solo.scene.parts[0].symbol_id,
+                    match kind {
+                        DeviceKind::Nmos => "device:nmos",
+                        DeviceKind::Pmos => "device:pmos",
+                        _ => unreachable!(),
+                    }
+                );
+                let pts: Vec<GridPoint> = res_solo.scene.wires[0]
+                    .points
+                    .iter()
+                    .map(GridPoint::from_proto)
+                    .collect();
+                assert_eq!(
+                    pts.len(),
+                    3,
+                    "bulk hook must be a tight 3-point perimeter L-hook, got {pts:?}"
+                );
+                let box_w = GridBox::from_proto(res_solo.scene.parts[0].r#box.as_option().unwrap());
+                assert!(
+                    box_w.contains(pts[1]) && !box_w.strictly_contains(pts[1]),
+                    "bulk hook corner {} must lie on box boundary {box_w}",
+                    pts[1]
+                );
+                assert!(
+                    res_solo.scene.junctions.is_empty(),
+                    "solo bulk hook with 1 wire at pin must emit no junction dot, got: {:?}",
+                    res_solo.scene.junctions
+                );
+                assert!(
+                    !res_solo
+                        .scene
+                        .notes
+                        .iter()
+                        .any(|n| n.kind.as_known() == Some(StyleNoteKind::TEXT_OVER_WIRE)),
+                    "bulk hook must not trigger TEXT_OVER_WIRE ({kind:?} flip={flip} turn={turn}): {:?}",
+                    res_solo.scene.notes
+                );
+
+                // Case B: A second wire of `v_tie` also leaves `M1.<other_pin>`
+                // along its outward pin direction -> MUST emit a degree-3
+                // junction dot right at `M1.<other_pin>`!
+                let target_pin = res_solo.scene.parts[0]
+                    .pins
+                    .iter()
+                    .find(|p| p.name == other_pin)
+                    .unwrap();
+                let pin_at = GridPoint::from_proto(target_pin.at.as_option().unwrap());
+                let pin_dir =
+                    Direction::from_proto(target_pin.direction.as_known().unwrap()).unwrap();
+                let far_pt = match pin_dir {
+                    Direction::Left => GridPoint::new(pin_at.x - 4, pin_at.y),
+                    Direction::Right => GridPoint::new(pin_at.x + 4, pin_at.y),
+                    Direction::Up => GridPoint::new(pin_at.x, pin_at.y - 4),
+                    Direction::Down => GridPoint::new(pin_at.x, pin_at.y + 4),
+                };
+                let mut scene_junc = scene_solo;
+                scene_junc.labels.retain(|l| l.net != "v_tie");
+                scene_junc.wires.push(wire(
+                    "v_tie",
+                    vec![pin("M1", other_pin), WireStep::Point(far_pt)],
+                ));
+                scene_junc
+                    .labels
+                    .push(pt_label("v_tie", (far_pt.x, far_pt.y), None));
+                let res_junc = resolve(&scene_junc).unwrap_or_else(|e| {
+                    panic!(
+                        "bulk hook + second wire {kind:?} {other_pin} flip={flip} turn={turn} failed: {e:?}"
+                    )
+                });
+                assert!(
+                    res_junc.scene.junctions.iter().any(|j| {
+                        j.net == "v_tie"
+                            && GridPoint::from_proto(j.at.as_option().unwrap()) == pin_at
+                            && j.degree == 3
+                    }),
+                    "expected degree-3 pin junction dot at {pin_at} for {kind:?} {other_pin} flip={flip} turn={turn}, got: {:?}",
+                    res_junc.scene.junctions
+                );
+            }
+        }
+    }
+
+    // Refusals: non-MOSFET same-part 2-step hook (`R1.body` -> `R1.b`) and
+    // MOSFET gate-to-drain (`M1.g` -> `M1.d`) without tracks must STILL fail!
+    let r_scene = SceneInput {
+        module: "bad_r_hook".into(),
+        ports: vec![
+            port("a", PortDirection::Input, PortRole::Signal, None),
+            port("b", PortDirection::Output, PortRole::Signal, None),
+        ],
+        parts: vec![dev("R1", DeviceKind::Resistor, (10, 10))],
+        wires: vec![wire("b", vec![pin("R1", "body"), pin("R1", "b")])],
+        labels: vec![pin_label("a", "R1", "a")],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    assert!(
+        resolve(&r_scene).is_err(),
+        "non-MOSFET same-part 2-step hook must still be refused"
+    );
+
+    let gd_scene = SceneInput {
+        module: "bad_gd_hook".into(),
+        ports: vec![
+            port("x", PortDirection::Inout, PortRole::Signal, None),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![dev("M1", DeviceKind::Nmos, (10, 10))],
+        wires: vec![wire("x", vec![pin("M1", "g"), pin("M1", "d")])],
+        labels: vec![pin_label("vss", "M1", "s"), pin_label("vss", "M1", "b")],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    assert!(
+        resolve(&gd_scene).is_err(),
+        "MOSFET gate-to-drain 2-step hook without tracks must still be refused"
+    );
+}
+
+#[test]
+fn instance_text_avoids_wired_top_supply_rail() {
+    let inv_sym = drawn(
+        GridPoint::new(-3, -2),
+        GridPoint::new(3, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(-3, 0), "left"),
+            SymbolPinSpec::new("y", GridPoint::new(3, 0), "right"),
+            SymbolPinSpec::new("vdd", GridPoint::new(0, -2), "up"),
+            SymbolPinSpec::new("vss", GridPoint::new(0, 2), "down"),
+        ],
+        r#"<polygon points="-2,-2 -2,2 2,0" class="outline"/>"#,
+        None,
+    )
+    .expect("inv symbol");
+
+    let inst = |name: &str, x: i32| PartInput {
+        name: name.into(),
+        kind: PartKind::Instance,
+        symbol_id: Some("block:inverter".into()),
+        symbol: Some(inv_sym.clone()),
+        expected_ports: None,
+        at: GridPoint::new(x, 9),
+        flip: false,
+        turn: 0,
+        device_class: String::new(),
+        size_text: String::new(),
+        size_formula: String::new(),
+        child_module: "inverter".into(),
+        doc: String::new(),
+        source: None,
+    };
+
+    let scene = SceneInput {
+        module: "buffer".into(),
+        ports: vec![
+            port(
+                "a",
+                PortDirection::Input,
+                PortRole::Signal,
+                Some(PortAt::Point(GridPoint::new(4, 9))),
+            ),
+            port(
+                "y",
+                PortDirection::Output,
+                PortRole::Signal,
+                Some(PortAt::Point(GridPoint::new(26, 9))),
+            ),
+            port("vdd", PortDirection::Inout, PortRole::Supply, None),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![inst("X1", 10), inst("X2", 20)],
+        wires: vec![
+            wire(
+                "vdd",
+                vec![
+                    pin("X1", "vdd"),
+                    WireStep::Track(Track::Y(4)),
+                    pin("X2", "vdd"),
+                ],
+            ),
+            wire("a", vec![WireStep::Port("a".into()), pin("X1", "a")]),
+            wire("mid", vec![pin("X1", "y"), pin("X2", "a")]),
+            wire("y", vec![pin("X2", "y"), WireStep::Port("y".into())]),
+            wire(
+                "vss",
+                vec![
+                    pin("X1", "vss"),
+                    WireStep::Track(Track::Y(13)),
+                    pin("X2", "vss"),
+                ],
+            ),
+        ],
+        labels: vec![
+            pt_label("vdd", (15, 4), None),
+            pt_label("vss", (15, 13), None),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let resolved = resolve(&scene).expect("shared-rail buffer resolves cleanly");
+    assert!(
+        resolved.scene.notes.is_empty(),
+        "wired top supply rail must shift instance text clear of wire with zero notes, got: {:?}",
+        resolved.scene.notes
+    );
+
+    // 1. Off-center wire at x=9 in room x=8..12:
+    //    - 6-char text ("ABCDEF", 1.62 wide) clears x=9 when centered and must
+    //      NOT shift left across the wire.
+    //    - 8-char text ("ABCDEFGH", 2.16 wide) collides when centered or left,
+    //      so it shifts right (`TextAnchor::End`) clear of x=9.
+    let part_box = GridBox::new(8, 7, 12, 11);
+    let room = GridBox::new(8, 5, 12, 7);
+    let wire_at_9 = vec![crate::PartPinLabel {
+        at: GridPoint::new(9, 7),
+        pin_dir: Some(Direction::Up),
+        side: Some(Direction::Up),
+        kind: crate::scene_proto::LabelKind::NET,
+        is_wire: true,
+    }];
+    let placed_6 = crate::layout_part_text(part_box, room, &["ABCDEF"], &wire_at_9);
+    assert_eq!(placed_6[0].anchor, crate::TextAnchor::Middle);
+    assert!(
+        placed_6[0].bounds.min_x > 9.0,
+        "centered 6-char line must stay strictly right of wire x=9: {:?}",
+        placed_6[0]
+    );
+    let placed_8 = crate::layout_part_text(part_box, room, &["ABCDEFGH"], &wire_at_9);
+    assert_eq!(placed_8[0].anchor, crate::TextAnchor::End);
+    assert!(
+        placed_8[0].bounds.min_x > 9.0,
+        "8-char line must shift right clear of wire x=9: {:?}",
+        placed_8[0]
+    );
+
+    // 2. Interior upward pin at (10, 8) whose wire crosses text_room boundary
+    //    y=7 up to y=4 must still be detected and keep TEXT_OVER_WIRE clear.
+    let interior_sym = drawn(
+        GridPoint::new(-3, -2),
+        GridPoint::new(3, 2),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(-3, 0), "left"),
+            SymbolPinSpec::new("y", GridPoint::new(3, 0), "right"),
+            SymbolPinSpec::new("vdd", GridPoint::new(0, -1), "up"),
+            SymbolPinSpec::new("vss", GridPoint::new(0, 2), "down"),
+        ],
+        r#"<polygon points="-2,-1 -2,2 2,0" class="outline"/>"#,
+        None,
+    )
+    .expect("interior pin symbol");
+    let mut interior_scene = scene.clone();
+    interior_scene.parts[0].symbol = Some(interior_sym.clone());
+    interior_scene.parts[0].symbol_id = Some("block:inv_interior".into());
+    interior_scene.parts[1].symbol = Some(interior_sym);
+    interior_scene.parts[1].symbol_id = Some("block:inv_interior".into());
+    let interior_res = resolve(&interior_scene).expect("interior-pin buffer resolves");
+    assert!(
+        interior_res.scene.notes.is_empty(),
+        "wire from interior upward pin crossing text_room must avoid TEXT_OVER_WIRE, got: {:?}",
+        interior_res.scene.notes
+    );
+
+    // 3. Right-facing pin at upper-right corner (11, 7) with net label `side = Up`
+    //    draws into the top room (9..11) and must shift 4-char text left.
+    let narrow_box = GridBox::new(9, 7, 11, 11);
+    let narrow_room = GridBox::new(9, 5, 11, 7);
+    let top_side_lbl = vec![crate::PartPinLabel {
+        at: GridPoint::new(11, 7),
+        pin_dir: Some(Direction::Right),
+        side: Some(Direction::Up),
+        kind: crate::scene_proto::LabelKind::NET,
+        is_wire: false,
+    }];
+    let placed_corner = crate::layout_part_text(narrow_box, narrow_room, &["X100"], &top_side_lbl);
+    assert_eq!(
+        placed_corner[0].anchor,
+        crate::TextAnchor::Start,
+        "upward net label on upper-right pin must shift text left: {:?}",
+        placed_corner[0]
+    );
+
+    // 4. A disconnected collinear segment crossing the room boundary without
+    //    spanning the pin coordinate must NOT count as that pin's wire.
+    let gapped_box = GridBox::new(7, 8, 13, 12);
+    let gapped_room = GridBox::new(7, 5, 13, 7);
+    assert_eq!(
+        crate::vertical_wire_room_entry(
+            GridPoint::new(9, 7),
+            GridPoint::new(9, 6),
+            GridPoint::new(9, 9),
+            Direction::Up,
+            gapped_box,
+            gapped_room,
+        ),
+        None,
+        "disconnected collinear segment (9,7)..(9,6) must not match pin at (9,9)"
+    );
+    assert_eq!(
+        crate::vertical_wire_room_entry(
+            GridPoint::new(9, 9),
+            GridPoint::new(9, 6),
+            GridPoint::new(9, 9),
+            Direction::Up,
+            gapped_box,
+            gapped_room,
+        ),
+        Some(GridPoint::new(9, 7)),
+        "segment (9,9)..(9,6) spanning pin (9,9) across room boundary must return (9,7)"
     );
 }

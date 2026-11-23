@@ -14,7 +14,9 @@ use schematic_words::Name;
 use symbol_rust_proto::ledare::schematic as symbol_proto;
 
 use crate::coords::{Direction, GridBox, GridPoint, Transform, Turn};
-use crate::symbols::{device_symbol, device_symbol_id, validate_symbol};
+use crate::symbols::{
+    device_symbol, device_symbol_id, implicit_bulk_symbol, implicit_bulk_symbol_id, validate_symbol,
+};
 use crate::wire::resolve_wire_steps;
 
 /// Optional 1-based line and column range in a caller's source file.
@@ -444,6 +446,10 @@ pub struct SceneInput {
     /// on >= 2 pins, non-`no_connect` port on >= 1 pin, `no_connect` port on 0
     /// pins). True for `.schi`, false for `.bench` fixtures.
     pub check_nets_rule: bool,
+    /// When true, MOSFET `size_text` values are formatted in bare micrometres
+    /// without `µ` suffixes, so [`crate::resolve`] appends `"W/L in µm"` to
+    /// `Scene.legend`.
+    pub sizes_in_um: bool,
 }
 
 /// Electrical pin table of one part for connectivity-only resolution (no
@@ -560,10 +566,135 @@ pub struct PartPlace {
     pub pins: Vec<PinPlace>,
 }
 
+/// Returns `(default_pmos_bulk, default_nmos_bulk)` from declared `ports` and
+/// optional bench `ground_net`.
+///
+/// A polarity has an unambiguous default bulk rail iff `ports` declares
+/// **exactly one** port of its role (`Supply` for PMOS, `Ground` for NMOS,
+/// falling back to `ground_net` when `ports` has zero `Ground` ports).
+pub(crate) fn default_bulk_nets<'a>(
+    ports: &'a [PortInput],
+    ground_net: Option<&'a str>,
+) -> (Option<&'a str>, Option<&'a str>) {
+    let mut supplies = ports.iter().filter(|p| p.role == PortRole::Supply);
+    let default_pmos = match (supplies.next(), supplies.next()) {
+        (Some(p), None) => Some(p.name.as_str()),
+        _ => None,
+    };
+    let mut grounds = ports.iter().filter(|p| p.role == PortRole::Ground);
+    let default_nmos = match (grounds.next(), grounds.next()) {
+        (Some(p), None) => Some(p.name.as_str()),
+        (None, None) => ground_net,
+        _ => None,
+    };
+    (default_pmos, default_nmos)
+}
+
+/// Identifies the indices in `parts` of MOSFETs eligible for Ledare's compact
+/// 3-terminal implicit-bulk symbol (`device:nmos_3t` / `device:pmos_3t`).
+///
+/// A MOSFET qualifies iff it carries no custom `symbol` / `symbol_id`, its
+/// polarity has an unambiguous default rail, its `b` pin has no attached wire
+/// or port flag, and every `LabelAt::Pin` label on its `b` pin (at least one)
+/// names that default rail.
+pub(crate) fn implicit_bulk_part_indices(
+    ports: &[PortInput],
+    parts: &[PartInput],
+    wires: &[WireInput],
+    labels: &[LabelInput],
+    ground_net: Option<&str>,
+) -> BTreeSet<usize> {
+    let (default_pmos, default_nmos) = default_bulk_nets(ports, ground_net);
+    if default_pmos.is_none() && default_nmos.is_none() {
+        return BTreeSet::new();
+    }
+
+    let mut bulk_wired_or_flagged: BTreeSet<&str> = BTreeSet::new();
+    for port in ports {
+        if let Some(PortAt::Pin(pr)) = &port.at
+            && pr.pin == "b"
+        {
+            bulk_wired_or_flagged.insert(pr.part.as_str());
+        }
+    }
+    for wire in wires {
+        for step in &wire.steps {
+            if let WireStep::Pin(pr) = step
+                && pr.pin == "b"
+            {
+                bulk_wired_or_flagged.insert(pr.part.as_str());
+            }
+        }
+    }
+
+    let mut bulk_label_nets: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for label in labels {
+        if let LabelAt::Pin(pr) = &label.at
+            && pr.pin == "b"
+        {
+            bulk_label_nets
+                .entry(pr.part.as_str())
+                .or_default()
+                .push(label.net.as_str());
+        }
+    }
+
+    let mut eligible = BTreeSet::new();
+    for (idx, part) in parts.iter().enumerate() {
+        if part.symbol.is_some() || part.symbol_id.is_some() {
+            continue;
+        }
+        let default_rail = match part.kind {
+            PartKind::Device(DeviceKind::Nmos) => default_nmos,
+            PartKind::Device(DeviceKind::Pmos) => default_pmos,
+            _ => None,
+        };
+        let Some(rail) = default_rail else {
+            continue;
+        };
+        if bulk_wired_or_flagged.contains(part.name.as_str()) {
+            continue;
+        }
+        let Some(nets) = bulk_label_nets.get(part.name.as_str()) else {
+            continue;
+        };
+        if !nets.is_empty() && nets.iter().all(|&n| n == rail) {
+            eligible.insert(idx);
+        }
+    }
+    eligible
+}
+
 /// Resolves every part's world bounding box, text room, and pin positions and
-/// directions without requiring wires or labels to pass checks (for
-/// `schi_places`).
+/// directions without requiring wires or labels to pass checks (for standalone
+/// placement inspection).
+///
+/// MOSFETs default to their 4-terminal symbols here; call
+/// [`scene_part_places`] when ports, wires, and labels are available so
+/// implicit-bulk MOSFETs report their compact 3-terminal boxes and text rooms.
 pub fn part_places(parts: &[PartInput]) -> Result<Vec<PartPlace>, Vec<GeometryError>> {
+    part_places_with_implicit(parts, &BTreeSet::new())
+}
+
+/// Resolves every part's world bounding box, text room, and pin positions and
+/// directions using scene port/wire/label context so default-rail implicit-bulk
+/// MOSFETs report their compact 3-terminal symbols (consistent with
+/// [`crate::resolve`], used by `schi_places`).
+pub fn scene_part_places(
+    ports: &[PortInput],
+    parts: &[PartInput],
+    wires: &[WireInput],
+    labels: &[LabelInput],
+    ground_net: Option<&str>,
+) -> Result<Vec<PartPlace>, Vec<GeometryError>> {
+    let implicit = implicit_bulk_part_indices(ports, parts, wires, labels, ground_net);
+    part_places_with_implicit(parts, &implicit)
+}
+
+pub(crate) fn part_places_with_implicit(
+    parts: &[PartInput],
+    implicit_parts: &BTreeSet<usize>,
+) -> Result<Vec<PartPlace>, Vec<GeometryError>> {
     let mut errors = Vec::new();
     let mut seen_names: BTreeSet<&str> = BTreeSet::new();
     let mut places = Vec::with_capacity(parts.len());
@@ -597,8 +728,14 @@ pub fn part_places(parts: &[PartInput]) -> Result<Vec<PartPlace>, Vec<GeometryEr
 
         let (symbol_id, symbol) = match (part.kind, &part.symbol) {
             (PartKind::Device(dk), None) => {
-                let builtin = device_symbol(dk);
-                let canonical_id = device_symbol_id(dk);
+                let (canonical_id, builtin) = if implicit_parts.contains(&idx)
+                    && let (Some(imp_id), Some(imp_sym)) =
+                        (implicit_bulk_symbol_id(dk), implicit_bulk_symbol(dk))
+                {
+                    (imp_id, imp_sym)
+                } else {
+                    (device_symbol_id(dk), device_symbol(dk))
+                };
                 let id = match &part.symbol_id {
                     None => canonical_id.to_string(),
                     Some(custom_id) => {
@@ -894,8 +1031,12 @@ fn validate_device_symbol_id(
         ));
     }
     if custom_id.starts_with("device:") {
-        let canonical = device_symbol_id(dk);
-        if custom_id != canonical || sym != builtin {
+        if implicit_bulk_symbol_id(dk) == Some(custom_id) {
+            return Err(format!(
+                "part `{part_name}` cannot explicitly set reserved implicit-bulk symbol id `{custom_id}`; leave `symbol` and `symbol_id` unset for automatic default-rail bulk selection"
+            ));
+        }
+        if custom_id != device_symbol_id(dk) || sym != builtin {
             return Err(format!(
                 "part `{part_name}` cannot bind reserved symbol id `{custom_id}` to a different symbol definition"
             ));
@@ -912,12 +1053,16 @@ pub fn resolve_wire_places(
     ports: &[PortInput],
     wires: &[WireInput],
 ) -> Vec<WirePlace> {
-    let mut pin_lookup: BTreeMap<(&str, &str), (GridPoint, Direction)> = BTreeMap::new();
+    let mut pin_lookup: BTreeMap<(&str, &str), (GridPoint, Direction, bool)> = BTreeMap::new();
     for part in parts {
+        let is_mosfet = matches!(
+            part.kind,
+            PartKind::Device(DeviceKind::Nmos | DeviceKind::Pmos)
+        );
         for pin in &part.pins {
             pin_lookup.insert(
                 (part.name.as_str(), pin.name.as_str()),
-                (pin.at, pin.direction),
+                (pin.at, pin.direction, is_mosfet),
             );
         }
     }

@@ -155,7 +155,8 @@ fn resolves_proposal_inverter_with_zero_errors_and_zero_notes() {
         ]
     );
 
-    // Symbols stored once, sorted by id.
+    // Symbols stored once, sorted by id (implicit-bulk 3t symbols used for
+    // default-rail PMOS/NMOS bulks).
     let sym_ids: Vec<&str> = resolved
         .scene
         .symbols
@@ -164,7 +165,21 @@ fn resolves_proposal_inverter_with_zero_errors_and_zero_notes() {
         .collect();
     assert_eq!(
         sym_ids,
-        vec!["device:nmos", "device:pmos", "flag:input", "flag:output"]
+        vec![
+            "device:nmos_3t",
+            "device:pmos_3t",
+            "flag:input",
+            "flag:output"
+        ]
+    );
+    // `b` pins remain on ScenePart with exact nets for tooltips/hit targets.
+    assert_eq!(resolved.scene.parts[0].pins[3].name, "b");
+    assert_eq!(resolved.scene.parts[0].pins[3].net, "vdd");
+    assert_eq!(resolved.scene.parts[1].pins[3].name, "b");
+    assert_eq!(resolved.scene.parts[1].pins[3].net, "vss");
+    assert_eq!(
+        resolved.scene.legend,
+        vec!["Bulk: PMOS = vdd, NMOS = vss (unless drawn)"]
     );
 
     // Junctions: a at (8, 10) degree 3, y at (12, 10) degree 3.
@@ -203,17 +218,17 @@ fn resolves_proposal_inverter_with_zero_errors_and_zero_notes() {
         Some(ProtoPortDir::OUTPUT)
     );
 
-    // Bulk supply/ground labels have elbow = true; source ones have elbow = false.
+    // Default-rail bulk labels are suppressed into the scene legend; only the
+    // upright source supply/ground labels remain on the canvas.
+    assert_eq!(resolved.scene.labels.len(), 2);
     assert!(!resolved.scene.labels[0].elbow);
-    assert!(resolved.scene.labels[1].elbow);
     assert_eq!(
-        resolved.scene.labels[1].kind.as_known(),
+        resolved.scene.labels[0].kind.as_known(),
         Some(LabelKind::SUPPLY)
     );
-    assert!(!resolved.scene.labels[2].elbow);
-    assert!(resolved.scene.labels[3].elbow);
+    assert!(!resolved.scene.labels[1].elbow);
     assert_eq!(
-        resolved.scene.labels[3].kind.as_known(),
+        resolved.scene.labels[1].kind.as_known(),
         Some(LabelKind::GROUND)
     );
 

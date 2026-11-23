@@ -75,9 +75,9 @@ symbols {
     shapes {
       css_class: "fill"
       polygon {
-        points { x: -0.06 y: 0.85 }
-        points { x: -0.51 y: 0.68 }
-        points { x: -0.51 y: 1.02 }
+        points { x: -0.24 y: 0.85 }
+        points { x: -0.86 y: 0.6 }
+        points { x: -0.86 y: 1.1 }
       }
     }
   }
@@ -154,9 +154,9 @@ symbols {
     shapes {
       css_class: "fill"
       polygon {
-        points { x: -0.88 y: -0.85 }
-        points { x: -0.43 y: -1.02 }
-        points { x: -0.43 y: -0.68 }
+        points { x: -0.86 y: -0.85 }
+        points { x: -0.24 y: -1.1 }
+        points { x: -0.24 y: -0.6 }
       }
     }
   }

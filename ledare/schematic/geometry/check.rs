@@ -8,9 +8,10 @@ use symbol_rust_proto::ledare::schematic as symbol_proto;
 
 use crate::coords::{Direction, GridBox, GridPoint, Transform, Turn};
 use crate::input::{
-    Connectivity, ConnectivityInput, ConnectivityPort, EntryKind, GeometryError, LabelAt,
-    LabelInput, PartPlace, PinPlace, PinRef, PortAt, PortDirection, PortInput, PortRole,
-    SceneInput, SourceSpan, WireInput, WireStep, part_places,
+    Connectivity, ConnectivityInput, ConnectivityPort, DeviceKind, EntryKind, GeometryError,
+    LabelAt, LabelInput, PartKind, PartPlace, PinPlace, PinRef, PortAt, PortDirection, PortInput,
+    PortRole, SceneInput, SourceSpan, WireInput, WireStep, default_bulk_nets,
+    implicit_bulk_part_indices, part_places_with_implicit,
 };
 use crate::symbols::{flag_symbol, flag_symbol_id};
 use crate::wire::{ResolvedWire, Segment, resolve_wire_steps};
@@ -35,6 +36,11 @@ pub(crate) struct ResolvedLabel {
     pub pin_dir: Option<Direction>,
     pub stub_from: Option<GridPoint>,
     pub elbow: bool,
+    /// True when this `Part.b` label is suppressed by Option 3 (implicit
+    /// default-rail bulk on a 3-terminal MOSFET): still marks its pin for
+    /// multi-piece net checks, but is omitted from `Scene.labels` and visual
+    /// style notes.
+    pub implicit: bool,
     pub source: Option<SourceSpan>,
 }
 
@@ -75,6 +81,10 @@ pub(crate) struct CheckedScene<'a> {
     pub junctions: Vec<ResolvedJunction>,
     pub port_roles: BTreeMap<String, PortRole>,
     pub used_symbols: BTreeMap<String, symbol_proto::Symbol>,
+    /// Default PMOS bulk rail name if at least one PMOS part hid its bulk.
+    pub implicit_pmos_bulk: Option<String>,
+    /// Default NMOS bulk rail name if at least one NMOS part hid its bulk.
+    pub implicit_nmos_bulk: Option<String>,
 }
 
 /// Turn that rotates a base right-facing flag symbol to face `facing`.
@@ -761,9 +771,18 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
     let mut errors: Vec<GeometryError> = Vec::new();
 
     // -----------------------------------------------------------------------
-    // 1. Validate parts and resolve part places.
+    // 1. Identify implicit-bulk MOSFETs, validate parts, and resolve places.
     // -----------------------------------------------------------------------
-    let parts = match part_places(&input.parts) {
+    let (default_pmos_bulk, default_nmos_bulk) =
+        default_bulk_nets(&input.ports, input.ground_net.as_deref());
+    let implicit_parts = implicit_bulk_part_indices(
+        &input.ports,
+        &input.parts,
+        &input.wires,
+        &input.labels,
+        input.ground_net.as_deref(),
+    );
+    let parts = match part_places_with_implicit(&input.parts, &implicit_parts) {
         Ok(p) => p,
         Err(errs) => {
             errors.extend(errs);
@@ -881,8 +900,13 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
             |pin_ref| {
                 let &(p_idx, pin_i) =
                     pin_lookup.get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))?;
-                let pin = &parts[p_idx].pins[pin_i];
-                Some((pin.at, pin.direction))
+                let part = &parts[p_idx];
+                let pin = &part.pins[pin_i];
+                let is_mosfet = matches!(
+                    part.kind,
+                    PartKind::Device(DeviceKind::Nmos | DeviceKind::Pmos)
+                );
+                Some((pin.at, pin.direction, is_mosfet))
             },
             |port_name| stmts.port_points.get(port_name).copied(),
             wire.source,
@@ -1066,6 +1090,7 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
                 } else {
                     (pin.at, None)
                 };
+                let implicit = pin_ref.pin == "b" && implicit_parts.contains(&p_idx);
                 let (side, elbow) = match kind {
                     ResolvedLabelKind::Supply => (Direction::Up, pin.direction.is_horizontal()),
                     ResolvedLabelKind::Ground => (Direction::Down, pin.direction.is_horizontal()),
@@ -1081,6 +1106,7 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
                     pin_dir: Some(pin.direction),
                     stub_from,
                     elbow,
+                    implicit,
                     source: label.source,
                 });
             }
@@ -1136,6 +1162,7 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
                     pin_dir: None,
                     stub_from: None,
                     elbow: false,
+                    implicit: false,
                     source: label.source,
                 });
             }
@@ -1214,9 +1241,28 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
     }
 
     // -----------------------------------------------------------------------
-    // 9. Compute junction dots (degree >= 3).
+    // 9. Compute junction dots (degree >= 3, including pins where 2+ wires
+    //    meet a pin's inward stem).
     // -----------------------------------------------------------------------
-    let junctions = compute_junctions(&resolved_wires);
+    let junctions = compute_junctions(&resolved_wires, &parts, &pin_nets);
+
+    let mut any_pmos_implicit = false;
+    let mut any_nmos_implicit = false;
+    for &p_idx in &implicit_parts {
+        if let Some(part) = parts.get(p_idx) {
+            match part.kind {
+                PartKind::Device(DeviceKind::Pmos) => any_pmos_implicit = true,
+                PartKind::Device(DeviceKind::Nmos) => any_nmos_implicit = true,
+                _ => {}
+            }
+        }
+    }
+    let implicit_pmos_bulk = any_pmos_implicit
+        .then(|| default_pmos_bulk.map(str::to_string))
+        .flatten();
+    let implicit_nmos_bulk = any_nmos_implicit
+        .then(|| default_nmos_bulk.map(str::to_string))
+        .flatten();
 
     Ok(CheckedScene {
         input,
@@ -1229,6 +1275,8 @@ pub(crate) fn check_scene(input: &SceneInput) -> Result<CheckedScene<'_>, Vec<Ge
         junctions,
         port_roles,
         used_symbols,
+        implicit_pmos_bulk,
+        implicit_nmos_bulk,
     })
 }
 
@@ -1242,10 +1290,14 @@ impl CheckedScene<'_> {
         candidate_steps: &[WireStep],
     ) -> bool {
         let orig = &self.wires[wire_pos];
-        let mut pin_lookup: BTreeMap<(&str, &str), &PinPlace> = BTreeMap::new();
+        let mut pin_lookup: BTreeMap<(&str, &str), (&PinPlace, bool)> = BTreeMap::new();
         for part in &self.parts {
+            let is_mosfet = matches!(
+                part.kind,
+                PartKind::Device(DeviceKind::Nmos | DeviceKind::Pmos)
+            );
             for pin in &part.pins {
-                pin_lookup.insert((part.name.as_str(), pin.name.as_str()), pin);
+                pin_lookup.insert((part.name.as_str(), pin.name.as_str()), (pin, is_mosfet));
             }
         }
         let port_points: BTreeMap<&str, GridPoint> = self
@@ -1263,8 +1315,9 @@ impl CheckedScene<'_> {
             &orig.net,
             candidate_steps,
             |pin_ref| {
-                let pin = pin_lookup.get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))?;
-                Some((pin.at, pin.direction))
+                let &(pin, is_mosfet) =
+                    pin_lookup.get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))?;
+                Some((pin.at, pin.direction, is_mosfet))
             },
             |port_name| port_points.get(port_name).copied(),
             orig.source,
@@ -1640,11 +1693,39 @@ fn check_wire_vs_boxes(
         Some((p_idx, ordered_pair(pin.at, pin.box_edge), pin.inside_box))
     });
 
+    // Allow a tight 2-segment same-part MOSFET bulk-to-source/drain perimeter
+    // hook `[at_a, corner, at_b]` when both segments lie strictly on the
+    // boundary of `part.box_world` and never enter its interior.
+    let same_part_perimeter_hook = match (&rw.start_pin, &rw.end_pin) {
+        (Some(sp), Some(ep))
+            if sp.part == ep.part
+                && rw.segments.len() == 2
+                && matches!(
+                    (sp.pin.as_str(), ep.pin.as_str()),
+                    ("b", "s" | "d") | ("s" | "d", "b")
+                ) =>
+        {
+            part_index.get(&sp.part).copied().filter(|&p_idx| {
+                let part = &parts[p_idx];
+                matches!(
+                    part.kind,
+                    PartKind::Device(DeviceKind::Nmos | DeviceKind::Pmos)
+                ) && rw.segments.iter().all(|s| {
+                    !part.box_world.segment_enters_interior(s.a, s.b)
+                        && part.box_world.on_edge(s.a)
+                        && part.box_world.on_edge(s.b)
+                })
+            })
+        }
+        _ => None,
+    };
+
     for (seg_idx, &seg) in rw.segments.iter().enumerate() {
         for (p_idx, part) in parts.iter().enumerate() {
             let Some((lo, hi)) = part.box_world.segment_intersection(seg.a, seg.b) else {
                 continue;
             };
+            let allowed_hook = same_part_perimeter_hook == Some(p_idx);
             let allowed_start = seg_idx == 0
                 && start_allowed.is_some_and(|(idx, ray, inside)| {
                     idx == p_idx
@@ -1660,7 +1741,7 @@ fn check_wire_vs_boxes(
                         && (lo, hi) == ray
                         && (!inside || rw.segments.len() == 1 || !part.box_world.contains(prev_pt))
                 });
-            if !(allowed_start || allowed_end) {
+            if !(allowed_hook || allowed_start || allowed_end) {
                 errors.push(GeometryError::new(
                     EntryKind::Wire(rw.wire_idx),
                     rw.source,
@@ -1770,6 +1851,9 @@ fn check_cross_net_touches(
         }
     }
     for label in labels {
+        if label.implicit {
+            continue;
+        }
         net_points.push(NetPoint {
             net: label.net.clone(),
             at: label.at,
@@ -1843,7 +1927,9 @@ fn check_loose_ends(
                     && other.net == w.net
                     && other.segments.iter().any(|s| s.contains_point(pt))
             });
-            let on_label = labels.iter().any(|l| l.net == w.net && l.at == pt);
+            let on_label = labels
+                .iter()
+                .any(|l| !l.implicit && l.net == w.net && l.at == pt);
             let on_flag = flags.iter().any(|f| f.port == w.net && f.at == pt);
             if !on_other_wire && !on_label && !on_flag {
                 let near =
@@ -2136,10 +2222,30 @@ const DIR_RIGHT: u8 = 1 << 1;
 const DIR_UP: u8 = 1 << 2;
 const DIR_DOWN: u8 = 1 << 3;
 
+fn dir_bit(dir: Direction) -> u8 {
+    match dir {
+        Direction::Left => DIR_LEFT,
+        Direction::Right => DIR_RIGHT,
+        Direction::Up => DIR_UP,
+        Direction::Down => DIR_DOWN,
+    }
+}
+
 /// Computes all junction dots (points where 3 or more cardinal directions of
 /// one net meet) in a single pass over horizontal/vertical segment
-/// intersections using a per-point cardinal-direction bitmask.
-fn compute_junctions(wires: &[ResolvedWire]) -> Vec<ResolvedJunction> {
+/// intersections and pin junctions using a per-point cardinal-direction
+/// bitmask.
+///
+/// Each pin whose net has at least one wire touching `pin.at` also contributes
+/// its inward stem direction (`pin.direction.opposite()`), so a single wire
+/// entering a pin has degree 2 (no dot) while two or more wires meeting at a
+/// pin (such as a vertical wire plus a tight same-part bulk hook at `M1.s`)
+/// have degree >= 3 and receive a clean junction dot at `pin.at`.
+fn compute_junctions(
+    wires: &[ResolvedWire],
+    parts: &[PartPlace],
+    pin_nets: &[Vec<(String, String)>],
+) -> Vec<ResolvedJunction> {
     let mut by_net: BTreeMap<&str, (Vec<Segment>, Vec<Segment>)> = BTreeMap::new();
     for w in wires {
         let entry = by_net.entry(w.net.as_str()).or_default();
@@ -2152,11 +2258,24 @@ fn compute_junctions(wires: &[ResolvedWire]) -> Vec<ResolvedJunction> {
         }
     }
 
+    let mut pins_by_net: BTreeMap<&str, Vec<(GridPoint, Direction)>> = BTreeMap::new();
+    for (p_idx, part) in parts.iter().enumerate() {
+        for (pin_i, pin) in part.pins.iter().enumerate() {
+            let net = pin_nets[p_idx][pin_i].1.as_str();
+            if !net.is_empty() {
+                pins_by_net
+                    .entry(net)
+                    .or_default()
+                    .push((pin.at, pin.direction));
+            }
+        }
+    }
+
     let mut junctions = Vec::new();
     for (net, (h_segs, v_segs)) in by_net {
-        // Any point with degree >= 3 must have at least one horizontal and one
-        // vertical segment meeting at it. Accumulate outgoing cardinal bits
-        // directly from each intersecting (h, v) pair without rescanning.
+        // Any wire-only point with degree >= 3 must have at least one
+        // horizontal and one vertical segment meeting at it. Accumulate
+        // outgoing cardinal bits directly from each intersecting (h, v) pair.
         let mut dirs: BTreeMap<GridPoint, u8> = BTreeMap::new();
         for &h in &h_segs {
             for &v in &v_segs {
@@ -2178,6 +2297,39 @@ fn compute_junctions(wires: &[ResolvedWire]) -> Vec<ResolvedJunction> {
                 }
             }
         }
+
+        // Fold each pin's inward direction into `dirs[pin.at]` whenever at
+        // least one wire of `net` touches `pin.at` (including two collinear
+        // wires meeting a perpendicular pin stem).
+        if let Some(net_pins) = pins_by_net.get(net) {
+            for &(pin_at, pin_dir) in net_pins {
+                let mut seg_mask = 0u8;
+                for &h in &h_segs {
+                    if h.a.y == pin_at.y && h.a.x <= pin_at.x && pin_at.x <= h.b.x {
+                        if h.a.x < pin_at.x {
+                            seg_mask |= DIR_LEFT;
+                        }
+                        if pin_at.x < h.b.x {
+                            seg_mask |= DIR_RIGHT;
+                        }
+                    }
+                }
+                for &v in &v_segs {
+                    if v.a.x == pin_at.x && v.a.y <= pin_at.y && pin_at.y <= v.b.y {
+                        if v.a.y < pin_at.y {
+                            seg_mask |= DIR_UP;
+                        }
+                        if pin_at.y < v.b.y {
+                            seg_mask |= DIR_DOWN;
+                        }
+                    }
+                }
+                if seg_mask != 0 {
+                    *dirs.entry(pin_at).or_insert(0) |= seg_mask | dir_bit(pin_dir.opposite());
+                }
+            }
+        }
+
         for (pt, mask) in dirs {
             let degree = mask.count_ones();
             if degree >= 3 {

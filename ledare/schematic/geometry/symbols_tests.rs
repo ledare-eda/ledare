@@ -7,8 +7,9 @@ use crate::coords::{Direction, GridBox, GridPoint};
 use crate::input::{DeviceKind, PortDirection, PortRole};
 use crate::outline::{OutlineKind, OutlineSpec, PortSpec, build_outline, default_box};
 use crate::symbols::{
-    SymbolPinSpec, device_symbol, drawn, flag_symbol, nmos_symbol, pmos_symbol, resistor_symbol,
-    validate_symbol,
+    SymbolPinSpec, device_symbol, drawn, flag_symbol, implicit_bulk_symbol,
+    implicit_bulk_symbol_id, nmos_implicit_bulk_symbol, nmos_symbol, npn_symbol,
+    pmos_implicit_bulk_symbol, pmos_symbol, pnp_symbol, resistor_symbol, validate_symbol,
 };
 
 #[test]
@@ -1027,4 +1028,145 @@ fn outline_interior_label_builds_and_validates() {
     bad_hidden_pin.pins[0].label = "P\u{ffff}".to_string();
     let err = validate_symbol(&bad_hidden_pin, None).unwrap_err();
     assert!(err.iter().any(|e| e.message.contains("XML 1.0")));
+}
+
+#[test]
+fn mosfet_centered_arrows_and_implicit_bulk_symbols() {
+    let find_fill_polygon = |sym: &proto::Symbol| -> Vec<(f64, f64)> {
+        sym.shapes
+            .iter()
+            .find_map(|s| {
+                if s.css_class != "fill" {
+                    return None;
+                }
+                match &s.kind {
+                    Some(shape::Kind::Polygon(poly)) => {
+                        Some(poly.points.iter().map(|p| (p.x, p.y)).collect())
+                    }
+                    _ => None,
+                }
+            })
+            .expect("MOSFET symbol must contain a filled arrow polygon")
+    };
+
+    let nmos_4t = nmos_symbol();
+    let pmos_4t = pmos_symbol();
+    let nmos_3t = nmos_implicit_bulk_symbol();
+    let pmos_3t = pmos_implicit_bulk_symbol();
+
+    // Option B centered bold arrows on MOSFETs (4-terminal and 3-terminal) and
+    // matching 0.62 × 0.50 bold emitter arrows on BJTs.
+    let expected_nmos_arrow = vec![(-0.24, 0.85), (-0.86, 0.6), (-0.86, 1.1)];
+    let expected_pmos_arrow = vec![(-0.86, -0.85), (-0.24, -1.1), (-0.24, -0.6)];
+    let expected_npn_arrow = vec![(-0.208, 0.887), (-0.872, 0.809), (-0.632, 0.37)];
+    let expected_pnp_arrow = vec![(-0.822, -0.552), (-0.398, -1.068), (-0.158, -0.629)];
+    assert_eq!(find_fill_polygon(&nmos_4t), expected_nmos_arrow);
+    assert_eq!(find_fill_polygon(&nmos_3t), expected_nmos_arrow);
+    assert_eq!(find_fill_polygon(&pmos_4t), expected_pmos_arrow);
+    assert_eq!(find_fill_polygon(&pmos_3t), expected_pmos_arrow);
+    assert_eq!(find_fill_polygon(&npn_symbol()), expected_npn_arrow);
+    assert_eq!(find_fill_polygon(&pnp_symbol()), expected_pnp_arrow);
+
+    // Verify geometric arrowhead dimensions (0.62 long × 0.50 wide), axis
+    // alignment, and visual clearance from the channel/base bar (`x = -1.1`)
+    // and vertical drain/source/emitter elbow (`x = 0.0`) across all transistor
+    // symbols.
+    let assert_arrow_metrics =
+        |name: &str, pts: &[(f64, f64)], arm_a: (f64, f64), arm_b: (f64, f64)| {
+            assert_eq!(pts.len(), 3, "{name} arrow must be a triangle");
+            let (tip, b1, b2) = (pts[0], pts[1], pts[2]);
+            let base_mid = ((b1.0 + b2.0) * 0.5, (b1.1 + b2.1) * 0.5);
+            let len = (tip.0 - base_mid.0).hypot(tip.1 - base_mid.1);
+            let width = (b1.0 - b2.0).hypot(b1.1 - b2.1);
+            assert!(
+                (len - 0.62).abs() < 0.005,
+                "{name} arrow length {len:.4} must match 0.62"
+            );
+            assert!(
+                (width - 0.50).abs() < 0.005,
+                "{name} arrow width {width:.4} must match 0.50"
+            );
+            // Both tip and base midpoint must lie on the emitter/source arm line.
+            let arm_dx = arm_b.0 - arm_a.0;
+            let arm_dy = arm_b.1 - arm_a.1;
+            let arm_len = arm_dx.hypot(arm_dy);
+            for (label, p) in [("tip", tip), ("base_mid", base_mid)] {
+                let perp_dist =
+                    ((p.0 - arm_a.0) * arm_dy - (p.1 - arm_a.1) * arm_dx).abs() / arm_len;
+                assert!(
+                    perp_dist < 0.005,
+                    "{name} {label} deviates {perp_dist:.4} from its arm line"
+                );
+            }
+            // Keep visible breathing room from the vertical bar (`x = -1.1`) and
+            // vertical lead (`x = 0.0`).
+            for &(x, _) in pts {
+                assert!(
+                    x > -1.1 + 0.15 && x < -0.15,
+                    "{name} arrow vertex x={x:.3} crowds the bar or elbow"
+                );
+            }
+        };
+    assert_arrow_metrics("nmos", &expected_nmos_arrow, (-1.1, 0.85), (0.0, 0.85));
+    assert_arrow_metrics("pmos", &expected_pmos_arrow, (-1.1, -0.85), (0.0, -0.85));
+    assert_arrow_metrics("npn", &expected_npn_arrow, (-1.1, 0.4), (0.0, 1.0));
+    assert_arrow_metrics("pnp", &expected_pnp_arrow, (-1.1, -0.4), (0.0, -1.0));
+
+    // Implicit-bulk lookup helpers only apply to NMOS/PMOS.
+    assert_eq!(
+        implicit_bulk_symbol_id(DeviceKind::Nmos),
+        Some("device:nmos_3t")
+    );
+    assert_eq!(
+        implicit_bulk_symbol_id(DeviceKind::Pmos),
+        Some("device:pmos_3t")
+    );
+    assert_eq!(implicit_bulk_symbol_id(DeviceKind::Resistor), None);
+    assert_eq!(
+        implicit_bulk_symbol(DeviceKind::Nmos),
+        Some(nmos_3t.clone())
+    );
+    assert_eq!(
+        implicit_bulk_symbol(DeviceKind::Pmos),
+        Some(pmos_3t.clone())
+    );
+    assert_eq!(implicit_bulk_symbol(DeviceKind::Capacitor), None);
+
+    // Compact 3-terminal boxes, text rooms, omitted bulk stroke, and retained
+    // `b` pin at (0, 0) dir Right.
+    for (sym_3t, sym_4t, expected_pins) in [
+        (&nmos_3t, &nmos_4t, &["d", "g", "s", "b"][..]),
+        (&pmos_3t, &pmos_4t, &["s", "g", "d", "b"][..]),
+    ] {
+        validate_symbol(sym_3t, Some(expected_pins)).expect("3-terminal MOSFET symbol valid");
+        assert_eq!(
+            GridBox::from_proto(sym_3t.r#box.as_option().unwrap()),
+            GridBox::new(-2, -2, 0, 2)
+        );
+        assert_eq!(
+            GridBox::from_proto(sym_3t.text_room.as_option().unwrap()),
+            GridBox::new(0, -2, 3, 2)
+        );
+        assert_eq!(
+            sym_3t.shapes.len() + 1,
+            sym_4t.shapes.len(),
+            "3-terminal symbol omits only the horizontal bulk pin line"
+        );
+        let b_pin = sym_3t
+            .pins
+            .iter()
+            .find(|p| p.name == "b")
+            .expect("b pin preserved for connectivity and tooltips");
+        assert_eq!(
+            GridPoint::from_proto(b_pin.at.as_option().unwrap()),
+            GridPoint::new(0, 0)
+        );
+        assert_eq!(
+            Direction::from_proto(b_pin.direction.as_known().unwrap()),
+            Some(Direction::Right)
+        );
+        let decoded = proto::Symbol::decode_from_slice(&sym_3t.encode_to_vec())
+            .expect("3t symbol round-trips proto");
+        assert_eq!(decoded, *sym_3t);
+    }
 }

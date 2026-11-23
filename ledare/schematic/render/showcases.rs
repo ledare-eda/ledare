@@ -511,9 +511,26 @@ pub fn wires_and_annotations_scene() -> Scene {
         module: "wires_and_annotations".into(),
         doc: "Wire crossings, 3-way and 4-way junctions, labels, supplies, grounds, stubs, and port flags.".into(),
         ports: vec![
-            // Supplies and ground roles
+            // Supplies and ground roles (two of each so MP.b / MN.b stay
+            // 4-terminal and showcase right-elbow `vdd` and left-elbow `vss`)
             port("vdd", PortDirection::Inout, PortRole::Supply, None),
+            PortInput {
+                name: "vdd_aux".into(),
+                direction: PortDirection::Inout,
+                role: PortRole::Supply,
+                at: None,
+                no_connect: true,
+                source: None,
+            },
             port("vss", PortDirection::Inout, PortRole::Ground, None),
+            PortInput {
+                name: "vss_aux".into(),
+                direction: PortDirection::Inout,
+                role: PortRole::Ground,
+                at: None,
+                no_connect: true,
+                source: None,
+            },
             // Interior-pin flag on X_inv.vss (demonstrates interior-pin stub with flag)
             port(
                 "sub_gnd",
@@ -703,11 +720,20 @@ pub fn ota_scene() -> Scene {
         source: None,
     };
 
-    // Compact symmetry axis at x = 18:
-    // - M3 (12, 8)  flip=true  / M4 (24, 8)  flip=false (PMOS current-mirror load)
-    // - M1 (12, 16) flip=false / M2 (24, 16) flip=true  (NMOS differential input pair)
-    // - M5 (18, 23) flip=false                          (NMOS tail current source)
-    // - M6 (8, 23)  flip=true                           (NMOS bias diode mirror)
+    let pt_lbl = |net: &str, x: i32, y: i32| LabelInput {
+        net: net.into(),
+        at: LabelAt::Point(GridPoint::new(x, y)),
+        side: None,
+        source: None,
+    };
+
+    // Compact symmetry axis at x = 18 (all 6 MOSFETs use implicit default-rail
+    // bulks, bare-µm sizes, and shared horizontal top `vdd` / bottom `vss`
+    // rails):
+    // - M3 (14, 8)  flip=true  / M4 (22, 8)  flip=false (PMOS current-mirror load, Δx = 8)
+    // - M1 (14, 14) flip=false / M2 (22, 14) flip=true  (NMOS differential input pair, Δx = 8, Δy = 6)
+    // - M5 (18, 20) flip=false                          (NMOS tail current source, Δy = 6)
+    // - M6 (10, 20) flip=true                           (NMOS bias diode mirror)
     let input = SceneInput {
         module: "ota".into(),
         source_path: "blocks/ota/ota.schi".into(),
@@ -717,7 +743,7 @@ pub fn ota_scene() -> Scene {
                 name: "inp".into(),
                 direction: PortDirection::Input,
                 role: PortRole::Signal,
-                at: Some(PortAt::Point(GridPoint::new(6, 16))),
+                at: Some(PortAt::Point(GridPoint::new(9, 14))),
                 no_connect: false,
                 source: None,
             },
@@ -725,7 +751,7 @@ pub fn ota_scene() -> Scene {
                 name: "inn".into(),
                 direction: PortDirection::Input,
                 role: PortRole::Signal,
-                at: Some(PortAt::Point(GridPoint::new(30, 16))),
+                at: Some(PortAt::Point(GridPoint::new(27, 14))),
                 no_connect: false,
                 source: None,
             },
@@ -733,7 +759,7 @@ pub fn ota_scene() -> Scene {
                 name: "out".into(),
                 direction: PortDirection::Output,
                 role: PortRole::Signal,
-                at: Some(PortAt::Point(GridPoint::new(29, 12))),
+                at: Some(PortAt::Point(GridPoint::new(26, 11))),
                 no_connect: false,
                 source: None,
             },
@@ -741,7 +767,7 @@ pub fn ota_scene() -> Scene {
                 name: "ibias".into(),
                 direction: PortDirection::Input,
                 role: PortRole::Bias,
-                at: Some(PortAt::Point(GridPoint::new(4, 19))),
+                at: Some(PortAt::Point(GridPoint::new(6, 17))),
                 no_connect: false,
                 source: None,
             },
@@ -766,59 +792,74 @@ pub fn ota_scene() -> Scene {
             dev(
                 "M1",
                 DeviceKind::Nmos,
-                (12, 16),
+                (14, 14),
                 false,
-                "2µ/0.5µ ×4",
+                "2/0.5 ×4",
                 "p().input",
                 "Non-inverting input transistor",
             ),
             dev(
                 "M2",
                 DeviceKind::Nmos,
-                (24, 16),
+                (22, 14),
                 true,
-                "2µ/0.5µ ×4",
+                "2/0.5 ×4",
                 "p().input",
                 "Inverting input transistor",
             ),
             dev(
                 "M3",
                 DeviceKind::Pmos,
-                (12, 8),
+                (14, 8),
                 true,
-                "4µ/0.5µ ×2",
+                "4/0.5 ×2",
                 "p().load",
                 "Diode-connected mirror load",
             ),
             dev(
                 "M4",
                 DeviceKind::Pmos,
-                (24, 8),
+                (22, 8),
                 false,
-                "4µ/0.5µ ×2",
+                "4/0.5 ×2",
                 "p().load",
                 "Active mirror load",
             ),
             dev(
                 "M5",
                 DeviceKind::Nmos,
-                (18, 23),
+                (18, 20),
                 false,
-                "2µ/1µ ×4",
+                "2/1 ×4",
                 "p().bias * p().tail_ratio",
                 "Tail current source",
             ),
             dev(
                 "M6",
                 DeviceKind::Nmos,
-                (8, 23),
+                (10, 20),
                 true,
-                "2µ/1µ",
+                "2/1",
                 "p().bias",
                 "Bias mirror diode",
             ),
         ],
         wires: vec![
+            // Shared top supply and bottom ground rails
+            WireInput {
+                net: "vdd".into(),
+                steps: vec![pin("M3", "s"), WireStep::Track(Track::Y(4)), pin("M4", "s")],
+                source: None,
+            },
+            WireInput {
+                net: "vss".into(),
+                steps: vec![
+                    pin("M6", "s"),
+                    WireStep::Track(Track::Y(24)),
+                    pin("M5", "s"),
+                ],
+                source: None,
+            },
             // Differential inputs
             WireInput {
                 net: "inp".into(),
@@ -844,8 +885,8 @@ pub fn ota_scene() -> Scene {
             WireInput {
                 net: "x".into(),
                 steps: vec![
-                    WireStep::Point(GridPoint::new(12, 12)),
-                    WireStep::Track(Track::X(16)),
+                    WireStep::Point(GridPoint::new(14, 11)),
+                    WireStep::Track(Track::X(18)),
                     WireStep::Track(Track::Y(8)),
                 ],
                 source: None,
@@ -858,7 +899,7 @@ pub fn ota_scene() -> Scene {
             },
             WireInput {
                 net: "out".into(),
-                steps: vec![WireStep::Port("out".into()), WireStep::Track(Track::X(24))],
+                steps: vec![WireStep::Port("out".into()), WireStep::Track(Track::X(22))],
                 source: None,
             },
             // Tail net `tail`
@@ -866,14 +907,14 @@ pub fn ota_scene() -> Scene {
                 net: "tail".into(),
                 steps: vec![
                     pin("M1", "s"),
-                    WireStep::Track(Track::Y(19)),
+                    WireStep::Track(Track::Y(17)),
                     pin("M2", "s"),
                 ],
                 source: None,
             },
             WireInput {
                 net: "tail".into(),
-                steps: vec![pin("M5", "d"), WireStep::Track(Track::Y(19))],
+                steps: vec![pin("M5", "d"), WireStep::Track(Track::Y(17))],
                 source: None,
             },
             // Bias net `ibias`
@@ -890,23 +931,21 @@ pub fn ota_scene() -> Scene {
             WireInput {
                 net: "ibias".into(),
                 steps: vec![
-                    WireStep::Point(GridPoint::new(8, 19)),
-                    WireStep::Track(Track::X(11)),
-                    WireStep::Track(Track::Y(23)),
+                    WireStep::Point(GridPoint::new(10, 17)),
+                    WireStep::Track(Track::X(13)),
+                    WireStep::Track(Track::Y(20)),
                 ],
                 source: None,
             },
         ],
         labels: vec![
-            pin_lbl("vdd", "M3", "s"),
+            pt_lbl("vdd", 18, 4),
+            pt_lbl("vss", 14, 24),
             pin_lbl("vdd", "M3", "b"),
-            pin_lbl("vdd", "M4", "s"),
             pin_lbl("vdd", "M4", "b"),
             pin_lbl("vss", "M1", "b"),
             pin_lbl("vss", "M2", "b"),
-            pin_lbl("vss", "M5", "s"),
             pin_lbl("vss", "M5", "b"),
-            pin_lbl("vss", "M6", "s"),
             pin_lbl("vss", "M6", "b"),
         ],
         pairs: vec![
@@ -924,6 +963,7 @@ pub fn ota_scene() -> Scene {
             },
         ],
         check_nets_rule: true,
+        sizes_in_um: true,
         ..Default::default()
     };
 

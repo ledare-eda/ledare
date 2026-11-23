@@ -113,6 +113,7 @@ pub fn resolve(input: &SceneInput) -> Result<Resolved, Vec<GeometryError>> {
     let labels_proto: Vec<scene_proto::SceneLabel> = checked
         .labels
         .iter()
+        .filter(|l| !l.implicit)
         .map(|l| {
             let kind = match l.kind {
                 ResolvedLabelKind::Net => scene_proto::LabelKind::NET,
@@ -172,6 +173,31 @@ pub fn resolve(input: &SceneInput) -> Result<Resolved, Vec<GeometryError>> {
         })
         .collect();
 
+    // Note: use `=` (present in bundled Roboto v2.138 Regular/Bold) rather than
+    // U+2192 `→` (absent from Roboto v2.138, which would render as `.notdef` in
+    // `schematic_png`).
+    let mut legend = Vec::new();
+    match (
+        checked.implicit_pmos_bulk.as_deref(),
+        checked.implicit_nmos_bulk.as_deref(),
+    ) {
+        (Some(p_net), Some(n_net)) => {
+            legend.push(format!(
+                "Bulk: PMOS = {p_net}, NMOS = {n_net} (unless drawn)"
+            ));
+        }
+        (Some(p_net), None) => {
+            legend.push(format!("Bulk: PMOS = {p_net} (unless drawn)"));
+        }
+        (None, Some(n_net)) => {
+            legend.push(format!("Bulk: NMOS = {n_net} (unless drawn)"));
+        }
+        (None, None) => {}
+    }
+    if input.sizes_in_um {
+        legend.push("W/L in µm".to_string());
+    }
+
     let scene = scene_proto::Scene {
         module: input.module.clone(),
         source_path: input.source_path.clone(),
@@ -183,6 +209,7 @@ pub fn resolve(input: &SceneInput) -> Result<Resolved, Vec<GeometryError>> {
         labels: labels_proto,
         flags: flags_proto,
         notes,
+        legend,
         ..Default::default()
     };
 

@@ -22,7 +22,7 @@ use scene_rust_proto::ledare::schematic::{
 use schematic_geometry::{
     Direction, FloatBox, GridBox, GridPoint, LabelLayout, PartPinLabel, Point, TextAnchor,
     Transform, Turn, WIRE_BRIDGE_RADIUS_GRID, display_device_class, layout_label, layout_part_text,
-    validate_symbol,
+    validate_symbol, vertical_wire_room_entry,
 };
 use symbol_rust_proto::ledare::schematic::{
     self as symbol_proto, Symbol, SymbolPin, path_segment, shape,
@@ -229,6 +229,7 @@ const SVG_STYLESHEET: &str = "\
 .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
 .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+.legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
 .ta-start { text-anchor: start; }
 .ta-middle { text-anchor: middle; }
 .ta-end { text-anchor: end; }";
@@ -430,7 +431,7 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     let part_placements: Vec<Vec<TextPlacement>> = scene
         .parts
         .iter()
-        .map(|part| compute_part_text_placements(part, &scene.labels, &pin_dirs))
+        .map(|part| compute_part_text_placements(part, &scene.labels, &scene.wires, &pin_dirs))
         .collect();
 
     let frame = compute_frame(scene, &symbols, &pin_dirs, &part_placements, options)?;
@@ -508,9 +509,10 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     }
 
     if !scene.parts.is_empty() {
+        let sizes_in_um = scene.legend.iter().any(|entry| entry.trim() == "W/L in µm");
         out.push_str("  <g class=\"parts\">\n");
         for (part, placements) in scene.parts.iter().zip(&part_placements) {
-            write_part(&mut out, part, &symbols, placements)?;
+            write_part(&mut out, part, &symbols, placements, sizes_in_um)?;
         }
         out.push_str("  </g>\n");
     }
@@ -531,6 +533,20 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
         out.push_str("  </g>\n");
     }
 
+    if let Some((lx, ly, ref text)) = frame.legend {
+        out.push_str("  <g class=\"legend\">\n");
+        write_text(
+            &mut out,
+            "    ",
+            "legend-text",
+            TextAnchor::Start,
+            lx * GRID_PITCH,
+            ly * GRID_PITCH,
+            text,
+        )?;
+        out.push_str("  </g>\n");
+    }
+
     if frame.window_clip.is_some() {
         out.push_str("  </g>\n");
     }
@@ -539,8 +555,8 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     Ok(out)
 }
 
-/// ViewBox, optional integer grid range, and optional artwork clip rect in SVG
-/// pixels / grid steps.
+/// ViewBox, optional integer grid range, optional artwork clip rect, and
+/// optional bottom-left schematic legend placement.
 struct Frame {
     vb_x: f64,
     vb_y: f64,
@@ -555,6 +571,7 @@ struct Frame {
     grid_y0_px: f64,
     grid_y1_px: f64,
     window_clip: Option<(f64, f64, f64, f64)>,
+    legend: Option<(f64, f64, String)>,
 }
 
 fn checked_f64_to_i64(v: f64, context: &str) -> Result<i64, RenderError> {
@@ -600,6 +617,39 @@ fn validate_frame_box(vb_x: f64, vb_y: f64, vb_w: f64, vb_h: f64) -> Result<(), 
     Ok(())
 }
 
+fn legend_line(scene: &Scene) -> Option<String> {
+    let items: Vec<&str> = scene
+        .legend
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if items.is_empty() {
+        None
+    } else {
+        Some(items.join(" · "))
+    }
+}
+
+/// Conservative width estimate in grid units for `.legend-text` (`9.5px`
+/// Roboto Regular at `GRID_PITCH = 20.0`), sized per glyph class so even
+/// all-`W`, Roman numerals, or the widest glyph in bundled Roboto (`⸻`,
+/// `20.26 px` = `1.013` grid steps) never clip at the right frame edge.
+fn legend_width_grid(text: &str) -> f64 {
+    text.chars()
+        .map(|c| match c {
+            'W' | 'M' | 'w' | 'm' | '@' | '%' | 'µ' | 'μ' | '×' | '−' | '±' | '°' | 'Ω' => {
+                0.45
+            }
+            '·' | ' ' | '.' | ',' | ':' | ';' | '!' | '|' | '\'' | 'i' | 'l' | 'j' | 'f' | 't'
+            | 'r' | 'I' | '(' | ')' | '[' | ']' => 0.22,
+            c if !c.is_ascii() => 1.05,
+            'A'..='Z' => 0.36,
+            _ => 0.31,
+        })
+        .sum()
+}
+
 fn compute_frame(
     scene: &Scene,
     symbols: &BTreeMap<&str, &Symbol>,
@@ -607,13 +657,37 @@ fn compute_frame(
     part_placements: &[Vec<TextPlacement>],
     options: &SvgOptions,
 ) -> Result<Frame, RenderError> {
-    let (content_min_x, content_min_y, content_max_x, content_max_y) =
+    let (content_min_x, content_min_y, mut content_max_x, mut content_max_y, legend) =
         if let Some(win) = options.window {
-            (win.x1, win.y1, win.x2, win.y2)
+            // Keep any scene legend at its full-sheet coordinates so windowed
+            // SVG, grid SVG, `--scene --window` PNG, and `--svg --window` PNG
+            // agree identically on every window (including windows overlapping
+            // the footer), while leaving the requested window bounds unchanged.
+            let legend = if let Some(text) = legend_line(scene) {
+                let bounds = compute_scene_bounds(scene, symbols, pin_dirs, part_placements)?;
+                Some((bounds.min_x, bounds.max_y + 1.05, text))
+            } else {
+                None
+            };
+            (win.x1, win.y1, win.x2, win.y2, legend)
         } else {
             let bounds = compute_scene_bounds(scene, symbols, pin_dirs, part_placements)?;
-            (bounds.min_x, bounds.min_y, bounds.max_x, bounds.max_y)
+            let legend = legend_line(scene).map(|text| (bounds.min_x, bounds.max_y + 1.05, text));
+            (
+                bounds.min_x,
+                bounds.min_y,
+                bounds.max_x,
+                bounds.max_y,
+                legend,
+            )
         };
+
+    if options.window.is_none()
+        && let Some((lx, ly, ref text)) = legend
+    {
+        content_max_x = content_max_x.max(lx + legend_width_grid(text));
+        content_max_y = content_max_y.max(ly + 0.35);
+    }
 
     if options.show_grid {
         // Reserve clean ruler gutters on top and left for axis labels, and a
@@ -662,6 +736,7 @@ fn compute_frame(
                 grid_y0_px,
                 grid_y1_px,
                 window_clip: Some((grid_x0_px, grid_y0_px, clip_w, clip_h)),
+                legend,
             })
         } else {
             let raw_min_x = checked_f64_to_i64((content_min_x - 0.8).floor(), "grid min_x")?;
@@ -708,6 +783,7 @@ fn compute_frame(
                 grid_y0_px,
                 grid_y1_px,
                 window_clip: None,
+                legend,
             })
         }
     } else if let Some(win) = options.window {
@@ -730,6 +806,7 @@ fn compute_frame(
             grid_y0_px: 0.0,
             grid_y1_px: 0.0,
             window_clip: None,
+            legend,
         })
     } else {
         let vb_x = (content_min_x - PLAIN_MARGIN_GRID) * GRID_PITCH;
@@ -753,6 +830,7 @@ fn compute_frame(
             grid_y0_px: 0.0,
             grid_y1_px: 0.0,
             window_clip: None,
+            legend,
         })
     }
 }
@@ -1070,6 +1148,7 @@ struct TextPlacement {
 fn compute_part_text_placements(
     part: &ScenePart,
     labels: &[SceneLabel],
+    wires: &[SceneWire],
     pin_dirs: &BTreeMap<(&str, &str), Direction>,
 ) -> Vec<TextPlacement> {
     let shown_class = display_device_class(part.kind.as_str(), part.device_class.as_str());
@@ -1098,7 +1177,7 @@ fn compute_part_text_placements(
         .map(GridBox::from_proto)
         .unwrap_or(part_box);
 
-    let attached: Vec<PartPinLabel> = labels
+    let mut attached: Vec<PartPinLabel> = labels
         .iter()
         .filter_map(|lbl| {
             let pin_ref = lbl.pin.as_option()?;
@@ -1110,9 +1189,60 @@ fn compute_part_text_placements(
                 .get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))
                 .copied();
             let kind = lbl.kind.as_known().unwrap_or(LabelKind::NET);
-            Some(PartPinLabel { at, pin_dir, kind })
+            let side = lbl
+                .side
+                .as_known()
+                .and_then(Direction::from_proto)
+                .or(match kind {
+                    LabelKind::SUPPLY => Some(Direction::Up),
+                    LabelKind::GROUND => Some(Direction::Down),
+                    _ => pin_dir,
+                });
+            Some(PartPinLabel {
+                at,
+                pin_dir,
+                side,
+                kind,
+                is_wire: false,
+            })
         })
         .collect();
+
+    for pin in &part.pins {
+        let Some(at) = pin.at.as_option().map(GridPoint::from_proto) else {
+            continue;
+        };
+        let Some(dir) = pin.direction.as_known().and_then(Direction::from_proto) else {
+            continue;
+        };
+        if !dir.is_vertical() {
+            continue;
+        }
+        let entry = wires.iter().find_map(|w| {
+            if !pin.net.is_empty() && !w.net.is_empty() && w.net != pin.net {
+                return None;
+            }
+            w.points.windows(2).find_map(|pair| {
+                vertical_wire_room_entry(
+                    GridPoint::from_proto(&pair[0]),
+                    GridPoint::from_proto(&pair[1]),
+                    at,
+                    dir,
+                    part_box,
+                    room,
+                )
+            })
+        });
+        if let Some(entry_pt) = entry {
+            attached.push(PartPinLabel {
+                at: entry_pt,
+                pin_dir: Some(dir),
+                side: Some(dir),
+                kind: LabelKind::NET,
+                is_wire: true,
+            });
+        }
+    }
 
     let texts: Vec<&str> = entries.iter().map(|(_, t)| *t).collect();
     let laid_out = layout_part_text(part_box, room, &texts, &attached);
@@ -1568,6 +1698,7 @@ fn write_part(
     part: &ScenePart,
     symbols: &BTreeMap<&str, &Symbol>,
     placements: &[TextPlacement],
+    sizes_in_um: bool,
 ) -> Result<(), RenderError> {
     let sym = symbols.get(part.symbol_id.as_str()).ok_or_else(|| {
         RenderError::new(format!(
@@ -1592,7 +1723,7 @@ fn write_part(
 
     // Tooltip <title> with part name, kind, class, size/module, and doc.
     out.push_str("      <title>");
-    push_xml_escaped(out, &format_part_tooltip(part));
+    push_xml_escaped(out, &format_part_tooltip(part, sizes_in_um));
     out.push_str("</title>\n");
 
     // 1. Transformed symbol vector shapes.
@@ -1780,7 +1911,7 @@ fn is_sign_label(text: &str) -> bool {
     matches!(text, "+" | "-" | "\u{2212}")
 }
 
-fn format_part_tooltip(part: &ScenePart) -> String {
+fn format_part_tooltip(part: &ScenePart, sizes_in_um: bool) -> String {
     let mut details = Vec::new();
     if !part.kind.is_empty() {
         details.push(part.kind.clone());
@@ -1789,7 +1920,25 @@ fn format_part_tooltip(part: &ScenePart) -> String {
         details.push(part.device_class.clone());
     }
     if !part.size_text.is_empty() {
-        details.push(part.size_text.clone());
+        let trimmed = part.size_text.trim();
+        if sizes_in_um && matches!(part.kind.as_str(), "nmos" | "pmos") && !trimmed.contains('µ') {
+            let split_idx = trimmed
+                .find(' ')
+                .filter(|&i| {
+                    let rest = trimmed[i + 1..].trim_start();
+                    rest.starts_with('×') || rest.starts_with("f=")
+                })
+                .or_else(|| trimmed.find('×'));
+            if let Some(idx) = split_idx {
+                let wl = trimmed[..idx].trim_end();
+                let rest = trimmed[idx..].trim_start();
+                details.push(format!("{wl} µm {rest}"));
+            } else {
+                details.push(format!("{trimmed} µm"));
+            }
+        } else {
+            details.push(part.size_text.clone());
+        }
     }
     if !part.child_module.is_empty() {
         details.push(format!("module: {}", part.child_module));
@@ -2448,6 +2597,9 @@ fn validate_scene_strings(scene: &Scene) -> Result<(), RenderError> {
     }
     for flag in &scene.flags {
         validate_xml_text(&flag.port, "flag.port")?;
+    }
+    for entry in &scene.legend {
+        validate_xml_text(entry, "scene.legend")?;
     }
     Ok(())
 }
@@ -3214,5 +3366,240 @@ mod tests {
             render_svg(&drawn_preview, &SvgOptions::default()).expect("renders drawn preview");
         assert!(drawn_svg.contains(r#"data-part="inv""#));
         assert!(drawn_svg.contains("vdd"));
+    }
+
+    #[test]
+    fn legend_renders_consistently_and_expands_viewbox_for_wide_glyphs() {
+        let mut scene = sample_inverter_scene();
+        scene.legend = vec![
+            "Bulk: PMOS = vdd, NMOS = vss (unless drawn)".into(),
+            "W/L in µm".into(),
+        ];
+        let joined = "Bulk: PMOS = vdd, NMOS = vss (unless drawn) · W/L in µm";
+
+        let svg_plain = render_svg(&scene, &SvgOptions::default()).expect("plain renders");
+        assert!(svg_plain.contains(r#"<g class="legend">"#));
+        assert!(svg_plain.contains(r#"class="legend-text ta-start""#));
+        assert!(svg_plain.contains(joined));
+
+        let svg_grid = render_svg(
+            &scene,
+            &SvgOptions {
+                show_grid: true,
+                window: None,
+            },
+        )
+        .expect("grid renders");
+        assert!(svg_grid.contains(r#"<g class="legend">"#));
+        assert!(svg_grid.contains(joined));
+
+        // Windowed SVG preserves the legend at its sheet coordinates (clipped by
+        // viewBox or `#window-clip`) without expanding the requested window.
+        let win = GridWindow::parse("6,4,16,16").expect("valid window");
+        for show_grid in [false, true] {
+            let svg_win = render_svg(
+                &scene,
+                &SvgOptions {
+                    show_grid,
+                    window: Some(win),
+                },
+            )
+            .expect("window renders");
+            assert!(
+                svg_win.contains(r#"<g class="legend">"#),
+                "windowed render (grid={show_grid}) keeps legend at sheet coordinates for parity"
+            );
+            if !show_grid {
+                assert!(svg_win.contains(r#"viewBox="120 80 200 240""#));
+            }
+        }
+
+        // Wide glyphs (40 × 'W') on a narrow scene expand the viewBox width well
+        // past actual Roboto Regular advance (~337 px) so nothing clips.
+        let mut narrow_no_legend = Scene::default();
+        narrow_no_legend
+            .symbols
+            .push(scene_rust_proto::ledare::schematic::NamedSymbol {
+                id: device_symbol_id(DeviceKind::Nmos).into(),
+                symbol: MessageField::some(device_symbol(DeviceKind::Nmos)),
+                ..Default::default()
+            });
+        narrow_no_legend.parts.push(ScenePart {
+            name: "M1".into(),
+            kind: "nmos".into(),
+            symbol_id: device_symbol_id(DeviceKind::Nmos).into(),
+            at: MessageField::some(GridPoint::new(4, 4).to_proto()),
+            r#box: MessageField::some(GridBox::new(2, 2, 5, 6).to_proto()),
+            text_room: MessageField::some(GridBox::new(5, 2, 9, 6).to_proto()),
+            ..Default::default()
+        });
+        let svg_no_leg = render_svg(&narrow_no_legend, &SvgOptions::default()).expect("no legend");
+        let mut narrow_with_legend = narrow_no_legend;
+        narrow_with_legend.legend = vec!["W".repeat(40)];
+        let svg_with_leg =
+            render_svg(&narrow_with_legend, &SvgOptions::default()).expect("with legend");
+        let parse_width = |svg: &str| -> f64 {
+            let marker = r#"width=""#;
+            let start = svg.find(marker).unwrap() + marker.len();
+            let end = start + svg[start..].find('"').unwrap();
+            svg[start..end].parse::<f64>().unwrap()
+        };
+        assert!(
+            parse_width(&svg_with_leg) >= 360.0 + 2.0 * PLAIN_MARGIN_GRID * GRID_PITCH - 1.0,
+            "40 'W' glyphs must reserve at least 360 px + margins, got {}",
+            parse_width(&svg_with_leg)
+        );
+        assert!(
+            parse_width(&svg_with_leg) > parse_width(&svg_no_leg) + 200.0,
+            "wide legend must expand viewBox width"
+        );
+
+        // Invalid XML control char in scene.legend is rejected.
+        let mut bad = scene;
+        bad.legend.push("bad\0legend".into());
+        assert!(render_svg(&bad, &SvgOptions::default()).is_err());
+    }
+
+    #[test]
+    fn part_tooltip_includes_explicit_um_units_when_sizes_in_um_legend_present() {
+        let mut scene = sample_inverter_scene();
+        scene.parts[0].size_text = "4/0.5".into();
+        scene.parts[1].size_text = "2/0.5 ×4".into();
+        // Whitespace-padded legend entry still matches canonical `W/L in µm`.
+        scene.legend.push(" W/L in µm ".into());
+
+        // Add a resistor whose explicit `L=10µ` must not get a duplicate `µm`.
+        scene
+            .symbols
+            .push(scene_rust_proto::ledare::schematic::NamedSymbol {
+                id: device_symbol_id(DeviceKind::Resistor).into(),
+                symbol: MessageField::some(device_symbol(DeviceKind::Resistor)),
+                ..Default::default()
+            });
+        scene.parts.push(ScenePart {
+            name: "R1".into(),
+            kind: "resistor".into(),
+            symbol_id: device_symbol_id(DeviceKind::Resistor).into(),
+            at: MessageField::some(GridPoint::new(24, 6).to_proto()),
+            device_class: "poly_high".into(),
+            size_text: "L=10µ".into(),
+            ..Default::default()
+        });
+
+        let svg = render_svg(&scene, &SvgOptions::default()).expect("renders");
+        assert!(
+            svg.contains("<title>MP (pmos, core, 4/0.5 µm) — Pull-up PMOS</title>"),
+            "PMOS tooltip should include explicit µm:\n{svg}"
+        );
+        assert!(
+            svg.contains("<title>MN (nmos, core, 2/0.5 µm ×4) — Pull-down NMOS</title>"),
+            "NMOS tooltip should include explicit µm:\n{svg}"
+        );
+        assert!(
+            svg.contains("<title>R1 (resistor, poly_high, L=10µ)</title>"),
+            "resistor tooltip must stay unchanged:\n{svg}"
+        );
+
+        // Unspaced multiplier `2/0.5×4` and combined `f=` + `×` suffixes both
+        // place `µm` immediately after `W/L`.
+        scene.parts[1].size_text = "2/0.5×4".into();
+        let svg_tight = render_svg(&scene, &SvgOptions::default()).expect("renders");
+        assert!(
+            svg_tight.contains("<title>MN (nmos, core, 2/0.5 µm ×4) — Pull-down NMOS</title>"),
+            "unspaced multiplier should still insert µm before ×4:\n{svg_tight}"
+        );
+        scene.parts[1].size_text = "2.001/0.5 f=2 ×4".into();
+        let svg_both = render_svg(&scene, &SvgOptions::default()).expect("renders");
+        assert!(
+            svg_both
+                .contains("<title>MN (nmos, core, 2.001/0.5 µm f=2 ×4) — Pull-down NMOS</title>"),
+            "combined f= and × suffixes must place µm right after W/L:\n{svg_both}"
+        );
+
+        // Without `W/L in µm` in legend, bare size text stays verbatim.
+        scene.legend.clear();
+        scene.parts[1].size_text = "2/0.5 ×4".into();
+        let svg_no_um = render_svg(&scene, &SvgOptions::default()).expect("renders");
+        assert!(svg_no_um.contains("<title>MP (pmos, core, 4/0.5) — Pull-up PMOS</title>"));
+    }
+
+    #[test]
+    fn instance_top_text_shifts_left_for_wired_supply_pin() {
+        let sym = schematic_geometry::drawn(
+            GridPoint::new(-3, -2),
+            GridPoint::new(3, 2),
+            &[
+                schematic_geometry::SymbolPinSpec::new("a", GridPoint::new(-3, 0), "left"),
+                schematic_geometry::SymbolPinSpec::new("y", GridPoint::new(3, 0), "right"),
+                schematic_geometry::SymbolPinSpec::new("vdd", GridPoint::new(0, -2), "up"),
+            ],
+            r#"<polygon points="-2,-2 -2,2 2,0" class="outline"/>"#,
+            None,
+        )
+        .expect("sym");
+        let mut scene = Scene::default();
+        scene
+            .symbols
+            .push(scene_rust_proto::ledare::schematic::NamedSymbol {
+                id: "block:inv".into(),
+                symbol: MessageField::some(sym),
+                ..Default::default()
+            });
+        scene.parts.push(ScenePart {
+            name: "X1".into(),
+            kind: "instance".into(),
+            symbol_id: "block:inv".into(),
+            at: MessageField::some(GridPoint::new(10, 9).to_proto()),
+            r#box: MessageField::some(GridBox::new(7, 7, 13, 11).to_proto()),
+            text_room: MessageField::some(GridBox::new(7, 5, 13, 7).to_proto()),
+            pins: vec![ResolvedPin {
+                name: "vdd".into(),
+                at: MessageField::some(GridPoint::new(10, 7).to_proto()),
+                direction: EnumValue::Known(symbol_proto::Direction::UP),
+                net: "vdd".into(),
+                ..Default::default()
+            }],
+            child_module: "inverter".into(),
+            ..Default::default()
+        });
+        // Without a wire on `X1.vdd`, text stays centered (`ta-middle`).
+        let svg_unwired = render_svg(&scene, &SvgOptions::default()).expect("renders unwired");
+        assert!(
+            svg_unwired.contains(r#"class="part-name ta-middle""#),
+            "unwired top pin should center instance text:\n{svg_unwired}"
+        );
+        // With a vertical rail wire leaving `X1.vdd` upward, text shifts left (`ta-start`).
+        scene.wires.push(SceneWire {
+            net: "vdd".into(),
+            points: vec![
+                GridPoint::new(10, 7).to_proto(),
+                GridPoint::new(10, 4).to_proto(),
+                GridPoint::new(20, 4).to_proto(),
+            ],
+            ..Default::default()
+        });
+        let svg_wired = render_svg(&scene, &SvgOptions::default()).expect("renders wired");
+        assert!(
+            svg_wired.contains(r#"class="part-name ta-start""#),
+            "wired top supply pin should shift instance text left:\n{svg_wired}"
+        );
+        assert!(
+            svg_wired.contains(r#"class="part-module ta-start""#),
+            "wired top supply pin should shift module text left:\n{svg_wired}"
+        );
+
+        // Interior upward pin at (10, 8) whose wire crosses text_room boundary
+        // y=7 up to y=4 must also shift text left (`ta-start`).
+        scene.parts[0].pins[0].at = MessageField::some(GridPoint::new(10, 8).to_proto());
+        scene.wires[0].points = vec![
+            GridPoint::new(10, 8).to_proto(),
+            GridPoint::new(10, 4).to_proto(),
+            GridPoint::new(20, 4).to_proto(),
+        ];
+        let svg_interior = render_svg(&scene, &SvgOptions::default()).expect("renders interior");
+        assert!(
+            svg_interior.contains(r#"class="part-name ta-start""#),
+            "interior upward pin wire crossing text_room must shift instance text left:\n{svg_interior}"
+        );
     }
 }

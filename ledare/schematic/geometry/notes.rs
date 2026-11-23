@@ -13,15 +13,17 @@ use crate::input::{DeviceKind, PartKind, PortRole, SourceSpan, WireStep};
 use crate::wire::Segment;
 
 /// Fixed character width in grid steps used by `TEXT_OVERFLOW` and provisional
-/// text bounds so no check depends on a font. At `0.3` steps per character, a
-/// 4-step device text room comfortably holds up to 13 characters per line.
-pub const CHAR_WIDTH_GRID: f64 = 0.3;
+/// text bounds so no check depends on a font. At `0.27` steps per character
+/// with [`PART_TEXT_PAD_GRID`] (`0.28`), a 3-step implicit-bulk MOSFET text
+/// room holds up to 10 characters per line and a 4-step device text room holds
+/// up to 13.
+pub const CHAR_WIDTH_GRID: f64 = 0.27;
 
 /// Provisional height of one line of schematic text in grid steps.
 pub const TEXT_LINE_HEIGHT_GRID: f64 = 0.55;
 
 /// Vertical step between stacked part annotation lines in grid steps.
-pub const PART_LINE_STEP_GRID: f64 = 0.63;
+pub const PART_LINE_STEP_GRID: f64 = 0.58;
 
 /// Tighter vertical step used when part annotations share a side text room with
 /// an attached bulk supply/ground elbow.
@@ -29,7 +31,7 @@ const PART_LINE_STEP_COMPACT_GRID: f64 = 0.56;
 
 /// Horizontal padding (in grid steps) between a symbol's box edge and its
 /// provisional part text block.
-const PART_TEXT_PAD_GRID: f64 = 0.25;
+const PART_TEXT_PAD_GRID: f64 = 0.28;
 
 /// Horizontal offset (in grid steps) separating a left/right net label's text
 /// anchor from its attachment point.
@@ -79,17 +81,25 @@ pub struct PartTextLine {
     pub bounds: FloatBox,
 }
 
-/// Summary of a label attached to one of a part's own pins, used by
-/// [`layout_part_text`] so part text avoids overlapping a bulk supply/ground
-/// elbow or top/bottom supply bar.
+/// Summary of a label or vertical pin wire entering a part's `text_room`, used
+/// by [`layout_part_text`] so part text avoids overlapping bulk supply/ground
+/// elbows, top/bottom supply bars, net labels drawn into the room, or vertical
+/// wires leaving pins across the room boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PartPinLabel {
-    /// World grid coordinate of the label attachment point.
+    /// World grid coordinate of the label attachment point (or the boundary
+    /// point where a vertical pin wire enters an above/below `text_room`).
     pub at: GridPoint,
     /// Outward direction of the pin the label attaches to, if known.
     pub pin_dir: Option<Direction>,
+    /// Direction the label or wire extends from `at` (rendered `side` for a
+    /// label, or `Up`/`Down` for a vertical wire entering a top/bottom room).
+    pub side: Option<Direction>,
     /// Label kind (`NET`, `SUPPLY`, or `GROUND`).
     pub kind: LabelKind,
+    /// `true` when this obstacle represents a vertical wire leaving a pin into
+    /// an above/below `text_room` rather than a drawn label.
+    pub is_wire: bool,
 }
 
 /// Returns the device class text displayed visibly beside a part.
@@ -120,10 +130,55 @@ pub fn part_text_lines<'a>(
         .collect()
 }
 
+/// If orthogonal segment `a..b` runs vertically along `pin_at.x` and enters a
+/// top or bottom `text_room` in direction `dir` (`Up` or `Down`), returns the
+/// point where the segment crosses the `text_room` boundary (handling both
+/// perimeter pins and interior pins whose vertical wire crosses the boundary).
+pub fn vertical_wire_room_entry(
+    a: GridPoint,
+    b: GridPoint,
+    pin_at: GridPoint,
+    dir: Direction,
+    part_box: GridBox,
+    text_room: GridBox,
+) -> Option<GridPoint> {
+    if a.x != pin_at.x || b.x != pin_at.x {
+        return None;
+    }
+    if pin_at.x < text_room.min_x || pin_at.x > text_room.max_x {
+        return None;
+    }
+    let is_right = text_room.min_x >= part_box.max_x;
+    let is_left = text_room.max_x <= part_box.min_x;
+    let is_above = !is_right && !is_left && text_room.max_y <= part_box.min_y;
+    let is_below = !is_right && !is_left && text_room.min_y >= part_box.max_y;
+    let lo = a.y.min(b.y);
+    let hi = a.y.max(b.y);
+    match dir {
+        Direction::Up
+            if is_above
+                && lo < text_room.max_y
+                && hi >= pin_at.y
+                && pin_at.y >= text_room.max_y =>
+        {
+            Some(GridPoint::new(pin_at.x, text_room.max_y))
+        }
+        Direction::Down
+            if is_below
+                && hi > text_room.min_y
+                && lo <= pin_at.y
+                && pin_at.y <= text_room.min_y =>
+        {
+            Some(GridPoint::new(pin_at.x, text_room.min_y))
+        }
+        _ => None,
+    }
+}
+
 /// Computes the canonical upright placement and provisional bounding boxes for
-/// each non-empty line of part text inside `text_room`, avoiding labels
-/// attached to the part's own pins (such as a MOSFET bulk `vdd`/`vss` elbow or
-/// an instance's top `vdd` supply bar).
+/// each non-empty line of part text inside `text_room`, avoiding labels and
+/// vertical wires attached to the part's own pins (such as a MOSFET bulk
+/// `vdd`/`vss` elbow or an instance's top `vdd` supply bar or rail wire).
 ///
 /// Both `TEXT_OVER_WIRE` / `TEXT_OVERFLOW` and the SVG renderer call this exact
 /// function so style checks cover the drawing the user sees.
@@ -176,7 +231,7 @@ pub fn layout_part_text(
         let mut obstacle_y: Option<f64> = None;
 
         for lbl in attached_labels {
-            if lbl.at.x != boundary_x || lbl.pin_dir != Some(expected_pin_dir) {
+            if lbl.is_wire || lbl.at.x != boundary_x || lbl.pin_dir != Some(expected_pin_dir) {
                 continue;
             }
             let ay = f64::from(lbl.at.y);
@@ -230,17 +285,91 @@ pub fn layout_part_text(
             None
         };
 
-        let center_blocked = boundary_y.is_some_and(|by| {
-            attached_labels
-                .iter()
-                .any(|lbl| lbl.at.y == by && (f64::from(lbl.at.x) - room_cx).abs() < 1.25)
-        });
-
-        let (x, anchor) = if center_blocked {
-            (f64::from(text_room.min_x) + 0.15, TextAnchor::Start)
+        let expected_dir = if is_above {
+            Some(Direction::Up)
+        } else if is_below {
+            Some(Direction::Down)
         } else {
-            (room_cx, TextAnchor::Middle)
+            None
         };
+
+        // Collect horizontal occupied intervals `[ox - hw, ox + hw]` along the
+        // room boundary for labels drawing into the room and vertical wires
+        // crossing into the room.
+        let obstacles: Vec<(f64, f64, bool)> = boundary_y
+            .map(|by| {
+                attached_labels
+                    .iter()
+                    .filter(|lbl| {
+                        lbl.at.y == by
+                            && expected_dir
+                                .is_none_or(|ed| lbl.side.or(lbl.pin_dir).is_none_or(|d| d == ed))
+                    })
+                    .map(|lbl| {
+                        let ox = f64::from(lbl.at.x);
+                        let hw = if lbl.is_wire { 0.10 } else { 0.60 };
+                        (ox - hw, ox + hw, lbl.is_wire)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let max_line_w = non_empty
+            .iter()
+            .map(|line| (line.chars().count() as f64) * CHAR_WIDTH_GRID)
+            .fold(0.0_f64, f64::max);
+        let room_min = f64::from(text_room.min_x);
+        let room_max = f64::from(text_room.max_x);
+        let candidates = [
+            (
+                room_cx,
+                TextAnchor::Middle,
+                room_cx - max_line_w * 0.5,
+                room_cx + max_line_w * 0.5,
+            ),
+            (
+                room_min + 0.15,
+                TextAnchor::Start,
+                room_min + 0.15,
+                room_min + 0.15 + max_line_w,
+            ),
+            (
+                room_max - 0.15,
+                TextAnchor::End,
+                room_max - 0.15 - max_line_w,
+                room_max - 0.15,
+            ),
+        ];
+
+        let score_candidate = |c_min: f64, c_max: f64| -> (usize, usize, usize, i64) {
+            let overflows = usize::from(c_min < room_min - 1e-9 || c_max > room_max + 1e-9);
+            let mut wire_hits = 0usize;
+            let mut label_hits = 0usize;
+            let mut overlap_sum = 0.0_f64;
+            for &(o_min, o_max, is_wire) in &obstacles {
+                let ov = c_max.min(o_max) - c_min.max(o_min);
+                if ov > 1e-9 {
+                    if is_wire {
+                        wire_hits += 1;
+                    } else {
+                        label_hits += 1;
+                    }
+                    overlap_sum += ov;
+                }
+            }
+            (
+                overflows,
+                wire_hits,
+                label_hits,
+                (overlap_sum * 1000.0).round() as i64,
+            )
+        };
+
+        let (x, anchor) = candidates
+            .into_iter()
+            .min_by_key(|&(_, _, c_min, c_max)| score_candidate(c_min, c_max))
+            .map(|(cx, anc, _, _)| (cx, anc))
+            .unwrap_or((room_cx, TextAnchor::Middle));
 
         let total_h = (n - 1.0) * PART_LINE_STEP_GRID + TEXT_LINE_HEIGHT_GRID;
         let cy = if is_above {
@@ -506,6 +635,9 @@ fn check_current_flow(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::Sty
     }
 
     for label in &scene.labels {
+        if label.implicit {
+            continue;
+        }
         let (Some(pin_ref), Some(pin_dir)) = (&label.pin, label.pin_dir) else {
             continue;
         };
@@ -656,6 +788,9 @@ fn check_signal_labels(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::St
     };
 
     for label in &scene.labels {
+        if label.implicit {
+            continue;
+        }
         let Some(ref pin_ref) = label.pin else {
             continue;
         };
@@ -745,7 +880,7 @@ fn check_signal_labels(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::St
             }
         }
         for l in &scene.labels {
-            if l.net != label.net {
+            if !l.implicit && l.net != label.net {
                 foreign_vertices.insert(l.at);
             }
         }
@@ -1009,15 +1144,21 @@ fn check_four_way_junctions(scene: &CheckedScene<'_>, notes: &mut Vec<scene_prot
     }
 }
 
-/// Collects the labels attached to `part_name`'s own pins so [`layout_part_text`]
-/// reproduces the exact label-avoidance shifts drawn by `schematic_svg`.
-fn attached_pin_labels(scene: &CheckedScene<'_>, part_name: &str) -> Vec<PartPinLabel> {
-    scene
+/// Collects the labels and vertically-wired pins attached to `part_idx`'s own
+/// pins so [`layout_part_text`] reproduces the exact avoidance shifts drawn by
+/// `schematic_svg` (including top/bottom rail wires leaving an instance's
+/// `text_room` boundary).
+fn attached_pin_labels(scene: &CheckedScene<'_>, part_idx: usize) -> Vec<PartPinLabel> {
+    let part = &scene.parts[part_idx];
+    let mut obstacles: Vec<PartPinLabel> = scene
         .labels
         .iter()
         .filter_map(|label| {
+            if label.implicit {
+                return None;
+            }
             let pin_ref = label.pin.as_ref()?;
-            if pin_ref.part != part_name {
+            if pin_ref.part != part.name {
                 return None;
             }
             let kind = match label.kind {
@@ -1028,10 +1169,45 @@ fn attached_pin_labels(scene: &CheckedScene<'_>, part_name: &str) -> Vec<PartPin
             Some(PartPinLabel {
                 at: label.at,
                 pin_dir: label.pin_dir,
+                side: Some(label.side),
                 kind,
+                is_wire: false,
             })
         })
-        .collect()
+        .collect();
+
+    for (pin_i, pin) in part.pins.iter().enumerate() {
+        if !pin.direction.is_vertical() {
+            continue;
+        }
+        let pin_net = scene.pin_nets[part_idx][pin_i].1.as_str();
+        let entry = scene.wires.iter().find_map(|w| {
+            if w.net != pin_net {
+                return None;
+            }
+            w.segments.iter().find_map(|s| {
+                vertical_wire_room_entry(
+                    s.a,
+                    s.b,
+                    pin.at,
+                    pin.direction,
+                    part.box_world,
+                    part.text_room_world,
+                )
+            })
+        });
+        if let Some(entry_pt) = entry {
+            obstacles.push(PartPinLabel {
+                at: entry_pt,
+                pin_dir: Some(pin.direction),
+                side: Some(pin.direction),
+                kind: LabelKind::NET,
+                is_wire: true,
+            });
+        }
+    }
+
+    obstacles
 }
 
 fn merge_intervals_by_key<'a>(
@@ -1177,7 +1353,7 @@ fn check_text_over_wire(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::S
             part_in.size_text.as_str(),
             part_in.child_module.as_str(),
         );
-        let attached = attached_pin_labels(scene, &part.name);
+        let attached = attached_pin_labels(scene, idx);
         let placed = layout_part_text(part.box_world, part.text_room_world, &lines, &attached);
         if placed.is_empty() {
             continue;
@@ -1210,6 +1386,9 @@ fn check_text_over_wire(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::S
     }
 
     for label in &scene.labels {
+        if label.implicit {
+            continue;
+        }
         let proto_kind = match label.kind {
             ResolvedLabelKind::Net => LabelKind::NET,
             ResolvedLabelKind::Supply => LabelKind::SUPPLY,
@@ -1273,7 +1452,7 @@ fn check_text_overflow(scene: &CheckedScene<'_>, notes: &mut Vec<scene_proto::St
         .filter(|(_, text)| !text.is_empty())
         .collect();
         let texts: Vec<&str> = entries.iter().map(|(_, text)| *text).collect();
-        let attached = attached_pin_labels(scene, &part.name);
+        let attached = attached_pin_labels(scene, idx);
         let placed = layout_part_text(part.box_world, room, &texts, &attached);
 
         for ((role, text), line) in entries.into_iter().zip(placed) {

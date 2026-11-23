@@ -74,6 +74,9 @@ message Scene {
   repeated SceneLabel labels = 8;
   repeated SceneFlag flags = 9;
   repeated StyleNote notes = 10;
+  // Quiet legend items rendered below the schematic (e.g. default-rail bulk
+  // connections and bare-µm MOSFET sizing units).
+  repeated string legend = 11;
 }
 
 // A placed part (device or child instance) in the scene.

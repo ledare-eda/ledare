@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-33.6 74.7 714.4 250.5" width="714.4" height="250.5">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-33.6 75.7 714.4 249.5" width="714.4" height="249.5">
   <title>chain — A two-stage chain fixture in geometry form: two common-source stages (X1, X2) placed in series using the child&#39;s declared triangle symbol.</title>
   <style>
     .bg { fill: #ffffff; }
@@ -33,11 +33,12 @@
     .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .ta-start { text-anchor: start; }
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
   </style>
-  <rect class="bg" x="-33.6" y="74.7" width="714.4" height="250.5"/>
+  <rect class="bg" x="-33.6" y="75.7" width="714.4" height="249.5"/>
   <g class="wires">
     <polyline class="wire" data-net="vin" points="60,200 140,200"><title>net: vin</title></polyline>
     <polyline class="wire" data-net="mid" points="260,200 380,200"><title>net: mid</title></polyline>
@@ -60,7 +61,7 @@
       <g class="pin-target" data-pin="X1.vout" data-net="mid"><circle class="pin-hit" cx="260" cy="200" r="4"/><title>X1.vout (net: mid)</title></g>
       <g class="pin-target" data-pin="X1.vdd" data-net="vdd"><circle class="pin-hit" cx="200" cy="140" r="4"/><title>X1.vdd (net: vdd)</title></g>
       <g class="pin-target" data-pin="X1.vss" data-net="vss"><circle class="pin-hit" cx="200" cy="260" r="4"/><title>X1.vss (net: vss)</title></g>
-      <text class="part-name ta-start" x="143" y="112.3" dy="0.35em">X1</text>
+      <text class="part-name ta-start" x="143" y="113.3" dy="0.35em">X1</text>
       <text class="part-module ta-start" x="143" y="124.9" dy="0.35em">stage</text>
     </g>
     <g class="part instance" data-part="X2" data-child-module="stage">
@@ -79,7 +80,7 @@
       <g class="pin-target" data-pin="X2.vout" data-net="vout"><circle class="pin-hit" cx="500" cy="200" r="4"/><title>X2.vout (net: vout)</title></g>
       <g class="pin-target" data-pin="X2.vdd" data-net="vdd"><circle class="pin-hit" cx="440" cy="140" r="4"/><title>X2.vdd (net: vdd)</title></g>
       <g class="pin-target" data-pin="X2.vss" data-net="vss"><circle class="pin-hit" cx="440" cy="260" r="4"/><title>X2.vss (net: vss)</title></g>
-      <text class="part-name ta-start" x="383" y="112.3" dy="0.35em">X2</text>
+      <text class="part-name ta-start" x="383" y="113.3" dy="0.35em">X2</text>
       <text class="part-module ta-start" x="383" y="124.9" dy="0.35em">stage</text>
     </g>
   </g>

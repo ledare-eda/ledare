@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 14.7 480 475.3" width="480" height="475.3">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="70 15.7 480 474.3" width="480" height="474.3">
   <title>example_symbols — Guide example block symbols: amplifier, clocked comparator, inverter, and multiplexer.</title>
   <style>
     .bg { fill: #ffffff; }
@@ -33,11 +33,12 @@
     .ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
+    .legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
     .ta-start { text-anchor: start; }
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
   </style>
-  <rect class="bg" x="70" y="14.7" width="480" height="475.3"/>
+  <rect class="bg" x="70" y="15.7" width="480" height="474.3"/>
   <g class="parts">
     <g class="part instance" data-part="X_amp" data-child-module="amplifier">
       <title>X_amp (instance, module: amplifier) — Differential amplifier triangle outline</title>
@@ -60,7 +61,7 @@
       <g class="pin-target" data-pin="X_amp.vdd" data-net=""><circle class="pin-hit" cx="160" cy="100" r="4"/><title>X_amp.vdd</title></g>
       <g class="pin-target" data-pin="X_amp.ibias" data-net=""><circle class="pin-hit" cx="140" cy="220" r="4"/><title>X_amp.ibias</title></g>
       <g class="pin-target" data-pin="X_amp.vss" data-net=""><circle class="pin-hit" cx="180" cy="220" r="4"/><title>X_amp.vss</title></g>
-      <text class="part-name ta-middle" x="160" y="72.3" dy="0.35em">X_amp</text>
+      <text class="part-name ta-middle" x="160" y="73.3" dy="0.35em">X_amp</text>
       <text class="part-module ta-middle" x="160" y="84.9" dy="0.35em">amplifier</text>
     </g>
     <g class="part instance" data-part="X_cmp" data-child-module="comparator">
@@ -88,7 +89,7 @@
       <g class="pin-target" data-pin="X_cmp.outn" data-net=""><circle class="pin-hit" cx="520" cy="180" r="4"/><title>X_cmp.outn</title></g>
       <g class="pin-target" data-pin="X_cmp.vdd" data-net=""><circle class="pin-hit" cx="440" cy="80" r="4"/><title>X_cmp.vdd</title></g>
       <g class="pin-target" data-pin="X_cmp.vss" data-net=""><circle class="pin-hit" cx="440" cy="240" r="4"/><title>X_cmp.vss</title></g>
-      <text class="part-name ta-middle" x="440" y="52.3" dy="0.35em">X_cmp</text>
+      <text class="part-name ta-middle" x="440" y="53.3" dy="0.35em">X_cmp</text>
       <text class="part-module ta-middle" x="440" y="64.9" dy="0.35em">comparator</text>
     </g>
     <g class="part instance" data-part="X_inv" data-child-module="inverter">
@@ -100,7 +101,7 @@
       <g class="pin-target" data-pin="X_inv.y" data-net=""><circle class="pin-hit" cx="220" cy="400" r="4"/><title>X_inv.y</title></g>
       <g class="pin-target" data-pin="X_inv.vdd" data-net=""><circle class="pin-hit" cx="160" cy="380" r="4"/><title>X_inv.vdd</title></g>
       <g class="pin-target" data-pin="X_inv.vss" data-net=""><circle class="pin-hit" cx="160" cy="420" r="4"/><title>X_inv.vss</title></g>
-      <text class="part-name ta-middle" x="160" y="332.3" dy="0.35em">X_inv</text>
+      <text class="part-name ta-middle" x="160" y="333.3" dy="0.35em">X_inv</text>
       <text class="part-module ta-middle" x="160" y="344.9" dy="0.35em">inverter</text>
     </g>
     <g class="part instance" data-part="X_mux" data-child-module="mux2">
@@ -124,7 +125,7 @@
       <g class="pin-target" data-pin="X_mux.sel" data-net=""><circle class="pin-hit" cx="420" cy="460" r="4"/><title>X_mux.sel</title></g>
       <g class="pin-target" data-pin="X_mux.vdd" data-net=""><circle class="pin-hit" cx="440" cy="340" r="4"/><title>X_mux.vdd</title></g>
       <g class="pin-target" data-pin="X_mux.vss" data-net=""><circle class="pin-hit" cx="460" cy="460" r="4"/><title>X_mux.vss</title></g>
-      <text class="part-name ta-middle" x="440" y="312.3" dy="0.35em">X_mux</text>
+      <text class="part-name ta-middle" x="440" y="313.3" dy="0.35em">X_mux</text>
       <text class="part-module ta-middle" x="440" y="324.9" dy="0.35em">mux2</text>
     </g>
   </g>
