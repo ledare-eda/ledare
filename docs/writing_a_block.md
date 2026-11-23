@@ -1186,16 +1186,18 @@ for the inverter.
 ([procedural_layouts.md](procedural_layouts.md#the-file-and-its-build)), and the
 block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
-A block whose layout is Python's names it with `layout_py` instead, as the
-capacitor array does (`layout_py = "cdac_layout:cdac_layout"`), and its code
-apart from the rest: `layout_py_srcs` are its files, the layout generator's
-module and any that only it imports, and `layout_deps` what only they import, as
-the routing pictures. The programs of the block's checks that draw nothing, as
-the spec checks' planners, depend on the rest alone (`:<block>_schematic`), so
-that an edit of the layout's code reruns none of them; a generator, bench or
-spec that imports the layout's code, or a library of `layout_deps`, fails its
-type check ([decisions/blocks.md](decisions/blocks.md), "A block's layout code
-is apart from its other code, ...").
+A block whose layout is Python's names it with `layout_py` instead, as Ledare's
+fixture of turned passives does
+(`layout_py = "turned_rc_layout:turned_rc_layout"`,
+//ledare/tests/turned_passives_test), and its code apart from the rest:
+`layout_py_srcs` are its files, the layout generator's module and any that only
+it imports, and `layout_deps` what only they import, as the routing pictures.
+The programs of the block's checks that draw nothing, as the spec checks'
+planners, depend on the rest alone (`:<block>_schematic`), so that an edit of
+the layout's code reruns none of them; a generator, bench or spec that imports
+the layout's code, or a library of `layout_deps`, fails its type check
+([decisions/blocks.md](decisions/blocks.md), "A block's layout code is apart
+from its other code, ...").
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and

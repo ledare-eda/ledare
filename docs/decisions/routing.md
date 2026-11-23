@@ -6850,12 +6850,12 @@ its edge. A script takes a pin by its place in `contacts(row, net)`'s list or by
 its name, and exports each that it passes (procedural_layouts.md, "Rows of
 cells"), and no diagram parent needs either while the SAR ADC's top level, the
 block that would, is a script's (the user's decision of 2026-11-23,
-proposals/expressivity_gaps.md, decision 4). *Rejected:* a part counted from an
-end, for a row of cells or a row with no `|` (one word that would close most of
-these, which no diagram needs yet); a list of pins in `pass_through`, which "A
-row of cells has three statements of its own, ..." rejects as a keyword that
-names the pins to pass. It waits for the first diagram parent that needs one pin
-of several.
+proposals/done/expressivity_gaps.md, decision 4). *Rejected:* a part counted
+from an end, for a row of cells or a row with no `|` (one word that would close
+most of these, which no diagram needs yet); a list of pins in `pass_through`,
+which "A row of cells has three statements of its own, ..." rejects as a keyword
+that names the pins to pass. It waits for the first diagram parent that needs
+one pin of several.
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
@@ -7303,7 +7303,7 @@ held too: the two approach each other until an order stops them, and the end is
 listed, as nothing in the diagram places it ("Everything in a stick diagram is
 written out, ..."). Nothing else holds an end: no statement bounds its length,
 or places it against a clearance rather than at an image (the user's decision of
-2026-11-23, proposals/expressivity_gaps.md, decision 2). A crossing's run
+2026-11-23, proposals/done/expressivity_gaps.md, decision 2). A crossing's run
 between two columns is bounded through them, by `most_gap` of its columns
 ("`most_gap(a, b, length)` holds two columns' centre lines at most a length
 apart, ..."), and a run to a free end is not. The cost is bounded where it was
@@ -7433,11 +7433,11 @@ side of the middle channel's centre on sky130A, and 595 nm above and 645 nm
 below it on gf180mcuD (its README, "The layout drawn"). So is the low-offset
 OTA's channel whose two tracks' contacts escape to one row, which its half turn
 leaves out (its README). Both blocks pass their symmetry checks (the user's
-decision of 2026-11-23, proposals/expressivity_gaps.md, R6 and R54). *Rejected:*
-a statement of two tracks' heights by name (it would pair what the rule of
-directions exists to refuse, a point with one whose metal leaves it another
-way); loosening that rule (every other pairing relies on it). It waits for a
-block whose symmetry check fails for want of it.
+decision of 2026-11-23, proposals/done/expressivity_gaps.md, R6 and R54).
+*Rejected:* a statement of two tracks' heights by name (it would pair what the
+rule of directions exists to refuse, a point with one whose metal leaves it
+another way); loosening that rule (every other pairing relies on it). It waits
+for a block whose symmetry check fails for want of it.
 
 **A group in several rows across a derived gap is declared symmetric top to
 bottom.** Where a matched group's rules place its members across y (common
@@ -10566,22 +10566,23 @@ one order holds beyond the row's bound, the two next to each other in it,
 refusing a via, an access or a collector on a foot.** An array's rows are
 computed, how many there are, what each holds and how many tracks each channel
 has following from its bits, which a diagram's text of fixed rows can't say (the
-user's decision 3 of proposals/expressivity_gaps.md, under stick_hierarchy.md's
-decision 06 that arrays and buses are a script's); the rows' declaration is the
-format's, so a diagram's word waits for the first block with a fixed array of
-units drawn from a diagram, its trigger. `exclude_fill` names rows of cells and
-passive rows, each declared before it, and gives `Layout.exclude_fill` a passive
-row's devices, each capacitor once however many of its rows hold its units;
-`place_rows` refuses one that names a row of a capacitor's units and not every
-other row taken that holds one, as the capacitor is one member, whole. The rows'
-placement keeps no fill exclusion's space between two neighbouring passive rows
-of one `exclude_fill` (stacking.rs's `passive_gap`, by the statement's group of
-their devices, `Declarations.fill_groups`), as it keeps none between two cells
-of one: without it, gf180mcuD's NDMY held two rows of units 20 um apart, where
-the statement merges their exclusions over the channel. The centroid guard
-counts a unit row's places of each capacitor, whatever their turn (procedural/
-centroids.rs), so an array whose members stand in two rows in unequal shares
-pins the channel between them, as the two-bit fixture does. A stub from a foot
+user's decision 3 of proposals/done/expressivity_gaps.md, under
+stick_hierarchy.md's decision 06 that arrays and buses are a script's); the
+rows' declaration is the format's, so a diagram's word waits for the first block
+with a fixed array of units drawn from a diagram, its trigger. `exclude_fill`
+names rows of cells and passive rows, each declared before it, and gives
+`Layout.exclude_fill` a passive row's devices, each capacitor once however many
+of its rows hold its units; `place_rows` refuses one that names a row of a
+capacitor's units and not every other row taken that holds one, as the capacitor
+is one member, whole. The rows' placement keeps no fill exclusion's space
+between two neighbouring passive rows of one `exclude_fill` (stacking.rs's
+`passive_gap`, by the statement's group of their devices,
+`Declarations.fill_groups`), as it keeps none between two cells of one: without
+it, gf180mcuD's NDMY held two rows of units 20 um apart, where the statement
+merges their exclusions over the channel. The centroid guard counts a unit row's
+places of each capacitor, whatever their turn (procedural/ centroids.rs), so an
+array whose members stand in two rows in unequal shares pins the channel between
+them, as the two-bit fixture does. A stub from a foot
 (`<row>.<capacitor>.b.<k>`) ends at a via, or at a point where a via stands
 whose stack takes the bottom plates' metal, at an end or within it, that one
 order holds beyond the row's bound on the legs' side (procedural/feet.rs): an

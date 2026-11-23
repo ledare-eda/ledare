@@ -10,14 +10,14 @@ substrate, which the top plate's parasitic capacitance is to.
 - `cdac.schi.star`: the schematic, a script
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), a capacitor of
   multiplier 2^k per bit. The number of bits sets the ports, so the schematic is
-  code. The build writes its generator, `blocks.cdac.cdac`, which the layout and
-  the DAC comparator import; they read the bottom plates from the circuit, the
-  ports but `top` and `vss`, in their order, and each plate's capacitor as the
-  one whose `b` is on it, and the bench's fixture draws them in that order. The
-  capacitors are a matched group at the precise level, as a DAC's are: their
-  ratios set its linearity (see "Matching helpers and overrides" in
-  `docs/intents.md` and "Blocks declare their groups at the levels their targets
-  ask for" in `docs/decisions/blocks.md`).
+  code. The build writes its generator, `blocks.cdac.cdac`, which the DAC
+  comparator imports; the bottom plates are the ports but `top` and `vss`, in
+  their order, LSB first, then the dummy's, each plate's capacitor the one whose
+  `b` is on it, and the bench's fixture draws them in that order. The capacitors
+  are a matched group at the precise level, as a DAC's are: their ratios set its
+  linearity (see "Matching helpers and overrides" in `docs/intents.md` and
+  "Blocks declare their groups at the levels their targets ask for" in
+  `docs/decisions/blocks.md`).
 - `cdac.bench` and its type, CapacitorWeights
   (`measurements/capacitor_weights.py`): each bit's weight, the fraction of a
   step on its bottom plate that reaches the floating top plate, C_k / (C_total +
@@ -63,9 +63,10 @@ substrate, which the top plate's parasitic capacitance is to.
   input, time to decide it and offset), the preamplifier in front of it, and the
   stage's amplifier (its resolution, settling time, capacitors, full scale,
   offset and phase margin).
-- `cdac_placement.py`: which unit goes where (`cdac_placement_test.py` checks
-  it).
-- `cdac_layout.py`: the layout (see below).
+- `cdac.stk.star`: the layout, a script
+  ([procedural_layouts.md](../../docs/procedural_layouts.md)): which unit goes
+  where, its `_common_centroid`, and the rows of units and their routing (see
+  below). `cdac_grid_test.py` checks its grid, as the build declares its rows.
 
 A fully differential DAC is two arrays, mirror images, under the comparator that
 stands on them, whose inputs meet their top plates' columns by abutment:
@@ -106,70 +107,92 @@ C1  C3  C4  C2  C4  C3  C3
 A common-centroid grid: C0 in the centre, every other bit's units in pairs
 mirrored through it, so that each bit's centroid is the centre; the dummy LSB
 and the empty cells in the corners. Pairs are dealt ring by ring, so that half
-of each bit's units from C2 up are at the edges, as half of the array's are.
-Every unit has a bottom plate of its own. Below each row is a channel with a
-track for each bottom plate net in the row, on the metal above the bottom plates
-(m4 on sky130A, m5 on gf180mcuD); each unit's bottom plate reaches down to its
-track on its own metal, under the others. The tracks run right to the bottom
-plates' columns, and each row's top plates are joined by a wire over them, on
-the same metal, that runs left to the top plate's column, so the two never
-cross. Tracks on `vss` at the edges of every channel shield the bottom plates'
-tracks from the top plates' wires; without them the post-layout DNL was 0.06 LSB
-on sky130A. A tap in the corner ties the substrate to `vss`: without it, the
-substrate is a node of its own in the extracted netlist. Every port's pin is a
-column over the cell's height, on `m3`, but the substrate's, `vss`, on `m2`: a
+of each bit's units from C2 up are at the edges, as half of the array's are. The
+script draws the grid as rows of capacitor units, the top row first, each unit
+on a bottom plate of its own with a leg on the plate's metal down into the
+channel below its row
+([procedural_layouts.md, Rows of capacitor units](../../docs/procedural_layouts.md#rows-of-capacitor-units)).
+Each channel has a track for each bottom plate net in the row, on the metal
+above the bottom plates (m4 on sky130A, m5 on gf180mcuD); each unit's foot is
+left by a stub on its own metal, under the other tracks, down to a via onto its
+track, which an order holds the plate's space below the row. The tracks run
+right to the bottom plates' columns, and each row's top plates are joined by a
+wire over them, on the same metal, that runs left to the top plate's column, so
+the two never cross. Tracks on `vss` at the edges of every channel, and above
+the top row, shield the bottom plates' tracks from the top plates' wires;
+without them the post-layout DNL was 0.06 LSB on sky130A. Each channel's lower
+shield is held the plate's space from the row below with its pads, as the Python
+layout that the script replaced held them, and its upper shield, beside the
+feet, by its own shapes alone: held by their own shapes both, they took the top
+plate's capacitance to `vss` from 18.1 to about 23 fF on sky130A, and the gain
+to 0.967, under its 0.97; held with their pads both, the channels were 0.8 µm
+taller. The bits stand in the rows in unequal shares, so the channels are
+pinned, which keeps the centroids where the grid puts them, at a height that
+follows from `bits`: the parameters' `channel_base`, and a track's pitch for
+each track of the row with the most nets, 5.425 µm on sky130A and 7.32 µm on
+gf180mcuD at 5 bits from a row's feet to the row below, the least that the
+lowering asked. A variant of other bits states its own single cuts, which the
+proto names. A tie of the substrate, a rail of taps below the lowest channel,
+ties it to `vss`: without one, the substrate is a node of its own in the
+extracted netlist. Its rail runs on right on `m1`, under the columns, to
+`vss`'s, which it lands on by a via1. Every port's pin is a column over the
+cell's height, a via's pad wide, on `m3`, but the substrate's, `vss`, on `m2`: a
 parent's ground column stands on it on `m2` and joins the parent's ground rail
-on `m1` by a via1 alone, as the [DAC comparator](../dac_comparator)'s does 0.40
-µm above the array on sky130A, at the rail's middle, where a via2's `m3` pad,
-from a column on `m3`, would stand nearer the array's other columns, at their
-least pitch, than the rows' placement holds a parent's metal from them. The
-shields and the tap join it by vias from `m2`, the shields' stacks with an `m3`
-pad at its least area between, which reaches 0.185 µm past the top shield on
-sky130A: the cell is 0.14 µm taller there than with its `vss` column on `m3`.
+on `m1` by a via1 alone, as the [DAC comparator](../dac_comparator)'s does just
+above the array, where a via2's `m3` pad, from a column on `m3`, would stand
+nearer the array's other columns, at their least pitch, than the rows' placement
+holds a parent's metal from them. The shields join it by stacks of vias from
+`m2`. The vias where a track or a shield lands on its column keep one cut, by
+name (the parameters' `single_cuts`), as the columns stand at their least pitch;
+the units' escapes, the top plates' landings and the tie's hold two.
 
-The layout is 37.6 × 47.9 µm on sky130A and 57.8 × 70.7 µm on gf180mcuD, mostly
-channels: a row of units is 3.3 µm high on sky130A, its channel 5.9 µm. On
-gf180mcuD, NDMY covers the array: DCF.1a asks for dummy COMP in every gap of 20
-µm or more between COMP unless an exclusion covers it, and the pinned deck,
-which checks the cell's extent less a 10 µm border, finds such a gap in a cell
-without diffusion 40 µm or more across. PMNDMY covers it too: the layout states
-the array's capacitors fill-sensitive (`Layout.exclude_fill`), as fill in it
-would change the units' parasitics and their matching, and the exclusions cover
-the units' bounding box, which the array's own fill keeps out of: on gf180mcuD
-it has none, on sky130A it stands around the array. There are no dummy units
-around the array: a top plate over a bottom plate is a capacitor to LVS (and on
-gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would need too.
-The cell, 1801 µm² on sky130A and 4089 µm² on gf180mcuD, may grow by a quarter,
-the spec's limit. Its width, 37.575 µm on sky130A and 57.805 µm on gf180mcuD, is
-at least the column of the comparator and the preamplifier, which stand on its
-top edge, 37.575 µm and 57.58 µm (`requirements/sar_adc.bzl`'s `column_width`,
-the cell's width when it was set): the spec holds the cell to at least the
-column's width, so a change that makes the array narrower than that fails it
-until the column, and with it their limits, changes too.
+The layout is 37.6 × 47.0 µm on sky130A and 60.3 × 71.9 µm on gf180mcuD, mostly
+channels: across each, a row's plates stand 6.03 µm from the next row's on
+sky130A and 8.98 µm on gf180mcuD. On gf180mcuD, NDMY covers the array: DCF.1a
+asks for dummy COMP in every gap of 20 µm or more between COMP unless an
+exclusion covers it, and the pinned deck, which checks the cell's extent less a
+10 µm border, finds such a gap in a cell without diffusion 40 µm or more across.
+PMNDMY covers it too: the layout states the array's capacitors fill-sensitive
+(`exclude_fill` of its rows), as fill in it would change the units' parasitics
+and their matching, and the exclusions cover the units' bounding box, which the
+array's own fill keeps out of: on gf180mcuD it has none, on sky130A it stands
+around the array. There are no dummy units around the array: a top plate over a
+bottom plate is a capacitor to LVS (and on gf180mcuD one without CAP_MK fails
+MIMTM.7), which the schematic would need too. The cell, 1768 µm² on sky130A and
+4334 µm² on gf180mcuD (the Python layout's 1801 and 4089 µm²), may grow to the
+spec's limits, 2238 and 4994 µm². Its width, 37.585 µm on sky130A and 60.255 µm
+on gf180mcuD, is at least the column of the comparator and the preamplifier,
+which stand on its top edge, 37.575 µm and 57.58 µm
+(`requirements/sar_adc.bzl`'s `column_width`, the cell's width when it was set):
+the spec holds the cell to at least the column's width, so a change that makes
+the array narrower than that fails it until the column, and with it their
+limits, changes too. On sky130A `vss`'s column is 1.21 µm wide (`vss_width`) to
+hold it there: a via's pad wide, it left the cell 0.555 µm narrower, as the
+Python layout's margins, its columns half a pitch out from the units and its tap
+past `vss`'s column, are gone.
 
 Its figures today are its qualification table's, which
 `bazel run //blocks/cdac:cdac_qualification_table` renders at any commit
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
-Before and after layout, as that table gave them when the DAC comparator was
-drawn from its stick diagram (2026-11-21), with the capacitances split by the
-gain (array = gain × both):
+Before and after layout, as that table gave them when the script replaced the
+Python layout (2026-11-23), with the capacitances split by the gain (array =
+gain × both):
 
 |  | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 | -- | -- | -- | -- | -- | -- |
-| DNL without mismatch | 0.000 LSB | 0.010 LSB | 0.000 LSB | 0.006 LSB | 0.05 LSB |
-| INL without mismatch | 0.000 LSB | 0.007 LSB | 0.000 LSB | 0.003 LSB | 0.05 LSB |
-| Gain | 1.000 | 0.974 | 1.000 | 0.982 | 0.97 |
+| DNL without mismatch | 0.000 LSB | 0.011 LSB | 0.000 LSB | 0.006 LSB | 0.05 LSB |
+| INL without mismatch | 0.000 LSB | 0.008 LSB | 0.000 LSB | 0.003 LSB | 0.05 LSB |
+| Gain | 1.000 | 0.971 | 1.000 | 0.980 | 0.97 |
 | 3-sigma DNL (50 samples; its 95 % bound) | 0.177 LSB (0.212) | 0.168 LSB (0.202) | 0.155 LSB (0.186) | 0.154 LSB (0.185) | 0.25 LSB |
 | 3-sigma INL (50 samples; its 95 % bound) | 0.088 LSB (0.106) | 0.084 LSB (0.101) | 0.092 LSB (0.110) | 0.091 LSB (0.110) | 0.25 LSB |
 | Array capacitance | 639 fF | 671 fF | 1745 fF | 1756 fF |  |
-| Top plate to `vss` | 0 | 18.1 fF | 0 | 32.6 fF |  |
-| Both, against the stage's load | 639 fF | 689 fF | 1745 fF | 1789 fF | 0.9 pF, 1.9 pF |
-| Width | 37.575 µm |  | 57.805 µm |  | at least 37.575 µm, 57.58 µm (the column's) |
-| Area | 1801 µm² |  | 4089 µm² |  | 2238 µm², 4994 µm² |
+| Top plate to `vss` | 0 | 19.8 fF | 0 | 35.3 fF |  |
+| Both, against the stage's load | 639 fF | 691 fF | 1745 fF | 1791 fF | 0.9 pF, 1.9 pF |
+| Width | 37.585 µm |  | 60.255 µm |  | at least 37.575 µm, 57.58 µm (the column's) |
+| Area | 1768 µm² |  | 4334 µm² |  | 2238 µm², 4994 µm² |
 
-The worst DNL is where the MSB switches. Post-layout, a unit's share of the
-array differs from bit to bit by at most 0.3 %. The array is 5 % larger on
-sky130A after layout (0.7 % on gf180mcuD), from what Magic extracts between the
+The worst 3-sigma DNL is where the MSB switches. The array is 5 % larger on
+sky130A after layout (0.6 % on gf180mcuD), from what Magic extracts between the
 top plate's metal and the bottom plate besides the MIM device (about 1 fF a
 unit), in proportion to the units, so the weights don't change. The top plate's
 parasitic capacitance is to `vss`: the substrate, the shields and the tap.
@@ -197,41 +220,42 @@ DAC's are. The matching test (`:cdac_<pdk>_matching`) measures the group by its
 plates, as it measures a group of transistors by its fingers (see "Checks" in
 [layout.md](../../docs/layout.md#checks)), and the symmetry test by its bottom
 plates' wiring to the top plate, per unit, which adds to each bit's weight;
-`cdac_placement_test.py` checks the grid of names above. Of precise's
-techniques, the layout draws units of one size, and a common centroid for every
-bit, C0 to C4, at the array's centre. The dummy LSB, CD, is a member of the
-group too, and its one unit is in a corner, so the group as declared has no
-common centroid: a gradient changes CD against the bits, which changes the
-array's total and so every bit's weight alike, a gain error, which the DNL and
-INL from the line through the end points don't see. The units of each bit from
-C2 up are dispersed ring by ring, half of them at the array's edges; C0's one
-unit is at the centre and C1's two at the edges, so the members of one and two
-units can't be spread as the larger bits are. Nor are there dummy units around
-the array, which LVS would take for capacitors (see Layout).
+`cdac_grid_test.py` checks the grid of names above. Of precise's techniques, the
+layout draws units of one size, and a common centroid for every bit, C0 to C4,
+at the array's centre. The dummy LSB, CD, is a member of the group too, and its
+one unit is in a corner, so the group as declared has no common centroid: a
+gradient changes CD against the bits, which changes the array's total and so
+every bit's weight alike, a gain error, which the DNL and INL from the line
+through the end points don't see. The units of each bit from C2 up are dispersed
+ring by ring, half of them at the array's edges; C0's one unit is at the centre
+and C1's two at the edges, so the members of one and two units can't be spread
+as the larger bits are. Nor are there dummy units around the array, which LVS
+would take for capacitors (see Layout).
 
 So the group falls short, on both PDKs, of the interdigitation and the common
 centroid, by CD's place (its centroid 0.50 of the grid's extent from the bits');
 of the dispersion, by C0 and CD; of the dummies, by its 17 units at the grid's
-edges; of the compactness, by the channels between its rows, 8.54 µm on
-gf180mcuD and 6.21 µm on sky130A, past Ledare's 5 µm tolerance; and of the
+edges; of the compactness, by the channels between its rows, 8.98 µm on
+gf180mcuD and 6.03 µm on sky130A, past Ledare's 5 µm tolerance; and of the
 non-minimum size, a guideline, its 5 µm and 3 µm units against twice the least
 MIM, 10 µm and, by Ledare's estimate, 4 µm, which would take the array's
 capacitance past the stage load that the SAR ADC gives it; and of the same
 wiring, as each row's top plates are joined by one wire that runs left to the
 top plate's column, so that a unit's wiring to the pin grows with its place:
-C0's, at the grid's centre, 6.16 ohms a plate and CD's, at a corner, 12.1 on
-gf180mcuD, 48.9 % apart, and 3.14 and 5.85 on sky130A, 46.3 %. Of the symmetry
+C0's, at the grid's centre, 5.69 ohms a plate and CD's, at a corner, 11.4 on
+gf180mcuD, 49.9 % apart, and 2.77 and 5.35 on sky130A, 48.3 %. Of the symmetry
 test's rules, the group falls short of the same coupling on both PDKs: the
-wiring between each bit's bottom plates and the top plate adds 0.29 to 0.53 fF a
+wiring between each bit's bottom plates and the top plate adds 0.28 to 0.53 fF a
 unit on gf180mcuD, C0's at the centre the most and CD's at a corner the least,
-and 0.90 to 0.97 fF on sky130A, CD's the least, against a tenth of two units'
+and 0.95 to 1.08 fF on sky130A, CD's the least, against a tenth of two units'
 spread at one sigma, 0.081 fF and 0.024 fF between bits of one unit and less
-between larger ones; the spec holds what it does to the steps, a DNL of 0.005
-LSB after layout. Its drops have nothing to read: no DC current flows in it, and
-its spec declares no DC state. Its exceptions file lists each, with why. It
-meets the unit devices, the distance, the same metal and no unrelated
-conductors; its gate and current directions, diffusion lengths, well edges and a
-MIM above it don't apply to plates, and pass, saying so.
+between larger ones; the spec holds what it does to the steps, a DNL of 0.006
+LSB on gf180mcuD and 0.011 LSB on sky130A after layout. Its drops have nothing
+to read: no DC current flows in it, and its spec declares no DC state. Its
+exceptions file lists each, with why. It meets the unit devices, the distance,
+the same metal and no unrelated conductors; its gate and current directions,
+diffusion lengths, well edges and a MIM above it don't apply to plates, and
+pass, saying so.
 
 ## Sign-off
 

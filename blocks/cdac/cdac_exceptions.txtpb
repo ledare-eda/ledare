@@ -31,7 +31,7 @@ known_violation {
   check: "matching"
   why: "CD, the dummy LSB, which only adds to the total, is a member of the "
        "group, one unit at a corner of the grid "
-       "(cdac_placement.common_centroid), where the other bits' centroids meet "
+       "(cdac.stk.star's `_common_centroid`), where the other bits' centroids meet "
        "at its centre"
   item { name: "C0/C1/C2/C3/C4/CD: common centroid" }
   item { name: "C0/C1/C2/C3/C4/CD: interdigitation" }
@@ -56,8 +56,8 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "each row's channel, which holds a track for each bottom plate's net in "
-       "the row and a shield at either edge, stands 8.54 um between the rows, "
-       "past Ledare's 5 um tolerance"
+       "the row and a shield at either edge, stands 8.98 um between the rows' "
+       "plates, past Ledare's 5 um tolerance"
   item { name: "C0/C1/C2/C3/C4/CD: compactness" }
 }
 
@@ -67,7 +67,7 @@ known_violation {
   why: "the top plates of each row are joined by one wire over them that runs "
        "left to the top plate's column, so a unit's wiring to the pin grows "
        "with its place along its row and its row's up the column: C0's, at the "
-       "grid's centre, 6.16 ohms a plate, and CD's, at a corner, 12.1; for "
+       "grid's centre, 5.69 ohms a plate, and CD's, at a corner, 11.4; for "
        "them to match, the top plates would be fed from both sides of the "
        "array or from its centre, which the layout doesn't draw"
   item { name: "C0/C1/C2/C3/C4/CD: same wiring" }
@@ -77,8 +77,8 @@ known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "each row's channel, which holds a track for each bottom plate's net in "
-       "the row and a shield at either edge, stands 6.21 um between the rows, "
-       "past Ledare's 5 um tolerance"
+       "the row and a shield at either edge, stands 6.03 um between the rows' "
+       "plates, past Ledare's 5 um tolerance"
   item { name: "C0/C1/C2/C3/C4/CD: compactness" }
 }
 
@@ -88,7 +88,7 @@ known_violation {
   why: "the top plates of each row are joined by one wire over them that runs "
        "left to the top plate's column, so a unit's wiring to the pin grows "
        "with its place along its row and its row's up the column: C0's, at the "
-       "grid's centre, 3.14 ohms a plate, and CD's, at a corner, 5.85; for "
+       "grid's centre, 2.77 ohms a plate, and CD's, at a corner, 5.35; for "
        "them to match, the top plates would be fed from both sides of the "
        "array or from its centre, which the layout doesn't draw"
   item { name: "C0/C1/C2/C3/C4/CD: same wiring" }
@@ -103,13 +103,12 @@ known_violation {
   check: "symmetry"
   pdk: "gf180mcuD"
   why: "the wiring between each bit's bottom plates and the top plate adds "
-       "0.29 to 0.53 fF a unit: C0's one unit, at the grid's centre, 0.53 fF, "
-       "CD's, at a corner, 0.29 fF, and the other bits' 0.35 to 0.36 fF, "
+       "0.28 to 0.53 fF a unit: C0's one unit, at the grid's centre, 0.53 fF, "
+       "CD's, at a corner, 0.28 fF, and the other bits' 0.34 to 0.36 fF, "
        "against a limit of 0.081 fF between two bits of one unit, a tenth of "
-       "two 54.5 fF units' 1.5 % spread, and less between larger bits; a "
-       "unit's share of the array differs from bit to bit by at most 0.3 % "
-       "(README.md), and the spec holds the steps after layout, a DNL of 0.005 "
-       "LSB against its 0.05 LSB"
+       "two 54.5 fF units' 1.5 % spread, and less between larger bits; the "
+       "spec holds the steps after layout, a DNL of 0.006 LSB against its 0.05 "
+       "LSB"
   item { name: "C0/C1/C2/C3/C4/CD: same coupling" }
 }
 
@@ -117,12 +116,11 @@ known_violation {
   check: "symmetry"
   pdk: "sky130A"
   why: "the wiring between each bit's bottom plates and the top plate adds "
-       "0.90 to 0.97 fF a unit: CD's one unit, at a corner, 0.90 fF, C0's and "
-       "C1's 0.97 fF, and the larger bits' 0.94 to 0.95 fF, against a limit of "
-       "0.024 fF between two bits of one unit, a tenth of two 20 fF units' 1.2 "
-       "% spread, and less between larger bits; a unit's share of the array "
-       "differs from bit to bit by at most 0.3 % (README.md), and the spec "
-       "holds the steps after layout, a DNL of 0.005 LSB against its 0.05 LSB"
+       "0.95 to 1.08 fF a unit: CD's one unit, at a corner, 0.95 fF, C1's 1.08 "
+       "fF, and the other bits' 0.99 to 1.01 fF, against a limit of 0.024 fF "
+       "between two bits of one unit, a tenth of two 20 fF units' 1.2 % "
+       "spread, and less between larger bits; the spec holds the steps after "
+       "layout, a DNL of 0.011 LSB against its 0.05 LSB"
   item { name: "C0/C1/C2/C3/C4/CD: same coupling" }
 }
 
@@ -148,8 +146,9 @@ guideline_decline {
   item { name: "C0/C1/C2/C3/C4/CD: non-minimum size" }
 }
 
-# Single cuts stated in the routing parameters, pinned by exact count per net
-# and cut layer for sign-off review.
+# Single cuts stated in the parameters, by the vias' names (`single_cuts`' `at`,
+# cdac.stk.star), pinned by exact count per net and cut layer for sign-off
+# review. On sky130A vss's column, wider there, holds two cuts at its via2s.
 guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
@@ -183,6 +182,5 @@ guideline_decline {
   item { name: "b3: via3" at_most: 4 }
   item { name: "b4: via3" at_most: 5 }
   item { name: "bd: via3" at_most: 1 }
-  item { name: "vss: via2" at_most: 11 }
   item { name: "vss: via3" at_most: 11 }
 }

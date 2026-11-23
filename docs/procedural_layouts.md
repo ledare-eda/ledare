@@ -160,7 +160,8 @@ schematic names them, as a diagram does, and where the schematic makes the names
 by a rule, the script states the rule again:
 `//framework_tests:current_dac_bits`'s letters of the bits, which skip the dummy
 LSB's `d`, are the DAC's schematic's
-([proposals/expressivity_gaps.md](proposals/expressivity_gaps.md), R68).
+([proposals/done/expressivity_gaps.md](proposals/done/expressivity_gaps.md),
+R68).
 
 ## The rows
 
@@ -906,6 +907,9 @@ its ties by:
   quoted, which the lowering's reasons quote. One thing twice, a length under 0,
   a boundary and a segment across are refused at the call, and a length of None
   states nothing and reads neither thing, as a diagram's drops the statement.
+  Nothing bounds a distance from below, nor the cell's width: a script that must
+  reach a width widens what it draws, as the capacitor array widens `vss`'s
+  column (`vss_width`) to hold its cell at the SAR ADC's column's width.
 
 - **A record is a dict,** and a function that gives a few things gives a tuple.
 

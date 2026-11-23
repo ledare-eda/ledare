@@ -66,12 +66,12 @@ before this one places it (see "Cells that abut their neighbours" in
 - The arrays, `//blocks/cdac`, are a mirrored row of cells, `XP | XN`, XP
   mirrored, under the comparator's row, the two rows abutting
   (`exact_gap(comparator, arrays, 0)`). Each array's top plate is a column at
-  one side of its cell, its middle 0.22 µm (gf180mcuD) or 0.165 µm (sky130A) in
+  one side of its cell, its middle 0.28 µm (gf180mcuD) or 0.165 µm (sky130A) in
   from the cell's edge, which its own layout places; the mirrored array's faces
   the axis. Each `meet` moves the arrays, as mirror images, so that each top
   plate's column stands under an input and reaches up to it: the pins meet at
   the seam, with no wire between them, which the drawing step checks. The arrays
-  are then 0.74 µm (gf180mcuD) and 0.97 µm (sky130A) apart; under the
+  are then 0.62 µm (gf180mcuD) and 0.97 µm (sky130A) apart; under the
   StrongARM's earlier layout, whose inputs fell from its pair's gates at ±3.06
   and ±2.32 µm, they would be 5.68 and 4.31 µm apart.
 - The comparator's rails go on across the arrays' tops, `m1` as tall as its
@@ -101,7 +101,7 @@ before this one places it (see "Cells that abut their neighbours" in
   narrow end there.
 - On gf180mcuD, NDMY over the arrays and the gap between them merges theirs,
   which must be 20 µm apart or merged (DE.4): the diagram states the two arrays
-  together (`exclude_fill`), which merges their own areas over the 0.74 µm gap
+  together (`exclude_fill`), which merges their own areas over the 0.62 µm gap
   and the 1.7 µm strips between them and the arrays' edges, where the arrays'
   own fill doesn't stand; PMNDMY covers it too. On sky130A, whose waffle drops
   ask no space, it draws nothing. Each block carries its own fill, and this
@@ -112,18 +112,16 @@ before this one places it (see "Cells that abut their neighbours" in
   stands the two rows by the rules between their shapes, the meet's pins' metal
   joined, so the seam is held by the placement and by DRC on the composed cell.
 
-The cell is 76.12 × 62.25 µm on sky130A and 116.35 × 91.675 µm on gf180mcuD,
-4738 and 10666 µm²: on sky130A 0.14 µm taller than its Python drew it, as the
-arrays' ground columns on `m2` take a stack of vias at their top shields, whose
-`m3` pad, at its least area, reaches 0.185 µm past the shield (the array's
-README); on gf180mcuD as its Python drew it. The StrongARM is 0.44 and 0.54 µm
-taller for the tap row between its latch and its pair (and on gf180mcuD 0.155 µm
-more since step 8c's metal around the matched contacts), which holds every
-transistor of the cell within sky130A's 6 µm of a tap (its README, "The tap row
-between the latch and the pair"): the worst, its latch, 2.303 µm from its taps
-on sky130A, where it was 7.851 µm. Its sign-off test holds the composed cell to
-the 6 µm that sky130A's descriptor gives
-([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4).
+The cell is 76.14 × 61.365 µm on sky130A and 121.13 × 92.87 µm on gf180mcuD,
+4672 and 11249 µm², its arrays as their script draws them (the array's README,
+"Layout"). The StrongARM is 0.44 and 0.54 µm taller for the tap row between its
+latch and its pair (and on gf180mcuD 0.155 µm more since step 8c's metal around
+the matched contacts), which holds every transistor of the cell within sky130A's
+6 µm of a tap (its README, "The tap row between the latch and the pair"): the
+worst, its latch, 2.303 µm from its taps on sky130A, where it was 7.851 µm. Its
+sign-off test holds the composed cell to the 6 µm that sky130A's descriptor
+gives ([proposals/done/signoff.md](../../docs/proposals/done/signoff.md),
+decision 4).
 
 |  | sky130A | gf180mcuD |
 | -- | -- | -- |

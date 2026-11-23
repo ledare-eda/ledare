@@ -290,8 +290,9 @@ Three more READMEs measure an aggressor's coupling, outside the gap's findings:
   explicit shapes. Tap rows across a stack put a grounded rail between the
   channels above and below them, and decisions/rows.md gives that as one reason
   for them ("Taps are rows"). The capacitor array draws grounded tracks at the
-  edges of every channel with raw shapes (`blocks/cdac/cdac_layout.py`): its DNL
-  after layout is 0.005 LSB with them and was 0.06 LSB without, on SKY130.
+  edges of every channel, which its script draws as segments on `vss`
+  (`blocks/cdac/cdac.stk.star`): its DNL after layout was 0.005 LSB with them
+  and 0.06 LSB without, on SKY130.
 - **Pins and crossings.** A port whose schematic declares an edge can have pins
   that reach only that edge (!49), and a pair can cross in the channel that a
   `crossing(...)` item names (!56). Both shorten columns that run past other
