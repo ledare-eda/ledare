@@ -258,16 +258,16 @@ fn wrong_variants_are_refused_at_their_places() {
     let cases: &[(Changed, &str, &str, &[&str])] = &[
         (
             Bench,
-            "\"CL\": capacitor(r().load),\n        \"LF\"",
-            "\"CL\": capacitor(r().min_dc_gain),\n        \"LF\"",
-            &["ota.bench:21:25: CL's capacitance is of dimension F, and this is in V/V"],
+            "\"CL\": capacitor(r().load, at = (36, 18)),\n        \"LF\"",
+            "\"CL\": capacitor(r().min_dc_gain, at = (36, 18)),\n        \"LF\"",
+            &["ota.bench:10:25: CL's capacitance is of dimension F, and this is in V/V"],
         ),
         (
             Bench,
             "follower,\n            inp = \"inp\",",
             "follower,\n            inp = \"VIN\",",
             &[
-                "ota.bench:90:19: VIN is a voltage source of follower, where inp binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:118:19: VIN is a voltage source of follower, where inp binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
@@ -275,7 +275,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "held = \"out\",\n            doc = \"\"\"\n                The follower's",
             "held = \"outp\",\n            doc = \"\"\"\n                The follower's",
             &[
-                "ota.bench:91:20: follower has no net outp, where held binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:119:20: follower has no net outp, where held binds a net of the fixture's drawing, by its label: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
@@ -283,7 +283,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "output = \"out\",\n            source = \"VIN\",\n            start",
             "output = \"out\",\n            source = \"CL\",\n            start",
             &[
-                "ota.bench:116:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+                "ota.bench:144:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
             ],
         ),
         (
@@ -291,7 +291,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "currents = [\"VDD\"]",
             "currents = [\"VDD\", \"LF\"]",
             &[
-                "ota.bench:110:32: LF is an inductor of follower, where currents binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+                "ota.bench:138:32: LF is an inductor of follower, where currents binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
             ],
         ),
         (
@@ -299,7 +299,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "inp = \"inp\",\n            held = \"out\",\n            doc = \"\"\"\n                The follower's",
             "inp = \"inp\",\n            doc = \"\"\"\n                The follower's",
             &[
-                "ota.bench:88:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ...",
+                "ota.bench:116:9: amplifier_offset needs held, a net of the fixture's drawing, by its label: give held = ...",
             ],
         ),
         (
@@ -307,37 +307,41 @@ fn wrong_variants_are_refused_at_their_places() {
             "per_decade = 20,",
             "points = 20,",
             &[
-                "ota.bench:119:13: open_loop_response has no parameter points: its parameters are output, source, start, stop and per_decade",
+                "ota.bench:147:13: open_loop_response has no parameter points: its parameters are output, source, start, stop and per_decade",
             ],
         ),
         (
             Bench,
-            "\"CL\": capacitor(r().load),",
-            "\"CL\": capacitor(r().load_capacitance),",
+            "\"CL\": capacitor(r().load, at = (36, 18)),",
+            "\"CL\": capacitor(r().load_capacitance, at = (36, 18)),",
             &[
-                "ota.bench:21:25: r() has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply, lifetime and max_output_noise",
+                "ota.bench:10:25: r() has no field load_capacitance: its fields are load, min_dc_gain, min_unity_gain_frequency, min_phase_margin, max_offset_3sigma, max_systematic_offset, max_supply_current, max_area, max_output_low_per_supply, min_output_high_per_supply, lifetime and max_output_noise",
             ],
         ),
         (
             Bench,
-            "        \"CF\": capacitor(q(\"1 F\")),\n",
+            "        \"CF\": capacitor(q(\"1 F\"), at = (18, 30)),\n",
             "",
             &[
-                "ota.bench:8:52: CF is drawn and has no entry in elements: give its kind and value there, as \"CF\": capacitor(q(\"1 pF\")); the kinds are dut(), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) and driver(...)",
+                "ota.bench:19:9: wire for net `inn` names `CF.a`, but `CF` is no part of the module",
+                "ota.bench:33:9: label for net `vss` names `CF.b`, but `CF` is no part of the module",
             ],
         ),
         (
             Bench,
-            "\"CF\": capacitor(q(\"1 F\")),",
-            "\"CF\": capacitor(q(\"1 F\")),\n        \"RX\": resistor(q(\"1 ohm\")),",
-            &["ota.bench:24:9: RX is not in the drawing: draw it, or leave it out"],
+            "\"CF\": capacitor(q(\"1 F\"), at = (18, 30)),",
+            "\"CF\": capacitor(q(\"1 F\"), at = (18, 30)),\n        \"RX\": resistor(q(\"1 ohm\"), at = (32, 30)),",
+            &[
+                "ota.bench:13:9: pin `a` of `RX` is on no net: connect it with a wire, a label, or a port flag",
+                "ota.bench:13:9: pin `b` of `RX` is on no net: connect it with a wire, a label, or a port flag",
+            ],
         ),
         (
             Bench,
             "ground = \"vss\"",
             "ground = \"gnd\"",
             &[
-                "ota.bench:15:14: the drawing has no net gnd: ground is one of its labelled nets, ibias, inn, inp, out, vdd and vss",
+                "ota.bench:4:14: fixture follower has no net gnd: ground is one of its nets, ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
@@ -345,7 +349,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "testbench(open_loop, common_mode = half_supply)",
             "open_loop",
             &[
-                "ota.bench:135:13: fixture open_loop takes common_mode, of dimension V: write testbench(open_loop, common_mode = ...)",
+                "ota.bench:163:13: fixture open_loop takes common_mode, of dimension V: write testbench(open_loop, common_mode = ...)",
             ],
         ),
         (
@@ -353,7 +357,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "testbench(open_loop, common_mode = half_supply)",
             "testbench(open_loop, common_mode = p().bias_current)",
             &[
-                "ota.bench:135:48: open_loop's parameter common_mode is of dimension V, and this is in A",
+                "ota.bench:163:48: open_loop's parameter common_mode is of dimension V, and this is in A",
             ],
         ),
         (
@@ -369,26 +373,29 @@ fn wrong_variants_are_refused_at_their_places() {
             "operating_point(\n",
             "dc_operating_point(\n",
             &[
-                "ota.bench:108:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, loop_gain, open_loop_response, operating_point and output_noise",
+                "ota.bench:136:27: no measurement type is named dc_operating_point: the bench's types are amplifier_offset, amplifier_swing, loop_gain, open_loop_response, operating_point and output_noise",
             ],
         ),
         (
             Bench,
             "corner = \"tt\"",
             "corner = \"typical\"",
-            &["ota.bench:102:31: \"typical\" is no corner: the corners are tt, ff, ss, fs and sf"],
+            &["ota.bench:130:31: \"typical\" is no corner: the corners are tt, ff, ss, fs and sf"],
         ),
         (
             Bench,
-            "    VDD     IBIAS      VIN       CL       LF       CF",
-            "    VDD  ?  IBIAS      VIN       CL       LF       CF",
-            &["ota.bench:8:10: the drawing doesn't parse: unexpected character '?'"],
+            "wire(\"inp\", [\"VIN.p\", \"DUT.inp\"]),",
+            "wire(\"inp\", [\"VIN.x\", \"DUT.inp\"]),",
+            &[
+                "ota.bench:9:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+                "ota.bench:15:9: wire for net `inp` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+            ],
         ),
         (
             Bench,
             "per_decade = 20,",
             "per_decade = 20.5,",
-            &["ota.bench:119:26: per_decade is an int32, a whole number, not 20.5"],
+            &["ota.bench:147:26: per_decade is an int32, a whole number, not 20.5"],
         ),
         // The loop as it was written before LoopGain, an OpenLoopResponse
         // with a flag that made it the loop gain (decisions/specs.md, "A
@@ -398,7 +405,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "\"loop\": loop_gain(\n            in_use,\n            output = \"out\",\n            source = \"VIN\",\n",
             "\"loop\": open_loop_response(\n            in_use,\n            output = \"out\",\n            source = \"VIN\",\n            closed = True,\n",
             &[
-                "ota.bench:126:13: open_loop_response has no parameter closed: its parameters are output, source, start, stop and per_decade",
+                "ota.bench:154:13: open_loop_response has no parameter closed: its parameters are output, source, start, stop and per_decade",
             ],
         ),
         (

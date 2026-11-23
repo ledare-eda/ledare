@@ -2,46 +2,38 @@ edge = q("20e-12 s")
 cycle = q("8e-9 s")
 
 transfer = fixture(
-    drawing = r"""
-   [vdd]     [in]     [out]
-     |        |         |
-     p        p         a
-    VDD      VIN        CL
-     n        n         b
-     |        |         |
-   [vss]    [vss]     [vss]
-
-      DUT(a y [vdd] [vss])
-          | |
-       [in] [out]
-""",
     ground = "vss",
     elements = {
-        "VDD": vsource(condition().vdd),
-        "VIN": vsource(q("0 V"), doc = "The input, which the transfer curve's DC analysis sweeps."),
-        "DUT": dut(),
-        "CL": capacitor(q("0 F"), doc = "No load: the output unloaded."),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            at = (4, 16),
+            doc = "The input, which the transfer curve's DC analysis sweeps.",
+        ),
+        "DUT": dut(at = (18, 12)),
+        "CL": capacitor(q("0 F"), at = (28, 16), doc = "No load: the output unloaded."),
     },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (10, 12), side = "top"),
+        label("out", at = (28, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
     doc = "The inverter's input at a source of 0 V, which its transfer curve sweeps.",
 )
 
 cycled = fixture(
-    drawing = r"""
-   [vdd]     [in]     [out]
-     |        |         |
-     p        p         a
-    VDD      VIN        CL
-     n        n         b
-     |        |         |
-   [vss]    [vss]     [vss]
-
-      DUT(a y [vdd] [vss])
-          | |
-       [in] [out]
-""",
     ground = "vss",
     elements = {
-        "VDD": vsource(condition().vdd),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
             q("0 V"),
             transient = pulse(
@@ -53,41 +45,37 @@ cycled = fixture(
                 width = q("4e-9 s"),
                 period = q("10e-9 s"),
             ),
+            at = (4, 16),
             doc = """
                 Ideal edges of edge from ground to the supply, rising at 1 ns and falling at 5 ns,
                 from which the requirements state the delay.
             """,
         ),
-        "DUT": dut(),
-        "CL": capacitor(r().load, doc = "The use's load."),
+        "DUT": dut(at = (22, 12)),
+        "CL": capacitor(r().load, at = (32, 16), doc = "The use's load."),
     },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (12, 12), side = "top"),
+        label("out", at = (32, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
     doc = "The inverter driving the use's load, its input a source's ideal edges.",
 )
 
 cycling = fixture(
     parameters = [period := parameter("s")],
-    drawing = r"""
-   [vdd]   [insource]  [out]
-     |         |         |
-     p         p         a
-    VDD       VIN        CL
-     n         n         b
-     |         |         |
-   [vss]     [vss]     [vss]
-
-      XDRIVER(a y [vdd] [vss])
-              | |
-              | *---[in]
-              |
-              [insource]
-
-      DUT(a y [vdd] [vss])
-          | |
-       [in] [out]
-""",
     ground = "vss",
     elements = {
-        "VDD": vsource(condition().vdd),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
             q("0 V"),
             transient = pulse(
@@ -99,6 +87,7 @@ cycling = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
+            at = (4, 18),
             doc = """
                 The bench's ideal edges of edge, rising a quarter into each period and falling three
                 quarters in, without pause.
@@ -106,14 +95,33 @@ cycling = fixture(
         ),
         "XDRIVER": driver(
             dut(),
+            at = (22, 12),
             doc = """
                 Copies of the inverter, which the source's edges drive, so that the inverter sees a
                 gate's edge, the bench's stand-in for the driver that no use states.
             """,
         ),
-        "DUT": dut(),
-        "CL": capacitor(r().load, doc = "The use's load."),
+        "DUT": dut(at = (34, 12)),
+        "CL": capacitor(r().load, at = (44, 18), doc = "The use's load."),
     },
+    wires = [
+        wire("insource", ["VIN.p", "XDRIVER.a"]),
+        wire("in", ["XDRIVER.y", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("insource", at = (11, 12), side = "top"),
+        label("in", at = (28, 12), side = "top"),
+        label("out", at = (44, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
     doc = """
         The inverter driving the use's load, its input cycling without pause every period, driven by
         copies of itself.

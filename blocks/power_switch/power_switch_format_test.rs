@@ -166,3 +166,17 @@ fn a_supplys_wiring_is_held_by_a_drop() {
         ]
     );
 }
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    assert_eq!(
+        bench_with(
+            "wire(\"sleep\", [\"VSLEEP.p\", \"DUT.sleep\"]),",
+            "wire(\"sleep\", [\"VSLEEP.x\", \"DUT.sleep\"]),",
+        ),
+        [
+            "power_switch.bench:12:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",
+            "power_switch.bench:20:9: wire for net `sleep` names `VSLEEP.x`, but `VSLEEP` has no pin `x` (its pins are `p`, `n`)",
+        ]
+    );
+}

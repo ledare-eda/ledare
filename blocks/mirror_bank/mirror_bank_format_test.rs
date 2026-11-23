@@ -206,3 +206,17 @@ fn the_coupling_adds_its_aggressors() {
         "layout().coupling[\"ibias\"] is a map by aggressor",
     );
 }
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    assert_eq!(
+        bench_with(
+            "wire(\"ibias\", [\"IBIAS.n\", \"DUT.ibias\"]),",
+            "wire(\"ibias\", [\"IBIAS.x\", \"DUT.ibias\"]),",
+        ),
+        [
+            "mirror_bank.bench:13:9: pin `n` of `IBIAS` is on no net: connect it with a wire, a label, or a port flag",
+            "mirror_bank.bench:27:9: wire for net `ibias` names `IBIAS.x`, but `IBIAS` has no pin `x` (its pins are `p`, `n`)",
+        ]
+    );
+}

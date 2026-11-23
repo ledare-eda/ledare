@@ -173,7 +173,21 @@ fn the_transfer_curve_sweeps_a_source() {
     assert_eq!(
         bench_with("source = \"VIN\",", "source = \"in\","),
         [
-            "inverter.bench:127:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "inverter.bench:135:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+        ]
+    );
+}
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    assert_eq!(
+        bench_with(
+            "wire(\"in\", [\"VIN.p\", \"DUT.a\"]),",
+            "wire(\"in\", [\"VIN.x\", \"DUT.a\"]),",
+        ),
+        [
+            "inverter.bench:8:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "inverter.bench:17:9: wire for net `in` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
         ]
     );
 }

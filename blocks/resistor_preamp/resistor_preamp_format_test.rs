@@ -155,3 +155,21 @@ fn each_node_is_labelled_by_its_name() {
         "{refused:?}"
     );
 }
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    let bench = text("BENCH");
+    let old = "wire(\"inp\", [\"VINP.p\", \"DUT.inp\"]),";
+    assert!(bench.contains(old), "{old:?} is in the bench");
+    let refused = diagnostics(
+        &bench.replacen(old, "wire(\"inp\", [\"VINP.x\", \"DUT.inp\"]),", 1),
+        &text("SPEC"),
+    );
+    assert_eq!(
+        refused,
+        [
+            "resistor_preamp.bench:15:9: pin `p` of `VINP` is on no net: connect it with a wire, a label, or a port flag",
+            "resistor_preamp.bench:26:9: wire for net `inp` names `VINP.x`, but `VINP` has no pin `x` (its pins are `p`, `n`)",
+        ]
+    );
+}

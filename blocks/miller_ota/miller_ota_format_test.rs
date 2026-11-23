@@ -177,3 +177,13 @@ fn the_output_swings_ends_are_figures_of_one_dimension() {
         "{refused:?}"
     );
 }
+
+#[test]
+fn a_fixture_ground_must_be_one_of_its_nets() {
+    assert_eq!(
+        bench_with("ground = \"vss\",", "ground = \"gnd\","),
+        [
+            "miller_ota.bench:12:14: fixture follower has no net gnd: ground is one of its nets, fb, ibias, inn, inp, out, vdd and vss",
+        ]
+    );
+}

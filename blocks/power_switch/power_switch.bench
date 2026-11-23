@@ -5,72 +5,76 @@ cycle = q("21e-9 s")
 
 switched_on = fixture(
     parameters = [load_current := parameter("A")],
-    drawing = r"""
-   [vdd]     [sleep]     [vvdd]
-     |          |           |
-     p          p           p
-    VDD       VSLEEP       LOAD
-     n          n           n
-     |          |           |
-   [vss]      [vss]       [vss]
-
-      DUT([sleep] [vdd] [vvdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VSLEEP": vsource(q("0 V"), doc = "The gate low: the switch on."),
-        "LOAD": isource(load_current, doc = "The domain, drawing load_current from vvdd."),
+        "DUT": dut(at = (18, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VSLEEP": vsource(q("0 V"), at = (4, 18), doc = "The gate low: the switch on."),
+        "LOAD": isource(
+            load_current,
+            at = (30, 18),
+            doc = "The domain, drawing load_current from vvdd.",
+        ),
     },
+    wires = [
+        wire("sleep", ["VSLEEP.p", "DUT.sleep"]),
+        wire("vvdd", ["DUT.vvdd", "LOAD.p"]),
+    ],
+    labels = [
+        label("sleep", at = (9, 12), side = "top"),
+        label("vvdd", at = (30, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VSLEEP.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "LOAD.n"),
+    ],
     doc = "The switch on, the domain drawing load_current from vvdd.",
 )
 
 switched_off = fixture(
-    drawing = r"""
-   [vdd]     [sleep]     [vvdd]
-     |          |           |
-     p          p           p
-    VDD       VSLEEP       LOAD
-     n          n           n
-     |          |           |
-   [vss]      [vss]       [vss]
-
-      DUT([sleep] [vdd] [vvdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "VSLEEP": vsource(condition().vdd, doc = "The gate at the supply: the switch off."),
+        "DUT": dut(at = (18, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VSLEEP": vsource(
+            condition().vdd,
+            at = (4, 18),
+            doc = "The gate at the supply: the switch off.",
+        ),
         "LOAD": vsource(
             q("0 V"),
+            at = (30, 18),
             doc = """
                 The domain held at ground, whose current, from p through it to n, is what the switch
                 drives into vvdd.
             """,
         ),
     },
+    wires = [
+        wire("sleep", ["VSLEEP.p", "DUT.sleep"]),
+        wire("vvdd", ["DUT.vvdd", "LOAD.p"]),
+    ],
+    labels = [
+        label("sleep", at = (9, 12), side = "top"),
+        label("vvdd", at = (30, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VSLEEP.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "LOAD.n"),
+    ],
     doc = "The switch off, its gate at the supply, the domain held at ground by a source of 0 V.",
 )
 
 gate_cycle = fixture(
     parameters = [load_current := parameter("A")],
-    drawing = r"""
-   [vdd]     [sleep]     [vvdd]
-     |          |           |
-     p          p           a
-    VDD       VSLEEP       LOAD
-     n          n           b
-     |          |           |
-   [vss]      [vss]       [vss]
-
-      DUT([sleep] [vdd] [vvdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (22, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VSLEEP": vsource(
             q("0 V"),
             transient = pulse(
@@ -82,6 +86,7 @@ gate_cycle = fixture(
                 width = sleep_falls - sleep_rises - edge,
                 period = 2 * cycle,
             ),
+            at = (4, 18),
             doc = """
                 A cycle of sleep: it rises to the supply at sleep_rises, turning the switch off, and
                 falls at sleep_falls, turning it on again, each edge of edge, so that the domain has
@@ -91,12 +96,27 @@ gate_cycle = fixture(
         ),
         "LOAD": resistor(
             condition().vdd / load_current,
+            at = (34, 18),
             doc = """
                 The domain, a resistor that draws load_current at the supply, so that vvdd falls to
                 ground while the switch is off.
             """,
         ),
     },
+    wires = [
+        wire("sleep", ["VSLEEP.p", "DUT.sleep"]),
+        wire("vvdd", ["DUT.vvdd", "LOAD.a"]),
+    ],
+    labels = [
+        label("sleep", at = (11, 12), side = "top"),
+        label("vvdd", at = (34, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VSLEEP.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "LOAD.b"),
+    ],
     doc = "The switch through a cycle of sleep, the domain drawing load_current while it is on.",
 )
 

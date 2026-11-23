@@ -7,29 +7,44 @@ step = condition()["step_direction"] * q("0.5 V")
 
 held = fixture(
     parameters = [level := parameter("V")],
-    drawing = r"""
-  [gnd]        [vo]         [vo]         [vo]         [vo]         [vo]
-    |            |            |            |            |            |
-    p            p            p            p            p            p
-  IBIAS         VOUT          AA           AB           AC           AD
-    n            n            n            n            n            n
-    |            |            |            |            |            |
- [ibias]       [gnd]        [outa]       [outb]       [outc]       [outd]
-
-      DUT([ibias] [outa] [outb] [outc] [outd] vss)
-                                              |
-                                            [gnd]
-""",
     ground = "gnd",
     elements = {
-        "DUT": dut(),
-        "IBIAS": isource(p().reference_current, doc = "The reference current, into ibias."),
-        "VOUT": vsource(level, doc = "Every output's level, through its ammeter."),
-        "AA": vsource(q("0 V")),
-        "AB": vsource(q("0 V")),
-        "AC": vsource(q("0 V")),
-        "AD": vsource(q("0 V")),
+        "DUT": dut(at = (18, 16)),
+        "IBIAS": isource(
+            p().reference_current,
+            at = (8, 16),
+            turn = 90,
+            doc = "The reference current, into ibias.",
+        ),
+        "VOUT": vsource(level, at = (46, 18), doc = "Every output's level, through its ammeter."),
+        "AA": vsource(q("0 V"), at = (34, 6), flip = True, turn = 270),
+        "AB": vsource(q("0 V"), at = (34, 13), flip = True, turn = 270),
+        "AC": vsource(q("0 V"), at = (34, 20), flip = True, turn = 270),
+        "AD": vsource(q("0 V"), at = (34, 27), flip = True, turn = 270),
     },
+    wires = [
+        wire("gnd", ["IBIAS.p", (4, 18)]),
+        wire("ibias", ["IBIAS.n", "DUT.ibias"]),
+        wire("outa", ["DUT.outa", x(25), "AA.n"]),
+        wire("outb", ["DUT.outb", x(27), "AB.n"]),
+        wire("outc", ["DUT.outc", x(27), "AC.n"]),
+        wire("outd", ["DUT.outd", x(25), "AD.n"]),
+        wire("vo", ["AA.p", x(40), "AD.p"]),
+        wire("vo", ["AB.p", x(40)]),
+        wire("vo", ["AC.p", x(40)]),
+        wire("vo", [(40, 15), "VOUT.p"]),
+    ],
+    labels = [
+        label("ibias", at = (12, 16), side = "top"),
+        label("outa", at = (28, 6), side = "top"),
+        label("outb", at = (29, 13), side = "top"),
+        label("outc", at = (29, 20), side = "top"),
+        label("outd", at = (28, 27), side = "top"),
+        label("vo", at = (43, 15), side = "top"),
+        label("gnd", at = (4, 18)),
+        label("gnd", at = "DUT.vss"),
+        label("gnd", at = "VOUT.n"),
+    ],
     doc = """
         The bank fed its reference current into ibias, every output held at the level by one source
         through an ammeter of its own, AA to AD, a 0 V source whose current flows into outa to outd.

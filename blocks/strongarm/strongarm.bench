@@ -11,21 +11,10 @@ clocked = fixture(
         common_mode := parameter("V"),
         clkb_delay := parameter("s"),
     ],
-    drawing = r"""
-   [vdd]     [clk]     [clkb]    [inp]     [inn]     [outp]    [outn]
-     |         |         |         |         |         |         |
-     p         p         p         p         p         a         a
-    VDD       VCLK     VCLKB      VINP      VINN      CLP       CLN
-     n         n         n         n         n         b         b
-     |         |         |         |         |         |         |
-   [vss]     [vss]     [vss]     [vss]     [vss]     [vss]     [vss]
-
-      DUT([inp] [inn] [clk] [clkb] [outp] [outn] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (30, 18)),
+        "VDD": vsource(condition().vdd, at = (4, 4)),
         "VCLK": vsource(
             q("0 V"),
             transient = pulse(
@@ -37,6 +26,7 @@ clocked = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
+            at = (4, 21),
             doc = """
                 The clock: low, reset, for each period's first half, high, evaluation, for its
                 second.
@@ -53,6 +43,7 @@ clocked = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
+            at = (4, 37),
             doc = "The clock's complement, its edges clkb_delay later than the clock's.",
         ),
         "VINP": vsource(
@@ -64,6 +55,7 @@ clocked = fixture(
                     (change + edge, common_mode + difference / 2),
                 ],
             ),
+            at = (4, 12),
             doc = """
                 The positive input, half the difference above the common mode: a piecewise linear
                 source, stepped a quarter of a period into the second cycle over an edge, as the
@@ -80,11 +72,38 @@ clocked = fixture(
                     (change + edge, common_mode - difference / 2),
                 ],
             ),
+            at = (4, 29),
             doc = "The negative input, half the difference below the common mode, as VINP is.",
         ),
-        "CLP": capacitor(r().load, doc = "The use's load on each output."),
-        "CLN": capacitor(r().load),
+        "CLP": capacitor(r().load, at = (46, 21), doc = "The use's load on each output."),
+        "CLN": capacitor(r().load, at = (38, 25)),
     },
+    wires = [
+        wire("inp", ["VINP.p", y(9), x(23), "DUT.inp"]),
+        wire("clk", ["VCLK.p", "DUT.clk"]),
+        wire("inn", ["VINN.p", y(26), x(23), "DUT.inn"]),
+        wire("clkb", ["VCLKB.p", y(34), "DUT.clkb"]),
+        wire("outp", ["DUT.outp", "CLP.a"]),
+        wire("outn", ["DUT.outn", "CLN.a"]),
+    ],
+    labels = [
+        label("inp", at = (14, 9), side = "top"),
+        label("clk", at = (14, 18), side = "top"),
+        label("inn", at = (14, 26), side = "top"),
+        label("clkb", at = (14, 34), side = "top"),
+        label("outp", at = (46, 17), side = "right"),
+        label("outn", at = (38, 19), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VINP.n"),
+        label("vss", at = "VCLK.n"),
+        label("vss", at = "VINN.n"),
+        label("vss", at = "VCLKB.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CLP.b"),
+        label("vss", at = "CLN.b"),
+    ],
     doc = """
         The comparator clocked without pause, clkb clkb_delay late, its inputs at common_mode
         difference apart, its outputs loaded.
