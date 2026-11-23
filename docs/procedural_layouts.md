@@ -169,6 +169,7 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
 | `resistors` | the row's name, its pattern | `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
+| `capacitor_units` | the row's name, its pattern | `legs`, `turned = []` |
 | `cells` | the row's name, its pattern of instances, a subcell, a subcell's call, or a list of its cells | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' or frames' names, nm or None |  |
 | `frame` | the frame's name, a list of its rows, from the top down | `gaps = []` |
@@ -184,11 +185,13 @@ mirrored row's pair is turned a quarter both or neither. A capacitor turns 90,
 ([stick_format.md, Passive rows](stick_format.md#passive-rows)):
 `resistors("loads", "R1 | R2", turned = {"R1": 90, "R2": 270})`,
 `capacitors("cap", "C1", contacts = "left", turned = {"C1": 90})`, as
-`ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. **The rows
-are placed once:** `place_rows` places them by the rows' own placement, with the
-inputs that the schematic's intents and the statements before it give, checks
-their pairs against the schematic's, and gives the placed rows, whose `pins` are
-every pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
+`ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. A row of
+capacitor units is a script's alone
+([Rows of capacitor units](#rows-of-capacitor-units)). **The rows are placed
+once:** `place_rows` places them by the rows' own placement, with the inputs
+that the schematic's intents and the statements before it give, checks their
+pairs against the schematic's, and gives the placed rows, whose `pins` are every
+pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
 (`ground.rail`), a passive terminal (`chain.R0.a`) or a cell's pin
 (`pair.X1.inp`), each with `name`, `net`, `layer` and `rect`, `rect` one of
 `x0`, `y0`, `x1`, `y1`, `cx` and `cy` in nm. A word that reads the rows before
@@ -316,15 +319,16 @@ for pin in contacts("pair", "vss"):
     export("vss", pin)
 ```
 
-Before `place_rows`, which takes every one stated before it, two statements
-speak of rows of cells alone, Stick's:
+Before `place_rows`, which takes every one stated before it, two statements of
+Stick's speak of rows: `meet`, with the words that name its sets of pins, of
+rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
 | `contact_set` | a row of cells' name or a half of one, a net |  |
 | `left`, `right` | a mirrored row's name |  |
 | `meet` | two `contact_set`s, `a` of the row above and `b` of the row below |  |
-| `exclude_fill` | the rows of cells' names, one or more | `why` |
+| `exclude_fill` | the rows of cells' or passive rows' names, one or more | `why` |
 
 - **`meet(a, b)`** joins two sets of pins by touching: the rows' placement moves
   `b`'s row, or `b`'s half of a mirrored row with its image, across so that its
@@ -335,9 +339,12 @@ speak of rows of cells alone, Stick's:
   `contact_set(left("arrays"), "topp")`; the two sets are of one net, and a set
   meets one other.
 - **`exclude_fill(row, ..., why = ...)`** is `Layout.exclude_fill` of the rows'
-  cells, for the reason `why`: their areas merged over the gaps between them,
-  where the rows' placement keeps no fill marker's space. Each row is named once
-  over the script's calls.
+  cells, and of a passive row's devices, each capacitor once, for the reason
+  `why`: their areas merged over the gaps between them, where the rows'
+  placement keeps no fill marker's space, nor a fill exclusion's between two
+  neighbouring passive rows of one. Each row is named once over the script's
+  calls, declared before it, and a row of a capacitor's units with every other
+  row that `place_rows` takes that holds one, which `place_rows` checks.
 
 The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:
@@ -356,6 +363,62 @@ A script writes what a diagram's expansion writes of these
 diagram of the same rows, its pins passed through, meets, fill's exclusions and
 graph), so the drawing places and draws them as a diagram's. A row of cells may
 place a part of the block's own layout instead, drawn apart: a subcell (below).
+
+## Rows of capacitor units
+
+An array of capacitor units is drawn as rows of units, which a script computes
+and no diagram writes yet
+([decisions/routing.md, Procedural layouts](decisions/routing.md#procedural-layouts),
+"A row of capacitor units is a script's word, ..."):
+`capacitor_units(name, pattern, legs = "down", turned = {...})` draws one unit
+of the capacitor named at each place of `pattern`, `-` at an empty place, each a
+top plate on a bottom plate of its own with a leg of the bottom plate's metal on
+the `legs` side, towards the channel below or above the row; its places at one
+pitch, centred on the axis by them, rows of as many places column over column
+([layout.md, Rows of capacitor units](layout.md#rows-of-capacitor-units)). A
+capacitor's units together are as many as its multiplier, in rows of units
+alone, which `place_rows` checks. `contacts(row, net)` gives a net's terminals
+in the row, left to right: each unit's pad over its top plate, `a`, on the top
+plates' net, and its leg's foot, `b`, on its bottom plate's; `place_rows`' value
+names them `<row>.<capacitor>.<a or b>.<k>`. Before `place_rows`, `exclude_fill`
+of the rows merges the units' fill exclusions, which gf180mcuD's DE.4 asks, and
+a channel between rows whose members stand in them in unequal shares is pinned
+(`exact_gap`), as the centroid guard counts a unit row's places.
+
+**A foot is left by a stub to a via that an order holds beyond the row's bound,
+next to it.** The lowering takes the pad and the plate that the stub joins as
+one conductor, so the order is what holds the pad the plate's space from the
+plate as the PDK's decks take it. After the run, each segment from a foot ends
+at a via, or at a point where a via stands whose stack takes the bottom plates'
+metal, at an end or within it, that one order names right after or before the
+row's `bound`, the via itself or a segment that ends at the via or at the point
+that it stands at; of its things' shapes with their pads (no `own`), from the
+top down, the via below the bound where the legs leave down, above it where they
+leave up, on every layer or on the bottom plates' metal. Else the segment is
+refused, saying which it misses. The lowering holds apart only an order's
+neighbours, each two by the space of the metal that both stand on, so a thing
+between the bound and the via, a shield on other metal, holds nothing on the
+plates'. The check is stricter than the lowering where a chain of neighbours
+would hold that space, metal by metal, through things that stand on the plates'
+metal: it refuses the chain, and the script orders the via, or its segment, next
+to the bound too. A via at a foot, and an access or a collector of one, are
+refused at their calls. The fixture's script,
+//ledare/tests/capacitor_units_test's `units.stk.star`, gives each piece of each
+track an order of its own, and the tracks one together, abridged:
+
+```python
+upper = capacitor_units("upper", p().upper, legs = "down")
+lower = capacitor_units("lower", p().lower, legs = "down")
+exclude_fill("upper", "lower", why = "the units' own exclusions, merged ...")
+placed = place_rows([upper, lower, rail("tie", "vss")], gaps = [exact_gap("upper", "lower", p().channel)])
+for k, foot in enumerate(contacts("upper", "b1")):
+    landing = via("upper.b1.via%d" % k, bottom = plate, top = above_plate)
+    segment("upper.b1.stub%d" % k, foot, landing, layer = plate, direction = "down")
+...
+above(bound("upper"), track_b1, name = "upper.b1.held0")
+above(bound("upper"), track_bd, name = "upper.bd.held0")
+above(bound("upper"), track_b1, track_bd, bound("lower"), name = "upper.channel")
+```
 
 ## Subcells
 

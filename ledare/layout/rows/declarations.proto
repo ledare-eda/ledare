@@ -28,15 +28,17 @@ message Declarations {
   // The meets between rows of cells (Stick's `meet`), as stated, each
   // placing its `b` row across so that its pins stand at its `a` row's.
   repeated Meet meets = 4;
-  // The groups of rows of cells' instances whose fill exclusions the layout
-  // merges over the gaps between them (Stick's `exclude_fill`), as stated:
-  // the rows' placement keeps no space between two fill markers on one
-  // layer of two cells of one group.
+  // The groups of rows of cells' instances and passive rows' devices whose
+  // fill exclusions the layout merges over the gaps between them (Stick's
+  // `exclude_fill`), as stated: the rows' placement keeps no space between
+  // two fill markers on one layer of two cells of one group, nor between
+  // the fill exclusions of two neighbouring passive rows of one.
   repeated FillGroup fill_groups = 5;
 }
 
-// The instances of the rows of cells that one `exclude_fill` names, the
-// rows of cells among its rows, in their rows' order.
+// The members of the rows that one `exclude_fill` names, in their rows'
+// order: a row of cells' instances, and a passive row's devices, each
+// once.
 message FillGroup {
   repeated string instances = 1;
 }

@@ -228,9 +228,10 @@ pub struct Given<'a> {
     /// request, its gaps and the gaps found left out
     /// (`messages::rows_digest`).
     pub rows: (u64, u64),
-    /// The `exclude_fill` groups of rows of cells' instances
-    /// (`Declarations.fill_groups`), whose cells' fill markers keep no space
-    /// from each other's (`instances::drawn_in`).
+    /// The `exclude_fill` groups (`Declarations.fill_groups`): rows of
+    /// cells' instances, whose cells' fill markers keep no space from each
+    /// other's (`instances::drawn_in`), and passive rows' devices, whose
+    /// rows' fill exclusions keep none ([`fills_merged`]).
     pub fill_groups: &'a [Vec<String>],
 }
 
@@ -1330,6 +1331,24 @@ fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Pla
         }
     }
     Ok(())
+}
+
+/// For each gap between `rows`, bottom up, whether the two rows beside it
+/// are passive rows that one `exclude_fill` names (`Given::fill_groups`,
+/// by their devices), whose fill exclusions the layout merges over it.
+fn fills_merged(given: &Given<'_>, rows: &[Native]) -> Vec<bool> {
+    let group = |row: &Native| -> Option<usize> {
+        let devices = row.passives()?;
+        given
+            .fill_groups
+            .iter()
+            .position(|g| devices.iter().any(|d| g.contains(d)))
+    };
+    let groups: Vec<Option<usize>> = rows.iter().rev().map(group).collect();
+    groups
+        .windows(2)
+        .map(|w| matches!((w[0], w[1]), (Some(a), Some(b)) if a == b))
+        .collect()
 }
 
 /// What a frame's placement builds beside its rows' records: the pins, the
@@ -2624,8 +2643,11 @@ fn place_frame(
     // Two rows of cells abut, edge to edge, only across a gap that a
     // statement pins at 0, which no lowering widens.
     let pinned: Vec<bool> = stated.iter().rev().map(|g| *g == Gap::Pinned(0)).collect();
+    // Two passive rows of one `exclude_fill`, neighbours, whose fill
+    // exclusions the layout merges, bottom up.
+    let merged = fills_merged(given, rows);
     let (offsets, abutted) =
-        stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned)?;
+        stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned, &merged)?;
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&offsets)
@@ -2981,7 +3003,7 @@ fn place_frame(
             ),
         );
     }
-    let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted)?;
+    let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted, &merged)?;
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);

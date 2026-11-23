@@ -457,6 +457,7 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
     failures.extend(checks::check(inputs, &recorder));
     failures.extend(crate::frames::check(&recorder));
     failures.extend(crate::centroids::check(inputs, &recorder));
+    failures.extend(crate::feet::check(inputs, &recorder));
     failures.extend(crate::landings::check(inputs, &recorder));
     // The two checks' failures together in the order of the text, by their
     // starts, then their ends, as Stick's front end orders its diagnostics,

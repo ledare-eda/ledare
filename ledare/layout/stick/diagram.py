@@ -1258,6 +1258,7 @@ def _row_name(row: DeclaredRow) -> str:
     value = {
         "resistors": row.resistors.name,
         "capacitors": row.capacitors.name,
+        "capacitor_units": row.capacitor_units.name,
         "instances": row.instances.name,
     }.get(kind or "")
     return value.str if value is not None and value.WhichOneof("value") == "str" else ""

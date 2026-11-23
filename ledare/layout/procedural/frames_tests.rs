@@ -107,13 +107,13 @@ fn frames_refuse_their_arguments_in_their_words() {
         (
             "place_rows([left, rail(\"more\", \"vss\")], align = \"top\")",
             "`rows` holds rows and frames: a list of rows, each of `row(...)`, `rail(...)`, \
-             `resistors(...)`, `capacitors(...)` or `cells(...)`, or a list of frames, each of \
+             `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`, or a list of frames, each of \
              `frame(...)`, as a frame's rows stand in it, beside the other frames",
         ),
         (
             "place_rows([left, 1], align = \"top\")",
             "`rows` holds an int: a list of rows, each of `row(...)`, `rail(...)`, \
-             `resistors(...)`, `capacitors(...)` or `cells(...)`, or a list of frames, each of \
+             `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`, or a list of frames, each of \
              `frame(...)`",
         ),
         (

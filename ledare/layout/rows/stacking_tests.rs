@@ -506,7 +506,7 @@ fn no_rows_need_a_gap_none_has() {
         "one gap is required between each pair of native rows",
     ));
     assert_eq!(
-        least_apart(&tech, LeastRows::default(), &[], &[], &[]),
+        least_apart(&tech, LeastRows::default(), &[], &[], &[], &[]),
         refused
     );
     assert_eq!(
@@ -515,7 +515,7 @@ fn no_rows_need_a_gap_none_has() {
     );
     let one = [Stacked::Row(bare("nmos", r(0, 0, 1000, 1000)))];
     assert_eq!(
-        least_apart(&tech, LeastRows::default(), &one, &[0], &[]),
+        least_apart(&tech, LeastRows::default(), &one, &[0], &[], &[]),
         Ok(Vec::new())
     );
 }
@@ -1395,7 +1395,7 @@ fn abutted_rows(
     gaps: &[i64],
     pinned: &[bool],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
-    let found = native_offsets_abutting(tech, least, built, gaps, pinned)?;
+    let found = native_offsets_abutting(tech, least, built, gaps, pinned, &[])?;
     let mut cells: Vec<Vec<Shape>> = Vec::new();
     for (row, &dy) in built.iter().zip(&found.0) {
         if let Stacked::Cells(c) = row {
@@ -1492,11 +1492,11 @@ fn rows_of_cells_that_abut_where_they_face_stand_edge_to_edge_across_a_pinned_ga
     // What the lowering keeps of each gap: an abutting one as placed.
     let (offsets, abutted) = place(&both, &[true]);
     assert_eq!(
-        least_apart(&sky, least, &both, &offsets, &abutted),
+        least_apart(&sky, least, &both, &offsets, &abutted, &[]),
         Ok(vec![1000])
     );
     assert_eq!(
-        least_apart(&sky, least, &both, &offsets, &[false]),
+        least_apart(&sky, least, &both, &offsets, &[false], &[]),
         Ok(vec![1400])
     );
 }
@@ -1742,7 +1742,7 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     assert_eq!(folded, [0, 440, 1040]);
     // The least of each gap is as placed: the pinned gap's is its own, and
     // every sum of them holds the bound.
-    let least = least_apart(&tech, least_rows, &built, &placed, &[]).expect("the least");
+    let least = least_apart(&tech, least_rows, &built, &placed, &[], &[]).expect("the least");
     assert_eq!(least, [600, 440]);
     assert!(least[0] + least[1] - 440 >= space);
     // Placed again at the least, the narrowest that a lowering's pass may
@@ -1759,7 +1759,7 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     // for, whatever their places.
     assert!(!beyond_neighbours(&built[..2]));
     assert_eq!(
-        least_apart(&tech, least_rows, &built[..2], &[0, 700], &[]),
+        least_apart(&tech, least_rows, &built[..2], &[0, 700], &[], &[]),
         Ok(vec![440])
     );
 }

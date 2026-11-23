@@ -28,7 +28,8 @@
 //!   placed, that
 //!   `place_rows` took each row's and gap's value, that something of the
 //!   graph meets every terminal and that the statements' images are stated
-//!   alike (checks.rs). It gives the outputs, or every error as a
+//!   alike (checks.rs), and that an order holds every stub from a capacitor
+//!   unit's foot off its own plate (feet.rs). It gives the outputs, or every error as a
 //!   [`Diagnostic`], which [`Diagnostic::render`] shows at its place.
 //! - [`describe`] writes the outputs as text, a line each.
 //! - A script with subcells (procedural_layouts.md, "Subcells"), each a
@@ -70,6 +71,7 @@ mod centroids;
 mod checks;
 mod correspondences;
 mod describe;
+mod feet;
 mod frames;
 mod handles;
 mod holds;

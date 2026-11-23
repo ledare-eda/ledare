@@ -986,6 +986,13 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 None => None,
                 Some(value) => Some(point(&call, "at", value)?),
             };
+            if let Some(at) = &at
+                && let Kind::Terminal(terminal) = &at.kind
+                && let Some(words) =
+                    crate::feet::at_foot(&recorder.rows, "via", &at.name, &terminal.source)
+            {
+                return Err(call.fail(words));
+            }
             let on = match keywords.given("on") {
                 None => None,
                 Some(value) => Some(landing_ends(&call, value, &bottom, low, at.is_some())?),
@@ -1248,6 +1255,12 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let mut recorder = layout.recorder.borrow_mut();
             let name = new_name(&call, &recorder.routing, name, "access")?;
             let terminal = terminal_of(&call, "terminal", terminal)?;
+            if let Kind::Terminal(at) = &terminal.kind
+                && let Some(words) =
+                    crate::feet::at_foot(&recorder.rows, "access", &terminal.name, &at.source)
+            {
+                return Err(call.fail(words));
+            }
             let native = terminal.layer().unwrap_or_default().to_string();
             let given = match keywords.given("landing") {
                 None => None,
@@ -1414,6 +1427,12 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         "`terminals` holds the terminal `{}` twice",
                         contact.name
                     )));
+                }
+                if let Kind::Terminal(at) = &contact.kind
+                    && let Some(words) =
+                        crate::feet::at_foot(&recorder.rows, "collect", &contact.name, &at.source)
+                {
+                    return Err(call.fail(words));
                 }
             }
             let native = contacts[0].layer().unwrap_or_default().to_string();

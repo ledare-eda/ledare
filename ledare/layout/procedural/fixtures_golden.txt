@@ -181,7 +181,7 @@ cells_exclude_fill_blank.stk.star:7:5: a blank `why`: say why the rows' cells ke
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_exclude_fill_twice.stk.star on sky130A
-cells_exclude_fill_twice.stk.star:8:5: `arrays` is excluded from the fill twice, first at line 7: name each row of cells once, in one `exclude_fill`
+cells_exclude_fill_twice.stk.star:8:5: `arrays` is excluded from the fill twice, first at line 7: name each row once, in one `exclude_fill`
     exclude_fill("comparator", "arrays", why = "again")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3811,12 +3811,12 @@ row_pattern_refused.stk.star:5:5: row("M1 | M2 M0", sd="up"): it names 1 device 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_empty.stk.star
-rows_empty.stk.star:4:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)` or `cells(...)`, one or more
+rows_empty.stk.star:4:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`, one or more
     place_rows([])
     ^^^^^^^^^^^^^^
 
 == rows_holds_other.stk.star
-rows_holds_other.stk.star:4:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)` or `cells(...)`
+rows_holds_other.stk.star:4:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`
     place_rows(["pair"])
     ^^^^^^^^^^^^^^^^^^^^
 
@@ -3826,7 +3826,7 @@ rows_holds_twice.stk.star:5:5: `rows` holds the row `pair` twice
     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_not_a_list.stk.star
-rows_not_a_list.stk.star:4:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)` or `cells(...)`
+rows_not_a_list.stk.star:4:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`
     place_rows(row("pair", "M1 M2", sd = "up"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

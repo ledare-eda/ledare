@@ -75,13 +75,17 @@ pub(crate) struct MeetStated {
     pub place: Place,
 }
 
-/// The rows of cells whose cells' fill exclusions merge, as `exclude_fill`
-/// stated them, which `place_rows` takes with every other stated before it.
+/// The rows of cells and passive rows whose fill exclusions merge, as
+/// `exclude_fill` stated them, which `place_rows` takes with every other
+/// stated before it.
 #[derive(Clone, Debug)]
 pub(crate) struct FillStated {
     /// The rows' names, as given.
     pub rows: Vec<String>,
-    /// Their instances, row by row, each row's left to right.
+    /// Their members, row by row: a row of cells' instances, left to right,
+    /// and a passive row's devices, each once, a capacitor whose units
+    /// several of the rows hold among them, as `Layout.exclude_fill` takes
+    /// each member once.
     pub members: Vec<String>,
     /// Its reason.
     pub why: String,
