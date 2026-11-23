@@ -1337,34 +1337,45 @@ distance, the tap contacts, LVS's reference and the extraction's names read
 alike; the five-bit current DAC's specimen of a script's array of subcells, each
 slice's row with its end dummies, drew six on vss of one size, whose fingers the
 recognition couldn't tell apart, so that none of those checks could measure it.
-A limit that this leaves, as it was before: an NMOS and a PMOS dummy of one size
-on the same nets, `vss` all four, stay two, rightly, as their keys differ, and
-pass LVS, but the recognition tells dummies of one set of nets apart by size
-alone, so it finds both for each finger and refuses it, and the tap distance and
-the tap contacts can't measure such a cell; telling the candidates apart by the
-well that a finger stands in or out of, as its polarity's, would lift it. Its
-records of geometry, G13's findings and outcomes and the end pads' outcomes,
-move where it stood them, an outcome marked with its scope and with its line's
-direction, one outcome an end, a cut's on a metal along a direction: the cell's,
-where its finishing judged the end again where its metal lands on the subcell's
-cut. Its statements of matched enclosures, the block's parameters', which each
-drawing states, are the cell's once. The rest of what it recorded and stated
-stays in its frame, a scope (`Geometry.subcells`: its path, where it stood, its
-box): its transistor rows, tap rows and guard rings, its statements of the rows'
-least figures and gaps alike, and its statements of single cuts, end pads, least
-widths and unrelated conductors, with the cuts that its statements' vias drew,
-under their own names; and the scopes that it holds compose with it, so that
-each level flattens the one below. A statement covers what its own drawing drew
-alone: the cell's covers the cell's shapes of the scope "", a subcell's its own,
-so that a via's name means nothing across scopes and no name is made up. The
-cell's finishing, which pads a subcell's cut where its metal lands on it, covers
-none of the subcell's cuts by its statements, in its end pads, its fills and its
-findings alike (`relaxed_rules.covers`), by the scope that each shape of a
-subcell carries through it as its flatten will mark it, explains at a block's
-cut only the landing that its own metal draws (routing.md, "G13 finishes metal
-..."), and says apart, member by member, a subcell's pad that its mirror image
-or its fill's partner, the cell's own, keeps out; its check of spaces leaves the
-pairs within a subcell to the subcell's drawing, which judged them by its own
+The recognition tells the dummies of one set of nets apart by size, and
+candidates that remain of two polarities, dummies or devices, by the implant
+that covers the channel whole, the other overlapping none of it (fingers.rs,
+`polarity`): an NMOS's channel is under `nplus`, a PMOS's under `pplus`, as both
+PDKs' descriptors name them; a sliver or a part of one, as a tap's implant
+reaching over a channel's edge, says nothing. So an NMOS and a PMOS dummy of one
+size on the same nets, `vss` all four, which stay two, rightly, as their keys
+differ, are each found, and the tap distance and the tap contacts measure such a
+cell. The polarity only narrows candidates of two: a channel of one candidate is
+that one's under either implant, which DRC and LVS judge, and one under neither
+implant or both, parallel devices of one polarity, size and nets, which LVS
+merges, and dummies none of which is the channel's size, which the polarity
+would otherwise take it for, stay refused. *Rejected:* the n-well that a finger
+stands in or out of (a parent may draw a block's well, so that the block's own
+drawing would read its PMOS as an NMOS, and a channel out of every well drawn
+says nothing; the implant is drawn by the drawing that draws the channel, and
+says each polarity where it is drawn). Its records of geometry, G13's findings
+and outcomes and the end pads' outcomes, move where it stood them, an outcome
+marked with its scope and with its line's direction, one outcome an end, a cut's
+on a metal along a direction: the cell's, where its finishing judged the end
+again where its metal lands on the subcell's cut. Its statements of matched
+enclosures, the block's parameters', which each drawing states, are the cell's
+once. The rest of what it recorded and stated stays in its frame, a scope
+(`Geometry.subcells`: its path, where it stood, its box): its transistor rows,
+tap rows and guard rings, its statements of the rows' least figures and gaps
+alike, and its statements of single cuts, end pads, least widths and unrelated
+conductors, with the cuts that its statements' vias drew, under their own names;
+and the scopes that it holds compose with it, so that each level flattens the
+one below. A statement covers what its own drawing drew alone: the cell's covers
+the cell's shapes of the scope "", a subcell's its own, so that a via's name
+means nothing across scopes and no name is made up. The cell's finishing, which
+pads a subcell's cut where its metal lands on it, covers none of the subcell's
+cuts by its statements, in its end pads, its fills and its findings alike
+(`relaxed_rules.covers`), by the scope that each shape of a subcell carries
+through it as its flatten will mark it, explains at a block's cut only the
+landing that its own metal draws (routing.md, "G13 finishes metal ..."), and
+says apart, member by member, a subcell's pad that its mirror image or its
+fill's partner, the cell's own, keeps out; its check of spaces leaves the pairs
+within a subcell to the subcell's drawing, which judged them by its own
 statements, as it leaves a block's. A cut is one drawing's: `finish` refuses one
 that two drawings draw at one place on one layer, the cell's and a subcell's or
 two subcells', before G13's finishing reads the cuts. The checks read each scope

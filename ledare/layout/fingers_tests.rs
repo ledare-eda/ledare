@@ -1,10 +1,11 @@
 //! The fingers as fingers.py recognises them: each outcome of `_finger`,
 //! a finger along y with its source either side, one along x, and each
 //! refusal, in the Python's words; a dummy of the parallel devices told
-//! apart by its size; poly past all four sides; diffusion that meets a
-//! channel at its corner alone; the diffusion that a finger's source and
-//! drain enter, by its index; and the channels among a cell's shapes, from
-//! the bottom left, as the Python gives them.
+//! apart by its size, and an NMOS from a PMOS dummy by its implant, as
+//! parallel devices of one polarity are not; poly past all four sides;
+//! diffusion that meets a channel at its corner alone; the diffusion that
+//! a finger's source and drain enter, by its index; and the channels among
+//! a cell's shapes, from the bottom left, as the Python gives them.
 
 use super::*;
 
@@ -52,7 +53,7 @@ fn found(
     mosfets: &[(String, Mosfet)],
     dummies: &[&str],
 ) -> String {
-    match finger(&channel, polys, regions, mosfets, dummies) {
+    match finger(&channel, polys, regions, &[], mosfets, dummies) {
         Err(wrong) => wrong,
         Ok((device, direction, source)) => format!("{device} {direction:?} {source:?}"),
     }
@@ -407,4 +408,234 @@ fn equal_channels_are_each_their_own_shape() {
         channels(&shapes, &mosfets()),
         [("MA".to_string(), channel), ("MA".to_string(), channel)]
     );
+}
+
+/// A MOSFET of `polarity` on `vss` all four, as a row's end dummy is.
+fn on_vss(polarity: Polarity) -> Mosfet {
+    Mosfet {
+        polarity: polarity.into(),
+        ..mosfet("vss", "vss", "vss", 1000, 150)
+    }
+}
+
+/// The shapes of a finger on `vss` at `x`, under the implants `over`.
+fn vss_finger<'a>(x: i64, over: &[&'a str]) -> Vec<Shape<'a>> {
+    let mut shapes = vec![
+        shape("diff", rect(x, 0, x + 150, 1000), ""),
+        shape("poly", rect(x, -200, x + 150, 1200), "vss"),
+        shape("diff", rect(x - 300, 0, x, 1000), "vss"),
+        shape("diff", rect(x + 150, 0, x + 450, 1000), "vss"),
+    ];
+    for layer in over {
+        shapes.push(shape(layer, rect(x - 500, -300, x + 650, 1300), ""));
+    }
+    shapes
+}
+
+#[test]
+fn an_nmos_and_a_pmos_dummy_of_one_size_are_told_apart_by_their_implant() {
+    // An NMOS and a PMOS dummy on vss, of one size: the implant over a
+    // channel tells which it is; under neither implant, or both, it is
+    // either, and refused, as it was before implants were read.
+    let mosfets: Vec<(String, Mosfet)> = [
+        ("dummy1", on_vss(Polarity::NMOS)),
+        ("dummy2", on_vss(Polarity::PMOS)),
+    ]
+    .map(|(n, m)| (n.to_string(), m))
+    .to_vec();
+    let dummies = ["dummy1", "dummy2"];
+    let either = " (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same \
+                  nets: the fingers of parallel devices can't be told apart (LVS merges those \
+                  of one cell and length)";
+    let at = |over: &[&str]| {
+        let shapes = vss_finger(0, over);
+        let polys: Vec<Shape<'_>> = shapes
+            .iter()
+            .filter(|s| s.layer == "poly")
+            .copied()
+            .collect();
+        let regions: Vec<Shape<'_>> = shapes
+            .iter()
+            .filter(|s| s.layer == "diff" && !s.net.is_empty())
+            .copied()
+            .collect();
+        let implants: Vec<Shape<'_>> = shapes
+            .iter()
+            .filter(|s| is_implant(s.layer))
+            .copied()
+            .collect();
+        match finger(
+            &shapes[0].rect,
+            &polys,
+            &regions,
+            &implants,
+            &mosfets,
+            &dummies,
+        ) {
+            Err(wrong) => wrong,
+            Ok((device, direction, source)) => format!("{device} {direction:?} {source:?}"),
+        }
+    };
+    assert_eq!(at(&["nplus"]), "dummy1 Y None");
+    assert_eq!(at(&["pplus"]), "dummy2 Y None");
+    assert_eq!(at(&[]), either);
+    assert_eq!(at(&["nplus", "pplus"]), either);
+    // A layer that is no implant's says nothing.
+    assert_eq!(at(&["nwell"]), either);
+    // The cell's channels: each under its implant, each its dummy's; with
+    // no implant among the shapes, neither, as before.
+    let mut shapes = vss_finger(0, &["nplus"]);
+    shapes.extend(vss_finger(2000, &["pplus"]));
+    assert_eq!(
+        channels(&shapes, &mosfets),
+        [
+            ("dummy1".to_string(), rect(0, 0, 150, 1000)),
+            ("dummy2".to_string(), rect(2000, 0, 2150, 1000)),
+        ]
+    );
+    let bare: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| !is_implant(s.layer))
+        .copied()
+        .collect();
+    assert_eq!(channels(&bare, &mosfets), []);
+}
+
+#[test]
+fn parallel_devices_of_one_polarity_stay_refused_under_their_implant() {
+    // Two NMOS dummies of one size on vss, and a PMOS: under the n
+    // implant, the two NMOS are parallel, and refused; under the p, the
+    // PMOS alone.
+    let mosfets: Vec<(String, Mosfet)> = [
+        ("dummy1", on_vss(Polarity::NMOS)),
+        ("dummy2", on_vss(Polarity::NMOS)),
+        ("dummy3", on_vss(Polarity::PMOS)),
+    ]
+    .map(|(n, m)| (n.to_string(), m))
+    .to_vec();
+    let mut shapes = vss_finger(0, &["nplus"]);
+    shapes.extend(vss_finger(2000, &["pplus"]));
+    assert_eq!(
+        channels(&shapes, &mosfets),
+        [("dummy3".to_string(), rect(2000, 0, 2150, 1000))]
+    );
+    let polys: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| s.layer == "poly")
+        .copied()
+        .collect();
+    let regions: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && !s.net.is_empty())
+        .copied()
+        .collect();
+    let implants: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| is_implant(s.layer))
+        .copied()
+        .collect();
+    let dummies = ["dummy1", "dummy2", "dummy3"];
+    assert_eq!(
+        finger(
+            &rect(0, 0, 150, 1000),
+            &polys,
+            &regions,
+            &implants,
+            &mosfets,
+            &dummies
+        ),
+        Err(
+            " (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: \
+             the fingers of parallel devices can't be told apart (LVS merges those of one cell \
+             and length)"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn a_channel_of_one_candidate_is_its_under_either_implant() {
+    // The polarity narrows only candidates of two: a channel of one
+    // device is that device's under the other polarity's implant too,
+    // which DRC and LVS judge, not the recognition.
+    let mosfets = vec![("dummy1".to_string(), on_vss(Polarity::NMOS))];
+    let shapes = vss_finger(0, &["pplus"]);
+    assert_eq!(
+        channels(&shapes, &mosfets),
+        [("dummy1".to_string(), rect(0, 0, 150, 1000))]
+    );
+}
+
+#[test]
+fn the_polarity_chooses_no_dummy_of_another_size() {
+    // An NMOS dummy 1 um wide and a PMOS 2 um wide on vss: a channel
+    // 1.5 um wide is neither's, under either implant, and refused as
+    // before; one 1 um wide is the NMOS's by its size, under the p implant
+    // too, as the polarity narrows only candidates of two.
+    let mosfets: Vec<(String, Mosfet)> = [
+        ("dummy1", on_vss(Polarity::NMOS)),
+        (
+            "dummy2",
+            Mosfet {
+                finger_width_nm: 2000,
+                ..on_vss(Polarity::PMOS)
+            },
+        ),
+    ]
+    .map(|(n, m)| (n.to_string(), m))
+    .to_vec();
+    let dummies = ["dummy1", "dummy2"];
+    let at = |height: i64, implant: &str| {
+        let polys = [shape("poly", rect(0, -200, 150, height + 200), "vss")];
+        let regions = [
+            shape("diff", rect(-300, 0, 0, height), "vss"),
+            shape("diff", rect(150, 0, 450, height), "vss"),
+        ];
+        let implants = [shape(implant, rect(-500, -300, 650, height + 300), "")];
+        let channel = rect(0, 0, 150, height);
+        match finger(&channel, &polys, &regions, &implants, &mosfets, &dummies) {
+            Err(wrong) => wrong,
+            Ok((device, _, _)) => device,
+        }
+    };
+    for implant in ["nplus", "pplus"] {
+        assert!(at(1500, implant).contains(" is dummy1 or dummy2, which are on the same nets"));
+    }
+    assert_eq!(at(1000, "pplus"), "dummy1");
+    assert_eq!(at(2000, "nplus"), "dummy2");
+}
+
+#[test]
+fn an_implant_tells_the_polarity_where_it_covers_the_channel_alone() {
+    // The union of one implant's shapes over the whole channel, and none
+    // of the other's over any of it: a sliver, a part, or a part of the
+    // other's beside a whole cover, tells nothing.
+    let c = rect(0, 0, 150, 1000);
+    let polarity_of = |shapes: &[Shape<'_>]| polarity(&c, shapes);
+    let n = |r: Rect| shape("nplus", r, "");
+    let p = |r: Rect| shape("pplus", r, "");
+    assert_eq!(
+        polarity_of(&[n(rect(-50, -50, 200, 1050))]),
+        Some(Polarity::NMOS)
+    );
+    assert_eq!(polarity_of(&[p(c)]), Some(Polarity::PMOS));
+    // Two shapes that cover it between them.
+    assert_eq!(
+        polarity_of(&[n(rect(-50, -50, 200, 500)), n(rect(-50, 500, 200, 1050))]),
+        Some(Polarity::NMOS)
+    );
+    // A sliver 1 nm wide, and half of it.
+    assert_eq!(polarity_of(&[n(rect(0, 0, 1, 1000))]), None);
+    assert_eq!(polarity_of(&[p(rect(-50, -50, 200, 500))]), None);
+    // A whole cover and a tap's implant reaching over its edge.
+    assert_eq!(
+        polarity_of(&[n(rect(-50, -50, 200, 1050)), p(rect(-50, 900, 200, 1200))]),
+        None
+    );
+    // The other's touching its edge alone overlaps none of it.
+    assert_eq!(
+        polarity_of(&[n(rect(-50, -50, 200, 1000)), p(rect(-50, 1000, 200, 1200))]),
+        Some(Polarity::NMOS)
+    );
+    assert_eq!(polarity_of(&[]), None);
 }

@@ -2293,31 +2293,32 @@ outline within 20 µm, nearest first. A placed block's fingers are found among
 its own cell's shapes, with its module's nets, and named by their path
 (`X1/M1`); their diffusion and wells are anyone's, as a parent's shapes beside a
 block's rows change them. A channel whose gate and nets are no device's, or two
-devices' (parallel devices on the same nets, whatever their polarity or cell;
-LVS merges those of one cell and length), is an error, and so is a device with
-other than its fingers times its multiplier: the matching rules would otherwise
-measure members with fingers missing. The rows' own dummies
-(proposals/done/matching.md's step 6) are reported by the layout, and taken as
-such. Its tests check, on `testing`'s pictures and its 400 random pictures on
-each PDK (`testing.random_pictures`), placed as native placement places them
-(`testing.placed`), and on `rows_check_test`'s layouts, that each device has the
-fingers that the rows drew, with their sources where the rows' flips put them
-and their runs of diffusion where the rows share it or leave a gap, each run
-ending as far beyond its outer gates as the rows draw it; or, where two devices
-are on the same nets, that the error names them. They also check transistors
-drawn with shapes, gates both ways, and blocks placed mirrored and turned by
-quarters, and beside a parent's diffusion and wells. *Rejected:* the rows
-engine's own account of what it drew (`DrawnRows`, `Layout.drawn`), which would
-trust the code that the checks check, and miss transistors drawn with shapes and
-what a parent draws over or beside its blocks; finding each finger's gate and
-nets among the shapes of every cell at once, with nets named as in the top cell,
-as `finish` checks connections (a finger's device is its own module's, which its
-own cell's nets name); telling parallel devices apart by order (a guess that
-would put a ratio's fingers in the wrong member without saying so), or by
-implant and well (which tell apart only devices of different polarity or cell,
-which no block has on the same three nets, and no group may hold together); the
-n-wells' rectangles for their outline (a well drawn as several rectangles has
-edges inside it that are none).
+devices' of its polarity (parallel devices on the same nets, whatever their
+cell; LVS merges those of one cell and length), is an error, and so is a device
+with other than its fingers times its multiplier: the matching rules would
+otherwise measure members with fingers missing. Candidates of two polarities on
+the same nets are told apart by the implant over the channel, which the
+channel's own drawing draws (layout_library.md, "A layout flattens each subcell
+..."). The rows' own dummies (proposals/done/matching.md's step 6) are reported
+by the layout, and taken as such. Its tests check, on `testing`'s pictures and
+its 400 random pictures on each PDK (`testing.random_pictures`), placed as
+native placement places them (`testing.placed`), and on `rows_check_test`'s
+layouts, that each device has the fingers that the rows drew, with their sources
+where the rows' flips put them and their runs of diffusion where the rows share
+it or leave a gap, each run ending as far beyond its outer gates as the rows
+draw it; or, where two devices are on the same nets, that the error names them.
+They also check transistors drawn with shapes, gates both ways, and blocks
+placed mirrored and turned by quarters, and beside a parent's diffusion and
+wells. *Rejected:* the rows engine's own account of what it drew (`DrawnRows`,
+`Layout.drawn`), which would trust the code that the checks check, and miss
+transistors drawn with shapes and what a parent draws over or beside its blocks;
+finding each finger's gate and nets among the shapes of every cell at once, with
+nets named as in the top cell, as `finish` checks connections (a finger's device
+is its own module's, which its own cell's nets name); telling parallel devices
+apart by order (a guess that would put a ratio's fingers in the wrong member
+without saying so), or by cell (no group may hold devices of two cells
+together); the n-wells' rectangles for their outline (a well drawn as several
+rectangles has edges inside it that are none).
 
 **Every block's golden test recognises its layouts' fingers.** `block_golden`
 runs `fingers` on each layout that it reads or draws, the blocks it places

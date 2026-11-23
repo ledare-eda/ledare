@@ -1,7 +1,7 @@
 """Tests the tap distance's check of finished cells (tap_distance.py) and the
 sign-off report that the action writes of them (signoff/main.py), on an
-inverter
-drawn with the rows and routed from a picture, on both PDKs."""
+inverter drawn with the rows and routed from a picture, on both PDKs, and
+beside it an NMOS and a PMOS dummy of one size on one set of nets."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from unittest import mock
 
 from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case
+from ledare.layout import cell_pb2, inverter_case
 from ledare.layout.cell import Cell
 from ledare.layout.layout import Layout
 from ledare.layout.taps import taps
@@ -199,6 +199,77 @@ class ReportTest(unittest.TestCase):
                 ("speed_critical_fanout", 0),
             ],
         )
+
+    def test_an_nmos_and_a_pmos_dummy_of_one_size_on_vss(self) -> None:
+        """The inverter with an NMOS and a PMOS dummy of one size on vss, all
+        four nets, beside it, as a cell that flattened two subcells' rows
+        reports them: their fingers are told apart by the implant over
+        each, so that the tap distance and the tap contacts measure the
+        cell; with neither implant drawn over them, they can't be, and the
+        checks say so."""
+        pdk = pdk_lib.load("sky130A")
+        block, cell = _inverter(pdk)
+        drawn = cell.library(pdk.name)
+        (top,) = [c for c in drawn.cells if c.name == drawn.top]
+        devices = {
+            d.name: d.mosfet
+            for m in block.package.modules
+            if m.name == block.package.top
+            for d in m.netlist.devices
+        }
+        right = max(s.rect.x1 for s in top.geometry.shapes) + 5000
+        for implanted in (True, False):
+            with self.subTest(implanted=implanted):
+                library = cell_pb2.Library()
+                library.CopyFrom(drawn)
+                (geometry,) = [
+                    c.geometry for c in library.cells if c.name == library.top
+                ]
+                for k, (name, of) in enumerate((("dummy1", "MN"), ("dummy2", "MP"))):
+                    x = right + 5000 * k
+                    _vss_finger(geometry, x, devices[of].polarity, implanted)
+                    dummy = geometry.dummies.add(name=name)
+                    dummy.mosfet.CopyFrom(devices[of])
+                    dummy.mosfet.d = dummy.mosfet.g = "vss"
+                    dummy.mosfet.s = dummy.mosfet.b = "vss"
+                    dummy.mosfet.finger_width_nm = 1000
+                    dummy.mosfet.length_nm = 500
+                    dummy.mosfet.fingers = dummy.mosfet.multiplier = 1
+                found = main.measure(library, block.package, pdk)
+                failed = {e.hazard for e in found.errors}
+                if implanted:
+                    self.assertFalse({"tap_distance", "tap_contacts"} & failed)
+                    self.assertIn("tap_distance", [f.hazard for f in found.findings])
+                else:
+                    self.assertLessEqual({"tap_distance", "tap_contacts"}, failed)
+                    (reason,) = [
+                        e.reason for e in found.errors if e.hazard == "tap_distance"
+                    ]
+                    self.assertIn("is dummy1 or dummy2", reason)
+
+
+def _vss_finger(
+    geometry: cell_pb2.Geometry, x: int, polarity: int, implanted: bool
+) -> None:
+    """A finger 1 um wide, its gate 0.5 um long along y, at x, its source,
+    drain and gate on vss; under the implant of `polarity`, and for a PMOS
+    in an n-well, where `implanted`."""
+
+    def add(layer: str, x0: int, y0: int, x1: int, y1: int, net: str = "") -> None:
+        geometry.shapes.add(
+            layer=layer, net=net, rect=cell_pb2.Rect(x0=x0, y0=y0, x1=x1, y1=y1)
+        )
+
+    add("diff", x, 0, x + 600, 1000, "vss")
+    add("diff", x + 600, 0, x + 1100, 1000)
+    add("diff", x + 1100, 0, x + 1700, 1000, "vss")
+    add("poly", x + 600, -300, x + 1100, 1300, "vss")
+    if not implanted:
+        return
+    pmos = polarity == circuit_pb2.PMOS
+    add("pplus" if pmos else "nplus", x - 200, -500, x + 1900, 1500)
+    if pmos:
+        add("nwell", x - 500, -800, x + 2200, 1800)
 
 
 class SignoffTestTest(unittest.TestCase):

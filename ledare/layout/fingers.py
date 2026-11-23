@@ -24,16 +24,18 @@ block's rows change them.
 
 A channel is an error if no device of its module, and no dummy of its
 cell, has its gate and its two nets, or more than one does: parallel
-devices on the same nets can't be told apart, whatever their polarity or
-cell (LVS merges those of one cell and length), and nor can a dummy and a
-device on its nets; dummies on one set of nets are told apart by their
-size, as the cell reports one per key (cell.proto's `dummies`), but for
-an NMOS and a PMOS dummy of one size on the same nets, which this refuses
-(decisions/layout_library.md, "A layout flattens each subcell ..."). So
-is a device or a dummy of
-which the cell has other than its fingers times its multiplier. The
-shapes of cells drawn elsewhere (external GDS) aren't known, so neither
-are their fingers.
+devices of one polarity on the same nets can't be told apart, whatever
+their cell (LVS merges those of one cell and length), and nor can a dummy
+and a device of its polarity on its nets. Dummies on one set of nets are
+told apart by their size, as the cell reports one per key (cell.proto's
+`dummies`); and candidates of two polarities, devices or dummies, by the
+implant that covers the channel whole, and the other none of it, which
+the finger's own cell draws: an NMOS's `nplus`, a PMOS's `pplus`; but not
+dummies none of which is the channel's size (decisions/layout_library.md,
+"A layout flattens each subcell ..."). So is a device or a dummy of which
+the cell has other than its fingers times its multiplier. The shapes of
+cells drawn elsewhere (external GDS) aren't known, so neither are their
+fingers.
 """
 
 from __future__ import annotations
@@ -59,6 +61,10 @@ Side = Literal["left", "right", "bottom", "top"]
 # How far from a channel the n-wells' edges are given (`Finger.wells`): as
 # far as the matching checks look for the well-proximity effect.
 WELL_REACH_NM = 20000
+
+# The implants, as every descriptor names them, which tell a channel's
+# polarity where its candidates are of two (fingers.rs, `polarity`).
+_IMPLANTS = ("nplus", "pplus")
 
 
 class FingerError(ValueError):
@@ -206,8 +212,11 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
             k for k in by_path[path] if flat[k][1].layer == "diff" and flat[k][1].net
         ]
         regions = [flat[k][1] for k in regions_at]
+        implants = [s for s in shapes if s.layer in _IMPLANTS]
         own: list[Finger] = []
-        recognition = _core.Fingers(polys, regions, mosfets | dummies, dummies)
+        recognition = _core.Fingers(
+            polys, regions, implants, mosfets | dummies, dummies
+        )
         for drawn in (s for s in shapes if s.layer == "diff" and not s.net):
             channel = drawn.rect
             recognised, wrong = recognition.finger(channel)
@@ -278,8 +287,9 @@ def channels(
     """The channels among a cell's own `shapes` that are each a finger of
     one of `mosfets`, a module's, as `fingers` recognises them, with the
     device of each, from the bottom left: before the cell is finished, as
-    a routing statement over matched devices' gates reads them (the rows'
-    dummies, which the cell reports once finished, and channels of no
+    a routing statement over matched devices' gates reads them, the
+    implants among `shapes` telling candidates of two polarities apart (the
+    rows' dummies, which the cell reports once finished, and channels of no
     device, or of several, are left out, which `fingers` names). The crate
     `fingers` recognises them (fingers.rs), as it does each channel of
     `fingers`, through ledare.layout._core."""

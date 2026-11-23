@@ -62,9 +62,9 @@ message Geometry {
   // subcells' that the cell flattened among them (`subcells`): a MOSFET but
   // its fingers, its four nets, cell, class, polarity, finger's width and
   // length and multiplier (layout/subcells.py, `_dummy_key`), so that the
-  // fingers' recognition tells them apart by their nets and size; but not
-  // an NMOS from a PMOS of one size on the same nets, which it refuses
-  // (decisions/layout_library.md). LVS compares
+  // fingers' recognition tells them apart by their nets and size, and an
+  // NMOS from a PMOS of one size on the same nets by the implant over each
+  // channel (decisions/layout_library.md). LVS compares
   // the cell with its module's subcircuit and these devices added to it,
   // and the checks that compare the cell's devices with the schematic's
   // take a device on a dummy's nets as one (see layout.md, "Checks").
