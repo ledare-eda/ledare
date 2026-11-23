@@ -160,5 +160,9 @@ layout(
                 the current DAC's diagram is written for two fingers of each LSB switch, one a place
             """,
         ),
+        require(
+            p().bits == 3,
+            why = "the current DAC's diagram is written for three bits (`bits`), as its block is",
+        ),
     ],
 )

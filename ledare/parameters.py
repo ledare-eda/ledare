@@ -95,10 +95,20 @@ def check_fields(message: Message, source: str) -> None:
         raise ParameterError(
             f"{source}: required fields are not set: {', '.join(missing)}"
         )
-    outside = list(_outside(message, ""))
+    outside = outside_ranges(message)
     if outside:
         raise ParameterError(f"{source}: {'; '.join(outside)}")
     _quantities(lambda: quantity.check(message, source))
+
+
+def outside_ranges(message: Message) -> list[str]:
+    """What each number field of `message`, nested ones' too, that its
+    options bound (`(ledare.at_least)`, `(ledare.at_most)`) holds outside
+    its range, each by the field's path and what it must be, as
+    `check_fields` says it; none where every one is within its range. A
+    generator holds the parameters that it is called with to them too
+    (`Generator._check` in ledare/schematic/schematic.py)."""
+    return list(_outside(message, ""))
 
 
 # The fields that may state a range: integers and doubles. A float's

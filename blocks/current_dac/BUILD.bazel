@@ -27,7 +27,7 @@ proto_library(
 
 # The cells that its layout actions drew from its diagram, their fingers,
 # centroids, dummies, pins and the m3 over the sources on both PDKs, and
-# its diagram's refusal of other finger counts, its front end run in the
+# its diagram's refusal of other finger and bit counts, its front end run in the
 # test's process at those parameters (current_dac_test.py); and the DC
 # states that its spec declares. Small: it reads the cells and runs the
 # front end alone, in under a second at a low load (2026-11-19).
@@ -70,6 +70,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
+        "//ledare/schematic",
         "//ledare/spec",
         "//ledare/spec:conditions",
         "//ledare/spec:data_spec",

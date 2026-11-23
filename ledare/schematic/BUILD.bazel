@@ -17,6 +17,7 @@ py_library(
     ],
     deps = [
         ":parts",
+        "//ledare:parameters",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -34,6 +35,7 @@ py_test(
         ":parts",
         ":schematic",
         "//ledare:parameters_py_pb2",
+        "//ledare:parameters_test_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit",

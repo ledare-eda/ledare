@@ -7,8 +7,8 @@ which turns the first unit over: where it puts its pins, at 1 + 2 and 3 + 1
 too, the default layout's m3 straps and column, beside the row and over the
 joint between the legs, out to the cell's edges; that a diagram parent
 (voltage_divider_parent.stk) reaches every pin from outside the
-cell and finishes, on both PDKs; and that a leg without units is refused at
-the script's line. Their whole suites check it, its DRC and LVS among them
+cell and finishes, on both PDKs; and that a leg without units is refused,
+naming its field, before the script draws it. Their whole suites check it, its DRC and LVS among them
 (:voltage_divider_procedural_<pdk>_drc, ...).
 
     voltage_divider_procedural_layout_test --script=<rlocation>
@@ -34,12 +34,13 @@ from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import parameters
 from ledare.layout import child_cells
-from ledare.layout.procedural.script_layout import ScriptError, ScriptLayout
+from ledare.layout.procedural.script_layout import ScriptLayout
 from ledare.layout.stick import diagram
 from ledare.layout.stick.diagram import Diagram
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import (
     Netlist,
+    SchematicError,
     generator,
     ground,
     inp,
@@ -229,7 +230,11 @@ class DividerProceduralLayoutTest(unittest.TestCase):
                     )
 
     def test_empty_leg_has_named_error(self) -> None:
-        # The script's `fail`, at its line, before it declares its rows.
+        # Refused before the script runs, by the leg's field's range
+        # (`(ledare.at_least) = 1`), naming it: the generator holds the
+        # parameters that it is called with to their ranges, as a file's
+        # are, so the script's own `fail` stays a guard that a drawing
+        # never reaches.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
@@ -238,9 +243,10 @@ class DividerProceduralLayoutTest(unittest.TestCase):
                         p = params(target, pdk_name)
                         setattr(p, leg, 0)
                         with self.assertRaisesRegex(
-                            ScriptError,
-                            r"voltage_divider\.stk\.star:\d+:\d+: .*"
-                            "the divider needs at least one unit in each leg",
+                            SchematicError,
+                            re.escape(
+                                f"voltage_divider: {leg} is 0, but must be at least 1"
+                            ),
                         ):
                             script_layout().draw(p, pdk)
 

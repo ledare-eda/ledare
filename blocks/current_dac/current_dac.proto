@@ -28,6 +28,19 @@ message CurrentDacParameters {
   // two, with why, which the layout generator states before it draws
   // (ledare.SingleCuts): each variant states what it needs.
   repeated ledare.SingleCuts single_cuts = 6 [(ledare.variant) = true];
+
+  // How many bits the schematic draws, each a source of twice the units of
+  // the one before and its pair of switches. The block is three bits, the
+  // default, which no parameters file states: its bench and spec measure
+  // three, and its diagram refuses another count. Another count is for
+  // Ledare's specimen of a script's array of subcells, in framework_tests,
+  // which draws five. At most eight, as many as the
+  // letters that the schematic names the bits' nets by.
+  int32 bits = 7 [
+    default = 3,
+    (ledare.at_least) = 1,
+    (ledare.at_most) = 8
+  ];
 }
 
 // What a use requires of the DAC, a coarse current trim whose code the
