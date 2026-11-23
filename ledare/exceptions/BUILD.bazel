@@ -1,0 +1,66 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+
+# Validation and extraction for block exceptions files (`ledare.Exceptions` in
+# `ledare/exceptions.proto`, docs/proposals/done/exceptions_file.md).
+package(default_visibility = ["//ledare:users"])
+
+rust_library(
+    name = "exceptions",
+    srcs = [
+        "cli.rs",
+        "items.rs",
+        "lib.rs",
+        "tests.rs",
+        "textproto.rs",
+        "textproto_tests.rs",
+        "validate.rs",
+    ],
+    crate_name = "ledare_exceptions",
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_binary(
+    name = "exceptions_extract",
+    srcs = ["main.rs"],
+    deps = [":exceptions"],
+)
+
+# The Rust binary's crate `deps` statically prevent linking forbidden libraries;
+# this test also asserts no forbidden Python files appear in its runfiles.
+no_dependency_test(
+    name = "exceptions_extract_imports_test",
+    size = "small",
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY + [
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:reading",
+        "//ledare/signoff/electromigration:report",
+        "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/voltages:voltages_reading",
+    ],
+    programs = [":exceptions_extract"],
+    why = "The exceptions extraction program validates and splits exceptions files alone, and may not carry any test's judging code, any check's measuring code, or heavy libraries.",
+)
+
+rust_test(
+    name = "exceptions_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":exceptions",
+    data = [
+        "exceptions_test_fixture.txtpb",
+        "//ledare:listing.bzl",
+    ],
+    env = {
+        "EXCEPTIONS_TEST_FIXTURE": "$(rlocationpath exceptions_test_fixture.txtpb)",
+        "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
+    },
+)

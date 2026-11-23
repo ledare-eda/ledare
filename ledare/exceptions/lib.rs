@@ -1,0 +1,24 @@
+//! Validation, item-form checks, and extraction for block exceptions files.
+//!
+//! A block's exceptions file (`ledare.Exceptions` in `ledare/exceptions.proto`)
+//! holds accepted rule shortfalls (`known_violation`), declined guideline
+//! findings (`guideline_decline`), and check opt-outs (`unchecked`) for one or
+//! more targets in a package (`docs/proposals/done/exceptions_file.md`).
+//!
+//! Every syntax and semantic error carries `<path>:<line>: ...` with the exact
+//! 1-based line number from the source textproto. Check flags, known PDKs, and
+//! guideline classifications are passed in as data so this crate names no PDK.
+
+pub mod cli;
+pub mod items;
+pub mod textproto;
+pub mod validate;
+
+pub use items::{COUNTED, ITEM_CHECKS, ItemValidator, VOLTAGE_CAUSES, is_guideline_item};
+pub use validate::{
+    CheckSpec, ExceptionsError, Extracted, TargetSpec, ValidationContext, opt_out_message,
+    parse_and_extract, parse_problems, validate_message,
+};
+
+#[cfg(test)]
+mod tests;

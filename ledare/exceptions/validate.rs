@@ -1,0 +1,1371 @@
+//! Semantic validation and deterministic extraction for block exceptions files.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use exceptions_rust_proto::ledare::{
+    CheckExceptions, Exceptions, ExtractedGuideline, ExtractedItem, GuidelineDeclines,
+    GuidelineOutput, exception_entry,
+};
+
+use crate::items::{
+    ItemValidator, builtin_item_validator, counted_noun, is_guideline_item, py_trim,
+};
+use crate::textproto::{
+    Located, ParsedDouble, ParsedEntry, ParsedFile, ParsedItem, ParsedOutput, ParsedUnchecked,
+    Subject, parse_exceptions,
+};
+
+const MAX_EXACT_DOUBLE_INT: u64 = 1u64 << 53;
+
+/// One or more syntax or semantic problems in an exceptions file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExceptionsError {
+    pub problems: Vec<String>,
+}
+
+impl ExceptionsError {
+    pub fn new(problems: Vec<String>) -> Self {
+        Self { problems }
+    }
+}
+
+impl fmt::Display for ExceptionsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.problems.join("\n"))
+    }
+}
+
+impl std::error::Error for ExceptionsError {}
+
+/// Build-level facts about one target that reads an exceptions file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TargetSpec {
+    pub processes: Vec<String>,
+    pub layout: bool,
+    pub spec: bool,
+}
+
+impl TargetSpec {
+    pub fn new(processes: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        Self {
+            processes: processes
+                .into_iter()
+                .map(|p| p.as_ref().to_string())
+                .collect(),
+            layout: true,
+            spec: true,
+        }
+    }
+}
+
+/// Flags for one check key from `CHECKS` in `ledare/listing.bzl`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckSpec {
+    pub figure: bool,
+    pub layout: bool,
+    pub opt_out: bool,
+    pub spec: bool,
+    pub unfinished: bool,
+}
+
+/// Validated, deterministically ordered binary outputs for one target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Extracted {
+    pub checks: BTreeMap<(String, String), CheckExceptions>,
+    pub guidelines: BTreeMap<String, GuidelineDeclines>,
+}
+
+/// Caller-supplied metadata for validating and extracting an exceptions file.
+pub struct ValidationContext<'a> {
+    pub source: &'a str,
+    pub target: &'a str,
+    pub readers: &'a BTreeMap<String, TargetSpec>,
+    pub checks: &'a BTreeMap<String, CheckSpec>,
+    pub guideline_checks: &'a BTreeMap<String, BTreeSet<String>>,
+    pub guideline_matching_rules: &'a BTreeMap<String, BTreeSet<String>>,
+    pub known_pdks: Option<&'a BTreeSet<String>>,
+    pub unfinished_pdks: &'a BTreeSet<String>,
+    pub item_checks: Option<&'a BTreeMap<String, ItemValidator>>,
+}
+
+/// Formats `s` like Python's `repr(str)` (single-quoted unless `s` contains `'`
+/// and no `"`).
+pub(crate) fn py_repr(s: &str) -> String {
+    let quote = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push(quote);
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str(r"\\"),
+            '\t' => out.push_str(r"\t"),
+            '\n' => out.push_str(r"\n"),
+            '\r' => out.push_str(r"\r"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                out.push_str(&format!(r"\x{:02x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push(quote);
+    out
+}
+
+fn format_error(source: &str, line: usize, message: &str) -> String {
+    format!("{source}:{line}: {message}")
+}
+
+fn format_py_float(value: f64) -> String {
+    if value.is_nan() {
+        "nan".to_string()
+    } else if value.is_infinite() {
+        if value.is_sign_negative() {
+            "-inf".to_string()
+        } else {
+            "inf".to_string()
+        }
+    } else {
+        let s = value.to_string();
+        if !s.contains('.') && !s.contains('e') && !s.contains('E') {
+            format!("{s}.0")
+        } else {
+            s
+        }
+    }
+}
+
+fn is_exact_decimal_count(raw: &str) -> Option<u64> {
+    let digits = raw.strip_prefix('+').unwrap_or(raw);
+    if digits.is_empty()
+        || (digits.len() > 1 && digits.starts_with('0'))
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    digits.parse::<u64>().ok()
+}
+
+fn check_at_most(check: &str, rules: CheckSpec, item: &ParsedItem) -> Option<(usize, String)> {
+    let at_most_line = item.at_most.as_ref().map_or(item.line, |d| d.line);
+    if rules.figure {
+        let Some(ref at_most) = item.at_most else {
+            return Some((
+                item.line,
+                format!(
+                    "has no at_most, the worst ratio to the PDK's figure that it accepts, which {check} holds"
+                ),
+            ));
+        };
+        if !at_most.value.is_finite() || at_most.value <= 1.0 {
+            let shown = match at_most.raw.as_deref() {
+                Some(raw) if !raw.chars().any(|c| c.is_whitespace() || c.is_control()) => {
+                    raw.to_string()
+                }
+                _ => format_py_float(at_most.value),
+            };
+            return Some((
+                at_most_line,
+                format!(
+                    "has at_most {shown}, not a finite number above 1, the worst ratio to the PDK's figure that it accepts"
+                ),
+            ));
+        }
+        return None;
+    }
+    if let Some(noun) = counted_noun(check) {
+        let err_msg = format!("needs at_most as the positive exact count of its {noun}");
+        let Some(ref at_most) = item.at_most else {
+            return Some((item.line, err_msg));
+        };
+        let value = at_most.value;
+        if !value.is_finite()
+            || value < 1.0
+            || value > (MAX_EXACT_DOUBLE_INT as f64)
+            || value.fract() != 0.0
+        {
+            return Some((at_most_line, err_msg));
+        }
+        if let Some(ref raw) = at_most.raw {
+            let Some(raw_int) = is_exact_decimal_count(raw) else {
+                return Some((at_most_line, err_msg));
+            };
+            if raw_int == 0
+                || raw_int > MAX_EXACT_DOUBLE_INT
+                || (raw_int as f64) != value
+                || (value as u64) != raw_int
+            {
+                return Some((at_most_line, err_msg));
+            }
+        }
+        return None;
+    }
+    if item.at_most.is_some() {
+        return Some((
+            at_most_line,
+            format!("has at_most, but {check} holds no PDK's figure, only rules"),
+        ));
+    }
+    None
+}
+
+struct Validator<'a> {
+    ctx: &'a ValidationContext<'a>,
+    problems: Vec<String>,
+    check_names: String,
+    reader_process_sets: BTreeMap<String, BTreeSet<String>>,
+    declared_top_targets: Vec<String>,
+    declared_top_target_set: BTreeSet<String>,
+    valid_top_targets: Vec<String>,
+    unchecked_by_target: BTreeMap<String, BTreeMap<String, (String, usize)>>,
+    items_by_pdk_check: BTreeMap<(String, String), BTreeMap<String, ExtractedItem>>,
+    seen_items: BTreeMap<(String, String, String, String), usize>,
+    declines_by_pdk: BTreeMap<String, BTreeMap<String, ExtractedGuideline>>,
+    seen_guidelines: BTreeMap<(String, String, String), usize>,
+    actual_unfinished: BTreeMap<String, Vec<(usize, String, String)>>,
+}
+
+impl<'a> Validator<'a> {
+    fn new(ctx: &'a ValidationContext<'a>) -> Self {
+        let check_names = ctx.checks.keys().cloned().collect::<Vec<_>>().join(", ");
+        let target_processes = &ctx.readers[ctx.target].processes;
+        let reader_process_sets = ctx
+            .readers
+            .iter()
+            .map(|(name, spec)| (name.clone(), spec.processes.iter().cloned().collect()))
+            .collect();
+        let unchecked_by_target = ctx
+            .readers
+            .keys()
+            .map(|name| (name.clone(), BTreeMap::new()))
+            .collect();
+        let mut items_by_pdk_check = BTreeMap::new();
+        for pdk in target_processes {
+            for check in ctx.checks.keys() {
+                items_by_pdk_check.insert((pdk.clone(), check.clone()), BTreeMap::new());
+            }
+        }
+        let declines_by_pdk = target_processes
+            .iter()
+            .map(|pdk| (pdk.clone(), BTreeMap::new()))
+            .collect();
+        Self {
+            ctx,
+            problems: Vec::new(),
+            check_names,
+            reader_process_sets,
+            declared_top_targets: Vec::new(),
+            declared_top_target_set: BTreeSet::new(),
+            valid_top_targets: Vec::new(),
+            unchecked_by_target,
+            items_by_pdk_check,
+            seen_items: BTreeMap::new(),
+            declines_by_pdk,
+            seen_guidelines: BTreeMap::new(),
+            actual_unfinished: BTreeMap::new(),
+        }
+    }
+
+    fn err(&mut self, line: usize, msg: impl AsRef<str>) {
+        self.problems
+            .push(format_error(self.ctx.source, line, msg.as_ref()));
+    }
+
+    fn item_validator(&self, check: &str) -> Option<ItemValidator> {
+        if let Some(custom) = self.ctx.item_checks {
+            custom.get(check).copied()
+        } else {
+            builtin_item_validator(check)
+        }
+    }
+
+    fn validate_top_targets(&mut self, targets: &[Located<String>]) {
+        if targets.is_empty() {
+            self.err(1, "exceptions file lists no top-level target");
+        }
+        let sorted_readers = self
+            .ctx
+            .readers
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        for loc_t in targets {
+            let t = &loc_t.value;
+            if py_trim(t).is_empty() || t != py_trim(t) {
+                self.err(
+                    loc_t.line,
+                    format!(
+                        "top-level target {} is blank or has spaces at its ends",
+                        py_repr(t)
+                    ),
+                );
+                continue;
+            }
+            if self.declared_top_target_set.contains(t) {
+                self.err(
+                    loc_t.line,
+                    format!("duplicate top-level target {}", py_repr(t)),
+                );
+                continue;
+            }
+            self.declared_top_targets.push(t.clone());
+            self.declared_top_target_set.insert(t.clone());
+            if !self.ctx.readers.contains_key(t) {
+                self.err(
+                    loc_t.line,
+                    format!(
+                        "top-level target {} does not read this exceptions file (readers: {sorted_readers})",
+                        py_repr(t)
+                    ),
+                );
+                continue;
+            }
+            self.valid_top_targets.push(t.clone());
+        }
+
+        if !self.declared_top_targets.is_empty() {
+            let declared_joined = self.declared_top_targets.join(", ");
+            for reader in self.ctx.readers.keys() {
+                if !self.declared_top_target_set.contains(reader) {
+                    self.err(
+                        1,
+                        format!(
+                            "target {} is not listed in top-level targets ({declared_joined})",
+                            py_repr(reader)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
+    fn resolve_entry_targets(
+        &mut self,
+        raw_targets: &[Located<String>],
+        kind: &str,
+    ) -> (Vec<String>, Vec<String>, BTreeMap<String, usize>) {
+        if raw_targets.is_empty() {
+            return (
+                self.valid_top_targets.clone(),
+                self.declared_top_targets.clone(),
+                BTreeMap::new(),
+            );
+        }
+        let mut effective = Vec::new();
+        let mut declared = Vec::new();
+        let mut seen = BTreeMap::new();
+        let top_joined = self.declared_top_targets.join(", ");
+        for loc_t in raw_targets {
+            let t = &loc_t.value;
+            if !self.declared_top_target_set.is_empty() && !self.declared_top_target_set.contains(t)
+            {
+                self.err(
+                    loc_t.line,
+                    format!(
+                        "{kind} names target {}, which is not in top-level targets ({top_joined})",
+                        py_repr(t)
+                    ),
+                );
+                continue;
+            }
+            if seen.contains_key(t) {
+                self.err(
+                    loc_t.line,
+                    format!("{kind} lists target {} more than once", py_repr(t)),
+                );
+                continue;
+            }
+            seen.insert(t.clone(), loc_t.line);
+            declared.push(t.clone());
+            if self.ctx.readers.contains_key(t) {
+                effective.push(t.clone());
+            }
+        }
+        (effective, declared, seen)
+    }
+
+    fn validate_unchecked(&mut self, entries: &[ParsedUnchecked]) {
+        for u_entry in entries {
+            let (entry_targets, _, _) = self.resolve_entry_targets(&u_entry.targets, "unchecked");
+            let check = u_entry.check.as_ref().map_or("", |c| c.value.as_str());
+            let check_line = u_entry.check.as_ref().map_or(u_entry.line, |c| c.line);
+            let rules = self.ctx.checks.get(check).copied();
+            if check.is_empty() || rules.is_none() {
+                self.err(
+                    check_line,
+                    format!(
+                        "unchecked: {} is no check that Ledare's blocks list; those are {}",
+                        py_repr(check),
+                        self.check_names
+                    ),
+                );
+            } else if let Some(rules) = rules {
+                if !rules.opt_out {
+                    self.err(
+                        check_line,
+                        format!(
+                            "unchecked: {check} can't be unchecked: the check always has something to read in a block"
+                        ),
+                    );
+                } else {
+                    for t in &entry_targets {
+                        let t_spec = &self.ctx.readers[t];
+                        if rules.layout && !t_spec.layout {
+                            self.err(
+                                check_line,
+                                format!(
+                                    "unchecked: {t}'s {check} can't be unchecked: {t} has no layout, which the check would read"
+                                ),
+                            );
+                        } else if rules.spec && !t_spec.spec {
+                            self.err(
+                                check_line,
+                                format!(
+                                    "unchecked: {t}'s {check} can't be unchecked: {t} has no spec, whose reports the check would read"
+                                ),
+                            );
+                        } else if let Some((_, first_line)) = self.unchecked_by_target[t].get(check)
+                        {
+                            let first_line = *first_line;
+                            self.err(
+                                u_entry.line,
+                                format!(
+                                    "unchecked: {t} lists {check} more than once (first at line {first_line})"
+                                ),
+                            );
+                        } else {
+                            let why = u_entry
+                                .why
+                                .as_ref()
+                                .map(|w| w.value.clone())
+                                .unwrap_or_default();
+                            self.unchecked_by_target
+                                .get_mut(t)
+                                .expect("reader exists")
+                                .insert(check.to_string(), (why, u_entry.line));
+                        }
+                    }
+                }
+            }
+            if u_entry
+                .why
+                .as_ref()
+                .is_none_or(|w| py_trim(&w.value).is_empty())
+            {
+                let why_line = u_entry.why.as_ref().map_or(u_entry.line, |w| w.line);
+                let label = if check.is_empty() {
+                    "<missing check>"
+                } else {
+                    check
+                };
+                self.err(
+                    why_line,
+                    format!("unchecked: {label} has a why that is blank"),
+                );
+            }
+        }
+    }
+
+    fn validate_pdks(
+        &mut self,
+        entry: &ParsedEntry,
+        kind: &str,
+        entry_targets: &[String],
+        entry_target_lines: &BTreeMap<String, usize>,
+    ) -> BTreeMap<String, Vec<String>> {
+        if entry.pdks.is_empty() {
+            let mut pdks_by_target = BTreeMap::new();
+            for t in entry_targets {
+                let procs = self.ctx.readers[t].processes.clone();
+                if procs.is_empty() {
+                    let line = entry_target_lines.get(t).copied().unwrap_or(entry.line);
+                    self.err(
+                        line,
+                        format!("{kind} applies to {t}, which has no supported processes"),
+                    );
+                }
+                pdks_by_target.insert(t.clone(), procs);
+            }
+            return pdks_by_target;
+        }
+
+        let mut seen_pdk = BTreeSet::new();
+        let mut valid_explicit: Vec<(String, usize)> = Vec::new();
+        for loc_pdk in &entry.pdks {
+            let pdk = &loc_pdk.value;
+            if py_trim(pdk).is_empty() || pdk != py_trim(pdk) {
+                self.err(
+                    loc_pdk.line,
+                    format!("{kind} has a blank or untrimmed pdk {}", py_repr(pdk)),
+                );
+                continue;
+            }
+            if !seen_pdk.insert(pdk.clone()) {
+                self.err(
+                    loc_pdk.line,
+                    format!("{kind} lists pdk {} more than once", py_repr(pdk)),
+                );
+                continue;
+            }
+            if let Some(known) = self.ctx.known_pdks
+                && !known.contains(pdk)
+            {
+                let known_joined = known.iter().cloned().collect::<Vec<_>>().join(", ");
+                self.err(
+                    loc_pdk.line,
+                    format!(
+                        "{kind} names unknown pdk {}; known PDKs are {known_joined}",
+                        py_repr(pdk)
+                    ),
+                );
+                continue;
+            }
+            valid_explicit.push((pdk.clone(), loc_pdk.line));
+        }
+
+        let mut pdks_by_target: BTreeMap<String, Vec<String>> = entry_targets
+            .iter()
+            .map(|t| (t.clone(), Vec::new()))
+            .collect();
+        if entry_targets.is_empty() {
+            return pdks_by_target;
+        }
+
+        let mut supported_explicit = Vec::new();
+        for (pdk, p_line) in valid_explicit {
+            let any_supports = entry_targets
+                .iter()
+                .any(|t| self.reader_process_sets[t].contains(&pdk));
+            if !any_supports {
+                if entry_targets.len() == 1 {
+                    let only_t = &entry_targets[0];
+                    let procs = &self.ctx.readers[only_t].processes;
+                    let suffix = if procs.is_empty() {
+                        " (target has no supported processes)".to_string()
+                    } else {
+                        format!(", only on {}", procs.join(", "))
+                    };
+                    self.err(
+                        p_line,
+                        format!("{kind}: {only_t} has no parameters on {pdk}{suffix}"),
+                    );
+                } else {
+                    self.err(
+                        p_line,
+                        format!(
+                            "{kind}: none of targets ({}) has parameters on {pdk}",
+                            entry_targets.join(", ")
+                        ),
+                    );
+                }
+            } else {
+                supported_explicit.push(pdk);
+            }
+        }
+
+        if !supported_explicit.is_empty() {
+            let explicit_joined = supported_explicit.join(", ");
+            for t in entry_targets {
+                let t_pdks: Vec<String> = supported_explicit
+                    .iter()
+                    .filter(|p| self.reader_process_sets[t].contains(*p))
+                    .cloned()
+                    .collect();
+                if t_pdks.is_empty() {
+                    let procs = &self.ctx.readers[t].processes;
+                    let supported_desc = if procs.is_empty() {
+                        "<none>".to_string()
+                    } else {
+                        procs.join(", ")
+                    };
+                    let line = entry_target_lines.get(t).copied().unwrap_or(entry.line);
+                    self.err(
+                        line,
+                        format!(
+                            "{kind}: target {} supports none of the entry's PDKs ({explicit_joined}); {t} supports {supported_desc}",
+                            py_repr(t)
+                        ),
+                    );
+                }
+                pdks_by_target.insert(t.clone(), t_pdks);
+            }
+        }
+
+        pdks_by_target
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn validate_check_items(
+        &mut self,
+        kind: &str,
+        entry: &ParsedEntry,
+        check_loc: &Located<String>,
+        entry_targets: &[String],
+        declared_entry_targets: &[String],
+        entry_target_lines: &BTreeMap<String, usize>,
+        entry_pdks_by_target: &BTreeMap<String, Vec<String>>,
+        expect_guideline: bool,
+    ) {
+        let check = check_loc.value.as_str();
+        let check_line = check_loc.line;
+        let rules = if check.is_empty() {
+            None
+        } else {
+            self.ctx.checks.get(check).copied()
+        };
+        let Some(rules) = rules else {
+            self.err(
+                check_line,
+                format!(
+                    "{kind}: {} is no check that Ledare's blocks list; those are {}",
+                    py_repr(check),
+                    self.check_names
+                ),
+            );
+            return;
+        };
+
+        for t in entry_targets {
+            let t_spec = &self.ctx.readers[t];
+            if rules.layout && !t_spec.layout {
+                self.err(
+                    check_line,
+                    format!("{kind}: {t} has no layout, which {check} would read"),
+                );
+            }
+            if rules.spec && !t_spec.spec {
+                self.err(
+                    check_line,
+                    format!("{kind}: {t} has no spec, whose reports {check} would read"),
+                );
+            }
+            if self.unchecked_by_target[t].contains_key(check) {
+                self.err(
+                    check_line,
+                    format!(
+                        "{kind}: unchecked says that {check} has nothing to read for {t}, so it finds no shortfall"
+                    ),
+                );
+            }
+        }
+
+        if entry.items.is_empty() {
+            self.err(entry.line, format!("{kind} for {check} lists no items"));
+            return;
+        }
+
+        let declared_entry_target_set: BTreeSet<&str> =
+            declared_entry_targets.iter().map(String::as_str).collect();
+        let declared_entry_joined = declared_entry_targets.join(", ");
+        let top_joined = self.declared_top_targets.join(", ");
+        let mut covered_targets = BTreeSet::new();
+        let validator = self.item_validator(check);
+        let entry_why = entry
+            .why
+            .as_ref()
+            .map(|w| w.value.clone())
+            .unwrap_or_default();
+
+        for item in &entry.items {
+            let name_line = item.name.as_ref().map_or(item.line, |n| n.line);
+            let item_name = item.name.as_ref().map_or("", |n| n.value.as_str());
+
+            let item_targets: Vec<String> = if item.targets.is_empty() {
+                entry_targets.to_vec()
+            } else {
+                let mut resolved = Vec::new();
+                let mut seen_it = BTreeSet::new();
+                for loc_t in &item.targets {
+                    let t = &loc_t.value;
+                    if !self.declared_top_target_set.is_empty()
+                        && !self.declared_top_target_set.contains(t)
+                    {
+                        self.err(
+                            loc_t.line,
+                            format!(
+                                "{kind} item {} names target {}, which is not in top-level targets ({top_joined})",
+                                py_repr(item_name),
+                                py_repr(t)
+                            ),
+                        );
+                        continue;
+                    }
+                    if !seen_it.insert(t.clone()) {
+                        self.err(
+                            loc_t.line,
+                            format!(
+                                "{kind} item {} lists target {} more than once",
+                                py_repr(item_name),
+                                py_repr(t)
+                            ),
+                        );
+                        continue;
+                    }
+                    if !declared_entry_target_set.is_empty()
+                        && !declared_entry_target_set.contains(t.as_str())
+                    {
+                        self.err(
+                            loc_t.line,
+                            format!(
+                                "{kind} item {} names target {}, which is not among its entry's targets ({declared_entry_joined})",
+                                py_repr(item_name),
+                                py_repr(t)
+                            ),
+                        );
+                        continue;
+                    }
+                    if self.ctx.readers.contains_key(t) {
+                        resolved.push(t.clone());
+                    }
+                }
+                resolved
+            };
+            for t in &item_targets {
+                covered_targets.insert(t.clone());
+            }
+
+            let form_problem = validator.and_then(|v| v(item_name));
+            if let Some(problem) = form_problem {
+                self.err(
+                    name_line,
+                    format!("{kind}: the {check} item {} {problem}", py_repr(item_name)),
+                );
+            } else {
+                let mut item_pdks = Vec::new();
+                let mut seen_item_pdks = BTreeSet::new();
+                for t in &item_targets {
+                    if let Some(pdks) = entry_pdks_by_target.get(t) {
+                        for pdk in pdks {
+                            if seen_item_pdks.insert(pdk.clone()) {
+                                item_pdks.push(pdk.clone());
+                            }
+                        }
+                    }
+                }
+                for pdk in item_pdks {
+                    let guideline = is_guideline_item(
+                        &pdk,
+                        check,
+                        item_name,
+                        self.ctx.guideline_checks,
+                        self.ctx.guideline_matching_rules,
+                    );
+                    if !expect_guideline && guideline {
+                        self.err(
+                            name_line,
+                            format!(
+                                "known_violation on {pdk} lists guideline {check}'s {}; use guideline_decline",
+                                py_repr(item_name)
+                            ),
+                        );
+                    } else if expect_guideline && !guideline {
+                        self.err(
+                            name_line,
+                            format!(
+                                "guideline_decline on {pdk} lists rule {check}'s {}; use known_violation",
+                                py_repr(item_name)
+                            ),
+                        );
+                    }
+                }
+            }
+
+            if let Some((at_most_line, msg)) = check_at_most(check, rules, item) {
+                self.err(
+                    at_most_line,
+                    format!("{kind}: the {check} item {} {msg}", py_repr(item_name)),
+                );
+            }
+
+            for t in &item_targets {
+                let Some(pdks) = entry_pdks_by_target.get(t) else {
+                    continue;
+                };
+                for pdk in pdks {
+                    let key = (
+                        t.clone(),
+                        pdk.clone(),
+                        check.to_string(),
+                        item_name.to_string(),
+                    );
+                    if let Some(&first_line) = self.seen_items.get(&key) {
+                        self.err(
+                            name_line,
+                            format!(
+                                "{t} on {pdk} lists {check}'s {} more than once (first at line {first_line})",
+                                py_repr(item_name)
+                            ),
+                        );
+                        continue;
+                    }
+                    self.seen_items.insert(key, name_line);
+                    if t == self.ctx.target {
+                        let extracted_item = ExtractedItem {
+                            name: item_name.to_string(),
+                            why: entry_why.clone(),
+                            at_most: item.at_most.as_ref().map(|d| d.value),
+                            ..Default::default()
+                        };
+                        self.items_by_pdk_check
+                            .get_mut(&(pdk.clone(), check.to_string()))
+                            .expect("target pdk/check slot exists")
+                            .insert(item_name.to_string(), extracted_item);
+                        if rules.unfinished {
+                            self.actual_unfinished
+                                .entry(pdk.clone())
+                                .or_default()
+                                .push((name_line, check.to_string(), item_name.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+
+        for t in entry_targets {
+            if !covered_targets.contains(t) {
+                let line = entry_target_lines.get(t).copied().unwrap_or(entry.line);
+                self.err(
+                    line,
+                    format!(
+                        "{kind} for {check} applies to target {}, which receives no items",
+                        py_repr(t)
+                    ),
+                );
+            }
+        }
+    }
+
+    fn validate_known_violations(&mut self, entries: &[ParsedEntry]) {
+        for entry in entries {
+            let (entry_targets, declared_entry_targets, entry_target_lines) =
+                self.resolve_entry_targets(&entry.targets, "known_violation");
+            let entry_pdks_by_target = self.validate_pdks(
+                entry,
+                "known_violation",
+                &entry_targets,
+                &entry_target_lines,
+            );
+            if entry
+                .why
+                .as_ref()
+                .is_none_or(|w| py_trim(&w.value).is_empty())
+            {
+                let why_line = entry.why.as_ref().map_or(entry.line, |w| w.line);
+                self.err(why_line, "known_violation has a why that is blank");
+            }
+            if let Some(first_out) = entry.outputs.first() {
+                self.err(
+                    first_out.line,
+                    "known_violation may not set output; use guideline_decline",
+                );
+            }
+            match &entry.subject {
+                Some(Subject::Guideline(g)) => {
+                    self.err(
+                        g.line,
+                        "known_violation may not set guideline; use guideline_decline",
+                    );
+                }
+                None => {
+                    self.err(entry.line, "known_violation must set check");
+                }
+                Some(Subject::Check(check_loc)) => {
+                    self.validate_check_items(
+                        "known_violation",
+                        entry,
+                        check_loc,
+                        &entry_targets,
+                        &declared_entry_targets,
+                        &entry_target_lines,
+                        &entry_pdks_by_target,
+                        false,
+                    );
+                }
+            }
+        }
+    }
+
+    fn validate_guideline_declines(&mut self, entries: &[ParsedEntry]) {
+        for entry in entries {
+            let (entry_targets, declared_entry_targets, entry_target_lines) =
+                self.resolve_entry_targets(&entry.targets, "guideline_decline");
+            let entry_pdks_by_target = self.validate_pdks(
+                entry,
+                "guideline_decline",
+                &entry_targets,
+                &entry_target_lines,
+            );
+            if entry
+                .why
+                .as_ref()
+                .is_none_or(|w| py_trim(&w.value).is_empty())
+            {
+                let why_line = entry.why.as_ref().map_or(entry.line, |w| w.line);
+                self.err(why_line, "guideline_decline has a why that is blank");
+            }
+            match &entry.subject {
+                None => {
+                    self.err(
+                        entry.line,
+                        "guideline_decline must set either check or guideline",
+                    );
+                }
+                Some(Subject::Check(check_loc)) => {
+                    if let Some(first_out) = entry.outputs.first() {
+                        self.err(
+                            first_out.line,
+                            "guideline_decline with check may not set output",
+                        );
+                    }
+                    self.validate_check_items(
+                        "guideline_decline",
+                        entry,
+                        check_loc,
+                        &entry_targets,
+                        &declared_entry_targets,
+                        &entry_target_lines,
+                        &entry_pdks_by_target,
+                        true,
+                    );
+                }
+                Some(Subject::Guideline(g_loc)) => {
+                    self.validate_deck_guideline(
+                        entry,
+                        g_loc,
+                        &entry_targets,
+                        &entry_pdks_by_target,
+                    );
+                }
+            }
+        }
+    }
+
+    fn validate_deck_guideline(
+        &mut self,
+        entry: &ParsedEntry,
+        g_loc: &Located<String>,
+        entry_targets: &[String],
+        entry_pdks_by_target: &BTreeMap<String, Vec<String>>,
+    ) {
+        let guideline_id = g_loc.value.as_str();
+        let g_line = g_loc.line;
+        if py_trim(guideline_id).is_empty() || guideline_id != py_trim(guideline_id) {
+            self.err(
+                g_line,
+                format!(
+                    "guideline_decline guideline {} is blank or has spaces at its ends",
+                    py_repr(guideline_id)
+                ),
+            );
+            return;
+        }
+        if self.ctx.checks.contains_key(guideline_id) {
+            self.err(
+                g_line,
+                format!(
+                    "guideline_decline names check {} in guideline; use check instead",
+                    py_repr(guideline_id)
+                ),
+            );
+            return;
+        }
+        if let Some(first_item) = entry.items.first() {
+            self.err(
+                first_item.line,
+                "guideline_decline with guideline may not set item; use output",
+            );
+        }
+        for t in entry_targets {
+            if !self.ctx.readers[t].layout {
+                self.err(
+                    g_line,
+                    format!(
+                        "guideline_decline: {t} has no layout, which guideline {} would read",
+                        py_repr(guideline_id)
+                    ),
+                );
+            }
+        }
+        if entry.outputs.is_empty() {
+            self.err(
+                entry.line,
+                format!(
+                    "guideline_decline for {} needs at least one output",
+                    py_repr(guideline_id)
+                ),
+            );
+            return;
+        }
+
+        let mut seen_outputs = BTreeSet::new();
+        let mut valid_outputs: Vec<GuidelineOutput> = Vec::new();
+        let prefix = format!("{guideline_id}_");
+        for out in &entry.outputs {
+            let o_name_line = out.name.as_ref().map_or(out.line, |n| n.line);
+            let o_count_line = out.count.as_ref().map_or(out.line, |c| c.line);
+            let out_name = out.name.as_ref().map_or("", |n| n.value.as_str());
+            if !out_name.starts_with(&prefix)
+                || out_name.len() == prefix.len()
+                || out_name != py_trim(out_name)
+            {
+                self.err(
+                    o_name_line,
+                    format!(
+                        "guideline_decline for {}: output {} must start with {}",
+                        py_repr(guideline_id),
+                        py_repr(out_name),
+                        py_repr(&prefix)
+                    ),
+                );
+            } else if !seen_outputs.insert(out_name.to_string()) {
+                self.err(
+                    o_name_line,
+                    format!(
+                        "guideline_decline for {}: duplicate output {}",
+                        py_repr(guideline_id),
+                        py_repr(out_name)
+                    ),
+                );
+            }
+            match &out.count {
+                None => {
+                    self.err(
+                        o_count_line,
+                        format!(
+                            "guideline_decline for {}: output {} has no count",
+                            py_repr(guideline_id),
+                            py_repr(out_name)
+                        ),
+                    );
+                }
+                Some(c) if c.value < 1 => {
+                    self.err(
+                        o_count_line,
+                        format!(
+                            "guideline_decline for {}: output {} needs a positive count, got {}",
+                            py_repr(guideline_id),
+                            py_repr(out_name),
+                            c.value
+                        ),
+                    );
+                }
+                Some(c) => {
+                    valid_outputs.push(GuidelineOutput {
+                        name: Some(out_name.to_string()),
+                        count: Some(c.value),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+
+        let entry_why = entry
+            .why
+            .as_ref()
+            .map(|w| w.value.clone())
+            .unwrap_or_default();
+
+        for t in entry_targets {
+            let Some(pdks) = entry_pdks_by_target.get(t) else {
+                continue;
+            };
+            for pdk in pdks {
+                let g_key = (t.clone(), pdk.clone(), guideline_id.to_string());
+                if let Some(&first_line) = self.seen_guidelines.get(&g_key) {
+                    self.err(
+                        g_line,
+                        format!(
+                            "guideline_decline: {t} on {pdk} lists guideline {} more than once (first at line {first_line})",
+                            py_repr(guideline_id)
+                        ),
+                    );
+                    continue;
+                }
+                self.seen_guidelines.insert(g_key, g_line);
+                if t == self.ctx.target {
+                    let mut sorted_outputs = valid_outputs.clone();
+                    sorted_outputs.sort_by(|a, b| a.name.cmp(&b.name));
+                    self.declines_by_pdk
+                        .get_mut(pdk)
+                        .expect("target pdk slot exists")
+                        .insert(
+                            guideline_id.to_string(),
+                            ExtractedGuideline {
+                                guideline: guideline_id.to_string(),
+                                why: entry_why.clone(),
+                                outputs: sorted_outputs,
+                                ..Default::default()
+                            },
+                        );
+                }
+            }
+        }
+    }
+
+    fn validate_unfinished(&mut self) {
+        let actual_pdks: BTreeSet<String> = self.actual_unfinished.keys().cloned().collect();
+        for pdk in actual_pdks.difference(self.ctx.unfinished_pdks) {
+            let (first_line, check, item_name) = &self.actual_unfinished[pdk][0];
+            let first_line = *first_line;
+            let msg = format!(
+                "{} on {pdk} lists {check}'s {}, which marks it unfinished, but {pdk} is not declared in unfinished",
+                self.ctx.target,
+                py_repr(item_name)
+            );
+            self.err(first_line, msg);
+        }
+        for pdk in self.ctx.unfinished_pdks.difference(&actual_pdks) {
+            self.err(
+                1,
+                format!(
+                    "{} declares unfinished on {pdk}, but lists no unfinished check there",
+                    self.ctx.target
+                ),
+            );
+        }
+    }
+
+    fn finish(self) -> (Vec<String>, Extracted) {
+        let target_processes = &self.ctx.readers[self.ctx.target].processes;
+        let unchecked_for_target = &self.unchecked_by_target[self.ctx.target];
+
+        let mut checks = BTreeMap::new();
+        for pdk in target_processes {
+            for check in self.ctx.checks.keys() {
+                let items = self.items_by_pdk_check[&(pdk.clone(), check.clone())]
+                    .values()
+                    .cloned()
+                    .collect();
+                let unchecked_why = unchecked_for_target.get(check).map(|(why, _)| why.clone());
+                checks.insert(
+                    (pdk.clone(), check.clone()),
+                    CheckExceptions {
+                        check: check.clone(),
+                        items,
+                        unchecked_why,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+
+        let mut guidelines = BTreeMap::new();
+        for pdk in target_processes {
+            let declines = self.declines_by_pdk[pdk].values().cloned().collect();
+            guidelines.insert(
+                pdk.clone(),
+                GuidelineDeclines {
+                    declines,
+                    ..Default::default()
+                },
+            );
+        }
+
+        (self.problems, Extracted { checks, guidelines })
+    }
+}
+
+fn check_target_in_readers(ctx: &ValidationContext<'_>) -> Result<(), String> {
+    if !ctx.readers.contains_key(ctx.target) {
+        let sorted = ctx.readers.keys().cloned().collect::<Vec<_>>().join(", ");
+        return Err(format!(
+            "target {} is not in readers ({sorted})",
+            py_repr(ctx.target)
+        ));
+    }
+    Ok(())
+}
+
+fn validate_and_extract_parsed(
+    parsed: &ParsedFile,
+    ctx: &ValidationContext<'_>,
+) -> Result<(Vec<String>, Extracted), String> {
+    check_target_in_readers(ctx)?;
+    let mut validator = Validator::new(ctx);
+    validator.validate_top_targets(&parsed.targets);
+    validator.validate_unchecked(&parsed.unchecked);
+    validator.validate_known_violations(&parsed.known_violations);
+    validator.validate_guideline_declines(&parsed.guideline_declines);
+    validator.validate_unfinished();
+    Ok(validator.finish())
+}
+
+fn parsed_from_message(msg: &Exceptions) -> ParsedFile {
+    let convert_entry = |e: &exceptions_rust_proto::ledare::ExceptionEntry| ParsedEntry {
+        line: 1,
+        subject: match &e.subject {
+            Some(exception_entry::Subject::Check(c)) => Some(Subject::Check(Located {
+                value: c.clone(),
+                line: 1,
+            })),
+            Some(exception_entry::Subject::Guideline(g)) => Some(Subject::Guideline(Located {
+                value: g.clone(),
+                line: 1,
+            })),
+            None => None,
+        },
+        pdks: e
+            .pdk
+            .iter()
+            .map(|p| Located {
+                value: p.clone(),
+                line: 1,
+            })
+            .collect(),
+        targets: e
+            .target
+            .iter()
+            .map(|t| Located {
+                value: t.clone(),
+                line: 1,
+            })
+            .collect(),
+        why: e.why.as_ref().map(|w| Located {
+            value: w.clone(),
+            line: 1,
+        }),
+        items: e
+            .item
+            .iter()
+            .map(|it| ParsedItem {
+                line: 1,
+                name: it.name.as_ref().map(|n| Located {
+                    value: n.clone(),
+                    line: 1,
+                }),
+                at_most: it.at_most.map(|v| ParsedDouble {
+                    value: v,
+                    raw: None,
+                    line: 1,
+                }),
+                targets: it
+                    .target
+                    .iter()
+                    .map(|t| Located {
+                        value: t.clone(),
+                        line: 1,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        outputs: e
+            .output
+            .iter()
+            .map(|o| ParsedOutput {
+                line: 1,
+                name: o.name.as_ref().map(|n| Located {
+                    value: n.clone(),
+                    line: 1,
+                }),
+                count: o.count.map(|c| Located { value: c, line: 1 }),
+            })
+            .collect(),
+    };
+
+    ParsedFile {
+        targets: msg
+            .target
+            .iter()
+            .map(|t| Located {
+                value: t.clone(),
+                line: 1,
+            })
+            .collect(),
+        known_violations: msg.known_violation.iter().map(convert_entry).collect(),
+        guideline_declines: msg.guideline_decline.iter().map(convert_entry).collect(),
+        unchecked: msg
+            .unchecked
+            .iter()
+            .map(|u| ParsedUnchecked {
+                line: 1,
+                check: u.check.as_ref().map(|c| Located {
+                    value: c.clone(),
+                    line: 1,
+                }),
+                targets: u
+                    .target
+                    .iter()
+                    .map(|t| Located {
+                        value: t.clone(),
+                        line: 1,
+                    })
+                    .collect(),
+                why: u.why.as_ref().map(|w| Located {
+                    value: w.clone(),
+                    line: 1,
+                }),
+            })
+            .collect(),
+    }
+}
+
+/// Returns all syntax or semantic problems in `text`, each prefixed with
+/// `<source>:<line>: `.
+///
+/// Returns `Err` only if `ctx.target` is not in `ctx.readers` (caller bug).
+pub fn parse_problems(text: &str, ctx: &ValidationContext<'_>) -> Result<Vec<String>, String> {
+    check_target_in_readers(ctx)?;
+    let parsed = match parse_exceptions(text) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            let line = if err.line > 0 { err.line } else { 1 };
+            return Ok(vec![format_error(ctx.source, line, &err.message)]);
+        }
+    };
+    let (problems, _) = validate_and_extract_parsed(&parsed, ctx)?;
+    Ok(problems)
+}
+
+/// Parses, validates, and extracts `text`; returns `ExceptionsError` on any
+/// syntax, semantic, or invalid-target problem.
+pub fn parse_and_extract(
+    text: &str,
+    ctx: &ValidationContext<'_>,
+) -> Result<Extracted, ExceptionsError> {
+    check_target_in_readers(ctx).map_err(|msg| ExceptionsError::new(vec![msg]))?;
+    let parsed = parse_exceptions(text).map_err(|err| {
+        let line = if err.line > 0 { err.line } else { 1 };
+        ExceptionsError::new(vec![format_error(ctx.source, line, &err.message)])
+    })?;
+    let (problems, extracted) =
+        validate_and_extract_parsed(&parsed, ctx).map_err(|msg| ExceptionsError::new(vec![msg]))?;
+    if !problems.is_empty() {
+        return Err(ExceptionsError::new(problems));
+    }
+    Ok(extracted)
+}
+
+/// Validates an in-memory `ledare.Exceptions` proto (lines default to 1).
+pub fn validate_message(
+    message: &Exceptions,
+    ctx: &ValidationContext<'_>,
+) -> Result<Vec<String>, String> {
+    let parsed = parsed_from_message(message);
+    let (problems, _) = validate_and_extract_parsed(&parsed, ctx)?;
+    Ok(problems)
+}
+
+/// Returns a `CheckExceptions` holding only whether `check` opts out.
+///
+/// Omits all items and replaces any opt-out reason with a fixed marker
+/// (`"unchecked"`) so edits to shortfall reasons or opt-out wording keep the
+/// output bytes identical for consumers that only test opt-out status.
+pub fn opt_out_message(extracted: &Extracted, check: &str) -> CheckExceptions {
+    let opted_out = extracted
+        .checks
+        .iter()
+        .any(|((_, msg_check), msg)| msg_check == check && msg.unchecked_why.is_some());
+    CheckExceptions {
+        check: check.to_string(),
+        unchecked_why: opted_out.then(|| "unchecked".to_string()),
+        ..Default::default()
+    }
+}
