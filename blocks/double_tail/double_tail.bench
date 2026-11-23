@@ -11,21 +11,10 @@ clocked = fixture(
         common_mode := parameter("V"),
         clkb_delay := parameter("s"),
     ],
-    drawing = r"""
-   [vdd]     [clk]     [clkb]    [dacp]    [dacn]    [dacp]    [dacn]    [dacp]    [dacn]    [outp]    [outn]
-     |         |         |         |         |         |         |         |         |         |         |
-     p         p         p         p         p         a         a         a         a         a         a
-    VDD       VCLK     VCLKB      VINP      VINN      CDP       CDN       RDP       RDN       CLP       CLN
-     n         n         n         n         n         b         b         b         b         b         b
-     |         |         |         |         |         |         |         |         |         |         |
-   [vss]     [vss]     [vss]     [vss]     [vss]     [inp]     [inn]     [inp]     [inn]     [vss]     [vss]
-
-      DUT([inp] [inn] [clk] [clkb] [outp] [outn] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
+        "DUT": dut(at = (48, 22)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VCLK": vsource(
             q("0 V"),
             transient = pulse(
@@ -37,6 +26,7 @@ clocked = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
+            at = (4, 25),
             doc = """
                 The clock: low, reset, for each period's first half, high, evaluation, for its
                 second.
@@ -53,6 +43,7 @@ clocked = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
+            at = (44, 34),
             doc = "The clock's complement, its edges clkb_delay later than the clock's.",
         ),
         "VINP": vsource(
@@ -64,6 +55,7 @@ clocked = fixture(
                     (change + edge, common_mode + difference / 2),
                 ],
             ),
+            at = (4, 15),
             doc = """
                 The positive side of the DAC, its bottom plate half the difference above the common
                 mode: a piecewise linear source, stepped a quarter of a period into the second cycle
@@ -81,10 +73,13 @@ clocked = fixture(
                     (change + edge, common_mode - difference / 2),
                 ],
             ),
+            at = (4, 37),
             doc = "The negative side's bottom plate, half the difference below the common mode.",
         ),
         "CDP": capacitor(
             r().dac_capacitance,
+            at = (32, 11),
+            turn = 90,
             doc = """
                 The DAC's capacitor, from its bottom plate to its top plate, the input, which the
                 capacitor alone holds but at DC: a step of the bottom plate reaches the input only
@@ -92,18 +87,55 @@ clocked = fixture(
                 comparator kicks back moves the input as it would move the DAC's top plate.
             """,
         ),
-        "CDN": capacitor(r().dac_capacitance),
+        "CDN": capacitor(r().dac_capacitance, at = (32, 30), turn = 90),
         "RDP": resistor(
             q("100e6 ohm"),
+            at = (32, 16),
+            flip = True,
+            turn = 90,
             doc = """
                 Beside each of the DAC's capacitors, so that the inputs have a level at DC; its time
                 constant with the capacitor is many thousand clock periods.
             """,
         ),
-        "RDN": resistor(q("100e6 ohm")),
-        "CLP": capacitor(r().load, doc = "The use's load on each output."),
-        "CLN": capacitor(r().load),
+        "RDN": resistor(q("100e6 ohm"), at = (32, 35), flip = True, turn = 90),
+        "CLP": capacitor(r().load, at = (66, 28), doc = "The use's load on each output."),
+        "CLN": capacitor(r().load, at = (57, 28)),
     },
+    wires = [
+        wire("dacp", ["VINP.p", "CDP.a"]),
+        wire("dacp", [(27, 11), "RDP.a"]),
+        wire("inp", ["CDP.b", x(37), "DUT.inp"]),
+        wire("inp", ["RDP.b", x(37)]),
+        wire("clk", ["VCLK.p", "DUT.clk"]),
+        wire("clkb", ["VCLKB.p", y(30), "DUT.clkb"]),
+        wire("dacn", ["VINN.p", "CDN.a"]),
+        wire("dacn", [(27, 30), "RDN.a"]),
+        wire("inn", ["RDN.b", x(37), "DUT.inn"]),
+        wire("inn", ["CDN.b", x(37)]),
+        wire("outp", ["DUT.outp", "CLP.a"]),
+        wire("outn", ["DUT.outn", "CLN.a"]),
+    ],
+    labels = [
+        label("dacp", at = (18, 11), side = "top"),
+        label("inp", at = (40, 20), side = "top"),
+        label("clk", at = (24, 22), side = "top"),
+        label("clkb", at = (47, 29), side = "right"),
+        label("dacn", at = (18, 30), side = "top"),
+        label("inn", at = (40, 24), side = "bottom"),
+        label("outp", at = (61, 21), side = "top"),
+        label("outn", at = (55, 23), side = "bottom"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VCLK.n"),
+        label("vss", at = "VCLKB.n"),
+        label("vss", at = "VINP.n"),
+        label("vss", at = "VINN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CLP.b"),
+        label("vss", at = "CLN.b"),
+    ],
     doc = """
         The comparator clocked without pause, clkb clkb_delay late, its inputs the top plates of the
         DAC's capacitors, whose bottom plates stand at common_mode difference apart, its outputs

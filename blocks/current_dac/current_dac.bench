@@ -14,67 +14,93 @@ clamped = fixture(
         outp_level := parameter("V"),
         outn_level := parameter("V"),
     ],
-    drawing = r"""
-  [vss]     [drivevdd]   [drivevdd]      [vp]         [vn]
-    |            |            |            |            |
-    p            p            a            p            p
-  IBIAS         VDD       RDRIVEVDD      VOUTP        VOUTN
-    n            n            b            n            n
-    |            |            |            |            |
- [ibias]       [vss]        [vdd]        [vss]        [vss]
-
-  [vp]         [vn]
-    |            |
-    p            p
-   AP           AN
-    n            n
-    |            |
- [outp]       [outn]
-
-[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
-    |            |            |            |            |            |
-    a            a            a            a            a            a
- RDRIVEA     RDRIVEAN      RDRIVEB     RDRIVEBN      RDRIVEC     RDRIVECN
-    b            b            b            b            b            b
-    |            |            |            |            |            |
-   [a]         [an]          [b]         [bn]          [c]         [cn]
-
-[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
-    |            |            |            |            |            |
-    p            p            p            p            p            p
-   VA           VAN          VB           VBN          VC           VCN
-    n            n            n            n            n            n
-    |            |            |            |            |            |
-  [vss]        [vss]        [vss]        [vss]        [vss]        [vss]
-
-      DUT([ibias] [vdd] [vss] [outp] [outn] [a] [an] [b] [bn] [c] [cn])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "IBIAS": isource(p().reference_current, doc = "The reference current, into ibias."),
+        "DUT": dut(at = (78, 17)),
+        "IBIAS": isource(
+            p().reference_current,
+            at = (77, 32),
+            flip = True,
+            turn = 180,
+            doc = "The reference current, into ibias.",
+        ),
         "VDD": vsource(
             condition().vdd,
+            at = (4, 6),
             doc = "The drivers' supply, through its own driver to vdd.",
         ),
-        "RDRIVEVDD": resistor(q("100 ohm")),
-        "RDRIVEA": resistor(q("100 ohm")),
-        "RDRIVEAN": resistor(q("100 ohm")),
-        "RDRIVEB": resistor(q("100 ohm")),
-        "RDRIVEBN": resistor(q("100 ohm")),
-        "RDRIVEC": resistor(q("100 ohm")),
-        "RDRIVECN": resistor(q("100 ohm")),
-        "VOUTP": vsource(outp_level),
-        "VOUTN": vsource(outn_level),
-        "AP": vsource(q("0 V")),
-        "AN": vsource(q("0 V")),
-        "VA": vsource(a),
-        "VAN": vsource(condition().vdd - a),
-        "VB": vsource(b),
-        "VBN": vsource(condition().vdd - b),
-        "VC": vsource(c),
-        "VCN": vsource(condition().vdd - c),
+        "RDRIVEVDD": resistor(q("100 ohm"), at = (20, 3), turn = 90),
+        "RDRIVEA": resistor(q("100 ohm"), at = (4, 30), flip = True, turn = 180),
+        "RDRIVEAN": resistor(q("100 ohm"), at = (16, 30), flip = True, turn = 180),
+        "RDRIVEB": resistor(q("100 ohm"), at = (28, 30), flip = True, turn = 180),
+        "RDRIVEBN": resistor(q("100 ohm"), at = (40, 30), flip = True, turn = 180),
+        "RDRIVEC": resistor(q("100 ohm"), at = (52, 30), flip = True, turn = 180),
+        "RDRIVECN": resistor(q("100 ohm"), at = (64, 30), flip = True, turn = 180),
+        "VOUTP": vsource(outp_level, at = (109, 29)),
+        "VOUTN": vsource(outn_level, at = (99, 29)),
+        "AP": vsource(q("0 V"), at = (92, 16), turn = 270),
+        "AN": vsource(q("0 V"), at = (92, 24), turn = 270),
+        "VA": vsource(a, at = (4, 38)),
+        "VAN": vsource(condition().vdd - a, at = (16, 38)),
+        "VB": vsource(b, at = (28, 38)),
+        "VBN": vsource(condition().vdd - b, at = (40, 38)),
+        "VC": vsource(c, at = (52, 38)),
+        "VCN": vsource(condition().vdd - c, at = (64, 38)),
     },
+    wires = [
+        wire("drivevdd", ["VDD.p", "RDRIVEVDD.a"]),
+        wire("vdd", ["RDRIVEVDD.b", (26, 3)]),
+        wire("drivea", ["VA.p", "RDRIVEA.a"]),
+        wire("drivean", ["VAN.p", "RDRIVEAN.a"]),
+        wire("driveb", ["VB.p", "RDRIVEB.a"]),
+        wire("drivebn", ["VBN.p", "RDRIVEBN.a"]),
+        wire("drivec", ["VC.p", "RDRIVEC.a"]),
+        wire("drivecn", ["VCN.p", "RDRIVECN.a"]),
+        wire("a", ["RDRIVEA.b", "DUT.a"]),
+        wire("an", ["RDRIVEAN.b", "DUT.an"]),
+        wire("b", ["RDRIVEB.b", "DUT.b"]),
+        wire("bn", ["RDRIVEBN.b", "DUT.bn"]),
+        wire("c", ["RDRIVEC.b", "DUT.c"]),
+        wire("cn", ["RDRIVECN.b", "DUT.cn"]),
+        wire("ibias", ["IBIAS.n", "DUT.ibias"]),
+        wire("outp", ["DUT.outp", "AP.n"]),
+        wire("outn", ["DUT.outn", x(86), "AN.n"]),
+        wire("vp", ["AP.p", "VOUTP.p"]),
+        wire("vn", ["AN.p", "VOUTN.p"]),
+    ],
+    labels = [
+        label("drivevdd", at = (11, 3), side = "top"),
+        label("vdd", at = (26, 3), side = "right"),
+        label("vdd", at = "DUT.vdd"),
+        label("drivea", at = (4, 34), side = "right"),
+        label("drivean", at = (16, 34), side = "right"),
+        label("driveb", at = (28, 34), side = "right"),
+        label("drivebn", at = (40, 34), side = "right"),
+        label("drivec", at = (52, 34), side = "right"),
+        label("drivecn", at = (64, 34), side = "right"),
+        label("a", at = (4, 25), side = "right"),
+        label("an", at = (16, 25), side = "right"),
+        label("b", at = (28, 25), side = "right"),
+        label("bn", at = (40, 25), side = "right"),
+        label("c", at = (52, 25), side = "right"),
+        label("cn", at = (64, 25), side = "right"),
+        label("ibias", at = (77, 27), side = "left"),
+        label("outp", at = (87, 16), side = "top"),
+        label("outn", at = (88, 24), side = "bottom"),
+        label("vp", at = (101, 16), side = "top"),
+        label("vn", at = (97, 24), side = "top"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "VAN.n"),
+        label("vss", at = "VB.n"),
+        label("vss", at = "VBN.n"),
+        label("vss", at = "VC.n"),
+        label("vss", at = "VCN.n"),
+        label("vss", at = "IBIAS.p"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VOUTP.n"),
+        label("vss", at = "VOUTN.n"),
+    ],
     doc = """
         The DAC with its reference current, each control a source of its level behind a driver of
         100 ohm, vdd's gate too, and each output clamped at its level by an ideal source through an
@@ -91,69 +117,99 @@ loaded = fixture(
         outp_level := parameter("V"),
         outn_level := parameter("V"),
     ],
-    drawing = r"""
-  [vss]     [drivevdd]   [drivevdd]      [vp]         [vn]
-    |            |            |            |            |
-    p            p            a            p            p
-  IBIAS         VDD       RDRIVEVDD      VOUTP        VOUTN
-    n            n            b            n            n
-    |            |            |            |            |
- [ibias]       [vss]        [vdd]        [vss]        [vss]
-
-  [vp]       [outprx]       [vn]       [outnrx]
-    |            |            |            |
-    p            a            p            a
-   AP           RAP          AN           RAN
-    n            b            n            b
-    |            |            |            |
-[outprx]      [outp]      [outnrx]      [outn]
-
-[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
-    |            |            |            |            |            |
-    a            a            a            a            a            a
- RDRIVEA     RDRIVEAN      RDRIVEB     RDRIVEBN      RDRIVEC     RDRIVECN
-    b            b            b            b            b            b
-    |            |            |            |            |            |
-   [a]         [an]          [b]         [bn]          [c]         [cn]
-
-[drivea]     [drivean]    [driveb]     [drivebn]    [drivec]     [drivecn]
-    |            |            |            |            |            |
-    p            p            p            p            p            p
-   VA           VAN          VB           VBN          VC           VCN
-    n            n            n            n            n            n
-    |            |            |            |            |            |
-  [vss]        [vss]        [vss]        [vss]        [vss]        [vss]
-
-      DUT([ibias] [vdd] [vss] [outp] [outn] [a] [an] [b] [bn] [c] [cn])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "IBIAS": isource(p().reference_current, doc = "The reference current, into ibias."),
+        "DUT": dut(at = (78, 17)),
+        "IBIAS": isource(
+            p().reference_current,
+            at = (77, 32),
+            flip = True,
+            turn = 180,
+            doc = "The reference current, into ibias.",
+        ),
         "VDD": vsource(
             condition().vdd,
+            at = (4, 6),
             doc = "The drivers' supply, through its own driver to vdd.",
         ),
-        "RDRIVEVDD": resistor(q("100 ohm")),
-        "RDRIVEA": resistor(q("100 ohm")),
-        "RDRIVEAN": resistor(q("100 ohm")),
-        "RDRIVEB": resistor(q("100 ohm")),
-        "RDRIVEBN": resistor(q("100 ohm")),
-        "RDRIVEC": resistor(q("100 ohm")),
-        "RDRIVECN": resistor(q("100 ohm")),
-        "VOUTP": vsource(outp_level),
-        "VOUTN": vsource(outn_level),
-        "AP": vsource(q("0 V")),
-        "RAP": resistor(r().receiver_resistance),
-        "AN": vsource(q("0 V")),
-        "RAN": resistor(r().receiver_resistance),
-        "VA": vsource(a),
-        "VAN": vsource(condition().vdd - a),
-        "VB": vsource(b),
-        "VBN": vsource(condition().vdd - b),
-        "VC": vsource(c),
-        "VCN": vsource(condition().vdd - c),
+        "RDRIVEVDD": resistor(q("100 ohm"), at = (20, 3), turn = 90),
+        "RDRIVEA": resistor(q("100 ohm"), at = (4, 30), flip = True, turn = 180),
+        "RDRIVEAN": resistor(q("100 ohm"), at = (16, 30), flip = True, turn = 180),
+        "RDRIVEB": resistor(q("100 ohm"), at = (28, 30), flip = True, turn = 180),
+        "RDRIVEBN": resistor(q("100 ohm"), at = (40, 30), flip = True, turn = 180),
+        "RDRIVEC": resistor(q("100 ohm"), at = (52, 30), flip = True, turn = 180),
+        "RDRIVECN": resistor(q("100 ohm"), at = (64, 30), flip = True, turn = 180),
+        "VOUTP": vsource(outp_level, at = (118, 29)),
+        "VOUTN": vsource(outn_level, at = (108, 29)),
+        "AP": vsource(q("0 V"), at = (101, 16), turn = 270),
+        "RAP": resistor(r().receiver_resistance, at = (91, 16), turn = 270),
+        "AN": vsource(q("0 V"), at = (101, 24), turn = 270),
+        "RAN": resistor(r().receiver_resistance, at = (91, 24), turn = 270),
+        "VA": vsource(a, at = (4, 38)),
+        "VAN": vsource(condition().vdd - a, at = (16, 38)),
+        "VB": vsource(b, at = (28, 38)),
+        "VBN": vsource(condition().vdd - b, at = (40, 38)),
+        "VC": vsource(c, at = (52, 38)),
+        "VCN": vsource(condition().vdd - c, at = (64, 38)),
     },
+    wires = [
+        wire("drivevdd", ["VDD.p", "RDRIVEVDD.a"]),
+        wire("vdd", ["RDRIVEVDD.b", (26, 3)]),
+        wire("drivea", ["VA.p", "RDRIVEA.a"]),
+        wire("drivean", ["VAN.p", "RDRIVEAN.a"]),
+        wire("driveb", ["VB.p", "RDRIVEB.a"]),
+        wire("drivebn", ["VBN.p", "RDRIVEBN.a"]),
+        wire("drivec", ["VC.p", "RDRIVEC.a"]),
+        wire("drivecn", ["VCN.p", "RDRIVECN.a"]),
+        wire("a", ["RDRIVEA.b", "DUT.a"]),
+        wire("an", ["RDRIVEAN.b", "DUT.an"]),
+        wire("b", ["RDRIVEB.b", "DUT.b"]),
+        wire("bn", ["RDRIVEBN.b", "DUT.bn"]),
+        wire("c", ["RDRIVEC.b", "DUT.c"]),
+        wire("cn", ["RDRIVECN.b", "DUT.cn"]),
+        wire("ibias", ["IBIAS.n", "DUT.ibias"]),
+        wire("outp", ["DUT.outp", "RAP.b"]),
+        wire("outprx", ["RAP.a", "AP.n"]),
+        wire("outn", ["DUT.outn", x(86), "RAN.b"]),
+        wire("outnrx", ["RAN.a", "AN.n"]),
+        wire("vp", ["AP.p", "VOUTP.p"]),
+        wire("vn", ["AN.p", "VOUTN.p"]),
+    ],
+    labels = [
+        label("drivevdd", at = (11, 3), side = "top"),
+        label("vdd", at = (26, 3), side = "right"),
+        label("vdd", at = "DUT.vdd"),
+        label("drivea", at = (4, 34), side = "right"),
+        label("drivean", at = (16, 34), side = "right"),
+        label("driveb", at = (28, 34), side = "right"),
+        label("drivebn", at = (40, 34), side = "right"),
+        label("drivec", at = (52, 34), side = "right"),
+        label("drivecn", at = (64, 34), side = "right"),
+        label("a", at = (4, 25), side = "right"),
+        label("an", at = (16, 25), side = "right"),
+        label("b", at = (28, 25), side = "right"),
+        label("bn", at = (40, 25), side = "right"),
+        label("c", at = (52, 25), side = "right"),
+        label("cn", at = (64, 25), side = "right"),
+        label("ibias", at = (77, 27), side = "left"),
+        label("outp", at = (86, 16), side = "top"),
+        label("outprx", at = (96, 16), side = "top"),
+        label("outn", at = (87, 24), side = "bottom"),
+        label("outnrx", at = (96, 24), side = "bottom"),
+        label("vp", at = (110, 16), side = "top"),
+        label("vn", at = (106, 24), side = "top"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "VAN.n"),
+        label("vss", at = "VB.n"),
+        label("vss", at = "VBN.n"),
+        label("vss", at = "VC.n"),
+        label("vss", at = "VCN.n"),
+        label("vss", at = "IBIAS.p"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VOUTP.n"),
+        label("vss", at = "VOUTN.n"),
+    ],
     doc = """
         The clamped fixture with the receiver's resistance between each output and its ammeter,
         whose drop moves the output as the DAC sinks current: the code updates' receiver, and the

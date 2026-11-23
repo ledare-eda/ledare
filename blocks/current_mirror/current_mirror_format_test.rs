@@ -165,7 +165,7 @@ fn the_input_current_is_read_where_a_test_sweeps_it() {
     assert_eq!(
         refused,
         [
-            "current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()[\"iin\"] at the bench's 27:47, and its conditions don't sweep iin: sweep it in them, as sweep(\"iin\", ...), or measure an instance that reads none"
+            "current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()[\"iin\"] at the bench's 37:47, and its conditions don't sweep iin: sweep it in them, as sweep(\"iin\", ...), or measure an instance that reads none"
         ]
     );
     // The DC state reads it, which a check builds at a condition of its own.

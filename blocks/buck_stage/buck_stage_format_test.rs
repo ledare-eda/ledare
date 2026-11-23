@@ -136,7 +136,7 @@ fn the_inductors_meter_is_a_voltage_source_of_the_converter() {
     assert_eq!(
         refused,
         [
-            "buck_stage.bench:117:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
+            "buck_stage.bench:144:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
         ]
     );
 }
@@ -146,7 +146,7 @@ fn the_periods_are_a_count() {
     let refused = bench_with("periods = 12,", "periods = q(\"12 s\"),");
     assert_eq!(
         refused,
-        ["buck_stage.bench:121:23: periods is a number, and this is in s"]
+        ["buck_stage.bench:148:23: periods is a number, and this is in s"]
     );
 }
 
