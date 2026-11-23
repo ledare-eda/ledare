@@ -1,24 +1,27 @@
 schematic(
     ports = [
-        inp("in"),
-        out("out"),
+        inp("in", at = (4, 6)),
+        out("out", at = (16, 6)),
         ground("vss"),
     ],
-    drawing = r"""
-         [vss]
-          |
-          body
-  [in]---aRb----*----[out]
-                |
-                a
-                C
-                b
-                |
-               [vss]
-""",
+    symbol = box(
+        left = ["in"],
+        right = ["out"],
+        bottom = ["vss"],
+        label = "RC",
+    ),
     parts = {
-        "R": resistor("poly_high", l = p().r_length),
-        "C": capacitor("mim", w = p().c_width, l = p().c_length),
+        "R": resistor("poly_high", l = p().r_length, at = (8, 6), flip = True, turn = 90),
+        "C": capacitor("mim", w = p().c_width, l = p().c_length, at = (13, 10)),
     },
+    wires = [
+        wire("in", [port("in"), "R.a"]),
+        wire("out", ["R.b", port("out")]),
+        wire("out", ["C.a", y(6)]),
+    ],
+    labels = [
+        label("vss", at = "R.body"),
+        label("vss", at = "C.b"),
+    ],
     doc = "A first-order RC low-pass filter.",
 )
