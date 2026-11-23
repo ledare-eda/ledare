@@ -14,7 +14,7 @@ import unittest
 from collections.abc import Callable, Collection, Sequence
 from typing import Any
 
-from ledare.layout import connectivity, relaxed_rules
+from ledare.layout import connectivity, relaxed_rules, spacing
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.relaxed_rules import (
@@ -442,6 +442,41 @@ class RoomTest(unittest.TestCase):
                 relaxed_rules.full_width_room(GF, line, shapes, room), expected
             )
 
+    def test_the_decks_grown_plate_keeps_its_space_from_its_own_net(self) -> None:
+        """A 5 um unit, its bottom plate enclosing its top plate by 0.6 um
+        and a leg 0.46 um long below it, whose foot stands where the decks'
+        plate ends, 1.06 um past the top plate (MIMTM.1's virtual plate).
+        A line of the plate's own net 1.21 um below the foot, which another
+        net's metal below keeps from widening down, has no room to widen up
+        within the capacitor's 1.2 um of the plate so grown, though it
+        stands past it; the leg, which the plate's metal grows, has room.
+        Without the grown plates, the line has room."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        leg = Shape("m4", Rect(2360, -1060, 2640, -600), "bot")
+        line = Shape("m4", Rect(0, -1060 - 1210 - 280, 4000, -1060 - 1210), "bot")
+        # At the drawn space between two nets, which widening down breaks.
+        gap = GF.relaxed_space("m4") or GF.space("m4")
+        below = Shape(
+            "m4", Rect(0, line.rect.y0 - gap - 300, 4000, line.rect.y0 - gap), "c"
+        )
+        shapes = [top, plate, leg, line, below]
+        grown = spacing.deck_plates(GF, shapes)
+        self.assertEqual(len(grown), 1)
+        box = Rect(-5000, -5000, 10000, 10000)
+        for deck_plates, expected in (((), True), (grown, False)):
+            room = Room(
+                GF,
+                box,
+                capacitor_bases=relaxed_rules.capacitor_spacing(GF, shapes),
+                deck_plates=deck_plates,
+            )
+            self.assertEqual(
+                relaxed_rules.full_width_room(GF, line, shapes, room), expected
+            )
+        room = Room(GF, box, deck_plates=grown)
+        self.assertTrue(relaxed_rules.full_width_room(GF, leg, shapes, room))
+
     def test_a_same_net_notch_under_the_layers_space(self) -> None:
         """Pieces of a's own net beside it keep m3's least space, 280, not
         G13's 310: 300 nm away, a still splits; 290 nm away, it leaves a
@@ -472,6 +507,322 @@ class RoomTest(unittest.TestCase):
             Shape("m3", Rect(515, 3220, 800, 3500), "b"),
         ]
         self.assertTrue(self._room(other))
+
+
+def _apart_um(a: Rect, b: Rect) -> float:
+    """How far apart two rectangles stand, corner to corner, as DRC
+    measures a space; 0 where they touch."""
+    dx = max(0, b.x0 - a.x1, a.x0 - b.x1)
+    dy = max(0, b.y0 - a.y1, a.y0 - b.y1)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+class GrownPlateTest(unittest.TestCase):
+    """G13 widens lines beside a gf180mcuD MIM unit, 5 um square, its
+    bottom plate of net bot enclosing its top plate by 0.6 um: what it
+    adds keeps MIMTM.1's 1.2 um between the plate as the decks grow it,
+    1.06 um past the top plate within the metal that touches it, and every
+    other Metal4, whatever its net, the plate's growth against what is
+    drawn and what one round adds (review round 1 of !1133). At 4e2e37ed9
+    G13 added each strip below, and DRC found MIMTM.1."""
+
+    REACH = 1060
+
+    def _widened(self, extra: Sequence[tuple[Rect, str]]) -> list[Shape]:
+        cell = Cell("grown_plate")
+        # A box with room around the shapes, as `_cell` draws one.
+        cell.add("ndmy", Rect(-5000, -5000, 12000, 10000))
+        cell.add("capm", Rect(0, 0, 5000, 5000), "top")
+        cell.add("m4", Rect(-600, -600, 5600, 5600), "bot")
+        for rect, net in extra:
+            cell.add("m4", rect, net)
+        relaxed_rules.widen_lines(cell, GF, list(cell.shapes))
+        return [s for s in cell.shapes if s.layer == "m4"]
+
+    def test_a_legs_growth_keeps_its_space_from_other_metal(self) -> None:
+        """A leg of the plate's metal, right of it and within the reach,
+        and another net's metal up and right of it, 1201 nm apart corner
+        to corner: the leg widened 15 nm up stood 1199.6 nm from it (the
+        reviewer's diagonal case)."""
+        other = Rect(7255, 2800, 7655, 4800)
+        shapes = self._widened([(Rect(5600, 2400, 6060, 2680), "bot"), (other, "o")])
+        leg = [s.rect for s in shapes if s.net == "bot" and s.rect.x0 >= 5600]
+        self.assertTrue(leg)
+        for rect in leg:
+            self.assertGreaterEqual(_apart_um(rect, other), 1200, rect)
+
+    def test_a_strip_beside_one_leg_keeps_its_space_from_another(self) -> None:
+        """Two long legs of the plate's metal below it, 1.21 um apart, each
+        running on past the reach: a strip that widens one toward the other
+        stood 1.195 um from the other's metal within the reach."""
+        shapes = self._widened(
+            [
+                (Rect(1000, -3000, 1280, -600), "bot"),
+                (Rect(2490, -3000, 2770, -600), "bot"),
+            ]
+        )
+        first = [s.rect for s in shapes if s.rect.x1 <= 1300 and s.rect.y1 <= -600]
+        second = [s.rect for s in shapes if 2470 <= s.rect.x0 and s.rect.y1 <= -600]
+        self.assertTrue(first and second)
+        gap = min(b.x0 for b in second) - max(a.x1 for a in first)
+        self.assertGreaterEqual(gap, 1200)
+
+    def test_one_rounds_strips_keep_the_space_of_the_plate_they_grow(self) -> None:
+        """A long leg of the plate's metal below it, 140 nm in from its
+        side, and a wire of the plate's net right of it, past the plate's
+        side and 100 nm below the reach, 1.229 um from the leg within it: a
+        strip beside either alone keeps 1.2 um, but the two that one round
+        proposed stood 1.199 um apart."""
+        wire = Rect(6685, -3000, 6965, -self.REACH - 100)
+        shapes = self._widened([(Rect(5180, -3000, 5460, -600), "bot"), (wire, "bot")])
+        within = Rect(-self.REACH, -self.REACH, 5000 + self.REACH, 5000 + self.REACH)
+        leg = [
+            s.rect
+            for s in shapes
+            if 5100 <= s.rect.x0
+            and s.rect.x1 <= 5500
+            and s.rect.y1 <= -600
+            and s.rect.overlaps(within)
+        ]
+        wires = [s.rect for s in shapes if s.rect.x0 >= 6600]
+        self.assertTrue(leg and wires)
+        for a in leg:
+            clipped = Rect(a.x0, max(a.y0, within.y0), a.x1, a.y1)
+            for b in wires:
+                self.assertGreaterEqual(_apart_um(clipped, b), 1200, (a, b))
+
+    def test_two_end_pads_keep_the_plates_space_together(self) -> None:
+        """A leg of the plate's metal right of it, within the reach, and a
+        line of the plate's net up and right of it, each with a via4 whose
+        pad G13 reads: the leg's spans it, 60 nm above and below, touching
+        the plate, so that it grows the plate within the reach; the line's
+        reaches 15 nm left of it. Each pad alone keeps 1.2 um, the line's
+        1.2005 um from the leg's corner, the leg's 1.214 um from the line;
+        the two together stood 1.199 um apart, and one reading drew both
+        (review round 2 of !1133). Both go without, as two pads that want
+        the same room do."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        leg = Shape("m4", Rect(5600, 2400, 6060, 2680), "bot")
+        wire = Shape("m4", Rect(7274, 2740, 7554, 4000), "bot")
+        on_leg = Shape("via4", Rect(5700, 2410, 5960, 2670), "bot")
+        on_wire = Shape("via4", Rect(7284, 2750, 7544, 3010), "bot")
+        pads = {
+            on_leg.rect: (leg, Shape("m4", Rect(5600, 2340, 6060, 2740), "bot")),
+            on_wire.rect: (wire, Shape("m4", Rect(7259, 2740, 7554, 3020), "bot")),
+        }
+        shapes = [top, plate, leg, wire, on_leg, on_wire]
+        plates, metal = relaxed_rules.grown_plates(GF, shapes)
+        room = Room(
+            GF,
+            Rect(-5000, -5000, 12000, 10000),
+            capacitor_bases=relaxed_rules.capacitor_spacing(GF, shapes),
+            deck_plates=plates,
+            plate_metal=metal,
+        )
+
+        def read(
+            tech: Tech, cut: Shape, near: Sequence[Shape]
+        ) -> list[tuple[Shape, Shape]]:
+            return [pads[cut.rect]] if cut.layer == "via4" else []
+
+        for cuts, drawn in (
+            ([on_leg], [True]),
+            ([on_wire], [True]),
+            ([on_leg, on_wire], [False, False]),
+        ):
+            found = relaxed_rules.end_pads(GF, cuts, shapes, room, candidates=read)
+            self.assertEqual([o.pad is not None for o in found], drawn, found)
+            if len(cuts) == 2:
+                self.assertEqual(
+                    {o.why for o in found}, {relaxed_rules.CONTESTED_PAD}, found
+                )
+
+    def test_a_mirrored_pair_of_pads_keeps_the_plates_space(self) -> None:
+        """A cell mirrored about y = 6.53 um, its net bot its own image: a
+        leg of the plate's metal up from a unit's plate to a via4 at its
+        end, whose pad, touching the plate, runs 50 nm past the leg's end,
+        so that it grows the plate within the reach; and the leg's image, a
+        line of bot that no plate holds, with its via's pad, the pad's
+        image. Each pad alone keeps 1.2 um, 1.21 um; the two, one mirrored
+        group that one reading judges together, stood 1.16 um apart, and
+        G13 drew both with no reason (review round 3 of !1133). On the
+        finished geometry both go without, saying the plate's space."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        leg = Shape("m4", Rect(2360, 5600, 2640, 5900), "bot")
+        image = Shape("m4", Rect(2360, 7160, 2640, 7460), "bot")
+        cut = Shape("via4", Rect(2370, 5630, 2630, 5890), "bot")
+        cut_image = Shape("via4", Rect(2370, 7170, 2630, 7430), "bot")
+        pads = {
+            cut.rect: (leg, Shape("m4", Rect(2300, 5570, 2700, 5950), "bot")),
+            cut_image.rect: (image, Shape("m4", Rect(2300, 7110, 2700, 7490), "bot")),
+        }
+        shapes = [top, plate, leg, image, cut, cut_image]
+        plates, metal = relaxed_rules.grown_plates(GF, shapes)
+        room = Room(
+            GF,
+            Rect(-8000, -2000, 13000, 15060),
+            capacitor_bases=relaxed_rules.capacitor_spacing(GF, shapes),
+            deck_plates=plates,
+            plate_metal=metal,
+        )
+
+        def read(
+            tech: Tech, at: Shape, near: Sequence[Shape]
+        ) -> list[tuple[Shape, Shape]]:
+            return [pads[at.rect]] if at.layer == "via4" else []
+
+        found = relaxed_rules.end_pads(
+            GF,
+            [cut, cut_image],
+            shapes,
+            room,
+            net_images={"bot": "bot"},
+            candidates=read,
+        )
+        self.assertEqual(
+            [(o.pad, o.why) for o in found],
+            [(None, relaxed_rules.PLATE_SPACE)] * 2,
+            found,
+        )
+
+    def test_the_plate_grows_through_one_addition_into_another(self) -> None:
+        """Three additions beside a unit's plate, within the reach: x
+        touches the plate, y touches x alone, and z, of another net, stands
+        1.18 um from y and 1.38 um from x. x and y keep the space together,
+        y growing the plate through x, and so do x and z; y without x is
+        metal 0.2 um from the plate that nothing joins to it. The three
+        together break it, z within the space of the plate as y grows it
+        through x: the violation owes itself to all three, which are
+        withheld."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        x = Shape("m4", Rect(5600, 2400, 5800, 2680), "bot")
+        y = Shape("m4", Rect(5800, 2400, 6000, 2680), "bot")
+        z = Shape("m4", Rect(7180, 2400, 7460, 2680), "z")
+        plates, metal = relaxed_rules.grown_plates(GF, [top, plate])
+        room = Room(GF, BOX, deck_plates=plates, plate_metal=metal)
+        breaks = relaxed_rules._plate_breaks
+        self.assertEqual(breaks(room, (x, y)), set())
+        self.assertEqual(breaks(room, (x, z)), set())
+        self.assertEqual(breaks(room, (y,)), {0})
+        self.assertEqual(breaks(room, (x, y, z)), {0, 1, 2})
+
+    def test_a_region_owes_the_fewest_additions_on_any_path(self) -> None:
+        """r, within the reach, reaches the plate through a and then b, or
+        through c alone, and another net's metal drawn before, z, stands
+        1.18 um from it: r owes c and itself, the fewest, which go
+        without, whatever the order of the additions (review round 5 of
+        !1133: at bf83d0481 the order a, b, r, c withheld a, b and r, and
+        a, b, c, r withheld c and r)."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        a = Shape("m4", Rect(5600, 2000, 5800, 2280), "bot")
+        b = Shape("m4", Rect(5800, 2000, 6000, 2280), "bot")
+        c = Shape("m4", Rect(5600, 2280, 5800, 2560), "bot")
+        r = Shape("m4", Rect(5800, 2280, 6040, 2560), "bot")
+        z = Shape("m4", Rect(7220, 2280, 7500, 2560), "z")
+        plates, metal = relaxed_rules.grown_plates(GF, [top, plate, z])
+        room = Room(GF, BOX, deck_plates=plates, plate_metal=metal)
+        for order in itertools.permutations((a, b, c, r)):
+            withheld = {order[i] for i in relaxed_rules._plate_breaks(room, order)}
+            self.assertEqual(withheld, {c, r}, order)
+
+    def test_coincident_additions_go_without_together(self) -> None:
+        """Two additions of one rectangle, x and its twin, each a bridge
+        from the plate to y, drawn before, which z, drawn before too,
+        stands 1.18 um from, and another addition w on the plate's other
+        side: both bridges go without, and w keeps its room, whatever the
+        order (at 2f04850b9 the order named which bridge, one alone)."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        y = Shape("m4", Rect(5800, 2400, 6000, 2680), "bot")
+        z = Shape("m4", Rect(7180, 2400, 7460, 2680), "z")
+        bridge = Rect(5600, 2400, 5800, 2680)
+        added = {
+            "x": Shape("m4", bridge, "bot"),
+            "twin": Shape("m4", bridge, "bot"),
+            "w": Shape("m4", Rect(-800, 2400, -600, 2680), "bot"),
+        }
+        plates, metal = relaxed_rules.grown_plates(GF, [top, plate, y, z])
+        room = Room(GF, BOX, deck_plates=plates, plate_metal=metal)
+        for order in itertools.permutations(added):
+            shapes = [added[name] for name in order]
+            withheld = {order[i] for i in relaxed_rules._plate_breaks(room, shapes)}
+            self.assertEqual(withheld, {"x", "twin"}, order)
+
+    def test_what_is_withheld_owes_nothing_to_the_additions_order(self) -> None:
+        """The three additions of `test_the_plate_grows_through_one_...`,
+        in every order: all three are withheld each time."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        x = Shape("m4", Rect(5600, 2400, 5800, 2680), "bot")
+        y = Shape("m4", Rect(5800, 2400, 6000, 2680), "bot")
+        z = Shape("m4", Rect(7180, 2400, 7460, 2680), "z")
+        plates, metal = relaxed_rules.grown_plates(GF, [top, plate])
+        room = Room(GF, BOX, deck_plates=plates, plate_metal=metal)
+        for order in itertools.permutations((x, y, z)):
+            withheld = {order[i] for i in relaxed_rules._plate_breaks(room, order)}
+            self.assertEqual(withheld, {x, y, z}, order)
+
+    def test_an_addition_grows_the_plate_through_metal_drawn_before(self) -> None:
+        """y, drawn before, touches x alone, and z, drawn before too, as an
+        earlier pass's strip would be, stands 1.18 um from y: adding x,
+        which touches the plate, grows the plate through y, and z then
+        stands within its space. The pair owes itself to x, which is
+        withheld, though both its shapes were drawn before (review round 4
+        of !1133: at 3cd6b2f8c nothing was, as the pair's two shapes
+        predated the pass). Where y touches the plate itself, the same z
+        stood within its space before G13, which is the deck's to find:
+        an addition elsewhere is withheld for none of it."""
+        top = Shape("capm", Rect(0, 0, 5000, 5000), "top")
+        plate = Shape("m4", Rect(-600, -600, 5600, 5600), "bot")
+        x = Shape("m4", Rect(5600, 2400, 5800, 2680), "bot")
+        y = Shape("m4", Rect(5800, 2400, 6000, 2680), "bot")
+        z = Shape("m4", Rect(7180, 2400, 7460, 2680), "z", relaxed_strip=True)
+        plates, metal = relaxed_rules.grown_plates(GF, [top, plate, y, z])
+        room = Room(GF, BOX, deck_plates=plates, plate_metal=metal)
+        breaks = relaxed_rules._plate_breaks
+        self.assertEqual(breaks(room, (x,)), {0})
+        # The control: y touches the plate before G13, and an addition on
+        # the plate's other side.
+        touching = Shape("m4", Rect(5600, 2400, 6000, 2680), "bot")
+        elsewhere = Shape("m4", Rect(-800, 2400, -600, 2680), "bot")
+        plates, metal = relaxed_rules.grown_plates(GF, [top, plate, touching, z])
+        room = Room(GF, BOX, deck_plates=plates, plate_metal=metal)
+        self.assertEqual(breaks(room, (elsewhere,)), set())
+
+    def test_a_fills_plate_reason_comes_after_its_gate(self) -> None:
+        """A notch fill of the plate's net between a pad and more of its
+        net below the plate, within the space of the plate as its decks
+        grow it, and over a transistor's gate: it goes without for the
+        gate, which the G13 decision orders before the plate's space; with
+        no gate there, for the plate (at 4e2e37ed9, for the plate either
+        way)."""
+        top = Shape("capm", Rect(0, -1000, 5000, 4000), "top")
+        plate = Shape("m4", Rect(-600, -1600, 5600, 4600), "a")
+        line = Shape("m4", Rect(-140, -3300, 140, -2110), "a")
+        beside = Shape("m4", Rect(380, -3300, 660, -2110), "a")
+        bar = Shape("m4", Rect(-140, -3300, 660, -3000), "a")
+        pad = Shape("m4", Rect(-200, -2490, 200, -2110), "a")
+        poly = Shape("poly", Rect(260, -2450, 320, -2150), "g")
+        diff = Shape("diff", Rect(220, -2360, 360, -2240), "")
+        for gate, why in (
+            ((poly, diff), relaxed_rules.FILL_GATE),
+            ((), relaxed_rules.FILL_PLATE_SPACE),
+        ):
+            shapes = [top, plate, line, beside, bar, *gate]
+            room = Room(
+                GF,
+                Rect(-5000, -5000, 12000, 10000),
+                deck_plates=spacing.deck_plates(GF, shapes),
+            )
+            near = relaxed_rules._Near(shapes)
+            joined = relaxed_rules._Joined(GF, shapes)
+            self.assertEqual(
+                relaxed_rules._notch_fill(room, [pad], near, joined), ((), why)
+            )
 
 
 class OutcomeTest(unittest.TestCase):

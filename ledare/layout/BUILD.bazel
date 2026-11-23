@@ -154,6 +154,50 @@ py_test(
     ],
 )
 
+# G13's end pads beside a MIM capacitor's bottom plate as its decks grow it
+# (plate_end_pad_case.py): none within the capacitor's space, of the
+# plate's own net too, on gf180mcuD, the PDK whose capacitor states a
+# reach (plate_end_pad_test), and DRC of the finished cell
+# (plate_end_pad_check_test, small: one run of gf180mcuD's decks, 3 s).
+py_library(
+    name = "plate_end_pad_case",
+    testonly = True,
+    srcs = ["plate_end_pad_case.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+[
+    py_test(
+        name = name,
+        size = size,
+        srcs = ["plate_end_pad_test.py"],
+        args = args,
+        main = "plate_end_pad_test.py",
+        deps = [
+            ":cells",
+            ":gds",
+            ":plate_end_pad_case",
+            ":relaxed_rules",
+            "//ledare/pdk",
+            "//ledare/pdk:gf180mcuD_verification",
+            "//ledare/signoff/drc:drc_check",
+        ],
+    )
+    for name, size, args in [
+        ("plate_end_pad_test", "small", []),
+        (
+            "plate_end_pad_check_test",
+            "small",
+            ["--check"],
+        ),
+    ]
+]
+
 # Shapes of one net that meet at a corner, which DRC's space and width
 # rules find or don't (corner_cases.py), and DRC of them on each PDK, a
 # KLayout run a case: small, as the seven runs took 8 to 13 s at a load of 40.

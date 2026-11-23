@@ -662,6 +662,7 @@ py_library(
         ":lowering",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout:statements",
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/pdk",
@@ -692,7 +693,10 @@ py_test(
         main = "plate_reach_check_test.py",
         deps = [
             ":plate_reach_case",
+            "//ledare/layout",
+            "//ledare/layout:cells",
             "//ledare/layout:gds",
+            "//ledare/layout:relaxed_rules",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/signoff/drc:drc_check",

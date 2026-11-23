@@ -13,7 +13,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import gds
+from ledare.layout import gds, relaxed_rules
+from ledare.layout.geometry import Rect
+from ledare.layout.layout import two_cuts
 from ledare.layout.routing.lowering.plate_reach_case import build
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
@@ -42,6 +44,53 @@ class PlateReachCheckTest(unittest.TestCase):
                     pdk, drawing, directory / f"drc_leg{leg}_held{int(held)}"
                 )
                 self.assertEqual(drc.violations, 0, drc)
+
+    def test_two_cuts_across_below_a_leg_finish_clean(self) -> None:
+        """gf180mcuD's 0.46 um leg, held by an object that ends at its foot,
+        as a capacitor row's bound does, each via two cuts along x: the
+        lowering keeps the vias' pads 1.275 um and the rooms of their end
+        pads 1.2 um below where the leg leaves the decks' plate, but G13's
+        reading of each cut again with the other's pad asks pads 1.14 um
+        from it, which the deck refuses (MIMTM.1 x4 at 4e2e37ed9's parent,
+        as the review of !1136 found). G13 draws none of them on m4, each
+        outcome saying the plate's space, and the finished cell passes."""
+        if PDK != "gf180mcuD":
+            self.skipTest("a capacitor that states a reach")
+        pdk = pdks.load(PDK)
+        directory = Path(
+            os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
+        )
+        case = build(
+            pdk, 460, held=True, stated=[two_cuts(("v0", "v1"), along="x")], tight=True
+        )
+        layout, tech = case.layout, case.tech
+        # The cell's ports: each unit's terminal over its top plate, the
+        # two joined over them, and a bottom plate.
+        tops = sorted(
+            (unit.terminal("C", "a") for unit in layout._devices),
+            key=lambda s: s.rect.x0,
+        )
+        for top in tops:
+            layout.pin(top.net, top.layer, top.rect)
+        left, right = tops[0], tops[-1]
+        width = tech.width(left.layer)
+        layout.add(
+            left.layer,
+            Rect(left.rect.x0, left.rect.cy, right.rect.x1, left.rect.cy + width),
+            left.net,
+        )
+        layout.pin("bottom", case.bottom, case.plates[0])
+        cell = layout.finish()
+        withheld = [
+            o for o in cell.end_pad_outcomes if o.metal == case.bottom and not o.drawn
+        ]
+        self.assertEqual(len(withheld), 4, cell.end_pad_outcomes)
+        for outcome in withheld:
+            self.assertEqual(outcome.blocker, relaxed_rules.PLATE_SPACE, outcome)
+        drawing = directory / "two_cuts_across.gds"
+        gds.write(cell, tech, drawing)
+        drc = drc_check.drc_report(pdk, drawing, directory / "drc_two_cuts_across")
+        self.assertEqual(drc.violations, 0, drc)
 
 
 if __name__ == "__main__":
