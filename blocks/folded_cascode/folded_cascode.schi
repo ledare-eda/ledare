@@ -1,100 +1,125 @@
 schematic(
     ports = [
-        inp("inp"),
-        inp("inn"),
-        out("out"),
-        bias("ibias"),
+        inp("inp", at = (43, 22)),
+        inp("inn", at = (79, 22)),
+        out("out", at = (79, 25)),
+        bias("ibias", at = (11, 28)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-                            [vdd]
-                              |
-                              s
-                   [bp]----gM0b----[vdd]
-                              d
-                              |
-                *----------[tail]----------*
-                |                          |
-                s                          s
-     [inp]----gM1b---[tail]      [tail]---bM2g----[inn]
-                d                          d
-                |                          |
-              [f1]                       [f2]
-
-
-              [vdd]                      [vdd]
-                |                          |
-                s                          s
-       [x]----gM9b---[vdd]       [vdd]---bM10g----[x]
-                d                          d
-                |                          |
-              [p1]                       [p2]
-                |                          |
-                s                          s
-     [bpc]----gM7b---[vdd]       [vdd]---bM8g----[bpc]
-                d                          d
-                |                          |
-                *-----[x]          [out]---*
-                |                          |
-                d                          d
-     [bnc]----gM5b---[vss]       [vss]---bM6g----[bnc]
-                s                          s
-                |                          |
-              [f1]                       [f2]
-                |                          |
-                d                          d
-   [ibias]----gM3b---[vss]       [vss]---bM4g----[ibias]
-                s                          s
-                |                          |
-              [vss]                      [vss]
-
-
-              [vdd]                      [vdd]                    [vdd]
-                |                          |                        |
-                s                          s                        s
-      [bp]----gMB3b---[vdd]     [bp]----gMB4b---[vdd]    [bpc]----gMB9b---[vdd]
-                d                          d                        d
-                |                          |                        |
-              [bp]                       [bnc]                    [pb]
-                |                          |                        |
-                d                          d                        s
-   [ibias]----gMB2b---[vss]    [bnc]----gMB5b---[vss]    [bpc]----gMB7b---[vdd]
-                s                          s                        d
-                |                          |                        |
-              [vss]                      [nb]                     [bpc]
-                                           |                        |
-                                           d                        d
-             [ibias]           [bnc]----gMB8b---[vss]  [ibias]----gMB6b---[vss]
-                |                          s                        s
-                d                          |                        |
-   [ibias]----gMB1b---[vss]              [vss]                    [vss]
-                s
-                |
-              [vss]
-""",
+    symbol = triangle(
+        left = ["inp", "inn"],
+        right = ["out"],
+        top = ["vdd"],
+        bottom = ["ibias", "vss"],
+        names = {"inp": "+", "inn": "−", "out": ""},
+    ),
     parts = {
-        "M0": pmos("core", size = p().p_bias, copies = p().tail_ratio),
-        "M1": pmos("core", size = p().input),
-        "M2": pmos("core", size = p().input),
-        "M3": nmos("core", size = p().n_bias, copies = p().sink_ratio),
-        "M4": nmos("core", size = p().n_bias, copies = p().sink_ratio),
-        "M5": nmos("core", size = p().n_cascode),
-        "M6": nmos("core", size = p().n_cascode),
-        "M7": pmos("core", size = p().p_cascode),
-        "M8": pmos("core", size = p().p_cascode),
-        "M9": pmos("core", size = p().load),
-        "M10": pmos("core", size = p().load),
-        "MB1": nmos("core", size = p().n_bias),
-        "MB2": nmos("core", size = p().n_bias),
-        "MB3": pmos("core", size = p().p_bias),
-        "MB4": pmos("core", size = p().p_bias),
-        "MB5": nmos("core", size = p().n_cascode_bias),
-        "MB6": nmos("core", size = p().n_bias),
-        "MB7": pmos("core", size = p().p_cascode_bias),
-        "MB8": nmos("core", size = p().n_cascode_shift),
-        "MB9": pmos("core", size = p().p_cascode_shift),
+        "M0": pmos("core", size = p().p_bias, copies = p().tail_ratio, at = (61, 5)),
+        "M1": pmos("core", size = p().input, at = (48, 22)),
+        "M2": pmos("core", size = p().input, at = (74, 22), flip = True),
+        "M3": nmos("core", size = p().n_bias, copies = p().sink_ratio, at = (57, 34), flip = True),
+        "M4": nmos("core", size = p().n_bias, copies = p().sink_ratio, at = (65, 34)),
+        "M5": nmos("core", size = p().n_cascode, at = (57, 28), flip = True),
+        "M6": nmos("core", size = p().n_cascode, at = (65, 28)),
+        "M7": pmos("core", size = p().p_cascode, at = (57, 22), flip = True),
+        "M8": pmos("core", size = p().p_cascode, at = (65, 22)),
+        "M9": pmos("core", size = p().load, at = (57, 16), flip = True),
+        "M10": pmos("core", size = p().load, at = (65, 16)),
+        "MB1": nmos("core", size = p().n_bias, at = (15, 34)),
+        "MB2": nmos("core", size = p().n_bias, at = (22, 34)),
+        "MB3": pmos("core", size = p().p_bias, at = (22, 16), flip = True),
+        "MB4": pmos("core", size = p().p_bias, at = (30, 16)),
+        "MB5": nmos("core", size = p().n_cascode_bias, at = (30, 28), flip = True),
+        "MB6": nmos("core", size = p().n_bias, at = (7, 34), flip = True),
+        "MB7": pmos("core", size = p().p_cascode_bias, at = (7, 22)),
+        "MB8": nmos("core", size = p().n_cascode_shift, at = (30, 34), flip = True),
+        "MB9": pmos("core", size = p().p_cascode_shift, at = (7, 16)),
     },
+    wires = [
+        wire("vdd", ["M9.s", y(13), "M10.s"]),
+        wire("vdd", ["MB9.s", y(12), "MB4.s"]),
+        wire("vdd", ["MB3.s", y(12)]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", ["M2.g", port("inn")]),
+        wire("tail", ["M0.d", (61, 9)]),
+        wire("tail", ["M1.s", y(9), "M2.s"]),
+        wire("tail", ["M1.b", "M1.s"]),
+        wire("tail", ["M2.b", "M2.s"]),
+        wire("p1", ["M9.d", "M7.s"]),
+        wire("p2", ["M10.d", "M8.s"]),
+        wire("x", ["M9.g", "M10.g"]),
+        wire("x", ["M7.d", "M5.d"]),
+        wire("x", [(57, 25), x(60), (60, 16)]),
+        wire("out", ["M8.d", "M6.d"]),
+        wire("out", [(65, 25), port("out")]),
+        wire("f1", ["M5.s", "M3.d"]),
+        wire("f1", ["M1.d", (57, 31)]),
+        wire("f2", ["M6.s", "M4.d"]),
+        wire("f2", ["M2.d", (65, 31)]),
+        wire("bpc", ["M7.g", "M8.g"]),
+        wire("bnc", ["M5.g", "M6.g"]),
+        wire("ibias", ["M3.g", "M4.g"]),
+        wire("vss", ["M3.s", y(38), "M4.s"]),
+        wire("pb", ["MB9.d", "MB7.s"]),
+        wire("bpc", ["MB7.d", "MB6.d"]),
+        wire("bpc", ["MB9.g", x(3), (7, 26)]),
+        wire("bpc", [(3, 22), "MB7.g"]),
+        wire("ibias", [port("ibias"), (11, 34)]),
+        wire("ibias", ["MB6.g", "MB1.g"]),
+        wire("ibias", [(11, 30), x(19), "MB2.g"]),
+        wire("ibias", ["MB1.d", (15, 30)]),
+        wire("bp", ["MB3.d", "MB2.d"]),
+        wire("bp", ["MB3.g", "MB4.g"]),
+        wire("bp", [(22, 20), x(26), (26, 16)]),
+        wire("bnc", ["MB4.d", "MB5.d"]),
+        wire("bnc", [(30, 24), x(34), "MB8.g"]),
+        wire("bnc", ["MB5.g", (34, 28)]),
+        wire("nb", ["MB5.s", "MB8.d"]),
+        wire("vss", ["MB6.s", y(38), "MB8.s"]),
+        wire("vss", ["MB1.s", y(38)]),
+        wire("vss", ["MB2.s", y(38)]),
+    ],
+    labels = [
+        label("bp", at = "M0.g", side = "left"),
+        label("tail", at = (53, 9), side = "top"),
+        label("x", at = (61, 16), side = "top"),
+        label("p1", at = (57, 19), side = "right"),
+        label("p2", at = (65, 19), side = "left"),
+        label("f1", at = (52, 31), side = "top"),
+        label("f2", at = (70, 31), side = "top"),
+        label("bpc", at = (62, 22), side = "top"),
+        label("bnc", at = (61, 28), side = "top"),
+        label("ibias", at = (61, 34), side = "top"),
+        label("pb", at = (7, 19), side = "left"),
+        label("bpc", at = (3, 22), side = "left"),
+        label("bp", at = (27, 16), side = "top"),
+        label("bnc", at = (34, 28), side = "right"),
+        label("nb", at = (30, 31), side = "left"),
+        label("vdd", at = "M0.s"),
+        label("vdd", at = "M0.b"),
+        label("vdd", at = (61, 13)),
+        label("vdd", at = "M9.b"),
+        label("vdd", at = "M10.b"),
+        label("vdd", at = "M7.b"),
+        label("vdd", at = "M8.b"),
+        label("vdd", at = (18, 12)),
+        label("vdd", at = "MB9.b"),
+        label("vdd", at = "MB7.b"),
+        label("vdd", at = "MB3.b"),
+        label("vdd", at = "MB4.b"),
+        label("vss", at = "M5.b"),
+        label("vss", at = "M6.b"),
+        label("vss", at = (61, 38)),
+        label("vss", at = "M3.b"),
+        label("vss", at = "M4.b"),
+        label("vss", at = (18, 38)),
+        label("vss", at = "MB6.b"),
+        label("vss", at = "MB1.b"),
+        label("vss", at = "MB2.b"),
+        label("vss", at = "MB5.b"),
+        label("vss", at = "MB8.b"),
+    ],
     intents = [
         mirrored("M1", "M2"),
         mirrored("M3", "M4"),
