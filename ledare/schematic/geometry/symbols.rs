@@ -635,6 +635,25 @@ fn on_open_start_segment(p: GridPoint, start: GridPoint, end: GridPoint) -> bool
     }
 }
 
+/// Half-extent (in grid steps) of the drawn artwork facing `text_room` for
+/// built-in 2-terminal passive and ideal-source symbols whose integer box is
+/// `(-1, -2)..(1, 2)` and whose `text_room` is `(1, -2)..(5, 2)` with no side
+/// pin on the box edge.
+///
+/// Returns `None` for all other symbols (3-terminal PDK resistors with an
+/// explicit `body` pin, MOSFETs, BJTs, and block instances), keeping their
+/// box-edge text placement unchanged.
+pub fn passive_text_artwork_extent(symbol_id: &str) -> Option<f64> {
+    match symbol_id {
+        "device:resistor_2t" | "device:ideal_resistor" => Some(0.45),
+        "device:capacitor" => Some(0.75),
+        "device:diode" => Some(0.60),
+        "device:inductor" => Some(0.30),
+        "device:vsource" | "device:isource" => Some(0.85),
+        _ => None,
+    }
+}
+
 /// Canonical `symbol_id` for a built-in device symbol.
 pub const fn device_symbol_id(kind: DeviceKind) -> &'static str {
     match kind {

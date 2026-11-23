@@ -2930,6 +2930,7 @@ fn instance_text_avoids_wired_top_supply_rail() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: 0,
         elbow: false,
+        own_pin: false,
         wire_end: Some(GridPoint::new(9, 4)),
     }];
     let placed_6 = crate::layout_part_text(part_box, room, &["ABCDEF"], &wire_at_9);
@@ -2985,6 +2986,7 @@ fn instance_text_avoids_wired_top_supply_rail() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: 4,
         elbow: false,
+        own_pin: true,
         wire_end: None,
     }];
     let placed_corner = crate::layout_part_text(narrow_box, narrow_room, &["X100"], &top_side_lbl);
@@ -3125,6 +3127,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::GROUND,
         text_len: 3,
         elbow: false,
+        own_pin: true,
         wire_end: None,
     }];
     let gnd_bounds = crate::layout_label(
@@ -3167,6 +3170,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::SUPPLY,
         text_len: 3,
         elbow: false,
+        own_pin: true,
         wire_end: None,
     }];
     let sup_bounds = crate::layout_label(
@@ -3207,6 +3211,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: 9, // "body_bias" overlaps all 3 alignments of "X100"/"inverter"
         elbow: false,
+        own_pin: true,
         wire_end: None,
     }];
     let tight_lines =
@@ -3229,6 +3234,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: "body_bias".len(),
         elbow: false,
+        own_pin: true,
         wire_end: None,
     }];
     let wide_bounds = crate::layout_label(
@@ -3268,6 +3274,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::GROUND,
         text_len: 3,
         elbow: true,
+        own_pin: true,
         wire_end: None,
     }];
     let elbow_bounds = crate::layout_label(
@@ -3300,6 +3307,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::NET,
             text_len: "body_bias".len(),
             elbow: false,
+            own_pin: true,
             wire_end: None,
         },
         crate::PartPinLabel {
@@ -3309,6 +3317,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::SUPPLY,
             text_len: 3,
             elbow: false,
+            own_pin: true,
             wire_end: None,
         },
     ];
@@ -3361,6 +3370,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: "bias".len(),
         elbow: false,
+        own_pin: true,
         wire_end: None,
     }];
     let bias_bounds = crate::layout_label(
@@ -3406,6 +3416,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: 0,
         elbow: false,
+        own_pin: false,
         wire_end: Some(GridPoint::new(12, 4)),
     }];
     let narrow_clear =
@@ -3431,6 +3442,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::NET,
             text_len: 0,
             elbow: false,
+            own_pin: false,
             wire_end: Some(GridPoint::new(12, 4)),
         },
         crate::PartPinLabel {
@@ -3440,6 +3452,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::NET,
             text_len: 1,
             elbow: false,
+            own_pin: true,
             wire_end: None,
         },
         crate::PartPinLabel {
@@ -3449,6 +3462,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::NET,
             text_len: 1,
             elbow: false,
+            own_pin: true,
             wire_end: None,
         },
         crate::PartPinLabel {
@@ -3458,6 +3472,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::NET,
             text_len: 1,
             elbow: false,
+            own_pin: true,
             wire_end: None,
         },
     ];
@@ -3511,6 +3526,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::NET,
         text_len: 0,
         elbow: false,
+        own_pin: false,
         wire_end: Some(GridPoint::new(b.0, b.1)),
     };
     let gnd_at = |x: i32| crate::PartPinLabel {
@@ -3520,6 +3536,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
         kind: crate::scene_proto::LabelKind::GROUND,
         text_len: 3,
         elbow: false,
+        own_pin: true,
         wire_end: None,
     };
     let bent_segs = [
@@ -3662,6 +3679,7 @@ fn below_and_above_text_rooms_shift_vertically_past_boundary_labels() {
             kind: crate::scene_proto::LabelKind::SUPPLY,
             text_len: 22,
             elbow: false,
+            own_pin: true,
             wire_end: None,
         },
         wire_seg((9, 6), (9, 6)), // crossing bridge at (9, 6)
@@ -3906,5 +3924,938 @@ fn implicit_resistor_body_uses_two_terminal_symbol_and_legend() {
             "Bulk: PMOS = vdd, NMOS = vss, R = vss (unless drawn)",
             "W/L in µm",
         ]
+    );
+}
+
+#[test]
+fn passive_label_spacing_uses_uniform_artwork_clearance() {
+    let approx = |a: f64, b: f64| (a - b).abs() < 1e-9;
+
+    // Vertical symbol centered at (10, 10): box (9,8)..(11,12), room right (11,8)..(15,12)
+    // and room left (5,8)..(9,12).
+    let v_box = GridBox::new(9, 8, 11, 12);
+    let r_room = GridBox::new(11, 8, 15, 12);
+    let l_room = GridBox::new(5, 8, 9, 12);
+
+    // Horizontal symbol centered at (10, 10): box (8,9)..(12,11), room above (8,5)..(12,9)
+    // and room below (8,11)..(12,15).
+    let h_box = GridBox::new(8, 9, 12, 11);
+    let a_room = GridBox::new(8, 5, 12, 9);
+    let b_room = GridBox::new(8, 11, 12, 15);
+
+    let cases: &[(&str, f64, f64)] = &[
+        ("device:resistor_2t", 0.45, 0.65),
+        ("device:ideal_resistor", 0.45, 0.65),
+        ("device:capacitor", 0.75, 1.00),
+        ("device:diode", 0.60, 0.80),
+        ("device:inductor", 0.30, 0.50),
+        ("device:vsource", 0.85, 1.00),
+        ("device:isource", 0.85, 1.00),
+    ];
+
+    let lines = &["R1", "10kΩ"];
+    for &(sym_id, ext, inner_dist) in cases {
+        assert_eq!(crate::passive_text_artwork_extent(sym_id), Some(ext));
+        let expected_offset = ext + 0.35;
+
+        // Right room
+        let eff_r = crate::part_text_room_for_symbol(sym_id, v_box, r_room);
+        assert!(
+            approx(eff_r.min_x, 10.0 + inner_dist),
+            "{sym_id} right eff_r={eff_r:?}"
+        );
+        assert!(approx(eff_r.max_x, 15.0));
+        assert!(approx(eff_r.min_y, 8.0));
+        assert!(approx(eff_r.max_y, 12.0));
+        let placed_r = crate::layout_part_text_for_symbol(sym_id, v_box, r_room, lines, &[]);
+        assert_eq!(placed_r.len(), 2);
+        assert_eq!(placed_r[0].anchor, crate::TextAnchor::Start);
+        assert!(
+            approx(placed_r[0].x, 10.0 + expected_offset),
+            "{sym_id} right x={}",
+            placed_r[0].x
+        );
+        assert!(
+            placed_r
+                .iter()
+                .all(|l| l.bounds.min_x >= eff_r.min_x - 1e-9)
+        );
+
+        // Left room
+        let eff_l = crate::part_text_room_for_symbol(sym_id, v_box, l_room);
+        assert!(approx(eff_l.min_x, 5.0));
+        assert!(
+            approx(eff_l.max_x, 10.0 - inner_dist),
+            "{sym_id} left eff_l={eff_l:?}"
+        );
+        let placed_l = crate::layout_part_text_for_symbol(sym_id, v_box, l_room, lines, &[]);
+        assert_eq!(placed_l[0].anchor, crate::TextAnchor::End);
+        assert!(
+            approx(placed_l[0].x, 10.0 - expected_offset),
+            "{sym_id} left x={}",
+            placed_l[0].x
+        );
+        assert!(
+            placed_l
+                .iter()
+                .all(|l| l.bounds.max_x <= eff_l.max_x + 1e-9)
+        );
+
+        // Above room
+        let eff_a = crate::part_text_room_for_symbol(sym_id, h_box, a_room);
+        assert!(approx(eff_a.min_y, 5.0));
+        assert!(
+            approx(eff_a.max_y, 10.0 - inner_dist),
+            "{sym_id} above eff_a={eff_a:?}"
+        );
+        let placed_a = crate::layout_part_text_for_symbol(sym_id, h_box, a_room, lines, &[]);
+        assert_eq!(placed_a[0].anchor, crate::TextAnchor::Middle);
+        assert!(
+            approx(placed_a[1].bounds.max_y, 10.0 - expected_offset),
+            "{sym_id} above bottom={}",
+            placed_a[1].bounds.max_y
+        );
+        assert!(placed_a.iter().all(|l| {
+            l.bounds.min_y >= eff_a.min_y - 1e-9 && l.bounds.max_y <= eff_a.max_y + 1e-9
+        }));
+
+        // Below room
+        let eff_b = crate::part_text_room_for_symbol(sym_id, h_box, b_room);
+        assert!(
+            approx(eff_b.min_y, 10.0 + inner_dist),
+            "{sym_id} below eff_b={eff_b:?}"
+        );
+        assert!(approx(eff_b.max_y, 15.0));
+        let placed_b = crate::layout_part_text_for_symbol(sym_id, h_box, b_room, lines, &[]);
+        assert_eq!(placed_b[0].anchor, crate::TextAnchor::Middle);
+        assert!(
+            approx(placed_b[0].bounds.min_y, 10.0 + expected_offset),
+            "{sym_id} below top={}",
+            placed_b[0].bounds.min_y
+        );
+        assert!(placed_b.iter().all(|l| {
+            l.bounds.min_y >= eff_b.min_y - 1e-9 && l.bounds.max_y <= eff_b.max_y + 1e-9
+        }));
+    }
+
+    // 3-terminal resistor (`device:resistor`) and MOSFETs/instances stay 100% unchanged.
+    for unchanged in [
+        "device:resistor",
+        "device:nmos",
+        "device:pmos",
+        "device:nmos_3t",
+        "device:pmos_3t",
+        "device:npn",
+        "device:pnp",
+        "module:ota",
+    ] {
+        assert_eq!(crate::passive_text_artwork_extent(unchanged), None);
+        assert_eq!(
+            crate::layout_part_text_for_symbol(unchanged, v_box, r_room, lines, &[]),
+            crate::layout_part_text(v_box, r_room, lines, &[])
+        );
+        assert_eq!(
+            crate::layout_part_text_for_symbol(unchanged, h_box, a_room, lines, &[]),
+            crate::layout_part_text(h_box, a_room, lines, &[])
+        );
+        assert_eq!(
+            crate::layout_part_text_for_symbol(unchanged, h_box, b_room, lines, &[]),
+            crate::layout_part_text(h_box, b_room, lines, &[])
+        );
+    }
+
+    // Wire and crossing-bridge avoidance along `box_edge` for horizontal `device:resistor_2t`:
+    // default text bottom is `9.20` (crossing `box_edge` y=9); a wire or bridge along y=9
+    // must shift the text cleanly above y=9 (or above the bridge semicircle) inside `eff_room`.
+    let wire_seg = |a: (i32, i32), b: (i32, i32)| crate::PartPinLabel {
+        at: GridPoint::new(a.0, a.1),
+        pin_dir: None,
+        side: None,
+        kind: crate::scene_proto::LabelKind::NET,
+        text_len: 0,
+        elbow: false,
+        own_pin: false,
+        wire_end: Some(GridPoint::new(b.0, b.1)),
+    };
+    let edge_wire = vec![wire_seg((8, 9), (12, 9))];
+    let shifted_wire =
+        crate::layout_part_text_for_symbol("device:resistor_2t", h_box, a_room, lines, &edge_wire);
+    assert!(
+        shifted_wire.iter().all(|l| {
+            !l.bounds
+                .intersects_segment(GridPoint::new(8, 9), GridPoint::new(12, 9))
+                && l.bounds.min_y >= 5.0 - 1e-9
+                && l.bounds.max_y < 9.0
+        }),
+        "wire along box_edge y=9 must shift resistor_2t text above y=9: {shifted_wire:?}"
+    );
+
+    let edge_bridge = vec![wire_seg((10, 9), (10, 9))];
+    let wide_lines = &["R1", "poly_high_10k"];
+    let shifted_bridge = crate::layout_part_text_for_symbol(
+        "device:resistor_2t",
+        h_box,
+        a_room,
+        wide_lines,
+        &edge_bridge,
+    );
+    assert!(
+        shifted_bridge.iter().all(|l| {
+            l.bounds.min_y >= 5.0 - 1e-9 && l.bounds.max_y < 9.0 - crate::WIRE_BRIDGE_RADIUS_GRID
+        }),
+        "bridge at (10, 9) must shift wide resistor_2t text above bridge apex: {shifted_bridge:?}"
+    );
+
+    // End-to-end scene resolution of a horizontal implicit-body resistor (`device:resistor_2t`)
+    // and capacitor produces zero `TEXT_OVERFLOW` and zero `TEXT_OVER_WIRE` notes.
+    let mut r_horiz = dev("R1", DeviceKind::Resistor, (10, 10));
+    r_horiz.turn = 90;
+    r_horiz.device_class = "poly_high".into();
+    r_horiz.size_text = "L=10µ".into();
+    let mut c_vert = dev("C1", DeviceKind::Capacitor, (18, 14));
+    c_vert.device_class = "mim".into();
+    c_vert.size_text = "10µ×10µ".into();
+    let rc_scene = SceneInput {
+        module: "rc_spacing_check".into(),
+        ports: vec![
+            port("inp", PortDirection::Input, PortRole::Signal, None),
+            port("out", PortDirection::Output, PortRole::Signal, None),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![r_horiz, c_vert],
+        wires: vec![wire("out", vec![pin("R1", "b"), pin("C1", "a")])],
+        labels: vec![
+            pin_label("inp", "R1", "a"),
+            pt_label("out", (15, 10), Some(Direction::Up)),
+            pin_label("vss", "R1", "body"),
+            pin_label("vss", "C1", "b"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let resolved = resolve(&rc_scene).expect("rc_spacing_check resolves cleanly");
+    assert_eq!(resolved.scene.parts[0].symbol_id, "device:resistor_2t");
+    assert_eq!(resolved.scene.parts[1].symbol_id, "device:capacitor");
+    assert!(
+        resolved.scene.notes.is_empty(),
+        "expected zero style notes, got: {:?}",
+        resolved.scene.notes
+    );
+
+    // Side-terminal supply/ground elbow avoidance on a 90°/270° rotated
+    // `device:resistor_2t`: a long supply label (`vdd_analog_domain`) attached
+    // to the right pin `(12, 10)` extends upward into `eff_room` above the
+    // resistor, so `L=100.25µ` must shift clear of the label bounds while
+    // staying inside `eff_room`.
+    let side_supply_lbl = vec![crate::PartPinLabel {
+        at: GridPoint::new(12, 10),
+        pin_dir: Some(Direction::Right),
+        side: Some(Direction::Up),
+        kind: crate::scene_proto::LabelKind::SUPPLY,
+        text_len: "vdd_analog_domain".chars().count(),
+        elbow: true,
+        own_pin: true,
+        wire_end: None,
+    }];
+    let supply_bounds = crate::layout_label(
+        GridPoint::new(12, 10),
+        "vdd_analog_domain",
+        crate::scene_proto::LabelKind::SUPPLY,
+        Direction::Up,
+        Some(Direction::Right),
+        true,
+    )
+    .bounds;
+    let eff_above = crate::part_text_room_for_symbol("device:resistor_2t", h_box, a_room);
+    let avoided_supply = crate::layout_part_text_for_symbol(
+        "device:resistor_2t",
+        h_box,
+        a_room,
+        &["R1", "poly_high", "L=100.25µ"],
+        &side_supply_lbl,
+    );
+    assert_eq!(avoided_supply.len(), 3);
+    for line in &avoided_supply {
+        assert!(
+            line.bounds.min_x >= eff_above.min_x - 1e-9
+                && line.bounds.max_x <= eff_above.max_x + 1e-9
+                && line.bounds.min_y >= eff_above.min_y - 1e-9
+                && line.bounds.max_y <= eff_above.max_y + 1e-9,
+            "placed line {:?} must stay inside eff_room {:?}",
+            line.bounds,
+            eff_above
+        );
+        let ox =
+            line.bounds.max_x.min(supply_bounds.max_x) - line.bounds.min_x.max(supply_bounds.min_x);
+        let oy =
+            line.bounds.max_y.min(supply_bounds.max_y) - line.bounds.min_y.max(supply_bounds.min_y);
+        assert!(
+            ox <= 1e-9 || oy <= 1e-9,
+            "placed line {:?} must not overlap side supply label {:?}",
+            line.bounds,
+            supply_bounds
+        );
+    }
+
+    // Symmetrically, a long ground elbow on a 270°-rotated `device:resistor_2t`
+    // right pin `(12, 10)` extending into the below-room must also be avoided.
+    let side_ground_lbl = vec![crate::PartPinLabel {
+        at: GridPoint::new(12, 10),
+        pin_dir: Some(Direction::Right),
+        side: Some(Direction::Down),
+        kind: crate::scene_proto::LabelKind::GROUND,
+        text_len: "vss_analog_domain".chars().count(),
+        elbow: true,
+        own_pin: true,
+        wire_end: None,
+    }];
+    let ground_bounds = crate::layout_label(
+        GridPoint::new(12, 10),
+        "vss_analog_domain",
+        crate::scene_proto::LabelKind::GROUND,
+        Direction::Down,
+        Some(Direction::Right),
+        true,
+    )
+    .bounds;
+    let eff_below = crate::part_text_room_for_symbol("device:resistor_2t", h_box, b_room);
+    let avoided_ground = crate::layout_part_text_for_symbol(
+        "device:resistor_2t",
+        h_box,
+        b_room,
+        &["R1", "poly_high", "L=100.25µ"],
+        &side_ground_lbl,
+    );
+    assert_eq!(avoided_ground.len(), 3);
+    for line in &avoided_ground {
+        assert!(
+            line.bounds.min_x >= eff_below.min_x - 1e-9
+                && line.bounds.max_x <= eff_below.max_x + 1e-9
+                && line.bounds.min_y >= eff_below.min_y - 1e-9
+                && line.bounds.max_y <= eff_below.max_y + 1e-9,
+            "placed line {:?} must stay inside eff_room {:?}",
+            line.bounds,
+            eff_below
+        );
+        let ox =
+            line.bounds.max_x.min(ground_bounds.max_x) - line.bounds.min_x.max(ground_bounds.min_x);
+        let oy =
+            line.bounds.max_y.min(ground_bounds.max_y) - line.bounds.min_y.max(ground_bounds.min_y);
+        assert!(
+            ox <= 1e-9 || oy <= 1e-9,
+            "placed line {:?} must not overlap side ground label {:?}",
+            line.bounds,
+            ground_bounds
+        );
+    }
+
+    // Nearby wire-point supply label at `(13, 10)` (one step past `R1.b` at
+    // `(12, 10)` on a 90°-rotated `device:resistor_2t` at `(10, 10)`): both
+    // `resolve` and `layout_part_text_for_symbol` must avoid the intruding
+    // wire-point supply label while staying inside `eff_room`.
+    let wire_pt_lbl = vec![crate::PartPinLabel {
+        at: GridPoint::new(13, 10),
+        pin_dir: None,
+        side: Some(Direction::Up),
+        kind: crate::scene_proto::LabelKind::SUPPLY,
+        text_len: "vdd_analog_domain".chars().count(),
+        elbow: false,
+        own_pin: false,
+        wire_end: None,
+    }];
+    let wire_supply_bounds = crate::layout_label(
+        GridPoint::new(13, 10),
+        "vdd_analog_domain",
+        crate::scene_proto::LabelKind::SUPPLY,
+        Direction::Up,
+        None,
+        false,
+    )
+    .bounds;
+    let avoided_wire_supply = crate::layout_part_text_for_symbol(
+        "device:resistor_2t",
+        h_box,
+        a_room,
+        &["R1", "poly_high", "L=100.25µ"],
+        &wire_pt_lbl,
+    );
+    assert_eq!(avoided_wire_supply.len(), 3);
+    for line in &avoided_wire_supply {
+        assert!(
+            line.bounds.min_x >= eff_above.min_x - 1e-9
+                && line.bounds.max_x <= eff_above.max_x + 1e-9
+                && line.bounds.min_y >= eff_above.min_y - 1e-9
+                && line.bounds.max_y <= eff_above.max_y + 1e-9,
+            "placed line {:?} must stay inside eff_room {:?}",
+            line.bounds,
+            eff_above
+        );
+        let ox = line.bounds.max_x.min(wire_supply_bounds.max_x)
+            - line.bounds.min_x.max(wire_supply_bounds.min_x);
+        let oy = line.bounds.max_y.min(wire_supply_bounds.max_y)
+            - line.bounds.min_y.max(wire_supply_bounds.min_y);
+        assert!(
+            ox <= 1e-9 || oy <= 1e-9,
+            "placed line {:?} must not overlap wire-point supply label {:?}",
+            line.bounds,
+            wire_supply_bounds
+        );
+    }
+
+    let mut r_wire_lbl = dev("R1", DeviceKind::Resistor, (10, 10));
+    r_wire_lbl.turn = 90;
+    r_wire_lbl.device_class = "poly_high".into();
+    r_wire_lbl.size_text = "L=100.25µ".into();
+    let wire_lbl_scene = SceneInput {
+        module: "res_wire_supply_label".into(),
+        ports: vec![
+            port("inp", PortDirection::Input, PortRole::Signal, None),
+            port(
+                "vdd_analog_domain",
+                PortDirection::Inout,
+                PortRole::Supply,
+                None,
+            ),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![r_wire_lbl],
+        wires: vec![wire("vdd_analog_domain", vec![pin("R1", "b"), pt(13, 10)])],
+        labels: vec![
+            pin_label("inp", "R1", "a"),
+            pt_label("vdd_analog_domain", (13, 10), None),
+            pin_label("vss", "R1", "body"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let wire_lbl_resolved = resolve(&wire_lbl_scene).expect("res_wire_supply_label resolves");
+    assert_eq!(
+        wire_lbl_resolved.scene.parts[0].symbol_id,
+        "device:resistor_2t"
+    );
+    assert!(
+        wire_lbl_resolved.scene.notes.is_empty(),
+        "expected zero style notes, got: {:?}",
+        wire_lbl_resolved.scene.notes
+    );
+
+    // Side-room (`is_right`) avoidance of a nearby wire-point supply label:
+    // an upright `device:resistor_2t` at `(10, 10)` with `vdd_analog_domain_rail_x`
+    // at `(8, 11)` must shift clear of the supply text while staying inside
+    // `eff_room`.
+    let side_wire_supply = vec![crate::PartPinLabel {
+        at: GridPoint::new(8, 11),
+        pin_dir: None,
+        side: Some(Direction::Up),
+        kind: crate::scene_proto::LabelKind::SUPPLY,
+        text_len: "vdd_analog_domain_rail_x".chars().count(),
+        elbow: false,
+        own_pin: false,
+        wire_end: None,
+    }];
+    let side_supply_bounds = crate::layout_label(
+        GridPoint::new(8, 11),
+        "vdd_analog_domain_rail_x",
+        crate::scene_proto::LabelKind::SUPPLY,
+        Direction::Up,
+        None,
+        false,
+    )
+    .bounds;
+    let eff_right = crate::part_text_room_for_symbol("device:resistor_2t", v_box, r_room);
+    let avoided_side_supply = crate::layout_part_text_for_symbol(
+        "device:resistor_2t",
+        v_box,
+        r_room,
+        &["R1", "poly_high", "L=10µ"],
+        &side_wire_supply,
+    );
+    assert_eq!(avoided_side_supply.len(), 3);
+    for line in &avoided_side_supply {
+        assert!(
+            line.bounds.min_x >= eff_right.min_x - 1e-9
+                && line.bounds.max_x <= eff_right.max_x + 1e-9
+                && line.bounds.min_y >= eff_right.min_y - 1e-9
+                && line.bounds.max_y <= eff_right.max_y + 1e-9,
+            "side-room line {:?} must stay inside eff_room {:?}",
+            line.bounds,
+            eff_right
+        );
+        let ox = line.bounds.max_x.min(side_supply_bounds.max_x)
+            - line.bounds.min_x.max(side_supply_bounds.min_x);
+        let oy = line.bounds.max_y.min(side_supply_bounds.max_y)
+            - line.bounds.min_y.max(side_supply_bounds.min_y);
+        assert!(
+            ox <= 1e-9 || oy <= 1e-9,
+            "side-room line {:?} must not overlap wire-point supply label {:?}",
+            line.bounds,
+            side_supply_bounds
+        );
+    }
+
+    let mut r_upright = dev("R1", DeviceKind::Resistor, (10, 10));
+    r_upright.device_class = "poly_high".into();
+    r_upright.size_text = "L=10µ".into();
+    let mut r_feed = dev("R2", DeviceKind::Resistor, (8, 17));
+    r_feed.device_class = "poly_high".into();
+    r_feed.size_text = "L=10µ".into();
+    let side_wire_scene = SceneInput {
+        module: "res_side_wire_supply_label".into(),
+        ports: vec![
+            port("inp", PortDirection::Input, PortRole::Signal, None),
+            port("out", PortDirection::Output, PortRole::Signal, None),
+            port(
+                "vdd_analog_domain_rail_x",
+                PortDirection::Inout,
+                PortRole::Supply,
+                None,
+            ),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![r_upright, r_feed],
+        wires: vec![wire(
+            "vdd_analog_domain_rail_x",
+            vec![pin("R2", "a"), pt(8, 11)],
+        )],
+        labels: vec![
+            pin_label("inp", "R1", "a"),
+            pin_label("out", "R1", "b"),
+            pin_label("vss", "R1", "body"),
+            pt_label("vdd_analog_domain_rail_x", (8, 11), None),
+            pin_label("vss", "R2", "b"),
+            pin_label("vss", "R2", "body"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let side_wire_resolved =
+        resolve(&side_wire_scene).expect("res_side_wire_supply_label resolves");
+    assert_eq!(
+        side_wire_resolved.scene.parts[0].symbol_id,
+        "device:resistor_2t"
+    );
+    assert!(
+        side_wire_resolved.scene.notes.is_empty(),
+        "expected zero style notes, got: {:?}",
+        side_wire_resolved.scene.notes
+    );
+
+    // Neighboring right-facing ground pin at `(11, 7)` (NOT an own pin of `R1`
+    // at `(10, 10)`, room `y = 8..12`) must NOT trigger `R1`'s bulk-elbow band
+    // rule (which would invert `8.05..6.65` and overflow); instead it is
+    // treated as an ordinary intruding obstacle inside `eff_room`.
+    let neighbor_gnd = vec![crate::PartPinLabel {
+        at: GridPoint::new(11, 7),
+        pin_dir: Some(Direction::Right),
+        side: Some(Direction::Down),
+        kind: crate::scene_proto::LabelKind::GROUND,
+        text_len: "vss".len(),
+        elbow: true,
+        own_pin: false,
+        wire_end: None,
+    }];
+    let neighbor_gnd_bounds = crate::layout_label(
+        GridPoint::new(11, 7),
+        "vss",
+        crate::scene_proto::LabelKind::GROUND,
+        Direction::Down,
+        Some(Direction::Right),
+        true,
+    )
+    .bounds;
+    let placed_neighbor_gnd = crate::layout_part_text_for_symbol(
+        "device:resistor_2t",
+        v_box,
+        r_room,
+        &["R1", "poly_high", "L=10µ"],
+        &neighbor_gnd,
+    );
+    assert_eq!(placed_neighbor_gnd.len(), 3);
+    for line in &placed_neighbor_gnd {
+        assert!(
+            line.bounds.min_x >= eff_right.min_x - 1e-9
+                && line.bounds.max_x <= eff_right.max_x + 1e-9
+                && line.bounds.min_y >= eff_right.min_y - 1e-9
+                && line.bounds.max_y <= eff_right.max_y + 1e-9,
+            "neighbor ground pin must not push R1 text out of eff_room {:?}: {:?}",
+            eff_right,
+            line.bounds
+        );
+        let ox = line.bounds.max_x.min(neighbor_gnd_bounds.max_x)
+            - line.bounds.min_x.max(neighbor_gnd_bounds.min_x);
+        let oy = line.bounds.max_y.min(neighbor_gnd_bounds.max_y)
+            - line.bounds.min_y.max(neighbor_gnd_bounds.min_y);
+        assert!(
+            ox <= 1e-9 || oy <= 1e-9,
+            "R1 text {:?} must not overlap neighbor ground elbow {:?}",
+            line.bounds,
+            neighbor_gnd_bounds
+        );
+    }
+
+    // End-to-end scene with a neighboring instance whose right-facing ground
+    // pin sits at `(11, 7)` directly above `R1`'s side room boundary `(11, 8)`:
+    // zero `TEXT_OVERFLOW` and zero `TEXT_OVER_WIRE`.
+    let neighbor_sym = drawn(
+        GridPoint::new(-2, -2),
+        GridPoint::new(2, 0),
+        &[
+            SymbolPinSpec::new("a", GridPoint::new(-2, 0), "left"),
+            SymbolPinSpec::new("gnd", GridPoint::new(2, 0), "right"),
+        ],
+        r#"<rect x="-2" y="-2" width="4" height="2" class="outline"/>"#,
+        None,
+    )
+    .expect("neighbor symbol");
+    let neighbor_inst = PartInput {
+        name: "X1".into(),
+        kind: PartKind::Instance,
+        symbol_id: Some("block:neighbor_gnd".into()),
+        symbol: Some(neighbor_sym),
+        expected_ports: None,
+        at: GridPoint::new(9, 7),
+        flip: false,
+        turn: 0,
+        device_class: String::new(),
+        size_text: String::new(),
+        size_formula: String::new(),
+        child_module: "neighbor".into(),
+        doc: String::new(),
+        source: None,
+    };
+    let mut r_with_neighbor = dev("R1", DeviceKind::Resistor, (10, 10));
+    r_with_neighbor.device_class = "poly_high".into();
+    r_with_neighbor.size_text = "L=10µ".into();
+    let neighbor_scene = SceneInput {
+        module: "neighbor_gnd_side_room".into(),
+        ports: vec![
+            port("inp", PortDirection::Input, PortRole::Signal, None),
+            port("inp2", PortDirection::Input, PortRole::Signal, None),
+            port("out", PortDirection::Output, PortRole::Signal, None),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![r_with_neighbor, neighbor_inst],
+        wires: vec![],
+        labels: vec![
+            pin_label("inp", "R1", "a"),
+            pin_label("inp2", "X1", "a"),
+            pin_label("vss", "X1", "gnd"),
+            pin_label("out", "R1", "b"),
+            pin_label("vss", "R1", "body"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let neighbor_resolved = resolve(&neighbor_scene).expect("neighbor_gnd_side_room resolves");
+    assert!(
+        !neighbor_resolved.scene.notes.iter().any(|n| matches!(
+            n.kind.as_known(),
+            Some(StyleNoteKind::TEXT_OVERFLOW | StyleNoteKind::TEXT_OVER_WIRE)
+        )),
+        "neighboring ground pin must not cause TEXT_OVERFLOW or TEXT_OVER_WIRE: {:?}",
+        neighbor_resolved.scene.notes
+    );
+
+    // Side-room vertical wire avoidance at `x = 12` through upright `R1`
+    // (`device:resistor_2t` at `(10, 10)`), both WITHOUT and WITH
+    // `vdd_analog_domain_rail_x` at `(8, 11)`: must shift to `x = 12.15`
+    // (inside `eff_room` `10.65..15.0`), producing zero `TEXT_OVER_WIRE`, zero
+    // `TEXT_OVERFLOW`, and zero label overlap.
+    let vert_wire_12 = wire_seg((12, 7), (12, 13));
+    for (label_desc, obs) in [
+        ("wire_only", vec![vert_wire_12]),
+        ("wire_and_supply", vec![vert_wire_12, side_wire_supply[0]]),
+    ] {
+        let placed = crate::layout_part_text_for_symbol(
+            "device:resistor_2t",
+            v_box,
+            r_room,
+            &["R1", "poly_high", "L=10µ"],
+            &obs,
+        );
+        assert_eq!(placed.len(), 3);
+        for line in &placed {
+            assert!(
+                line.bounds.min_x >= eff_right.min_x - 1e-9
+                    && line.bounds.max_x <= eff_right.max_x + 1e-9
+                    && line.bounds.min_y >= eff_right.min_y - 1e-9
+                    && line.bounds.max_y <= eff_right.max_y + 1e-9,
+                "{label_desc}: line {:?} overflows eff_room {:?}",
+                line.bounds,
+                eff_right
+            );
+            assert!(
+                !line
+                    .bounds
+                    .intersects_segment(GridPoint::new(12, 7), GridPoint::new(12, 13)),
+                "{label_desc}: line {:?} must clear vertical wire at x=12",
+                line.bounds
+            );
+            if label_desc == "wire_and_supply" {
+                let ox = line.bounds.max_x.min(side_supply_bounds.max_x)
+                    - line.bounds.min_x.max(side_supply_bounds.min_x);
+                let oy = line.bounds.max_y.min(side_supply_bounds.max_y)
+                    - line.bounds.min_y.max(side_supply_bounds.min_y);
+                assert!(
+                    ox <= 1e-9 || oy <= 1e-9,
+                    "{label_desc}: line {:?} must clear supply label {:?}",
+                    line.bounds,
+                    side_supply_bounds
+                );
+            }
+        }
+    }
+
+    // End-to-end scene with a vertical wire at `x = 12` running through `R1`'s
+    // side room (both without and with `vdd_analog_domain_rail_x` at `(8, 11)`).
+    let mut r_wire12 = dev("R1", DeviceKind::Resistor, (10, 10));
+    r_wire12.device_class = "poly_high".into();
+    r_wire12.size_text = "L=10µ".into();
+    let mut r_bot = dev("R2", DeviceKind::Resistor, (8, 17));
+    r_bot.device_class = "poly_high".into();
+    r_bot.size_text = "L=10µ".into();
+    let wire12_scene = SceneInput {
+        module: "res_side_vert_wire12".into(),
+        ports: vec![
+            port("inp", PortDirection::Input, PortRole::Signal, None),
+            port("out", PortDirection::Output, PortRole::Signal, None),
+            port(
+                "vdd_analog_domain_rail_x",
+                PortDirection::Inout,
+                PortRole::Supply,
+                None,
+            ),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![r_wire12, r_bot],
+        wires: vec![
+            wire(
+                "out",
+                vec![
+                    pin("R1", "b"),
+                    WireStep::Track(Track::Y(13)),
+                    WireStep::Track(Track::X(12)),
+                    pt(12, 7),
+                ],
+            ),
+            wire("vdd_analog_domain_rail_x", vec![pin("R2", "a"), pt(8, 11)]),
+        ],
+        labels: vec![
+            pin_label("inp", "R1", "a"),
+            pt_label("out", (12, 7), Some(Direction::Up)),
+            pin_label("vss", "R1", "body"),
+            pt_label("vdd_analog_domain_rail_x", (8, 11), None),
+            pin_label("vss", "R2", "b"),
+            pin_label("vss", "R2", "body"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let wire12_resolved = resolve(&wire12_scene).expect("res_side_vert_wire12 resolves");
+    assert_eq!(
+        wire12_resolved.scene.parts[0].symbol_id,
+        "device:resistor_2t"
+    );
+    assert!(
+        !wire12_resolved.scene.notes.iter().any(|n| matches!(
+            n.kind.as_known(),
+            Some(StyleNoteKind::TEXT_OVER_WIRE | StyleNoteKind::TEXT_OVERFLOW)
+        )),
+        "vertical wire at x=12 through resistor_2t side room must not emit TEXT_OVER_WIRE or TEXT_OVERFLOW: {:?}",
+        wire12_resolved.scene.notes
+    );
+
+    // Tight side-room gap between a vertical wire at `x = 12` and outer wall
+    // `x = 15.0` with 11-char `"L=10.5µ ×12"` (`2.97` wide): fixed `12.10` and
+    // `12.15` offsets overflow `15.0`, whereas gap-centered `12.015` fits
+    // `[12.015, 14.985]` cleanly (both without and with `vdd_analog_domain_rail_x`
+    // at `(8, 11)`), and symmetrically for `flip = true` (`x = 8` wire in left
+    // room `5..9`).
+    let tight_lines = &["R1", "poly_high", "L=10.5µ ×12"];
+    for (desc, obs) in [
+        ("tight_right_wire_only", vec![vert_wire_12]),
+        (
+            "tight_right_wire_and_supply",
+            vec![vert_wire_12, side_wire_supply[0]],
+        ),
+    ] {
+        let placed = crate::layout_part_text_for_symbol(
+            "device:resistor_2t",
+            v_box,
+            r_room,
+            tight_lines,
+            &obs,
+        );
+        assert_eq!(placed.len(), 3);
+        for line in &placed {
+            assert!(
+                line.bounds.min_x >= eff_right.min_x - 1e-9
+                    && line.bounds.max_x <= eff_right.max_x + 1e-9
+                    && line.bounds.min_y >= eff_right.min_y - 1e-9
+                    && line.bounds.max_y <= eff_right.max_y + 1e-9,
+                "{desc}: line {:?} overflows eff_room {:?}",
+                line.bounds,
+                eff_right
+            );
+            assert!(
+                !line
+                    .bounds
+                    .intersects_segment(GridPoint::new(12, 7), GridPoint::new(12, 13)),
+                "{desc}: line {:?} must clear vertical wire at x=12",
+                line.bounds
+            );
+            if desc == "tight_right_wire_and_supply" {
+                let ox = line.bounds.max_x.min(side_supply_bounds.max_x)
+                    - line.bounds.min_x.max(side_supply_bounds.min_x);
+                let oy = line.bounds.max_y.min(side_supply_bounds.max_y)
+                    - line.bounds.min_y.max(side_supply_bounds.min_y);
+                assert!(
+                    ox <= 1e-9 || oy <= 1e-9,
+                    "{desc}: line {:?} must clear supply label {:?}",
+                    line.bounds,
+                    side_supply_bounds
+                );
+            }
+        }
+    }
+
+    // End-to-end check on `"L=10.5µ ×12"` (both right-facing and `flip = true`
+    // left-facing with wire at `x = 8` and supply at `(12, 11)`).
+    let mut tight_wire12_scene = wire12_scene.clone();
+    tight_wire12_scene.parts[0].size_text = "L=10.5µ ×12".into();
+    let tight_wire12_res = resolve(&tight_wire12_scene).expect("tight right wire12 scene resolves");
+    assert!(
+        !tight_wire12_res.scene.notes.iter().any(|n| matches!(
+            n.kind.as_known(),
+            Some(StyleNoteKind::TEXT_OVER_WIRE | StyleNoteKind::TEXT_OVERFLOW)
+        )),
+        "tight 11-char size beside wire x=12 must not emit TEXT_OVER_WIRE or TEXT_OVERFLOW: {:?}",
+        tight_wire12_res.scene.notes
+    );
+
+    let eff_left = crate::part_text_room_for_symbol("device:resistor_2t", v_box, l_room);
+    let vert_wire_8 = wire_seg((8, 7), (8, 13));
+    let right_side_supply = crate::PartPinLabel {
+        at: GridPoint::new(12, 11),
+        pin_dir: None,
+        side: Some(Direction::Up),
+        kind: crate::scene_proto::LabelKind::SUPPLY,
+        text_len: "vdd_analog_domain_rail_x".chars().count(),
+        elbow: false,
+        own_pin: false,
+        wire_end: None,
+    };
+    let right_supply_bounds = crate::layout_label(
+        GridPoint::new(12, 11),
+        "vdd_analog_domain_rail_x",
+        crate::scene_proto::LabelKind::SUPPLY,
+        Direction::Up,
+        None,
+        false,
+    )
+    .bounds;
+    for (desc, obs) in [
+        ("tight_left_wire_only", vec![vert_wire_8]),
+        (
+            "tight_left_wire_and_supply",
+            vec![vert_wire_8, right_side_supply],
+        ),
+    ] {
+        let placed = crate::layout_part_text_for_symbol(
+            "device:resistor_2t",
+            v_box,
+            l_room,
+            tight_lines,
+            &obs,
+        );
+        assert_eq!(placed.len(), 3);
+        for line in &placed {
+            assert!(
+                line.bounds.min_x >= eff_left.min_x - 1e-9
+                    && line.bounds.max_x <= eff_left.max_x + 1e-9
+                    && line.bounds.min_y >= eff_left.min_y - 1e-9
+                    && line.bounds.max_y <= eff_left.max_y + 1e-9,
+                "{desc}: line {:?} overflows eff_room {:?}",
+                line.bounds,
+                eff_left
+            );
+            assert!(
+                !line
+                    .bounds
+                    .intersects_segment(GridPoint::new(8, 7), GridPoint::new(8, 13)),
+                "{desc}: line {:?} must clear vertical wire at x=8",
+                line.bounds
+            );
+            if desc == "tight_left_wire_and_supply" {
+                let ox = line.bounds.max_x.min(right_supply_bounds.max_x)
+                    - line.bounds.min_x.max(right_supply_bounds.min_x);
+                let oy = line.bounds.max_y.min(right_supply_bounds.max_y)
+                    - line.bounds.min_y.max(right_supply_bounds.min_y);
+                assert!(
+                    ox <= 1e-9 || oy <= 1e-9,
+                    "{desc}: line {:?} must clear supply label {:?}",
+                    line.bounds,
+                    right_supply_bounds
+                );
+            }
+        }
+    }
+
+    let mut r_left = dev("R1", DeviceKind::Resistor, (10, 10));
+    r_left.flip = true;
+    r_left.device_class = "poly_high".into();
+    r_left.size_text = "L=10.5µ ×12".into();
+    let mut r_right_feed = dev("R2", DeviceKind::Resistor, (12, 17));
+    r_right_feed.device_class = "poly_high".into();
+    r_right_feed.size_text = "L=10µ".into();
+    let tight_left_scene = SceneInput {
+        module: "res_left_tight_wire8".into(),
+        ports: vec![
+            port("inp", PortDirection::Input, PortRole::Signal, None),
+            port("out", PortDirection::Output, PortRole::Signal, None),
+            port(
+                "vdd_analog_domain_rail_x",
+                PortDirection::Inout,
+                PortRole::Supply,
+                None,
+            ),
+            port("vss", PortDirection::Inout, PortRole::Ground, None),
+        ],
+        parts: vec![r_left, r_right_feed],
+        wires: vec![
+            wire(
+                "out",
+                vec![
+                    pin("R1", "b"),
+                    WireStep::Track(Track::Y(13)),
+                    WireStep::Track(Track::X(8)),
+                    pt(8, 7),
+                ],
+            ),
+            wire("vdd_analog_domain_rail_x", vec![pin("R2", "a"), pt(12, 11)]),
+        ],
+        labels: vec![
+            pin_label("inp", "R1", "a"),
+            pt_label("out", (8, 7), Some(Direction::Up)),
+            pin_label("vss", "R1", "body"),
+            pt_label("vdd_analog_domain_rail_x", (12, 11), None),
+            pin_label("vss", "R2", "b"),
+            pin_label("vss", "R2", "body"),
+        ],
+        check_nets_rule: true,
+        ..Default::default()
+    };
+    let tight_left_res = resolve(&tight_left_scene).expect("tight left wire8 scene resolves");
+    assert_eq!(
+        tight_left_res.scene.parts[0].symbol_id,
+        "device:resistor_2t"
+    );
+    assert!(
+        !tight_left_res.scene.notes.iter().any(|n| matches!(
+            n.kind.as_known(),
+            Some(StyleNoteKind::TEXT_OVER_WIRE | StyleNoteKind::TEXT_OVERFLOW)
+        )),
+        "flip=true tight 11-char size beside wire x=8 must not emit TEXT_OVER_WIRE or TEXT_OVERFLOW: {:?}",
+        tight_left_res.scene.notes
     );
 }

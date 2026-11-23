@@ -18,7 +18,13 @@ geometry `.schi` files.
   sizes, specialty device classes, and child module names are smaller muted
   gray; pin labels are smaller regular gray. Stacked part text lines step by
   `0.58` grid steps (`0.56` when sharing a side room with a bulk elbow), with
-  `0.28` grid-step padding from the symbol edge and a deterministic `0.27`
+  `0.28` grid-step padding from the symbol edge in standard side rooms and
+  `0.48` grid-step target clearance in standard above/below rooms (or a uniform
+  `0.35` grid-step default clearance for the provisional text box from the
+  artwork extent on the 7 built-in 2-terminal passive and ideal-source symbols
+  with no side pin, where obstacle avoidance may move text either further away
+  or closer — down to `0.20` grid steps on inset narrow passives — when clearing
+  wires, crossing bridges, or nearby labels) and a deterministic `0.27`
   grid-step width per character for overflow checks.
 - **Centered bold MOSFET and BJT arrows.** Both `nmos` and `pmos` place their
   filled source arrowhead symmetrically centered on the horizontal source arm
@@ -308,4 +314,4 @@ style notes on every schematic:
 | `REDUNDANT_TRACK` | One or more intermediate `x(n)`/`y(n)` tracks on a wire can be dropped while still passing every check. | Remove unnecessary jog tracks (let 2-step wires auto-bend). |
 | `FOUR_WAY_JUNCTION` | Four incident branches of one net meet at a single junction dot (`degree >= 4`, including three wire branches meeting a pin stem). | Offset one branch by ≥ 1 grid step into two clean 3-way T-junctions. |
 | `TEXT_OVER_WIRE` | Any part annotation line or visible net/supply/ground label overlaps a wire segment or an upward wire crossing bridge. | Shift the wire, flip the label `side`, or widen row/column spacing. |
-| `TEXT_OVERFLOW` | A part annotation line exceeds its `text_room` width (`> 10` chars in a 3-step implicit-bulk room or `> 13` chars in a 4-step room) or height. | Shorten part names, rely on bare-µm sizing, or adjust instance box size. |
+| `TEXT_OVERFLOW` | A part annotation line's placed bounds (from its resolved anchor at `0.27` grid steps per character) extend outside its effective `text_room` (for example: `> 10` chars in a 3-step implicit-bulk side room, `> 13` in a standard 4-step side room, `> 14` in a centered 4-step above/below room or beside a vertical capacitor / ideal source, and `> 15` beside a vertical 2-terminal resistor where the default anchor at `+0.80` leaves `4.20` steps to the outer edge at `+5.00`, even though total effective width is `4.35`). | Shorten part names, rely on bare-µm sizing, or adjust instance box size. |

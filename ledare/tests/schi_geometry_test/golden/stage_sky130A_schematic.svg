@@ -71,9 +71,9 @@
       <g class="pin-target" data-pin="R1.a" data-net="vdd"><circle class="pin-hit" cx="200" cy="80" r="4"/><title>R1.a (net: vdd)</title></g>
       <g class="pin-target" data-pin="R1.b" data-net="vout"><circle class="pin-hit" cx="200" cy="160" r="4"/><title>R1.b (net: vout)</title></g>
       <g class="pin-target" data-pin="R1.body" data-net="vss"><circle class="pin-hit" cx="200" cy="120" r="4"/><title>R1.body (net: vss)</title></g>
-      <text class="part-name ta-start" x="225.6" y="108.4" dy="0.35em">R1</text>
-      <text class="part-class ta-start" x="225.6" y="120" dy="0.35em">poly_high</text>
-      <text class="part-size ta-start" x="225.6" y="131.6" dy="0.35em">L=10µ</text>
+      <text class="part-name ta-start" x="216" y="108.4" dy="0.35em">R1</text>
+      <text class="part-class ta-start" x="216" y="120" dy="0.35em">poly_high</text>
+      <text class="part-size ta-start" x="216" y="131.6" dy="0.35em">L=10µ</text>
     </g>
   </g>
   <g class="labels">
