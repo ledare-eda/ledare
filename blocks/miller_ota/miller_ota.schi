@@ -1,62 +1,87 @@
 schematic(
     ports = [
-        inp("inp", edge = "top"),
-        inp("inn", edge = "top"),
-        out("out"),
-        bias("ibias", edge = "top"),
+        inp("inp", edge = "top", at = (28, 18)),
+        inp("inn", edge = "top", at = (12, 18)),
+        out("out", at = (52, 18)),
+        bias("ibias", edge = "top", at = (8, 14)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-         [vdd]                     [vdd]                     [vdd]
-           |                         |                         |
-           s                         s                         s
- [ibias]--gM8b---[vdd]     [ibias]--gM5b---[vdd]     [ibias]--gM7b---[vdd]
-           d                         d                         d
-           |                         |                         |
-        [ibias]                   [tail]                     [out]
-
-
-                [tail]                      [tail]
-                  |                           |
-                  s                           s
-        [inn]---gM1b---[vdd]       [vdd]---bM2g---[inp]
-                  d                           d
-                  |                           |
-                  *------[x]                  *------[y]
-                  |                           |
-                  d                           d
-         [x]----gM3b---[vss]       [vss]---bM4g---[x]
-                  s                           s
-                  |                           |
-                [vss]                       [vss]
-
-
-                [out]                      [vss]
-                  |                          |
-                  d                          body
-         [y]----gM6b---[vss]       [y]------aRZb------[n]------aCCb------[out]
-                  s
-                  |
-                [vss]
-""",
+    symbol = triangle(
+        left = ["inp", "inn"],
+        right = ["out"],
+        top = ["vdd"],
+        bottom = ["ibias", "vss"],
+        names = {"inp": "+", "inn": "−", "out": ""},
+    ),
     parts = {
-        "M1": pmos("core", size = p().input),
-        "M2": pmos("core", size = p().input),
-        "M3": nmos("core", size = p().load),
-        "M4": nmos("core", size = p().load),
-        "M5": pmos("core", size = p().bias, copies = p().tail_ratio),
-        "M6": nmos("core", size = p().driver),
-        "M7": pmos("core", size = p().bias, copies = p().source_ratio),
-        "M8": pmos("core", size = p().bias),
+        "M1": pmos("core", size = p().input, at = (16, 18)),
+        "M2": pmos("core", size = p().input, at = (24, 18), flip = True),
+        "M3": nmos("core", size = p().load, at = (16, 26), flip = True),
+        "M4": nmos("core", size = p().load, at = (24, 26)),
+        "M5": pmos("core", size = p().bias, copies = p().tail_ratio, at = (20, 8)),
+        "M6": nmos("core", size = p().driver, at = (48, 26)),
+        "M7": pmos("core", size = p().bias, copies = p().source_ratio, at = (48, 8)),
+        "M8": pmos("core", size = p().bias, at = (8, 8), flip = True),
         "RZ": resistor(
             "poly_high",
             l = p().rz_length,
             w = p().rz_width,
             multiplier = p().rz_multiplier,
+            at = (34, 20),
+            flip = True,
+            turn = 180,
         ),
-        "CC": capacitor("mim", w = p().cc_width, l = p().cc_length),
+        "CC": capacitor(
+            "mim",
+            w = p().cc_width,
+            l = p().cc_length,
+            at = (42, 16),
+            flip = True,
+            turn = 90,
+        ),
     },
+    wires = [
+        wire("vdd", ["M8.s", y(4), "M7.s"]),
+        wire("vdd", ["M5.s", y(4)]),
+        wire("ibias", ["M8.d", port("ibias")]),
+        wire("ibias", ["M8.g", "M5.g"]),
+        wire("ibias", [(8, 12), x(44), "M7.g"]),
+        wire("ibias", [(14, 12), y(8)]),
+        wire("tail", ["M1.s", y(14), "M2.s"]),
+        wire("tail", ["M5.d", y(14)]),
+        wire("inn", [port("inn"), "M1.g"]),
+        wire("inp", ["M2.g", port("inp")]),
+        wire("x", ["M1.d", "M3.d"]),
+        wire("x", ["M3.g", "M4.g"]),
+        wire("x", [(16, 22), x(20), y(26)]),
+        wire("y", ["M2.d", "M4.d"]),
+        wire("y", [(24, 22), x(30), "M6.g"]),
+        wire("y", ["RZ.a", y(26)]),
+        wire("n", ["RZ.b", "CC.a"]),
+        wire("out", ["M7.d", "M6.d"]),
+        wire("out", ["CC.b", x(48)]),
+        wire("out", [(48, 18), port("out")]),
+        wire("vss", ["M3.s", y(30), "M6.s"]),
+        wire("vss", ["M4.s", y(30)]),
+    ],
+    labels = [
+        label("tail", at = (18, 14), side = "top"),
+        label("x", at = (18, 22), side = "top"),
+        label("y", at = (28, 22), side = "top"),
+        label("n", at = (37, 16), side = "top"),
+        label("vdd", at = (28, 4)),
+        label("vdd", at = "M8.b"),
+        label("vdd", at = "M5.b"),
+        label("vdd", at = "M7.b"),
+        label("vdd", at = "M1.b"),
+        label("vdd", at = "M2.b"),
+        label("vss", at = "M3.b"),
+        label("vss", at = "M4.b"),
+        label("vss", at = "M6.b"),
+        label("vss", at = "RZ.body"),
+        label("vss", at = (32, 30)),
+    ],
     intents = [
         mirrored("M1", "M2"),
         mirrored("M3", "M4"),
