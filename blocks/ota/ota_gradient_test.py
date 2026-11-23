@@ -7,16 +7,18 @@ The spec's gradient test (ota_low_offset.spec), run in process as a sweep
 runs it (ledare/spec/data_run.py), measures both before layout, on the
 schematic written a finger at a time at its fingers' places in the
 low-offset cell, which its layout action drew from its stick diagram
-(ota_low_offset.stk). The figures depend only on where each member's fingers are, so the
-plain pair is that cell's fingers with each of the pair's and the load's
-given to the member on its side of the axis (`_plain`): M1 and M3 left,
-M2 and M4 right, as `M1 | M2` under `M3 | M4` draws them. The quads'
-members' centroids are at one place, the pair's and the load's alike, so
-what is left of their figures is the solver's noise, which moves with
-any change of the fingers' places (0.029 to 0.095 um of threshold on
-gf180mcuD before layout, as step 8c moved the rows): it is held under an
-absolute ceiling, a tenth of what the plain pair gives at least, rather
-than as a ratio to the plain pair's, which the noise would set. The plain
+(ota_low_offset.stk). The figures depend only on where each member's
+fingers are, so the plain pair is that cell's fingers with each of the
+pair's and the load's given to the member on its side of the axis
+(`_plain`): M1 and M3 left, M2 and M4 right, as `M1 | M2` under `M3 | M4`
+draws them. The quads' members' centroids are at one place, the pair's and
+the load's alike, so what is left of their figures is small, which the
+operating points under a gradient converge far below
+(ledare/sim/tolerances.py): it is held under an absolute ceiling, a tenth
+of what the plain pair gives at least. Until they converged so, the quads' figures were
+the solver's error, which moved with any change of the fingers' places and
+differed between machines, and took sky130A's current factor over the
+ceiling on macOS alone (decisions/netlists_and_simulation.md). The plain
 pair's pair's and load's centroids are ten micrometres apart or more, so
 its figures are at least those of centroids that far apart. Whether the
 plain pair also fails the spec's limits depends on the gradient that the
@@ -53,16 +55,16 @@ _SPEC = "_main/blocks/ota/ota_low_offset_data_spec.binpb"
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on
-# either PDK (11.7 and 69.6 um, 14.2 and 41.3 uV per %/mm), with its
+# either PDK (11.8 and 69.6 um, 14.3 and 41.3 uV per %/mm), with its
 # pair's centroids 10.1 and 42.2 um apart.
 _PLAIN_AT_LEAST = {
     "offset_per_threshold_gradient": 5e-6,
     "offset_per_current_factor_gradient": 5e-6,
 }
-# The most that the quads' figures are, by label, the solver's noise with
-# their centroids at one place: a tenth of the plain pair's least, nearly
-# four times the most that either PDK gives (0.095 um and 0.127 uV per %/mm
-# on gf180mcuD, 0.085 um and 0.044 uV per %/mm on sky130A, before layout).
+# The most that the quads' figures are, by label, with their centroids at
+# one place: a tenth of the plain pair's least, nearly four times the most
+# that either PDK gives (0.027 um and 0.128 uV per %/mm on gf180mcuD, 0.053
+# um and 0.037 uV per %/mm on sky130A, before layout).
 _QUADS_AT_MOST = {
     "offset_per_threshold_gradient": 0.5e-6,
     "offset_per_current_factor_gradient": 0.5e-6,

@@ -58,7 +58,12 @@ from ledare.sim import (
 )
 from ledare.sim.gradient import Gradient, Place
 from ledare.sim.mismatch import SIGN, Dealer, Estimated, Unit
-from ledare.sim.tolerances import DEFAULT_RELTOL_OPTION, STATIC_RELTOL_OPTION
+from ledare.sim.tolerances import (
+    DEFAULT_RELTOL_OPTION,
+    DEFAULT_VNTOL_OPTION,
+    GRADIENT_STATIC_OPTIONS,
+    STATIC_RELTOL_OPTION,
+)
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -296,6 +301,24 @@ class Analysis(Protocol):
     def plot_prefix(self) -> str: ...
 
     def command(self) -> str: ...
+
+
+def _converged(command: str) -> str:
+    """`command`, an `Op`'s or a `Dc`'s, under a gradient (`_Simulator._deck`):
+    at GRADIENT_STATIC_OPTIONS in place of its reltol, and then the default
+    vntol again, which ngspice keeps across analyses and the requests of a
+    session, so that no command after it sees the gradient's, in its deck or
+    in a session that simulates another request after it."""
+    prefix = f"{STATIC_RELTOL_OPTION}\n"
+    if not command.startswith(prefix):
+        raise SimulationError(
+            f"a static analysis's command starts with {STATIC_RELTOL_OPTION!r}: "
+            f"{command!r}"
+        )
+    return (
+        f"{GRADIENT_STATIC_OPTIONS}\n{command.removeprefix(prefix)}\n"
+        f"{DEFAULT_VNTOL_OPTION}"
+    )
 
 
 @dataclass(frozen=True)
@@ -879,7 +902,12 @@ class _Simulator:
                 lines.append("destroy all")
                 if isinstance(analysis, Op):
                     lines.extend(_source_commands(bench, analysis.sources))
-                lines.append(analysis.command())
+                command = analysis.command()
+                # Under a gradient, `Op` and `Dc` converge far below the
+                # difference that a gradient's figure is (tolerances.py).
+                if self.gradient is not None and isinstance(analysis, (Op, Dc)):
+                    command = _converged(command)
+                lines.append(command)
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
             if shares and seed:
                 # The seed's own lines end here: its read-back, which reads

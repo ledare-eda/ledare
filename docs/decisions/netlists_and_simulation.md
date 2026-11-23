@@ -671,20 +671,41 @@ does, and a block declines or overrides an estimate, not a PDK's figure); an
 estimate that rests on the Xyce figure, the same PDK's figure (decision 1's (b),
 which the user didn't take).
 
-**Every deck selects the KLU solver, and each analysis its tolerance.** ngspice
-is built with KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is
-still its default, and on SKY130's extracted netlists KLU takes a third of
-SPARSE's time or less (!231). At ngspice's default relative tolerance,
-`reltol=1e-3`, KLU gives SPARSE's transients and AC responses, but its operating
-points stop short of SPARSE's accuracy where a figure is a difference of
-microvolts: `ota_gradient_test`'s plain pair's offset per current-factor
-gradient doubled on sky130A, and the quads', the low-offset OTA's own, rose from
-0.04 to 73 µV per %/mm. So `Op` analyses and DC sweeps run at `reltol=1e-6`,
-where KLU gives SPARSE's figures in about the time that it takes at the default,
-the plain pair's to three digits, and AC and transient analyses at the default,
-their own operating points included. The quads' figures, a thousandth of the
-plain pair's and less, are at the solvers' numerical noise, and differ between
-them at any tolerance. The deck says `.options klu` after its title, which
+**Every deck selects the KLU solver, and each analysis its tolerance, which an
+`Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with
+KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is still its
+default, and on SKY130's extracted netlists KLU takes a third of SPARSE's time
+or less (!231). At ngspice's default relative tolerance, `reltol=1e-3`, KLU
+gives SPARSE's transients and AC responses, but its operating points stop short
+of SPARSE's accuracy where a figure is a difference of microvolts:
+`ota_gradient_test`'s plain pair's offset per current-factor gradient doubled on
+sky130A, and the quads', the low-offset OTA's own, rose from 0.04 to 73 µV per
+%/mm. So `Op` analyses and DC sweeps run at `reltol=1e-6`, where KLU gives
+SPARSE's figures in about the time that it takes at the default, the plain
+pair's to three digits, and AC and transient analyses at the default, their own
+operating points included. Under a gradient, `Op` and `Dc` run at `reltol=1e-9`
+and `vntol=1e-12`, by the user's decision of 2026-11-23: at `reltol=1e-6` and
+ngspice's default `vntol`, 1 µV, KLU's operating points still stop up to a
+microvolt short, and a gradient's figure is the difference of two cases'
+operating points, which the quads cancel to tens of nanovolts, so that the
+quads' figures were that error, which the last bits of ngspice's arithmetic
+draw. From decks the same to the bit, sky130A's current-factor figure before
+layout was 0.72 µV per %/mm on macOS (arm64, whose compiler fuses multiplies and
+adds) and 0.037 on Linux, and one ulp of the input moved the Mac's to 0.57:
+`ota_gradient_test`'s ceiling, 0.5, failed on one machine and not the other.
+Tightening either tolerance alone leaves the error; with both, KLU's figures are
+SPARSE's within 0.0002 µV per %/mm, and the two machines' within 0.0003 (0.0375
+on macOS, 0.0372 on Linux), at no cost that a session shows: the low-offset
+OTA's and the current DAC's gradient sessions after layout took 2.3 to 5.6 s on
+sky130A, and 0.06 s on gf180mcuD, at either tolerance. Each such `Op` and `Dc`
+restores the default `vntol` after itself, as ngspice keeps it across analyses
+and across the requests that a session simulates: a gradient that shifts no
+finger, a current factor's along x with every finger at x=0, leaves the netlist
+as it is without one, so its deck shares its lines with decks without a
+gradient, which a session may simulate after it (a test of simulator.py
+simulates such a session). Every other analysis is as it was. No check that
+holds a value within its analysis's tolerance (signoff/holding.py) simulates
+under a gradient. The deck says `.options klu` after its title, which
 `mc_source` reads again with the circuit; each analysis's command says
 `option reltol=...` first, as ngspice keeps it across analyses, as a transient
 says its method (next entry). A `Noise` analysis runs on SPARSE and restores KLU
@@ -692,13 +713,24 @@ says its method (next entry). A `Noise` analysis runs on SPARSE and restores KLU
 refuses noise simulation with KLU (entry below). A test checks that ngspice
 reports KLU as its solver, as it ignores an option that it doesn't know, and
 SPARSE for `Noise` followed by KLU for an analysis after it. *Rejected:* KLU at
-the default tolerance throughout (above); `reltol=1e-6` throughout (it bounds a
-transient's error per step too, and moved transients' figures well beyond the
-solvers' difference, the same with SPARSE: the mirror bank's settling after
-layout to 1 % from 53 to 71 ns on gf180mcuD, failing its test that a finer step
-changes it by under 0.5 %); selecting KLU in the PDKs' `.spiceinit` (the matrix
-solver is no PDK's choice, and every deck, with a PDK or without, is simulated
-alike).
+the default tolerance throughout (above); the gradient's tolerances for every
+`Op` and `Dc` (every static solver action would rerun, the sign-off checks'
+tolerances, which read the `Op`'s, would move, and its cost on extracted
+netlists, as the low-offset OTA's DC sweeps of over 900 s, is unmeasured);
+SPARSE under a gradient (KLU's speed on extracted netlists, above); restoring
+`vntol` before each other analysis of a deck under a gradient (a request without
+a gradient that a session simulates after it kept the gradient's, which changed
+73 of 201 operating points' bits, found in review); a higher ceiling in
+`ota_gradient_test` (the error reaches the plain pair's own figures, so that no
+ceiling would tell them apart); ngspice the same to the bit on every machine
+(fused multiply-adds turned off left the Mac's figures apart from Linux's, its
+libm being Apple's, and any change of a deck would draw another error);
+`reltol=1e-6` throughout (it bounds a transient's error per step too, and moved
+transients' figures well beyond the solvers' difference, the same with SPARSE:
+the mirror bank's settling after layout to 1 % from 53 to 71 ns on gf180mcuD,
+failing its test that a finer step changes it by under 0.5 %); selecting KLU in
+the PDKs' `.spiceinit` (the matrix solver is no PDK's choice, and every deck,
+with a PDK or without, is simulated alike).
 
 **A `Noise` analysis writes its spectra plot alone, saves the four noise vectors
 only in decks that run it, and simulates alone.**
