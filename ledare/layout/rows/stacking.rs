@@ -34,13 +34,15 @@
 //! stacks among the rows by the rules between its shapes and theirs,
 //! implants and wells included, on every layer that has a rule, as above,
 //! and by its drawing's own clearance (`passives::Drawing::clearance`): the
-//! largest space that a resistor row's markers ask, or a capacitor's bottom
-//! plate's from other metal of its layer. Every other row's shapes, its
-//! implant and its well among them, keep that from the drawing's bounding
-//! box. Two passive rows keep the larger of their clearances between their
-//! bounding boxes. It ends the runs of rows of one implant and of rows in a
-//! well, as a row of another implant does, so that the rows' implants and
-//! wells reach past their diffusion only by their own enclosures there.
+//! largest space that a resistor row's markers ask, which every other
+//! row's shapes, its implant and its well among them, keep from the
+//! drawing's bounding box; or a capacitor's bottom plate's space from other
+//! metal of its layer, which the other row's shapes on that layer keep from
+//! it, as the lowering keeps it from the row's bound, its top plates kept
+//! from the layers that they must not straddle. Two passive rows keep each
+//! one's clearance so. It ends the runs of rows of one implant and of rows
+//! in a well, as a row of another implant does, so that the rows' implants
+//! and wells reach past their diffusion only by their own enclosures there.
 //!
 //! A row of cells ([`Cells`], rows/instances.rs) ends those runs alike, and
 //! stacks by the rules between its cells' shapes and the other rows' where
@@ -1252,9 +1254,10 @@ fn tap_array_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
 /// or taps' implant and well as far as they reach past its diffusion
 /// ([`reaching`]), on every layer that has a rule, but none between the
 /// PDK's fill exclusions where `merged`, two passive rows of one
-/// `exclude_fill`, whose exclusions the layout merges; and the passive
-/// rows' clearances, which the other's shapes keep from their bounding
-/// boxes.
+/// `exclude_fill`, whose exclusions the layout merges; a MIM capacitor's
+/// top plates kept from the layers that they must not straddle
+/// ([`plates_clear`]); and the passive rows' clearances, which the other's
+/// shapes that each holds keep from its bounding box ([`drawings_clear`]).
 fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>, merged: bool) -> Result<i64> {
     let (lower, upper) = (
         stacked_shapes(tech, a, None)?,
@@ -1269,7 +1272,48 @@ fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>, merged: bool) -> Result<i64> {
         Ok(spacing::layer_space(tech, la, lb)?)
     };
     let gap = rules_gap(tech, &lower, a_top, &upper, b_bottom, &space)?;
-    drawings_clear(gap, a, b, &lower, &upper)
+    let gap = plates_clear(tech, gap, (a_top, b_bottom), &lower, &upper);
+    drawings_clear(tech, gap, a, b, &lower, &upper)
+}
+
+/// `gap`, between rows whose envelopes end at `lower_top` and
+/// `upper_bottom`, of shapes `lower` and `upper` as [`stacked_shapes`]
+/// reads them, wide enough that no shape of either on a layer that a MIM
+/// capacitor's top plate of the other must not straddle
+/// (`CapacitorLayout.no_straddle`, sky130A's capm.10) reaches under the
+/// plate: they meet at most, as the plate's projection onto those layers
+/// keeps them in a row of cells' seam and between frames
+/// (`spacing::plate_obstacles`), each layer's highest or lowest edge
+/// wherever it is across.
+fn plates_clear(
+    tech: &Tech,
+    gap: i64,
+    (lower_top, upper_bottom): (i64, i64),
+    lower: &[Shape],
+    upper: &[Shape],
+) -> i64 {
+    let edge = |shapes: &[Shape], layer: &str, highest: bool| {
+        let on = shapes.iter().filter(|s| s.layer == layer);
+        if highest {
+            on.map(|s| s.rect.y1).max()
+        } else {
+            on.map(|s| s.rect.y0).min()
+        }
+    };
+    let mut gap = gap;
+    // The upper row's plates over the lower row's shapes, and the lower
+    // row's under the upper's.
+    for plate in spacing::plate_obstacles(tech, &spacing_shapes(upper)) {
+        if let Some(highest) = edge(lower, plate.layer, true) {
+            gap = gap.max((highest - lower_top) - (plate.rect.y0 - upper_bottom));
+        }
+    }
+    for plate in spacing::plate_obstacles(tech, &spacing_shapes(lower)) {
+        if let Some(lowest) = edge(upper, plate.layer, false) {
+            gap = gap.max((plate.rect.y1 - lower_top) - (lowest - upper_bottom));
+        }
+    }
+    gap
 }
 
 /// The least gap between row `a` and row `b` above it, where one of them
@@ -1284,7 +1328,8 @@ fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>, merged: bool) -> Result<i64> {
 /// keep it at a seam ([`seams::clearance_above`]), the implant and well
 /// among them, but those parts; a row of transistors' or taps' implant and
 /// well kept out of a row of cells' box; and a passive row's drawing's
-/// clearance, which the other's shapes keep from its box. A gap below 0 is none: the
+/// clearance, which the other's shapes that it holds keep from its box
+/// ([`drawings_clear`]). A gap below 0 is none: the
 /// rows' envelopes, a row of cells' its cells' boxes, don't overlap. The
 /// arrays' reach between cuts is [`faced`]'s, where the rows stand.
 fn cells_gap(
@@ -1326,7 +1371,7 @@ fn cells_gap(
     if let (Of::Cells(_), Of::Row(_)) = (a, b) {
         gap = gap.max(b_bottom - least(upper.iter().map(|s| s.rect.y0))?);
     }
-    drawings_clear(gap, a, b, &lower, &upper)
+    drawings_clear(tech, gap, a, b, &lower, &upper)
 }
 
 /// Where `second` stands, moved right, or where `up`, up, from where it
@@ -1586,20 +1631,56 @@ fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
 
 /// `gap`, between row `a` and row `b` above it, of shapes `lower` and
 /// `upper` as [`stacked_shapes`] reads them, wide enough that a passive
-/// row's drawing's clearance stands between its box and the other's
-/// shapes.
-fn drawings_clear(gap: i64, a: Of<'_>, b: Of<'_>, lower: &[Shape], upper: &[Shape]) -> Result<i64> {
+/// row's drawing's clearance stands between its box and those of the
+/// other's shapes that it holds ([`held_layer`]): a MIM capacitor's those
+/// on its bottom plate's layer, a resistor's every one.
+fn drawings_clear(
+    tech: &Tech,
+    gap: i64,
+    a: Of<'_>,
+    b: Of<'_>,
+    lower: &[Shape],
+    upper: &[Shape],
+) -> Result<i64> {
     let (a_top, b_bottom) = (top(a)?, bottom(b)?);
+    let held = |d: &Drawing| {
+        let layer = held_layer(tech, d);
+        move |s: &&Shape| layer.is_none_or(|l| s.layer == l)
+    };
     let mut gap = gap;
     if let Of::Drawing(d) = b {
-        let highest = most(lower.iter().map(|s| s.rect.y1))?;
-        gap = gap.max(d.clearance - (a_top - highest));
+        let highest = lower.iter().filter(held(d)).map(|s| s.rect.y1).max();
+        if let Some(highest) = highest {
+            gap = gap.max(d.clearance - (a_top - highest));
+        }
     }
     if let Of::Drawing(d) = a {
-        let lowest = least(upper.iter().map(|s| s.rect.y0))?;
-        gap = gap.max(d.clearance - (lowest - b_bottom));
+        let lowest = upper.iter().filter(held(d)).map(|s| s.rect.y0).min();
+        if let Some(lowest) = lowest {
+            gap = gap.max(d.clearance - (lowest - b_bottom));
+        }
     }
     Ok(gap)
+}
+
+/// The one layer whose shapes keep passive row drawing `d`'s clearance
+/// from its box, where only one does: a MIM capacitor's bottom plate's,
+/// whose space from other metal of its layer the clearance is
+/// (`CapacitorLayout.space_nm`, MIMTM.1, capm.11), as the lowering holds it
+/// from a capacitor row's bound (`NativeRows.object_spaces`); the
+/// capacitor's top plate keeps the layers that it must not straddle
+/// ([`plates_clear`]), and its other layers keep the rules between them
+/// and the other row's. None for a resistor's, whose clearance, its
+/// markers' largest space, every shape of the other row keeps: the
+/// descriptors give no rules between the markers and other layers, which
+/// it stands for.
+fn held_layer<'a>(tech: &'a Tech, d: &Drawing) -> Option<&'a str> {
+    tech.pdk()
+        .layout
+        .capacitors
+        .iter()
+        .find(|rules| d.shapes.iter().any(|s| s.layer == rules.plate))
+        .map(|rules| rules.bottom.as_str())
 }
 
 /// A row's shapes, with its implant and, in a well, its well as far as they

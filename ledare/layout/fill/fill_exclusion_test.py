@@ -275,11 +275,12 @@ class DrawnTest(unittest.TestCase):
     def test_passive_rows(self) -> None:
         """A device of a passive row is stated by its row's shapes, among
         native rows routed from a graph kept as text
-        (testdata/capacitor_over.txtpb). The MIM capacitor's row stands 1.2
-        um over the resistor's, whose areas' fill exclusions DE.4 holds 20
-        um apart or merged, so the statement names both, and its area is
-        both rows' shapes; the resistor's alone would stand its exclusion
-        1.2 um from the capacitor's bottom plate's, which `finish` refuses."""
+        (testdata/capacitor_over.txtpb). The MIM capacitor's row stands the
+        resistor's clearance, 0.42 um, over the resistor's, whose areas'
+        fill exclusions DE.4 holds 20 um apart or merged, so the statement
+        names both, and its area is both rows' shapes; the resistor's alone
+        would stand its exclusion 0.835 um from the capacitor's bottom
+        plate's, which `finish` refuses."""
         layout = Layout(capacitor_case.over(GF), GF)
         native = capacitor_case.place(layout)
         layout.exclude_fill("RZ", why=WHY)
@@ -287,16 +288,19 @@ class DrawnTest(unittest.TestCase):
             layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
         )
         with self.assertRaisesRegex(
-            LayoutError, rf"{NDMY} .* face each other 1.2 um apart"
+            LayoutError, rf"{NDMY} .* face each other 0.835 um apart"
         ):
             layout.finish()
         layout = Layout(capacitor_case.over(GF), GF)
-        native = capacitor_case.place(layout)
+        capacitor_case.place(layout)
         layout.exclude_fill("RZ", "CC", why=WHY)
         graph_texts.drawn(
             layout, Path(__file__).parent / "testdata" / "capacitor_over.txtpb"
         )
         cell = layout.finish()
+        # The rows as drawn: the routing widens the gap between them.
+        native = layout.native_rows
+        assert native is not None
         owned = [s.rect for s, row in native.owners.items() if row in ("rz", "cc")]
         self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding(owned)])
         self.assertEqual(

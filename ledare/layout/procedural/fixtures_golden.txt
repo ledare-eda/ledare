@@ -3138,39 +3138,39 @@ rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
 rows:
-  row "top" offset 18340 envelope -2220 18330 2220 18710
-  row "loads" offset 17655 envelope -2220 16435 2220 18125
-  row "pair" offset 14795 envelope -2220 14325 2220 16015
-  row "tail" offset 12865 envelope -1200 12395 1200 14085
-  row "ground" offset 11820 envelope -2220 11810 2220 12190
-  row "divider" offset 8430 envelope -1460 6800 1460 11240
+  row "top" offset 17560 envelope -2220 17550 2220 17930
+  row "loads" offset 16875 envelope -2220 15655 2220 17345
+  row "pair" offset 14015 envelope -2220 13545 2220 15235
+  row "tail" offset 12085 envelope -1200 11615 1200 13305
+  row "ground" offset 11040 envelope -2220 11030 2220 11410
+  row "divider" offset 7650 envelope -1460 6020 1460 10460
   row "cap" offset 0 envelope -3560 -600 3100 5600
 pins:
-  top.rail vdd on m1 at -2220 18330 2220 18710
-  loads.outn.gate.0 outn on m1 at -1135 17815 -905 18075
-  loads.outp.gate.1 outp on m1 at 905 17815 1135 18075
-  loads.outn.sd.2 outn on m1 at -1135 16750 -905 17560
-  loads.outp.sd.3 outp on m1 at 905 16750 1135 17560
-  loads.vdd.sd.4 vdd on m1 at -2155 16750 -1925 17560
-  loads.vdd.sd.5 vdd on m1 at -115 16750 115 17560
-  loads.vdd.sd.6 vdd on m1 at 1925 16750 2155 17560
-  pair.inn.gate.0 inn on m1 at 905 14375 1135 14635
-  pair.inp.gate.1 inp on m1 at -1135 14375 -905 14635
-  pair.outn.sd.2 outn on m1 at -1135 14890 -905 15700
-  pair.outp.sd.3 outp on m1 at 905 14890 1135 15700
-  pair.tail.sd.4 tail on m1 at -2155 14890 -1925 15700
-  pair.tail.sd.5 tail on m1 at -115 14890 115 15700
-  pair.tail.sd.6 tail on m1 at 1925 14890 2155 15700
-  tail.bias.gate.0 bias on m1 at -115 12445 115 12705
-  tail.tail.sd.1 tail on m1 at -115 12960 115 13770
-  tail.vss.sd.2 vss on m1 at -1135 12960 -905 13770
-  tail.vss.sd.3 vss on m1 at 905 12960 1135 13770
-  ground.rail vss on m1 at -2220 11810 2220 12190
-  divider.R0.a vdd on m1 at -915 10570 -285 10950
-  divider.R0.b bias on m1 at -915 7910 -285 8290
-  divider.R1.a bias on m1 at 285 10570 915 10950
-  divider.R1.b vss on m1 at 285 7910 915 8290
-  divider.rail vss on m1 at -1300 6950 1300 7330
+  top.rail vdd on m1 at -2220 17550 2220 17930
+  loads.outn.gate.0 outn on m1 at -1135 17035 -905 17295
+  loads.outp.gate.1 outp on m1 at 905 17035 1135 17295
+  loads.outn.sd.2 outn on m1 at -1135 15970 -905 16780
+  loads.outp.sd.3 outp on m1 at 905 15970 1135 16780
+  loads.vdd.sd.4 vdd on m1 at -2155 15970 -1925 16780
+  loads.vdd.sd.5 vdd on m1 at -115 15970 115 16780
+  loads.vdd.sd.6 vdd on m1 at 1925 15970 2155 16780
+  pair.inn.gate.0 inn on m1 at 905 13595 1135 13855
+  pair.inp.gate.1 inp on m1 at -1135 13595 -905 13855
+  pair.outn.sd.2 outn on m1 at -1135 14110 -905 14920
+  pair.outp.sd.3 outp on m1 at 905 14110 1135 14920
+  pair.tail.sd.4 tail on m1 at -2155 14110 -1925 14920
+  pair.tail.sd.5 tail on m1 at -115 14110 115 14920
+  pair.tail.sd.6 tail on m1 at 1925 14110 2155 14920
+  tail.bias.gate.0 bias on m1 at -115 11665 115 11925
+  tail.tail.sd.1 tail on m1 at -115 12180 115 12990
+  tail.vss.sd.2 vss on m1 at -1135 12180 -905 12990
+  tail.vss.sd.3 vss on m1 at 905 12180 1135 12990
+  ground.rail vss on m1 at -2220 11030 2220 11410
+  divider.R0.a vdd on m1 at -915 9790 -285 10170
+  divider.R0.b bias on m1 at -915 7130 -285 7510
+  divider.R1.a bias on m1 at 285 9790 915 10170
+  divider.R1.b vss on m1 at 285 7130 915 7510
+  divider.rail vss on m1 at -1300 6170 1300 6550
   cap.C0.a bias on m5 at -2090 460 2090 4540
   cap.C0.b vss on m5 at -3250 -30 -2810 5030
 nodes:

@@ -3,7 +3,7 @@
 Run the actual case classes and their bucket bodies with synthetic chosen()
 results, replacing only class setup and the expensive constrained redraw. The
 real suite separately pins its 15 cases' active inventory in each baseline,
-as the pictures' choices_alone_sharding_test.py holds theirs: on Stick, 873
+as the pictures' choices_alone_sharding_test.py holds theirs: on Stick, 880
 choices, where the pictures' 459, as a frame's tracks are strict and leave
 its other orders open.
 """
@@ -31,7 +31,7 @@ Choice = tuple[str, tuple[str, ...], int | None]
 
 # The frames' bottom on sky130A, whose inventory has every kind, its rooms,
 # its open orders and its gaps.
-BOTTOM = (27, 242, 9)
+BOTTOM = (27, 248, 9)
 
 
 def _classes() -> list[type[unittest.TestCase]]:
@@ -146,7 +146,7 @@ class ChoiceBucketsTest(unittest.TestCase):
                         previous.intersection(drawn), "choice shared by shards"
                     )
                     previous.update(drawn)
-                self.assertEqual(len(expected), 873)
+                self.assertEqual(len(expected), 880)
                 self.assertEqual(previous, set(expected))
 
     def test_buckets_follow_the_reported_length_and_original_gap_indices(self) -> None:

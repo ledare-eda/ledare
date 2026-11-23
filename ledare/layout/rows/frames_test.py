@@ -508,12 +508,19 @@ class PlacementTest(unittest.TestCase):
         # again at the gaps between them as first placed (apart) break the
         # rules there and are refused, and stand at the gaps that the rules
         # ask there. Its gates' heads keep one cut (`single`): two make the
-        # stage's rows taller, which face the resistor as first placed.
+        # stage's rows taller, which face the resistor as first placed. The
+        # resistor stands at least 1.2 um below the capacitor, out of their
+        # reach as first placed: at the least that the rows ask, its own
+        # clearance from the capacitor's box, it would face the stage's
+        # lowest row on sky130A already.
+        compensation = native.frame(
+            "compensation", *_compensation().rows, gaps=(native.at_least(1200),)
+        )
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 mosfets, resistors, capacitors = _devices(tech, wide=True)
-                frames = [_first(), _second(), _compensation()]
+                frames = [_first(), _second(), compensation]
 
                 def placed(**kwargs: Any) -> native.NativeRows:
                     return testing.place_frames(

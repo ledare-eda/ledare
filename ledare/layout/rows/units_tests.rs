@@ -440,10 +440,27 @@ fn a_row_of_units_among_the_rows_bounds_its_legs_and_counts_its_plates() {
                 .contains(&(rules.bottom.clone(), rules.space_nm)),
             "{pdk}"
         );
-        // Its envelope holds its legs; the tie below it keeps the plate's
-        // space from it, and spans it.
+        // Its envelope holds its legs; the tie below it, which draws nothing
+        // on the bottom plate's layer, keeps the rules between their shapes
+        // and not the plate's space, nothing of it under a top plate on a
+        // layer that the plate mustn't straddle (sky130A's capm.10), and
+        // spans it.
         assert_eq!(row.envelope.y0, bound.y0, "{pdk}");
-        assert!(row.envelope.y0 - tie.envelope.y1 >= rules.space_nm, "{pdk}");
+        let apart = row.envelope.y0 - tie.envelope.y1;
+        assert!((0..rules.space_nm).contains(&apart), "{pdk} {apart}");
+        let plates: Vec<Rect> = found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == rules.plate)
+            .map(|s| s.rect)
+            .collect();
+        for s in found
+            .shapes
+            .iter()
+            .filter(|s| rules.no_straddle.contains(&s.layer))
+        {
+            assert!(plates.iter().all(|p| !p.overlaps(&s.rect)), "{pdk} {s:?}");
+        }
         let rail = tie.rail.as_ref().expect("its rail").shape.rect;
         assert!(
             rail.x0 <= row.envelope.x0 && row.envelope.x1 <= rail.x1,

@@ -2,8 +2,9 @@
 `passives.capacitor` draws a MIM capacitor, centred on the axis by its top
 plates, its terminals the metal above its bottom plate, its bound keeping
 other metal of the plate's layer the drawing's clearance; stacked among the
-rows by the rules between their shapes and that clearance, the rows'
-implants and wells ending where a capacitor row stands."""
+rows by the rules between their shapes and that clearance, which the rows'
+metal of the plate's layer keeps, the rows' implants and wells ending where
+a capacitor row stands."""
 
 from __future__ import annotations
 
@@ -266,8 +267,10 @@ class PlacementTest(unittest.TestCase):
         self.assertLess(abs(box.x0 + box.x1), 2 * tech.grid)
 
     def test_a_capacitor_over_a_resistor(self) -> None:
-        # Two passive rows keep the larger of their clearances between
-        # their boxes: the capacitor's, its bottom plate's space.
+        # Two passive rows keep each one's clearance: the resistor's, its
+        # markers' largest space, from its box, by every shape of the
+        # capacitor; the capacitor's, its bottom plate's space, by the
+        # resistor's metal of that layer, of which it draws none.
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
@@ -280,7 +283,8 @@ class PlacementTest(unittest.TestCase):
                     ),
                 )
                 upper, lower = result.rows
-                self.assertEqual(upper.envelope.y0 - lower.envelope.y1, rules.space_nm)
+                self.assertEqual(upper.envelope.y0 - lower.envelope.y1, lower.clearance)
+                self.assertLess(lower.clearance, rules.space_nm)
                 self.assertEqual(result.stated, (native.auto,))
 
     def test_a_row_between_rows_ends_their_implants_and_wells(self) -> None:
@@ -304,19 +308,40 @@ class PlacementTest(unittest.TestCase):
                 self.assertGreaterEqual(
                     placed.envelope.y0 - result.rows[3].envelope.y1, 2000
                 )
-                # Every other shape, the rows' implants and wells among
-                # them, keeps the drawing's clearance from it.
                 ours = {s for s, r in result.owners.items() if r == "cc"}
                 others = [s for s in result.shapes if s not in ours]
-                self.assertTrue(any(s.layer in _IMPLANTS for s in others))
-                for s in others:
-                    self.assertGreaterEqual(
-                        _apart(s.rect, placed.envelope), rules.space_nm, s
+                plates = [s.rect for s in ours if s.layer == rules.plate]
+                # The rows' implants and wells end at it: none reaches past
+                # it.
+                implants = [s for s in others if s.layer in _IMPLANTS]
+                self.assertTrue(implants)
+                for s in implants:
+                    self.assertFalse(
+                        s.rect.y0 < placed.envelope.y0
+                        and s.rect.y1 > placed.envelope.y1,
+                        (s, placed.envelope),
                     )
+                # Other metal of its bottom plate's layer keeps the plate's
+                # space from it, and no shape on a layer that its top plate
+                # mustn't straddle (sky130A's capm.10) reaches under it.
+                for s in others:
+                    if s.layer == rules.bottom:
+                        self.assertGreaterEqual(
+                            _apart(s.rect, placed.envelope), rules.space_nm, s
+                        )
+                    if s.layer in rules.no_straddle:
+                        for plate in plates:
+                            self.assertFalse(s.rect.overlaps(plate), (s, plate))
+                # One well, the PMOS row's, which ends above the top plates:
+                # it may reach past the row's envelope into the capacitor's,
+                # by its enclosure of the diffusion, as no rule but
+                # sky130A's capm.10 keeps it from the capacitor.
                 wells = [s for s in result.shapes if s.layer == "nwell"]
                 self.assertEqual(len(wells), 1)
                 self.assertTrue(wells[0].rect.contains(result.rows[1].active))
-                self.assertGreater(wells[0].rect.y0, placed.envelope.y1)
+                self.assertGreaterEqual(
+                    wells[0].rect.y0, max(p.y1 for p in plates), wells[0]
+                )
 
     def test_a_row_of_a_capacitor_ends_a_well(self) -> None:
         # Outside wells, as it is drawn, a capacitor row ends a run of rows
@@ -434,8 +459,10 @@ class PlacementTest(unittest.TestCase):
                 placed, ground = result.rows
                 assert ground.rail is not None
                 self.assertEqual(ground.rail.shape.net, "vss")
-                self.assertGreaterEqual(
-                    placed.envelope.y0 - ground.envelope.y1, rules.space_nm
+                # It draws nothing on the bottom plate's layer, so it keeps
+                # the rules between their shapes, not the plate's space.
+                self.assertIn(
+                    placed.envelope.y0 - ground.envelope.y1, range(rules.space_nm)
                 )
                 for spans in (ground.active, ground.rail.shape.rect):
                     self.assertLessEqual(spans.x0, placed.envelope.x0)

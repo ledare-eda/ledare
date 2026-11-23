@@ -833,10 +833,15 @@ down = capacitors("CC", name="cc", contacts="left", turned={"CC": 90})
   180, above them turned 270, and terminal b with them. Turned a quarter, its
   width runs along y, which the cell records, and LVS and the extraction take it
   at its own width and length (see [Checks](#checks)).
-- It stacks among the rows as a row of resistors does, its drawing's clearance
-  the capacitor rules' space between the bottom plate and other metal (1.2 µm):
-  every other row's shapes keep that from its box. It draws no well, so it ends
-  a well as a row of resistors does.
+- It stacks among the rows by the rules between their shapes, as a row of
+  resistors does, but its drawing's clearance, the capacitor rules' space
+  between the bottom plate and other metal (1.2 µm), is kept from its box by the
+  other rows' metal of the bottom plate's layer alone, as its bound keeps it
+  (below); their shapes on the layers that its top plates mustn't straddle stand
+  off the plates, and their other layers keep the rules alone, so that a row of
+  transistors or a tap stands nearer than 1.2 µm. It draws no well, so it ends a
+  well as a row of resistors does, the rows' wells and implants reaching past
+  their diffusion by their own enclosures, which may stand within its box.
 - Its bound, `row.<name>`, the box of its conductors and cuts, keeps other metal
   of the bottom plate's layer that space: `native.object_spaces` gives it, and
   an order against the bound keeps it on that layer (its record's `spaces`,
@@ -1181,14 +1186,16 @@ native = layout.place_frames(first, second, compensation, align="top")
 - Each frame stands as near the frames before it as the rules between their
   shapes allow, as a row of cells places blocks (`spacing.clearance`, implants
   and wells among them; a passive row's drawing's clearance kept from its
-  envelope, as rows above and below it keep it; n+ and p+ implants, which no
-  rule spaces, never overlapping), but at least the gap stated from the one
-  before, between their envelopes, the boxes of their rows'. `gaps` gives one
-  between each two neighbouring frames, as `place_rows` takes a gap between
-  rows: `auto`, as near as the rules allow, which the lowering widens to the
-  room that the routing needs; `at_least(n)`, which it widens likewise, for a
-  least that something other than the routing sets, such as a well's edge; or a
-  number of nm, pinned. Omitted, as above, every gap is `auto`.
+  envelope by every shape of the other frames, as rows above and below a row of
+  resistors keep it, a capacitor's too, which the rows above and below it keep
+  on its bottom plate's layer alone; n+ and p+ implants, which no rule spaces,
+  never overlapping), but at least the gap stated from the one before, between
+  their envelopes, the boxes of their rows'. `gaps` gives one between each two
+  neighbouring frames, as `place_rows` takes a gap between rows: `auto`, as near
+  as the rules allow, which the lowering widens to the room that the routing
+  needs; `at_least(n)`, which it widens likewise, for a least that something
+  other than the routing sets, such as a well's edge; or a number of nm, pinned.
+  Omitted, as above, every gap is `auto`.
 - `native.frames` gives each frame as placed: its offset across, its envelope
   and its extent (`NativeFrame`); `native.frame_gaps` the gaps between them as
   stated, `native.frames_free` which of them a lowering may widen,

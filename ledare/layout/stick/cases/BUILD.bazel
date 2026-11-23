@@ -588,7 +588,7 @@ py_library(
 
 # Some cases drawn, then again with each whole choice stated alone, as the
 # pictures' choices_alone_test holds their fixtures: its 15 cases, the
-# crossings' latch, the frames' and the capacitors', 873 choices. A target a
+# crossings' latch, the frames' and the capacitors', 880 choices. A target a
 # family, and for the frames a case, its own shards, each shard drawing the
 # baselines of its target's classes alone, as one target dealt every
 # class's tests to each shard, which drew all 15 baselines (its longest
@@ -630,7 +630,7 @@ py_library(
 ]
 
 # That the buckets deal every choice of choices_alone_test's cases to one
-# shard, its 15 classes' and their 873 choices, with synthetic choices and no
+# shard, its 15 classes' and their 880 choices, with synthetic choices and no
 # draw, as the pictures' choices_alone_sharding_test holds theirs. Small: it
 # draws nothing.
 py_test(
